@@ -50,6 +50,8 @@ import org.junit.jupiter.api.Timeout;
 class AwaitAllJoinPolicyTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    private static final TaskKey<String> M0 = TaskKey.named("m0");
+    private static final TaskKey<String> M1 = TaskKey.named("m1");
     private static final Logger AGGREGATE_FUTURE =
             Logger.getLogger("com.google.common.util.concurrent.AggregateFuture");
 
@@ -305,23 +307,10 @@ class AwaitAllJoinPolicyTest {
 
     @Test
     void everyMemberSucceedingStillRunsTheCombine() {
-        runtime = ParRuntime.builder()
-                .register(
-                        ParId.of("direct"), com.google.common.util.concurrent.MoreExecutors.newDirectExecutorService())
-                .build();
         SettableFuture<String> first = SettableFuture.create();
         SettableFuture<String> last = SettableFuture.create();
-        TaskKey<String> m0 = TaskKey.named("m0");
-        TaskKey<String> m1 = TaskKey.named("m1");
-        TaskGroup<String> group = runtime.groupDraft("all-succeed", TIMEOUT)
-                .joinPolicy(JoinPolicy.AWAIT_ALL)
-                .adopt(m0, first)
-                .adopt(m1, last)
-                .combine(
-                        TaskKey.<String>named("combine"),
-                        runtime.par(ParId.of("direct")),
-                        values -> values.valueOf(m0) + "+" + values.valueOf(m1))
-                .submitAll();
+        TaskGroup<String> group = adoptedPairWithCombine(
+                "all-succeed", first, last, values -> values.valueOf(M0) + "+" + values.valueOf(M1));
 
         first.set("a");
         last.set("b");
@@ -333,23 +322,14 @@ class AwaitAllJoinPolicyTest {
 
     @Test
     void theLastMemberFailureCancelsTheCombineBeforeConvergence() throws Exception {
-        runtime = ParRuntime.builder()
-                .register(
-                        ParId.of("direct"), com.google.common.util.concurrent.MoreExecutors.newDirectExecutorService())
-                .build();
         SettableFuture<String> first = SettableFuture.create();
         first.set("ok");
         SettableFuture<String> last = SettableFuture.create();
         AtomicBoolean combineRan = new AtomicBoolean();
-        TaskGroup<String> group = runtime.groupDraft("last-fails", TIMEOUT)
-                .joinPolicy(JoinPolicy.AWAIT_ALL)
-                .adopt(TaskKey.<String>named("m0"), first)
-                .adopt(TaskKey.<String>named("m1"), last)
-                .combine(TaskKey.<String>named("combine"), runtime.par(ParId.of("direct")), values -> {
-                    combineRan.set(true);
-                    return "combined";
-                })
-                .submitAll();
+        TaskGroup<String> group = adoptedPairWithCombine("last-fails", first, last, values -> {
+            combineRan.set(true);
+            return "combined";
+        });
 
         last.setException(new IllegalStateException("m1"));
 
@@ -365,22 +345,13 @@ class AwaitAllJoinPolicyTest {
 
     @Test
     void aSuccessfulLastMemberAfterAnEarlierFailureStillCancelsTheCombine() {
-        runtime = ParRuntime.builder()
-                .register(
-                        ParId.of("direct"), com.google.common.util.concurrent.MoreExecutors.newDirectExecutorService())
-                .build();
         SettableFuture<String> first = SettableFuture.create();
         SettableFuture<String> last = SettableFuture.create();
         AtomicBoolean combineRan = new AtomicBoolean();
-        TaskGroup<String> group = runtime.groupDraft("earlier-fails", TIMEOUT)
-                .joinPolicy(JoinPolicy.AWAIT_ALL)
-                .adopt(TaskKey.<String>named("m0"), first)
-                .adopt(TaskKey.<String>named("m1"), last)
-                .combine(TaskKey.<String>named("combine"), runtime.par(ParId.of("direct")), values -> {
-                    combineRan.set(true);
-                    return "combined";
-                })
-                .submitAll();
+        TaskGroup<String> group = adoptedPairWithCombine("earlier-fails", first, last, values -> {
+            combineRan.set(true);
+            return "combined";
+        });
 
         first.setException(new IllegalStateException("m0"));
         assertThat(group.convergenceFuture().isDone()).isFalse();
@@ -574,6 +545,27 @@ class AwaitAllJoinPolicyTest {
 
         assertThatThrownBy(() -> start.joinPolicy(JoinPolicy.AWAIT_ALL)).isInstanceOf(IllegalStateException.class);
         assertThat(step).isNotNull();
+    }
+
+    /**
+     * Submits an {@code AWAIT_ALL} group of two adopted members, {@link #M0} over {@code first} and
+     * {@link #M1} over {@code last}, with a combine on a direct executor.
+     */
+    private TaskGroup<String> adoptedPairWithCombine(
+            String name,
+            SettableFuture<String> first,
+            SettableFuture<String> last,
+            Combiner<GroupValues, String> combiner) {
+        runtime = ParRuntime.builder()
+                .register(
+                        ParId.of("direct"), com.google.common.util.concurrent.MoreExecutors.newDirectExecutorService())
+                .build();
+        return runtime.groupDraft(name, TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .adopt(M0, first)
+                .adopt(M1, last)
+                .combine(TaskKey.<String>named("combine"), runtime.par(ParId.of("direct")), combiner)
+                .submitAll();
     }
 
     private SettleSignallingExecutor signallingPool(int threads, int expectedHandoffs) {

@@ -887,15 +887,18 @@ final class TaskGroup<R> implements AutoCloseable {
      * Under {@link JoinPolicy#AWAIT_ALL}, cancels a declared combine once every member has settled
      * and at least one did not succeed: nothing else would ever settle it, and the convergence
      * barrier counts it. Fail-fast commits on the group token before the cascade, so the combine
-     * reads {@code ABORTED_BY_FAIL_FAST}. Called by each member's completion after its own success
-     * count is published, so the thread that settles the last member sees every member's count;
-     * the cascade completes the combine, whose own completion runs nested on this thread before
-     * the calling member is counted by the convergence barrier.
+     * reads {@code ABORTED_BY_FAIL_FAST}. Call once per settled member, after its own success has
+     * been counted.
      */
     private void skipCombineAfterAllMembersSettled() {
         if (joinPolicy != JoinPolicy.AWAIT_ALL || terminal == null) {
             return;
         }
+        /* Each member's completion counts its success before this increment, so the RMW chain on
+         * settledMembers publishes every success count to the thread that settles the last member.
+         * The cascade completes the combine, whose own completion runs nested on this thread before
+         * the calling member is counted by the convergence barrier, so convergence never waits for
+         * a combine nothing else would settle. */
         if (settledMembers.incrementAndGet() == memberStates.size() && memberSuccesses.get() < memberStates.size()) {
             groupToken.failFastCancel();
         }
@@ -1089,8 +1092,9 @@ final class TaskGroup<R> implements AutoCloseable {
      */
     private @Nullable MemberState failedTask() {
         for (MemberState member : membersAndTerminal) {
-            TaskTermination<Object> termination = member.termination;
-            if (termination != null && termination.kind() == TaskTermination.Kind.FAILED) {
+            TaskTermination<Object> termination = com.google.common.base.Verify.verifyNotNull(
+                    member.termination, "member termination is recorded before convergence");
+            if (termination.kind() == TaskTermination.Kind.FAILED) {
                 return member;
             }
         }

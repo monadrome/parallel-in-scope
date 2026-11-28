@@ -232,14 +232,15 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     /**
-     * Derives the batch's scope termination from its frozen element results and its token, in this
-     * order: the first {@code FAILED} element in input order; the caller's own cancellation of the
-     * batch; success when no element was cancelled; the first element cancelled directly, which
-     * triggered any cascade; the token's committed cancelling state; and the first cancelled
-     * element. The result depends only on frozen data, never on the order in which elements
-     * settled, so it names the same failure {@link TaskBatchResult#orThrow()} throws.
+     * Derives the batch's scope termination from its frozen element results and its token. The
+     * result depends only on frozen data, never on the order in which elements settled, so it
+     * names the same failure {@link TaskBatchResult#orThrow()} throws.
      */
     private ScopeTermination deriveScopeTermination(String batchName, List<ImmediateResult<T>> frozen) {
+        /* Priority: the first FAILED element in input order; the caller's own cancellation of the
+         * batch; success when no element was cancelled; the first element cancelled directly,
+         * which triggered any cascade; the token's committed cancelling state; the first cancelled
+         * element. */
         ImmediateResult<T> firstCancelled = null;
         ImmediateResult<T> firstDirectlyCancelled = null;
         for (ImmediateResult<T> result : frozen) {
