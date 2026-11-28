@@ -859,7 +859,6 @@ final class TaskGroup<R> implements AutoCloseable {
             member.termination = classifyMemberTermination(member);
             TaskTermination<Object> observedTermination = member.termination;
 
-            boolean failed = observedTermination.kind() == TaskTermination.Kind.FAILED;
             if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {
                 memberSuccesses.incrementAndGet();
             }
@@ -869,9 +868,6 @@ final class TaskGroup<R> implements AutoCloseable {
 
             if (joinPolicy == JoinPolicy.FAIL_FAST && cancelledDirectly(observedTermination)) {
                 cancelGroupAndUnfinishedMembers();
-            }
-            if (failed && member == terminal) {
-                groupToken.failFastCancel();
             }
             if (member != terminal) {
                 skipCombineAfterAllMembersSettled();

@@ -320,6 +320,38 @@ class AwaitAllJoinPolicyTest {
         TerminationAssertions.assertScopeSucceeded(result.termination());
     }
 
+    /**
+     * The combine runs on a pool and is still running when the last member's completion returns;
+     * the await-all skip must not cancel a combine that every member's success already submitted.
+     */
+    @Test
+    void aRunningCombineAfterEveryMemberSucceededIsNotCancelled() {
+        pool = Executors.newFixedThreadPool(1);
+        runtime = ParRuntime.builder().register(ParId.of("pool"), pool).build();
+        SettableFuture<String> first = SettableFuture.create();
+        SettableFuture<String> last = SettableFuture.create();
+        CountDownLatch combineStarted = new CountDownLatch(1);
+        CountDownLatch releaseCombine = new CountDownLatch(1);
+        TaskGroup<String> group = runtime.groupDraft("running-combine", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .adopt(M0, first)
+                .adopt(M1, last)
+                .combine(TaskKey.<String>named("combine"), runtime.par(ParId.of("pool")), values -> {
+                    combineStarted.countDown();
+                    SettleSignallingExecutor.await(releaseCombine);
+                    return values.valueOf(M0) + "+" + values.valueOf(M1);
+                })
+                .submitAll();
+
+        first.set("a");
+        last.set("b");
+        SettleSignallingExecutor.await(combineStarted);
+        releaseCombine.countDown();
+        TaskGroupResult<String> result = group.finish();
+
+        assertThat(result.terminalValueOrThrow()).isEqualTo("a+b");
+    }
+
     @Test
     void theLastMemberFailureCancelsTheCombineBeforeConvergence() throws Exception {
         SettableFuture<String> first = SettableFuture.create();
