@@ -14,7 +14,7 @@
       ],
       "tests": "CancellationTokenTest,TaskGroupCombineGuardCancellationTest,TaskGroupConvergenceTest",
       "expect": "failure",
-      "note": "TaskGroupConvergenceTest.firstWriterNamesTheGroupUnderConcurrentMemberFailures asserts USER_FAILURE, directly exercising the attribution window."
+      "note": "TaskGroupConvergenceTest.theFirstFailedMemberInDeclarationOrderNamesTheGroupUnderConcurrentMemberFailures asserts USER_FAILURE, directly exercising the attribution window."
     },
     {
       "id": "first-wins-cancellation",
@@ -118,20 +118,20 @@
       "note": "LateFailureLoggingTest#rawBlockingCallInterruptedByKernelCancellationIsNotAWarning and #kernelDeliveryDoesNotLeakToTheNextFutureOnTheSameThread fail when the flag write is removed; the write-after-interrupt ordering is not reliably observable, so this stays a code proof."
     },
     {
-      "id": "accumulator-fail-fast-replacement",
-      "protocol": "ScopeTerminationAccumulator observe",
-      "claim": "The compare-and-set is the scope termination's linearization point: ordinary terminations are first-writer-wins, while an ABORTED_BY_FAIL_FAST cancellation is provisional and must be replaceable by the failure that triggered it.",
+      "id": "scope-termination-input-order",
+      "protocol": "TaskBatch scope-termination derivation",
+      "claim": "A batch's scope termination is derived at freeze time from its frozen element results in input order, so when two elements fail and the later-indexed one settles first, termination() names the same failure that orThrow() throws and failedTaskResult() returns; settle order never selects the failure.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeTerminationAccumulator.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
       "mutations": [
         {
-          "find": "        return termination.kind() == ScopeTermination.Kind.CANCELLED\n                && Verify.verifyNotNull(termination.cancellationReason()).kind()\n                        == CancellationReason.Kind.ABORTED_BY_FAIL_FAST;\n",
-          "replace": "        return false;\n"
+          "find": "        for (ImmediateResult<T> result : frozen) {\n            TaskTermination<T> termination = result.termination();\n",
+          "replace": "        for (ImmediateResult<T> result : com.google.common.collect.Lists.reverse(frozen)) {\n            TaskTermination<T> termination = result.termination();\n"
         }
       ],
-      "tests": "TaskBatchResultTest#scopeTerminationPrefersTheFailureOverAReplayOfFailFastCancellation,ScopeTerminationTest,TaskGroupConvergenceTest",
+      "tests": "ScopeTerminationOrderTest",
       "expect": "failure",
-      "note": "The cited batch test settles a fail-fast-cancelled task before its triggering failure, so the provisional cancellation is observed first and the failure must replace it; with the check removed the failure is refused and the scope stays cancelled."
+      "note": "Replaces the arrival-order accumulator claim (accumulator-fail-fast-replacement), whose class was removed. The kernel-level test settles element 1 before element 0; the end-to-end test holds element 1's fail-fast commit in a token state listener until element 0 has failed, the interleaving under which the removed accumulator named element 1 while orThrow threw element 0's failure."
     },
     {
       "id": "cancel-during-execution-claim",

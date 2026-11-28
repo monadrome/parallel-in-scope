@@ -41,7 +41,6 @@ final class TaskBatch<T> implements AutoCloseable {
     private final ExecutionExitTracker executionExit;
     private final @Nullable CancellationToken token;
     private final @Nullable Duration closeGrace;
-    private final ScopeTerminationAccumulator scopeTermination;
     /** Publication barrier for synchronous exits, without an aggregated observation value. */
     private final ListenableFuture<?> observationsReady;
 
@@ -59,25 +58,10 @@ final class TaskBatch<T> implements AutoCloseable {
         this.executionExit = checkNotNull(executionExit, "executionExit cannot be null");
         this.token = token;
         this.closeGrace = closeGrace;
-        this.scopeTermination = new ScopeTerminationAccumulator();
         ImmutableList.Builder<ListenableFuture<TaskExitObservation<T>>> observations =
                 ImmutableList.builderWithExpectedSize(this.results.size());
         for (TaskFuture<T> element : this.results) {
             observations.add(((Task<T>) element).observationView());
-            ((Task<T>) element)
-                    .terminationFuture()
-                    .addListener(
-                            () -> {
-                                try {
-                                    scopeTermination.observe(
-                                            Verify.verifyNotNull(
-                                                    Futures.getDone(((Task<T>) element).terminationFuture())),
-                                            null);
-                                } catch (ExecutionException failure) {
-                                    throw new AssertionError("task termination classification cannot fail", failure);
-                                }
-                            },
-                            MoreExecutors.directExecutor());
         }
         ImmutableList<ListenableFuture<TaskExitObservation<T>>> inputs = observations.build();
         this.observationsReady = Futures.whenAllSucceed(inputs).call(() -> null, MoreExecutors.directExecutor());
@@ -243,15 +227,52 @@ final class TaskBatch<T> implements AutoCloseable {
         }
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
         String batchName = results.isEmpty() ? "" : results.get(0).taskName();
-        ScopeTermination primary = scopeTermination.primary();
-        if (token != null
-                && token.cancelledByCaller()
-                && (primary == null || primary.kind() == ScopeTermination.Kind.CANCELLED)) {
-            primary = ScopeTermination.cancelled(CancellationReason.cancelledByCaller(batchName));
+        return new TaskBatchResult<>(
+                batchName, frozen, observations, unfinished, deriveScopeTermination(batchName, frozen));
+    }
+
+    /**
+     * Derives the batch's scope termination from its frozen element results and its token, in this
+     * order: the first {@code FAILED} element in input order; the caller's own cancellation of the
+     * batch; success when no element was cancelled; the first element cancelled directly, which
+     * triggered any cascade; the token's committed cancelling state; and the first cancelled
+     * element. The result depends only on frozen data, never on the order in which elements
+     * settled, so it names the same failure {@link TaskBatchResult#orThrow()} throws.
+     */
+    private ScopeTermination deriveScopeTermination(String batchName, List<ImmediateResult<T>> frozen) {
+        ImmediateResult<T> firstCancelled = null;
+        ImmediateResult<T> firstDirectlyCancelled = null;
+        for (ImmediateResult<T> result : frozen) {
+            TaskTermination<T> termination = result.termination();
+            if (termination.kind() == TaskTermination.Kind.FAILED) {
+                return ScopeTermination.failed(Verify.verifyNotNull(termination.failureCause()), null);
+            }
+            if (termination.kind() == TaskTermination.Kind.CANCELLED) {
+                if (firstCancelled == null) {
+                    firstCancelled = result;
+                }
+                if (firstDirectlyCancelled == null
+                        && Verify.verifyNotNull(termination.cancellationReason())
+                                        .kind()
+                                == CancellationReason.Kind.CANCELLED_BY_CALLER) {
+                    firstDirectlyCancelled = result;
+                }
+            }
         }
-        ScopeTermination aggregate =
-                ScopeTermination.primaryOr(primary, ScopeTermination.fromResults(batchName, frozen));
-        return new TaskBatchResult<>(batchName, frozen, observations, unfinished, aggregate);
+        CancellationToken batchToken = token;
+        if (batchToken != null && batchToken.cancelledByCaller()) {
+            return ScopeTermination.cancelled(CancellationReason.cancelledByCaller(batchName));
+        }
+        if (firstCancelled == null) {
+            return ScopeTermination.succeeded();
+        }
+        if (firstDirectlyCancelled != null) {
+            return ScopeTermination.cancelled(Verify.verifyNotNull(firstDirectlyCancelled.cancellationReason()));
+        }
+        CancellationReason committed =
+                batchToken == null ? null : TokenOutcomes.cancellationReason(batchToken, batchName, null);
+        return ScopeTermination.cancelled(
+                committed != null ? committed : Verify.verifyNotNull(firstCancelled.cancellationReason()));
     }
 
     /**

@@ -285,7 +285,7 @@ public class TaskBatchResultTest {
 
         TaskBatchResult<String> result = batch.finish();
 
-        // Every element succeeded, so the accumulator recorded no primary; the batch is still
+        // Every element succeeded, so no element names the termination; the batch is still
         // attributed to the caller's own cancellation, not to a success derived from the results.
         assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
         assertThat(verifyNotNull(result.termination().cancellationReason()).kind())

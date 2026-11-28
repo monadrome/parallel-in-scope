@@ -397,12 +397,14 @@ one, the failed task name through `failedTask()`; `CANCELLED` carries the primar
 `CancellationReason`. Each accessor returns null outside its branch, `failedTask()` is also null
 when a failure records no task identity, and `successful()` tests `SUCCESS` alone.
 
-Member outcomes stay on the member results. The scope keeps the first committed primary
-termination, except that a provisional fail-fast cancellation yields to its triggering failure.
-The resulting termination is the authority for scope attribution; aggregate reads such as
-`failedTaskResult()` and `orThrow()` keep their own first-failure selection, so under a race the
-scope can name a different member than the one those APIs report. Read the scope for attribution
-and diagnostics, and the member results for each task's own outcome.
+Member outcomes stay on the member results. The scope termination is derived from the frozen
+results when the scope ends, never from the order in which members settled: a recorded failure
+outranks any cancellation, and among failures the first in input order (a batch) or declaration
+order (a group's members, then its combine) is selected. `failedTaskResult()`, `failedTaskName()`,
+and `orThrow()` follow the same selection, so they always name the failure the scope names. With no
+failure, a directly cancelled member names a group (`CANCELLED_BY_MEMBER`); otherwise the caller's
+own cancellation or the committed deadline, parent, or fail-fast state does. Read the scope for
+attribution and diagnostics, and the member results for each task's own outcome.
 
 ```java
 ScopeTermination termination = batch.termination();

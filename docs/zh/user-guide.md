@@ -354,10 +354,12 @@ scope 及其资源生命周期之外。
 失败任务名；`CANCELLED` 携带主 `CancellationReason`。每个访问器只在自己的分支上非 null，
 `failedTask()` 在失败未记录任务身份时同样为 null，`successful()` 只判断 `SUCCESS`。
 
-成员结果仍保留在各个成员上。作用域保留首个提交的主终止，但临时的 fail-fast 取消会让位给
-触发它的失败；最终主终止是作用域归因的权威来源。`failedTaskResult()`、`orThrow()` 等聚合读取
-保持各自的首次失败选择，因此在竞争下作用域可能
-指向与这些 API 不同的成员。归因和诊断读作用域，单个任务的结果读成员结果。
+成员结果仍保留在各个成员上。作用域终止在作用域结束时由冻结结果推导，与成员完成的先后无关：
+已记录的失败优先于任何取消；多个失败时，批次取输入顺序上的第一个，组取声明顺序上的第一个
+（先成员，后 combine）。`failedTaskResult()`、`failedTaskName()` 与 `orThrow()` 使用同一选择，
+因此总与作用域指向同一个失败。没有失败时，直接取消的成员决定组的终止（`CANCELLED_BY_MEMBER`）；
+否则由调用方自己的取消，或已提交的 deadline、父级、fail-fast 状态决定。归因和诊断读作用域，
+单个任务的结果读成员结果。
 
 ```java
 ScopeTermination termination = batch.termination();

@@ -65,7 +65,7 @@ Any member producing `USER_FAILURE` or `SUBMISSION_FAILURE`:
 
 ```text
 CAS group reason FAILED
-record failedTaskName (first winner only; may be a member or the terminal combine)
+the first failed task in declaration order names the group (may be a member or the terminal combine)
 cancel every other unfinished member
 wait every frozen member future terminal
 publish CLOSED/result
