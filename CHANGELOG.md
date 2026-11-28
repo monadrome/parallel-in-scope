@@ -14,6 +14,19 @@
 
 ### Fixed
 
+- Make the scope termination a function of the frozen results instead of the order in which members
+  settled. When two batch elements failed and the later-indexed one settled first,
+  `TaskBatchResult.termination()` named that element's failure while `orThrow()` and
+  `failedTaskResult()` selected the first in input order; a group kept its failed task name and its
+  primary termination in two separate first-writer slots that could name different members. Now a
+  recorded failure always outranks a cancellation, and the first failure in input order (a batch) or
+  declaration order (a group's members, then its combine) names the scope, `failedTaskName()`,
+  `failedTaskResult()`, and `orThrow()` alike. A group or batch whose deadline, caller, or parent
+  cancellation committed before a racing member failure now reports `FAILED` with that failure
+  instead of the cancellation. With no failure, a group still reports `CANCELLED_BY_MEMBER` for a
+  directly cancelled member (the first in declaration order) and `CANCELLED_BY_CALLER` for its own
+  caller's cancellation. No migration is needed; code that branched on a cancelled scope while
+  `orThrow()` threw a failure now sees `FAILED`.
 - Reject a periodic `RunnableScheduledFuture` immediately through every general `adopt` overload
   instead of registering a member that cannot settle successfully and waiting for the group deadline.
   Rejection leaves the draft unchanged and the source caller-owned; non-periodic scheduled sources

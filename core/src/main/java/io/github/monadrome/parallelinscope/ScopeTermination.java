@@ -127,14 +127,6 @@ public final class ScopeTermination {
     }
 
     /**
-     * Returns {@code primary} when one was recorded, otherwise the fallback derived from member
-     * results.
-     */
-    static ScopeTermination primaryOr(@Nullable ScopeTermination primary, ScopeTermination fallback) {
-        return primary == null ? fallback : primary;
-    }
-
-    /**
      * Names a non-successful scope termination for exception messages: the cancellation reason
      * kind for a cancellation, the termination kind otherwise.
      */

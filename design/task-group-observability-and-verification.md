@@ -172,7 +172,7 @@ Implementation and tests must prove:
     `GROUP_CANCELLED`, Group reason `CANCELLED`;
 15. a member failure fixes its own outcome (`USER_FAILURE`/`SUBMISSION_FAILURE`) regardless of
     completion order — including the shape of a lone failure converging under a RUNNING token;
-    the first failedTaskName is stable, and siblings are FAIL_FAST;
+    failedTaskName is the first failed task in declaration order, and siblings are FAIL_FAST;
 16. cancellation in the SUBMITTED/RUNNING/TERMINAL phases produces consistent states;
 17. when the user ignores interruption, a member future may be cancelled first, but the Group
     still converges on member future terminality;

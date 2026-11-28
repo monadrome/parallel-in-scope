@@ -236,32 +236,21 @@ Group:   RUNNING -----all members terminal--> CLOSED
 - `CLOSED` only means every member future is terminal and the immutable results have been
   published.
 
-The completion reason is recorded separately and follows first-wins:
-
-```text
-null --first member failure--> the failed member's own outcome (USER_FAILURE / SUBMISSION_FAILURE)
-null --deadline-------------> TIMEOUT
-null --group cancel/close----> GROUP_CANCELLED
-null --member direct cancel--> GROUP_CANCELLED (the cascade cancels the group token first)
-null --parent cancel/timeout-> GROUP_CANCELLED / TIMEOUT (attributed by originState)
-null --all success-----------> SUCCESS
-```
+The completion reason is derived once at convergence from the frozen member and combine
+terminations and the group token; its priority rules are owned by
+[task-termination-and-scope.md](task-termination-and-scope.md) §4 (the first failure in
+declaration order outranks every cancellation; then success, a direct member cancellation, the
+caller's cancellation, and the token's committed state).
 
 Rules:
 
-- once a non-success reason is fixed, later events must not overwrite it;
-- a non-success reason cancels the other unfinished members;
+- a non-success member outcome cancels the other unfinished members;
 - `SUCCESS` can be fixed only when every frozen member succeeded;
 - a single directly cancelled member cascades immediately: the group token is cancelled first,
-  then the remaining unfinished members' tokens, and the Group reason is fixed as
-  `GROUP_CANCELLED` at final convergence (not overwritten if a failure/timeout was already
-  fixed first);
-- when every member is terminal and a directly cancelled member exists, with no earlier
-  group-level failure/timeout, the Group reason is fixed as `GROUP_CANCELLED`;
-- the group may converge while the group token is still `RUNNING` (member observers fire before
-  the group bind callback): with a recorded failed task, its outcome is kept first
-  (`USER_FAILURE`/`SUBMISSION_FAILURE`), regardless of completion order; with no failure
-  recorded and not all successful, the Group reason is fixed as `MEMBER_CANCELLED`;
+  then the remaining unfinished members' tokens;
+- the completion reason never depends on completion order, including when the group converges
+  while the group token is still `RUNNING` (member observers fire before the group bind
+  callback);
 - `CLOSED` is published only by the counting barrier's winning thread: the read-modify-write
   that increments `completedTasks` to `totalTasks`;
 - convergence is decided by the counting barrier: when a member or combine goes terminal,

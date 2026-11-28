@@ -2,16 +2,14 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Verify;
-import com.google.common.base.VerifyException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import org.junit.jupiter.api.Test;
 
-/** Direct factories, branch payload accessors, projections, and the primary accumulator. */
+/** Direct factories, branch payload accessors, and projections. */
 class ScopeTerminationTest {
 
     @Test
@@ -154,14 +152,5 @@ class ScopeTerminationTest {
                         .toString())
                 .isEqualTo("ScopeTermination[kind=CANCELLED,"
                         + " cancellation=CancellationReason[kind=DEADLINE_EXCEEDED, source=batch]]");
-    }
-
-    @Test
-    void accumulatorRejectsASuccessPrimaryTermination() {
-        ScopeTerminationAccumulator accumulator = new ScopeTerminationAccumulator();
-
-        assertThatThrownBy(() -> accumulator.observe(ScopeTermination.succeeded()))
-                .isInstanceOf(VerifyException.class);
-        assertThat(accumulator.primary()).isNull();
     }
 }
