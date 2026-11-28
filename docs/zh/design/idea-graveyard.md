@@ -13,33 +13,38 @@
 
 **请求：** 提供 `failFast(false)` 或 `FailurePolicy.CONTINUE` 选项，让某些子任务失败后其余任务继续执行。
 
-**为什么不做：**
+**现状（0.5.0 起）：** 每个批次或组在准入时声明一个 `JoinPolicy`，只有两个取值：默认的
+`FAIL_FAST`，以及 `AWAIT_ALL`（全部成员落定时才决定作用域结局，失败或被直接取消的成员只结束它自己）。
+用法见[使用指南](../user-guide.md#join-policy)。下面列出的其余形式仍然不做。
 
-我们曾经实现过 `failFast` 开关，后来**主动删除**了它。
+**曾经的拒绝与这次的不同：** 我们曾经实现过 `failFast` 开关，后来主动删除了它，理由有三条。
+`AWAIT_ALL` 是在逐条回答这些理由之后才加入的：
 
-fail-fast 是结构化并发的核心语义：一个 scope 内的任务要么全部成功，要么在第一个失败时取消剩余任务。允许"忽略失败继续跑"会引入多种复杂性：
+1. **结果模型爆炸。** `AWAIT_ALL` 不新增任何结果状态。每个成员本来就有自己的 `TaskTermination`，
+   fail-fast 下失败的批次也已经是"1 个 FAILED + 若干 SUCCESS + 其余 ABORTED_BY_FAIL_FAST"；作用域终止
+   仍是 SUCCESS / FAILED / CANCELLED 三态，有一个失败就是 `FAILED`，`orThrow()` 的门槛不变。
+2. **取消语义模糊。** 变化的只是"何时决定结局"，不是取消本身。deadline、`cancelOn`、外层作用域和
+   `close()` 在两种策略下以同样方式取消并中断；`bind()` 只按策略选择用哪个聚合来判定结局，
+   之后的提交、级联、中断、归因、冻结都是同一条路径。
+3. **隐藏了真正的问题。** 失败仍是 `FAILED` 并保留 `FailureCause`，作用域仍报告第一个失败，
+   `orThrow()` 仍抛出它；默认仍是 fail-fast。
 
-1. **结果模型爆炸。** 调用方需要区分"成功的结果"和"失败的占位符"，`TaskBatchResult` 的类型签名和使用方式都会复杂化。
-2. **取消语义模糊。** 如果允许部分失败继续，那么 `CancellationToken` 的级联逻辑、`allAsList` 的语义都需要分裂成两条路径。
-3. **隐藏了真正的问题。** 如果一个批次中有任务失败，通常意味着整个批次的结果已经不完整，继续执行只是在浪费资源。
+在任务函数里 catch 业务异常、返回包装类型的做法依然可用，但它要求每个调用点都写包装类型、
+在降级前调用 `Checkpoints.checkpoint()`，降级的元素算作成功，失败计数要业务自己维护；
+宽泛的 `catch (Exception e)` 还会把 deadline 或 `cancelOn` 投递的取消当成下游失败、清掉中断标志。
+当每个元素都是独立的工作单元时，`AWAIT_ALL` 让框架记录失败，而不是让业务把失败伪装成成功。
 
-**替代方案：** 在你的任务函数内部只 catch 可以降级的业务异常，返回一个包装类型（如 `Either<Error, T>` 或 `Optional<T>`），这样业务失败不会触发 fail-fast：
+**仍然不做的：**
 
-```java
-par.map(urls, url -> {
-    try {
-        return Optional.of(httpClient.fetch(url));
-    } catch (IOException e) {
-        Checkpoints.checkpoint();   // 作用域已取消时抛出取消异常，不把取消当成下游失败
-        log.warn("fetch failed: {}", url, e);
-        return Optional.empty();
-    }
-}, BatchOptions.timeout("fetch", Duration.ofSeconds(3)));
-```
-
-不要写 `catch (Exception e)`。fail-fast、截止时间和 `cancelOn` 会中断兄弟任务，阻塞调用随之抛出 `InterruptedException` 或 `InterruptedIOException`（后者是 `IOException` 的子类）。笼统的 catch 会把这次取消记成一次下游失败、清掉中断标志，任务代码在取消之后继续运行。元素的结果仍按作用域的取消归因，但日志、熔断器之类的统计已经算错。降级前调用 `Checkpoints.checkpoint()`：作用域已取消时它抛出 `LeanCancellationException`，作为对这次取消的确认；作用域未取消时它什么也不做。
-
-代价是：降级的元素在批次结果里记为成功，失败计数要由业务代码自己维护。只有业务代码知道哪些异常可以忽略、怎样降级，所以这个决定留给它。
+- **`IGNORE`、`COLLECT` 或 `PARTIAL` 作用域状态。** 部分结果已经由 `results()` 中每个成员的
+  `TaskTermination` 表达，第三种作用域状态只会重复它并削弱 `orThrow()`。
+- **开放的取消策略接口或用户谓词。** 它要么暴露包私有的 token，要么公开镜像其状态机，还会让用户代码
+  跑在收敛线程上。`AWAIT_ALL` 加 `cancelOn(signal)` 已能表达"按我的规则取消"，归因为
+  `CANCELLED_BY_CALLER`。
+- **"先到 k 个成功"作为第三种策略。** 它返回 k 个赢家而不是按输入对齐的结果，属于单独的入口
+  （提案 P0040）。
+- **成员级 optional 标记与运行时级默认策略。** 前者与 `GroupValues` 中 null 即成功冲突，可降级的
+  成员自己返回降级值；后者会悄悄改变所有现有 `map` 调用点的含义。
 
 ---
 

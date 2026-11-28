@@ -32,7 +32,7 @@ It provides:
   collects named members (each member declaration carries this run's `Callable`), with
   `runAll()` freezing uniformly at the single submission point and executing synchronously to
   completion;
-- group-level deadline, cancellation, and default fail-fast;
+- group-level deadline, cancellation, and a join policy (fail-fast by default, or await-all);
 - an independently chosen registered `Par` per member (resolved and bound to the owner at
   declaration);
 - a type-safe member value view (`GroupValues` queried by the original `TaskKey<T>`;

@@ -50,8 +50,9 @@ import org.jspecify.annotations.Nullable;
  * when its future is terminal. Its execution receives the assembled member values as {@link GroupValues}; its own
  * value is reached through {@link #terminalFuture()} and is not a slot in {@link GroupValues}.
  *
- * <p>Cancellation is fully structured: a member failure, a direct member cancellation, the group
- * deadline, or any single member deadline cancels every unfinished member. Outcomes preserve
+ * <p>Cancellation is fully structured: under {@link JoinPolicy#FAIL_FAST} a member failure or a
+ * direct member cancellation cancels every unfinished member; under either policy the group
+ * deadline, any single member deadline, or a caller or parent cancellation does. Outcomes preserve
  * whether work failed, timed out, or was cancelled; the frozen group result is authoritative after
  * convergence.
  */
@@ -108,6 +109,12 @@ final class TaskGroup<R> implements AutoCloseable {
     /** Members (never the terminal combine) that completed successfully; the combine join test. */
     private final AtomicInteger memberSuccesses = new AtomicInteger();
 
+    /** Members (never the terminal combine) that settled, whatever as; the await-all combine skip test. */
+    private final AtomicInteger settledMembers = new AtomicInteger();
+
+    /** When this group decides its outcome. */
+    private final JoinPolicy joinPolicy;
+
     /** One-shot guard that keeps the terminal combine from being submitted twice. */
     private final AtomicBoolean terminalSubmitted = new AtomicBoolean();
 
@@ -122,8 +129,10 @@ final class TaskGroup<R> implements AutoCloseable {
             Map<String, MemberState> memberStates,
             @Nullable MemberState terminal,
             ExecutionExitTracker executionExit,
-            @Nullable Duration closeGrace) {
+            @Nullable Duration closeGrace,
+            JoinPolicy joinPolicy) {
         this.groupName = groupName;
+        this.joinPolicy = joinPolicy;
         this.startTimeNanos = startTimeNanos;
         this.deadlineNanos = deadlineNanos;
         this.groupToken = groupToken;
@@ -585,7 +594,8 @@ final class TaskGroup<R> implements AutoCloseable {
                     states,
                     terminal,
                     executionExit,
-                    definition.closeGrace());
+                    definition.closeGrace(),
+                    definition.joinPolicy());
             if (structuralParent != null) {
                 env.executorWaits()
                         .record(structuralParent.node(), group.membersAndTerminal.size(), group::awaitedUnitAt);
@@ -753,7 +763,7 @@ final class TaskGroup<R> implements AutoCloseable {
         CancellationToken.RequestCancellationLink cancellation = null;
         try {
             cancellation = definition.admitCancellation(groupToken);
-            groupToken.bind(observedFutures(), NO_SUBMISSION, global.timeoutScheduler());
+            groupToken.bind(observedFutures(), NO_SUBMISSION, global.timeoutScheduler(), joinPolicy);
             for (MemberState member : membersAndTerminal) {
                 bindMemberDeadline(member, global);
             }
@@ -857,16 +867,37 @@ final class TaskGroup<R> implements AutoCloseable {
                 submitTerminalOnce();
             }
 
-            if (cancelledDirectly(observedTermination)) {
+            if (joinPolicy == JoinPolicy.FAIL_FAST && cancelledDirectly(observedTermination)) {
                 cancelGroupAndUnfinishedMembers();
             }
             if (failed && member == terminal) {
                 groupToken.failFastCancel();
             }
+            if (member != terminal) {
+                skipCombineAfterAllMembersSettled();
+            }
         } finally {
             if (completedTasks.incrementAndGet() == totalTasks) {
                 converge();
             }
+        }
+    }
+
+    /**
+     * Under {@link JoinPolicy#AWAIT_ALL}, cancels a declared combine once every member has settled
+     * and at least one did not succeed: nothing else would ever settle it, and the convergence
+     * barrier counts it. Fail-fast commits on the group token before the cascade, so the combine
+     * reads {@code ABORTED_BY_FAIL_FAST}. Called by each member's completion after its own success
+     * count is published, so the thread that settles the last member sees every member's count;
+     * the cascade completes the combine, whose own completion runs nested on this thread before
+     * the calling member is counted by the convergence barrier.
+     */
+    private void skipCombineAfterAllMembersSettled() {
+        if (joinPolicy != JoinPolicy.AWAIT_ALL || terminal == null) {
+            return;
+        }
+        if (settledMembers.incrementAndGet() == memberStates.size() && memberSuccesses.get() < memberStates.size()) {
+            groupToken.failFastCancel();
         }
     }
 

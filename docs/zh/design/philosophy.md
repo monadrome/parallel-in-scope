@@ -79,7 +79,7 @@ par.map("shared-pool", orders, order -> {
 
 面对这些问题，parallel-in-scope 主要做三件事：
 
-> **一个 scope，要么全成功，要么第一个失败时停止。** Fail-fast 是唯一语义。
+> **一个 scope 只有一个决定结局的时刻。** 默认 fail-fast：第一个失败时停止；`AWAIT_ALL` 在全部成员落定时决定。
 >
 > **取消不只是中断线程，还要告诉它为什么。** 这由双异常策略完成。
 >
@@ -293,25 +293,11 @@ for (ExecutorWaitReport.Component cycle : global.executorWaitReport().cyclicComp
 
 **请求：** 提供 `failFast(false)` 选项，让某些子任务失败后其余任务继续执行。
 
-**为什么拒绝：** 我们曾经实现过 `failFast` 开关，后来主动删除了它。
-
-fail-fast 是结构化并发的核心语义。允许"忽略失败继续跑"会引入连锁问题：结果模型爆炸（调用方需要区分"成功的结果"和"失败的占位符"）、取消语义模糊（`CancellationToken` 的级联逻辑需要分裂成两条路径）、隐藏真正的问题（继续执行只是在浪费资源）。
-
-**替代方案：** 在任务函数内部只 catch 可以降级的业务异常，返回 `Optional<T>`；降级前用 `Checkpoints.checkpoint()` 确认作用域没有取消，避免把 fail-fast 或截止时间造成的中断当成下游失败（完整说明见 [Idea Graveyard](idea-graveyard.md)）：
-
-```java
-par.map(urls, url -> {
-    try {
-        return Optional.of(httpClient.fetch(url));
-    } catch (IOException e) {
-        Checkpoints.checkpoint();   // 作用域已取消时抛出取消异常
-        log.warn("fetch failed: {}", url, e);
-        return Optional.empty();
-    }
-}, BatchOptions.timeout("fetch", Duration.ofSeconds(3)));
-```
-
-只有业务代码知道哪些异常可以忽略、怎样降级。框架不该替你做这个决定。
+**现在的回答：** 我们曾经实现过 `failFast` 开关，后来主动删除了它：它让结果模型膨胀、取消语义分裂、
+失败被掩盖。0.5.0 重新提供的不是开关，而是一个按作用域声明的 `JoinPolicy`：默认 `FAIL_FAST`，
+或 `AWAIT_ALL`（全部成员落定时才决定结局）。它不新增结果状态，deadline、`cancelOn`、外层作用域和
+`close()` 照样取消，失败仍是 `FAILED` 并由 `orThrow()` 抛出。开放的策略接口、`IGNORE`/`COLLECT`
+这类形式仍然不做，理由见 [Idea Graveyard](idea-graveyard.md)。
 
 ### 内置重试（Retry）
 
@@ -350,7 +336,7 @@ par.map(urls, url -> {
 全文的设计取舍，可以浓缩为五条原则：
 
 1. **潜龙勿用。** 并发会引入大量复杂度，只在真正需要时才引入。
-2. **一个 scope，要么全成功，要么第一个失败时停止。** Fail-fast 是唯一语义。
+2. **一个 scope 只有一个决定结局的时刻。** 默认 fail-fast：第一个失败时停止；`AWAIT_ALL` 在全部成员落定时决定，取消与归因走同一条路径。
 3. **提交是提交，绑定是绑定。** 不要在上菜之前开酒。
 4. **取消不只是中断线程，还要告诉它为什么。** 双异常策略。
 5. **入队策略必须显式。** 只有 `rejectEnqueue(true)` 会让 `SubmissionAwareBlockingQueue` 拒绝入队，没有任务标签能隐式改变调度。
@@ -363,7 +349,7 @@ parallel-in-scope 有一些已知的局限，它们是刻意的设计选择：
 - 不支持异构任务组合——`map(list, function)` 假设同构输入，异构任务用 Guava 原生 API 更合适
 - 不支持链式编排——它是批量执行器，不是异步编排框架，编排交给 Guava 或 CF
 
-这些局限是有意保留的：fail-fast 保持单一语义，滑动窗口需要预知总量，同构输入让类型安全和监控模型保持简单。
+这些局限是有意保留的：结局只按两种 join 策略决定，滑动窗口需要预知总量，同构输入让类型安全和监控模型保持简单。
 
 回到开头那个线程池死锁的问题。修完之后我问自己：这些并发代码里，有多少行是在解决"选工具"的问题，而不是在解决业务问题？
 

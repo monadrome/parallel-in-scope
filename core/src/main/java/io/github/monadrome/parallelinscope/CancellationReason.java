@@ -18,7 +18,12 @@ public final class CancellationReason {
         CANCELLED_BY_PARENT_SCOPE,
         /** The task's effective deadline expired. */
         DEADLINE_EXCEEDED,
-        /** A sibling failure triggered fail-fast cancellation. */
+        /**
+         * A sibling's non-success made the task moot. Under {@link JoinPolicy#FAIL_FAST} it marks
+         * the siblings cancelled after a failure or a direct member cancellation; under {@link
+         * JoinPolicy#AWAIT_ALL} it marks only a terminal combine skipped because some member did
+         * not succeed.
+         */
         ABORTED_BY_FAIL_FAST,
         /** A member cancellation caused a containing scope to stop. */
         CANCELLED_BY_MEMBER

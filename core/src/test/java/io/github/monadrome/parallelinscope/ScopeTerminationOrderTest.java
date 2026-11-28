@@ -7,13 +7,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
@@ -53,16 +50,11 @@ class ScopeTerminationOrderTest {
     @Test
     void twoElementFailuresSettlingOutOfInputOrderNameTheFirstInInputOrder() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
-        CountDownLatch bothSubmitted = new CountDownLatch(2);
+        SettleSignallingExecutor executor = new SettleSignallingExecutor(pool, 2);
         CountDownLatch listenerRegistered = new CountDownLatch(1);
         CountDownLatch failNow = new CountDownLatch(1);
-        CountDownLatch firstElementSettled = new CountDownLatch(1);
-        AtomicReference<Thread> firstElementThread = new AtomicReference<>();
-        ParRuntime runtime = ParRuntime.builder()
-                .register(
-                        ParId.of("pool"),
-                        new SettleSignallingExecutor(pool, bothSubmitted, firstElementThread, firstElementSettled))
-                .build();
+        ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("pool"), executor).build();
         Thread caller = Thread.currentThread();
         IllegalStateException firstFailure = new IllegalStateException("element 0");
         IllegalStateException secondFailure = new IllegalStateException("element 1");
@@ -75,20 +67,20 @@ class ScopeTerminationOrderTest {
                             Arrays.asList(0, 1),
                             index -> {
                                 if (index == 0) {
-                                    firstElementThread.set(Thread.currentThread());
+                                    executor.markCurrentRun();
                                     CancellationToken batchToken = verifyNotNull(TaskExecutionContext.current())
                                             .multiTaskContext()
                                             .cancellationToken();
                                     batchToken.addStateListener(state -> {
                                         failNow.countDown();
-                                        awaitQuietly(firstElementSettled);
+                                        SettleSignallingExecutor.await(executor.markedRunReturned());
                                     });
                                     listenerRegistered.countDown();
-                                    awaitQuietly(failNow);
+                                    SettleSignallingExecutor.await(failNow);
                                     throw firstFailure;
                                 }
-                                awaitQuietly(listenerRegistered);
-                                awaitQuietly(bothSubmitted);
+                                SettleSignallingExecutor.await(listenerRegistered);
+                                SettleSignallingExecutor.await(executor.handedOff());
                                 awaitCallerParked(caller);
                                 throw secondFailure;
                             },
@@ -113,85 +105,14 @@ class ScopeTerminationOrderTest {
     }
 
     /**
-     * Waits until the caller is parked in the batch's freeze wait: the batch, and with it the
-     * scope observer, exists before element 1 settles, so the scope observes element 1 first.
+     * Waits until the caller is parked in the batch's freeze wait, so the batch result object exists
+     * before element 1 settles: the interleaving under which the removed arrival-order observer saw
+     * element 1 first.
      */
     private static void awaitCallerParked(Thread caller) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (caller.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
             Thread.yield();
-        }
-    }
-
-    private static void awaitQuietly(CountDownLatch latch) {
-        try {
-            if (!latch.await(10, TimeUnit.SECONDS)) {
-                throw new AssertionError("latch was not released");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError("interrupted while waiting", e);
-        }
-    }
-
-    /**
-     * Counts handoffs and signals when the run that executed element 0 has returned, which is after
-     * element 0's future settled on that thread.
-     */
-    private static final class SettleSignallingExecutor extends AbstractExecutorService {
-        private final ExecutorService delegate;
-        private final CountDownLatch submitted;
-        private final AtomicReference<Thread> firstElementThread;
-        private final CountDownLatch firstElementSettled;
-
-        SettleSignallingExecutor(
-                ExecutorService delegate,
-                CountDownLatch submitted,
-                AtomicReference<Thread> firstElementThread,
-                CountDownLatch firstElementSettled) {
-            this.delegate = delegate;
-            this.submitted = submitted;
-            this.firstElementThread = firstElementThread;
-            this.firstElementSettled = firstElementSettled;
-        }
-
-        @Override
-        public void execute(Runnable command) {
-            delegate.execute(() -> {
-                try {
-                    command.run();
-                } finally {
-                    if (firstElementThread.get() == Thread.currentThread()) {
-                        firstElementSettled.countDown();
-                    }
-                }
-            });
-            submitted.countDown();
-        }
-
-        @Override
-        public void shutdown() {
-            delegate.shutdown();
-        }
-
-        @Override
-        public List<Runnable> shutdownNow() {
-            return delegate.shutdownNow();
-        }
-
-        @Override
-        public boolean isShutdown() {
-            return delegate.isShutdown();
-        }
-
-        @Override
-        public boolean isTerminated() {
-            return delegate.isTerminated();
-        }
-
-        @Override
-        public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
-            return delegate.awaitTermination(timeout, unit);
         }
     }
 }

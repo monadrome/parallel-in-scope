@@ -4,6 +4,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -41,6 +42,20 @@ final class PreparedStates {
         SettableFuture<T> task = SettableFuture.create();
         token.bind(Collections.singletonList(task), submitCanceller, timer);
         return task;
+    }
+
+    /**
+     * Binds the token under {@link JoinPolicy#AWAIT_ALL} to {@code count} never-completing task
+     * futures, with no submission pipeline, and returns them in bind order.
+     */
+    static List<SettableFuture<String>> bindAwaitingAll(
+            CancellationToken token, int count, ScheduledExecutorService timer) {
+        List<SettableFuture<String>> futures = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            futures.add(SettableFuture.create());
+        }
+        token.bind(futures, Futures.immediateVoidFuture(), timer, JoinPolicy.AWAIT_ALL);
+        return futures;
     }
 
     /** Window futures whose callables return their own index, as prepared for window submissions. */
