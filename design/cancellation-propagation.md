@@ -115,6 +115,10 @@ Rejected alternatives (2026-11-28):
   the batch token so that fail-fast reads `ABORTED_BY_FAIL_FAST`; a child token would read
   `CANCELLED_BY_PARENT_SCOPE` under fail-fast. Committing on the scope token after every member
   settled reaches only the combine, under one rule for batches and groups.
+- **Renaming `ABORTED_BY_FAIL_FAST` to `ABORTED_BY_SIBLING`** (maintainer, 2026-11-28). The name
+  reads oddly only for the skipped combine under `AWAIT_ALL`, where the scope token does commit
+  `FAIL_FAST`; the rename would break every caller's `switch` and the published documentation for
+  that one case. The kind's Javadoc states both uses instead.
 
 ## 2. Mechanic one: cancellation and failure travel on two different paths
 
