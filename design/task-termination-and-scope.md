@@ -192,8 +192,7 @@ settled never enters the derivation. The rules, in priority order:
   identity, since every element shares the batch name); the caller's own cancellation of the
   batch (`CANCELLED_BY_CALLER` with the batch name); `SUCCESS` when no element was cancelled; the
   first element cancelled directly (its own `CANCELLED_BY_CALLER`), which triggered any cascade;
-  the batch token's committed cancelling state through `TokenOutcomes`; the first cancelled
-  element's reason.
+  the first cancelled element's reason, which every element reads from the one batch token.
 - **Group** (`TaskGroup`): the first `FAILED` task, members in declaration order and then the
   terminal combine, with that task's name as `failedTask`; `SUCCESS` when every member and the
   combine succeeded; the first task cancelled directly, as `CANCELLED_BY_MEMBER` with its name;

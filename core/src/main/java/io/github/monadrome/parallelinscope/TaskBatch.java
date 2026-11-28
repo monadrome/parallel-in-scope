@@ -239,8 +239,9 @@ final class TaskBatch<T> implements AutoCloseable {
     private ScopeTermination deriveScopeTermination(String batchName, List<ImmediateResult<T>> frozen) {
         /* Priority: the first FAILED element in input order; the caller's own cancellation of the
          * batch; success when no element was cancelled; the first element cancelled directly,
-         * which triggered any cascade; the token's committed cancelling state; the first cancelled
-         * element. */
+         * which triggered any cascade; the first cancelled element. Every element is attributed
+         * from the one batch token, so any other cancelled element already carries the token's
+         * committed reason. */
         ImmediateResult<T> firstCancelled = null;
         ImmediateResult<T> firstDirectlyCancelled = null;
         for (ImmediateResult<T> result : frozen) {
@@ -267,13 +268,8 @@ final class TaskBatch<T> implements AutoCloseable {
         if (firstCancelled == null) {
             return ScopeTermination.succeeded();
         }
-        if (firstDirectlyCancelled != null) {
-            return ScopeTermination.cancelled(Verify.verifyNotNull(firstDirectlyCancelled.cancellationReason()));
-        }
-        CancellationReason committed =
-                batchToken == null ? null : TokenOutcomes.cancellationReason(batchToken, batchName, null);
-        return ScopeTermination.cancelled(
-                committed != null ? committed : Verify.verifyNotNull(firstCancelled.cancellationReason()));
+        ImmediateResult<T> named = firstDirectlyCancelled != null ? firstDirectlyCancelled : firstCancelled;
+        return ScopeTermination.cancelled(Verify.verifyNotNull(named.cancellationReason()));
     }
 
     /**

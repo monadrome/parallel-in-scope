@@ -256,12 +256,12 @@ member to avoid disguising a combine failure as a member failure.
 - attribution goes through the same package-private `TokenOutcomes` mapping table, with no new
   mapping; the combine's failure, direct cancellation, or timeout fixes the Group at the
   corresponding outcome, and members are already terminal with no siblings to roll back;
-- the combine is always the last task to complete, so its failure must be committed by the
-  framework synchronously as `FAIL_FAST` (`groupToken.failFastCancel()`) before convergence:
-  the synchronous commit guarantees the cascading cancellation observes the committed group
-  state and makes the failure record deterministically visible at convergence; member failures
-  keep the existing attribution rules unchanged (the group-level outcome preferentially keeps
-  the recorded failed task's outcome, see the lifecycle contract §6);
+- the combine is always the last task to complete, and its failure names the Group: the scope
+  termination is derived at convergence with the first failed task first
+  ([task-termination-and-scope.md](task-termination-and-scope.md) §4), so convergence needs no
+  synchronous token commit for it (the earlier `groupToken.failFastCancel()` on combine failure
+  was removed on 2026-11-28 as unobservable once that derivation landed); member failures keep
+  the existing attribution rules unchanged;
 - the combine reuses the Group's token system, `ParRuntime.timeoutScheduler()`, and the
   `TaskSubmissions` two-phase kernel, creating no new executor or timer service.
 

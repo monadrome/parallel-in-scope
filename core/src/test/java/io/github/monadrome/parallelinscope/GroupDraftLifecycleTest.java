@@ -329,6 +329,7 @@ class GroupDraftLifecycleTest {
             // Every entry that mutates the draft is confined to its creating thread, including the
             // configuration and submission entries, not only member declaration.
             assertRejectedOffThread(() -> start.closeGrace(Duration.ZERO));
+            assertRejectedOffThread(() -> start.joinPolicy(JoinPolicy.AWAIT_ALL));
             assertRejectedOffThread(start::submitAll);
 
             GroupDraft.Start stepStart = global.groupDraft("page-2", TIMEOUT);

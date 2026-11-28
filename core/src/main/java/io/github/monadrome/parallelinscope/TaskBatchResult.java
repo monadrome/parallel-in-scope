@@ -51,7 +51,12 @@ public final class TaskBatchResult<T> {
             List<ImmediateResult<T>> results,
             List<@Nullable TaskExitObservation<T>> completions,
             Map<String, Integer> unexitedExecutions) {
-        this(batchName, results, completions, unexitedExecutions, null);
+        this(
+                batchName,
+                results,
+                completions,
+                unexitedExecutions,
+                ScopeTermination.fromResults(batchName, ImmutableList.copyOf(results)));
     }
 
     TaskBatchResult(
@@ -59,13 +64,12 @@ public final class TaskBatchResult<T> {
             List<ImmediateResult<T>> results,
             List<@Nullable TaskExitObservation<T>> completions,
             Map<String, Integer> unexitedExecutions,
-            @Nullable ScopeTermination scopeTermination) {
+            ScopeTermination scopeTermination) {
         this.batchName = batchName;
         this.results = ImmutableList.copyOf(results);
         this.completions = Collections.unmodifiableList(new ArrayList<>(completions));
         this.unexitedExecutions = ImmutableMap.copyOf(unexitedExecutions);
-        this.termination =
-                scopeTermination == null ? ScopeTermination.fromResults(batchName, this.results) : scopeTermination;
+        this.termination = Verify.verifyNotNull(scopeTermination, "scope termination is derived before freezing");
     }
 
     /** Terminal values or failures in input order. */

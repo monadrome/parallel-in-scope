@@ -4,12 +4,14 @@ import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -40,6 +42,35 @@ class ScopeTerminationOrderTest {
         TaskBatchResult<String> result = batch.finish();
 
         assertSelectsTheFirstFailureInInputOrder(result, firstFailure);
+    }
+
+    /**
+     * A later element cancelled directly triggers the fail-fast cascade that cancels an earlier one:
+     * the directly cancelled element names the batch, not the first cancelled element in input
+     * order, which only reads the cascade.
+     */
+    @Test
+    void theDirectlyCancelledElementNamesTheBatchOverAnEarlierCascadeVictim() {
+        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        try {
+            CancellationToken token = new CancellationToken();
+            SettableFuture<String> first = SettableFuture.create();
+            SettableFuture<String> second = SettableFuture.create();
+            TaskBatch<String> batch = PreparedStates.batchOver(token, Arrays.asList(first, second));
+            token.bind(Arrays.asList(first, second), Futures.immediateVoidFuture(), timer);
+
+            second.cancel(false);
+            TaskBatchResult<String> result = batch.finish();
+
+            TerminationAssertions.assertCancelled(
+                    result.results().get(0).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
+            TerminationAssertions.assertCancelled(
+                    result.results().get(1).termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+            TerminationAssertions.assertScopeCancelled(
+                    result.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        } finally {
+            timer.shutdownNow();
+        }
     }
 
     /**

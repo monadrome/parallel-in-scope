@@ -377,14 +377,11 @@ final class CancellationToken {
      * Cancels this token as a fail-fast cancellation, committing {@code FAIL_FAST} before the
      * cascade runs.
      *
-     * <p>Intended for terminal combines, which are always the last task to complete. A group's
-     * combine failure must commit the group state synchronously, so convergence reading the token
-     * does not observe a still-{@code RUNNING} group and misattribute the terminal business
-     * failure as a cancellation. Under {@link JoinPolicy#AWAIT_ALL}, a group or batch whose members
-     * all settled with at least one non-success skips its combine through this path: every member
-     * is already settled, so the cascade reaches only the never-submitted combine, which reads
-     * {@code ABORTED_BY_FAIL_FAST}. Member failures keep the established rule and do not use this
-     * path.
+     * <p>Intended for terminal combines under {@link JoinPolicy#AWAIT_ALL}: a group or batch whose
+     * members all settled with at least one non-success skips its combine through this path. Every
+     * member is already settled, so the cascade reaches only the never-submitted combine, which
+     * reads {@code ABORTED_BY_FAIL_FAST}. Member failures keep the bind's own rule and do not use
+     * this path.
      */
     void failFastCancel() {
         if (transitionTo(FAIL_FAST)) {
