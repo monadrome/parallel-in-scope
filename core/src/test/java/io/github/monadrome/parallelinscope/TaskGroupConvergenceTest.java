@@ -46,7 +46,7 @@ class TaskGroupConvergenceTest {
     private static final int ROUNDS = 200;
 
     @Test
-    void theFirstFailedMemberInDeclarationOrderNamesTheGroupUnderConcurrentMemberFailures() throws Exception {
+    void firstWriterNamesTheGroupUnderConcurrentMemberFailures() throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(MEMBERS);
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
