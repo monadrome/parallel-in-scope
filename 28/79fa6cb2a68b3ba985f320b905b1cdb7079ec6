@@ -1,0 +1,29 @@
+CHANGELOG.md
+  s_d632f9c7dee326::t_3415497bd96576 17-29
+core/src/test/java/io/github/monadrome/parallelinscope/ScopeTerminationOrderTest.java
+  s_d632f9c7dee326::t_ad859b764e38d9 1-36,38-197
+core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java
+  s_d632f9c7dee326::t_4c3dce451ca062 230-270,272-275
+design/task-termination-and-scope.md
+  s_d632f9c7dee326::t_7c20408c71f9fc 187-215
+  s_d632f9c7dee326::t_cc4c0264c9cd1d 290-291
+  s_d632f9c7dee326::t_4303c5a816063a 312-314
+core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java
+  s_d632f9c7dee326::t_95823a4e9fe9b1 961-963
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "2879fa6cb2a68b3ba985f320b905b1cdb7079ec6",
+  "prompts": {},
+  "sessions": {
+    "s_d632f9c7dee326": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_ac4ff331-d98c-404b-a4b4-2981bdd754ef",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
