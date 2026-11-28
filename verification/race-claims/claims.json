@@ -157,8 +157,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "        for (MemberState member : membersAndTerminal) {\n            TaskTermination<Object> termination = member.termination;\n",
-          "replace": "        for (MemberState member : membersAndTerminal.reverse()) {\n            TaskTermination<Object> termination = member.termination;\n"
+          "find": "        for (MemberState member : membersAndTerminal) {\n            TaskTermination<Object> termination = com.google.common.base.Verify.verifyNotNull(\n",
+          "replace": "        for (MemberState member : membersAndTerminal.reverse()) {\n            TaskTermination<Object> termination = com.google.common.base.Verify.verifyNotNull(\n"
         }
       ],
       "tests": "AwaitAllJoinPolicyTest#twoMemberFailuresNameTheFirstInDeclarationOrderWhicheverSettledFirst",
