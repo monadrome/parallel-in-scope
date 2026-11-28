@@ -6,8 +6,9 @@ package io.github.monadrome.parallelinscope;
  *
  * <p>The policy changes only when the scope's outcome is decided. Once it is decided, everything
  * still running is cancelled and interrupted exactly as before. A deadline, a {@code cancelOn}
- * source, and an enclosing scope's cancellation cancel the scope under either policy. Either way the scope termination is the first failure in input or declaration order when
- * any member failed (see {@link ScopeTermination}), and {@code orThrow()} throws that failure.
+ * source, and an enclosing scope's cancellation cancel the scope under either policy. Either way
+ * the scope termination is the first failure in input or declaration order when any member failed
+ * (see {@link ScopeTermination}), and {@code orThrow()} throws that failure.
  */
 public enum JoinPolicy {
 
