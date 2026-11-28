@@ -8,8 +8,8 @@
   `GroupStart.joinPolicy(JoinPolicy)` (declared before the first member). `FAIL_FAST` is the
   default and keeps today's behavior. Under `AWAIT_ALL` a failed or directly cancelled member ends
   only itself: its siblings run to completion, a batch's sliding window keeps submitting, and the
-  result holds every member's own outcome. The deadline, `cancelOn`, enclosing-scope
-  cancellation, and `close()` still cancel every unfinished member. A declared group combine or
+  result holds every member's own outcome. The deadline, `cancelOn`, and enclosing-scope
+  cancellation still cancel every unfinished member. A declared group combine or
   `mapAndCombine` combine still runs only when every member succeeded, and is otherwise cancelled
   with `ABORTED_BY_FAIL_FAST` once the last member settles. The scope termination and `orThrow()`
   report the first failure in input or declaration order under both policies. Before, a caller

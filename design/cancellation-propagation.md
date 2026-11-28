@@ -71,14 +71,15 @@ declares one `JoinPolicy` at admission; the default is `FAIL_FAST` and there is 
 default. The policy chooses only when the scope's outcome is decided; what follows the decision
 (commit, cascade, interrupt, attribute, freeze) is shared.
 
-- MUST: under `FAIL_FAST`, the first member failure or cancellation commits `FAIL_FAST` on the
-  scope token and cancels every unfinished member; a group's direct member cancellation also
-  cancels the group token and every unfinished member token.
+- MUST: under `FAIL_FAST`, the first member failure or cancellation cancels every unfinished
+  member. A failure commits `FAIL_FAST` on the scope token, so its siblings read
+  `ABORTED_BY_FAIL_FAST`; a group's direct member cancellation instead cancels the group token and
+  every unfinished member token, so its siblings read `CANCELLED_BY_PARENT_SCOPE`.
 - MUST: under `AWAIT_ALL`, no member's failure or cancellation commits a token state or cancels a
   sibling; the scope token commits `COMPLETED` when every bound future has settled, and a
   batch's sliding window keeps refilling.
 - MUST: the deadline, a member deadline escalating to its group, `cancelOn`, parent propagation,
-  and `close()` cancel the scope under either policy; a `COMPLETED` token never propagates
+  and the internal scope `close()` cancel the scope under either policy; a `COMPLETED` token never propagates
   cancellation (`shouldInterruptCurrentThread()` is false for it).
 - MUST: a terminal combine runs only when every member succeeded. Under `AWAIT_ALL`, once every
   member has settled and any did not succeed, the settling thread commits `FAIL_FAST` on the

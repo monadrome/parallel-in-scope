@@ -295,8 +295,8 @@ for (ExecutorWaitReport.Component cycle : global.executorWaitReport().cyclicComp
 
 **现在的回答：** 我们曾经实现过 `failFast` 开关，后来主动删除了它：它让结果模型膨胀、取消语义分裂、
 失败被掩盖。0.5.0 重新提供的不是开关，而是一个按作用域声明的 `JoinPolicy`：默认 `FAIL_FAST`，
-或 `AWAIT_ALL`（全部成员落定时才决定结局）。它不新增结果状态，deadline、`cancelOn`、外层作用域和
-`close()` 照样取消，失败仍是 `FAILED` 并由 `orThrow()` 抛出。开放的策略接口、`IGNORE`/`COLLECT`
+或 `AWAIT_ALL`（全部成员落定时才决定结局）。它不新增结果状态，deadline、`cancelOn` 和外层作用域
+照样取消，失败仍是 `FAILED` 并由 `orThrow()` 抛出。开放的策略接口、`IGNORE`/`COLLECT`
 这类形式仍然不做，理由见 [Idea Graveyard](idea-graveyard.md)。
 
 ### 内置重试（Retry）

@@ -244,10 +244,12 @@ caller's cancellation, and the token's committed state).
 
 Rules:
 
-- a non-success member outcome cancels the other unfinished members;
+- under `JoinPolicy.FAIL_FAST` a non-success member outcome cancels the other unfinished members;
+  under `JoinPolicy.AWAIT_ALL` it ends only that member
+  ([cancellation-propagation.md](cancellation-propagation.md) §1.1);
 - `SUCCESS` can be fixed only when every frozen member succeeded;
-- a single directly cancelled member cascades immediately: the group token is cancelled first,
-  then the remaining unfinished members' tokens;
+- under `JoinPolicy.FAIL_FAST` a single directly cancelled member cascades immediately: the group
+  token is cancelled first, then the remaining unfinished members' tokens;
 - the completion reason never depends on completion order, including when the group converges
   while the group token is still `RUNNING` (member observers fire before the group bind
   callback);

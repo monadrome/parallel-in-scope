@@ -107,7 +107,7 @@ for (ImmediateResult<Quote> quote : quotes.results()) {
 ```
 
 每个元素都会运行完，包括滑窗尚未提交的元素；`results()` 保存每个元素自己的结果，失败元素保持
-`FAILED` 并带 `FailureCause`。批次 deadline、`cancelOn`、外层作用域的取消和 `close()` 照样取消
+`FAILED` 并带 `FailureCause`。批次 deadline、`cancelOn` 和外层作用域的取消照样取消
 所有未完成元素，因此失败之后到期的 deadline 会以 `DEADLINE_EXCEEDED` 结束剩余元素。作用域终止
 与 `orThrow()` 指向输入顺序上的第一个失败，与 fail-fast 相同。优先用它，而不是在函数里捕获异常
 并返回降级值：宽泛的 `catch` 也会捕获 deadline 或 `cancelOn` 投递给元素的取消，且降级值算作成功。
@@ -172,8 +172,7 @@ combine 在提交线程 inline，明确注册的 direct executor 保持支持。
 运行、不受兄弟影响时（例如停机时逐个停止子系统），在首个成员之前声明
 `.joinPolicy(JoinPolicy.AWAIT_ALL)`：失败或被直接取消的成员只结束它自己，`results()` 保存每个成员
 自己的结果。此时已声明的 combine 在最后一个成员落定且有成员未成功时以 `ABORTED_BY_FAIL_FAST`
-取消。组 deadline、成员 deadline、`cancelOn`、外层作用域和 `close()` 在两种策略下都会取消所有
-未完成成员。
+取消。组 deadline、成员 deadline、`cancelOn` 和外层作用域在两种策略下都会取消所有未完成成员。
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");

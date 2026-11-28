@@ -8,6 +8,7 @@ import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -15,11 +16,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
 import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -55,27 +56,10 @@ class AwaitAllJoinPolicyTest {
     private static final Logger AGGREGATE_FUTURE =
             Logger.getLogger("com.google.common.util.concurrent.AggregateFuture");
 
-    private static Level previousAggregateLevel;
-
     private ExecutorService pool;
     private ExecutorService innerPool;
     private ScheduledExecutorService timer;
     private ParRuntime runtime;
-
-    /*
-     * Several tests fail more than one aggregated input on purpose; Guava logs each extra failure at
-     * SEVERE. The assertions cover the behavior, so the noise is muted for this class.
-     */
-    @BeforeAll
-    static void muteAggregateFailureLogging() {
-        previousAggregateLevel = AGGREGATE_FUTURE.getLevel();
-        AGGREGATE_FUTURE.setLevel(Level.OFF);
-    }
-
-    @AfterAll
-    static void restoreAggregateFailureLogging() {
-        AGGREGATE_FUTURE.setLevel(previousAggregateLevel);
-    }
 
     @AfterEach
     void cleanUp() {
@@ -281,20 +265,27 @@ class AwaitAllJoinPolicyTest {
 
     @Test
     void aGroupDeadlineAfterAFailureCancelsOnlyUnfinishedMembers() {
-        runtime = ParRuntime.builder().build();
+        ManualClock clock = new ManualClock();
+        runtime = ParRuntime.builder()
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
+                .build();
         IllegalStateException failure = new IllegalStateException("m0");
         SettableFuture<String> failed = SettableFuture.create();
-        failed.setException(failure);
         SettableFuture<String> succeeded = SettableFuture.create();
-        succeeded.set("ok");
         SettableFuture<String> neverSettles = SettableFuture.create();
-
-        TaskGroupResult<Void> result = runtime.group("deadline-after-failure", Duration.ofMillis(200))
+        TaskGroup<Void> group = runtime.groupDraft("deadline-after-failure", Duration.ofSeconds(5))
                 .joinPolicy(JoinPolicy.AWAIT_ALL)
                 .adopt(TaskKey.<String>named("m0"), failed)
                 .adopt(TaskKey.<String>named("m1"), succeeded)
                 .adopt(TaskKey.<String>named("m2"), neverSettles)
-                .runAll();
+                .submitAll();
+
+        failed.setException(failure);
+        succeeded.set("ok");
+        assertThat(neverSettles.isCancelled()).isFalse();
+        clock.advance(Duration.ofSeconds(5));
+        TaskGroupResult<Void> result = group.finish();
 
         TerminationAssertions.assertUserFailure(result.resultOf("m0").termination());
         assertThat(result.resultOf("m1").termination().value()).isEqualTo("ok");
@@ -457,34 +448,85 @@ class AwaitAllJoinPolicyTest {
     }
 
     @Test
-    void aBatchDeadlineAfterAFailureCancelsOnlyUnfinishedElements() {
+    void aBatchDeadlineAfterAFailureCancelsOnlyUnfinishedElements() throws Exception {
+        ManualClock clock = new ManualClock();
         pool = Executors.newFixedThreadPool(2);
-        runtime = ParRuntime.builder().register(ParId.of("pool"), pool).build();
+        SettleSignallingExecutor executor = new SettleSignallingExecutor(pool, 2);
+        runtime = ParRuntime.builder()
+                .register(ParId.of("pool"), executor)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
+                .build();
         IllegalStateException failure = new IllegalStateException("element 0");
-        CountDownLatch never = new CountDownLatch(1);
-
-        TaskBatchResult<Integer> result = runtime.par(ParId.of("pool"))
+        CountDownLatch secondStarted = new CountDownLatch(1);
+        AtomicReference<TaskBatchResult<Integer>> outcome = new AtomicReference<>();
+        Thread caller = new Thread(() -> outcome.set(runtime.par(ParId.of("pool"))
                 .map(
                         Arrays.asList(0, 1),
                         index -> {
                             if (index == 0) {
+                                executor.markCurrentRun();
                                 throw failure;
                             }
-                            try {
-                                never.await();
-                            } catch (InterruptedException e) {
-                                Thread.currentThread().interrupt();
-                            }
+                            secondStarted.countDown();
+                            blockUntilInterrupted();
                             return index;
                         },
-                        BatchOptions.timeout("deadline-after-failure", Duration.ofMillis(200))
-                                .joinPolicy(JoinPolicy.AWAIT_ALL));
+                        BatchOptions.timeout("deadline-after-failure", Duration.ofSeconds(5))
+                                .joinPolicy(JoinPolicy.AWAIT_ALL))));
+        caller.start();
 
+        SettleSignallingExecutor.await(executor.markedRunReturned());
+        SettleSignallingExecutor.await(secondStarted);
+        clock.advance(Duration.ofSeconds(5));
+        caller.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertThat(caller.isAlive()).isFalse();
+        TaskBatchResult<Integer> result = verifyNotNull(outcome.get());
         TerminationAssertions.assertUserFailure(result.results().get(0).termination());
         TerminationAssertions.assertCancelled(
                 result.results().get(1).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         TerminationAssertions.assertScopeFailed(result.termination());
         assertThatThrownBy(result::orThrow).isSameAs(failure);
+    }
+
+    /** Several await-all failures are ordinary outcomes; no aggregate may log them at SEVERE. */
+    @Test
+    void severalElementFailuresUnderAwaitAllAreNotLoggedAsAggregateFailures() {
+        pool = Executors.newFixedThreadPool(3);
+        runtime = ParRuntime.builder().register(ParId.of("pool"), pool).build();
+        Par par = runtime.par(ParId.of("pool"));
+        List<LogRecord> logged = new CopyOnWriteArrayList<>();
+        Handler capture = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                logged.add(record);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        AGGREGATE_FUTURE.addHandler(capture);
+        try {
+            BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
+                    Arrays.asList(0, 1, 2),
+                    index -> {
+                        throw new IllegalStateException("element " + index);
+                    },
+                    BatchOptions.timeout("many-failures", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL),
+                    par,
+                    values -> values.size());
+
+            assertThat(result.batchResult().terminationKindCounts())
+                    .containsEntry(TaskTermination.Kind.FAILED, 3)
+                    .hasSize(1);
+        } finally {
+            AGGREGATE_FUTURE.removeHandler(capture);
+        }
+        assertThat(logged).extracting(LogRecord::getLevel).doesNotContain(Level.SEVERE);
     }
 
     @Test

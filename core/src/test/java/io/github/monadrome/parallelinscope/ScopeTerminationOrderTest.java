@@ -142,7 +142,10 @@ class ScopeTerminationOrderTest {
      */
     private static void awaitCallerParked(Thread caller) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (caller.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+        while (caller.getState() != Thread.State.WAITING) {
+            if (System.nanoTime() >= deadline) {
+                throw new AssertionError("the caller never parked in the batch freeze wait");
+            }
             Thread.yield();
         }
     }

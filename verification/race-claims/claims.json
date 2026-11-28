@@ -251,13 +251,13 @@
     {
       "id": "await-all-batch-combine-skip",
       "protocol": "Par executeCombined",
-      "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled with a non-success, committing FAIL_FAST on the batch token cancels the never-submitted combine as ABORTED_BY_FAIL_FAST; without it the combine would stay pending until the batch deadline.",
+      "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled, a successfulAsList listener submits the combine when all succeeded and otherwise commits FAIL_FAST on the batch token, cancelling the never-submitted combine as ABORTED_BY_FAIL_FAST; without the commit the combine would stay pending until the batch deadline.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
         {
-          "find": "                        if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {",
-          "replace": "                        if (options.joinPolicy() == JoinPolicy.FAIL_FAST) {"
+          "find": "                                } else {\n                                    unit.cancellationToken().failFastCancel();\n                                }\n",
+          "replace": "                                } else {\n                                }\n"
         }
       ],
       "tests": "AwaitAllJoinPolicyTest#mapAndCombineSkipsTheCombineOnceEveryElementSettledWithAFailure",

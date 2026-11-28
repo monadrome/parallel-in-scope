@@ -12,12 +12,13 @@
 
 The current result contract separates the cancellation reason from execution facts: a task
 freezes as `Cancelled(CancellationReason)`, and whether user code started stays on the internal
-execution record; a Batch/Group freezes as the three-state `ScopeTermination`, keeping
-only the primary cause committed by a single CAS. The legacy outcome mapping is removed along
+execution record; a Batch/Group freezes as the three-state `ScopeTermination`, derived once at
+convergence from the frozen member results
+([task-termination-and-scope.md](task-termination-and-scope.md) §4). The legacy outcome mapping is removed along
 with the internal outcome enum: `GROUP_CANCELLED`, `MEMBER_CANCELLED`, and `FAIL_FAST` are no
 longer task reasons, and a task's cancellation reason is expressed only by `CancellationReason`. Reason objects carry the source identity of the parent, member,
-deadline, or request entry; late business failures stay in member results and diagnostics and do
-not overwrite an already-committed scope cause.
+deadline, or request entry; a recorded member failure outranks every cancellation in the scope
+termination, even one that committed first.
 
 ### 8.1 Token structure
 
@@ -154,15 +155,12 @@ futures): `TIMEOUT`/`FAIL_FAST`/`CANCELLED` map to
 tokens still `RUNNING` means no framework path ever touched the member, i.e. direct user
 cancellation, recorded `MEMBER_CANCELLED`.
 
-The group-level outcome is likewise derived by reading the group token
-(`TaskGroupResult.termination()`): `TIMEOUT` → `TIMEOUT`; `FAIL_FAST` → when a failed member
-exists, keep that member's own outcome (`USER_FAILURE`/`SUBMISSION_FAILURE`), otherwise
-(fail-fast triggered by direct member cancellation) record `MEMBER_CANCELLED`;
-`PROPAGATED_CANCELLED` → attributed `TIMEOUT` or `GROUP_CANCELLED` per `originState()`;
-`CANCELLED` (request source, internal direct group cancellation, or direct member cancellation
-cascading) → `GROUP_CANCELLED`; while the token is still `RUNNING`/`COMPLETED`, a recorded failed
-task keeps its outcome first (failure attribution does not drift with completion order),
-otherwise all members successful records `SUCCESS`, otherwise `MEMBER_CANCELLED`.
+The group-level outcome (`TaskGroupResult.termination()`) is derived at convergence from the
+frozen member and combine terminations first and the group token second; the priority order is
+owned by [task-termination-and-scope.md](task-termination-and-scope.md) §4: the first failed task
+in declaration order, then all-success, then the first directly cancelled member
+(`CANCELLED_BY_MEMBER`), then the caller's own cancellation, then the group token's committed
+state.
 
 Nested submissions have non-unique terminal states but deterministic attribution: a nested batch
 inside a member callable inherits the group deadline, gets bound itself, and arms its own timer,
