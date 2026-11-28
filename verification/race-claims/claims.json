@@ -14,7 +14,7 @@
       ],
       "tests": "CancellationTokenTest,TaskGroupCombineGuardCancellationTest,TaskGroupConvergenceTest",
       "expect": "failure",
-      "note": "TaskGroupConvergenceTest.theFirstFailedMemberInDeclarationOrderNamesTheGroupUnderConcurrentMemberFailures asserts USER_FAILURE, directly exercising the attribution window."
+      "note": "TaskGroupConvergenceTest.firstWriterNamesTheGroupUnderConcurrentMemberFailures asserts USER_FAILURE, directly exercising the attribution window."
     },
     {
       "id": "first-wins-cancellation",
