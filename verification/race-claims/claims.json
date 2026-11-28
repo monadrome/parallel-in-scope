@@ -8,8 +8,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "                        transitionTo(FAIL_FAST);\n                        cancelBoundWork(allFutures);",
-          "replace": "                        cancelBoundWork(allFutures);\n                        transitionTo(FAIL_FAST);"
+          "find": "                            transitionTo(FAIL_FAST);\n                            cancelBoundWork(allFutures);",
+          "replace": "                            cancelBoundWork(allFutures);\n                            transitionTo(FAIL_FAST);"
         }
       ],
       "tests": "CancellationTokenTest,TaskGroupCombineGuardCancellationTest,TaskGroupConvergenceTest",
