@@ -30,8 +30,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Under {@link JoinPolicy#FAIL_FAST} a failed batch typically holds the failure, the elements
  * that succeeded before it, and siblings cancelled with {@link
  * CancellationReason.Kind#ABORTED_BY_FAIL_FAST}. Under {@link JoinPolicy#AWAIT_ALL} every element
- * holds its own outcome; only a deadline, a {@code cancelOn} source, an enclosing scope, or {@code
- * close()} cancels elements.
+ * holds its own outcome; only a deadline, a {@code cancelOn} source, or an enclosing scope cancels
+ * elements.
  *
  * <p>Terminal results do not prove resource release: cancellation can settle before an execution exits.
  * Check executionExitConfirmed before releasing resources shared by this batch's direct executions.

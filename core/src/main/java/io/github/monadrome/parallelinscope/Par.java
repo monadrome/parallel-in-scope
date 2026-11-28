@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -319,12 +320,9 @@ public final class Par {
     /** Whether every future is done and succeeded; callers pass only settled futures. */
     private static boolean allSucceeded(List<? extends ListenableFuture<?>> futures) {
         for (ListenableFuture<?> future : futures) {
-            if (future.isCancelled()) {
-                return false;
-            }
             try {
                 Futures.getDone(future);
-            } catch (ExecutionException failed) {
+            } catch (ExecutionException | CancellationException notSuccessful) {
                 return false;
             }
         }
