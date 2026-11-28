@@ -1,0 +1,41 @@
+design/cancellation-propagation.md
+  s_d632f9c7dee326::t_7a013df18eed83 22-28
+  s_d632f9c7dee326::t_d7718fc081aa7e 67-117
+docs/en/user-guide.md
+  s_d632f9c7dee326::t_417528fbb7547d 160-162
+  s_d632f9c7dee326::t_66690ee83f40cf 110-138
+  s_d632f9c7dee326::t_a5127c26ea2047 200-207
+core/src/main/java/io/github/monadrome/parallelinscope/BatchOptions.java
+  s_d632f9c7dee326::t_d011b70dde7612 18-19
+design/batch-terminal-combine.md
+  s_d632f9c7dee326::t_ab4f427bab07d0 21-23
+core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
+  s_d632f9c7dee326::t_09bf681cfa2d9e 47-60
+core/src/main/java/io/github/monadrome/parallelinscope/JoinPolicy.java
+  s_d632f9c7dee326::t_d57d8168bb3a34 1-31
+core/src/test/java/io/github/monadrome/parallelinscope/AwaitAllJoinPolicyTest.java
+  s_d632f9c7dee326::t_522a40a1c1cc04 307-334
+  s_d632f9c7dee326::t_0a1c9a52709438 1-306,335-593
+core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java
+  s_d632f9c7dee326::t_7cd1c886ad4a95 21-26
+core/src/main/java/io/github/monadrome/parallelinscope/Par.java
+  s_d632f9c7dee326::t_2fa2db60426451 125-126
+core/src/test/java/io/github/monadrome/parallelinscope/SettleSignallingExecutor.java
+  s_d632f9c7dee326::t_6954d2a1738c3f 1-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "7965e6b18b9aacd084e2afc2ac428a444fd55446",
+  "prompts": {},
+  "sessions": {
+    "s_d632f9c7dee326": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_ac4ff331-d98c-404b-a4b4-2981bdd754ef",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
