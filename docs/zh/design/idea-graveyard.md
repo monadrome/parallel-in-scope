@@ -23,8 +23,8 @@
 1. **结果模型爆炸。** `AWAIT_ALL` 不新增任何结果状态。每个成员本来就有自己的 `TaskTermination`，
    fail-fast 下失败的批次也已经是"1 个 FAILED + 若干 SUCCESS + 其余 ABORTED_BY_FAIL_FAST"；作用域终止
    仍是 SUCCESS / FAILED / CANCELLED 三态，有一个失败就是 `FAILED`，`orThrow()` 的门槛不变。
-2. **取消语义模糊。** 变化的只是"何时决定结局"，不是取消本身。deadline、`cancelOn`、外层作用域和
-   `close()` 在两种策略下以同样方式取消并中断；`bind()` 只按策略选择用哪个聚合来判定结局，
+2. **取消语义模糊。** 变化的只是"何时决定结局"，不是取消本身。deadline、`cancelOn` 和外层作用域
+   在两种策略下以同样方式取消并中断；`bind()` 只按策略选择用哪个聚合来判定结局，
    之后的提交、级联、中断、归因、冻结都是同一条路径。
 3. **隐藏了真正的问题。** 失败仍是 `FAILED` 并保留 `FailureCause`，作用域仍报告第一个失败，
    `orThrow()` 仍抛出它；默认仍是 fail-fast。

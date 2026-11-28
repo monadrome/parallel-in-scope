@@ -14,7 +14,7 @@ a failed or directly cancelled member ends only itself (see the [user guide](../
 An earlier `failFast` switch was removed because it multiplied result states, split cancellation
 into two paths, and hid real failures. `AWAIT_ALL` answers each point: it adds no result or scope
 state (per-member `TaskTermination` already carries partial outcomes, and a scope with a failure
-is `FAILED`), the deadline, `cancelOn`, enclosing scopes, and `close()` cancel exactly as under
+is `FAILED`), the deadline, `cancelOn`, and enclosing scopes cancel exactly as under
 fail-fast, and a failure stays `FAILED`, names the scope, and is thrown by `orThrow()`. Catching
 degradable business exceptions inside the task function and returning a domain result still
 works; call `Checkpoints.checkpoint()` before degrading, because a broad `catch (Exception e)`

@@ -126,8 +126,8 @@ for (ImmediateResult<Quote> quote : quotes.results()) {
 
 Every element runs to completion, including those the sliding window has not submitted yet, and
 `results()` holds each element's own outcome: a failed element stays `FAILED` with its
-`FailureCause`. The batch deadline, `cancelOn`, an enclosing scope's cancellation, and `close()`
-still cancel every unfinished element, so a deadline that fires after a failure ends the remaining
+`FailureCause`. The batch deadline, `cancelOn`, and an enclosing scope's cancellation still cancel
+every unfinished element, so a deadline that fires after a failure ends the remaining
 elements with `DEADLINE_EXCEEDED`. The scope termination and `orThrow()` name the first failure in
 input order, as under fail-fast. Prefer this over catching exceptions inside the function and
 returning a fallback value: a broad `catch` also catches the cancellation that a deadline or
@@ -203,7 +203,7 @@ member when every member must run regardless of its siblings, such as stopping e
 during shutdown: a failed or directly cancelled member ends only itself, and `results()` holds every
 member's own outcome. A declared combine is then cancelled with `ABORTED_BY_FAIL_FAST` once the last
 member settles and any member did not succeed. The group deadline, a member deadline, `cancelOn`,
-an enclosing scope, and `close()` cancel every unfinished member under either policy.
+and an enclosing scope cancel every unfinished member under either policy.
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");

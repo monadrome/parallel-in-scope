@@ -63,8 +63,9 @@ public interface GroupStart {
      * this member's result. The key supplies the name and type exactly as for {@link #par}.
      *
      * <p>From {@code runAll()} on the group owns {@code source}. Whatever cancels the group's
-     * unfinished members — a failure, a deadline, {@link #cancelOn}, ancestor cancellation, or a
-     * directly cancelled member — cancels the source with {@code cancel(true)}. When {@code
+     * unfinished members — a deadline, {@link #cancelOn}, ancestor cancellation, and under {@link
+     * JoinPolicy#FAIL_FAST} a failure or a directly cancelled member — cancels the source with
+     * {@code cancel(true)}. When {@code
      * runAll()} fails admission, every adopted source is cancelled; a stale-stage or
      * thread-confinement violation throws before the draft is consumed and leaves the sources
      * untouched. Do not cancel
@@ -201,8 +202,8 @@ public interface GroupStart {
      * themselves; every other member runs to completion and keeps its own result. A declared
      * combine still runs only when every member succeeded; otherwise it is cancelled without
      * running once the last member settles. The group deadline, a member deadline, {@link
-     * #cancelOn(ListenableFuture)}, an enclosing scope's cancellation, and {@code close()} still
-     * cancel every unfinished member. The group termination is the first failure in declaration
+     * #cancelOn(ListenableFuture)}, and an enclosing scope's cancellation still cancel every
+     * unfinished member. The group termination is the first failure in declaration
      * order, which {@link TaskGroupResult#orThrow()} throws.
      *
      * <p>Callable only before the first member is declared.
