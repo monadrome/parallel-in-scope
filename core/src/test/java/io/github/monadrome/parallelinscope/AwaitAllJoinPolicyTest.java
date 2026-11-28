@@ -427,6 +427,23 @@ class AwaitAllJoinPolicyTest {
     }
 
     @Test
+    void mapAndCombineRunsTheCombineWhenEveryElementSucceeded() {
+        pool = Executors.newFixedThreadPool(2);
+        runtime = ParRuntime.builder().register(ParId.of("pool"), pool).build();
+        Par par = runtime.par(ParId.of("pool"));
+
+        BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
+                Arrays.asList(1, 2, 3),
+                index -> index,
+                BatchOptions.timeout("all-succeed", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL),
+                par,
+                values -> values.stream().mapToInt(Integer::intValue).sum());
+
+        assertThat(result.terminalValueOrThrow()).isEqualTo(6);
+        TerminationAssertions.assertScopeSucceeded(result.termination());
+    }
+
+    @Test
     void theSlidingWindowKeepsRefillingAfterAnElementFails() {
         pool = Executors.newFixedThreadPool(1);
         runtime = ParRuntime.builder().register(ParId.of("pool"), pool).build();
