@@ -27,6 +27,12 @@ import org.jspecify.annotations.Nullable;
  * rethrown as-is when unchecked and wrapped in {@link CompletionException} when checked. A batch
  * that did not succeed without recording such a failure throws {@link CancellationException}.
  *
+ * <p>Under {@link JoinPolicy#FAIL_FAST} a failed batch typically holds the failure, the elements
+ * that succeeded before it, and siblings cancelled with {@link
+ * CancellationReason.Kind#ABORTED_BY_FAIL_FAST}. Under {@link JoinPolicy#AWAIT_ALL} every element
+ * holds its own outcome; only a deadline, a {@code cancelOn} source, an enclosing scope, or {@code
+ * close()} cancels elements.
+ *
  * <p>Terminal results do not prove resource release: cancellation can settle before an execution exits.
  * Check executionExitConfirmed before releasing resources shared by this batch's direct executions.
  * Nested calls must separately confirm their own execution exit; confirmation is not transitive.

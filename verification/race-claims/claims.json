@@ -148,6 +148,121 @@
       "tests": "ExecutionPhaseHintFutureTest#aCancellationLandingBetweenThePhaseClaimAndTheExecutionClaimSkipsUserCodeAndReleasesTheCallable",
       "expect": "failure",
       "note": "The prepared-state test parks the runner inside the claim and lands the cancellation; dropping the skip makes the slot stay UNCLAIMED and keeps the callable, both asserted before the claim resumes. The final-tree PIT partition kills the same window's three surviving mutants (afterDone conditional negation, skipExecutionIfPending removal, releaseCallable removal) with this test. The claimExecution TRUE_RETURNS mutant forces the return only after the real claim CAS runs and is equivalent: a failed claim is reachable only when skipIfPending already won, which implies the callable was released and the future completed as cancelled, so the flipped local never reaches user code."
+    },
+    {
+      "id": "group-scope-termination-declaration-order",
+      "protocol": "TaskGroup scope-termination derivation",
+      "claim": "A group's failed task is the first FAILED task in declaration order (members, then the combine), read at convergence; when the later-declared member fails first, termination(), failedTaskName(), and orThrow() still name the earlier-declared one.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "        for (MemberState member : membersAndTerminal) {\n            TaskTermination<Object> termination = member.termination;\n",
+          "replace": "        for (MemberState member : membersAndTerminal.reverse()) {\n            TaskTermination<Object> termination = member.termination;\n"
+        }
+      ],
+      "tests": "AwaitAllJoinPolicyTest#twoMemberFailuresNameTheFirstInDeclarationOrderWhicheverSettledFirst",
+      "expect": "failure",
+      "note": "Under AWAIT_ALL both adopted members fail without a cascade, so the test settles m1 before m0 deterministically; the removed first-writer slot named m1."
+    },
+    {
+      "id": "await-all-token-decides-on-settle",
+      "protocol": "CancellationToken bind join policy",
+      "claim": "Under AWAIT_ALL the bind's business outcome is successfulAsList, so no future's failure or cancellation commits FAIL_FAST or cancels the bound work; the token commits COMPLETED only once every future settled, and a batch's sliding window keeps refilling after an element fails.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "        boolean failFast = checkNotNull(joinPolicy, \"joinPolicy cannot be null\") == JoinPolicy.FAIL_FAST;\n",
+          "replace": "        boolean failFast = checkNotNull(joinPolicy, \"joinPolicy cannot be null\") != null;\n"
+        }
+      ],
+      "tests": "AwaitAllJoinPolicyTest#anAwaitAllTokenCompletesOnlyWhenEveryBoundFutureSettledAndNeverCommitsFailFast,AwaitAllJoinPolicyTest#theSlidingWindowKeepsRefillingAfterAnElementFails,AwaitAllJoinPolicyTest#aBestEffortBatchRunsEveryElementAndReportsTheFailure",
+      "expect": "failure",
+      "note": "The mutation makes every bind fail-fast; the token test sees FAIL_FAST and a cancelled sibling, the window test sees the unsubmitted elements abandoned, and the batch use case sees siblings cancelled."
+    },
+    {
+      "id": "completed-token-does-not-propagate",
+      "protocol": "ParentCancellationLink parentFinished",
+      "claim": "A parent token that committed COMPLETED, including an AWAIT_ALL scope whose members failed, must not propagate cancellation to its still-running children; every cancelling state, including a FAIL_FAST or TIMEOUT parent of an AWAIT_ALL child, still does.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "            return this != RUNNING && this != COMPLETED;",
+          "replace": "            return this != RUNNING;"
+        }
+      ],
+      "tests": "AwaitAllJoinPolicyTest#aCompletedAwaitAllParentDoesNotCancelItsChild,AwaitAllJoinPolicyTest#anEnclosingScopeStillCancelsAnAwaitAllChild,CancellationTokenTest",
+      "expect": "failure",
+      "note": "anEnclosingScopeStillCancelsAnAwaitAllChild covers the other direction (a fail-fast parent cancels an AWAIT_ALL child as CANCELLED_BY_PARENT_SCOPE); the mutation cannot break it, so the mutation evidence comes from the completed-parent test."
+    },
+    {
+      "id": "await-all-direct-member-cancel-stays-local",
+      "protocol": "TaskGroup memberCompleted",
+      "claim": "Under AWAIT_ALL a directly cancelled member does not cancel the group token or its siblings; it keeps CANCELLED_BY_CALLER and the siblings settle on their own.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "            if (joinPolicy == JoinPolicy.FAIL_FAST && cancelledDirectly(observedTermination)) {",
+          "replace": "            if (cancelledDirectly(observedTermination)) {"
+        }
+      ],
+      "tests": "AwaitAllJoinPolicyTest#aDirectlyCancelledMemberAndAFailingSiblingKeepTheirOwnTerminations,AwaitAllJoinPolicyTest#aDirectlyCancelledMemberWithoutAFailureNamesTheGroupAndOthersStillRun",
+      "expect": "failure"
+    },
+    {
+      "id": "await-all-group-combine-skip",
+      "protocol": "TaskGroup skipCombineAfterAllMembersSettled",
+      "claim": "Under AWAIT_ALL, the member completion that settles the last member commits FAIL_FAST on the group token when any member did not succeed, which cancels the never-submitted combine as ABORTED_BY_FAIL_FAST before that member is counted, so convergence does not wait for a combine nothing else would settle.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "memberSuccesses.get() < memberStates.size()) {\n            groupToken.failFastCancel();",
+          "replace": "memberSuccesses.get() < 0) {\n            groupToken.failFastCancel();"
+        }
+      ],
+      "tests": "AwaitAllJoinPolicyTest#theLastMemberFailureCancelsTheCombineBeforeConvergence,AwaitAllJoinPolicyTest#aSuccessfulLastMemberAfterAnEarlierFailureStillCancelsTheCombine",
+      "expect": "failure",
+      "note": "Without the skip the combine stays pending, so the cited tests observe an unconverged group right after the last member settles."
+    },
+    {
+      "id": "await-all-combine-skip-after-success-count",
+      "protocol": "TaskGroup memberCompleted ordering",
+      "claim": "The await-all combine skip runs after the settling member's own success is counted: the RMW chain on settledMembers then publishes every member's success count to the thread that settles the last member, so a group whose members all succeeded still runs its combine.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {\n                memberSuccesses.incrementAndGet();\n            }\n",
+          "replace": "            if (member != terminal) {\n                skipCombineAfterAllMembersSettled();\n            }\n            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {\n                memberSuccesses.incrementAndGet();\n            }\n"
+        },
+        {
+          "find": "            if (member != terminal) {\n                skipCombineAfterAllMembersSettled();\n            }\n        } finally {",
+          "replace": "        } finally {"
+        }
+      ],
+      "tests": "AwaitAllJoinPolicyTest#everyMemberSucceedingStillRunsTheCombine",
+      "expect": "failure",
+      "note": "With the skip moved before the success count, the last successful member reads one success too few and cancels the combine."
+    },
+    {
+      "id": "await-all-batch-combine-skip",
+      "protocol": "Par executeCombined",
+      "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled with a non-success, committing FAIL_FAST on the batch token cancels the never-submitted combine as ABORTED_BY_FAIL_FAST; without it the combine would stay pending until the batch deadline.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+      "mutations": [
+        {
+          "find": "                        if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {",
+          "replace": "                        if (options.joinPolicy() == JoinPolicy.FAIL_FAST) {"
+        }
+      ],
+      "tests": "AwaitAllJoinPolicyTest#mapAndCombineSkipsTheCombineOnceEveryElementSettledWithAFailure",
+      "expect": "failure",
+      "note": "With the skip disabled the combine is cancelled only by the 30-second batch deadline and reads DEADLINE_EXCEEDED."
     }
   ]
 }

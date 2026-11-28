@@ -33,6 +33,7 @@ class PublicApiSurfaceTest {
             BASE_PACKAGE + ".GroupStep",
             BASE_PACKAGE + ".GroupValues",
             BASE_PACKAGE + ".ImmediateResult",
+            BASE_PACKAGE + ".JoinPolicy",
             BASE_PACKAGE + ".ParRuntime",
             BASE_PACKAGE + ".ParRuntimeSnapshot",
             BASE_PACKAGE + ".ScopeTermination",

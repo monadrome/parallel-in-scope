@@ -26,8 +26,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * An execution entry bound to one executor in a {@link ParRuntime}.
  *
- * <p>Provides synchronous batch execution with bounded parallelism, deadlines, fail-fast
- * cancellation, and frozen results. Nested executions inherit cancellation and cannot extend an
+ * <p>Provides synchronous batch execution with bounded parallelism, deadlines, a per-batch {@link
+ * JoinPolicy} (fail-fast by default), and frozen results. Nested executions inherit cancellation and cannot extend an
  * enclosing deadline. New executions are rejected once the owning runtime begins shutdown.
  */
 public final class Par {
@@ -122,7 +122,8 @@ public final class Par {
      * exactly once, only after every element succeeded. When any element fails, is cancelled, or
      * the deadline expires first, the combine never runs and its result is terminal: cancelled with
      * the batch's attribution, or failed with {@code SUBMISSION_REJECTED} when its own executor
-     * rejected it. The
+     * rejected it. Under {@link JoinPolicy#AWAIT_ALL} the combine is cancelled, with {@code
+     * ABORTED_BY_FAIL_FAST}, only once every element has settled. The
      * combiner receives the element values in input order; successful null elements appear as
      * null entries. One execution budget covers both the elements and the combine, and the call
      * returns only after their results settle and bounded cleanup has been attempted.
@@ -262,8 +263,19 @@ public final class Par {
                         }
                     }
 
+                    /* Under fail-fast the first non-success already cancelled the combine through the
+                     * token. Under await-all nothing else will: once every element has settled, a
+                     * non-success skips the combine by committing fail-fast on the batch token, which
+                     * cancels the only future still bound to it. */
                     @Override
-                    public void onFailure(Throwable failure) {}
+                    public void onFailure(Throwable failure) {
+                        if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
+                            Futures.successfulAsList(views)
+                                    .addListener(
+                                            () -> unit.cancellationToken().failFastCancel(),
+                                            MoreExecutors.directExecutor());
+                        }
+                    }
                 },
                 MoreExecutors.directExecutor());
         runtime.trackAdmission(completion, executionExit);
@@ -285,7 +297,7 @@ public final class Par {
             ListenableFuture<?> submitCanceller) {
         CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
         try {
-            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler());
+            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy());
         } catch (RuntimeException | Error failure) {
             if (cancellation != null) {
                 cancellation.sever();

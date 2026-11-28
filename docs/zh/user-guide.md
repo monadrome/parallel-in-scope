@@ -90,6 +90,30 @@ offer 被拒绝时，池子要么开新线程、要么走拒绝处理器，而�
 队列取任务，所以固定大小的池建满 worker 之后，每个被拒绝的任务都会走拒绝处理器，即使有 worker
 空闲。
 
+### 让每个元素都跑完 {#join-policy}
+
+批次默认是 `JoinPolicy.FAIL_FAST`：首个失败取消未完成的兄弟。当每个元素是独立的工作单元，
+例如每个 SKU 一次报价，声明 `JoinPolicy.AWAIT_ALL`，一个失败只结束它自己的元素：
+
+```java
+TaskBatchResult<Quote> quotes = quotePar.map(
+        skus, this::quote,
+        BatchOptions.timeout("quotes", Duration.ofSeconds(5))
+                .parallelism(8)
+                .joinPolicy(JoinPolicy.AWAIT_ALL));
+for (ImmediateResult<Quote> quote : quotes.results()) {
+    // 每个 SKU 自己的 SUCCESS、FAILED 或 CANCELLED 结果
+}
+```
+
+每个元素都会运行完，包括滑窗尚未提交的元素；`results()` 保存每个元素自己的结果，失败元素保持
+`FAILED` 并带 `FailureCause`。批次 deadline、`cancelOn`、外层作用域的取消和 `close()` 照样取消
+所有未完成元素，因此失败之后到期的 deadline 会以 `DEADLINE_EXCEEDED` 结束剩余元素。作用域终止
+与 `orThrow()` 指向输入顺序上的第一个失败，与 fail-fast 相同。优先用它，而不是在函数里捕获异常
+并返回降级值：宽泛的 `catch` 也会捕获 deadline 或 `cancelOn` 投递给元素的取消，且降级值算作成功。
+
+策略按作用域声明，不会被继承：嵌套的批次或组保持自己的策略，外层作用域被取消时照样取消它。
+
 ### 批次终端汇总 {#batch-combine}
 
 `Par.mapAndCombine` 运行一个有限批次，并且仅当全部元素成功后才执行一次终端汇总——与批次共享
@@ -110,7 +134,8 @@ fail-fast 取消；combine 自身失败按同一规则处理。
 汇总任务随批次一起准备（Alibaba TransmittableThreadLocal（TTL）捕获与 deadline 绑定都发生在调用线程），但只在全部元素成功后
 才向它自己的 Par 恰好提交一次。任一元素失败或 deadline 先到，汇总不会运行，其
 `terminalResult()` 记录批次的归因（`ABORTED_BY_FAIL_FAST` / `DEADLINE_EXCEEDED`）；汇总提交被拒则记
-`SUBMISSION_REJECTED`。汇总体以 `Combiner<List<@Nullable E>, C>` 接收按输入顺序排列的元素值——因此
+`SUBMISSION_REJECTED`。在 `JoinPolicy.AWAIT_ALL` 下元素先全部运行，全部落定且有元素未成功时，汇总以
+`ABORTED_BY_FAIL_FAST` 取消。汇总体以 `Combiner<List<@Nullable E>, C>` 接收按输入顺序排列的元素值——因此
 可以抛 checked 异常——成功但为 null 的元素以 null 条目出现，元素级可空直接写在签名上。输入必须非空：零元素的汇总没有
 fan-out 可合并，与"空组带 combine"一样被拒绝。元素结果、`executionExitConfirmed()` 与
 `unexitedExecutions()` 同样覆盖汇总任务代码。
@@ -142,6 +167,13 @@ Profile profile = result.terminalValueOrThrow();
 deadline，任务外调用失败。成员/combine 的 TaskOptions 可缩短预算；一个成员超时取消
 整组。combine 仅在全部成员成功后执行，有自己的 scope 与 TTL；TPE 拒绝处理器不能让
 combine 在提交线程 inline，明确注册的 direct executor 保持支持。
+
+组默认是 `JoinPolicy.FAIL_FAST`：成员失败或直接取消的成员会取消所有未完成成员。当每个成员都必须
+运行、不受兄弟影响时（例如停机时逐个停止子系统），在首个成员之前声明
+`.joinPolicy(JoinPolicy.AWAIT_ALL)`：失败或被直接取消的成员只结束它自己，`results()` 保存每个成员
+自己的结果。此时已声明的 combine 在最后一个成员落定且有成员未成功时以 `ABORTED_BY_FAIL_FAST`
+取消。组 deadline、成员 deadline、`cancelOn`、外层作用域和 `close()` 在两种策略下都会取消所有
+未完成成员。
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
@@ -259,7 +291,7 @@ TaskGroupResult<Page> result = global
 
 - 从 `runAll()` 起组拥有每个被收养的 future。取消组内未完成成员的任何原因——失败、deadline、`cancelOn`、
   外层作用域——都以 `cancel(true)` 取消它；`runAll()` 准入失败时取消全部被收养的 future（阶段过期或
-  线程不符的拒绝不触及它们）。不要自己取消它：那是直接成员取消，会取消整组。每个 future 在一个组里只能收养一次。
+  线程不符的拒绝不触及它们）。不要自己取消它：那是直接成员取消，在 fail-fast 下会取消整组。每个 future 在一个组里只能收养一次。
 - future 成功的终止分支是 `SUCCESS`；失败是 `FAILED`，以 `FailureCause` 保留它自己的异常。
 - 周期调度 future 不代表一次有限操作，禁止收养。静态类型为 `ListenableScheduledFuture` 的调用总是抛出
   `UnsupportedOperationException`；通用 future 重载也会拒绝运行类型为 `RunnableScheduledFuture` 且

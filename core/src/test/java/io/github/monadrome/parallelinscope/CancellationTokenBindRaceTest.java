@@ -64,21 +64,21 @@ class CancellationTokenBindRaceTest {
 
         CountDownLatch succeeded = new CountDownLatch(1);
         token.addStateListener(state -> {
-            if (state == CancellationToken.State.SUCCESS) {
+            if (state == CancellationToken.State.COMPLETED) {
                 succeeded.countDown();
             }
         });
         SettableFuture<String> first = PreparedStates.bindSingleton(token, Futures.immediateVoidFuture(), timer);
         first.set("ok");
         assertThat(succeeded.await(5, TimeUnit.SECONDS)).isTrue();
-        assertThat(token.state()).isEqualTo(CancellationToken.State.SUCCESS);
+        assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED);
 
         SettableFuture<String> second = PreparedStates.bindSingleton(token, Futures.immediateVoidFuture(), timer);
 
         // The second futures are not tracked; the token stays SUCCESS and the second task is not
         // cancelled by the framework.
         assertThat(second).isNotCancelled();
-        assertThat(token.state()).isEqualTo(CancellationToken.State.SUCCESS);
+        assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED);
     }
 
     /**

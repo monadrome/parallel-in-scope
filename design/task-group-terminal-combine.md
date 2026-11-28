@@ -242,7 +242,10 @@ member to avoid disguising a combine failure as a member failure.
   an unstarted combine must not execute, and a running combine receives cooperative
   cancellation and an interrupt request;
 - when a member fails, the combine does not execute; the terminal future is terminated by the
-  framework with the same attribution as sibling members;
+  framework with the same attribution as sibling members; under `JoinPolicy.AWAIT_ALL` it is
+  terminated once every member has settled, by the member completion that settles the last
+  member committing `FAIL_FAST` on the group token
+  ([cancellation-propagation.md](cancellation-propagation.md) §1.1);
 - the combine deadline is `min(combine requested deadline, group deadline)`;
   `inheritTimeout()` resolves to the group deadline; the same bind-skip policy as members
   applies (skip the separate bind when the resolved deadlineNanos equals the group's);

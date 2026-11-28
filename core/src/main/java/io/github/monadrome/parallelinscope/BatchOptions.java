@@ -15,7 +15,8 @@ import org.jspecify.annotations.Nullable;
  * <p>A batch is a fan-out over homogeneous input: its identity is shared by all elements, and its
  * concurrency limit controls the sliding window. Timeout and enqueue rejection form the execution
  * policy. {@link #cancelOn(ListenableFuture)} adds an optional caller-owned cancellation input for
- * the whole scope.
+ * the whole scope, and {@link #joinPolicy(JoinPolicy)} chooses whether one failed element ends the
+ * batch or every element runs to completion.
  *
  * <p>The timeout is a forced explicit choice between {@link #inheritTimeout(String)} and {@link
  * #timeout(String, Duration)}; inheriting requires an enclosing scoped task at map time. Every
@@ -29,6 +30,7 @@ public final class BatchOptions {
     private final boolean rejectEnqueue;
     private final @Nullable Duration closeGrace;
     private final @Nullable ListenableFuture<?> cancellationSignal;
+    private final JoinPolicy joinPolicy;
 
     private BatchOptions(
             String name,
@@ -36,13 +38,15 @@ public final class BatchOptions {
             @Nullable Duration timeout,
             boolean rejectEnqueue,
             @Nullable Duration closeGrace,
-            @Nullable ListenableFuture<?> cancellationSignal) {
+            @Nullable ListenableFuture<?> cancellationSignal,
+            JoinPolicy joinPolicy) {
         this.name = Validation.requireName(name, "name");
         this.parallelism = parallelism;
         this.timeout = timeout;
         this.rejectEnqueue = rejectEnqueue;
         this.closeGrace = closeGrace;
         this.cancellationSignal = cancellationSignal;
+        this.joinPolicy = joinPolicy;
     }
 
     /**
@@ -53,7 +57,7 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code name} is blank
      */
     public static BatchOptions inheritTimeout(String name) {
-        return new BatchOptions(name, Integer.MAX_VALUE, null, false, null, null);
+        return new BatchOptions(name, Integer.MAX_VALUE, null, false, null, null, JoinPolicy.FAIL_FAST);
     }
 
     /**
@@ -70,7 +74,13 @@ public final class BatchOptions {
      */
     public static BatchOptions timeout(String name, Duration timeout) {
         return new BatchOptions(
-                name, Integer.MAX_VALUE, Validation.requirePositive(timeout, "timeout"), false, null, null);
+                name,
+                Integer.MAX_VALUE,
+                Validation.requirePositive(timeout, "timeout"),
+                false,
+                null,
+                null,
+                JoinPolicy.FAIL_FAST);
     }
 
     /**
@@ -85,7 +95,8 @@ public final class BatchOptions {
                 timeout,
                 rejectEnqueue,
                 closeGrace,
-                cancellationSignal);
+                cancellationSignal,
+                joinPolicy);
     }
 
     /**
@@ -96,7 +107,7 @@ public final class BatchOptions {
      * is inert.
      */
     public BatchOptions rejectEnqueue(boolean rejectEnqueue) {
-        return new BatchOptions(name, parallelism, timeout, rejectEnqueue, closeGrace, cancellationSignal);
+        return new BatchOptions(name, parallelism, timeout, rejectEnqueue, closeGrace, cancellationSignal, joinPolicy);
     }
 
     /**
@@ -120,7 +131,8 @@ public final class BatchOptions {
                 timeout,
                 rejectEnqueue,
                 Validation.requireNonNegative(closeGrace, "closeGrace"),
-                cancellationSignal);
+                cancellationSignal,
+                joinPolicy);
     }
 
     /**
@@ -136,7 +148,35 @@ public final class BatchOptions {
      */
     public BatchOptions cancelOn(ListenableFuture<?> signal) {
         return new BatchOptions(
-                name, parallelism, timeout, rejectEnqueue, closeGrace, checkNotNull(signal, "signal cannot be null"));
+                name,
+                parallelism,
+                timeout,
+                rejectEnqueue,
+                closeGrace,
+                checkNotNull(signal, "signal cannot be null"),
+                joinPolicy);
+    }
+
+    /**
+     * Returns a copy with the given join policy; the default is {@link JoinPolicy#FAIL_FAST}.
+     *
+     * <p>Under {@link JoinPolicy#AWAIT_ALL} a failed element ends only itself: the other elements,
+     * including those the sliding window has not submitted yet, run to completion, and the result
+     * holds every element's own outcome. The batch deadline and {@link #cancelOn(ListenableFuture)}
+     * still cancel every unfinished element. The batch termination is the first failure in input
+     * order, which {@link TaskBatchResult#orThrow()} throws.
+     *
+     * @throws NullPointerException if {@code joinPolicy} is null
+     */
+    public BatchOptions joinPolicy(JoinPolicy joinPolicy) {
+        return new BatchOptions(
+                name,
+                parallelism,
+                timeout,
+                rejectEnqueue,
+                closeGrace,
+                cancellationSignal,
+                checkNotNull(joinPolicy, "joinPolicy cannot be null"));
     }
 
     /** The batch name; every element of the batch shares it. */
@@ -172,6 +212,11 @@ public final class BatchOptions {
      */
     public Optional<Duration> closeGrace() {
         return Optional.ofNullable(closeGrace);
+    }
+
+    /** The join policy; {@link JoinPolicy#FAIL_FAST} unless set. */
+    public JoinPolicy joinPolicy() {
+        return joinPolicy;
     }
 
     CancellationToken.@Nullable RequestCancellationLink admitCancellation(CancellationToken token) {

@@ -4,6 +4,20 @@
 
 ### Added
 
+- Add a per-scope `JoinPolicy`: `BatchOptions.joinPolicy(JoinPolicy)` and
+  `GroupStart.joinPolicy(JoinPolicy)` (declared before the first member). `FAIL_FAST` is the
+  default and keeps today's behavior. Under `AWAIT_ALL` a failed or directly cancelled member ends
+  only itself: its siblings run to completion, a batch's sliding window keeps submitting, and the
+  result holds every member's own outcome. The deadline, `cancelOn`, enclosing-scope
+  cancellation, and `close()` still cancel every unfinished member. A declared group combine or
+  `mapAndCombine` combine still runs only when every member succeeded, and is otherwise cancelled
+  with `ABORTED_BY_FAIL_FAST` once the last member settles. The scope termination and `orThrow()`
+  report the first failure in input or declaration order under both policies. Before, a caller
+  that wanted every SKU quoted caught the failure inside the element and returned a fallback
+  value, which counted as a success and, with a broad `catch`, also swallowed a deadline's
+  cancellation; now `BatchOptions.timeout("quotes", timeout).joinPolicy(JoinPolicy.AWAIT_ALL)`
+  keeps each failure as `FAILED`. No migration is needed.
+
 - Add `adopt` overloads for statically typed `ListenableScheduledFuture` sources. Error Prone reports
   these calls through `@DoNotCall` with migration guidance; `@Deprecated` also warns callers using
   ordinary Java tooling. Every call throws `UnsupportedOperationException`, including null arguments,
