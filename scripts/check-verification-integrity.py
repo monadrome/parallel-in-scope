@@ -154,8 +154,20 @@ _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str
     {(f"{_CORE_TESTS}ScopeTerminationTest.java", "V2", "accumulatorRejectsASuccessPrimaryTermination")}
 )
 
+# Unpinned refactoring-review detectors are marked rather than refused (opt-in --require-pinned); the
+# three cases asserting the refusal are replaced by tests of the marking and the opt-in refusal.
+_UNPINNED_MARKING_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
+    ("scripts/tests/test_refactoring_review.py", "V2", name)
+    for name in (
+        "MergeTest.test_findings_without_a_valid_seat_are_not_evidence",
+        "DetectTest.test_detect_refuses_unpinned_or_seatless_detectors",
+        "DetectTest.test_merge_excludes_detectors_whose_latest_attempt_was_unpinned",
+    )
+)
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
-    _TASK_TYPE_REMOVAL_EXCEPTIONS
+    _UNPINNED_MARKING_EXCEPTIONS
+    | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
     | _TASK_STATE_REMOVAL_EXCEPTIONS
     | _DISPOSITION_REMOVAL_EXCEPTIONS
