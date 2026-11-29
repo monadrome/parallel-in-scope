@@ -263,6 +263,107 @@
       "tests": "AwaitAllJoinPolicyTest#mapAndCombineSkipsTheCombineOnceEveryElementSettledWithAFailure",
       "expect": "failure",
       "note": "With the skip disabled the combine is cancelled only by the 30-second batch deadline and reads DEADLINE_EXCEEDED."
+    },
+    {
+      "id": "runner-exit-waits-for-interrupt-delivery",
+      "protocol": "Runner interrupt delivery",
+      "claim": "The runner waits out a registered cancel-interrupt delivery before restoring its entry flag and returning, so the interrupt cannot reach the next task on the same thread.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "            runner = null;\n            while (interruptDeliveryInProgress) {\n                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));\n            }\n",
+          "replace": "            runner = null;\n"
+        }
+      ],
+      "tests": "ExecutionPhaseHintFutureTest#cancellationDeliveryCannotReachTheNextTask",
+      "expect": "failure",
+      "note": "Harvested from the runner interrupt delivery contract's reverse verification: removing the exit wait lets the paused delivery interrupt the next task."
+    },
+    {
+      "id": "interrupt-delivery-ends-in-finally",
+      "protocol": "Runner interrupt delivery",
+      "claim": "The cancelling side clears the delivery-in-progress flag in finally, so an interrupt() that throws does not strand the runner in its exit wait.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "        interruptDeliveryInProgress = true;\n        try {\n            Thread executing = runner;\n            if (executing != null) {\n                cancellationInterruptDelivered = true;\n                executing.interrupt();\n            }\n        } finally {\n            interruptDeliveryInProgress = false;\n        }",
+          "replace": "        interruptDeliveryInProgress = true;\n        Thread executing = runner;\n        if (executing != null) {\n            cancellationInterruptDelivered = true;\n            executing.interrupt();\n        }\n        interruptDeliveryInProgress = false;"
+        }
+      ],
+      "tests": "ExecutionPhaseHintFutureTest#failedInterruptDeliveryDoesNotStrandTheRunner",
+      "expect": "failure",
+      "note": "Harvested from the runner interrupt delivery contract's reverse verification: moving the release out of finally leaves the runner alive after a throwing delivery."
+    },
+    {
+      "id": "phase-query-reports-cancel-requested-running",
+      "protocol": "Execution phase query",
+      "claim": "phase() combines the stored RUNNING phase with the future's cancelled state, so a cancellation whose interrupt delivery is paused or threw is still reported as CANCEL_REQUESTED_RUNNING.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "        return current == ExecutionPhase.RUNNING && isCancelled() ? ExecutionPhase.CANCEL_REQUESTED_RUNNING : current;",
+          "replace": "        return current;"
+        }
+      ],
+      "tests": "ExecutionPhaseHintFutureTest#cancellationDeliveryCannotReachTheNextTask+failedInterruptDeliveryDoesNotStrandTheRunner",
+      "expect": "failure",
+      "note": "Harvested from the execution future contract's reverse verification."
+    },
+    {
+      "id": "terminal-phase-published-after-failed-restore",
+      "protocol": "Execution phase query",
+      "claim": "run() publishes TERMINAL in the finally around entry-flag restoration, so a restore that throws (a custom Thread.interrupt) still ends the phase as TERMINAL.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "            try {\n                SubmissionScope.restore(borrowedScope);\n                if (interruptedOnEntry) {\n                    Thread.currentThread().interrupt();\n                } else {\n                    Thread.interrupted();\n                }\n            } finally {\n                phase.set(ExecutionPhase.TERMINAL);\n            }",
+          "replace": "            SubmissionScope.restore(borrowedScope);\n            if (interruptedOnEntry) {\n                Thread.currentThread().interrupt();\n            } else {\n                Thread.interrupted();\n            }\n            phase.set(ExecutionPhase.TERMINAL);"
+        }
+      ],
+      "tests": "ExecutionPhaseHintFutureTest#failedEntryFlagRestorationStillPublishesTerminal",
+      "expect": "failure",
+      "note": "Harvested from the execution future contract's retained review finding."
+    },
+    {
+      "id": "observation-snapshot-built-inside-guard",
+      "protocol": "Batch settle attribution",
+      "claim": "The observation settle signal builds its snapshot inside a guarded call, so a snapshot failure ends that observation exceptionally instead of escaping the listener fan-out and stranding the settle pins queued after it.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskObservation.java",
+      "mutations": [
+        {
+          "find": "            TaskExitObservation<T> snapshot;\n            try {\n                snapshot = settledSnapshot.get();\n            } catch (Throwable snapshotFailure) {\n                failPublication(snapshotFailure);\n                return;\n            }\n            publish(snapshot);",
+          "replace": "            publish(settledSnapshot.get());"
+        }
+      ],
+      "tests": "BatchSettleAttributionTest#aSnapshotThatCannotBeBuiltFailsItsObservationWithoutStoppingLaterListeners",
+      "expect": "failure",
+      "note": "Harvested from the batch settle attribution contract's review record (finding N1-K1)."
+    },
+    {
+      "id": "batch-freezes-the-settle-pin",
+      "protocol": "Batch settle attribution",
+      "claim": "A batch freezes each element from the termination pinned when it settled; reclassifying at freeze time from the token's current state turns an element's own cancellation-shaped failure into the fail-fast it triggered.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+      "mutations": [
+        {
+          "find": "        try {\n            return Verify.verifyNotNull(Futures.getDone(settledTerminationOf(task)));\n        } catch (ExecutionException failure) {\n            throw new AssertionError(\"settled task attribution cannot fail\", failure.getCause());\n        }",
+          "replace": "        return Verify.verifyNotNull(task.termination());"
+        },
+        {
+          "file": "core/src/main/java/io/github/monadrome/parallelinscope/Task.java",
+          "find": "        if (pinned != null && pinned.isDone()) {\n            try {\n                return Futures.getDone(pinned);",
+          "replace": "        if (false && pinned != null && pinned.isDone()) {\n            try {\n                return Futures.getDone(pinned);"
+        }
+      ],
+      "tests": "BatchSettleAttributionTest#anElementThatThrowsItsOwnCancellationIsAUserFailure+theElementWhoseOwnCancellationTriggersTheCascadeStaysAUserFailure+aCombineThatThrowsItsOwnCancellationIsAUserFailure",
+      "expect": "failure",
+      "note": "Harvested from the batch settle attribution contract's revert variant \"freeze back to reading the current token\"."
     }
   ]
 }
