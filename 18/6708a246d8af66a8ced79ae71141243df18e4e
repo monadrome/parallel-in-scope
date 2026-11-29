@@ -1,0 +1,23 @@
+.agents/skills/good-or-bad-suggestions/SKILL.md
+  s_bcf0345317adce::t_77fb5504e94ca9 37-38
+  s_bcf0345317adce::t_1fa8727d1bd227 3-4
+  s_bcf0345317adce::t_a89cabf5500a26 61-63
+  s_bcf0345317adce::t_960fe684ba164a 26-29
+  s_bcf0345317adce::t_ddff82bcbb0eff 115-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "186708a246d8af66a8ced79ae71141243df18e4e",
+  "prompts": {},
+  "sessions": {
+    "s_bcf0345317adce": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_b3032457-70cf-45cd-8c06-d53de7628f7d",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
