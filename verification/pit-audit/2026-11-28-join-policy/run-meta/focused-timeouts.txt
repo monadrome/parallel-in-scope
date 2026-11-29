@@ -1,0 +1,7 @@
+revision=9bbeee488fddde0706e8a17e64407ad1e82c4619
+argv=mvn -o -Ppitest -pl core clean test-compile org.pitest:pitest-maven:1.30.1:mutationCoverage -DtargetClasses=io.github.monadrome.parallelinscope.TaskGroup,io.github.monadrome.parallelinscope.TaskGroup$* -DtargetTests=io.github.monadrome.parallelinscope.TaskGroupExecutionExitTest,io.github.monadrome.parallelinscope.TaskGroupAdoptedFutureTest,io.github.monadrome.parallelinscope.AwaitAllJoinPolicyTest -Dmutators=NEGATE_CONDITIONALS,NULL_RETURNS -Dpitest.timeoutConstant=15000
+exit=0
+started=2026-11-29T01:46:04Z
+ended=2026-11-29T01:50:09Z
+jdk=OpenJDK 25.0.4.1 (Homebrew)
+history=none
