@@ -22,7 +22,10 @@ SECRET_RE = re.compile(
 HUMAN_PREFIXES = (".github/", ".mvn/", "scripts/", "adr/", ".agents/skills/project-delivery/")
 LOCAL_ONLY_PREFIXES = (".github/workflows/", ".github/actions/")
 HUMAN_SUFFIXES = ("AGENTS.md", "CLAUDE.md")
-HUMAN_FILES = frozenset({"pom.xml", "demo/pom.xml", "LICENSE", "design/issue-automation.md"})
+HUMAN_FILES = frozenset({
+    "pom.xml", "demo/pom.xml", "LICENSE", "design/issue-automation.md",
+    "verification/verification-integrity.md",
+})
 BRANCH_PREFIX = "auto/issue-"
 
 

@@ -163,8 +163,9 @@ Path policy:
   lack the `workflow` scope, so GitHub rejects such pushes as a backstop.
 - Human-merge-required: deletions or renames, `.github/`, `.mvn/`, `pom.xml`, new ADRs,
   `scripts/` (the runner and gate scripts), `.agents/skills/project-delivery/` (the mandatory
-  delivery instructions and references), any `AGENTS.md`/`CLAUDE.md`. An agent must not
-  loosen its own guardrails, rewrite its gates, or rewrite its own instructions unattended.
+  delivery instructions and references), `verification/verification-integrity.md` (the
+  protected integrity contract), any `AGENTS.md`/`CLAUDE.md`. An agent must not loosen its own
+  guardrails, rewrite its gates, or rewrite its own instructions unattended.
 
 These guardrails defend against mistakes and naive injection, not a sandbox: the execution
 agent still has local filesystem read access. The trust boundary (§2) guarantees the
