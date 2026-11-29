@@ -19,7 +19,9 @@ including rejections: the reasons are what a later run needs.
 
 Status is completed, rerun-completed, or blocked (with the failure); blocked is never empty.
 Model is the pinned model and, when the CLI routes through a gateway, the model that served it.
-Family differs is `yes`, `no`, or `unknown`; a detector that is not `yes` is blocked.
+Family differs is `yes`, `no`, or `unknown`. When any detector is not `yes` (including an
+`unpinned` or `unseated` seat), add one line under the table saying detection was not
+independent of the implementer for those detectors, and why no qualifying model was used.
 
 ## Dispositions
 

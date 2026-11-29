@@ -24,12 +24,14 @@ the deterministic parts (gates, planning, merging, verification) are done only t
   it still fails, record blocked.
 - Do not modify `tools/llm-review-bench`; when handing over to code review, use it per the
   original `/multi-review` process.
-- Every detector runs on a pinned model whose family differs from the implementer's; a different
+- Detectors run on a pinned model whose family differs from the implementer's; a different
   harness alone does not count. Choose seats with Reviewer selection in
   [/multi-review](../multi-review/SKILL.md), with one relaxation: detectors need only differ from
-  the implementer, not from each other. A detector that ran unpinned, or whose served model is of
-  the implementer's family, gives no independent detection: rerun it on a qualifying seat or record
-  it blocked.
+  the implementer, not from each other. When no qualifying model is available, run what is
+  available and say so: the report marks each detector that is unpinned, unseated, or of the
+  implementer's family as not independent (Independent Review in
+  [review](../project-delivery/references/review.md)). A host that can always pin passes
+  `--require-pinned` to `detect` and `merge` to refuse such detectors instead.
 
 ## 0. Prerequisites
 
@@ -58,19 +60,18 @@ python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <cli>:<mo
 Dispatch with the script by default:
 
 ```bash
-python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>] [--concurrency 3] [--only <ids>]
+python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>] [--require-pinned] [--concurrency 3] [--only <ids>]
 ```
 
 - The worktree must be at the plan head with code paths clean (the script checks); each
   detector's prompt is the full text of `<runDir>/agents/<id>/brief.md`; the seat comes
   from the plan's assignment, or `--reviewer` when unassigned. CLIs: `kimi`, `codex`, `claude`,
   `kiro`.
-- `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments.
-  `detect.jsonl` records each attempt's `reviewer` and `model`, and the output's `unpinned` lists
-  detectors that ran without one. Each attempt clears the previous `findings.json` and, only when
-  it completes, writes `seat.json` and the new `findings.json`. `merge` counts findings only with that seat: a detector with no
-  valid `seat.json` is `unseated`, and one whose seat names no model is `unpinned`; both leave
-  their findings out.
+- A seat without a model (`--reviewer` defaults to `kimi`) runs with a warning; under
+  `--require-pinned`, `detect` refuses it. `detect.jsonl` records each attempt's `reviewer` and
+  `model`, and the output's `unpinned` lists detectors that ran without one. Each attempt clears
+  the previous `findings.json` and, only when it completes, writes `seat.json` and the new
+  `findings.json`.
 - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
   compared before and after the run, and when the worktree was modified, all detectors are
   recorded `snapshot-modified`.
@@ -84,11 +85,14 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
 ## 3. Merge
 
 ```bash
-python3 scripts/refactoring-review.py merge <runDir>
+python3 scripts/refactoring-review.py merge <runDir> [--require-pinned]
 ```
 
-Exit code 1 means a detector is missing, invalid, unseated, or unpinned: rerun once per the hard
-constraints, then merge; if it still fails, record that detector blocked and continue. `merged.json` gives the
+Exit code 1 means a detector is missing or invalid (or, under `--require-pinned`, not pinned):
+rerun once per the hard constraints, then merge; if it still fails, record that detector blocked
+and continue. Each agent's `seat` is `pinned`, `unpinned`, or `unseated` (no `seat.json`, as from
+a manual dispatch that did not write one); `notPinnedAgents` counts the completed ones that are
+not pinned, which the report marks. `merged.json` gives the
 deduplicated findings (strictest tier wins), `flags` (`unknown-rule`,
 `outside-agent-files`), and `conflicts` (different approaches for the same symbol).
 
