@@ -29,14 +29,14 @@ ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED = {"AGENTS.md", "decision-log.md", "proposal-lifecycle.md"}
 
 TEST_COUNT = re.compile(r"\b\d+ tests\b")
-MUTATION_TALLY = re.compile(r"\bmutations?\b.*\bkilled\b", re.IGNORECASE)
+MUTATION_TALLY = re.compile(r"\bmutations?\b.*\bkilled\b|\b\d+/\d+ killed\b", re.IGNORECASE)
 RATIO = re.compile(r"\b\d+/\d+\b")
 COVERAGE = re.compile(r"\bcoverage\b", re.IGNORECASE)
 TMP_PATH = re.compile(r"(?<![\w.-])/tmp/")
 RECORD_HEADING = re.compile(
     r"^#{1,6}\s+(?:\d+(?:\.\d+)*\.?\s+)?(?:"
     r"(?:Independent|Adversarial) review(?: record)?"
-    r"|Verification and review"
+    r"|Verification and (?:adversarial )?review"
     r"|Required test matrix"
     r"|Verification matrix"
     r"|Verification baseline"

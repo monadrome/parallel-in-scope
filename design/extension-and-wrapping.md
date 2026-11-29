@@ -417,8 +417,9 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 execution, rejection, and cancellation (INV-1, INV-2, INV-7, INV-8, INV-10);
 `ContextExecutorsTest` locks restoration and per-command snapshots (INV-3, INV-4);
 `InlineSubmissionLivenessTest` and `DirectExecutorSafetyTest` lock the inline path (INV-3,
-INV-9); `ExecutionPhaseHintFutureTest` locks prepared-future identity (INV-6); `ParRuntimeTest`
-locks registered executor identity (INV-11).
+INV-9); `TaskFutureTest` locks the caller's view wrapping the prepared future inside and outside
+the window, and `ExecutionPhaseHintFutureTest` that the submitted future is the queued runnable
+(INV-6); `ParRuntimeTest` locks registered executor identity (INV-11).
 
 ## 10. Explicitly not done
 
