@@ -101,16 +101,25 @@ evidence, then remove the worktree and delete its branch:
   open PR already carries the work. Update the PR description and verification for its final
   commits with the [pull-request skill](../../pull-request/SKILL.md). Contributors without write
   access open a PR per `CONTRIBUTING.md`.
-- **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip.
-  An agent-owned branch is one the agent created for the PR or the user assigned to it. Fetch
-  the development line before each push to the branch, PR refresh, review hand-off, and CI
-  watch. When the tip moved, rebase onto it and resolve conflicts in the branch's own commits.
-  Then rerun the checks whose inputs the incoming commits changed, push with
-  `git push --force-with-lease`, monitor CI for the new head, and refresh the PR's evidence
-  SHAs with the pull-request skill. Results bound to a head, such as PIT and assurance, follow
-  their own freshness rules. This rule authorizes the lease-guarded force push for that branch
-  only; contributor and shared branches keep their history. Stop and report when a conflict
-  needs a decision about another change's behavior.
+- **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip. A
+  branch is agent-owned when the agent or the maintainer created it in this repository for the
+  PR. A contributor's branch stays contributor-owned even when the user assigns its PR to the
+  agent: report that it is behind instead. Runner branches (`auto/issue-*`) follow
+  `design/issue-automation.md` section 6. Before each push to the branch, PR refresh, review
+  hand-off, and CI watch:
+  1. Fetch the development line and the PR branch. Integrate any remote PR-branch commit missing
+     locally, and record the remote head SHA you saw.
+  2. When the development tip moved, rebase onto it and resolve conflicts in the branch's own
+     commits. Stop and report when a resolution needs a decision about another change's
+     behavior.
+  3. When the rebase needed conflict resolution, give `git range-diff` between the previous and
+     the rebased head an independent lightweight review before pushing.
+  4. Rerun the checks whose inputs the incoming commits changed. Head-bound results such as PIT
+     and assurance are not fresh after a rebase unless their own freshness rules say so.
+  5. Push with `git push --force-with-lease=<branch>:<recorded remote head SHA>`, monitor CI for
+     the new head, then refresh the PR with the pull-request skill.
+
+  This rule authorizes that lease-guarded force push for agent-owned branches only.
 - **Unattended issue runner:** in `scripts/issue-agent.py` sessions, commit locally only. The
   runner pushes `auto/issue-*`, opens a PR into the current development line, and merges only
   after its own gates. Read `design/issue-automation.md`; this branch overrides direct push.

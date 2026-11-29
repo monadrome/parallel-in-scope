@@ -129,9 +129,10 @@ once; if that also fails, post the draft and say in your report that the pass di
 
 ## 6. Refresh
 
-When the development line moved, rebase first (PR rebase in Delivery And CI in
-[workflow](../project-delivery/references/workflow.md)). After new commits, a gate result, a
-rebase, or a review round, update the goal if the scope moved, the
+When the development line moved, follow PR rebase in Delivery And CI in
+[workflow](../project-delivery/references/workflow.md) first; it ends by pushing and watching CI
+for the new head. After new commits, a gate result, a pushed rebase, or a review round, update
+the goal if the scope moved, the
 commit map, the verification table, the evidence SHAs, and the open asks; then post, comment if
 reviewed, and read back. Before `gh pr ready <n>` or asking for merge, reread the whole body
 against the final range so it still describes what the PR does.
