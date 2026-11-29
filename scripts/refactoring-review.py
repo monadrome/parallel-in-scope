@@ -17,8 +17,8 @@ Subcommands:
     detector's CLI and model; an unpinned detector's model is ``null``.
 ``merge``
     Validate each detector's ``agents/<id>/findings.json``, enforce per-detector budgets, merge
-    duplicates, and write ``merged.json``. A detector whose ``seat.json`` names no model is reported
-    ``unpinned`` and its findings are left out.
+    duplicates, and write ``merged.json``. Findings count only with the ``seat.json`` that produced
+    them: without one the detector is ``unseated``, and with no model it is ``unpinned``.
 ``verify``
     After the refactor commits, measure their code-line growth against the behavior change, list
     test lines that touch assertions or timing, and list commits that are not ``refactor:`` commits.
@@ -647,9 +647,6 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
         for agent in plan["agents"]:
             agent_dir = run_dir / "agents" / agent["id"]
             agent_dir.mkdir(parents=True, exist_ok=True)
-            # A --force re-plan starts the detector over; findings from the old plan's seat do not carry.
-            for stale in (FINDINGS_NAME, SEAT_NAME):
-                (agent_dir / stale).unlink(missing_ok=True)
             diff_path = agent_dir / "diff.patch"
             diff_path.write_text(
                 git(repo, "diff", "--no-color", "--no-ext-diff", "-M", merge_base, head, "--", *agent["files"]),
@@ -677,6 +674,11 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
             agent["findings"] = display_path(agent_dir / FINDINGS_NAME, repo)
 
     (run_dir / "plan.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    # A --force re-plan starts every detector over: the old plan's results do not carry. Cleared only
+    # once the new plan is in place, so a failed re-plan leaves the previous run intact.
+    for agent in plan["agents"]:
+        for stale in (FINDINGS_NAME, SEAT_NAME):
+            (run_dir / "agents" / agent["id"] / stale).unlink(missing_ok=True)
     print(
         json.dumps(
             {
@@ -839,9 +841,10 @@ def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: in
     text = last_message.read_text(encoding="utf-8", errors="replace") if last_message.exists() else ""
     payload = extract_findings(text) or extract_findings(stdout_path.read_text(encoding="utf-8", errors="replace"))
     if payload is not None:
-        (agent_dir / FINDINGS_NAME).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        # The seat goes first: findings.json is the file merge treats as a finished attempt.
         seat_record = {"reviewer": seat.reviewer, "model": seat.model, "attempt": attempt}
         (agent_dir / SEAT_NAME).write_text(json.dumps(seat_record, indent=2) + "\n", encoding="utf-8")
+        (agent_dir / FINDINGS_NAME).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     elif status == "completed":
         status = "unparsable"
     return {
@@ -947,6 +950,21 @@ def validate_finding(finding: object) -> str | None:
     return None
 
 
+def read_seat(path: Path, record: dict) -> str | None:
+    """Copy the seat that produced a detector's findings into ``record``; return why it cannot, if so."""
+    if not path.exists():
+        return f"{path.name} not found; findings without the seat that produced them are not review evidence"
+    try:
+        seat = json.loads(path.read_text(encoding="utf-8"))
+        reviewer, model = seat["reviewer"], seat["model"]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        return f"{path.name} is not a seat record: {error}"
+    if not isinstance(reviewer, str) or not reviewer or not (model is None or (isinstance(model, str) and model)):
+        return f"{path.name} needs a non-empty reviewer and a non-empty model or null"
+    record.update(reviewer=reviewer, model=model)
+    return None
+
+
 def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> dict:
     lens_by_id = {lens["id"]: lens for lens in config["lenses"]}
     known: dict[str, set[str]] = {}
@@ -962,17 +980,6 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> 
             "findings": 0, "budgetDropped": 0, "invalid": [],
         }
         agents.append(record)
-        seat_path = run_dir / "agents" / agent["id"] / SEAT_NAME
-        if seat_path.exists():
-            try:
-                seat = json.loads(seat_path.read_text(encoding="utf-8"))
-                record.update(reviewer=seat["reviewer"], model=seat["model"])
-            except (json.JSONDecodeError, KeyError, TypeError) as error:
-                record.update(status="invalid", error=f"{SEAT_NAME} is not a seat record: {error}")
-                continue
-            if record["model"] is None:
-                record.update(status="unpinned", error="these findings came from an unpinned seat; not review evidence")
-                continue
         path = run_dir / "agents" / agent["id"] / FINDINGS_NAME
         if not path.exists():
             record.update(status="missing", error=f"{path.name} not found")
@@ -985,6 +992,13 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> 
         findings = payload.get("findings") if isinstance(payload, dict) else payload
         if not isinstance(findings, list):
             record.update(status="invalid", error="no findings array")
+            continue
+        seat_problem = read_seat(run_dir / "agents" / agent["id"] / SEAT_NAME, record)
+        if seat_problem:
+            record.update(status="unseated", error=seat_problem)
+            continue
+        if record["model"] is None:
+            record.update(status="unpinned", error="these findings came from an unpinned seat; not review evidence")
             continue
         allowed = set().union(*(known.get(lens, set()) for lens in agent["lenses"])) | {DEFECT_RULE}
         valid = []
