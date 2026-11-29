@@ -17,7 +17,8 @@ Subcommands:
     detector's CLI and model; an unpinned detector's model is ``null``.
 ``merge``
     Validate each detector's ``agents/<id>/findings.json``, enforce per-detector budgets, merge
-    duplicates, and write ``merged.json``.
+    duplicates, and write ``merged.json``. A detector whose latest ``detect`` attempt was unpinned
+    is reported ``unpinned`` and its findings are left out.
 ``verify``
     After the refactor commits, measure their code-line growth against the behavior change, list
     test lines that touch assertions or timing, and list commits that are not ``refactor:`` commits.
@@ -859,9 +860,8 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
     if unknown:
         raise RunError(f"--only names unknown detectors: {', '.join(sorted(unknown))}")
     fallback = parse_seat(args.reviewer) if args.reviewer else None
-    choices = {
-        agent["id"]: Seat(agent["reviewer"], agent.get("model")) if agent.get("reviewer") else fallback for agent in agents
-    }
+    plan_seats = {agent["id"]: Seat(agent["reviewer"], agent.get("model")) for agent in agents if agent.get("reviewer")}
+    choices = {agent["id"]: plan_seats.get(agent["id"], fallback) for agent in agents}
     seatless = sorted(agent_id for agent_id, seat in choices.items() if seat is None)
     if seatless:
         raise RunError(f"detectors {', '.join(seatless)} have no seat; plan with --reviewers or pass --reviewer")
@@ -870,9 +870,15 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
         raise RunError(f"no runner for reviewer(s) {', '.join(missing)}; known: {', '.join(sorted(REVIEWERS))}")
     unpinned_seats = sorted(agent_id for agent_id, seat in choices.items() if seat.model is None)
     if unpinned_seats and not args.allow_unpinned:
+        from_plan = [agent_id for agent_id in unpinned_seats if plan_seats.get(agent_id)]
+        remedy = (
+            "re-plan with --reviewers <cli>:<model> --force"
+            if from_plan
+            else "pass --reviewer <cli>:<model>"
+        )
         raise RunError(
             f"detectors {', '.join(unpinned_seats)} have no pinned model, so they cannot count as independent; "
-            "use <cli>:<model> seats, or pass --allow-unpinned for a run that is not review evidence"
+            f"{remedy}, or pass --allow-unpinned for a run that is not review evidence"
         )
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
         futures = [
@@ -928,6 +934,19 @@ def validate_finding(finding: object) -> str | None:
     return None
 
 
+def latest_detect_seats(run_dir: Path) -> dict[str, Seat]:
+    """Return the seat of each detector's latest ``detect`` attempt; manual dispatch leaves no row."""
+    log = run_dir / "detect.jsonl"
+    if not log.exists():
+        return {}
+    seats = {}
+    for line in log.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = json.loads(line)
+            seats[row["agent"]] = Seat(row["reviewer"], row.get("model"))
+    return seats
+
+
 def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> dict:
     lens_by_id = {lens["id"]: lens for lens in config["lenses"]}
     known: dict[str, set[str]] = {}
@@ -937,9 +956,14 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> 
 
     agents = []
     merged: dict[tuple[str, str, str], dict] = {}
+    latest_seats = latest_detect_seats(run_dir)
     for agent in plan["agents"]:
         record = {"id": agent["id"], "status": "completed", "error": None, "findings": 0, "budgetDropped": 0, "invalid": []}
         agents.append(record)
+        seat = latest_seats.get(agent["id"])
+        if seat is not None and seat.model is None:
+            record.update(status="unpinned", error="the latest detect attempt ran without a pinned model; not review evidence")
+            continue
         path = run_dir / "agents" / agent["id"] / "findings.json"
         if not path.exists():
             record.update(status="missing", error=f"{path.name} not found")
@@ -1097,9 +1121,11 @@ def parser() -> argparse.ArgumentParser:
 
     detect = commands.add_parser("detect", help="run each planned detector through a read-only reviewer CLI")
     detect.add_argument("run_dir")
-    detect.add_argument("--reviewer", help="seat, <cli> or <cli>:<model>, for detectors the plan left unassigned")
+    detect.add_argument("--reviewer", help="seat, <cli>:<model>, for detectors the plan left unassigned")
     detect.add_argument(
-        "--allow-unpinned", action="store_true", help="run seats without a model; such detectors are not review evidence"
+        "--allow-unpinned",
+        action="store_true",
+        help="also run <cli> seats without a model; merge then reports those detectors as unpinned",
     )
     detect.add_argument("--concurrency", type=int, default=3, help="detectors running at once (default: 3)")
     detect.add_argument("--timeout", type=int, default=1500, help="seconds per detector (default: 1500)")

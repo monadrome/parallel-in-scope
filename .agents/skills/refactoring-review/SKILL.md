@@ -40,16 +40,17 @@ of `config.json`'s `defaultBase` and HEAD; run `git fetch` first.
 ## 1. Gate and plan
 
 ```bash
-python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <a,b,c>]
+python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <cli>:<model>,...]
 ```
 
 - `required: false`: write one reason line in the delivery report and go straight to step 8.
 - `required: true`: read `<runDir>/plan.json`. `mode`, each detector's lens, files, budget,
   routes, and reviewer are all decided by the script; when `uncovered` is non-empty, list it
   honestly in the report and suggest splitting the change.
-- `--reviewers` gives the seat roster, each `<cli>` or `<cli>:<model>` (for example
+- `--reviewers` gives the seat roster as `<cli>:<model>` seats (for example
   `codex:zcode/GLM-5.4,kiro:claude-haiku-5.5`); the script rotates deterministically by
-  base/head and records each detector's `reviewer` and `model`.
+  base/head and records each detector's `reviewer` and `model`. A plan seat takes precedence
+  over `detect --reviewer`, so fix an unpinned plan seat by re-planning with `--force`.
 
 ## 2. Detection (parallel)
 
@@ -63,9 +64,10 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
   detector's prompt is the full text of `<runDir>/agents/<id>/brief.md`; the seat comes
   from the plan's assignment, or `--reviewer` when unassigned. CLIs: `kimi`, `codex`, `claude`,
   `kiro`.
-- `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments, and
-  such a detector is not review evidence (see the hard constraints). `detect.jsonl` records each
-  attempt's `reviewer` and `model`, and the output's `unpinned` lists detectors that ran without one.
+- `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments.
+  `detect.jsonl` records each attempt's `reviewer` and `model`, the output's `unpinned` lists
+  detectors that ran without one, and `merge` reports a detector whose latest attempt was
+  unpinned as `unpinned`, leaving its findings out.
 - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
   compared before and after the run, and when the worktree was modified, all detectors are
   recorded `snapshot-modified`.
@@ -81,8 +83,8 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
 python3 scripts/refactoring-review.py merge <runDir>
 ```
 
-Exit code 1 means a detector is missing/invalid: rerun once per the hard constraints, then
-merge; if it still fails, record that detector blocked and continue. `merged.json` gives the
+Exit code 1 means a detector is missing, invalid, or unpinned: rerun once per the hard
+constraints, then merge; if it still fails, record that detector blocked and continue. `merged.json` gives the
 deduplicated findings (strictest tier wins), `flags` (`unknown-rule`,
 `outside-agent-files`), and `conflicts` (different approaches for the same symbol).
 
