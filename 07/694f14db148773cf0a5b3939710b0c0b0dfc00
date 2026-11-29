@@ -1,0 +1,21 @@
+docs/zh/user-guide.md
+  s_8b2849f864a698::t_7bba7a98693d3b 552,554-556
+docs/en/user-guide.md
+  s_8b2849f864a698::t_7bba7a98693d3b 638,640-643
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "07694f14db148773cf0a5b3939710b0c0b0dfc00",
+  "prompts": {},
+  "sessions": {
+    "s_8b2849f864a698": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_356dda24-1b5e-4856-851c-61ca2cadcb43",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
