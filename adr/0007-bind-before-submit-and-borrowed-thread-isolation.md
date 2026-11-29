@@ -56,19 +56,17 @@ failure for a quiet one.
 
 ## Decision
 
-**Wiring order.** Every entry point SHALL bind its `CancellationToken` before
-submitting: single tasks, batches, and task groups alike. The deadline therefore
-covers the submission window itself rather than starting once every element is
-handed off, and its cancellation can reach a body already running on the
-submitting thread. On any execution path that borrows a thread, the deadline is
-the only source of liveness; a caller that declares no meaningful deadline
-forgoes that protection.
+**Wiring order.** Every entry point binds its `CancellationToken` before submitting: single
+tasks, batches, and task groups alike, so the deadline covers the submission window itself. On
+any execution path that borrows a thread, the deadline is the only source of liveness; a caller
+that declares no meaningful deadline forgoes that protection. The live rule is in the
+[submission contract](../design/task-group-submission.md) §7.3.
 
-**Admission handles.** Every element's caller-visible handle SHALL wrap its
-prepared execution Future from creation on, whether or not the element has
-reached a free parallelism slot. There SHALL be no placeholder Future and no
-later delegation step. Input order is preserved by building the full handle list
-before submission rather than by substituting placeholders into it.
+**Admission handles.** Every element's caller-visible handle wraps its prepared execution Future
+from creation on; there is no placeholder Future and no later delegation step, and input order
+comes from building the full handle list before submission. The live rule is INV-6 in
+[extension and wrapping](../design/extension-and-wrapping.md) and §7.3 of the submission
+contract.
 
 This replaces, rather than refines, the placeholder rule in ADR 0002. The reason
 is a constraint that the placeholder shape cannot satisfy: the token must observe
@@ -78,29 +76,19 @@ that stands in for the real Future satisfies one half of that and not the other.
 Wrapping the prepared Future satisfies both — cancelling the handle reaches the
 runner, and the handle is what the caller was given.
 
-**Shared-verdict settlement.** A handoff failure is the batch's verdict for the
-failing element and every element after it, and each SHALL report a submission
-failure carrying the original throwable as cause. Because the token is bound
-while submission runs, settling any one element fires the fail-fast cascade
-synchronously and cancels the siblings still pending; no settlement order avoids
-this, since whichever element settles first triggers the cascade against the
-rest. Settlement SHALL therefore claim every affected element — recording its
-attribution and publishing its observation — before settling any of them, and
-an element's recorded submission failure SHALL outrank the Future's own state
-when the two disagree. The externally visible contract recorded in
-[decision-log.md](../design/decision-log.md) ("Submission failures end the affected futures")
-is unchanged; only the mechanism that upholds it is.
+**Shared-verdict settlement.** A handoff failure is the batch's verdict for the failing element
+and every element after it. Because the token is bound while submission runs, settling any one
+element fires the fail-fast cascade against the rest, so settlement claims every affected
+element before settling any, and a recorded submission failure outranks the Future's own state.
+The live rule is in §7.3 of the submission contract; the externally visible contract recorded in
+[decision-log.md](../design/decision-log.md) ("Submission failures end the affected futures") is
+unchanged.
 
-**Borrowed-thread isolation.** A prepared Future SHALL clear the interrupt flag
-when it begins running and restore the entry state when it stops, as
-`ThreadPoolExecutor.runWorker` does for a pooled worker. The obligation belongs
-to the Future's own run method, the one point that covers all three borrowed
-threads: the caller's, the library's submitter thread, and any thread a user's
-rejection handler borrows. A pooled worker is already immune, so the rule is a
-no-op there and SHALL NOT be reimplemented at the submission sites.
-
-The restore SHALL happen after the body has exited, never mid-body, so a
-cancellation interrupt still reaches the body it was meant for.
+**Borrowed-thread isolation.** A prepared Future clears the interrupt flag when it begins running
+and restores the entry state after the body has exited, as `ThreadPoolExecutor.runWorker` does
+for a pooled worker. The obligation belongs to the Future's own run method, the one point that
+covers every borrowed thread. The live rule is in the
+[interruption contract](../design/interruption-contract.md) §2.3.
 
 A single flag cannot distinguish three sources — the body's own restore, the
 library's cancellation interrupt, and a genuine interrupt aimed at the borrowed
@@ -179,3 +167,12 @@ the inline path disagree with the pooled path.
   accepted error case avoidable;
 - admission stops preserving input order, which is the remaining reason the full
   handle list is built before submission.
+
+## History
+
+Condensed on 2026-11-29. The Decision's SHALL clauses for wiring order, admission handles,
+shared-verdict settlement, and borrowed-thread isolation were reduced to the choice plus a pointer
+at the live contract that now states each rule (the submission contract §7.3, extension and
+wrapping INV-6, and the interruption contract §2.3); the rules themselves are unchanged. The
+paragraph on why a placeholder cannot satisfy both halves and the paragraph on why a single flag
+cannot distinguish three sources are kept verbatim.
