@@ -25,11 +25,11 @@ time.
 ## When to record
 
 A code delivery changes Java sources or tests, build or CI configuration, or executable scripts
-and tools (for example `scripts/`, `demo/scripts/`, and `tools/`). Record every code delivery
-except the mechanical route of the Task Routes table in
-the root `AGENTS.md`. Skill, instruction, and documentation deliveries write no record.
-Issue-runner sessions that change code record too; the record is one more local
-commit that the runner pushes with the rest.
+and tools (for example `scripts/`, `demo/scripts/`, and `tools/`). Record every non-mechanical
+code delivery. Mechanical code deliveries (the mechanical route of the Task Routes table in the
+root `AGENTS.md`), skill deliveries, instruction deliveries, and documentation deliveries write
+no record. Issue-runner sessions record non-mechanical code deliveries too; the record is one
+more local commit that the runner pushes with the rest.
 
 After the change's last commit and before the rebase and push, run `record`
 and commit the file alone as `chore: record delivery <topic>`. A separate

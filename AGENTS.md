@@ -176,7 +176,7 @@ Load only the matching row, then follow that document's subject-specific routes.
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
 | Planned release work | `BACKLOG.md`; verify entries against current sources; remove landed entries |
 | Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
-| Delivery record | `verification/delivery-ledger.md` before recording a code delivery or changing process metrics; skill, instruction, and documentation deliveries write no record |
+| Delivery record | `verification/delivery-ledger.md` before recording a non-mechanical code delivery or changing process metrics; mechanical, skill, instruction, and documentation deliveries write no record |
 | Hidden contract regression promotion or maintenance | `verification/contract-tests/AGENTS.md`; other implementation routes keep the suite unread |
 | Java convention gate | `verification/java-conventions.md` when changing the gate or diagnosing a finding |
 | Verification integrity gate | `verification/verification-integrity.md` when changing tests or verification infrastructure, or diagnosing a finding |
