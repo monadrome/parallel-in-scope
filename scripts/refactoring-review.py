@@ -41,6 +41,7 @@ import signal
 import subprocess
 import sys
 import time
+from typing import NamedTuple
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -525,12 +526,17 @@ def complexity_brief(evidence: dict, files: list[str]) -> str:
     return "\n".join(lines)
 
 
-def parse_seat(spec: str) -> tuple[str, str | None]:
+class Seat(NamedTuple):
+    reviewer: str
+    model: str | None
+
+
+def parse_seat(spec: str) -> Seat:
     """Split ``<cli>`` or ``<cli>:<model>`` into the CLI name and the pinned model (None when unpinned)."""
     reviewer, separator, model = spec.strip().partition(":")
     if not reviewer or (separator and not model):
         raise RunError(f"reviewer {spec!r} must be <cli> or <cli>:<model>")
-    return reviewer, model or None
+    return Seat(reviewer, model or None)
 
 
 def assign_reviewers(plan: dict, reviewers: list[str], base: str, head: str) -> None:
@@ -770,16 +776,14 @@ def _terminate_process_group(process: subprocess.Popen[str], grace: float) -> st
     return "killed"
 
 
-def run_detector(
-    agent: dict, reviewer: str, model: str | None, repo: Path, run_dir: Path, timeout: int, kill_grace: int
-) -> dict:
+def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: int, kill_grace: int) -> dict:
     agent_dir = run_dir / "agents" / agent["id"]
     attempt = len(list(agent_dir.glob("attempt-*.stdout.log"))) + 1
     stdout_path = agent_dir / f"attempt-{attempt}.stdout.log"
     stderr_path = agent_dir / f"attempt-{attempt}.stderr.log"
     last_message = agent_dir / f"attempt-{attempt}.last-message.txt"
     progress_path = agent_dir / f"attempt-{attempt}.progress.jsonl"
-    argv = REVIEWERS[reviewer]((agent_dir / "brief.md").read_text(encoding="utf-8"), repo, agent_dir, last_message, model)
+    argv = REVIEWERS[seat.reviewer]((agent_dir / "brief.md").read_text(encoding="utf-8"), repo, agent_dir, last_message, seat.model)
     started = datetime.datetime.now()
     status = "completed"
     with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open("w", encoding="utf-8") as stderr, progress_path.open("w", encoding="utf-8") as progress:
@@ -828,8 +832,8 @@ def run_detector(
         status = "unparsable"
     return {
         "agent": agent["id"],
-        "reviewer": reviewer,
-        "model": model,
+        "reviewer": seat.reviewer,
+        "model": seat.model,
         "attempt": attempt,
         "status": status,
         "seconds": round((datetime.datetime.now() - started).total_seconds()),
@@ -856,14 +860,14 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
         raise RunError(f"--only names unknown detectors: {', '.join(sorted(unknown))}")
     fallback = parse_seat(args.reviewer)
     choices = {
-        agent["id"]: (agent["reviewer"], agent.get("model")) if agent.get("reviewer") else fallback for agent in agents
+        agent["id"]: Seat(agent["reviewer"], agent.get("model")) if agent.get("reviewer") else fallback for agent in agents
     }
-    missing = sorted({name for name, _ in choices.values() if name not in REVIEWERS})
+    missing = sorted({seat.reviewer for seat in choices.values() if seat.reviewer not in REVIEWERS})
     if missing:
         raise RunError(f"no runner for reviewer(s) {', '.join(missing)}; known: {', '.join(sorted(REVIEWERS))}")
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
         futures = [
-            pool.submit(run_detector, agent, *choices[agent["id"]], repo, run_dir, args.timeout, args.kill_grace)
+            pool.submit(run_detector, agent, choices[agent["id"]], repo, run_dir, args.timeout, args.kill_grace)
             for agent in agents
         ]
         results = [future.result() for future in futures]
