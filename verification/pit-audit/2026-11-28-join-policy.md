@@ -81,11 +81,12 @@ in the earlier audits under `verification/pit-audit/`:
 - `TaskGroupDefinition#admitCancellation` (null return).
 
 Disposition: **residual nonblocking limitation**, unchanged by this change; the change neither adds
-nor removes their evidence. They need a maintainer disposition.
+nor removes their evidence. The maintainer accepted all nineteen as residual nonblocking
+limitations on 2026-11-29.
 
 ## Status
 
-`blocked` until the maintainer disposes of the pre-existing gaps above. For the changed code every
-mutant on a modified line is `KILLED`, and the four `TIMED_OUT` entries are expected
-mutation-induced liveness failures detected by deterministic tests; the independent review of
-2026-11-29 (GLM-5.4) approved those four dispositions.
+`pass`. For the changed code every mutant on a modified line is `KILLED`. The four `TIMED_OUT`
+entries are expected mutation-induced liveness failures detected by deterministic tests; the
+independent review of 2026-11-29 (GLM-5.4) approved those four dispositions. The nineteen
+pre-existing gaps are accepted residual nonblocking limitations (maintainer, 2026-11-29).
