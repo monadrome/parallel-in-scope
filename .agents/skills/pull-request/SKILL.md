@@ -1,6 +1,6 @@
 ---
 name: pull-request
-description: Write, post, and refresh pull-request descriptions for parallel-in-scope. Use when opening a pull request, rewriting or updating a PR description after new commits or review, or reporting verification and review status on a PR.
+description: Write, post, and refresh pull-request descriptions and comments for parallel-in-scope. Use when opening a pull request, rewriting or updating a PR description after new commits or review, commenting on a PR, or reporting verification and review status on a PR.
 ---
 
 # Pull request
@@ -122,7 +122,7 @@ once; if that also fails, post the draft and say in your report that the pass di
   has no conditional update: when others are actively editing the PR, ask before replacing the
   body, and recover a lost edit from GitHub's description edit history. Then
   `gh pr edit <n> --title <title> --body-file <file>`. When reviews or
-  comments already exist, also post `gh pr comment <n> --body-file <summary>` naming what changed since the
+  comments already exist, also post a [comment](#comments) naming what changed since the
   last review: a body edit notifies no one.
 - Read the posted body back with `gh pr view <n> --json title,body,isDraft` and compare it with
   the file.
@@ -133,3 +133,12 @@ After new commits, a gate result, or a review round, update the goal if the scop
 commit map, the verification table, the evidence SHAs, and the open asks; then post, comment if
 reviewed, and read back. Before `gh pr ready <n>` or asking for merge, reread the whole body
 against the final range so it still describes what the PR does.
+
+## Comments
+
+A PR comment is a notice: it tells the reader what changed and what they must do, and the body,
+commits, and archived runs hold the detail. Write it as a one-sentence purpose, one bullet per
+change naming its new state and the commit or link that carries it, and one bullet per open ask:
+about five lines. Add a reason as one clause only when the change would surprise a reviewer.
+Reasoning chains, quoted rules, timestamps, per-file edit lists, and verifier output go in commit
+messages, the delivery ledger, or the archived run, linked from the comment.
