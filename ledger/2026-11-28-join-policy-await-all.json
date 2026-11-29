@@ -29,10 +29,13 @@
       "test: confirm execution exit for a settled group without a combine",
       "test: promote join-policy contract regressions C-0008 and C-0009",
       "docs: record the join-policy PIT run at the assurance head",
-      "chore: drop the early join-policy delivery record"
+      "chore: drop the early join-policy delivery record",
+      "chore: record delivery join-policy-await-all",
+      "docs: correct the join-policy PIT record's status and final-run scope",
+      "docs: record the maintainer's acceptance of the pre-existing PIT gaps"
     ],
-    "files": 61,
-    "insertions": 3428,
+    "files": 62,
+    "insertions": 3837,
     "deletions": 404
   },
   "reviews": {
@@ -273,12 +276,12 @@
             "durationMs": 494927,
             "findings": {
               "total": 1,
-              "adjudicated": 0,
-              "confirmed": 0,
+              "adjudicated": 1,
+              "confirmed": 1,
               "rejected": 0,
               "neutral": 0,
               "uncertain": 0,
-              "pending": 1
+              "pending": 0
             },
             "usage": {
               "inputTokens": null,
@@ -291,17 +294,107 @@
         ],
         "clusters": {
           "total": 1,
-          "adjudicated": 0,
-          "confirmed": 0,
+          "adjudicated": 1,
+          "confirmed": 1,
           "rejected": 0,
           "neutral": 0,
           "uncertain": 0,
-          "pending": 1
+          "pending": 0
         },
         "usage": {
           "inputTokens": null,
           "outputTokens": null,
           "totalTokens": 120552,
+          "systemsWithUsage": 1,
+          "systemsTotal": 1,
+          "costsByCurrency": []
+        }
+      },
+      {
+        "runId": "join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb",
+        "status": "completed",
+        "systems": [
+          {
+            "agent": "codex",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 481743,
+            "findings": {
+              "total": 2,
+              "adjudicated": 2,
+              "confirmed": 2,
+              "rejected": 0,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": {
+              "inputTokens": null,
+              "outputTokens": null,
+              "totalTokens": 264174,
+              "cost": null,
+              "currency": null
+            }
+          }
+        ],
+        "clusters": {
+          "total": 2,
+          "adjudicated": 2,
+          "confirmed": 2,
+          "rejected": 0,
+          "neutral": 0,
+          "uncertain": 0,
+          "pending": 0
+        },
+        "usage": {
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": 264174,
+          "systemsWithUsage": 1,
+          "systemsTotal": 1,
+          "costsByCurrency": []
+        }
+      },
+      {
+        "runId": "join-policy-await-all-96f2c39d-20261129-032924-8045ae",
+        "status": "completed",
+        "systems": [
+          {
+            "agent": "codex",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 259791,
+            "findings": {
+              "total": 0,
+              "adjudicated": 0,
+              "confirmed": 0,
+              "rejected": 0,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": {
+              "inputTokens": null,
+              "outputTokens": null,
+              "totalTokens": 72958,
+              "cost": null,
+              "currency": null
+            }
+          }
+        ],
+        "clusters": {
+          "total": 0,
+          "adjudicated": 0,
+          "confirmed": 0,
+          "rejected": 0,
+          "neutral": 0,
+          "uncertain": 0,
+          "pending": 0
+        },
+        "usage": {
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": 72958,
           "systemsWithUsage": 1,
           "systemsTotal": 1,
           "costsByCurrency": []
@@ -392,7 +485,7 @@
     }
   ],
   "interventions": {
-    "asks": 2,
+    "asks": 3,
     "corrections": 0
   },
   "usage": {
@@ -400,5 +493,5 @@
     "cost": null,
     "currency": null
   },
-  "notes": "Stages A (deterministic scope termination) and B (JoinPolicy.AWAIT_ALL) of the handoff; stage C rename rejected by the maintainer. Reverses the idea-graveyard rejection of failure policies with maintainer approval. assurance: run 2026-11-28-join-policy-await-all, promoted C-0008 and C-0009."
+  "notes": "Stages A (deterministic scope termination) and B (JoinPolicy.AWAIT_ALL) of the handoff; stage C rename rejected by the maintainer. Reverses the idea-graveyard rejection of failure policies with maintainer approval. assurance: run 2026-11-28-join-policy-await-all, PASS WITH ACCEPTED EXCEPTIONS, promoted C-0008 and C-0009."
 }
