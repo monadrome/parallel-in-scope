@@ -9,14 +9,17 @@ including rejections: the reasons are what a later run needs.
 - Base / behavior head: <base sha> / <head sha>
 - Plan: <mode>, <agent count> detectors, lenses <ids>; uncovered: <none or list>
 - Rules read from: <base | head (absent at base)>
+- Implementer model: <model id> (<family>)
 - Evaluation: `gray-evaluation` complexity evidence is advisory and does not change pass/fail gates.
 
 ## Detectors
 
-| Agent | Lenses | Reviewer | Status | Findings |
-|---|---|---|---|---|
+| Agent | Lenses | Reviewer | Model (served) | Family differs | Status | Findings |
+|---|---|---|---|---|---|---|
 
 Status is completed, rerun-completed, or blocked (with the failure); blocked is never empty.
+Model is the pinned model and, when the CLI routes through a gateway, the model that served it.
+Family differs is `yes`, `no`, or `unknown`; a detector that is not `yes` is blocked.
 
 ## Dispositions
 

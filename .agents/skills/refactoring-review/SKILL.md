@@ -24,6 +24,12 @@ the deterministic parts (gates, planning, merging, verification) are done only t
   it still fails, record blocked.
 - Do not modify `tools/llm-review-bench`; when handing over to code review, use it per the
   original `/multi-review` process.
+- Every detector runs on a pinned model whose family differs from the implementer's; a different
+  harness alone does not count. Choose seats with Reviewer selection in
+  [/multi-review](../multi-review/SKILL.md), with one relaxation: detectors need only differ from
+  the implementer, not from each other. A detector that ran unpinned, or whose served model is of
+  the implementer's family, gives no independent detection: rerun it on a qualifying seat or record
+  it blocked.
 
 ## 0. Prerequisites
 
@@ -41,29 +47,32 @@ python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <a,b,c>]
 - `required: true`: read `<runDir>/plan.json`. `mode`, each detector's lens, files, budget,
   routes, and reviewer are all decided by the script; when `uncovered` is non-empty, list it
   honestly in the report and suggest splitting the change.
-- `--reviewers` gives the available model or harness roster, and the script rotates
-  deterministically by base/head; when not given, the main agent chooses, but must still record
-  which reviewer each detector actually used.
+- `--reviewers` gives the seat roster, each `<cli>` or `<cli>:<model>` (for example
+  `codex:zcode/GLM-5.4,kiro:claude-haiku-5.5`); the script rotates deterministically by
+  base/head and records each detector's `reviewer` and `model`.
 
 ## 2. Detection (parallel)
 
 Dispatch with the script by default:
 
 ```bash
-python3 scripts/refactoring-review.py detect <runDir> [--reviewer kimi|codex|claude] [--concurrency 3] [--only <ids>]
+python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>[:<model>]] [--concurrency 3] [--only <ids>]
 ```
 
 - The worktree must be at the plan head with code paths clean (the script checks); each
-  detector's prompt is the full text of `<runDir>/agents/<id>/brief.md`; the reviewer comes
-  from the plan's assignment, or `--reviewer` when unassigned.
+  detector's prompt is the full text of `<runDir>/agents/<id>/brief.md`; the seat comes
+  from the plan's assignment, or `--reviewer` when unassigned. CLIs: `kimi`, `codex`, `claude`,
+  `kiro`.
+- `detect.jsonl` records each attempt's `reviewer` and `model`; the output's `unpinned` lists
+  detectors that ran without a model (see the hard constraints).
 - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
   compared before and after the run, and when the worktree was modified, all detectors are
   recorded `snapshot-modified`.
 - Exit code 1 means a detector did not finish: rerun once with `--only <id>`; if it still
   fails, record blocked.
-- You can also dispatch manually with this harness's subagents: the prompt is likewise the full
-  brief text, and the final JSON is saved verbatim as
-  `<runDir>/agents/<id>/findings.json`.
+- You can also dispatch manually with this harness's subagents on a qualifying model: the prompt
+  is likewise the full brief text, the final JSON is saved verbatim as
+  `<runDir>/agents/<id>/findings.json`, and the report names the model each detector used.
 
 ## 3. Merge
 
