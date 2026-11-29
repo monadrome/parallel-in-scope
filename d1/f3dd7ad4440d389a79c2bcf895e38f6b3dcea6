@@ -1,0 +1,23 @@
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0009PerScopePolicyContractTest.java
+  s_796322714efb89::t_6d8b494898ad50 1,12,35-36
+  s_796322714efb89::t_4e0306d8ff6723 2-11,13-34,37-120
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0008GroupMemberDeadlineCancelsGroupContractTest.java
+  s_796322714efb89::t_4e0306d8ff6723 2-9,11-31,34-74
+  s_796322714efb89::t_6d8b494898ad50 1,10,32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "d1f3dd7ad4440d389a79c2bcf895e38f6b3dcea6",
+  "prompts": {},
+  "sessions": {
+    "s_796322714efb89": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a224ff-8d4e-7742-aab0-92689465a476",
+        "model": "deepseek/deepseek-v4-pro"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
