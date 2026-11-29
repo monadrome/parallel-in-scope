@@ -83,6 +83,7 @@ class CheckDesignContentTest(unittest.TestCase):
             "## 15. Acceptance criteria",
             "## 8. Review-fix record",
             "## 6. Regression locks",
+            "## 9. Review and verification lessons",
         ]
         self.write("design/contract.md", "# Contract\n" + "\n".join(headings) + "\n")
         self.assertEqual(self.kinds(), ["record section heading"] * len(headings))
@@ -91,9 +92,11 @@ class CheckDesignContentTest(unittest.TestCase):
         self.write(
             "design/contract.md",
             "# Contract\n`TaskGroupTest` locks it.\nSee `CancellationTokenTest#losingTransition`.\n"
-            "`ManualClock` and `TaskTermination` are not tests.\n",
+            "Run mvn test -Dtest=BatchSettleAttributionTest.\n"
+            "XTest is a test class too.\n"
+            "`ManualClock`, `TaskTermination`, Tests, and Test are not test classes.\n",
         )
-        self.assertEqual(self.kinds(), ["test class name", "test class name"])
+        self.assertEqual(self.kinds(), ["test class name"] * 4)
 
     def test_similar_prose_and_headings_are_not_flagged(self):
         self.write(

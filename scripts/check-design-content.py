@@ -34,12 +34,13 @@ TEST_COUNT = re.compile(r"\b\d+ tests\b")
 MUTATION_TALLY = re.compile(r"\bmutations?\b.*\bkilled\b|\b\d+/\d+ killed\b", re.IGNORECASE)
 RATIO = re.compile(r"\b\d+/\d+\b")
 COVERAGE = re.compile(r"\bcoverage\b", re.IGNORECASE)
-TEST_CLASS = re.compile(r"`[A-Z][A-Za-z0-9]*Tests?(?:#\w+)?`")
+TEST_CLASS = re.compile(r"\b[A-Z][A-Za-z0-9]*Tests?\b(?:#\w+)?")
 TMP_PATH = re.compile(r"(?<![\w.-])/tmp/")
 RECORD_HEADING = re.compile(
     r"^#{1,6}\s+(?:\d+(?:\.\d+)*\.?\s+)?(?:"
     r"(?:Independent|Adversarial) review(?: record)?"
     r"|Verification and (?:adversarial )?review"
+    r"|Review and verification(?: lessons)?"
     r"|Required test matrix"
     r"|Verification matrix"
     r"|Verification baseline"
