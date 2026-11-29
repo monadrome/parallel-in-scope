@@ -33,7 +33,7 @@ not mechanical.
 
 Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
 holds in the initial commit message, or in the PR description when an existing PR carries the
-work; copy the same disposition into the delivery ledger note. The independent reviewer records
+work; for a code delivery, copy the same disposition into the delivery ledger note. The independent reviewer records
 confirmation against the complete diff. If either model cannot establish that no required
 condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
 required**; an unreviewed or unrecorded skip does not satisfy the gate.
