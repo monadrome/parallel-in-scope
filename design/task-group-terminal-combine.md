@@ -7,7 +7,7 @@
 >
 > This document is part of the TaskGroup design contract series (split by chapter from the
 > original "Independent Parallel Task Group Final Design Contract").
-> Series navigation: [API and options](task-group-api-and-options.md) · [Lifecycle and state machine](task-group-lifecycle.md) · [Submission and rejection](task-group-submission.md) · [Cancellation and attribution](task-group-cancellation.md) · [Observability and acceptance](task-group-observability-and-verification.md); the route index is [design/AGENTS.md](AGENTS.md).
+> Series navigation: [API and options](task-group-api-and-options.md) · [Lifecycle and state machine](task-group-lifecycle.md) · [Submission and rejection](task-group-submission.md) · [Cancellation and attribution](task-group-cancellation.md) · [Observability and invariants](task-group-observability-and-verification.md); the route index is [design/AGENTS.md](AGENTS.md).
 
 ## 1. Goal
 
@@ -136,7 +136,7 @@ Key points:
   behavior uses timeout/rejectEnqueue, consistent with members; a rejection records
   `SUBMISSION_FAILURE`, and if the target pool's rejection handler would execute inline
   (`CallerRunsPolicy` when saturated), the execution likewise does not run and records
-  `SUBMISSION_FAILURE` (§9 acceptance item 1). `rejectEnqueue` remains effective for combines:
+  `SUBMISSION_FAILURE` (the inline guard, §13). `rejectEnqueue` remains effective for combines:
   the default `rejectEnqueue=false` lets `SubmissionAwareBlockingQueue` enqueue normally, with
   the combine waiting in the queue for a worker; only an explicit refusal request hands its
   fate to the rejection handler.
@@ -332,7 +332,7 @@ Drawbacks:
 6. **It invites DAG requests.** Users may next ask for partial dependencies or multiple stages.
    The single full terminal-combine limit must be firmly held.
 
-## 13. Adoption threshold and acceptance
+## 13. Adoption threshold and the inline guard
 
 The combine is only for non-trivial business computation that needs framework scheduling and
 observation. A combine body should be in-memory computation (assembly, trimming, aggregation,
@@ -343,52 +343,37 @@ observation snapshots; when the caller needs to consume results item by item, re
 through `results`/`resultOf`/`resultAt`; for partial results, fallbacks, or multi-dependency
 nodes, design a workflow/DAG API separately.
 
-Minimum acceptance:
+When all members succeed, the combine executes exactly once, its callable runs on the
+specified executor's thread, and even when rejected it does not inline onto the convergence
+callback thread (rejection records `SUBMISSION_FAILURE`). The library itself has no inline
+fallback path (`runOnCallerThread` was deleted); the remaining gap is a user pool's `RejectedExecutionHandler` running the execution
+synchronously inside `execute()` **without throwing at all** — this is caught by
+`forbidInlineExecution()` checking thread identity inside `run()` (enabled only for
+`ThreadPoolExecutor`, see below).
+Without it, a saturated `CallerRunsPolicy` pool would silently run the combine on the
+convergence callback thread while the group still reports `SUCCESS` — which was once the
+actual behavior.
 
-1. when all members succeed, the combine executes exactly once, its callable runs on the
-   specified executor's thread, and even when rejected it does not inline onto the convergence
-   callback thread (rejection records `SUBMISSION_FAILURE`);
-   the library itself has no inline fallback path (`runOnCallerThread` was deleted); the
-   remaining gap is a user pool's `RejectedExecutionHandler` running the execution
-   synchronously inside `execute()` **without throwing at all** — this is caught by
-   `forbidInlineExecution()` checking thread identity inside `run()` (enabled only for
-   `ThreadPoolExecutor`, see below).
-   Without it, a saturated `CallerRunsPolicy` pool would silently run the combine on the
-   convergence callback thread while the group still reports `SUCCESS` — which was once the
-   actual behavior.
+**Why judge by execution-time thread identity instead of rejecting by policy at submission
+time:** `CallerRunsPolicy` inlines only when the pool is actually saturated; for users whose
+pools never saturate, the combine never violated any guarantee. Punishing by policy
+association would turn these compliant users into certain failures — collateral damage, not
+"safety first" (compare `ParRuntime` rejecting the Discard family: Discard's harm is
+unconditional — registration means certain task loss).
+The judgment also requires the executing thread to be the very submitting thread inside
+execute. Other workers may start a normally enqueued task before execute returns — that is
+not inline; the submitting worker may also, after execute returns and clears the
+submitting-thread marker, take the combine from the queue and execute it normally. The guard
+distinguishes executions on the current submission stack, not roles a thread once held.
 
-   **Why judge by execution-time thread identity instead of rejecting by policy at submission
-   time:** `CallerRunsPolicy` inlines only when the pool is actually saturated; for users whose
-   pools never saturate, the combine never violated any guarantee. Punishing by policy
-   association would turn these compliant users into certain failures — collateral damage, not
-   "safety first" (compare `ParRuntime` rejecting the Discard family: Discard's harm is
-   unconditional — registration means certain task loss).
-   The judgment also requires the executing thread to be the very submitting thread inside
-   execute. Other workers may start a normally enqueued task before execute returns — that is
-   not inline; the submitting worker may also, after execute returns and clears the
-   submitting-thread marker, take the combine from the queue and execute it normally. The guard
-   distinguishes executions on the current submission stack, not roles a thread once held.
+**Why enabled only for `ThreadPoolExecutor`:** a TPE either dispatches to a worker or
+throws, and the only path onto the caller's stack is its rejection handler, so "the
+execution runs on the submitting thread" and "the rejection handler ran it" are the same
+fact. For an always-inline executor like `directExecutor()`, inline is not a saturation
+symptom but its entire contract, explicitly chosen by the registrant and listed in the
+`Combiner` Javadoc as an accepted exception, so it is allowed through.
 
-   **Why enabled only for `ThreadPoolExecutor`:** a TPE either dispatches to a worker or
-   throws, and the only path onto the caller's stack is its rejection handler, so "the
-   execution runs on the submitting thread" and "the rejection handler ran it" are the same
-   fact. For an always-inline executor like `directExecutor()`, inline is not a saturation
-   symptom but its entire contract, explicitly chosen by the registrant and listed in the
-   `Combiner` Javadoc as an accepted exception, so it is allowed through.
-2. when any member is non-successful, the combine callable does not execute, and the terminal
-   future goes terminal with token attribution, leaving no pending future;
-3. the combine's `TaskExecutionContext`, TTL snapshot, and structural parent are all created in
-   the submission preparation phase: the TTL capture timing is the same as members', and the
-   structural parent is the outer task at the submission site, not the last-completing member;
-4. the combine completes admission/retain at submission: when `ParRuntime.close()` after
-   submission races the join, the combine is still submitted and goes terminal normally;
-5. the combine obtains correct values from the value view without blocking; name conflicts,
-   null success results, and after-the-fact queries with type mismatches follow the contract;
-6. when the combine's own deadline expires first, it escalates to group `TIMEOUT`; the group
-   deadline covers fan-out and combine;
-7. the combine's failure, rejection, direct cancellation, and close have determined outcomes;
-   `failedTaskName()` takes the combine's registered name, and a combine failure is not
-   disguised as a member failure;
-8. the `totalTasks` target includes the terminal future; the internal completion completes only
-   after the terminal future is terminal, and the group result returns only after the combine
-   is terminal.
+The remaining combine guarantees (success gating, preparation inside the submission admission,
+completion counting, deadlines, and attribution) are stated in §3, §6, §7, and §8.
+`TaskGroupCombineTest`, `TaskGroupCombineInlineGuardTest`, `TaskGroupCombineNestedGuardTest`,
+and `TaskGroupCombineGuardCancellationTest` are their regression locks.

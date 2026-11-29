@@ -42,6 +42,11 @@ factory type argument.
 - `GroupStep` supports further par, adopt, combine, combineValues, and runAll.
 - `CombinedGroupStep<R>` supports only runAll.
 
+At most one terminal is a structural property of the declaration: the run object holds the
+terminal in its own parameter, apart from member slots, rather than enforcing the limit over a
+tagged flat slot list. The rejected flat-list shape sorted slots in its constructor and silently
+let a second combine replace the first without an error.
+
 Member values are no longer encoded as a V that grows recursively with member count; adopted
 members occupy the same positions, names, and keys as par members — their ownership,
 cancellation, and value-closing rules are in the [adoption contract](task-group-adopted-futures.md).
@@ -69,7 +74,9 @@ calling thread's interrupt flag. See the [synchronous exit](synchronous-scope-ex
   its duplicate name.
 - A null key MUST throw NullPointerException; names are validated non-null, non-blank at the
   factory.
-- A validation failure MUST NOT reserve the name or advance the stage.
+- A validation failure MUST NOT reserve the name or advance the stage: name reservation MUST
+  come after every validation passes, or a rejected declaration eats the name and a retry
+  falsely reports a duplicate. Overloads of the same kind MUST validate in the same order.
 - The same key MUST be reusable across runs; results are isolated per run, and execution
   identities are minted per run.
 - GroupValues.valueOf(key) MUST read only ordinary members and permits successful nulls; an
@@ -138,78 +145,10 @@ global key registry, reflective type capture, Tuple3…TupleN, or second executi
 introduced. Member values are uniformly addressed by key through `GroupValues`; dynamic
 name/position reads return `Object` only where genuinely needed.
 
-## 8. Verification requirements
+## 8. Regression locks
 
-Cover Java 8 compile-time positive and negative cases, parameterized types, keys created
-inside generic methods, nullable values, identity addressing, cross-run reuse, duplicate
-declarations not consuming stages, stale/cross-thread stages, and foreign runtimes — plus, for
-both terminal input forms, success gating, explicit options, cancellation, TTL, rejection, and
-bounded cleanup. Dynamic name/position queries keep their own boundary coverage and cannot be
-replaced by key tests. External consumption, independent read-only review, reverse
-verification, and scoped PIT are reported separately; none can substitute for another.
-
-## 9. Review and verification lessons
-
-Generalizable lessons from this change's review and verification rounds; per-item transcripts
-are not archived.
-
-**"Caller listeners must not block framework convergence" is a defect family, not a single
-site.**
-
-- Guava's listener fan-out catches only `RuntimeException`, not `Error` — a listener throwing
-  `Error` interrupts subsequent listeners and skips the framework's own completion logic
-  (futures pending forever, barriers never counting down). Convergence code holding callback
-  points must catch `Throwable` itself, and must establish its invariants separately on the
-  "value written" and "value not written" paths.
-- Logging calls are themselves failure points: logging on recovery paths must guard against a
-  JUL handler throwing (convergence matters more than diagnostics).
-- A listener running on the convergence thread that blocks waiting for the completion future
-  deadlocks — this is a caller self-inflicted risk; declare it in Javadoc rather than rework
-  the publication mechanism.
-
-**Validation order is part of the contract.** Name reservation must come after all validation
-passes, or a rejected declaration eats the name and a retry falsely reports a duplicate; the
-validation order must be consistent across overloads of the same kind.
-
-**Make invariants structural properties, not rules a constructor must enforce.** "At most one
-combine" is expressed by two independent parameters on the constructor; the earlier "tagged
-single flat slot list + constructor sorting" silently tolerated violations — passing two
-combines made the latter win while the former was discarded without an error.
-
-**Tests must bite, not just be green.**
-
-- Declaration order ≠ completion order: a case verifying "ordering" must force the two apart
-  (let a later-declared member finish first), and the order must be established by observation
-  (seeing futures terminate first), not by timing luck inside executions.
-- Reverse verification (revert the fix, watch the test go red) only covers changed lines; zero
-  coverage on critical paths can go unnoticed by review plus per-fix reverse verification —
-  mutation testing is what asks "do these tests bite". The two complement each other and are
-  both process steps in the root AGENTS.md's Adversarial Review.
-- Mutation survivors must be classified one by one: equivalent mutants (for example a boundary
-  condition flipped where `List.get` throws anyway) are not gaps; reporting equivalent mutants
-  as gaps costs the reader's trust more than a missed report does.
-- Hand-written stubs can make the mechanism under test spin idle or even hang (see the
-  "Historical lessons" section of [interruption-contract.md](interruption-contract.md));
-  critical paths use real implementations.
-
-**Assertion-shape lessons from the typed-key rounds:**
-
-- Asserting only terminal non-success cannot rule out a failed member still triggering the
-  terminal submission — also require `FAIL_FAST` and zero submissions on the terminal
-  executor, so an input-assembly failure cannot mask a success-gating error.
-- Asserting only `TIMEOUT` cannot distinguish an explicit member budget from the group budget
-  — add a convergence bound well before the group deadline.
-- Coverage of a replaced entry cannot substitute for its successor: the value-view entry needs
-  its own cancel-before-join, cancel-while-terminal-running, and rejection cases, checking key
-  results, submission or invocation counts, and execution-exit confirmation.
-- Cooperative interrupt exit cannot prove bounded cleanup: hold executions unexited with a
-  separate latch, observe cleanup's return and the unexited summary through a bounded
-  `Future.get`, and run finish on a controlled worker rather than synchronously, so a failure
-  cannot hang the test.
-- Reverse verification of identity addressing temporarily resolves keys by name, making the
-  same-name key impersonation test fail until reference identity is restored.
-
-**Verification does not carry across reimplementation.** The type-token implementation's
-verification results do not carry over to the type-token-free implementation; each shape —
-including the documents describing it — was verified and reviewed separately. The current
-combineValues semantics are owned by §5.
+`TaskKeyCompileTest` holds the Java 8 compile-time positive and negative cases; `TaskKeyTest`,
+`GroupDraftContractTest`, and `GroupDraftLifecycleTest` lock identity addressing, cross-run reuse,
+stage and thread confinement, validation order, and foreign runtimes; `TaskGroupCombineTest` and
+`TaskGroupValuesFutureTest` lock both terminal input forms. Dynamic name/position queries keep
+their own cases, which key tests do not replace.

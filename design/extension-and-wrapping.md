@@ -411,19 +411,14 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 | INV-10 | The library only calls `execute()`, and rejections must terminate futures | Spy executor + rejecting executor |
 | INV-11 | Capability probing does not change identity | `ExecutorIdentity` still == the registered object |
 
-## 9. Verification matrix
+## 9. Regression locks
 
-| # | Case | Assertion |
-|---|---|---|
-| T1 | Ordering | Self-wrapped execution records enter/exit → `[context, scoped, taskCode]` (user wrapping innermost) |
-| T2 | Context visibility | TTL visible inside executions; unregistered ordinary `ThreadLocal` not visible |
-| T3 | Escape negative case | An execution handing logic to another thread → that segment does not see the snapshot (proves I2's boundary) |
-| T4 | Snapshot isolation | Concurrent submissions with different context values → each task sees its own snapshot |
-| T5 | Restoration precision | A worker pre-set with a non-null value → still that value after the task |
-| T6 | Inline | Rejection-fallback path ordered identically to the normal path |
-| T7 | Executor contract | Spy asserts `execute` rather than `submit` is called; a rejecting executor → futures terminal with nothing dangling |
-| T8 | Exception attribution | An execution throwing → `USER_FAILURE`; observation snapshots carry the failure record |
-| T9 | Cancellation | `Checkpoints.checkpoint()` inside the execution throws after cancellation; cancellation/fail-fast/timeout semantics unchanged with self-wrapping |
+`ScopedTaskContractTest` runs every entry point through context visibility, attribution, direct
+execution, rejection, and cancellation (INV-1, INV-2, INV-7, INV-8, INV-10);
+`ContextExecutorsTest` locks restoration and per-command snapshots (INV-3, INV-4);
+`InlineSubmissionLivenessTest` and `DirectExecutorSafetyTest` lock the inline path (INV-3,
+INV-9); `ExecutionPhaseHintFutureTest` locks prepared-future identity (INV-6); `ParRuntimeTest`
+locks registered executor identity (INV-11).
 
 ## 10. Explicitly not done
 
