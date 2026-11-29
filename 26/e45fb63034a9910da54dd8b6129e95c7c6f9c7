@@ -1,0 +1,23 @@
+AGENTS.md
+  s_c7971fb45429b8::t_01613b26436f23 179
+verification/delivery-ledger.md
+  s_c7971fb45429b8::t_87b0c15ad78bf6 3,27-30
+.agents/skills/project-delivery/SKILL.md
+  s_c7971fb45429b8::t_315d18e867ab8b 92-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "26e45fb63034a9910da54dd8b6129e95c7c6f9c7",
+  "prompts": {},
+  "sessions": {
+    "s_c7971fb45429b8": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_8c751024-ded5-4ebb-ad1c-2717b931220e",
+        "model": "claude-haiku-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
