@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb",
+  "version": 2,
+  "createdAt": "2026-11-29T03:33:03.991Z",
+  "method": "imported",
+  "note": "imported: two distinct findings",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0"
+      ],
+      "note": "PIT status before maintainer disposition"
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "codex:1"
+      ],
+      "note": "final-run nested class cause"
+    }
+  ]
+}

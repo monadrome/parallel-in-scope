@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "join-policy-await-all-9bbeee48-20261129-012415-ddba42",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T01:24:16.092Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+    "name": "join-policy-await-all",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "e4dc3e01c7970d4de2c0af6d80d22015f552da43",
+    "head": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "e4dc3e01c7970d4de2c0af6d80d22015f552da43",
+    "to": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+    "label": "e4dc3e01..9bbeee48"
+  },
+  "objective": {
+    "subject": "test: confirm execution exit for a settled group without a combine",
+    "body": "The final PIT run left one TIMED_OUT mutant in TaskGroup#prepare: negating the combine check in the execution-exit slot count registers a slot no execution releases, so the bounded cleanup wait runs out its budget. groupWithoutCombineConfirmsExitOnceEveryMemberSettled detects it deterministically with a zero-budget awaitExecutionExit; it fails with the mutation applied by hand and passes without it."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "17662eaaa30dd5d00f226345b7a800157b0ffc349ae0d975ee5fc90bf3c88772",
+    "bytes": 449542,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/JoinPolicy.java",
+        "status": "M",
+        "additions": 3,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupExecutionExitTest.java",
+        "status": "M",
+        "additions": 21,
+        "deletions": 0
+      },
+      {
+        "path": "design/cancellation-propagation.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 0
+      },
+      {
+        "path": "ledger/2026-11-28-join-policy-await-all.json",
+        "status": "A",
+        "additions": 353,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy.md",
+        "status": "A",
+        "additions": 69,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/README.md",
+        "status": "A",
+        "additions": 18,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/SHA256SUMS",
+        "status": "A",
+        "additions": 5,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/logs/final-attempt1-coverage-flake.log.gz",
+        "status": "A",
+        "additions": 0,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/logs/final.log.gz",
+        "status": "A",
+        "additions": 0,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/reports/final.xml",
+        "status": "A",
+        "additions": 492,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/run-meta/final.txt",
+        "status": "A",
+        "additions": 6,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "4b7a26b66f8e965862aa76cb4a3f01e12a43f66947fe3fd99c4f5f4735cad6da",
+    "bytes": 1186,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

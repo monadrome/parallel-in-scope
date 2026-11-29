@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "join-policy-await-all-96f2c39d-20261129-032924-8045ae",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T03:29:24.640Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+    "name": "join-policy-await-all",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "a9e70cd5e5528a0e8e2e3dba68c8f17eca033100",
+    "head": "96f2c39d5479db428e5cb5eedc9d4194ee1da072",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "a9e70cd5e5528a0e8e2e3dba68c8f17eca033100",
+    "to": "96f2c39d5479db428e5cb5eedc9d4194ee1da072",
+    "label": "a9e70cd5..96f2c39d"
+  },
+  "objective": {
+    "subject": "docs: record the maintainer's acceptance of the pre-existing PIT gaps",
+    "body": "The maintainer accepted the nineteen SURVIVED and NO_COVERAGE entries, all on lines this change did not modify and present in earlier audits, as residual nonblocking limitations on 2026-11-29. The PIT record's status is now pass."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "013ad2a81547fc2f6c4222071f4dd5f4070977f431ee9af3e8b83094e4b1cb74",
+    "bytes": 2724,
+    "files": [
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy.md",
+        "status": "M",
+        "additions": 11,
+        "deletions": 6
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "7b8efdcd36ba4d64bd50ff8eff0947c0d2e3d97c67cb3c97c3bdf70f52bef96a",
+    "bytes": 1556,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "96f2c39d5479db428e5cb5eedc9d4194ee1da072",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

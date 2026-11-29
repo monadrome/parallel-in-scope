@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/run/v1",
+  "runId": "join-policy-await-all-9bbeee48-20261129-012415-ddba42",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T01:24:16.126Z",
+  "tool": {
+    "name": "llm-review-bench",
+    "version": "0.1.0"
+  },
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+    "name": "join-policy-await-all"
+  },
+  "commits": {
+    "base": "e4dc3e01c7970d4de2c0af6d80d22015f552da43",
+    "head": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+    "fixCommit": null
+  },
+  "config": {
+    "systems": [
+      {
+        "agent": "codex",
+        "version": "codex-cli 0.169.0",
+        "provider": "deepseek",
+        "model": "deepseek/deepseek-v4-pro",
+        "revision": null,
+        "effort": "high",
+        "command": null,
+        "extraArgs": [],
+        "fixture": null
+      }
+    ],
+    "budget": 20,
+    "concurrency": 3,
+    "timeouts": {
+      "totalSeconds": 3060,
+      "reviewSeconds": 2700,
+      "adjudicationSeconds": 300,
+      "cleanupSeconds": 60,
+      "killGraceSeconds": 10
+    },
+    "maxOutputBytes": 8388608
+  },
+  "paths": {
+    "inputsDir": "inputs",
+    "snapshotDir": "snapshot",
+    "reviewsDir": "reviews",
+    "logsDir": "logs",
+    "derivedDir": "derived",
+    "reportsDir": "reports"
+  },
+  "hashes": {
+    "contextSha256": "4b7a26b66f8e965862aa76cb4a3f01e12a43f66947fe3fd99c4f5f4735cad6da",
+    "contextJsonSha256": "e45306a7aab21e6938586460df98675a5fc1ea27d8a0f1274eeccd9a5d7e08af",
+    "diffSha256": "17662eaaa30dd5d00f226345b7a800157b0ffc349ae0d975ee5fc90bf3c88772",
+    "caseManifestSha256": "a259cb63de0935569a655aae33e88ec2df1b2ba0c11731f0b8139c01e98e10a4",
+    "promptSha256": "8d64312a5a27b4c21dffb8f437a726a9735e937404d5142d8230295ce4af2fb8"
+  },
+  "promptPath": "inputs/prompt.md"
+}

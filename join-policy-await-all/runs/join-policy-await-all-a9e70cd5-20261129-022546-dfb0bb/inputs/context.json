@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T02:25:46.869Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+    "name": "join-policy-await-all",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+    "head": "a9e70cd5e5528a0e8e2e3dba68c8f17eca033100",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+    "to": "a9e70cd5e5528a0e8e2e3dba68c8f17eca033100",
+    "label": "9bbeee48..a9e70cd5"
+  },
+  "objective": {
+    "subject": "chore: record delivery join-policy-await-all",
+    "body": ""
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "df7db6df7b10712aa90ab94098a64602b2eb7a741fc7a30be52e8e73abd0608a",
+    "bytes": 686616,
+    "files": [
+      {
+        "path": "ledger/2026-11-28-join-policy-await-all.json",
+        "status": "M",
+        "additions": 63,
+        "deletions": 12
+      },
+      {
+        "path": "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0008GroupMemberDeadlineCancelsGroupContractTest.java",
+        "status": "A",
+        "additions": 74,
+        "deletions": 0
+      },
+      {
+        "path": "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0009PerScopePolicyContractTest.java",
+        "status": "A",
+        "additions": 120,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy.md",
+        "status": "M",
+        "additions": 40,
+        "deletions": 22
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/README.md",
+        "status": "M",
+        "additions": 8,
+        "deletions": 4
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/SHA256SUMS",
+        "status": "M",
+        "additions": 8,
+        "deletions": 1
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/logs/focused-timeouts.log.gz",
+        "status": "A",
+        "additions": 0,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/logs/head-9bbeee48.log.gz",
+        "status": "A",
+        "additions": 0,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/logs/manual-prepareMember-adopted-null.log.gz",
+        "status": "A",
+        "additions": 0,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+        "status": "A",
+        "additions": 157,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/reports/head-9bbeee48.xml",
+        "status": "A",
+        "additions": 606,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/run-meta/focused-timeouts.txt",
+        "status": "A",
+        "additions": 7,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-11-28-join-policy/run-meta/head-9bbeee48.txt",
+        "status": "A",
+        "additions": 7,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "2c36696d63669cd43912a77c9ef7253437d6d0deedcaa98292c700932f6bea6f",
+    "bytes": 12918,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "a9e70cd5e5528a0e8e2e3dba68c8f17eca033100",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

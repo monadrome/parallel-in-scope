@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "llm-review-bench/gold/v1",
+  "runId": "join-policy-await-all-9bbeee48-20261129-012415-ddba42",
+  "version": 1,
+  "createdAt": "2026-11-29T01:32:31.541Z",
+  "status": "open-world",
+  "case": {
+    "fixCommit": null,
+    "base": "e4dc3e01c7970d4de2c0af6d80d22015f552da43",
+    "head": "9bbeee488fddde0706e8a17e64407ad1e82c4619"
+  },
+  "provenance": {
+    "source": "live",
+    "confirmedBy": null,
+    "note": "live review has no gold labels"
+  },
+  "labels": [],
+  "excludedFixScope": []
+}

@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb",
+  "agent": "codex",
+  "attempt": 1,
+  "startedAt": "2026-11-29T02:25:46.931Z",
+  "endedAt": "2026-11-29T02:33:48.875Z",
+  "durationMs": 481743,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "codex",
+    "args": [
+      "exec",
+      "-C",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb/snapshot",
+      "--sandbox",
+      "read-only",
+      "--add-dir",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb/agent-output/codex/attempt-1",
+      "--output-last-message",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb/agent-output/codex/attempt-1/last-message.json",
+      "--model",
+      "zcode/GLM-5.4",
+      "-c",
+      "model_reasoning_effort=high",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from 9bbeee488fddde0706e8a17e64407ad1e82c4619 to a9e70cd5e5528a0e8e2e3dba68c8f17eca033100. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Review context, round 5: assurance promotion, PIT dispositions, ledger\n\nRange: 9bbeee48 .. a9e70cd5 on branch feat/join-policy-await-all (PR #88):\n\n- d1f3dd7a `test: promote join-policy contract regressions C-0008 and C-0009` adds two classes to\n  `verification/contract-tests/` (you may read that suite; this is an independent review).\n- 0c09311a `docs: record the join-policy PIT run at the assurance head` updates\n  `verification/pit-audit/2026-11-28-join-policy.md` and its evidence directory.\n- 80bd994e / a9e70cd5 replace the delivery ledger record (round 4 finding codex:0: the first record\n  missed later commits).\n\nPlease do all of the following and state each verdict explicitly:\n\n1. Promotion integrity: compare each promoted class with its sealed candidate below. Only the\n   package, class name, `@Tag`, imports, and visibility may differ; the precondition state,\n   operation sequence, observation window, and every assertion must be unchanged. Check the suite's\n   conventions in `verification/contract-tests/AGENTS.md`. Verdict per class: APPROVE or REJECT.\n2. PIT dispositions: for each of the four `TIMED_OUT` entries in\n   `verification/pit-audit/2026-11-28-join-policy/reports/head-9bbeee48.xml`, check the record's\n   liveness mechanism against the source of `TaskGroup` and the focused rerun XML\n   (`reports/focused-timeouts.xml`, where each is `KILLED`). Verdict per mutant: APPROVE or REJECT\n   the disposition `EXPECTED_MUTATION_LIVENESS`.\n3. Check the PIT record's counts and the claim that every SURVIVED/NO_COVERAGE entry is on a line\n   this branch did not modify (`git diff -U0 729cb874 HEAD`).\n4. Check the new ledger record against `git log 729cb874..HEAD` minus the ledger commit itself.\n5. Confirm none of these commits changes library behavior.\n\n## Sealed candidate CONTRACT-TDD-013\n\n```java\npackage io.github.monadrome.parallelinscope.assurance;\n\nimport static org.assertj.core.api.Assertions.assertThat;\n\nimport io.github.monadrome.parallelinscope.CancellationReason;\nimport io.github.monadrome.parallelinscope.Checkpoints;\nimport io.github.monadrome.parallelinscope.JoinPolicy;\nimport io.github.monadrome.parallelinscope.Par;\nimport io.github.monadrome.parallelinscope.ParId;\nimport io.github.monadrome.parallelinscope.ParRuntime;\nimport io.github.monadrome.parallelinscope.ScopeTermination;\nimport io.github.monadrome.parallelinscope.TaskGroupResult;\nimport io.github.monadrome.parallelinscope.TaskKey;\nimport io.github.monadrome.parallelinscope.TaskOptions;\nimport io.github.monadrome.parallelinscope.TaskTermination;\nimport java.time.Duration;\nimport java.util.concurrent.CountDownLatch;\nimport java.util.concurrent.ExecutorService;\nimport java.util.concurrent.Executors;\nimport java.util.concurrent.TimeUnit;\nimport org.junit.jupiter.api.Test;\nimport org.junit.jupiter.api.Timeout;\n\n/**\n * Candidate CONTRACT-TDD-013, contract C-6.\n *\n * <p>Precondition: a ParRuntime with one registered default Par and an AWAIT_ALL group with a 30\n * second group deadline.\n *\n * <p>Operation sequence: declare a member with a 200 millisecond TaskOptions timeout and a sibling\n * that inherits the group deadline, both blocking, then runAll.\n *\n * <p>Observation points: each member's terminal result, the group termination, and the elapsed time\n * of runAll. The elapsed-time assertion uses a 10 second absence window against the 30 second group\n * deadline.\n *\n * <p>Assertions: the member's own deadline cancels the whole group; both members end CANCELLED with\n * DEADLINE_EXCEEDED and termination() is CANCELLED with DEADLINE_EXCEEDED.\n *\n * <p>Uncertainty: none; both members acknowledge cancellation through Checkpoints.checkAwait.\n */\npublic final class ContractTdd013GroupMemberDeadlineCancelsGroupTest {\n\n    @Test\n    @Timeout(value = 30, unit = TimeUnit.SECONDS)\n    void shorterMemberDeadlineCancelsTheWholeGroup() {\n        ExecutorService executor = Executors.newFixedThreadPool(4);\n        CountDownLatch block = new CountDownLatch(1);\n        try (ParRuntime runtime = ParRuntime.builder()\n                .register(ParId.of(\"exec-013\"), executor)\n                .defaultPar(ParId.of(\"exec-013\"))\n                .build()) {\n            Par par = runtime.defaultPar();\n            long start = System.nanoTime();\n            TaskGroupResult<Void> result = runtime.group(\"CONTRACT-TDD-013\", Duration.ofSeconds(30))\n                    .joinPolicy(JoinPolicy.AWAIT_ALL)\n                    .par(TaskKey.named(\"short-013\"), par, TaskOptions.timeout(Duration.ofMillis(200)), () -> {\n                        Checkpoints.checkAwait(block);\n                        return \"x\";\n                    })\n                    .par(TaskKey.named(\"other-013\"), par, () -> {\n                        Checkpoints.checkAwait(block);\n                        return \"y\";\n                    })\n                    .runAll();\n            long elapsedMillis = (System.nanoTime() - start) / 1_000_000L;\n\n            assertThat(elapsedMillis).isLessThan(10_000L);\n            assertThat(result.resultOf(\"short-013\").termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);\n            assertThat(result.resultOf(\"short-013\").cancellationReason().kind())\n                    .isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);\n            assertThat(result.resultOf(\"other-013\").termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);\n            assertThat(result.resultOf(\"other-013\").cancellationReason().kind())\n                    .isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);\n            assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);\n            assertThat(result.termination().cancellationReason().kind())\n                    .isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);\n        } finally {\n            block.countDown();\n            executor.shutdownNow();\n        }\n    }\n}\n```\n\n## Sealed candidate CONTRACT-TDD-018\n\n```java\npackage io.github.monadrome.parallelinscope.assurance;\n\nimport static org.assertj.core.api.Assertions.assertThat;\n\nimport io.github.monadrome.parallelinscope.BatchOptions;\nimport io.github.monadrome.parallelinscope.CancellationReason;\nimport io.github.monadrome.parallelinscope.JoinPolicy;\nimport io.github.monadrome.parallelinscope.Par;\nimport io.github.monadrome.parallelinscope.ParId;\nimport io.github.monadrome.parallelinscope.ParRuntime;\nimport io.github.monadrome.parallelinscope.ScopeTermination;\nimport io.github.monadrome.parallelinscope.TaskBatchResult;\nimport io.github.monadrome.parallelinscope.TaskTermination;\nimport java.time.Duration;\nimport java.util.List;\nimport java.util.concurrent.ExecutorService;\nimport java.util.concurrent.Executors;\nimport java.util.concurrent.TimeUnit;\nimport java.util.concurrent.atomic.AtomicInteger;\nimport java.util.concurrent.atomic.AtomicReference;\nimport org.junit.jupiter.api.Test;\nimport org.junit.jupiter.api.Timeout;\n\n/**\n * Candidate CONTRACT-TDD-018, contract C-9.\n *\n * <p>Precondition: a ParRuntime with one registered default Par used for both outer and nested\n * batches.\n *\n * <p>Operation sequence: run an AWAIT_ALL outer batch whose element 0 runs a nested batch without a\n * joinPolicy call; then run a FAIL_FAST outer batch whose element 0 runs a nested AWAIT_ALL batch.\n *\n * <p>Observation points: the nested batch's element results and the outer batch's termination.\n *\n * <p>Assertions: a nested scope without its own joinPolicy defaults to FAIL_FAST (its sibling ends\n * CANCELLED with ABORTED_BY_FAIL_FAST and never runs) while the AWAIT_ALL outer scope still\n * succeeds; an AWAIT_ALL scope nested in a FAIL_FAST scope keeps AWAIT_ALL among its own members\n * while the enclosing scope is not cancelled.\n *\n * <p>Uncertainty: none; parallelism(1) makes the unsubmitted sibling deterministic in the first\n * nested scenario.\n */\npublic final class ContractTdd018PerScopePolicyTest {\n\n    @Test\n    @Timeout(value = 30, unit = TimeUnit.SECONDS)\n    void policyIsDeclaredPerScopeAndNeverInherited() {\n        ExecutorService executor = Executors.newFixedThreadPool(4);\n        try (ParRuntime runtime = ParRuntime.builder()\n                .register(ParId.of(\"exec-018\"), executor)\n                .defaultPar(ParId.of(\"exec-018\"))\n                .build()) {\n            Par par = runtime.defaultPar();\n\n            AtomicInteger nestedSecondRan = new AtomicInteger();\n            AtomicReference<TaskBatchResult<String>> nestedRef = new AtomicReference<>();\n            TaskBatchResult<String> outerAwaitAll = par.map(\n                    List.of(0, 1),\n                    outerElement -> {\n                        if (outerElement == 0) {\n                            nestedRef.set(par.map(\n                                    List.of(\"a\", \"b\"),\n                                    innerElement -> {\n                                        if (innerElement.equals(\"a\")) {\n                                            throw new IllegalStateException(\"CONTRACT-TDD-018-inner\");\n                                        }\n                                        nestedSecondRan.incrementAndGet();\n                                        return \"b-value\";\n                                    },\n                                    BatchOptions.timeout(\"CONTRACT-TDD-018-inner\", Duration.ofSeconds(30))\n                                            .parallelism(1)));\n                            return \"outer-0\";\n                        }\n                        return \"outer-1\";\n                    },\n                    BatchOptions.timeout(\"CONTRACT-TDD-018-outer\", Duration.ofSeconds(30))\n                            .joinPolicy(JoinPolicy.AWAIT_ALL));\n\n            TaskBatchResult<String> nested = nestedRef.get();\n            assertThat(nested).isNotNull();\n            assertThat(nested.results()).hasSize(2);\n            assertThat(nested.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.FAILED);\n            assertThat(nested.results().get(1).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);\n            assertThat(nested.results().get(1).cancellationReason().kind())\n                    .isEqualTo(CancellationReason.Kind.ABORTED_BY_FAIL_FAST);\n            assertThat(nestedSecondRan.get()).isZero();\n            assertThat(nested.termination().kind()).isEqualTo(ScopeTermination.Kind.FAILED);\n            assertThat(outerAwaitAll.termination().kind()).isEqualTo(ScopeTermination.Kind.SUCCESS);\n            assertThat(outerAwaitAll.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);\n            assertThat(outerAwaitAll.results().get(1).termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);\n\n            AtomicReference<TaskBatchResult<String>> nestedAwaitAllRef = new AtomicReference<>();\n            TaskBatchResult<String> outerFailFast = par.map(\n                    List.of(0, 1),\n                    outerElement -> {\n                        if (outerElement == 0) {\n                            nestedAwaitAllRef.set(par.map(\n                                    List.of(\"a\", \"b\"),\n                                    innerElement -> {\n                                        if (innerElement.equals(\"a\")) {\n                                            throw new IllegalStateException(\"CONTRACT-TDD-018-inner-await\");\n                                        }\n                                        return \"b-value\";\n                                    },\n                                    BatchOptions.timeout(\"CONTRACT-TDD-018-inner-await\", Duration.ofSeconds(30))\n                                            .joinPolicy(JoinPolicy.AWAIT_ALL)));\n                            return \"outer-0\";\n                        }\n                        return \"outer-1\";\n                    },\n                    BatchOptions.timeout(\"CONTRACT-TDD-018-outer-failfast\", Duration.ofSeconds(30)));\n\n            TaskBatchResult<String> nestedAwaitAll = nestedAwaitAllRef.get();\n            assertThat(nestedAwaitAll).isNotNull();\n            assertThat(nestedAwaitAll.results()).hasSize(2);\n            assertThat(nestedAwaitAll.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.FAILED);\n            assertThat(nestedAwaitAll.results().get(1).termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);\n            assertThat(nestedAwaitAll.results().get(1).termination().value()).isEqualTo(\"b-value\");\n            assertThat(nestedAwaitAll.termination().kind()).isEqualTo(ScopeTermination.Kind.FAILED);\n            assertThat(outerFailFast.termination().kind()).isEqualTo(ScopeTermination.Kind.SUCCESS);\n            assertThat(outerFailFast.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);\n            assertThat(outerFailFast.results().get(1).termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);\n        } finally {\n            executor.shutdownNow();\n        }\n    }\n}\n```\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb/snapshot"
+  },
+  "stdoutPath": "logs/codex-attempt-1.stdout.log",
+  "stderrPath": "logs/codex-attempt-1.stderr.log",
+  "messagePath": "agent-output/codex/attempt-1/last-message.json",
+  "worktreeModified": false,
+  "system": {
+    "agent": "codex",
+    "version": "codex-cli 0.169.0",
+    "provider": "zcode",
+    "model": "zcode/GLM-5.4",
+    "revision": null,
+    "effort": "high"
+  },
+  "budgetDropped": 0,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 264174,
+    "cost": null,
+    "currency": null
+  },
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "C-0008 与 C-0009 的 promotion 均 APPROVE，仅存在允许的 package、类名、@Tag、同包 import 和 visibility 差异。prepare、prepareMember、adoptedAt、MemberState.adopted 四个 TIMED_OUT 的 EXPECTED_MUTATION_LIVENESS disposition 均 APPROVE，且 focused XML 确认对应 mutant 已被 KILLED。PIT 原始计数正确，所有 SURVIVED/NO_COVERAGE 均位于未修改行并匹配早期审计；ledger 的 16 个 commit 及 61 files/3428 insertions/404 deletions 与 git 历史一致；本范围未改变库行为。发现两处 PIT 审计记录缺陷。",
+  "findings": [
+    {
+      "file": "verification/pit-audit/2026-11-28-join-policy.md",
+      "lineStart": 80,
+      "lineEnd": 85,
+      "title": "缺少 maintainer disposition 时仍将 PIT 标记为 pass",
+      "trigger": "记录将现有 SURVIVED/NO_COVERAGE 归为 residual nonblocking limitation，并在第 81 行明确写明它们仍需要 maintainer disposition，但第 85 行已经声明总体 pass。",
+      "consequence": "未满足 PIT 完成条件的审计会被下游误认为已通过的验证证据，导致未处置的测试缺口被静默放行。",
+      "evidence": "verification/pit.md:171 要求 residual nonblocking limitation 必须有 explicit maintainer disposition，verification/pit.md:181 要求所有 exception 都有 evidence-backed disposition；本记录 verification/pit-audit/2026-11-28-join-policy.md:80 将其标为该类别，:81 明确尚未处置，:85 却给出 pass。",
+      "severity": "P2",
+      "confidence": 0.99,
+      "suggestedFix": "补充有日期、范围和证据链接的维护者接受记录；否则将总体状态改为 blocked 或 inconclusive，并列出待处置项，不能保持 pass。",
+      "id": "codex:0",
+      "reviewer": "codex",
+      "attempt": 1
+    },
+    {
+      "file": "verification/pit-audit/2026-11-28-join-policy.md",
+      "lineStart": 34,
+      "lineEnd": 35,
+      "title": "将嵌套类缺失错误归因于 coverage-guided test selection",
+      "trigger": "比较 reports/final.xml 与 reports/head-9bbeee48.xml：603 与 489 之间的 114 条增量全部位于嵌套类；final.log.gz 还显示仅创建 10 个 mutation test units，而 head XML 包含 TaskGroup、GroupDraft、CancellationToken 等类的嵌套 mutation sites。",
+      "consequence": "审计记录提供了错误的可复现原因，掩盖 final run 实际未选择嵌套类的事实；复用该解释会继续产生范围不完整的 PIT 证据。",
+      "evidence": "run-meta/final.txt:2 与 run-meta/head-9bbeee48.txt:2 声明了包含嵌套类的 targetClasses，但 final.xml 只有 10 个顶层 class，head-9bbeee48.xml 新增的 114 条 mutation 全部属于嵌套类。PIT 的 coverage-guided test selection 选择每个 mutant 运行的测试，不会生成新的 production mutation sites。",
+      "severity": "P2",
+      "confidence": 0.98,
+      "suggestedFix": "核实并记录真实的 target-class selection 或引号展开问题，明确 final 未覆盖嵌套类；保留 head 为权威运行并更正原因，必要时重跑 final。",
+      "id": "codex:1",
+      "reviewer": "codex",
+      "attempt": 1
+    }
+  ],
+  "rawFindings": [
+    {
+      "file": "verification/pit-audit/2026-11-28-join-policy.md",
+      "lineStart": 80,
+      "lineEnd": 85,
+      "title": "缺少 maintainer disposition 时仍将 PIT 标记为 pass",
+      "trigger": "记录将现有 SURVIVED/NO_COVERAGE 归为 residual nonblocking limitation，并在第 81 行明确写明它们仍需要 maintainer disposition，但第 85 行已经声明总体 pass。",
+      "consequence": "未满足 PIT 完成条件的审计会被下游误认为已通过的验证证据，导致未处置的测试缺口被静默放行。",
+      "evidence": "verification/pit.md:171 要求 residual nonblocking limitation 必须有 explicit maintainer disposition，verification/pit.md:181 要求所有 exception 都有 evidence-backed disposition；本记录 verification/pit-audit/2026-11-28-join-policy.md:80 将其标为该类别，:81 明确尚未处置，:85 却给出 pass。",
+      "severity": "P2",
+      "confidence": 0.99,
+      "suggestedFix": "补充有日期、范围和证据链接的维护者接受记录；否则将总体状态改为 blocked 或 inconclusive，并列出待处置项，不能保持 pass。"
+    },
+    {
+      "file": "verification/pit-audit/2026-11-28-join-policy.md",
+      "lineStart": 34,
+      "lineEnd": 35,
+      "title": "将嵌套类缺失错误归因于 coverage-guided test selection",
+      "trigger": "比较 reports/final.xml 与 reports/head-9bbeee48.xml：603 与 489 之间的 114 条增量全部位于嵌套类；final.log.gz 还显示仅创建 10 个 mutation test units，而 head XML 包含 TaskGroup、GroupDraft、CancellationToken 等类的嵌套 mutation sites。",
+      "consequence": "审计记录提供了错误的可复现原因，掩盖 final run 实际未选择嵌套类的事实；复用该解释会继续产生范围不完整的 PIT 证据。",
+      "evidence": "run-meta/final.txt:2 与 run-meta/head-9bbeee48.txt:2 声明了包含嵌套类的 targetClasses，但 final.xml 只有 10 个顶层 class，head-9bbeee48.xml 新增的 114 条 mutation 全部属于嵌套类。PIT 的 coverage-guided test selection 选择每个 mutant 运行的测试，不会生成新的 production mutation sites。",
+      "severity": "P2",
+      "confidence": 0.98,
+      "suggestedFix": "核实并记录真实的 target-class selection 或引号展开问题，明确 final 未覆盖嵌套类；保留 head 为权威运行并更正原因，必要时重跑 final。"
+    }
+  ],
+  "error": null
+}
