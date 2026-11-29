@@ -108,17 +108,20 @@ evidence, then remove the worktree and delete its branch:
   is behind and leave its history alone. Runner branches (`auto/issue-*`) follow
   `design/issue-automation.md` section 6. Before each push to the branch, PR refresh, review
   hand-off, and CI watch:
-  1. Fetch the development line and the PR branch, and record the remote head SHA. Integrate any
-     remote commit missing locally, then confirm the recorded SHA is an ancestor of the local
-     head; repeat this step until it is.
+  1. Fetch the development line and the PR branch, and record the remote head SHA. Run the
+     ownership check on the commits the push would send: those up to the recorded SHA and the
+     local commits. Integrate any remote commit missing locally, then confirm the recorded SHA
+     is an ancestor of the local head. When integration conflicts or the ancestor check fails,
+     stop and report without pushing.
   2. When the development tip moved, record the old base and head, rebase onto the tip, and
      resolve conflicts in the branch's own commits. Stop and report when a resolution needs a
      decision about another change's behavior.
-  3. When the rebase needed conflict resolution, review
-     `git range-diff <old base>..<old head> <new base>..<new head>` before pushing, at the tier
-     the resolved paths' route requires: lightweight for mechanical or documentation paths,
-     the full independent review and the route's own checks (such as race claims) for high-risk
-     paths.
+  3. When the rebase needed conflict resolution, treat the rebased range as a new change for
+     review before pushing: apply the review procedure's Independent Review, and its
+     Adversarial Review when the branch's task route requires it, to `<new base>..<new head>`
+     together with the incoming `<old base>..<new base>` changes in the resolved paths. Add
+     `git range-diff <old base>..<old head> <new base>..<new head>` to show what the resolution
+     changed, and rerun the route's own checks.
   4. Rerun the checks whose inputs the incoming commits changed. Head-bound results such as PIT
      and assurance are not fresh after a rebase unless their own freshness rules say so.
   5. Push with `git push --force-with-lease=<branch>:<recorded remote head SHA>`, monitor CI for
