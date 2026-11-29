@@ -11,6 +11,7 @@ required:
   - path: .agents/skills/contract-extract
   - path: .agents/skills/contract-first-assurance
   - path: .agents/skills/dependency-audit
+  - path: .agents/skills/good-or-bad-suggestions
   - path: .agents/skills/isolated-test-generation
   - path: .agents/skills/multi-review
   - path: .agents/skills/project-delivery
