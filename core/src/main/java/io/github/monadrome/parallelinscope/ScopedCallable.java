@@ -11,9 +11,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * Executes a task with its scoped context, cancellation checkpoint, timing, and final observation.
  *
- * <p>The previous {@link TaskExecutionContext} is restored on exit. Execution exit is published only
- * after the user task code's {@code finally} has completed and its captured execution reference has been
- * released.
+ * <p>{@link #call()} installs the task's {@link TaskExecutionContext} first, then marks the start,
+ * runs the entry checkpoint and the user task code, and marks the end; it then clears the current
+ * task and restores the previous one, so a nested inline execution observes outer, task, outer.
+ * Execution exit is published only after the user task code's {@code finally} has completed and its
+ * captured execution reference has been released.
  *
  * @param <V> return value type
  */

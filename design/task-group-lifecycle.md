@@ -98,24 +98,10 @@ cap that nobody reads" (see [API and options §3.2](task-group-api-and-options.m
 Each member creates one `TaskExecutionContext(batch, 0, submitTimeNanos)` in the submission's
 preparation phase. All members' `submitTimeNanos` use the same submission baseline time, so the
 submission loop's order cannot change in-group timing. The object exists from the preparation
-phase, but is installed into an ordinary ThreadLocal only during `ScopedCallable.call()`'s user
-task execution phase:
-
-```text
-install member task
-  markStarted
-  checkpoint
-  user callable
-  markEnded
-clear current task
-restore previous task
-```
-
-This guarantees nested restoration under inline/synchronous fallback:
-
-```text
-outer current -> member current -> outer current
-```
+phase, but is installed into an ordinary ThreadLocal only for `ScopedCallable.call()`, which
+brackets timing, the entry checkpoint, and the user callable and then restores the previous
+task (the order is documented on `ScopedCallable`). Inline or synchronous fallback therefore
+nests as `outer current -> member current -> outer current`.
 
 Observation-snapshot publication does not depend on the current thread context: a member's
 observation future is published by the confluence of two signals — future terminality and the
@@ -125,18 +111,11 @@ completed member's structured child task".
 
 ### 4.6 SubmissionScope
 
-Each time a member actually calls the target executor's `execute/submit`, the member Batch must
-be temporarily installed:
-
-```text
-previous = install(memberBatch)
-    executor.execute(member future)
-finally restore(previous)
-```
-
-Its lifecycle covers only one submission call — not queueing or task execution. Stack-wise
-restore must be preserved to support nested submissions again during inline execution after a
-rejection.
+Each time a member actually calls the target executor's `execute`, the member unit is installed
+for that one call and restored in `finally` (the bracket is documented on `SubmissionScope`). Its
+lifecycle covers only one submission call — not queueing or task execution — and the restore is
+stack-wise, so a nested submission during inline execution after a rejection restores the outer
+unit.
 
 ### 4.7 Executor-wait recording
 
