@@ -101,6 +101,16 @@ evidence, then remove the worktree and delete its branch:
   open PR already carries the work. Update the PR description and verification for its final
   commits with the [pull-request skill](../../pull-request/SKILL.md). Contributors without write
   access open a PR per `CONTRIBUTING.md`.
+- **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip.
+  An agent-owned branch is one the agent created for the PR or the user assigned to it. Fetch
+  the development line before each push to the branch, PR refresh, review hand-off, and CI
+  watch. When the tip moved, rebase onto it and resolve conflicts in the branch's own commits.
+  Then rerun the checks whose inputs the incoming commits changed, push with
+  `git push --force-with-lease`, monitor CI for the new head, and refresh the PR's evidence
+  SHAs with the pull-request skill. Results bound to a head, such as PIT and assurance, follow
+  their own freshness rules. This rule authorizes the lease-guarded force push for that branch
+  only; contributor and shared branches keep their history. Stop and report when a conflict
+  needs a decision about another change's behavior.
 - **Unattended issue runner:** in `scripts/issue-agent.py` sessions, commit locally only. The
   runner pushes `auto/issue-*`, opens a PR into the current development line, and merges only
   after its own gates. Read `design/issue-automation.md`; this branch overrides direct push.
