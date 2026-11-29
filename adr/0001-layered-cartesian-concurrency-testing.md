@@ -55,22 +55,86 @@ constrained Cartesian products.
 
 Small surfaces whose axes are independent SHALL use their full Cartesian
 product. Cross-layer surfaces SHALL apply explicit compatibility predicates
-before generating cases, excluding impossible combinations by named predicates
-rather than executing meaningless cases. Tests SHALL keep observation planes
-separate and assert only state that the fixture directly controls or observes;
-an assertion about one plane SHALL NOT be used as indirect proof of another.
+before generating cases. Tests SHALL keep observation planes separate and
+assert only state that the fixture directly controls or observes.
 
-Fixtures SHALL be deterministic: every concurrency boundary a case depends on
-has an explicit control, and correctness never rests on a timing guess. Each
-local surface owns a small JUnit `@MethodSource` or `@TestFactory` generator,
-and the suite SHALL NOT introduce a general-purpose concurrency test DSL unless
-concrete duplication makes it necessary. A production defect that a new test
-exposes during diagnostic work is reproduced and reported, not fixed, in that
-work.
+### Observation planes
 
-The observation planes, feature layers, predicate examples, case identity,
-fixture rules, and defect procedure that apply this decision are in
-[Concurrency test conventions](../verification/verification-integrity.md#concurrency-test-conventions).
+| Plane | Observable values | Does not prove |
+|---|---|---|
+| Admission | not submitted, initial submission, outside the window, later submission, rejected, inline execution | worker execution |
+| Executor | queued identity, queue membership, worker claim, executing thread, terminal removal | Future or token state |
+| Future | pending, success, failure, cancelled before run, cancellation requested while running, terminal | task-body side effects |
+| Cancellation | trigger, token state, propagation direction, interrupt request, interrupt observation, checkpoint response | worker termination |
+| User code | not entered, entered, gated, side effect, exception, return, ignores interruption | queue cleanup |
+| Cleanup | completion publication, window advancement or stop | cancellation cause |
+
+An assertion about one plane SHALL NOT be used as indirect proof of another.
+When a contract spans planes, the test SHALL collect separate evidence for each
+plane.
+
+### Feature layers
+
+| Layer | Models | Rule the layer fixes |
+|---|---|---|
+| L1 Workload behavior | immediate, failing, IO gate, bounded CPU, mixed, long cooperative, ignores interruption | workload behavior is varied directly; there is no workload declaration to vary ([ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md)) |
+| L2 Executor topology | worker model, queue model, saturation, rejection, submitter | — |
+| L3 Admission phase | initial, queued, outside the window, later, rejected, inline, abandoned before admission | each value has a deterministic setup, never a timing guess |
+| L4 Task outcome | success, failure, cancelled before run, cancel requested while running, timeout, still running after cancel | — |
+| L5 Cancellation trigger | direct cancel, manual token cancel, timeout, fail-fast, parent cancel before or after child binding, shutdown and rejection | every case names its trigger and direction; child cancellation is never evidence of parent cancellation |
+| L6 Timeout boundary | before entry, during interruptible work, during non-cooperative work, racing completion, parent before or after child binding | invalid timeout configuration is an option-validation case, not a runtime timeout case |
+| L7 Propagation topology | none, parent to child, outer to nested call, failure to sibling, batch to admission, direct Future only | — |
+| L8 Queue condition race | operation × precondition × release × ordering | tested directly on `VariableLinkedBlockingQueue`, never multiplied through `Par` scenarios, so a failure names its condition; invariants are no lost signal, no capacity overshoot, FIFO, correct count, interruption contract, no mutation after a timed-out operation, eventual waiter completion |
+| L9 Thread scheduling state | an uninvoked captured runnable, entry latch, entry plus release latch, interrupt flag plus exit latch, cancelled Future plus unreleased exit latch | deterministic substitutes stand in for scheduler state; `Thread.State` MAY show a waiter reached a blocking precondition but SHALL NOT be the sole oracle, because JVM thread states are transient |
+
+### Compatibility predicates
+
+Cross-layer generators SHALL exclude impossible combinations by named
+predicates rather than executing meaningless cases. Examples of the rule:
+
+- a queued case requires occupied workers and a queue that accepts the runnable;
+- rejection cases require an executor that actually rejects, not merely an IO
+  workload;
+- cancellation-before-run requires cancellation to win the wrapper's `run()`
+  race, with physical queue membership observed independently;
+- interrupt assertions require an interrupting trigger and a body at an
+  observable interruptible or cooperative point;
+- non-cooperative tasks require an independent test-only release path;
+- OS scheduling outcomes that cannot be forced portably use controlled
+  executor-boundary substitutes.
+
+### Case generation and identity
+
+Each local surface owns a small JUnit `@MethodSource` or `@TestFactory`
+generator. The suite SHALL NOT introduce a general-purpose concurrency test
+DSL unless concrete duplication makes it necessary. Generated names SHALL
+expose their axes (`surface=rejection;admission=LATER;rejectEnqueue=true`).
+Case objects contain axis values and expected invariants only.
+
+### Deterministic fixture rules
+
+1. Every blocking task has explicit entry and release controls.
+2. Every executor and thread is shut down in `finally` or `@AfterEach`.
+3. Await operations have safety timeouts, while correctness depends on state
+   transitions rather than elapsed time.
+4. `sleep` SHALL NOT create a race. A bounded wait MAY observe a real production
+   timer after the fixture proves its precondition.
+5. Non-cooperative tasks always have a release channel independent of
+   interruption.
+6. Race tests use a controlled simultaneous start and assert the allowed outcome
+   set plus invariants, not one preferred scheduler winner.
+7. Failure messages and generated names identify the complete case.
+
+### Product defect handling
+
+When a new test exposes a production defect during diagnostic work:
+
+1. production code remains unchanged;
+2. the smallest expected-contract reproduction is retained;
+3. if the known defect would keep the suite red, the reproduction is disabled
+   with a precise reason;
+4. the observed behavior, expected behavior, impact, and source evidence are
+   recorded in a test report outside this ADR.
 
 ## Alternatives Considered
 
@@ -155,11 +219,3 @@ predicates, the deep test report path, and the implementation mapping to individ
 On 2026-11-24, ADR 0016 removed `TaskType`. This record had said that `TaskType` is a declaration
 about the work rather than evidence of what a task does, that it never changes scheduling, and that
 it is an axis independent of workload behavior.
-
-Condensed again on 2026-11-29. Removed from the Decision and moved without change of meaning to
-the concurrency test conventions in `verification/verification-integrity.md`: the observation-plane
-table, the L1-L9 feature-layer table (including the L1 row that ADR 0016 superseded), the
-compatibility-predicate examples, the case generation and identity rules, the seven deterministic
-fixture rules, and the four-step product defect procedure. The L8 row there gained a dated note that queue tests now
-belong to the standalone blocking-queues repository (ADR 0015). The Decision keeps the choice and its
-binding rules in summary.

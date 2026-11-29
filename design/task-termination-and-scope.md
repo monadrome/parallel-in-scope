@@ -213,7 +213,7 @@ batch failed and the later-indexed one settled first, `termination().failure()` 
 while `orThrow()` and `failedTaskResult()` selected the first in input order; a group kept the
 failed task name and the primary termination in two separate first-writer slots that could name
 different members. The same run could thus report two different primary failures, and the
-reported one depended on scheduling. `ScopeTerminationOrderTest` reproduces the batch case.
+reported one depended on scheduling.
 
 `TaskBatchResult.termination()`, `TaskGroupResult.termination()`, and `scopeTermination()`
 return this frozen projection. An empty scope has only `SUCCESS`, with no failure or cancellation

@@ -4,7 +4,9 @@
 Live contracts state principles, invariants, trade-offs, and rejected alternatives; the code
 and tests are the source of truth for what the library does. Test counts, mutation tallies,
 throwaway paths, reviewer or model identities, and review or verification record sections are
-dated evidence that belongs in commit messages or ``verification/delivery-ledger.md``. See
+dated evidence that belongs in commit messages or ``verification/delivery-ledger.md``. Test class
+names are volatile too: they change with test refactors, so a contract does not map its rules to
+tests (the tests and ``verification/race-claims/claims.json`` hold that mapping). See
 the "Document maintenance principles" in
 .agents/skills/project-delivery/references/documentation.md (principles 1, 5, and 7).
 
@@ -32,6 +34,7 @@ TEST_COUNT = re.compile(r"\b\d+ tests\b")
 MUTATION_TALLY = re.compile(r"\bmutations?\b.*\bkilled\b|\b\d+/\d+ killed\b", re.IGNORECASE)
 RATIO = re.compile(r"\b\d+/\d+\b")
 COVERAGE = re.compile(r"\bcoverage\b", re.IGNORECASE)
+TEST_CLASS = re.compile(r"`[A-Z][A-Za-z0-9]*Tests?(?:#\w+)?`")
 TMP_PATH = re.compile(r"(?<![\w.-])/tmp/")
 RECORD_HEADING = re.compile(
     r"^#{1,6}\s+(?:\d+(?:\.\d+)*\.?\s+)?(?:"
@@ -42,6 +45,7 @@ RECORD_HEADING = re.compile(
     r"|Verification baseline"
     r"|Acceptance criteria"
     r"|Review-fix record"
+    r"|Regression locks?"
     r")\b",
     re.IGNORECASE,
 )
@@ -75,6 +79,8 @@ def line_findings(line: str) -> list[str]:
         kinds.append("mutation tally")
     if RATIO.search(line) and COVERAGE.search(line):
         kinds.append("coverage ratio")
+    if TEST_CLASS.search(line):
+        kinds.append("test class name")
     if TMP_PATH.search(line):
         kinds.append("/tmp/ path")
     if MODEL_IDS.search(line):

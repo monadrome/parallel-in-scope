@@ -166,9 +166,3 @@ conclusion, use a dedicated `ParRuntime` serving only that code (as in tests).
 - **Deleting token names that appear only as historical mechanism notes in the Chinese design
   philosophy and idea graveyard**: those sentences neither link to nor teach public usage and
   do not violate cancellation contract §5.3. Rejected.
-
-## 7. Regression locks
-
-`ExecutorWaitGraphTest` locks installation, component detection and announcement, and the
-hot-path discipline (P5–P8); `ExecutorWaitAdmissionTest` locks the edges each admission point
-records or omits (§4, P2–P4); `TaskNodeTest` locks the unit node model (§3).

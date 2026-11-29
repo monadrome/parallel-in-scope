@@ -100,7 +100,7 @@ preparation phase. All members' `submitTimeNanos` use the same submission baseli
 submission loop's order cannot change in-group timing. The object exists from the preparation
 phase, but is installed into an ordinary ThreadLocal only for `ScopedCallable.call()`, which
 brackets timing, the entry checkpoint, and the user callable and then restores the previous
-task (the order is documented on `ScopedCallable`). Inline or synchronous fallback therefore
+task. Inline or synchronous fallback therefore
 nests as `outer current -> member current -> outer current`.
 
 Observation-snapshot publication does not depend on the current thread context: a member's
@@ -112,7 +112,7 @@ completed member's structured child task".
 ### 4.6 SubmissionScope
 
 Each time a member actually calls the target executor's `execute`, the member unit is installed
-for that one call and restored in `finally` (the bracket is documented on `SubmissionScope`). Its
+for that one call and restored in `finally`. Its
 lifecycle covers only one submission call — not queueing or task execution — and the restore is
 stack-wise, so a nested submission during inline execution after a rejection restores the outer
 unit.

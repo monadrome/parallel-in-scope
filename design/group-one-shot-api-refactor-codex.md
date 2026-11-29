@@ -149,11 +149,3 @@ rebuilding one by name is rejected; generic safety does not cover raw/unchecked 
 global key registry, reflective type capture, Tuple3…TupleN, or second execution path is
 introduced. Member values are uniformly addressed by key through `GroupValues`; dynamic
 name/position reads return `Object` only where genuinely needed.
-
-## 8. Regression locks
-
-`TaskKeyCompileTest` holds the Java 8 compile-time positive and negative cases; `TaskKeyTest`,
-`GroupDraftContractTest`, and `GroupDraftLifecycleTest` lock identity addressing, cross-run reuse,
-stage and thread confinement, validation order, and foreign runtimes; `TaskGroupCombineTest` and
-`TaskGroupValuesFutureTest` lock both terminal input forms. Dynamic name/position queries keep
-their own cases, which key tests do not replace.

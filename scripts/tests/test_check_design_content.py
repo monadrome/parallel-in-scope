@@ -44,7 +44,7 @@ class CheckDesignContentTest(unittest.TestCase):
         return [finding.split(": ")[1] for finding in content.findings(self.root)]
 
     def test_clean_contract_has_no_findings(self):
-        self.write("design/contract.md", "# Contract\n\n## Regression locks\n\n`FooTest` locks the rule.\n")
+        self.write("design/contract.md", "# Contract\n\n## Invariants\n\nA settled task keeps its attribution.\n")
         self.assertEqual(content.findings(self.root), [])
 
     def test_dated_evidence_lines_are_flagged(self):
@@ -82,9 +82,18 @@ class CheckDesignContentTest(unittest.TestCase):
             "## 7. Verification baseline",
             "## 15. Acceptance criteria",
             "## 8. Review-fix record",
+            "## 6. Regression locks",
         ]
         self.write("design/contract.md", "# Contract\n" + "\n".join(headings) + "\n")
         self.assertEqual(self.kinds(), ["record section heading"] * len(headings))
+
+    def test_test_class_names_are_flagged(self):
+        self.write(
+            "design/contract.md",
+            "# Contract\n`TaskGroupTest` locks it.\nSee `CancellationTokenTest#losingTransition`.\n"
+            "`ManualClock` and `TaskTermination` are not tests.\n",
+        )
+        self.assertEqual(self.kinds(), ["test class name", "test class name"])
 
     def test_similar_prose_and_headings_are_not_flagged(self):
         self.write(

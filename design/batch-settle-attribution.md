@@ -132,11 +132,3 @@ open policy, not silently introduced in this contract.
   argument.
 - **Unbounded waiting for observation publication**: the observation also waits for execution
   exit, so an execution ignoring interruption would hang freezing forever.
-
-## 6. Regression locks
-
-`BatchSettleAttributionTest` is the regression latch: the deterministic shapes under a direct
-executor, the cross-thread races under a pool, §4's second shape on the public path (an executor
-cancelling the element it received), and unit tests of the pin. The guarded snapshot build and
-freezing from the pin are registered as `observation-snapshot-built-inside-guard` and
-`batch-freezes-the-settle-pin` in the [race-claim registry](../verification/race-claims/README.md).
