@@ -55,7 +55,8 @@
   attempt) reported five findings; four were applied in `ce7b5cc2` and one (merging the group and
   batch combine-skip mechanisms) was deferred as a design change. The six-agent cap left C 2-4,
   D 2, S 2, V 2, and T 2-3 unrun; adversarial review covered those files.
-- PIT: PASS with accepted exceptions (`evidence/pit/2026-11-28-join-policy.md`, committed as
+- PIT: INCONCLUSIVE (revised 2026-11-29 after merge: the nineteen pre-existing `SURVIVED` and
+  `NO_COVERAGE` entries have no disposition allowed by the host adapter; see report section 8) (`evidence/pit/2026-11-28-join-policy.md`, committed as
   `verification/pit-audit/2026-11-28-join-policy.md`; raw evidence in
   `evidence/pit/2026-11-28-join-policy/`, whose `SHA256SUMS` verifies).
   - `head-9bbeee48` (log 041): 603 mutants, 580 `KILLED`, 11 `SURVIVED`, 8 `NO_COVERAGE`, and

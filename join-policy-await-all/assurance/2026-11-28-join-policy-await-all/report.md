@@ -131,7 +131,11 @@ merging them changes the convergence barrier ordering).
   - Independent review: six rounds. Rounds 1 and 2 had two seats (DeepSeek V4 Pro and GLM-5.4);
     rounds 3, 4, and 6 had one DeepSeek V4 Pro seat; round 5 had one GLM-5.4 seat. Rounds 1, 2, 4, and 5 found
     defects that later commits fixed; one round-2 finding was rejected with reasons. Round 6 reviewed `b8c7e236` and `96f2c39d` and reported no findings.
-- Passed with accepted exceptions: PIT.
+- Inconclusive: PIT. Reason: the host adapter allows only `TIMED_OUT` under `EXPECTED_MUTATION_LIVENESS`, so the
+    nineteen pre-existing `SURVIVED` and `NO_COVERAGE` entries have no adapter-allowed disposition and
+    the manifest cannot record them as accepted exceptions. The repository rule in
+    `verification/pit.md` is met by the maintainer's disposition; the assurance rule is not.
+    (Revised 2026-11-29 after merge; the run originally claimed PASS WITH ACCEPTED EXCEPTIONS.)
   - The four `TaskGroup` `TIMED_OUT` entries are accepted as `EXPECTED_MUTATION_LIVENESS`, with the
     approval of review round 5; the focused rerun kills all four.
   - On 2026-11-29 the maintainer accepted the nineteen pre-existing `SURVIVED` and `NO_COVERAGE`
@@ -162,4 +166,4 @@ merging them changes the convergence barrier ordering).
 4. Duplicates: the fourteen duplicate candidates were not promoted, and no existing test or
    contract needs merging.
 
-Final gate: PASS WITH ACCEPTED EXCEPTIONS
+Final gate: INCONCLUSIVE

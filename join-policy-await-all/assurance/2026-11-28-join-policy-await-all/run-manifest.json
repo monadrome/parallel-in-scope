@@ -64,7 +64,7 @@
     "dirty": false
   },
   "finalHead": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
-  "status": "pass",
+  "status": "inconclusive",
   "requiredGates": [
     "full-suite",
     "consumer",
@@ -79,7 +79,7 @@
   "checks": {
     "full-suite": "pass",
     "consumer": "pass",
-    "pit": "pass",
+    "pit": "inconclusive",
     "independent-review": "pass",
     "docs": "pass",
     "race-claims": "pass",
@@ -916,11 +916,11 @@
     "promotions/C0008GroupMemberDeadlineCancelsGroupContractTest.java": "79c9dc987ec1fbdadb2e8ffb5a2bf7ecfa4cfaf5f1e67506f4ff0dfca0154f82",
     "promotions/C0009PerScopePolicyContractTest.java": "81417c3b57dfee4384c0eba861bce2672ae47a710e9e50087b847924ef746c81",
     "promotions/adaptation.md": "135dd10b1245311222bfc7190b06b6ab80bac30ed509fa00276cfe85f9d88d88",
-    "report.md": "655df2818a80a016fe2b728d61f523a73a0402262bd88bf0499bf1e2b0487bfa",
+    "report.md": "c5b3006273844f591e4564cd1ee586e18cced05022153da417fc041ed73013aa",
     "reverse-verification/README.md": "31ef265e0f9888742f839354c6a6c677a99f742d4f739aed33249f0da2143628",
     "reverse-verification/patches/013-member-deadline-does-not-escalate-under-await-all.patch": "49547b0e4c60a9f10786189df387fe44d6aa1cee5216e8c2404f8f1b0f21cfd7",
     "reverse-verification/patches/018-nested-batch-inherits-await-all.patch": "a85ce5268cec4ead971d95b2abebe95fa3e7213114bf3b0e68be95e4c7640c99",
-    "verification-summary.md": "4e92879a008d721dea8af0ff152edb9f4fb5d833d0e5f63ba9b9ba2b96cd4d66"
+    "verification-summary.md": "6b6cbe867646722c06296f899623c298918795dfee3e33ed97efc9ecef890666"
   },
   "acceptedExceptions": [
     {
@@ -1070,6 +1070,7 @@
   },
   "notes": [
     "The nineteen pre-existing SURVIVED and NO_COVERAGE PIT entries on unmodified lines were accepted by the maintainer as residual nonblocking limitations on 2026-11-29 (evidence/pit/2026-11-28-join-policy.md); they are not mutation-liveness exceptions.",
-    "Revision 2026-11-29T07:55Z (post-merge, no frozen field changed): createdAt records the sanitizer output time (logs/000, 2026-11-29T01:05:59Z), not the manifest's first write; run-manifest.json was first written at 2026-11-29T03:32:13Z and last written at 2026-11-29T03:34:45Z, i.e. at finalization. inputs/promoter-prompt.md was written at 2026-11-29T01:50:56Z, after isolated generation started at 2026-11-29T01:07:56Z; the other 23 inputs predate generation. Commands 000, 001, and 050 were launched directly, and their argv entries were reconstructed afterwards. The frozen head 9bbeee48 is not on dev/v0.5.0: PR #88 was rebase-merged onto 07694f14 and its tip there is fb9dd43c (2026-11-29T04:27:39Z). Patch-ID map from the verified branch to dev/v0.5.0 (git patch-id --stable): 2879fa6c->e9aa4481, 37fb7677->31e6cb17, 7965e6b1->b0cb81ee, 66886dd3->608195e3, ce7b5cc2->dc9f8269, f6c8797f->0454c3fd, 6bd5d76e->cec8091c, e4dc3e01->dc11ad47, 01843060->5f64bd3a, 0bdf74f8->85304cfe, 8259fcb0->9b328155, ffea2220->d58f44f9, 9bbeee48->079ad113, d1f3dd7a->ae5461e1, 0c09311a->88d3b72b, 80bd994e->227988e6, a9e70cd5->3dcf71ab, b8c7e236->9c681353, 96f2c39d->44da6c34, ab4bf2d9->fb9dd43c; 9bbeee48 corresponds to 079ad113. Corrected the frozen-scope commit count from fourteen to thirteen (git rev-list --count 729cb874..9bbeee48) in report.md and verification-summary.md, and replaced report.md's two-model review line with per-round seats; recomputed both artifact hashes."
+    "Revision 2026-11-29T07:55Z (post-merge, no frozen field changed): createdAt records the sanitizer output time (logs/000, 2026-11-29T01:05:59Z), not the manifest's first write; run-manifest.json was first written at 2026-11-29T03:32:13Z and last written at 2026-11-29T03:34:45Z, i.e. at finalization. inputs/promoter-prompt.md was written at 2026-11-29T01:50:56Z, after isolated generation started at 2026-11-29T01:07:56Z; the other 23 inputs predate generation. Commands 000, 001, and 050 were launched directly, and their argv entries were reconstructed afterwards. The frozen head 9bbeee48 is not on dev/v0.5.0: PR #88 was rebase-merged onto 07694f14 and its tip there is fb9dd43c (2026-11-29T04:27:39Z). Patch-ID map from the verified branch to dev/v0.5.0 (git patch-id --stable): 2879fa6c->e9aa4481, 37fb7677->31e6cb17, 7965e6b1->b0cb81ee, 66886dd3->608195e3, ce7b5cc2->dc9f8269, f6c8797f->0454c3fd, 6bd5d76e->cec8091c, e4dc3e01->dc11ad47, 01843060->5f64bd3a, 0bdf74f8->85304cfe, 8259fcb0->9b328155, ffea2220->d58f44f9, 9bbeee48->079ad113, d1f3dd7a->ae5461e1, 0c09311a->88d3b72b, 80bd994e->227988e6, a9e70cd5->3dcf71ab, b8c7e236->9c681353, 96f2c39d->44da6c34, ab4bf2d9->fb9dd43c; 9bbeee48 corresponds to 079ad113. Corrected the frozen-scope commit count from fourteen to thirteen (git rev-list --count 729cb874..9bbeee48) in report.md and verification-summary.md, and replaced report.md's two-model review line with per-round seats; recomputed both artifact hashes.",
+    "Revision 2026-11-29T08:10Z (post-merge, maintainer decision D1 option a): the PIT gate and the final gate are changed from PASS WITH ACCEPTED EXCEPTIONS to INCONCLUSIVE, and both checks.pit and status from pass to inconclusive. The host adapter allows only TIMED_OUT under EXPECTED_MUTATION_LIVENESS; the nineteen pre-existing SURVIVED and NO_COVERAGE entries were never recorded in acceptedExceptions and have no adapter-allowed disposition, so the assurance rule for an accepted-exception pass was not met. PR #88 was merged on 2026-11-29T04:27:39Z while the unsupported PASS label stood; the merge is kept (decision D0). verify_run.py now reports the gate as not delivery-passing, which is the intended result. Recomputed the report.md and verification-summary.md hashes."
   ]
 }
