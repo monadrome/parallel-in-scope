@@ -274,7 +274,11 @@ adjudicationSeconds - cleanupSeconds)`. The review clock starts at the reviewer 
 `resume` opens a new reviewer phase for unfinished reviewers. Adjudication is an explicit
 import, not an automatic model call — the 5 minutes is a budget guardrail, not a fixed wait.
 
-A timeout must terminate by process group and record `timed_out`; a failure records
+A timeout must terminate by process group and record `timed_out`. The grace kill belongs to the
+timeout, not to the leader: when the leader exits on `SIGTERM`, its exit MUST NOT cancel the
+pending grace timer, because descendants that ignore `SIGTERM`/`SIGHUP` would otherwise outlive
+the runner; the grace callback sends `SIGKILL` to the whole process group before settling the
+attempt. A failure records
 `findings: null`. Neither is an empty review, and neither enters rate denominators; `resume`
 may retry with a new attempt, with old records and logs kept as-is. Budgets MUST NOT be
 silently extended, and timeouts MUST NOT be converted into "no problems found".
@@ -429,36 +433,14 @@ per-reviewer/union counts, recall numerators/denominators, and notes keep explai
 Reconsideration condition: a calibrated scoring model with published weights is proposed, and
 it does not replace the raw metrics.
 
+**Hiding the fix SHA from audit metadata.** A run's `context.json` keeps the fix SHA. Rejected
+as a review finding because gold isolation (§7.2) requires only that historical context and
+reviewer inputs hide the SHA; audit metadata is not reviewer input, and the fix exists there by
+design. Reconsideration condition: audit metadata becomes reviewer-visible input.
+
 **A first-phase service or database.** Filesystem storage is diffable, auditable, and
 operations-free — sufficient for a single machine, single runner's daily reviews; a
 service/database would introduce deployment, permission, concurrency, and migration costs,
 with no hard need for cross-machine aggregation today. Reconsideration condition: real needs
 for multi-user concurrent writes or cross-machine aggregation appear, and the migration
 preserves raw immutability and versioning semantics.
-
-## 14. Adversarial review record
-
-The initial implementation went through independent review. An independent Kimi re-review
-confirmed one P1: after a timeout, when the leader received `SIGTERM` and exited, its `close`
-handler cleaned up the not-yet-fired grace timer; if the descendant ignored
-`SIGTERM`/`SIGHUP`, the process group would never receive the follow-up `SIGKILL`, surviving
-past the runner's return. That finding was reproduced with a detached Node parent/child
-scenario, with the child's survival as the observable failure signal.
-
-The disposition was confirm and fix: on the timeout path, the leader's `close` no longer
-cancels the grace kill; when the grace callback fires, it clears the timer reference first,
-then sends `SIGKILL` to the whole process group, then settles the attempt as `timed_out`. A new
-regression test covers the leader exiting early with the descendant ignoring both signals.
-Reverse verification — temporarily restoring the old implementation — observed the descendant
-still alive; the test passed again after re-applying the fix.
-
-The re-review also observed `context.json` retaining the fix SHA. That field is audit metadata;
-the protocol only requires historical context and reviewer inputs to hide the fix SHA and
-allows audit records to keep it, so the observation was recorded as a rejected finding and the
-implementation was unchanged.
-
-The other independent seats produced no pass evidence: Codex did not finish due to an upstream
-503/stall, Claude/GLM did not finish due to model unavailability or timeout, the OCR seat timed
-out, and this follow-up's read-only re-check seat was terminated after no response within the
-wait window. Their states are recorded as blocked and cannot count toward independent-review
-passes or quality conclusions.
