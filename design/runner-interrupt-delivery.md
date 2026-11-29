@@ -1,5 +1,9 @@
 # Runner interrupt delivery
 
+> This document is the implementation basis of the runner exit and cancel-interrupt delivery
+> handshake: the failure it removes, the protocol, and the volatile-ordering proof. The normative
+> MUST/MUST NOT items live in the [interruption contract](interruption-contract.md) §2.4.
+
 ## Failure and user behavior
 
 This record reproduces the failure through the internal single-task submission path

@@ -1,5 +1,10 @@
 # Execution Future Simplification and Phase Queries
 
+> This document is the live contract of the execution-phase hint (`ExecutionPhase` and the
+> non-blocking `phase()` query) and of the decision to move automatic queue purge off the main
+> line: the user migration, the cancellation/terminality race rules, and the trade-offs of the
+> simplified mechanism.
+
 ## Decision
 
 Remove the automatic purger, the public purge configuration, and the general phase

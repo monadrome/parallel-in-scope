@@ -1,5 +1,10 @@
 # One-Shot TaskGroup Declaration and Typed Result Contract
 
+> This document is the live contract of group declaration: the one-shot chained draft
+> `group(name, timeout).par(key, par, taskCode)…runAll()`, its three stages and submission
+> boundary, compile-time type safety through reference-identity `TaskKey<T>`, value views without
+> runtime type tokens, uniform admission, and error timing.
+
 ## 1. Decision summary
 
 A Group is a heterogeneous coordination scope. Each run is declared and executed through
