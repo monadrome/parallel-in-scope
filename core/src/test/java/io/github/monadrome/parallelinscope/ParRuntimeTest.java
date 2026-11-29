@@ -280,7 +280,7 @@ class ParRuntimeTest {
 
     @SuppressWarnings("NullAway")
     @Test
-    void validatesPoliciesNamesAndStaticGlobalInstallation() {
+    void rejectsBlankParIdsAndNullExecutors() {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             ParRuntime.Builder builder = ParRuntime.builder().register(ParId.of("io"), executor);
