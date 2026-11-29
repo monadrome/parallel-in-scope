@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "pr-auto-rebase-67f53dc8-20261129-092509-02da98",
+  "status": "completed",
+  "createdAt": "2026-11-29T09:25:12.038Z",
+  "updatedAt": "2026-11-29T09:34:54.589Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T09:25:12.218Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-11-29T09:25:12.286Z",
+            "endedAt": "2026-11-29T09:29:02.310Z",
+            "durationMs": 229662,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-11-29T09:29:02.321Z"
+      },
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-11-29T09:25:12.286Z",
+            "endedAt": "2026-11-29T09:34:25.298Z",
+            "durationMs": 552582,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-11-29T09:34:25.324Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T09:34:25.417Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T09:34:25.507Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T09:34:25.582Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-11-29T09:25:12.038Z",
+      "error": null
+    }
+  },
+  "eventSeq": 72
+}

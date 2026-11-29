@@ -1,0 +1,56 @@
+diff --git a/.agents/skills/project-delivery/references/workflow.md b/.agents/skills/project-delivery/references/workflow.md
+index 262cfb8a..3d9bc6f2 100644
+--- a/.agents/skills/project-delivery/references/workflow.md
++++ b/.agents/skills/project-delivery/references/workflow.md
+@@ -101,31 +101,34 @@ evidence, then remove the worktree and delete its branch:
+   open PR already carries the work. Update the PR description and verification for its final
+   commits with the [pull-request skill](../../pull-request/SKILL.md). Contributors without write
+   access open a PR per `CONTRIBUTING.md`.
+-- **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip. A
+-  branch is agent-owned when the PR's head repository is this repository and every commit in
+-  `<development tip>..origin/<branch>` carries the author email set in this checkout's
+-  `user.email`. Otherwise, or when the check is inconclusive, report that the branch
+-  is behind and leave its history alone. Runner branches (`auto/issue-*`) follow
+-  `design/issue-automation.md` section 6. Before each push to the branch, PR refresh, review
+-  hand-off, and CI watch:
+-  1. Fetch the development line and the PR branch, and record the remote head SHA. Run the
+-     ownership check on the commits the push would send: those up to the recorded SHA and the
+-     local commits. Integrate any remote commit missing locally, then confirm the recorded SHA
+-     is an ancestor of the local head. When integration conflicts or the ancestor check fails,
+-     stop and report without pushing.
++- **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip.
++  The *ownership check* passes when the PR's head repository is this repository and every
++  commit in `<development tip>..<recorded remote head SHA>` and `<development tip>..HEAD`
++  carries this checkout's `user.email`. A branch is agent-owned only while it passes. When it
++  fails or is inconclusive, report that the branch is behind and leave its history alone.
++  Runner branches (`auto/issue-*`) follow `design/issue-automation.md` section 6. Before each
++  push to the branch, PR refresh, review hand-off, and CI watch:
++  1. Fetch the development line and the PR branch, record the remote head SHA, and run the
++     ownership check. Integrate any remote commit missing locally, then confirm the recorded
++     SHA is an ancestor of the local head. Stop and report without pushing when the check, the
++     integration, or the ancestor test fails.
+   2. When the development tip moved, record the old base and head, rebase onto the tip, and
+      resolve conflicts in the branch's own commits. Stop and report when a resolution needs a
+      decision about another change's behavior.
+   3. When the rebase needed conflict resolution, treat the rebased range as a new change for
+-     review before pushing: apply the review procedure's Independent Review, and its
+-     Adversarial Review when the branch's task route requires it, to `<new base>..<new head>`
++     review before pushing. The tier is the stricter of the branch's task route and the routes
++     of the resolved paths (routes are cumulative). Apply the review procedure's Independent
++     Review, and its Adversarial Review when that tier requires it, to `<new base>..<new head>`
+      together with the incoming `<old base>..<new base>` changes in the resolved paths. Add
+      `git range-diff <old base>..<old head> <new base>..<new head>` to show what the resolution
+      changed, and rerun the route's own checks.
+   4. Rerun the checks whose inputs the incoming commits changed. Head-bound results such as PIT
+-     and assurance are not fresh after a rebase unless their own freshness rules say so.
+-  5. Push with `git push --force-with-lease=<branch>:<recorded remote head SHA>`, monitor CI for
+-     the new head, then refresh the PR with the pull-request skill.
++     and assurance are not fresh after a rebase unless their own freshness rules say so. A
++     commit made after step 3, such as a fix for a failed check, returns to step 3 when the
++     rebase needed conflict resolution, so the review covers the head that is pushed.
++  5. Rerun the ownership check on the final head; stop on failure. Push with
++     `git push --force-with-lease=<branch>:<recorded remote head SHA>`, monitor CI for the new
++     head, then refresh the PR with the pull-request skill.
+ 
+   This rule authorizes that lease-guarded force push for agent-owned branches only.
+ - **Unattended issue runner:** in `scripts/issue-agent.py` sessions, commit locally only. The

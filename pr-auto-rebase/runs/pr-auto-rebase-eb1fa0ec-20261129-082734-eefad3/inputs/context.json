@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "pr-auto-rebase-eb1fa0ec-20261129-082734-eefad3",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T08:27:34.970Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/pr-auto-rebase",
+    "name": "pr-auto-rebase",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "2cec219d30fe616d4351b596dd0d1342edd13a1b",
+    "head": "eb1fa0ec8b6f9a8e2b73c66bd7efd5ba66b43fcc",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "2cec219d30fe616d4351b596dd0d1342edd13a1b",
+    "to": "eb1fa0ec8b6f9a8e2b73c66bd7efd5ba66b43fcc",
+    "label": "2cec219d..eb1fa0ec"
+  },
+  "objective": {
+    "subject": "docs: keep agent-owned PR branches rebased onto the development tip",
+    "body": "Maintainer direction (2026-11-28): PRs rebase automatically when the\ndevelopment line moves, done by the agent that owns the branch rather than\nby a GitHub setting or workflow.\n\nMUST: fetch the development line before each push to an agent-owned PR\nbranch, PR refresh, review hand-off, and CI watch; when the tip moved, rebase\nonto it, rerun the checks whose inputs incoming commits changed, push with\ngit push --force-with-lease, monitor CI for the new head, and refresh the PR's\nevidence SHAs.\nMUST: stop and report when a rebase conflict needs a decision about another\nchange's behavior.\nMUST NOT: force-push contributor or shared branches, or force-push without a\nlease.\nMUST NOT: treat head-bound results such as PIT and assurance as fresh after a\nrebase except under their own freshness rules.\n\nRejected: a GitHub repository setting or a rebase workflow. GitHub offers only\na manual \"Update branch\" button, a workflow edit needs separate approval, and\na bot force push would rewrite contributors' branches.\nRejected: rebasing only before ready/merge. The maintainer chose rebasing\nwhenever the base moves while the agent works on the PR."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "e5e2d4022b52ebd1977050ec16b855af4245b7a06181d04de1c6a175c938cb13",
+    "bytes": 2678,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 10,
+        "deletions": 0
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "c5cd6e3dc09d6e4dfeeb71205288ba80b611667d0280f05fbaa50918bb2df54d",
+    "bytes": 3313,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "eb1fa0ec8b6f9a8e2b73c66bd7efd5ba66b43fcc",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

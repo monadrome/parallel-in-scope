@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "pr-auto-rebase-67f53dc8-20261129-092509-02da98",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T09:25:11.734Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/pr-auto-rebase",
+    "name": "pr-auto-rebase",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "0dddff955980518fd5af4ddcf4aa73c3bee49286",
+    "head": "67f53dc8404cdf9f8f2e49f20472c5077399cfed",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "0dddff955980518fd5af4ddcf4aa73c3bee49286",
+    "to": "67f53dc8404cdf9f8f2e49f20472c5077399cfed",
+    "label": "0dddff95..67f53dc8"
+  },
+  "objective": {
+    "subject": "docs: define the PR rebase ownership check once and rerun it before push",
+    "body": "Round-4 review findings, all confirmed: codex:0-1 (DeepSeek-V4-Pro), kiro:0-2\n(claude-haiku-5.5).\n- codex:0, kiro:1: the ownership check is defined once with explicit ranges\n  (<development tip>..<recorded remote head> and <development tip>..HEAD), and\n  its failure stops step 1.\n- codex:1: the check reruns on the final head before the push.\n- kiro:0: the conflict-review tier is the stricter of the branch route and the\n  resolved paths' routes.\n- kiro:2: a commit made after the conflict review returns to it, so the pushed\n  head is the reviewed head.\n\nMUST: run the ownership check at step 1 and again on the final head before\npushing, and stop on failure.\nMUST: review a conflict resolution at the stricter of the branch route and the\nresolved paths' routes, covering the pushed head.\nMUST NOT: push a head whose commits after the conflict review are unreviewed."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "aa9d413eb7a1f221fafcf42d51ba06ac72a9d462e2973c1581a3f3b9ab565770",
+    "bytes": 4603,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 20,
+        "deletions": 17
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "8cbef95847a5f5054283e14ecbbc8533a9eee453435cde1d1e89aede61f6661f",
+    "bytes": 2994,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "67f53dc8404cdf9f8f2e49f20472c5077399cfed",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

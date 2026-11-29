@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "pr-auto-rebase-0dddff95-20261129-091421-ef34d2",
+  "version": 2,
+  "createdAt": "2026-11-29T09:25:08.356Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0",
+        "kiro:1"
+      ],
+      "note": "ownership check range and failure"
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "codex:1"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "kiro:0"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C04",
+      "findingIds": [
+        "kiro:2"
+      ],
+      "note": null
+    }
+  ]
+}

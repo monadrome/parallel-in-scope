@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "pr-auto-rebase-67f53dc8-20261129-092509-02da98",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T09:25:11.800Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/pr-auto-rebase",
+    "name": "pr-auto-rebase",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "0dddff955980518fd5af4ddcf4aa73c3bee49286",
+    "head": "67f53dc8404cdf9f8f2e49f20472c5077399cfed",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "0dddff955980518fd5af4ddcf4aa73c3bee49286",
+    "to": "67f53dc8404cdf9f8f2e49f20472c5077399cfed",
+    "label": "0dddff95..67f53dc8"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "aa9d413eb7a1f221fafcf42d51ba06ac72a9d462e2973c1581a3f3b9ab565770",
+    "bytes": 4603,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 20,
+        "deletions": 17
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "8cbef95847a5f5054283e14ecbbc8533a9eee453435cde1d1e89aede61f6661f",
+    "bytes": 2994,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "521443f47f566258a072fc81251bf036d5951b2817470e748fb623f2efd21176",
+    "bytes": 2502
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "67f53dc8404cdf9f8f2e49f20472c5077399cfed",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

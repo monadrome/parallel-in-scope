@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "pr-auto-rebase-3a96cb5d-20261129-083733-83cbd0",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T08:37:34.634Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/pr-auto-rebase",
+    "name": "pr-auto-rebase",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "eb1fa0ec8b6f9a8e2b73c66bd7efd5ba66b43fcc",
+    "head": "3a96cb5d65cc99b3404047f2c0664e19fb9e6aeb",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "eb1fa0ec8b6f9a8e2b73c66bd7efd5ba66b43fcc",
+    "to": "3a96cb5d65cc99b3404047f2c0664e19fb9e6aeb",
+    "label": "eb1fa0ec..3a96cb5d"
+  },
+  "objective": {
+    "subject": "docs: tighten the PR rebase rule after review",
+    "body": "Round-1 review findings from claude-haiku-5.5 (kiro), all confirmed against the documents;\nthe DeepSeek-V4-Pro seat raised none.\n- kiro:0, kiro:4: ownership is now who created the branch in this repository; a contributor\n  branch assigned to the agent is reported as behind, not rebased.\n- kiro:2: runner auto/issue-* branches follow design/issue-automation.md section 6. Aligning\n  that section's PIT-after-rebase exemption is not done here: verification/pit.md already names\n  runner rebase exemptions as the runner's own automation.\n- kiro:5: fetch the PR branch too, integrate missing remote commits, and lease on the recorded\n  remote head SHA.\n- kiro:3: a conflict-resolving rebase gets a range-diff lightweight review before the push.\n- kiro:6: head-bound results are stated as not fresh after a rebase by default.\n- kiro:1: the pull-request Refresh step now refreshes after the rebased head is pushed and its\n  CI is watched.\n\nMUST: treat a branch as agent-owned only when the agent or the maintainer created it in this\nrepository for the PR.\nMUST: fetch the PR branch, integrate missing remote commits, and push with\n--force-with-lease=<branch>:<recorded remote head SHA>.\nMUST: review the range-diff of a conflict-resolving rebase before pushing.\nMUST NOT: rebase contributor branches or runner auto/issue-* branches under this rule."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "adc06e123f4660a53b16072916b79c3fa3a597ff3dedfe1b3d574afeb0c05a6f",
+    "bytes": 4339,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 19,
+        "deletions": 10
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "9f67b20e4cc606cf10f429821135d83d6865eeed112a39c416995c67399e1765",
+    "bytes": 3493,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "3a96cb5d65cc99b3404047f2c0664e19fb9e6aeb",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}
