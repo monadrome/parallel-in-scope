@@ -222,7 +222,8 @@ class ReviewerArgvTest(unittest.TestCase):
     def test_seat_parsing(self):
         self.assertEqual(review.parse_seat("codex"), ("codex", None))
         self.assertEqual(review.parse_seat("codex:zcode/GLM-5.4"), ("codex", "zcode/GLM-5.4"))
-        for spec in (":model", "codex:"):
+        self.assertEqual(review.parse_seat(" codex : zcode/GLM-5.4 "), ("codex", "zcode/GLM-5.4"))
+        for spec in (":model", "codex:", "codex: "):
             with self.subTest(spec=spec), self.assertRaises(review.RunError):
                 review.parse_seat(spec)
 
@@ -400,7 +401,7 @@ class DetectTest(RepoTestCase):
         self.addCleanup(review.REVIEWERS.pop, "fake")
 
     def test_detect_runs_every_detector_and_saves_findings(self):
-        status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--concurrency", "2")
+        status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--concurrency", "2")
         self.assertEqual(status, 0, err)
         self.assertEqual({d["agent"] for d in result["detectors"]}, {a["id"] for a in self.plan_data["agents"]})
         for agent in self.plan_data["agents"]:
@@ -409,6 +410,15 @@ class DetectTest(RepoTestCase):
         status, _, _ = self.run_script("merge", str(self.run_dir))
         self.assertEqual(status, 0)
         self.assertEqual(sorted(result["unpinned"]), sorted(a["id"] for a in self.plan_data["agents"]))
+
+    def test_detect_refuses_unpinned_or_seatless_detectors(self):
+        status, _, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake")
+        self.assertEqual(status, 2)
+        self.assertIn("no pinned model", err)
+        status, _, err = self.run_script("detect", str(self.run_dir))
+        self.assertEqual(status, 2)
+        self.assertIn("no seat", err)
+        self.assertEqual(self.models, [])
 
     def test_detect_passes_and_records_the_pinned_model(self):
         status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
@@ -420,11 +430,11 @@ class DetectTest(RepoTestCase):
 
     def test_unparsable_output_and_snapshot_edits_fail(self):
         self.mode = "prose"
-        status, result, _ = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--only", "M")
+        status, result, _ = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M")
         self.assertEqual(status, 1)
         self.assertEqual(result["detectors"][0]["status"], "unparsable")
         self.mode = "edit"
-        status, result, _ = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--only", "S")
+        status, result, _ = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "S")
         self.assertEqual(status, 1)
         self.assertTrue(result["snapshotModified"])
         self.assertEqual(result["detectors"][0]["attempt"], 1)
@@ -433,7 +443,7 @@ class DetectTest(RepoTestCase):
         self.mode = "hang"
         started = time.monotonic()
         status, result, _ = self.run_script(
-            "detect", str(self.run_dir), "--reviewer", "fake", "--only", "M", "--timeout", "1", "--kill-grace", "1"
+            "detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M", "--timeout", "1", "--kill-grace", "1"
         )
         self.assertEqual(status, 1)
         self.assertEqual(result["detectors"][0]["status"], "timeout")
@@ -445,7 +455,7 @@ class DetectTest(RepoTestCase):
     def test_detector_timeout_terminates_descendants_in_the_process_group(self):
         self.mode = "hang-child"
         status, result, _ = self.run_script(
-            "detect", str(self.run_dir), "--reviewer", "fake", "--only", "M", "--timeout", "1", "--kill-grace", "1"
+            "detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M", "--timeout", "1", "--kill-grace", "1"
         )
         self.assertEqual(status, 1)
         self.assertEqual(result["detectors"][0]["status"], "timeout")
@@ -461,7 +471,7 @@ class DetectTest(RepoTestCase):
 
     def test_detector_normal_exit_terminates_descendants_in_the_process_group(self):
         self.mode = "exit-child"
-        status, result, _ = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--only", "M")
+        status, result, _ = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M")
         self.assertEqual(status, 1)
         self.assertEqual(result["detectors"][0]["status"], "unparsable")
         child_pid = int((self.run_dir / "agents" / "M" / "child.pid").read_text(encoding="utf-8"))
@@ -477,7 +487,7 @@ class DetectTest(RepoTestCase):
     def test_detect_refuses_a_working_tree_away_from_the_plan_head(self):
         self.write(f"{MAIN}/C.java", java("C", 3))
         self.commit("later")
-        status, _, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake")
+        status, _, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned")
         self.assertEqual(status, 2)
         self.assertIn("not the plan head", err)
 

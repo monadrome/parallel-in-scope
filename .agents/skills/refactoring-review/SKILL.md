@@ -56,15 +56,16 @@ python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <a,b,c>]
 Dispatch with the script by default:
 
 ```bash
-python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>[:<model>]] [--concurrency 3] [--only <ids>]
+python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>] [--concurrency 3] [--only <ids>]
 ```
 
 - The worktree must be at the plan head with code paths clean (the script checks); each
   detector's prompt is the full text of `<runDir>/agents/<id>/brief.md`; the seat comes
   from the plan's assignment, or `--reviewer` when unassigned. CLIs: `kimi`, `codex`, `claude`,
   `kiro`.
-- `detect.jsonl` records each attempt's `reviewer` and `model`; the output's `unpinned` lists
-  detectors that ran without a model (see the hard constraints).
+- `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments, and
+  such a detector is not review evidence (see the hard constraints). `detect.jsonl` records each
+  attempt's `reviewer` and `model`, and the output's `unpinned` lists detectors that ran without one.
 - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
   compared before and after the run, and when the worktree was modified, all detectors are
   recorded `snapshot-modified`.
