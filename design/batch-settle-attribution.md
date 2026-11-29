@@ -70,6 +70,9 @@ registering a listener on the delegate that pins the settle-time `termination()`
 The observation's settle signal (`TaskObservation.signal`) builds its snapshot inside a guarded
 call: a snapshot failure ends that observation exceptionally and logs one SEVERE record, and
 the fan-out continues to the pins and the bind listener.
+The only listener ahead of a pin is that framework signal: user code cannot attach a listener to
+the observation future, because `TaskFuture`/`TaskBatch` are package-private and the public
+surface is frozen data only, so no caller listener can block or break the fan-out before a pin.
 
 `TaskBatch` replaces "waiting for element futures" with "waiting for settle classifications",
 constructing results at freeze time with `fromTask(view, pinned termination)`; observation
@@ -130,28 +133,10 @@ open policy, not silently introduced in this contract.
 - **Unbounded waiting for observation publication**: the observation also waits for execution
   exit, so an execution ignoring interruption would hang freezing forever.
 
-## 6. Verification
+## 6. Regression locks
 
-The regression latch is `BatchSettleAttributionTest`: the deterministic shapes under the direct
-executor (single element throwing CE / IE itself, all elements throwing CE, the combine
-throwing CE, and §4's second shape), the cross-thread race shapes under a thread pool, and unit
-tests of the pin itself. Three revert-only variants (freeze back to reading the current token,
-views without pins, pins later than bind listeners) all turn the latch red; the dispositions of
-reverse verification, PIT classification, and the independent review are recorded in the
-implementation commit's message.
-
-## 7. Independent review
-
-Reviewed read-only by a fresh-context subagent seat (the Codex seat could not start under the
-local permission policy). Verdict ship-with-changes, no blockers; the premises "a settled
-future's listeners run in registration order (including those registered after settlement)",
-"Guava wakes waiters before running listeners", and "an input failing with CE makes `allAsList`
-fail rather than cancel" were all confirmed by probes. Dispositions:
-
-| # | Severity | Finding | Disposition |
-|---|---|---|---|
-| N1-K1 | MINOR | The new wait is gated by listener fan-out: the only listener before the pin (the observation settle signal) built its snapshot outside `publish`'s guard, so an escaped `Error` would leave the pin never completing and freeze hanging indefinitely; the old implementation waiting on the delegate itself could not hang | Accepted. Snapshots are now built inside a guarded call, with failures ending the observation exceptionally; regression latch `aSnapshotThatCannotBeBuiltFailsItsObservationWithoutStoppingLaterListeners` (removing the guard fails it with `StackOverflowError`). The second trigger the review also noted (a user attaching a blocking listener to the package-private observation future) is not reachable by users: `TaskFuture`/`TaskBatch` are package-private, and the public surface is frozen data only |
-| N1-K2 | MINOR | `docs/en/migration-v0.2.md` still says a directly cancelled element triggering the cascade is recorded `FAIL_FAST` | Accepted, with a different fix: the 0.2 migration guide records 0.1→0.2 and was true at the time — it is not rewritten; the frozen-attribution change is added to `migration-v0.3.md` (en/zh) |
-| N1-K3 | NIT | `TaskBatch.of(List)` still accepted pin-less views, throwing at freeze time | Accepted: the Javadoc now states only `attributedOnSettle` views can be frozen |
-| N1-K4 | NIT | The test class has no `@Timeout`, and both new waits are uninterruptible; `SneakyThrow` duplicated elsewhere | First half accepted: class-level `@Timeout` (`SEPARATE_THREAD`, so even uninterruptible waits fail instead of hanging the build). Second half rejected: this repository's test classes each hold their own private helper classes |
-| Self-check | — | §4's second shape originally claimed "only kernel tests can construct it" — false: a user's executor can cancel the `Runnable` it receives | Corrected §4 and the CHANGELOG, and added the public-path latch `anElementItsExecutorCancelsFreezesAsMemberCancelled` (the old implementation had both elements as `FAIL_FAST`) |
+`BatchSettleAttributionTest` is the regression latch: the deterministic shapes under a direct
+executor, the cross-thread races under a pool, §4's second shape on the public path (an executor
+cancelling the element it received), and unit tests of the pin. The guarded snapshot build and
+freezing from the pin are registered as `observation-snapshot-built-inside-guard` and
+`batch-freezes-the-settle-pin` in the [race-claim registry](../verification/race-claims/README.md).

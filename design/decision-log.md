@@ -687,6 +687,14 @@ semantics and leave the recursive shape in the public API that this change is in
 - Comment density and zero call sites are not evidence for deleting concurrency knowledge or
   public capability.
 
+### Rejections from contract review records (harvested 2026-11-29)
+
+These came from review and verification records that lived inside live contracts until the
+contracts were condensed; the retained findings became rules in those contracts.
+
+- A shared `SneakyThrow` test helper (batch settle attribution review): rejected because each test
+  class in this repository holds its own private helper classes.
+
 ### Artifact verification discipline (harvested from `P0023`)
 
 - A consumer must verify the artifact it claims to verify and distinguish a local build from a
