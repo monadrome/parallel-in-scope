@@ -130,8 +130,8 @@ once; if that also fails, post the draft and say in your report that the pass di
 ## 6. Refresh
 
 When the development line moved, follow PR rebase in Delivery And CI in
-[workflow](../project-delivery/references/workflow.md) first; it ends by pushing and watching CI
-for the new head. After new commits, a gate result, a pushed rebase, or a review round, update
+[workflow](../project-delivery/references/workflow.md) first: an agent-owned branch is rebased,
+pushed, and its new head's CI watched; any other branch is reported as behind. After new commits, a gate result, a pushed rebase, or a review round, update
 the goal if the scope moved, the
 commit map, the verification table, the evidence SHAs, and the open asks; then post, comment if
 reviewed, and read back. Before `gh pr ready <n>` or asking for merge, reread the whole body

@@ -102,18 +102,23 @@ evidence, then remove the worktree and delete its branch:
   commits with the [pull-request skill](../../pull-request/SKILL.md). Contributors without write
   access open a PR per `CONTRIBUTING.md`.
 - **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip. A
-  branch is agent-owned when the agent or the maintainer created it in this repository for the
-  PR. A contributor's branch stays contributor-owned even when the user assigns its PR to the
-  agent: report that it is behind instead. Runner branches (`auto/issue-*`) follow
+  branch is agent-owned when the PR's head repository is this repository and every commit in
+  `<development tip>..origin/<branch>` carries the author email set in this checkout's
+  `user.email`. Otherwise, or when the check is inconclusive, report that the branch
+  is behind and leave its history alone. Runner branches (`auto/issue-*`) follow
   `design/issue-automation.md` section 6. Before each push to the branch, PR refresh, review
   hand-off, and CI watch:
-  1. Fetch the development line and the PR branch. Integrate any remote PR-branch commit missing
-     locally, and record the remote head SHA you saw.
-  2. When the development tip moved, rebase onto it and resolve conflicts in the branch's own
-     commits. Stop and report when a resolution needs a decision about another change's
-     behavior.
-  3. When the rebase needed conflict resolution, give `git range-diff` between the previous and
-     the rebased head an independent lightweight review before pushing.
+  1. Fetch the development line and the PR branch, and record the remote head SHA. Integrate any
+     remote commit missing locally, then confirm the recorded SHA is an ancestor of the local
+     head; repeat this step until it is.
+  2. When the development tip moved, record the old base and head, rebase onto the tip, and
+     resolve conflicts in the branch's own commits. Stop and report when a resolution needs a
+     decision about another change's behavior.
+  3. When the rebase needed conflict resolution, review
+     `git range-diff <old base>..<old head> <new base>..<new head>` before pushing, at the tier
+     the resolved paths' route requires: lightweight for mechanical or documentation paths,
+     the full independent review and the route's own checks (such as race claims) for high-risk
+     paths.
   4. Rerun the checks whose inputs the incoming commits changed. Head-bound results such as PIT
      and assurance are not fresh after a rebase unless their own freshness rules say so.
   5. Push with `git push --force-with-lease=<branch>:<recorded remote head SHA>`, monitor CI for
