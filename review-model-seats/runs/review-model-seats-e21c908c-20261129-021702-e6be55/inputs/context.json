@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "review-model-seats-e21c908c-20261129-021702-e6be55",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T02:17:03.342Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/review-model-seats",
+    "name": "review-model-seats",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "5e2a89302f905d4da4c420135f8156089c8a81b3",
+    "head": "e21c908c7859d23118dd12f002443fbdd92f9b53",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "5e2a89302f905d4da4c420135f8156089c8a81b3",
+    "to": "e21c908c7859d23118dd12f002443fbdd92f9b53",
+    "label": "5e2a8930..e21c908c"
+  },
+  "objective": {
+    "subject": "fix: count refactoring-review findings only with their seat record",
+    "body": "Fourth review round: merge still accepted a findings.json with no\nseat.json (a manual dispatch, an older run directory, or a crash between\nthe two writes) as completed evidence, and `plan --force` cleared results\nbefore the new plan was written. detect now writes seat.json before\nfindings.json, merge reports findings without a valid seat record as\n`unseated`, and a forced re-plan clears the old results only after the\nnew plan.json is in place. The skill text says a forced re-plan requires\nrerunning every detector.\n\nMUST: merge reports a detector whose findings.json has no valid seat.json\nas `unseated` and excludes its findings.\nMUST NOT: clear a run's detector results before the replacing plan.json\nis written."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "0846e00f5aaf261eabc2d416678d1235d73e10c24d74e19bf4f6059187a19b57",
+    "bytes": 10313,
+    "files": [
+      {
+        "path": ".agents/skills/refactoring-review/SKILL.md",
+        "status": "M",
+        "additions": 6,
+        "deletions": 4
+      },
+      {
+        "path": "scripts/refactoring-review.py",
+        "status": "M",
+        "additions": 31,
+        "deletions": 17
+      },
+      {
+        "path": "scripts/tests/test_refactoring_review.py",
+        "status": "M",
+        "additions": 14,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "0eaf45da0e6ddbea7fe14a330c078fdba86a329803fe4e615181ac90844faf8c",
+    "bytes": 2940,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "e21c908c7859d23118dd12f002443fbdd92f9b53",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

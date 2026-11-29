@@ -1,0 +1,185 @@
+{
+  "agents": [
+    {
+      "id": "M",
+      "status": "completed",
+      "error": null,
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "D",
+      "status": "completed",
+      "error": null,
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "S",
+      "status": "completed",
+      "error": null,
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "T",
+      "status": "completed",
+      "error": null,
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    }
+  ],
+  "findings": [
+    {
+      "file": "scripts/refactoring-review.py",
+      "symbol": "parse_seat",
+      "refactoring": "Introduce Parameter Object (a script-internal `Seat(NamedTuple)` with `reviewer` and `model`)",
+      "rules": [
+        "M02"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "Possible data clump. parse_seat returns `tuple[str, str | None]`, assign_reviewers unpacks it into `agent[\"reviewer\"], agent[\"model\"]`, command_detect rebuilds the pair as `(agent[\"reviewer\"], agent.get(\"model\"))`, destructures it in `for name, _ in choices.values()`, and splats it positionally (`pool.submit(run_detector, agent, *choices[agent[\"id\"]], ...)`), while run_detector declares `reviewer, model` as two of seven positional parameters and copies both into its result dict. The pairing lives only in tuple order and dict-key spelling across five places, so adding the next seat attribute (the bench already carries effort per system, for example codex `model_reasoning_effort`, and the ledger records runs at `max`) means editing parse_seat's arity, assign_reviewers, build_plan, command_plan's summary, command_detect's tuple and splat, run_detector's signature and result, and both parsers' help. With `Seat` returned by parse_seat, command_detect passes one value (`Seat(agent[\"reviewer\"], agent.get(\"model\"))` or the fallback), run_detector takes `seat` and reads `seat.reviewer` / `seat.model`, and the splat and the `for name, _ in` destructuring disappear; a later seat attribute then lands in Seat, parse_seat and the two serialization points only. Proposed T1 on the condition that Seat stays internal to this script; if triage counts a module-level NamedTuple as a new type, raise it to T2."
+      ],
+      "behaviorRisks": [
+        "Keep every shape the tests and the skill pin: plan.json and the plan summary keep the flat `reviewer` and `model` keys (`model: null` for an unassigned or unpinned seat), detect.jsonl rows keep `reviewer` and `model`, the stdout `unpinned` list is unchanged, the `RunError` text for an empty CLI is unchanged, and parse_seat keeps `.strip()` plus the first-colon split (so a model such as `provider/model:free` keeps its later colons) and the deterministic rotation offset. Seat must be a NamedTuple rather than a dataclass so `parse_seat(\"codex\") == (\"codex\", None)` still holds, and the argv builders must keep `model: str | None` as their fifth positional parameter, because ReviewerArgvTest and DetectTest's fake runner pass the model positionally (R8: no test edits)."
+      ],
+      "guardingTests": [
+        "DetectTest",
+        "PlanModeTest",
+        "ReviewerArgvTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M02"
+        }
+      ],
+      "flags": [],
+      "id": "R1"
+    },
+    {
+      "file": "scripts/refactoring-review.py",
+      "symbol": "parse_seat",
+      "refactoring": "Replace Success-Shaped Fallback with Fail Fast",
+      "rules": [
+        "D04"
+      ],
+      "tier": "T2",
+      "scope": "in-diff",
+      "rationales": [
+        "A seat spelled `codex:` matches neither documented form, but `model or None` silently runs it as unpinned. Rejecting an empty model segment makes an attempted pinned run distinguishable from an intentionally unpinned one."
+      ],
+      "behaviorRisks": [
+        "`--reviewer codex:` and `--reviewers codex:` currently omit `--model` and appear in the unpinned result list. A fail-fast guard would instead raise `RunError` for those reachable invocations."
+      ],
+      "guardingTests": [
+        "DetectTest",
+        "PlanModeTest",
+        "ReviewerArgvTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "D",
+          "rule": "D04"
+        }
+      ],
+      "flags": [],
+      "id": "R2"
+    },
+    {
+      "file": "scripts/refactoring-review.py",
+      "symbol": "command_detect",
+      "refactoring": "Remove Dead Code",
+      "rules": [
+        "D06"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "The planner now writes a `model` field for every agent, while `command_detect` accepts its absence through `agent.get(\"model\")`. Requiring `agent[\"model\"]` makes the persisted plan schema explicit instead of silently treating an obsolete or malformed assigned seat as unpinned."
+      ],
+      "behaviorRisks": [
+        "A hand-authored plan, or an older plan that somehow passes the existing head check, with a reviewer but no model currently runs unpinned. Confirm that no supported migration path relies on this before making the field required."
+      ],
+      "guardingTests": [
+        "DetectTest",
+        "PlanModeTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "D",
+          "rule": "D06"
+        }
+      ],
+      "flags": [],
+      "id": "R3"
+    },
+    {
+      "file": "scripts/refactoring-review.py",
+      "symbol": "command_detect",
+      "refactoring": "\u4f7f\u7528\u5bf9\u8c61\u66ff\u6362\u57fa\u5143 (Replace Primitive with Object)\uff1a\u5728 `parse_seat` \u65c1\u8fb9\u5b9a\u4e49\u4e00\u4e2a\u6a21\u5757\u79c1\u6709\u7684 `Seat(NamedTuple)` (`reviewer: str`, `model: str | None`)\uff1b\u8ba9 `parse_seat` \u8fd4\u56de\u5b83\uff0c\u8ba9 `run_detector` \u5c06\u5176\u4f5c\u4e3a\u5355\u4e2a `seat` \u53c2\u6570\u63a5\u6536\uff0c\u5e76\u8ba9 `command_detect` \u6784\u5efa\u5e76\u67e5\u627e `Seat` \u503c\uff0c\u800c\u4e0d\u662f\u91cd\u65b0\u5206\u53d1\u5b83\u4eec",
+      "rules": [
+        "S09"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "`parse_seat` \u8fd4\u56de `tuple[str, str | None]`\uff0c`assign_reviewers` \u5c06\u8be5\u5bf9\u89e3\u5305\u5230 `agent[\"reviewer\"], agent[\"model\"]` \u4e2d\uff0c`command_detect` \u4ece plan \u7684\u4e24\u4e2a\u952e\u4e2d\u91cd\u5efa\u76f8\u540c\u7684\u5bf9\uff08`choices = {... (agent[\"reviewer\"], agent.get(\"model\")) ...}`\uff09\uff0c\u5e76\u4e14 `pool.submit(run_detector, agent, *choices[agent[\"id\"]], ...)` \u4f9d\u8d56\u4e8e\u5143\u7ec4\u987a\u5e8f\u4e0e `run_detector` \u7684\u4e24\u4e2a\u76f8\u90bb\u53c2\u6570 `reviewer, model` \u5339\u914d\u3002\u5982\u679c\u4e24\u8005\u5728\u4efb\u4e00\u7aef\u88ab\u4ea4\u6362\uff0c\u4ee3\u7801\u4ecd\u7136\u53ef\u4ee5\u7f16\u8bd1\u548c\u8fd0\u884c\uff0c\u4f46\u4f1a\u4f20\u9012 `--model kimi` \u5e76\u5bfc\u81f4 `REVIEWERS[...]` \u67e5\u627e\u5931\u8d25\u6216\u9519\u8bef\u8def\u7531\u68c0\u6d4b\u5668\u3002\u547d\u540d\u7684 `Seat` \u79fb\u9664\u4e86\u4f4d\u7f6e\u5c55\u5f00\uff0c\u4ece `run_detector` \u4e2d\u5220\u9664\u4e86\u4e00\u4e2a\u53c2\u6570\uff0c\u4e3a `choices` \u63d0\u4f9b\u4e86\u8bda\u5b9e\u7684\u503c\u7c7b\u578b\uff0c\u5e76\u4e3a `missing` \u63d0\u4f9b\u4e86 `seat.reviewer` \u800c\u4e0d\u662f `{name for name, _ in ...}`\u3002\u5b83\u547d\u540d\u4e86\u53d8\u66f4\u5df2\u7ecf\u5f15\u5165\u7684\u6982\u5ff5\uff0c\u800c\u4e0d\u662f\u6dfb\u52a0\u4e00\u4e2a\u65b0\u6982\u5ff5\uff0c\u5e76\u4e14 `plan.json`\u3001\u6807\u51c6\u8f93\u51fa\u6458\u8981\u548c `detect.jsonl` \u4fdd\u6301\u5176\u6241\u5e73\u7684 `reviewer`/`model` \u952e\uff0c\u56e0\u6b64 `command_plan` \u548c `run_detector` \u4e2d\u7684\u8f93\u51fa\u5b57\u5178\u7ee7\u7eed\u53d1\u51fa\u4e24\u4e2a\u952e\u3002\u4f5c\u4e3a\u540c\u4e00\u79fb\u52a8\u7684\u4e00\u90e8\u5206\uff0c`command_detect` \u4e2d\u7684 seat \u89e3\u6790 + \u672a\u77e5\u8fd0\u884c\u7a0b\u5e8f\u68c0\u67e5\u53ef\u4ee5\u6210\u4e3a\u4e00\u4e2a\u5c0f\u7684 `seats_for(agents, fallback)` \u63d0\u53d6\uff0c\u4f46\u8be5\u63d0\u53d6\u672c\u8eab\u4e0d\u503c\u5f97\u5355\u72ec\u4f5c\u4e3a\u4e00\u4e2a\u53d1\u73b0\u3002"
+      ],
+      "behaviorRisks": [
+        "\u5fc5\u987b\u4fdd\u6301\uff1a`plan.json` agents \u4ee5\u53ca `command_plan` \u6807\u51c6\u8f93\u51fa\u4e2d\u7684 `reviewer` \u548c `model` \u952e\u7684\u6241\u5e73 JSON \u5f62\u72b6\uff08\u7531 `.agents/skills/refactoring-review/SKILL.md` \u548c `DetectTest` \u8bfb\u53d6\uff09\uff0c`detect.jsonl` \u884c\u548c\u5e26\u6709 `\"reviewer\"`/`\"model\"` \u7684\u7ed3\u679c\u5b57\u5178\uff0c\u7a7a CLI \u7684 `RunError` \u6d88\u606f\uff0c`parse_seat(\"kimi:\") -> (\"kimi\", None)`\uff0c\u4ee5\u53ca\u901a\u8fc7 `assign_reviewers` \u8fdb\u884c\u7684\u786e\u5b9a\u6027\u8f6e\u8be2\u3002`NamedTuple` \u4e0e\u666e\u901a\u5143\u7ec4\u6bd4\u8f83\u76f8\u7b49\uff0c\u56e0\u6b64 `test_seat_parsing` \u548c `test_reviewer_seats_pin_a_model_per_detector` \u65e0\u9700\u7f16\u8f91\u5373\u53ef\u901a\u8fc7\uff1bargv \u6784\u5efa\u5668\u7b7e\u540d (`prompt, repo, agent_dir, last_message, model`) \u5fc5\u987b\u4fdd\u6301\u4e0d\u53d8\uff0c\u56e0\u4e3a `DetectTest` \u4f7f\u7528\u8be5\u5f62\u72b6\u6ce8\u518c\u4e86\u4e00\u4e2a `fake` \u67e5\u770b\u5668\u3002"
+      ],
+      "guardingTests": [
+        "DetectTest",
+        "PlanModeTest",
+        "ReviewerArgvTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "S",
+          "rule": "S09"
+        }
+      ],
+      "flags": [],
+      "id": "R4"
+    }
+  ],
+  "conflicts": [
+    {
+      "file": "scripts/refactoring-review.py",
+      "symbol": "parse_seat",
+      "ids": [
+        "R1",
+        "R2"
+      ]
+    },
+    {
+      "file": "scripts/refactoring-review.py",
+      "symbol": "command_detect",
+      "ids": [
+        "R3",
+        "R4"
+      ]
+    }
+  ],
+  "uncovered": [],
+  "totals": {
+    "findings": 4,
+    "byTier": {
+      "T0": 0,
+      "T1": 3,
+      "T2": 1
+    },
+    "incompleteAgents": 0
+  }
+}

@@ -1,0 +1,193 @@
+diff --git a/.agents/skills/refactoring-review/SKILL.md b/.agents/skills/refactoring-review/SKILL.md
+index 1a3ebf10..04e0e970 100644
+--- a/.agents/skills/refactoring-review/SKILL.md
++++ b/.agents/skills/refactoring-review/SKILL.md
+@@ -40,16 +40,17 @@ of `config.json`'s `defaultBase` and HEAD; run `git fetch` first.
+ ## 1. Gate and plan
+ 
+ ```bash
+-python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <a,b,c>]
++python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <cli>:<model>,...]
+ ```
+ 
+ - `required: false`: write one reason line in the delivery report and go straight to step 8.
+ - `required: true`: read `<runDir>/plan.json`. `mode`, each detector's lens, files, budget,
+   routes, and reviewer are all decided by the script; when `uncovered` is non-empty, list it
+   honestly in the report and suggest splitting the change.
+-- `--reviewers` gives the seat roster, each `<cli>` or `<cli>:<model>` (for example
++- `--reviewers` gives the seat roster as `<cli>:<model>` seats (for example
+   `codex:zcode/GLM-5.4,kiro:claude-haiku-5.5`); the script rotates deterministically by
+-  base/head and records each detector's `reviewer` and `model`.
++  base/head and records each detector's `reviewer` and `model`. A plan seat takes precedence
++  over `detect --reviewer`, so fix an unpinned plan seat by re-planning with `--force`.
+ 
+ ## 2. Detection (parallel)
+ 
+@@ -63,9 +64,10 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
+   detector's prompt is the full text of `<runDir>/agents/<id>/brief.md`; the seat comes
+   from the plan's assignment, or `--reviewer` when unassigned. CLIs: `kimi`, `codex`, `claude`,
+   `kiro`.
+-- `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments, and
+-  such a detector is not review evidence (see the hard constraints). `detect.jsonl` records each
+-  attempt's `reviewer` and `model`, and the output's `unpinned` lists detectors that ran without one.
++- `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments.
++  `detect.jsonl` records each attempt's `reviewer` and `model`, the output's `unpinned` lists
++  detectors that ran without one, and `merge` reports a detector whose latest attempt was
++  unpinned as `unpinned`, leaving its findings out.
+ - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
+   compared before and after the run, and when the worktree was modified, all detectors are
+   recorded `snapshot-modified`.
+@@ -81,8 +83,8 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
+ python3 scripts/refactoring-review.py merge <runDir>
+ ```
+ 
+-Exit code 1 means a detector is missing/invalid: rerun once per the hard constraints, then
+-merge; if it still fails, record that detector blocked and continue. `merged.json` gives the
++Exit code 1 means a detector is missing, invalid, or unpinned: rerun once per the hard
++constraints, then merge; if it still fails, record that detector blocked and continue. `merged.json` gives the
+ deduplicated findings (strictest tier wins), `flags` (`unknown-rule`,
+ `outside-agent-files`), and `conflicts` (different approaches for the same symbol).
+ 
+diff --git a/scripts/refactoring-review.py b/scripts/refactoring-review.py
+index 33b16a6c..81ea6803 100644
+--- a/scripts/refactoring-review.py
++++ b/scripts/refactoring-review.py
+@@ -17,7 +17,8 @@ Subcommands:
+     detector's CLI and model; an unpinned detector's model is ``null``.
+ ``merge``
+     Validate each detector's ``agents/<id>/findings.json``, enforce per-detector budgets, merge
+-    duplicates, and write ``merged.json``.
++    duplicates, and write ``merged.json``. A detector whose latest ``detect`` attempt was unpinned
++    is reported ``unpinned`` and its findings are left out.
+ ``verify``
+     After the refactor commits, measure their code-line growth against the behavior change, list
+     test lines that touch assertions or timing, and list commits that are not ``refactor:`` commits.
+@@ -859,9 +860,8 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
+     if unknown:
+         raise RunError(f"--only names unknown detectors: {', '.join(sorted(unknown))}")
+     fallback = parse_seat(args.reviewer) if args.reviewer else None
+-    choices = {
+-        agent["id"]: Seat(agent["reviewer"], agent.get("model")) if agent.get("reviewer") else fallback for agent in agents
+-    }
++    plan_seats = {agent["id"]: Seat(agent["reviewer"], agent.get("model")) for agent in agents if agent.get("reviewer")}
++    choices = {agent["id"]: plan_seats.get(agent["id"], fallback) for agent in agents}
+     seatless = sorted(agent_id for agent_id, seat in choices.items() if seat is None)
+     if seatless:
+         raise RunError(f"detectors {', '.join(seatless)} have no seat; plan with --reviewers or pass --reviewer")
+@@ -870,9 +870,15 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
+         raise RunError(f"no runner for reviewer(s) {', '.join(missing)}; known: {', '.join(sorted(REVIEWERS))}")
+     unpinned_seats = sorted(agent_id for agent_id, seat in choices.items() if seat.model is None)
+     if unpinned_seats and not args.allow_unpinned:
++        from_plan = [agent_id for agent_id in unpinned_seats if plan_seats.get(agent_id)]
++        remedy = (
++            "re-plan with --reviewers <cli>:<model> --force"
++            if from_plan
++            else "pass --reviewer <cli>:<model>"
++        )
+         raise RunError(
+             f"detectors {', '.join(unpinned_seats)} have no pinned model, so they cannot count as independent; "
+-            "use <cli>:<model> seats, or pass --allow-unpinned for a run that is not review evidence"
++            f"{remedy}, or pass --allow-unpinned for a run that is not review evidence"
+         )
+     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+         futures = [
+@@ -928,6 +934,19 @@ def validate_finding(finding: object) -> str | None:
+     return None
+ 
+ 
++def latest_detect_seats(run_dir: Path) -> dict[str, Seat]:
++    """Return the seat of each detector's latest ``detect`` attempt; manual dispatch leaves no row."""
++    log = run_dir / "detect.jsonl"
++    if not log.exists():
++        return {}
++    seats = {}
++    for line in log.read_text(encoding="utf-8").splitlines():
++        if line.strip():
++            row = json.loads(line)
++            seats[row["agent"]] = Seat(row["reviewer"], row.get("model"))
++    return seats
++
++
+ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> dict:
+     lens_by_id = {lens["id"]: lens for lens in config["lenses"]}
+     known: dict[str, set[str]] = {}
+@@ -937,9 +956,14 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) ->
+ 
+     agents = []
+     merged: dict[tuple[str, str, str], dict] = {}
++    latest_seats = latest_detect_seats(run_dir)
+     for agent in plan["agents"]:
+         record = {"id": agent["id"], "status": "completed", "error": None, "findings": 0, "budgetDropped": 0, "invalid": []}
+         agents.append(record)
++        seat = latest_seats.get(agent["id"])
++        if seat is not None and seat.model is None:
++            record.update(status="unpinned", error="the latest detect attempt ran without a pinned model; not review evidence")
++            continue
+         path = run_dir / "agents" / agent["id"] / "findings.json"
+         if not path.exists():
+             record.update(status="missing", error=f"{path.name} not found")
+@@ -1097,9 +1121,11 @@ def parser() -> argparse.ArgumentParser:
+ 
+     detect = commands.add_parser("detect", help="run each planned detector through a read-only reviewer CLI")
+     detect.add_argument("run_dir")
+-    detect.add_argument("--reviewer", help="seat, <cli> or <cli>:<model>, for detectors the plan left unassigned")
++    detect.add_argument("--reviewer", help="seat, <cli>:<model>, for detectors the plan left unassigned")
+     detect.add_argument(
+-        "--allow-unpinned", action="store_true", help="run seats without a model; such detectors are not review evidence"
++        "--allow-unpinned",
++        action="store_true",
++        help="also run <cli> seats without a model; merge then reports those detectors as unpinned",
+     )
+     detect.add_argument("--concurrency", type=int, default=3, help="detectors running at once (default: 3)")
+     detect.add_argument("--timeout", type=int, default=1500, help="seconds per detector (default: 1500)")
+diff --git a/scripts/tests/test_refactoring_review.py b/scripts/tests/test_refactoring_review.py
+index 458e0efe..cdfe8e6a 100644
+--- a/scripts/tests/test_refactoring_review.py
++++ b/scripts/tests/test_refactoring_review.py
+@@ -401,7 +401,9 @@ class DetectTest(RepoTestCase):
+         self.addCleanup(review.REVIEWERS.pop, "fake")
+ 
+     def test_detect_runs_every_detector_and_saves_findings(self):
+-        status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--concurrency", "2")
++        status, result, err = self.run_script(
++            "detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--concurrency", "2"
++        )
+         self.assertEqual(status, 0, err)
+         self.assertEqual({d["agent"] for d in result["detectors"]}, {a["id"] for a in self.plan_data["agents"]})
+         for agent in self.plan_data["agents"]:
+@@ -409,7 +411,7 @@ class DetectTest(RepoTestCase):
+             self.assertEqual(saved["agent"], agent["id"])
+         status, _, _ = self.run_script("merge", str(self.run_dir))
+         self.assertEqual(status, 0)
+-        self.assertEqual(sorted(result["unpinned"]), sorted(a["id"] for a in self.plan_data["agents"]))
++        self.assertEqual(result["unpinned"], [])
+ 
+     def test_detect_refuses_unpinned_or_seatless_detectors(self):
+         status, _, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake")
+@@ -420,6 +422,26 @@ class DetectTest(RepoTestCase):
+         self.assertIn("no seat", err)
+         self.assertEqual(self.models, [])
+ 
++    def test_merge_excludes_detectors_whose_latest_attempt_was_unpinned(self):
++        status, result, err = self.run_script(
++            "detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M"
++        )
++        self.assertEqual(status, 0, err)
++        self.assertEqual(result["unpinned"], ["M"])
++        status, result, _ = self.run_script("merge", str(self.run_dir))
++        self.assertEqual(status, 1)
++        self.assertEqual({a["id"]: a["status"] for a in result["agents"]}["M"], "unpinned")
++        status, _, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
++        self.assertEqual(status, 0, err)
++        _, result, _ = self.run_script("merge", str(self.run_dir))
++        self.assertEqual({a["id"]: a["status"] for a in result["agents"]}["M"], "completed")
++
++    def test_unpinned_plan_seat_points_to_a_re_plan(self):
++        run_dir, _, _ = self.plan("--reviewers", "fake", "--force")
++        status, _, err = self.run_script("detect", str(run_dir), "--reviewer", "fake:vendor/model-x")
++        self.assertEqual(status, 2)
++        self.assertIn("re-plan with --reviewers", err)
++
+     def test_detect_passes_and_records_the_pinned_model(self):
+         status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
+         self.assertEqual(status, 0, err)

@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "llm-review-bench/run/v1",
+  "runId": "review-model-seats-ded809b3-20261129-003756-71e7fc",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T00:37:56.973Z",
+  "tool": {
+    "name": "llm-review-bench",
+    "version": "0.1.0"
+  },
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/review-model-seats",
+    "name": "review-model-seats"
+  },
+  "commits": {
+    "base": "729cb8742acc529db16980e12e7433ea91fe1311",
+    "head": "ded809b332ed56e33eb6da968a2666a6f12c8eb0",
+    "fixCommit": null
+  },
+  "config": {
+    "systems": [
+      {
+        "agent": "kiro",
+        "version": "kiro-cli 3.6.2",
+        "provider": "kiro",
+        "model": "gpt-5.6-terra",
+        "revision": null,
+        "effort": null,
+        "command": null,
+        "extraArgs": [],
+        "fixture": null
+      },
+      {
+        "agent": "codex",
+        "version": "codex-cli 0.169.0",
+        "provider": "zcode",
+        "model": "zcode/GLM-5.4",
+        "revision": null,
+        "effort": "high",
+        "command": null,
+        "extraArgs": [],
+        "fixture": null
+      }
+    ],
+    "budget": 20,
+    "concurrency": 3,
+    "timeouts": {
+      "totalSeconds": 3060,
+      "reviewSeconds": 2700,
+      "adjudicationSeconds": 300,
+      "cleanupSeconds": 60,
+      "killGraceSeconds": 10
+    },
+    "maxOutputBytes": 8388608
+  },
+  "paths": {
+    "inputsDir": "inputs",
+    "snapshotDir": "snapshot",
+    "reviewsDir": "reviews",
+    "logsDir": "logs",
+    "derivedDir": "derived",
+    "reportsDir": "reports"
+  },
+  "hashes": {
+    "contextSha256": "d1b5f8af7d377bb8122f01de2075a09ef8adf93468dc7e42ecfd767855f6c7c6",
+    "contextJsonSha256": "8a378742f915ba12e4464b2dacdde2688018410b215310b3782853e662e41f71",
+    "diffSha256": "dd085c509813fefaf8c85afe45fd858bb4aec4e665179fc2cccfe5e70f1ca6f0",
+    "caseManifestSha256": "85017fa92007c7a7b0896091bff05cfca33e0ae72e02f6f5266a579cf8764121",
+    "promptSha256": "624a66b2b5d3cd0c0ea5c40d81c88a578535eed32dfba5e0095d8d6c42c16be5"
+  },
+  "promptPath": "inputs/prompt.md"
+}

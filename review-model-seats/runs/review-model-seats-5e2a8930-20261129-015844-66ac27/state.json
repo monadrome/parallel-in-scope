@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "review-model-seats-5e2a8930-20261129-015844-66ac27",
+  "status": "completed",
+  "createdAt": "2026-11-29T01:58:44.576Z",
+  "updatedAt": "2026-11-29T02:17:00.938Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T01:58:44.606Z",
+      "error": null
+    },
+    "reviews": {
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-11-29T01:58:44.613Z",
+            "endedAt": "2026-11-29T02:02:20.391Z",
+            "durationMs": 215551,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-11-29T02:02:20.425Z"
+      },
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-11-29T01:58:44.613Z",
+            "endedAt": "2026-11-29T02:08:21.308Z",
+            "durationMs": 576489,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-11-29T02:08:21.318Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T02:08:21.380Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T02:08:21.427Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T02:08:21.499Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-11-29T01:58:44.576Z",
+      "error": null
+    }
+  },
+  "eventSeq": 73
+}

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "review-model-seats-5e2a8930-20261129-015844-66ac27",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-11-29T02:17:00.865Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Seatless findings merged as completed. Fixed in e21c908c: seat.json is written first and merge reports seatless findings as unseated; test fails on 5e2a8930.",
+      "confidence": 1
+    },
+    {
+      "clusterId": "C02",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Clearing ran inside the per-agent loop before plan.json. Fixed in e21c908c by clearing after plan.json is written.",
+      "confidence": 0.8
+    },
+    {
+      "clusterId": "C03",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Documented in e21c908c.",
+      "confidence": 1
+    }
+  ]
+}

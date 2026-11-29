@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "review-model-seats-ded809b3-20261129-003756-71e7fc",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T00:37:56.952Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/review-model-seats",
+    "name": "review-model-seats",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "729cb8742acc529db16980e12e7433ea91fe1311",
+    "head": "ded809b332ed56e33eb6da968a2666a6f12c8eb0",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "729cb8742acc529db16980e12e7433ea91fe1311",
+    "to": "ded809b332ed56e33eb6da968a2666a6f12c8eb0",
+    "label": "729cb874..ded809b3"
+  },
+  "objective": {
+    "subject": "refactor: carry a detector seat as one Seat value",
+    "body": "Refactoring-review R1/R4 (M02, S09): parse_seat returns a Seat NamedTuple\nand run_detector takes it as one parameter, replacing the positional\n(reviewer, model) splat. Behavior-preserving: plan.json, detect.jsonl and\nthe detect output keep their flat reviewer/model keys, and Seat compares\nequal to the tuples the tests pin. Guarding tests: DetectTest,\nPlanModeTest, ReviewerArgvTest (assertions unchanged)."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "dd085c509813fefaf8c85afe45fd858bb4aec4e665179fc2cccfe5e70f1ca6f0",
+    "bytes": 23316,
+    "files": [
+      {
+        "path": ".agents/skills/complexity-review-eval/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/multi-review/SKILL.md",
+        "status": "M",
+        "additions": 10,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/refactoring-review/SKILL.md",
+        "status": "M",
+        "additions": 18,
+        "deletions": 9
+      },
+      {
+        "path": "refactoring-review/report-template.md",
+        "status": "M",
+        "additions": 5,
+        "deletions": 2
+      },
+      {
+        "path": "scripts/refactoring-review.py",
+        "status": "M",
+        "additions": 63,
+        "deletions": 22
+      },
+      {
+        "path": "scripts/tests/test_refactoring_review.py",
+        "status": "M",
+        "additions": 58,
+        "deletions": 3
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "d1b5f8af7d377bb8122f01de2075a09ef8adf93468dc7e42ecfd767855f6c7c6",
+    "bytes": 2781,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "ded809b332ed56e33eb6da968a2666a6f12c8eb0",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

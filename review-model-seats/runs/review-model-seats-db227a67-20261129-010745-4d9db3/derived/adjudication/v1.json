@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "review-model-seats-db227a67-20261129-010745-4d9db3",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-11-29T01:25:44.953Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced: detect --allow-unpinned then merge exited 0 with the detector completed. Fixed in 27093648; merge now reports it unpinned and exits 1 (test fails on the previous code).",
+      "confidence": 1
+    },
+    {
+      "clusterId": "C02",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "A plan seat wins over --reviewer, so the old advice could not work. Fixed in 27093648 by naming the re-plan remedy; overriding plan seats was not adopted because plan rotation is the recorded assignment.",
+      "confidence": 0.9
+    },
+    {
+      "clusterId": "C03",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Help text listed <cli> as a seat form. Fixed in 27093648.",
+      "confidence": 1
+    }
+  ]
+}

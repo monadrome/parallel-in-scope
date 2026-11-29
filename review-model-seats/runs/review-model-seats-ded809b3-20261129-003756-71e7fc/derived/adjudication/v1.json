@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "review-model-seats-ded809b3-20261129-003756-71e7fc",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-11-29T01:07:36.801Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced: detect with no seat fell back to unpinned kimi and exited 0. Fixed in db227a67 with a refusal test that fails on the previous code.",
+      "confidence": 1
+    },
+    {
+      "clusterId": "C02",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "parse_seat stripped only the whole spec; 'codex: m' produced model ' m'. Fixed in db227a67 with a parsing test that fails on the previous code.",
+      "confidence": 1
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "review-model-seats-27093648-20261129-012545-45610f",
+  "status": "completed",
+  "createdAt": "2026-11-29T01:25:46.105Z",
+  "updatedAt": "2026-11-29T01:58:43.627Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T01:25:46.132Z",
+      "error": null
+    },
+    "reviews": {
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "failed",
+            "startedAt": "2026-11-29T01:25:46.141Z",
+            "endedAt": "2026-11-29T01:29:01.282Z",
+            "durationMs": 194951,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": "reviewer modified the read-only snapshot; refusing the result",
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          },
+          {
+            "attempt": 2,
+            "status": "completed",
+            "startedAt": "2026-11-29T01:39:38.281Z",
+            "endedAt": "2026-11-29T01:42:15.217Z",
+            "durationMs": 156807,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-2.json",
+            "logBase": "logs/kiro-attempt-2"
+          }
+        ],
+        "updatedAt": "2026-11-29T01:42:15.227Z"
+      },
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "failed",
+            "startedAt": "2026-11-29T01:25:46.141Z",
+            "endedAt": "2026-11-29T01:34:32.577Z",
+            "durationMs": 526220,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": "reviewer modified the read-only snapshot; refusing the result",
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          },
+          {
+            "attempt": 2,
+            "status": "completed",
+            "startedAt": "2026-11-29T01:39:38.281Z",
+            "endedAt": "2026-11-29T01:45:21.921Z",
+            "durationMs": 343485,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-2.json",
+            "logBase": "logs/codex-attempt-2"
+          }
+        ],
+        "updatedAt": "2026-11-29T01:45:21.937Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T01:34:32.691Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T01:34:32.749Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T01:34:32.825Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-11-29T01:25:46.105Z",
+      "error": null
+    }
+  },
+  "eventSeq": 108
+}

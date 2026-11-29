@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "review-model-seats-5e2a8930-20261129-015844-66ac27",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T01:58:44.551Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/review-model-seats",
+    "name": "review-model-seats",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "2709364853fe32e99bead5dd3e0d14e273489753",
+    "head": "5e2a89302f905d4da4c420135f8156089c8a81b3",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "2709364853fe32e99bead5dd3e0d14e273489753",
+    "to": "5e2a89302f905d4da4c420135f8156089c8a81b3",
+    "label": "27093648..5e2a8930"
+  },
+  "objective": {
+    "subject": "fix: bind refactoring-review findings to the seat that produced them",
+    "body": "Third review round: merge keyed its unpinned check on the latest\ndetect.jsonl row, while findings.json could still be an earlier\nattempt's output, so a failed pinned retry let unpinned findings merge as\nevidence; a manual re-dispatch could not clear an unpinned row, and a\ntruncated row crashed merge. Each detect attempt now clears the previous\nfindings.json and writes seat.json beside the new one; merge reads the\nseat from that file only, and a --force re-plan clears both. Manual\ndispatch writes seat.json too. Plan help shows pinned seats only.\n\nMUST: merge takes each detector's seat from the seat.json written with\nits findings.json, and reports an unpinned one as `unpinned`.\nMUST NOT: let a detect attempt that produced no findings leave an earlier\nattempt's findings.json for merge."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "27033db57f489e0337afb12423684b839073286f0ff0f746fb404bd280498941",
+    "bytes": 11790,
+    "files": [
+      {
+        "path": ".agents/skills/refactoring-review/SKILL.md",
+        "status": "M",
+        "additions": 6,
+        "deletions": 4
+      },
+      {
+        "path": "scripts/refactoring-review.py",
+        "status": "M",
+        "additions": 34,
+        "deletions": 25
+      },
+      {
+        "path": "scripts/tests/test_refactoring_review.py",
+        "status": "M",
+        "additions": 23,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "3dc78ec8869b64f506db32532fd78105c392c8aeaa65a2e55b34843048805572",
+    "bytes": 3016,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "5e2a89302f905d4da4c420135f8156089c8a81b3",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

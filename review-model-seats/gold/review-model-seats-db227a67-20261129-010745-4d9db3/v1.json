@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "llm-review-bench/gold/v1",
+  "runId": "review-model-seats-db227a67-20261129-010745-4d9db3",
+  "version": 1,
+  "createdAt": "2026-11-29T01:16:57.560Z",
+  "status": "open-world",
+  "case": {
+    "fixCommit": null,
+    "base": "ded809b332ed56e33eb6da968a2666a6f12c8eb0",
+    "head": "db227a679e4dfcb3febf97f1c913b0fc0c26a17d"
+  },
+  "provenance": {
+    "source": "live",
+    "confirmedBy": null,
+    "note": "live review has no gold labels"
+  },
+  "labels": [],
+  "excludedFixScope": []
+}

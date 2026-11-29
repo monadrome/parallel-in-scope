@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "review-model-seats-5e2a8930-20261129-015844-66ac27",
+  "version": 2,
+  "createdAt": "2026-11-29T02:17:00.829Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "kiro:0",
+        "codex:1"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "codex:0"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "codex:2"
+      ],
+      "note": null
+    }
+  ]
+}

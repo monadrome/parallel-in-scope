@@ -1,0 +1,153 @@
+diff --git a/.agents/skills/refactoring-review/SKILL.md b/.agents/skills/refactoring-review/SKILL.md
+index 0d28ea27..6c5ae91e 100644
+--- a/.agents/skills/refactoring-review/SKILL.md
++++ b/.agents/skills/refactoring-review/SKILL.md
+@@ -51,7 +51,7 @@ python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <cli>:<mo
+   `codex:zcode/GLM-5.4,kiro:claude-haiku-5.5`); the script rotates deterministically by
+   base/head and records each detector's `reviewer` and `model`. A plan seat takes precedence
+   over `detect --reviewer`, so fix an unpinned plan seat by re-planning with `--force`; a forced
+-  re-plan clears every detector's results, so run detect again for all of them.
++  re-plan clears every detector's results and `merged.json`, so run detect again for all of them.
+ 
+ ## 2. Detection (parallel)
+ 
+@@ -67,8 +67,8 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
+   `kiro`.
+ - `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments.
+   `detect.jsonl` records each attempt's `reviewer` and `model`, and the output's `unpinned` lists
+-  detectors that ran without one. Each attempt clears the previous `findings.json` and writes
+-  `seat.json` beside the new one. `merge` counts findings only with that seat: a detector with no
++  detectors that ran without one. Each attempt clears the previous `findings.json` and, only when
++  it completes, writes `seat.json` and the new `findings.json`. `merge` counts findings only with that seat: a detector with no
+   valid `seat.json` is `unseated`, and one whose seat names no model is `unpinned`; both leave
+   their findings out.
+ - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
+diff --git a/scripts/refactoring-review.py b/scripts/refactoring-review.py
+index 1622c840..c56d3519 100644
+--- a/scripts/refactoring-review.py
++++ b/scripts/refactoring-review.py
+@@ -24,7 +24,7 @@ Subcommands:
+     test lines that touch assertions or timing, and list commits that are not ``refactor:`` commits.
+ 
+ Every subcommand prints one JSON object on stdout. Exit status: 0 success; 1 a check failed (detect:
+-a detector did not complete; merge: a detector missing or invalid; verify: a stop rule, a test-oracle
++a detector did not complete; merge: a detector missing, invalid, unseated, or unpinned; verify: a stop rule, a test-oracle
+ edit, or a non-refactor commit); 2 the command could not run.
+ """
+ 
+@@ -673,12 +673,17 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
+             agent["brief"] = display_path(brief_path, repo)
+             agent["findings"] = display_path(agent_dir / FINDINGS_NAME, repo)
+ 
+-    (run_dir / "plan.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+-    # A --force re-plan starts every detector over: the old plan's results do not carry. Cleared only
+-    # once the new plan is in place, so a failed re-plan leaves the previous run intact.
+-    for agent in plan["agents"]:
++    # A --force re-plan starts every detector over: no result of the old plan carries, including
++    # those of detectors the new plan drops. The new plan is staged first and replaces plan.json only
++    # after the old results are gone, so neither a failed re-plan nor an interrupted cleanup pairs a
++    # plan with results it did not produce.
++    staged = run_dir / "plan.json.tmp"
++    staged.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
++    (run_dir / MERGED_NAME).unlink(missing_ok=True)
++    for agent_dir in (run_dir / "agents").glob("*"):
+         for stale in (FINDINGS_NAME, SEAT_NAME):
+-            (run_dir / "agents" / agent["id"] / stale).unlink(missing_ok=True)
++            (agent_dir / stale).unlink(missing_ok=True)
++    staged.replace(run_dir / "plan.json")
+     print(
+         json.dumps(
+             {
+@@ -730,6 +735,7 @@ def kiro_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, mode
+ # (tools/llm-review-bench/docs/adapters.md), except kiro, which trusts only its read tools instead of
+ # every tool. Tests register extra entries.
+ FINDINGS_NAME = "findings.json"
++MERGED_NAME = "merged.json"
+ # The seat that produced findings.json, written beside it by `detect` (or by hand for manual dispatch).
+ SEAT_NAME = "seat.json"
+ 
+@@ -840,12 +846,12 @@ def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: in
+                     process.wait()
+     text = last_message.read_text(encoding="utf-8", errors="replace") if last_message.exists() else ""
+     payload = extract_findings(text) or extract_findings(stdout_path.read_text(encoding="utf-8", errors="replace"))
+-    if payload is not None:
++    if payload is not None and status == "completed":
+         # The seat goes first: findings.json is the file merge treats as a finished attempt.
+         seat_record = {"reviewer": seat.reviewer, "model": seat.model, "attempt": attempt}
+         (agent_dir / SEAT_NAME).write_text(json.dumps(seat_record, indent=2) + "\n", encoding="utf-8")
+         (agent_dir / FINDINGS_NAME).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+-    elif status == "completed":
++    elif payload is None and status == "completed":
+         status = "unparsable"
+     return {
+         "agent": agent["id"],
+@@ -959,7 +965,9 @@ def read_seat(path: Path, record: dict) -> str | None:
+         reviewer, model = seat["reviewer"], seat["model"]
+     except (json.JSONDecodeError, KeyError, TypeError) as error:
+         return f"{path.name} is not a seat record: {error}"
+-    if not isinstance(reviewer, str) or not reviewer or not (model is None or (isinstance(model, str) and model)):
++    if not isinstance(reviewer, str) or not reviewer.strip() or not (
++        model is None or (isinstance(model, str) and model.strip())
++    ):
+         return f"{path.name} needs a non-empty reviewer and a non-empty model or null"
+     record.update(reviewer=reviewer, model=model)
+     return None
+diff --git a/scripts/tests/test_refactoring_review.py b/scripts/tests/test_refactoring_review.py
+index 4926920b..1ee004e7 100644
+--- a/scripts/tests/test_refactoring_review.py
++++ b/scripts/tests/test_refactoring_review.py
+@@ -333,7 +333,7 @@ class MergeTest(RepoTestCase):
+         self.write_findings("S", [self.finding()])
+         self.write_findings("C", [self.finding(rule="C02")])
+         (self.run_dir / "agents" / "S" / "seat.json").unlink()
+-        (self.run_dir / "agents" / "C" / "seat.json").write_text(json.dumps({"reviewer": "", "model": "m"}), encoding="utf-8")
++        (self.run_dir / "agents" / "C" / "seat.json").write_text(json.dumps({"reviewer": "x", "model": "  "}), encoding="utf-8")
+         status, result, _ = self.run_script("merge", str(self.run_dir))
+         self.assertEqual(status, 1)
+         statuses = {a["id"]: a["status"] for a in result["agents"]}
+@@ -381,6 +381,9 @@ agent = prompt.split("detector `", 1)[1].split("`", 1)[0]
+ mode = sys.argv[2]
+ if mode == "hang":
+     time.sleep(60)
++if mode == "print-then-hang":
++    print(json.dumps({"agent": agent, "summary": "s", "findings": []}), flush=True)
++    time.sleep(60)
+ if mode == "hang-child":
+     child = subprocess.Popen([sys.executable, "-c", "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"])
+     pathlib.Path(sys.argv[3], "child.pid").write_text(str(child.pid))
+@@ -465,6 +468,35 @@ class DetectTest(RepoTestCase):
+         merged = {a["id"]: a for a in result["agents"]}["M"]
+         self.assertEqual((merged["status"], merged["model"]), ("completed", "vendor/model-y"))
+ 
++    def test_a_failed_re_plan_keeps_the_previous_results(self):
++        self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
++        agent_dir = self.run_dir / "agents" / "M"
++        with mock.patch.object(review, "render_brief", side_effect=review.RunError("boom")):
++            status, _, _ = self.run_script("plan", "--base", self.base, "--output-dir", str(self.run_dir), "--force")
++        self.assertEqual(status, 2)
++        self.assertTrue((agent_dir / "findings.json").exists())
++        self.assertTrue((agent_dir / "seat.json").exists())
++
++    def test_a_forced_re_plan_clears_dropped_detectors_and_the_merge(self):
++        self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
++        self.run_script("merge", str(self.run_dir))
++        orphan = self.run_dir / "agents" / "gone"
++        orphan.mkdir()
++        (orphan / "findings.json").write_text("{}", encoding="utf-8")
++        self.plan("--force")
++        self.assertFalse((orphan / "findings.json").exists())
++        self.assertFalse((self.run_dir / "merged.json").exists())
++        self.assertFalse((self.run_dir / "plan.json.tmp").exists())
++
++    def test_a_timed_out_attempt_saves_no_findings(self):
++        self.mode = "print-then-hang"
++        status, result, _ = self.run_script(
++            "detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M",
++            "--timeout", "2", "--kill-grace", "1",
++        )
++        self.assertEqual(result["detectors"][0]["status"], "timeout")
++        self.assertFalse((self.run_dir / "agents" / "M" / "findings.json").exists())
++
+     def test_a_forced_re_plan_drops_the_previous_seat_and_findings(self):
+         self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M")
+         self.plan("--force")

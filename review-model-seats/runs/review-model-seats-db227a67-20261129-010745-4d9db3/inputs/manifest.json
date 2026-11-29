@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "review-model-seats-db227a67-20261129-010745-4d9db3",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T01:07:45.848Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/review-model-seats",
+    "name": "review-model-seats",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "ded809b332ed56e33eb6da968a2666a6f12c8eb0",
+    "head": "db227a679e4dfcb3febf97f1c913b0fc0c26a17d",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "ded809b332ed56e33eb6da968a2666a6f12c8eb0",
+    "to": "db227a679e4dfcb3febf97f1c913b0fc0c26a17d",
+    "label": "ded809b3..db227a67"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "4d7b38e58ba13b7411dd59de4bf4e9e334ed455281b725d5c7a01a5a08af90ed",
+    "bytes": 10165,
+    "files": [
+      {
+        "path": ".agents/skills/refactoring-review/SKILL.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "scripts/refactoring-review.py",
+        "status": "M",
+        "additions": 13,
+        "deletions": 3
+      },
+      {
+        "path": "scripts/tests/test_refactoring_review.py",
+        "status": "M",
+        "additions": 18,
+        "deletions": 8
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "e270f240e34c739ccc4c833c347c99d3422a31cc234c90208fba48a0164d23b8",
+    "bytes": 2827,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "417549a453d954e00860a590e38ffa44e6b0ba934a58419cd5c05011e3976af0",
+    "bytes": 2515
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "db227a679e4dfcb3febf97f1c913b0fc0c26a17d",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

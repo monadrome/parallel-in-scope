@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "review-model-seats-27093648-20261129-012545-45610f",
+  "version": 3,
+  "createdAt": "2026-11-29T01:58:43.550Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "kiro:0",
+        "codex:0"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "kiro:1"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "codex:1"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C04",
+      "findingIds": [
+        "codex:2"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C05",
+      "findingIds": [
+        "kiro:2"
+      ],
+      "note": null
+    }
+  ]
+}

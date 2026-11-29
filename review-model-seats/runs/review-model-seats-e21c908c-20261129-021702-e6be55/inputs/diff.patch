@@ -1,0 +1,166 @@
+diff --git a/.agents/skills/refactoring-review/SKILL.md b/.agents/skills/refactoring-review/SKILL.md
+index 8b470fc3..0d28ea27 100644
+--- a/.agents/skills/refactoring-review/SKILL.md
++++ b/.agents/skills/refactoring-review/SKILL.md
+@@ -50,7 +50,8 @@ python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <cli>:<mo
+ - `--reviewers` gives the seat roster as `<cli>:<model>` seats (for example
+   `codex:zcode/GLM-5.4,kiro:claude-haiku-5.5`); the script rotates deterministically by
+   base/head and records each detector's `reviewer` and `model`. A plan seat takes precedence
+-  over `detect --reviewer`, so fix an unpinned plan seat by re-planning with `--force`.
++  over `detect --reviewer`, so fix an unpinned plan seat by re-planning with `--force`; a forced
++  re-plan clears every detector's results, so run detect again for all of them.
+ 
+ ## 2. Detection (parallel)
+ 
+@@ -67,8 +68,9 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
+ - `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments.
+   `detect.jsonl` records each attempt's `reviewer` and `model`, and the output's `unpinned` lists
+   detectors that ran without one. Each attempt clears the previous `findings.json` and writes
+-  `seat.json` beside the new one; `merge` reports a detector whose `seat.json` names no model as
+-  `unpinned`, leaving its findings out.
++  `seat.json` beside the new one. `merge` counts findings only with that seat: a detector with no
++  valid `seat.json` is `unseated`, and one whose seat names no model is `unpinned`; both leave
++  their findings out.
+ - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
+   compared before and after the run, and when the worktree was modified, all detectors are
+   recorded `snapshot-modified`.
+@@ -85,7 +87,7 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
+ python3 scripts/refactoring-review.py merge <runDir>
+ ```
+ 
+-Exit code 1 means a detector is missing, invalid, or unpinned: rerun once per the hard
++Exit code 1 means a detector is missing, invalid, unseated, or unpinned: rerun once per the hard
+ constraints, then merge; if it still fails, record that detector blocked and continue. `merged.json` gives the
+ deduplicated findings (strictest tier wins), `flags` (`unknown-rule`,
+ `outside-agent-files`), and `conflicts` (different approaches for the same symbol).
+diff --git a/scripts/refactoring-review.py b/scripts/refactoring-review.py
+index 88428f59..1622c840 100644
+--- a/scripts/refactoring-review.py
++++ b/scripts/refactoring-review.py
+@@ -17,8 +17,8 @@ Subcommands:
+     detector's CLI and model; an unpinned detector's model is ``null``.
+ ``merge``
+     Validate each detector's ``agents/<id>/findings.json``, enforce per-detector budgets, merge
+-    duplicates, and write ``merged.json``. A detector whose ``seat.json`` names no model is reported
+-    ``unpinned`` and its findings are left out.
++    duplicates, and write ``merged.json``. Findings count only with the ``seat.json`` that produced
++    them: without one the detector is ``unseated``, and with no model it is ``unpinned``.
+ ``verify``
+     After the refactor commits, measure their code-line growth against the behavior change, list
+     test lines that touch assertions or timing, and list commits that are not ``refactor:`` commits.
+@@ -647,9 +647,6 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
+         for agent in plan["agents"]:
+             agent_dir = run_dir / "agents" / agent["id"]
+             agent_dir.mkdir(parents=True, exist_ok=True)
+-            # A --force re-plan starts the detector over; findings from the old plan's seat do not carry.
+-            for stale in (FINDINGS_NAME, SEAT_NAME):
+-                (agent_dir / stale).unlink(missing_ok=True)
+             diff_path = agent_dir / "diff.patch"
+             diff_path.write_text(
+                 git(repo, "diff", "--no-color", "--no-ext-diff", "-M", merge_base, head, "--", *agent["files"]),
+@@ -677,6 +674,11 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
+             agent["findings"] = display_path(agent_dir / FINDINGS_NAME, repo)
+ 
+     (run_dir / "plan.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
++    # A --force re-plan starts every detector over: the old plan's results do not carry. Cleared only
++    # once the new plan is in place, so a failed re-plan leaves the previous run intact.
++    for agent in plan["agents"]:
++        for stale in (FINDINGS_NAME, SEAT_NAME):
++            (run_dir / "agents" / agent["id"] / stale).unlink(missing_ok=True)
+     print(
+         json.dumps(
+             {
+@@ -839,9 +841,10 @@ def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: in
+     text = last_message.read_text(encoding="utf-8", errors="replace") if last_message.exists() else ""
+     payload = extract_findings(text) or extract_findings(stdout_path.read_text(encoding="utf-8", errors="replace"))
+     if payload is not None:
+-        (agent_dir / FINDINGS_NAME).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
++        # The seat goes first: findings.json is the file merge treats as a finished attempt.
+         seat_record = {"reviewer": seat.reviewer, "model": seat.model, "attempt": attempt}
+         (agent_dir / SEAT_NAME).write_text(json.dumps(seat_record, indent=2) + "\n", encoding="utf-8")
++        (agent_dir / FINDINGS_NAME).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+     elif status == "completed":
+         status = "unparsable"
+     return {
+@@ -947,6 +950,21 @@ def validate_finding(finding: object) -> str | None:
+     return None
+ 
+ 
++def read_seat(path: Path, record: dict) -> str | None:
++    """Copy the seat that produced a detector's findings into ``record``; return why it cannot, if so."""
++    if not path.exists():
++        return f"{path.name} not found; findings without the seat that produced them are not review evidence"
++    try:
++        seat = json.loads(path.read_text(encoding="utf-8"))
++        reviewer, model = seat["reviewer"], seat["model"]
++    except (json.JSONDecodeError, KeyError, TypeError) as error:
++        return f"{path.name} is not a seat record: {error}"
++    if not isinstance(reviewer, str) or not reviewer or not (model is None or (isinstance(model, str) and model)):
++        return f"{path.name} needs a non-empty reviewer and a non-empty model or null"
++    record.update(reviewer=reviewer, model=model)
++    return None
++
++
+ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> dict:
+     lens_by_id = {lens["id"]: lens for lens in config["lenses"]}
+     known: dict[str, set[str]] = {}
+@@ -962,17 +980,6 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) ->
+             "findings": 0, "budgetDropped": 0, "invalid": [],
+         }
+         agents.append(record)
+-        seat_path = run_dir / "agents" / agent["id"] / SEAT_NAME
+-        if seat_path.exists():
+-            try:
+-                seat = json.loads(seat_path.read_text(encoding="utf-8"))
+-                record.update(reviewer=seat["reviewer"], model=seat["model"])
+-            except (json.JSONDecodeError, KeyError, TypeError) as error:
+-                record.update(status="invalid", error=f"{SEAT_NAME} is not a seat record: {error}")
+-                continue
+-            if record["model"] is None:
+-                record.update(status="unpinned", error="these findings came from an unpinned seat; not review evidence")
+-                continue
+         path = run_dir / "agents" / agent["id"] / FINDINGS_NAME
+         if not path.exists():
+             record.update(status="missing", error=f"{path.name} not found")
+@@ -986,6 +993,13 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) ->
+         if not isinstance(findings, list):
+             record.update(status="invalid", error="no findings array")
+             continue
++        seat_problem = read_seat(run_dir / "agents" / agent["id"] / SEAT_NAME, record)
++        if seat_problem:
++            record.update(status="unseated", error=seat_problem)
++            continue
++        if record["model"] is None:
++            record.update(status="unpinned", error="these findings came from an unpinned seat; not review evidence")
++            continue
+         allowed = set().union(*(known.get(lens, set()) for lens in agent["lenses"])) | {DEFECT_RULE}
+         valid = []
+         for index, finding in enumerate(findings):
+diff --git a/scripts/tests/test_refactoring_review.py b/scripts/tests/test_refactoring_review.py
+index 671fd9f6..4926920b 100644
+--- a/scripts/tests/test_refactoring_review.py
++++ b/scripts/tests/test_refactoring_review.py
+@@ -324,9 +324,22 @@ class MergeTest(RepoTestCase):
+         return finding
+ 
+     def write_findings(self, agent, findings):
+-        path = self.run_dir / "agents" / agent / "findings.json"
++        agent_dir = self.run_dir / "agents" / agent
++        (agent_dir / "seat.json").write_text(json.dumps({"reviewer": "manual", "model": "vendor/m"}), encoding="utf-8")
++        path = agent_dir / "findings.json"
+         path.write_text(json.dumps({"agent": agent, "summary": "s", "findings": findings}), encoding="utf-8")
+ 
++    def test_findings_without_a_valid_seat_are_not_evidence(self):
++        self.write_findings("S", [self.finding()])
++        self.write_findings("C", [self.finding(rule="C02")])
++        (self.run_dir / "agents" / "S" / "seat.json").unlink()
++        (self.run_dir / "agents" / "C" / "seat.json").write_text(json.dumps({"reviewer": "", "model": "m"}), encoding="utf-8")
++        status, result, _ = self.run_script("merge", str(self.run_dir))
++        self.assertEqual(status, 1)
++        statuses = {a["id"]: a["status"] for a in result["agents"]}
++        self.assertEqual((statuses["S"], statuses["C"]), ("unseated", "unseated"))
++        self.assertEqual(result["findings"], 0)
++
+     def test_merge_deduplicates_raises_tier_and_flags_problems(self):
+         self.write_findings("S", [self.finding(), self.finding(rule="S99"), {"file": "x"}])
+         self.write_findings("C", [self.finding(rule="C02", tier="T2", refactoring="extract   function!")])

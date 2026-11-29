@@ -1,0 +1,413 @@
+diff --git a/.agents/skills/complexity-review-eval/SKILL.md b/.agents/skills/complexity-review-eval/SKILL.md
+index 990deeda..60b45a55 100644
+--- a/.agents/skills/complexity-review-eval/SKILL.md
++++ b/.agents/skills/complexity-review-eval/SKILL.md
+@@ -65,7 +65,7 @@ may invoke this skill for the record, but should expect zero candidates.
+    ```bash
+    python3 scripts/refactoring-review.py detect \
+      .agents/reviews/<topic>-complexity \
+-     --reviewer codex
++     --reviewer codex:<model>
+ 
+    python3 scripts/refactoring-review.py merge \
+      .agents/reviews/<topic>-complexity
+diff --git a/.agents/skills/multi-review/SKILL.md b/.agents/skills/multi-review/SKILL.md
+index 3cde4f1a..639b9930 100644
+--- a/.agents/skills/multi-review/SKILL.md
++++ b/.agents/skills/multi-review/SKILL.md
+@@ -55,6 +55,10 @@ other ([review procedure](../project-delivery/references/review.md)); a lightwei
+ one seat that differs from the implementer. Done when every seat has a concrete, pinned model
+ whose family is known and whose smoke prompt answered.
+ 
++When the host has a model registry (for example a user-level `llm-aware` skill) that records
++each model's family, channel, and recent availability, take steps 1-3 from it and its
++availability check in place of step 4. The family and pinning rules below still apply.
++
+ 1. **Inventory seats.** A seat is a bench adapter (`ls tools/llm-review-bench/src/adapters/`)
+    whose CLI is on `PATH`, paired with a model that CLI can route:
+    - When `magpie` is on `PATH`, `magpie ls` lists the managed agents and their current
+@@ -66,7 +70,9 @@ whose family is known and whose smoke prompt answered.
+ 2. **Resolve families.** Name each candidate's model family (Claude, GPT, GLM, Kimi, DeepSeek,
+    MiniMax, Qwen, ...) from the concrete model id. An aggregator alias whose target is hidden
+    (for example an `auto` route) has an unknown family: use it only after its routed model is
+-   confirmed, and never count it as distinct. Include the implementer's own model.
++   confirmed, and never count it as distinct. Include the implementer's own model. Seat a concrete
++   model rather than a routing group or a route with automatic fallback, which may serve another
++   family.
+ 3. **Choose seats.** Prefer the current Magpie selection when its family qualifies; otherwise
+    pick another routable model of a qualifying family. Pin it per run in the systems file
+    (`model`, `provider` = the model id's prefix before the first `/`, `effort` from the
+@@ -84,7 +90,9 @@ whose family is known and whose smoke prompt answered.
+ Each systems file names an adapter at most once; two seats on one adapter (for example two
+ `codex` seats on different Magpie models) run as separate cases on the same range. A CLI with
+ no bench adapter (for example ZCode) gives an external review recorded separately, not a
+-benchmark-counted seat. Record each run's routed model, provider and effort.
++benchmark-counted seat. Record each run's routed model, provider and effort. For a seat routed
++through Magpie, confirm the served model in `magpie usage --csv` (`served_model` for the run's
++requests) belongs to the seat's family; a served model of another family voids the seat.
+ 
+ Example: two `codex` seats routed by Magpie, one file per run:
+ 
+diff --git a/.agents/skills/refactoring-review/SKILL.md b/.agents/skills/refactoring-review/SKILL.md
+index afade83e..b338e0c2 100644
+--- a/.agents/skills/refactoring-review/SKILL.md
++++ b/.agents/skills/refactoring-review/SKILL.md
+@@ -24,6 +24,12 @@ the deterministic parts (gates, planning, merging, verification) are done only t
+   it still fails, record blocked.
+ - Do not modify `tools/llm-review-bench`; when handing over to code review, use it per the
+   original `/multi-review` process.
++- Every detector runs on a pinned model whose family differs from the implementer's; a different
++  harness alone does not count. Choose seats with Reviewer selection in
++  [/multi-review](../multi-review/SKILL.md), with one relaxation: detectors need only differ from
++  the implementer, not from each other. A detector that ran unpinned, or whose served model is of
++  the implementer's family, gives no independent detection: rerun it on a qualifying seat or record
++  it blocked.
+ 
+ ## 0. Prerequisites
+ 
+@@ -41,29 +47,32 @@ python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <a,b,c>]
+ - `required: true`: read `<runDir>/plan.json`. `mode`, each detector's lens, files, budget,
+   routes, and reviewer are all decided by the script; when `uncovered` is non-empty, list it
+   honestly in the report and suggest splitting the change.
+-- `--reviewers` gives the available model or harness roster, and the script rotates
+-  deterministically by base/head; when not given, the main agent chooses, but must still record
+-  which reviewer each detector actually used.
++- `--reviewers` gives the seat roster, each `<cli>` or `<cli>:<model>` (for example
++  `codex:zcode/GLM-5.4,kiro:claude-haiku-5.5`); the script rotates deterministically by
++  base/head and records each detector's `reviewer` and `model`.
+ 
+ ## 2. Detection (parallel)
+ 
+ Dispatch with the script by default:
+ 
+ ```bash
+-python3 scripts/refactoring-review.py detect <runDir> [--reviewer kimi|codex|claude] [--concurrency 3] [--only <ids>]
++python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>[:<model>]] [--concurrency 3] [--only <ids>]
+ ```
+ 
+ - The worktree must be at the plan head with code paths clean (the script checks); each
+-  detector's prompt is the full text of `<runDir>/agents/<id>/brief.md`; the reviewer comes
+-  from the plan's assignment, or `--reviewer` when unassigned.
++  detector's prompt is the full text of `<runDir>/agents/<id>/brief.md`; the seat comes
++  from the plan's assignment, or `--reviewer` when unassigned. CLIs: `kimi`, `codex`, `claude`,
++  `kiro`.
++- `detect.jsonl` records each attempt's `reviewer` and `model`; the output's `unpinned` lists
++  detectors that ran without a model (see the hard constraints).
+ - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
+   compared before and after the run, and when the worktree was modified, all detectors are
+   recorded `snapshot-modified`.
+ - Exit code 1 means a detector did not finish: rerun once with `--only <id>`; if it still
+   fails, record blocked.
+-- You can also dispatch manually with this harness's subagents: the prompt is likewise the full
+-  brief text, and the final JSON is saved verbatim as
+-  `<runDir>/agents/<id>/findings.json`.
++- You can also dispatch manually with this harness's subagents on a qualifying model: the prompt
++  is likewise the full brief text, the final JSON is saved verbatim as
++  `<runDir>/agents/<id>/findings.json`, and the report names the model each detector used.
+ 
+ ## 3. Merge
+ 
+diff --git a/refactoring-review/report-template.md b/refactoring-review/report-template.md
+index 901b7a39..ee8492bc 100644
+--- a/refactoring-review/report-template.md
++++ b/refactoring-review/report-template.md
+@@ -9,14 +9,17 @@ including rejections: the reasons are what a later run needs.
+ - Base / behavior head: <base sha> / <head sha>
+ - Plan: <mode>, <agent count> detectors, lenses <ids>; uncovered: <none or list>
+ - Rules read from: <base | head (absent at base)>
++- Implementer model: <model id> (<family>)
+ - Evaluation: `gray-evaluation` complexity evidence is advisory and does not change pass/fail gates.
+ 
+ ## Detectors
+ 
+-| Agent | Lenses | Reviewer | Status | Findings |
+-|---|---|---|---|---|
++| Agent | Lenses | Reviewer | Model (served) | Family differs | Status | Findings |
++|---|---|---|---|---|---|---|
+ 
+ Status is completed, rerun-completed, or blocked (with the failure); blocked is never empty.
++Model is the pinned model and, when the CLI routes through a gateway, the model that served it.
++Family differs is `yes`, `no`, or `unknown`; a detector that is not `yes` is blocked.
+ 
+ ## Dispositions
+ 
+diff --git a/scripts/refactoring-review.py b/scripts/refactoring-review.py
+index e15a5453..427d5514 100644
+--- a/scripts/refactoring-review.py
++++ b/scripts/refactoring-review.py
+@@ -11,8 +11,10 @@ Subcommands:
+     refactoring-review. When it does, write the run directory: ``plan.json``, the full and
+     per-detector diffs, the rules as read, and one filled detector brief per detector.
+ ``detect``
+-    Run each planned detector's brief through a read-only reviewer CLI (kimi, codex, claude), at most
+-    ``--concurrency`` at a time, and save the parsed JSON as ``agents/<id>/findings.json``.
++    Run each planned detector's brief through a read-only reviewer CLI (kimi, codex, claude, kiro),
++    on the pinned model when the reviewer is given as ``<cli>:<model>``, at most ``--concurrency`` at a
++    time, and save the parsed JSON as ``agents/<id>/findings.json``. ``detect.jsonl`` records each
++    detector's CLI and model; an unpinned detector's model is ``null``.
+ ``merge``
+     Validate each detector's ``agents/<id>/findings.json``, enforce per-detector budgets, merge
+     duplicates, and write ``merged.json``.
+@@ -39,6 +41,7 @@ import signal
+ import subprocess
+ import sys
+ import time
++from typing import NamedTuple
+ from dataclasses import dataclass, field
+ from pathlib import Path
+ 
+@@ -436,6 +439,7 @@ def build_plan(files: list[ChangedFile], config: dict) -> dict:
+                 "budget": budget,
+                 "routes": routes_for(agent["files"], config),
+                 "reviewer": None,
++                "model": None,
+             }
+         )
+     return plan
+@@ -522,12 +526,26 @@ def complexity_brief(evidence: dict, files: list[str]) -> str:
+     return "\n".join(lines)
+ 
+ 
++class Seat(NamedTuple):
++    reviewer: str
++    model: str | None
++
++
++def parse_seat(spec: str) -> Seat:
++    """Split ``<cli>`` or ``<cli>:<model>`` into the CLI name and the pinned model (None when unpinned)."""
++    reviewer, separator, model = spec.strip().partition(":")
++    if not reviewer or (separator and not model):
++        raise RunError(f"reviewer {spec!r} must be <cli> or <cli>:<model>")
++    return Seat(reviewer, model or None)
++
++
+ def assign_reviewers(plan: dict, reviewers: list[str], base: str, head: str) -> None:
+     if not reviewers:
+         return
+-    offset = int(hashlib.sha256(f"{base}{head}".encode()).hexdigest(), 16) % len(reviewers)
++    seats = [parse_seat(spec) for spec in reviewers]
++    offset = int(hashlib.sha256(f"{base}{head}".encode()).hexdigest(), 16) % len(seats)
+     for index, agent in enumerate(plan["agents"]):
+-        agent["reviewer"] = reviewers[(offset + index) % len(reviewers)]
++        agent["reviewer"], agent["model"] = seats[(offset + index) % len(seats)]
+ 
+ 
+ def render_brief(template: str, values: dict[str, str]) -> str:
+@@ -663,7 +681,7 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
+                 "runDir": display_path(run_dir, repo),
+                 "mode": plan["mode"],
+                 "agents": [
+-                    {"id": a["id"], "lenses": a["lenses"], "budget": a["budget"], "reviewer": a["reviewer"]}
++                    {"id": a["id"], "lenses": a["lenses"], "budget": a["budget"], "reviewer": a["reviewer"], "model": a["model"]}
+                     for a in plan["agents"]
+                 ],
+                 "uncovered": plan["uncovered"],
+@@ -677,24 +695,35 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
+ # ---------------------------------------------------------------------------- detect
+ 
+ 
+-def kimi_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path) -> list[str]:
+-    return ["kimi", "--output-format", "text", "--add-dir", str(agent_dir), "-p", prompt]
++def model_flag(model: str | None) -> list[str]:
++    return ["--model", model] if model else []
++
++
++def kimi_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, model: str | None) -> list[str]:
++    # Every flag precedes -p so that -p consumes the prompt.
++    return ["kimi", "--output-format", "text", "--add-dir", str(agent_dir), *model_flag(model), "-p", prompt]
+ 
+ 
+-def codex_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path) -> list[str]:
++def codex_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, model: str | None) -> list[str]:
+     return [
+         "codex", "exec", "-C", str(repo), "--sandbox", "read-only",
+-        "--add-dir", str(agent_dir), "--output-last-message", str(last_message), prompt,
++        "--add-dir", str(agent_dir), "--output-last-message", str(last_message), *model_flag(model), prompt,
+     ]
+ 
+ 
+-def claude_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path) -> list[str]:
+-    return ["claude", "-p", prompt]
++def claude_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, model: str | None) -> list[str]:
++    return ["claude", *model_flag(model), "-p", prompt]
++
++
++def kiro_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, model: str | None) -> list[str]:
++    # Trusting only the read tools keeps the session read-only: non-interactive mode denies the rest.
++    return ["kiro-cli", "chat", "--no-interactive", "--trust-tools=fs_read,grep,glob", *model_flag(model), prompt]
+ 
+ 
+ # Argv builders for detectors run by `detect`; the read-only flags mirror the review bench adapters
+-# (tools/llm-review-bench/docs/adapters.md). Tests register extra entries.
+-REVIEWERS = {"kimi": kimi_argv, "codex": codex_argv, "claude": claude_argv}
++# (tools/llm-review-bench/docs/adapters.md), except kiro, which trusts only its read tools instead of
++# every tool. Tests register extra entries.
++REVIEWERS = {"kimi": kimi_argv, "codex": codex_argv, "claude": claude_argv, "kiro": kiro_argv}
+ 
+ 
+ def extract_findings(text: str) -> dict | None:
+@@ -747,14 +776,14 @@ def _terminate_process_group(process: subprocess.Popen[str], grace: float) -> st
+     return "killed"
+ 
+ 
+-def run_detector(agent: dict, reviewer: str, repo: Path, run_dir: Path, timeout: int, kill_grace: int) -> dict:
++def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: int, kill_grace: int) -> dict:
+     agent_dir = run_dir / "agents" / agent["id"]
+     attempt = len(list(agent_dir.glob("attempt-*.stdout.log"))) + 1
+     stdout_path = agent_dir / f"attempt-{attempt}.stdout.log"
+     stderr_path = agent_dir / f"attempt-{attempt}.stderr.log"
+     last_message = agent_dir / f"attempt-{attempt}.last-message.txt"
+     progress_path = agent_dir / f"attempt-{attempt}.progress.jsonl"
+-    argv = REVIEWERS[reviewer]((agent_dir / "brief.md").read_text(encoding="utf-8"), repo, agent_dir, last_message)
++    argv = REVIEWERS[seat.reviewer]((agent_dir / "brief.md").read_text(encoding="utf-8"), repo, agent_dir, last_message, seat.model)
+     started = datetime.datetime.now()
+     status = "completed"
+     with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open("w", encoding="utf-8") as stderr, progress_path.open("w", encoding="utf-8") as progress:
+@@ -803,7 +832,8 @@ def run_detector(agent: dict, reviewer: str, repo: Path, run_dir: Path, timeout:
+         status = "unparsable"
+     return {
+         "agent": agent["id"],
+-        "reviewer": reviewer,
++        "reviewer": seat.reviewer,
++        "model": seat.model,
+         "attempt": attempt,
+         "status": status,
+         "seconds": round((datetime.datetime.now() - started).total_seconds()),
+@@ -828,12 +858,18 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
+     unknown = only - {agent["id"] for agent in plan["agents"]}
+     if unknown:
+         raise RunError(f"--only names unknown detectors: {', '.join(sorted(unknown))}")
+-    choices = {agent["id"]: agent.get("reviewer") or args.reviewer for agent in agents}
+-    missing = sorted({name for name in choices.values() if name not in REVIEWERS})
++    fallback = parse_seat(args.reviewer)
++    choices = {
++        agent["id"]: Seat(agent["reviewer"], agent.get("model")) if agent.get("reviewer") else fallback for agent in agents
++    }
++    missing = sorted({seat.reviewer for seat in choices.values() if seat.reviewer not in REVIEWERS})
+     if missing:
+         raise RunError(f"no runner for reviewer(s) {', '.join(missing)}; known: {', '.join(sorted(REVIEWERS))}")
+     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
+-        futures = [pool.submit(run_detector, agent, choices[agent["id"]], repo, run_dir, args.timeout, args.kill_grace) for agent in agents]
++        futures = [
++            pool.submit(run_detector, agent, choices[agent["id"]], repo, run_dir, args.timeout, args.kill_grace)
++            for agent in agents
++        ]
+         results = [future.result() for future in futures]
+     after = git(repo, "status", "--porcelain")
+     snapshot_modified = after != before
+@@ -844,7 +880,8 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
+     with log.open("a", encoding="utf-8") as handle:
+         for result in results:
+             handle.write(json.dumps(result) + "\n")
+-    print(json.dumps({"detectors": results, "snapshotModified": snapshot_modified}, indent=2))
++    unpinned = sorted(result["agent"] for result in results if result["model"] is None)
++    print(json.dumps({"detectors": results, "snapshotModified": snapshot_modified, "unpinned": unpinned}, indent=2))
+     return 0 if all(result["status"] == "completed" for result in results) else 1
+ 
+ 
+@@ -1043,13 +1080,17 @@ def parser() -> argparse.ArgumentParser:
+     plan.add_argument("--base", help="base ref; the merge-base with --head is used (default: config defaultBase)")
+     plan.add_argument("--head", default="HEAD", help="behavior head commit (default: HEAD)")
+     plan.add_argument("--output-dir", help="run directory (default: under config reportDir)")
+-    plan.add_argument("--reviewers", help="comma-separated reviewer names to rotate across detectors")
++    plan.add_argument(
++        "--reviewers", help="comma-separated reviewer seats, <cli> or <cli>:<model>, to rotate across detectors"
++    )
+     plan.add_argument("--allow-dirty", action="store_true", help="plan even with uncommitted code changes")
+     plan.add_argument("--force", action="store_true", help="overwrite an existing plan.json")
+ 
+     detect = commands.add_parser("detect", help="run each planned detector through a read-only reviewer CLI")
+     detect.add_argument("run_dir")
+-    detect.add_argument("--reviewer", default="kimi", help="reviewer for detectors the plan left unassigned")
++    detect.add_argument(
++        "--reviewer", default="kimi", help="seat, <cli> or <cli>:<model>, for detectors the plan left unassigned"
++    )
+     detect.add_argument("--concurrency", type=int, default=3, help="detectors running at once (default: 3)")
+     detect.add_argument("--timeout", type=int, default=1500, help="seconds per detector (default: 1500)")
+     detect.add_argument("--kill-grace", type=int, default=10, help="seconds to wait after SIGTERM before SIGKILL")
+diff --git a/scripts/tests/test_refactoring_review.py b/scripts/tests/test_refactoring_review.py
+index a71c0fd7..c98eaf92 100644
+--- a/scripts/tests/test_refactoring_review.py
++++ b/scripts/tests/test_refactoring_review.py
+@@ -183,6 +183,48 @@ class PlanModeTest(RepoTestCase):
+         self.assertEqual(reviewers, [a["reviewer"] for a in second["agents"]])
+         self.assertEqual(set(reviewers), {"kiro", "claude"})
+         self.assertNotEqual(reviewers[0], reviewers[1])
++        self.assertEqual({a["model"] for a in first["agents"]}, {None})
++
++    def test_reviewer_seats_pin_a_model_per_detector(self):
++        self.commit_medium_change()
++        _, _, plan = self.plan("--reviewers", "kiro:claude-haiku-5.5,codex:zcode/GLM-5.4")
++        seats = {(a["reviewer"], a["model"]) for a in plan["agents"]}
++        self.assertEqual(seats, {("kiro", "claude-haiku-5.5"), ("codex", "zcode/GLM-5.4")})
++
++
++class ReviewerArgvTest(unittest.TestCase):
++    def argv(self, reviewer, model):
++        return review.REVIEWERS[reviewer]("PROMPT", Path("/repo"), Path("/out"), Path("/out/last.txt"), model)
++
++    def test_a_pinned_model_is_passed_before_the_prompt(self):
++        for reviewer in ("kimi", "codex", "claude", "kiro"):
++            with self.subTest(reviewer=reviewer):
++                argv = self.argv(reviewer, "provider/model[1M]")
++                self.assertIn("--model", argv)
++                self.assertEqual(argv[argv.index("--model") + 1], "provider/model[1M]")
++                self.assertLess(argv.index("--model"), argv.index("PROMPT"))
++
++    def test_kimi_prompt_follows_p(self):
++        argv = self.argv("kimi", "m")
++        self.assertEqual(argv[-2:], ["-p", "PROMPT"])
++
++    def test_an_unpinned_seat_passes_no_model(self):
++        for reviewer in ("kimi", "codex", "claude", "kiro"):
++            with self.subTest(reviewer=reviewer):
++                self.assertNotIn("--model", self.argv(reviewer, None))
++
++    def test_kiro_trusts_only_read_tools(self):
++        argv = self.argv("kiro", None)
++        self.assertIn("--no-interactive", argv)
++        self.assertIn("--trust-tools=fs_read,grep,glob", argv)
++        self.assertNotIn("--trust-all-tools", argv)
++
++    def test_seat_parsing(self):
++        self.assertEqual(review.parse_seat("codex"), ("codex", None))
++        self.assertEqual(review.parse_seat("codex:zcode/GLM-5.4"), ("codex", "zcode/GLM-5.4"))
++        for spec in (":model", "codex:"):
++            with self.subTest(spec=spec), self.assertRaises(review.RunError):
++                review.parse_seat(spec)
+ 
+ 
+ class RoutesAndRulesTest(RepoTestCase):
+@@ -348,9 +390,13 @@ class DetectTest(RepoTestCase):
+         script = Path(self.temp.name) / "fake_reviewer.py"
+         script.write_text(FAKE_REVIEWER, encoding="utf-8")
+         self.mode = "ok"
+-        review.REVIEWERS["fake"] = lambda prompt, repo, agent_dir, last: [
+-            sys.executable, str(script), prompt, self.mode, str(agent_dir)
+-        ]
++        self.models = []
++
++        def fake(prompt, repo, agent_dir, last, model):
++            self.models.append(model)
++            return [sys.executable, str(script), prompt, self.mode, str(agent_dir)]
++
++        review.REVIEWERS["fake"] = fake
+         self.addCleanup(review.REVIEWERS.pop, "fake")
+ 
+     def test_detect_runs_every_detector_and_saves_findings(self):
+@@ -362,6 +408,15 @@ class DetectTest(RepoTestCase):
+             self.assertEqual(saved["agent"], agent["id"])
+         status, _, _ = self.run_script("merge", str(self.run_dir))
+         self.assertEqual(status, 0)
++        self.assertEqual(sorted(result["unpinned"]), sorted(a["id"] for a in self.plan_data["agents"]))
++
++    def test_detect_passes_and_records_the_pinned_model(self):
++        status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
++        self.assertEqual(status, 0, err)
++        self.assertEqual(self.models, ["vendor/model-x"])
++        self.assertEqual(result["unpinned"], [])
++        logged = [json.loads(line) for line in (self.run_dir / "detect.jsonl").read_text(encoding="utf-8").splitlines()]
++        self.assertEqual([(row["reviewer"], row["model"]) for row in logged], [("fake", "vendor/model-x")])
+ 
+     def test_unparsable_output_and_snapshot_edits_fail(self):
+         self.mode = "prose"
