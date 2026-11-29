@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "remove-global-slot-fff165c3-20261129-062150-d750e3",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-11-29T06:32:44.691Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": null,
+      "confidence": null
+    }
+  ]
+}

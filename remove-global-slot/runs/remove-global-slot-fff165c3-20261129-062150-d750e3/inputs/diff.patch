@@ -1,0 +1,454 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 8286ef1e..ca0ded87 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -56,6 +56,15 @@
+ 
+ ### Breaking changes
+ 
++- Remove the process-wide installation slot: `ParRuntime.installGlobal(ParRuntime)` and
++  `ParRuntime.global()` are deleted, and `close()` no longer releases a slot. Nothing in the
++  library read the slot; it was a service locator that applications can hold themselves, and
++  keeping it inside `ParRuntime` tied every `close()` to static state and needed its own
++  closed-instance and install-versus-close race handling. Migration: keep the runtime built at
++  bootstrap in an application-owned field (for example `static final ParRuntime RUNTIME`) or,
++  preferably, pass the runtime or the needed `Par` entries to each component; replace
++  `ParRuntime.global()` with a read of that field.
++
+ - Remove thread-pool starvation observation: `ParRuntime.openThreadPoolStarvationObservation(Duration)`,
+   `ThreadPoolStarvationObservationScope`, `ThreadPoolStarvationReport` with its `Status` and
+   `Evidence`, and `ParRuntimeSnapshot.activeObservations()` are deleted, and the runtime no longer
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java b/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
+index d5fbc7a7..363d3bce 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
+@@ -2,7 +2,6 @@ package io.github.monadrome.parallelinscope;
+ 
+ import static com.google.common.base.Preconditions.checkArgument;
+ import static com.google.common.base.Preconditions.checkNotNull;
+-import static com.google.common.base.Preconditions.checkState;
+ 
+ import com.alibaba.ttl.TtlUnwrap;
+ import com.google.common.annotations.VisibleForTesting;
+@@ -39,7 +38,6 @@ import java.util.concurrent.ThreadPoolExecutor;
+ import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.concurrent.atomic.AtomicInteger;
+-import java.util.concurrent.atomic.AtomicReference;
+ import java.util.function.Supplier;
+ import java.util.logging.Logger;
+ import org.jspecify.annotations.Nullable;
+@@ -60,7 +58,6 @@ import org.jspecify.annotations.Nullable;
+  */
+ public final class ParRuntime implements AutoCloseable {
+     private static final Logger LOGGER = Logger.getLogger(ParRuntime.class.getName());
+-    private static final AtomicReference<@Nullable ParRuntime> INSTALLED = new AtomicReference<>();
+     private final Map<ParId, Par> pars;
+     private final Map<ParId, ExecutorRuntime> runtimes;
+     private final Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
+@@ -172,44 +169,6 @@ public final class ParRuntime implements AutoCloseable {
+         return new Builder();
+     }
+ 
+-    /**
+-     * Installs the process-wide convenience instance, replacing none.
+-     *
+-     * <p>This does not transfer ownership of supplied executors. Applications should normally pass
+-     * individual {@code Par} instances to their components rather than use {@link #global()} as a
+-     * service locator. Installation is symmetric with the instance lifecycle: {@link #close()} of
+-     * the installed instance uninstalls it, so a restarted container context may install again.
+-     * Only a live instance can be installed: installing a closed instance fails with {@link
+-     * IllegalStateException} without occupying the slot, and an install that races {@code close()}
+-     * of the same instance undoes itself, so the slot never retains an instance that has shut down.
+-     *
+-     * @throws NullPointerException if {@code runtime} is null
+-     * @throws IllegalStateException if another instance is currently installed, or if the given
+-     *     runtime is closed or closes while being installed
+-     */
+-    public static void installGlobal(ParRuntime runtime) {
+-        Objects.requireNonNull(runtime, "runtime cannot be null");
+-        checkState(!runtime.closed.get(), "ParRuntime is closed");
+-        if (!INSTALLED.compareAndSet(null, runtime)) {
+-            throw new IllegalStateException("ParRuntime is already installed");
+-        }
+-        if (runtime.closed.get()) {
+-            INSTALLED.compareAndSet(runtime, null);
+-            throw new IllegalStateException("ParRuntime is closed");
+-        }
+-    }
+-
+-    /**
+-     * Returns the installed process-wide runtime.
+-     *
+-     * @throws IllegalStateException if no runtime has been installed
+-     */
+-    public static ParRuntime global() {
+-        ParRuntime value = INSTALLED.get();
+-        if (value == null) throw new IllegalStateException("ParRuntime has not been installed");
+-        return value;
+-    }
+-
+     /**
+      * Returns the configured default {@link Par}.
+      *
+@@ -382,7 +341,6 @@ public final class ParRuntime implements AutoCloseable {
+     @Override
+     public void close() {
+         if (closed.compareAndSet(false, true)) {
+-            INSTALLED.compareAndSet(this, null);
+             shutdownServicesWhenAdmissionsComplete();
+         }
+     }
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeGlobalSlotTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeGlobalSlotTest.java
+deleted file mode 100644
+index a4ab0a6e..00000000
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeGlobalSlotTest.java
++++ /dev/null
+@@ -1,140 +0,0 @@
+-package io.github.monadrome.parallelinscope;
+-
+-import static org.assertj.core.api.Assertions.assertThat;
+-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+-
+-import java.lang.reflect.Field;
+-import java.util.concurrent.CountDownLatch;
+-import java.util.concurrent.atomic.AtomicReference;
+-import org.jspecify.annotations.Nullable;
+-import org.junit.jupiter.api.AfterEach;
+-import org.junit.jupiter.api.Test;
+-import org.junit.jupiter.api.parallel.ResourceLock;
+-
+-/**
+- * Regression tests for the global installation slot. Installing a closed {@link ParRuntime} must
+- * fail without occupying the slot, {@link ParRuntime#close()} must always release its own slot, and
+- * an install racing {@code close()} must never leave a shut-down instance installed.
+- */
+-@ResourceLock(ParRuntimeGlobalSlotTest.GLOBAL_SLOT_LOCK)
+-class ParRuntimeGlobalSlotTest {
+-
+-    /** Shared lock with the other tests that reflect on the process-global installation slot. */
+-    static final String GLOBAL_SLOT_LOCK = "par-runtime-global-slot";
+-
+-    @AfterEach
+-    void resetGlobalSlot() {
+-        // Tests here intentionally push the static slot into states the unfixed implementation
+-        // cannot recover from; always hand it back empty so other tests are unaffected.
+-        installedSlot().set(null);
+-    }
+-
+-    @Test
+-    void installingAClosedRuntimeFailsAndLeavesTheSlotFree() {
+-        ParRuntime a = ParRuntime.builder().build();
+-        a.close();
+-
+-        assertThatThrownBy(() -> ParRuntime.installGlobal(a))
+-                .isInstanceOf(IllegalStateException.class)
+-                .hasMessage("ParRuntime is closed");
+-
+-        // A repeated close is a no-op and must not become the only release path: the slot stays
+-        // free and the process global stays uninstalled.
+-        a.close();
+-        assertThatThrownBy(ParRuntime::global).isInstanceOf(IllegalStateException.class);
+-
+-        ParRuntime b = ParRuntime.builder().build();
+-        try {
+-            ParRuntime.installGlobal(b);
+-            assertThat(ParRuntime.global()).isSameAs(b);
+-        } finally {
+-            b.close();
+-        }
+-    }
+-
+-    @Test
+-    void freshRuntimeInstallsAfterCloseOfTheProperlyInstalledInstance() {
+-        ParRuntime first = ParRuntime.builder().build();
+-        ParRuntime.installGlobal(first);
+-        first.close();
+-
+-        ParRuntime second = ParRuntime.builder().build();
+-        try {
+-            ParRuntime.installGlobal(second);
+-            assertThat(ParRuntime.global()).isSameAs(second);
+-        } finally {
+-            second.close();
+-        }
+-    }
+-
+-    @Test
+-    void installRacingCloseNeverLeavesTheClosedRuntimeInstalled() throws Exception {
+-        for (int attempt = 0; attempt < 200; attempt++) {
+-            ParRuntime a = ParRuntime.builder().build();
+-            CountDownLatch start = new CountDownLatch(1);
+-            AtomicReference<@Nullable Throwable> installFailure = new AtomicReference<>();
+-            Thread installer = new Thread(() -> {
+-                await(start);
+-                // Bias the installer to run just behind close(): on the unfixed implementation
+-                // this interleaving strands a closed instance in the slot.
+-                try {
+-                    Thread.sleep(1L);
+-                } catch (InterruptedException e) {
+-                    Thread.currentThread().interrupt();
+-                }
+-                try {
+-                    ParRuntime.installGlobal(a);
+-                } catch (Throwable t) {
+-                    installFailure.set(t);
+-                }
+-            });
+-            Thread closer = new Thread(() -> {
+-                await(start);
+-                a.close();
+-            });
+-            installer.setDaemon(true);
+-            closer.setDaemon(true);
+-            installer.start();
+-            closer.start();
+-            start.countDown();
+-            installer.join(5000);
+-            closer.join(5000);
+-            assertThat(installer.isAlive()).isFalse();
+-            assertThat(closer.isAlive()).isFalse();
+-
+-            if (installFailure.get() != null) {
+-                assertThat(installFailure.get()).isInstanceOf(IllegalStateException.class);
+-            }
+-            assertThat(a.closed()).isTrue();
+-            // Combined invariant once the race settles: the slot never retains a shut-down
+-            // instance, so the close effectively released its own slot — directly or through the
+-            // install undoing itself.
+-            assertThat(installedSlot().get())
+-                    .withFailMessage("global slot retained a closed runtime at attempt %s", attempt)
+-                    .isNull();
+-        }
+-    }
+-
+-    private static AtomicReference<@Nullable ParRuntime> installedSlot() {
+-        try {
+-            Field field = ParRuntime.class.getDeclaredField("INSTALLED");
+-            field.setAccessible(true);
+-            @SuppressWarnings("unchecked")
+-            AtomicReference<@Nullable ParRuntime> slot = (AtomicReference<@Nullable ParRuntime>) field.get(null);
+-            return slot;
+-        } catch (ReflectiveOperationException e) {
+-            LinkageError linkageError = new LinkageError("ParRuntime global slot is not linkable");
+-            linkageError.initCause(e);
+-            throw linkageError;
+-        }
+-    }
+-
+-    private static void await(CountDownLatch latch) {
+-        try {
+-            latch.await();
+-        } catch (InterruptedException e) {
+-            Thread.currentThread().interrupt();
+-            throw new RuntimeException(e);
+-        }
+-    }
+-}
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java
+index 069ee753..af42caca 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java
+@@ -24,7 +24,6 @@ import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.concurrent.atomic.AtomicReference;
+ import org.junit.jupiter.api.Test;
+-import org.junit.jupiter.api.parallel.ResourceLock;
+ 
+ class ParRuntimeTest {
+     @Test
+@@ -281,7 +280,7 @@ class ParRuntimeTest {
+ 
+     @SuppressWarnings("NullAway")
+     @Test
+-    void validatesPoliciesNamesAndStaticGlobalInstallation() {
++    void rejectsBlankParIdsAndNullExecutors() {
+         ExecutorService executor = Executors.newSingleThreadExecutor();
+         try {
+             ParRuntime.Builder builder = ParRuntime.builder().register(ParId.of("io"), executor);
+@@ -295,41 +294,6 @@ class ParRuntimeTest {
+         }
+     }
+ 
+-    @Test
+-    @ResourceLock(ParRuntimeGlobalSlotTest.GLOBAL_SLOT_LOCK)
+-    void installsAndReturnsTheProcessGlobalOnlyOnce() {
+-        ParRuntime installed = ParRuntime.builder().build();
+-        try {
+-            ParRuntime.installGlobal(installed);
+-
+-            assertThat(ParRuntime.global()).isSameAs(installed);
+-            ParRuntime rejected = ParRuntime.builder().build();
+-            try {
+-                assertThatThrownBy(() -> ParRuntime.installGlobal(rejected)).isInstanceOf(IllegalStateException.class);
+-            } finally {
+-                rejected.close();
+-            }
+-        } finally {
+-            installed.close();
+-        }
+-    }
+-
+-    @Test
+-    @ResourceLock(ParRuntimeGlobalSlotTest.GLOBAL_SLOT_LOCK)
+-    void closingTheInstalledInstanceReleasesTheGlobalSlot() {
+-        ParRuntime first = ParRuntime.builder().build();
+-        ParRuntime.installGlobal(first);
+-        first.close();
+-
+-        ParRuntime second = ParRuntime.builder().build();
+-        try {
+-            ParRuntime.installGlobal(second);
+-            assertThat(ParRuntime.global()).isSameAs(second);
+-        } finally {
+-            second.close();
+-        }
+-    }
+-
+     @Test
+     void awaitQuiescenceWaitsForCloseAndDrain() throws Exception {
+         ExecutorService executor = Executors.newSingleThreadExecutor();
+@@ -917,21 +881,6 @@ class ParRuntimeTest {
+         }
+     }
+ 
+-    @Test
+-    void installingAClosedRuntimeIsRejected() {
+-        ExecutorService executor = Executors.newSingleThreadExecutor();
+-        ParRuntime runtime =
+-                ParRuntime.builder().register(ParId.of("late"), executor).build();
+-        try {
+-            runtime.close();
+-            assertThatThrownBy(() -> ParRuntime.installGlobal(runtime))
+-                    .isInstanceOf(IllegalStateException.class)
+-                    .hasMessageContaining("ParRuntime is closed");
+-        } finally {
+-            executor.shutdownNow();
+-        }
+-    }
+-
+     @Test
+     void aFreshRuntimeReportsAnEmptyNonNullExecutorWaitReport() {
+         ExecutorService executor = Executors.newSingleThreadExecutor();
+diff --git a/design/decision-log.md b/design/decision-log.md
+index ea234f20..49e519d8 100644
+--- a/design/decision-log.md
++++ b/design/decision-log.md
+@@ -404,6 +404,29 @@ candidates that remain undecided live in the active proposal, not here.
+ - `LeanCancellationException`: the observable exception type crossing user lambdas; half of the
+   dual-exception policy.
+ 
++### Process-wide installation slot removed (2026-11-28, maintainer decision)
++
++`ParRuntime.installGlobal(ParRuntime)` and `ParRuntime.global()` were removed. They stored one
++runtime in a static slot that `close()` of the installed instance released. Reasons for removal:
++
++- Nothing in the library read the slot. It was a service locator over a value applications
++  already hold, so an application-owned field gives the same entry point.
++- It tied every `close()` to static state and needed its own protocol: rejecting a closed
++  instance, and undoing an install that raced `close()` of the same instance. A defect in that
++  protocol once left the slot permanently occupied, and the closed-instance check stayed a
++  surviving PIT mutant accepted as a residual limitation.
++- The slot was shared by everything loaded by one class loader, so tests and shared containers
++  had to coordinate its cleanup; the user guide already told tests and libraries not to use it.
++
++Rejected alternatives:
++
++- Keeping it and documenting it less prominently: the maintenance and lifecycle coupling stay
++  whether or not users are steered away.
++- Classifying it as a breach of the "no implicit state" principle in
++  [first-principles.md](first-principles.md): that principle covers ambient execution context
++  such as a current-group ThreadLocal. The slot changed no behavior and had to be read explicitly,
++  so the removal rests on the cost reasons above, not on that principle.
++
+ ## Observation and diagnostics
+ 
+ ### Listener SPIs removed (v0.3)
+diff --git a/docs/en/interactive-demo.html b/docs/en/interactive-demo.html
+index 396dceb9..e289cc86 100644
+--- a/docs/en/interactive-demo.html
++++ b/docs/en/interactive-demo.html
+@@ -400,7 +400,7 @@ httpPar.map(userIds, user -&gt; {
+         <div class="code-head"><i></i><i></i><i></i><span>DeadlockDetection.java</span></div>
+         <pre><code class="java">BatchOptions handleOrders = BatchOptions.timeout("handleOrders", Duration.ofSeconds(5));
+ BatchOptions syncOrders = BatchOptions.timeout("syncOrders", Duration.ofSeconds(2));
+-ParRuntime runtime = ParRuntime.global();
++// runtime：组合根创建并注入的 ParRuntime
+ Par http = runtime.par(ParId.of("http"));
+ Par database = runtime.par(ParId.of("database"));
+ 
+diff --git a/docs/en/user-guide.md b/docs/en/user-guide.md
+index fe2be6a9..4c3c0c75 100644
+--- a/docs/en/user-guide.md
++++ b/docs/en/user-guide.md
+@@ -37,14 +37,7 @@ Registration also checks each executor's contract and reads its structure for bl
+ detection: register the physical pool rather than a decorator, and avoid rejection handlers that
+ drop tasks silently. See [Executor registration](reference/executor-registration.md) for the rules.
+ 
+-For a process-wide convenience entry point, install exactly one already-built topology during bootstrap:
+-
+-```java
+-ParRuntime.installGlobal(global);
+-Par defaultPar = ParRuntime.global().defaultPar();
+-```
+-
+-Prefer explicit injection in tests and libraries. `installGlobal` is one-time and intentionally rejects replacement. Closing the installed instance releases the slot so a restarted container context may install again; installing a closed instance fails with `IllegalStateException` and leaves the slot free.
++Pass the runtime, or the individual `Par` entries a component needs, to that component explicitly. The library keeps no process-wide instance; an application that wants one keeps the runtime in its own field.
+ 
+ ## Execute a batch {#batch}
+ 
+diff --git a/docs/zh/user-guide.md b/docs/zh/user-guide.md
+index f09bdea1..fb0ccdfc 100644
+--- a/docs/zh/user-guide.md
++++ b/docs/zh/user-guide.md
+@@ -27,14 +27,7 @@ id 在构建期注册；`build()` 后其**拓扑**（id 到执行器的绑定和
+ 
+ 注册时还会校验每个执行器的契约并读取其结构用于阻塞风险检测：请注册物理池而非装饰器，并避免会静默丢弃任务的拒绝策略。具体规则见[执行器注册](reference/executor-registration.md)。
+ 
+-需要进程级便捷入口时，在启动阶段安装一个已构建的拓扑即可：
+-
+-```java
+-ParRuntime.installGlobal(global);
+-Par defaultPar = ParRuntime.global().defaultPar();
+-```
+-
+-测试和库代码应优先显式注入。`installGlobal` 只能成功一次，不能替换已有实例。关闭已安装的实例会释放该槽位，重启的容器可重新安装；对已关闭的实例调用 `installGlobal` 会以 `IllegalStateException` 明确失败，且不占用槽位。
++把运行时，或组件需要的具体 `Par` 条目，显式传给组件。库不保存进程级实例；需要全局入口的应用自行用字段持有运行时。
+ 
+ ## 执行批次 {#batch}
+ 
+diff --git a/scripts/check-verification-integrity.py b/scripts/check-verification-integrity.py
+index d4e2ac4b..3fd776d0 100644
+--- a/scripts/check-verification-integrity.py
++++ b/scripts/check-verification-integrity.py
+@@ -148,6 +148,22 @@ _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = fr
+         )
+     }
+ )
++# Global installation slot removal (2026-11-28): ParRuntime.installGlobal and ParRuntime.global
++# left the public API, so the slot's own test file and the ParRuntimeTest cases that exercised
++# installation went with them. No replacement: no remaining behavior reads or releases the slot.
++# validatesPoliciesNamesAndStaticGlobalInstallation was renamed rejectsBlankParIdsAndNullExecutors
++# with its assertions unchanged; it never exercised installation.
++_GLOBAL_SLOT_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
++    (f"{_CORE_TESTS}ParRuntimeTest.java", "V2", case)
++    for case in (
++        "validatesPoliciesNamesAndStaticGlobalInstallation",
++        "installsAndReturnsTheProcessGlobalOnlyOnce",
++        "closingTheInstalledInstanceReleasesTheGlobalSlot",
++        "installingAClosedRuntimeIsRejected",
++    )
++) | frozenset(
++    {(f"{_CORE_TESTS}ParRuntimeGlobalSlotTest.java", "V1", f"{_CORE_TESTS}ParRuntimeGlobalSlotTest.java")}
++)
+ # The arrival-order ScopeTerminationAccumulator was removed with its own unit test; the scope
+ # termination is now derived at freeze time (design/task-termination-and-scope.md section 4).
+ _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
+@@ -160,6 +176,7 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
+     | _TASK_STATE_REMOVAL_EXCEPTIONS
+     | _DISPOSITION_REMOVAL_EXCEPTIONS
+     | _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS
++    | _GLOBAL_SLOT_REMOVAL_EXCEPTIONS
+     | frozenset(
+     ("scripts/tests/test_verify_run.py", "V2", f"VerifyRunAcceptedExceptionTest.{method}")
+     for method in (

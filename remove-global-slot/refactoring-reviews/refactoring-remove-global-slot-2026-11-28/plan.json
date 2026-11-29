@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "baseRef": "origin/dev/v0.5.0",
+  "base": "fb9dd43ce23062742812ca0f291c843ea4eb38ee",
+  "head": "48e5837674bf0cc9ed7a613adbcab83a23d0497d",
+  "rulesSource": "base",
+  "configKeysFromHead": [],
+  "evaluation": {
+    "stage": "gray-evaluation",
+    "purpose": "attention-routing evidence; not a quality score or CI gate",
+    "complexity": {
+      "version": "complexity-metrics/v1",
+      "stage": "gray-evaluation",
+      "purpose": "attention-routing evidence; not a quality score or CI gate",
+      "base": "fb9dd43ce23062742812ca0f291c843ea4eb38ee",
+      "head": "48e5837674bf0cc9ed7a613adbcab83a23d0497d",
+      "scope": "core/src/main/java/io/github/monadrome/parallelinscope",
+      "thresholds": {
+        "cyclomatic": 10,
+        "codeLines": 80,
+        "maxNesting": 4,
+        "deltaCyclomatic": 2,
+        "deltaCodeLines": 10,
+        "deltaMaxNesting": 1
+      },
+      "summary": {
+        "methods": 49,
+        "touchedCandidates": 0,
+        "injectedCandidates": 0
+      },
+      "candidates": [],
+      "omittedCandidates": 0,
+      "status": "completed"
+    }
+  },
+  "required": true,
+  "reason": "4 code file(s), 187 changed code line(s)",
+  "totals": {
+    "codeFiles": 4,
+    "codeLines": 187
+  },
+  "files": [
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+      "class": "main",
+      "codeLines": 20,
+      "commentLines": 20
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeGlobalSlotTest.java",
+      "class": "test",
+      "codeLines": 110,
+      "commentLines": 15
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java",
+      "class": "test",
+      "codeLines": 46,
+      "commentLines": 0
+    },
+    {
+      "path": "scripts/check-verification-integrity.py",
+      "class": "script",
+      "codeLines": 11,
+      "commentLines": 3
+    }
+  ],
+  "skippedFiles": [
+    {
+      "path": "CHANGELOG.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/decision-log.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/en/interactive-demo.html",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/en/user-guide.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/zh/user-guide.md",
+      "reason": "not a code path"
+    }
+  ],
+  "lenses": [
+    "M",
+    "C",
+    "D",
+    "S",
+    "V",
+    "T"
+  ],
+  "mode": "per-lens",
+  "agents": [
+    {
+      "id": "M",
+      "lenses": [
+        "M"
+      ],
+      "shard": null,
+      "wholeDiff": true,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeGlobalSlotTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java",
+        "scripts/check-verification-integrity.py"
+      ],
+      "codeLines": 187,
+      "budget": 3,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": null,
+      "diff": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/M/diff.patch",
+      "brief": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/M/brief.md",
+      "findings": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/M/findings.json"
+    },
+    {
+      "id": "C",
+      "lenses": [
+        "C"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeGlobalSlotTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java"
+      ],
+      "codeLines": 176,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": null,
+      "diff": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/C/diff.patch",
+      "brief": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/C/brief.md",
+      "findings": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/C/findings.json"
+    },
+    {
+      "id": "D",
+      "lenses": [
+        "D"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "scripts/check-verification-integrity.py"
+      ],
+      "codeLines": 31,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": null,
+      "diff": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/D/diff.patch",
+      "brief": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/D/brief.md",
+      "findings": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/D/findings.json"
+    },
+    {
+      "id": "S",
+      "lenses": [
+        "S"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "scripts/check-verification-integrity.py"
+      ],
+      "codeLines": 31,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": null,
+      "diff": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/S/diff.patch",
+      "brief": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/S/brief.md",
+      "findings": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/S/findings.json"
+    },
+    {
+      "id": "V",
+      "lenses": [
+        "V"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java"
+      ],
+      "codeLines": 20,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": null,
+      "diff": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/V/diff.patch",
+      "brief": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/V/brief.md",
+      "findings": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/V/findings.json"
+    },
+    {
+      "id": "T",
+      "lenses": [
+        "T"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeGlobalSlotTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java"
+      ],
+      "codeLines": 156,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": null,
+      "diff": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/T/diff.patch",
+      "brief": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/T/brief.md",
+      "findings": ".agents/reviews/refactoring-remove-global-slot-2026-11-28/agents/T/findings.json"
+    }
+  ],
+  "uncovered": [],
+  "limits": {
+    "singleAgentMaxLines": 80,
+    "perLensMaxLines": 400,
+    "shardLines": 200,
+    "minShardLines": 40,
+    "maxAgents": 6,
+    "findingBudget": 12,
+    "singleAgentBudget": 8,
+    "minBudgetPerAgent": 2,
+    "wholeDiffLensMinBudget": 3,
+    "refactorGrowthRatio": 0.3,
+    "maxAcceptedFindings": 5
+  }
+}

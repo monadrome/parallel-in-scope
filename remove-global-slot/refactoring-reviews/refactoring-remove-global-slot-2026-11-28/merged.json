@@ -1,0 +1,150 @@
+{
+  "agents": [
+    {
+      "id": "M",
+      "status": "completed",
+      "error": null,
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "C",
+      "status": "completed",
+      "error": null,
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "D",
+      "status": "completed",
+      "error": null,
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "S",
+      "status": "completed",
+      "error": null,
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "V",
+      "status": "completed",
+      "error": null,
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "T",
+      "status": "completed",
+      "error": null,
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    }
+  ],
+  "findings": [
+    {
+      "file": "scripts/check-verification-integrity.py",
+      "symbol": "check-verification-integrity#_GLOBAL_SLOT_REMOVAL_EXCEPTIONS",
+      "refactoring": "Extract Function: add one module-level helper that builds the exception tuples (e.g. `_deleted_cases(test_class, rule, *cases)` and/or `_deleted_test_file(test_class)`), then inline the per-removal constants (_TASK_TYPE_REMOVAL_EXCEPTIONS, _TASK_STATE_REMOVAL_EXCEPTIONS, _DISPOSITION_REMOVAL_EXCEPTIONS, _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS, _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS, and the new _GLOBAL_SLOT_REMOVAL_EXCEPTIONS) into a single REVIEWED_EXCEPTIONS table, keeping each block's rationale comment beside its entries",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "Every removal currently re-implements the same two builders -- the per-case `(f\"{_CORE_TESTS}{name}.java\", \"V2\", case)` comprehension and the whole-file `(path, \"V1\", path)` entry -- and then adds one more `|` arm to a union that is read only once. Collapsing them into one call-per-removal table makes the reviewed weakening record readable as a list of decisions instead of nested frozensets, and makes the next removal a one-line entry rather than another constant plus union arm, so the gate's intent stays reviewable as it grows."
+      ],
+      "behaviorRisks": [
+        "The resulting REVIEWED_EXCEPTIONS must be byte-for-byte the same tuple set: identical paths, rule IDs, and keys, exactly three V2 keys for ParRuntimeTest and the single V1 key for the deleted ParRuntimeGlobalSlotTest. The helper must not widen matching (no prefix, wildcard, class-level, or directory keys) or an unrelated future test deletion would be silently accepted by the gate."
+      ],
+      "guardingTests": [
+        "InfrastructureTest",
+        "JavaIntegrityTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R1"
+    },
+    {
+      "file": "scripts/check-verification-integrity.py",
+      "symbol": "_GLOBAL_SLOT_REMOVAL_EXCEPTIONS",
+      "refactoring": "Extract Function: introduce two module-private builders, one taking (test class name, rule, case names) and one taking a deleted test-file name, and have the global-slot table plus the existing task-state and starvation-observation tables use them.",
+      "rules": [
+        "S03"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "Every new reviewed exception currently re-derives the `f\"{_CORE_TESTS}...java\"` path prefix and re-wires the union of case-level V2 entries with whole-file V1 entries, so the new exception had to be expressed twice over in two different tuple shapes. One builder per exemption kind makes a future entry a single line, keeps V1 keys as the path and V2 keys as the case name in one place, and removes the chance of pairing a rule id with the wrong key shape when the next removal exception is added."
+      ],
+      "behaviorRisks": [
+        "The resulting frozenset contents must be element-identical to today's, including the exact `_CORE_TESTS` path prefix, the tuple ordering inside V1 entries, and set de-duplication; REVIEWED_EXCEPTIONS filtering must still exempt exactly the three ParRuntimeTest cases and the deleted ParRuntimeGlobalSlotTest file and nothing else."
+      ],
+      "guardingTests": [
+        "JavaIntegrityTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "S",
+          "rule": "S03"
+        }
+      ],
+      "flags": [],
+      "id": "R2"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java",
+      "symbol": "ParRuntimeTest#validatesPoliciesNamesAndStaticGlobalInstallation",
+      "refactoring": "Rename Method\uff08\u6539\u4e3a `rejectsBlankPolicyIdsAndNullExecutors`\uff09",
+      "rules": [
+        "T05"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "\u65b9\u6cd5\u540d\u4ecd\u5ba3\u79f0\u8986\u76d6\u5df2\u88ab\u5220\u9664\u7684\u9759\u6001\u5168\u5c40\u5b89\u88c5\u884c\u4e3a\uff0c\u8bfb\u8005\u4f1a\u8bef\u4ee5\u4e3a `installGlobal`/`global()` \u4ecd\u6709\u6d4b\u8bd5\u4fdd\u62a4\uff1b\u6539\u540d\u540e\u65b9\u6cd5\u540d\u4e0e\u5b83\u5b9e\u9645\u56fa\u5b9a\u7684\u884c\u4e3a\uff08builder \u975e\u7a7a\u3001\u7a7a ParId \u629b IllegalArgumentException\u3001null executor \u629b NullPointerException\uff09\u4e00\u81f4\uff0c\u540e\u7eed\u7ef4\u62a4\u8005\u4e0d\u4f1a\u518d\u987a\u7740\u540d\u5b57\u53bb\u627e\u4e0d\u5b58\u5728\u7684\u8986\u76d6\u3002"
+      ],
+      "behaviorRisks": [
+        "\u4ec5\u6539\u65b9\u6cd5\u540d\uff0c\u6d4b\u8bd5\u8f93\u5165\u3001\u65ad\u8a00\u987a\u5e8f\u4e0e\u6267\u884c\u65f6\u673a\u5168\u90e8\u4e0d\u53d8\uff0c`@SuppressWarnings(\"NullAway\")` \u4e0e `@Test` \u4fdd\u6301\u539f\u6837\u3002"
+      ],
+      "guardingTests": [
+        "ParRuntimeTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "T",
+          "rule": "T05"
+        }
+      ],
+      "flags": [],
+      "id": "R3"
+    }
+  ],
+  "conflicts": [],
+  "uncovered": [],
+  "totals": {
+    "findings": 3,
+    "byTier": {
+      "T0": 2,
+      "T1": 1,
+      "T2": 0
+    },
+    "incompleteAgents": 0
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "remove-global-slot-fff165c3-20261129-062150-d750e3",
+  "version": 2,
+  "createdAt": "2026-11-29T06:32:44.659Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0"
+      ],
+      "note": "undeclared runtime variable in interactive-demo DeadlockDetection snippet"
+    }
+  ]
+}

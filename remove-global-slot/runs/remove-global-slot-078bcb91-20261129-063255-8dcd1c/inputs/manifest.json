@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "remove-global-slot-078bcb91-20261129-063255-8dcd1c",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T06:32:56.172Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/remove-global-slot",
+    "name": "remove-global-slot",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "fff165c3d811132015c264669efe39cb18310216",
+    "head": "078bcb91cfff9bcd5a8d3b45430f69d847a9d367",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "fff165c3d811132015c264669efe39cb18310216",
+    "to": "078bcb91cfff9bcd5a8d3b45430f69d847a9d367",
+    "label": "fff165c3..078bcb91"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "6f7bd9fdc1956b5a95b407a0cf49a48f40e1fd9f6d81feb6ca1e2e7f178fdf47",
+    "bytes": 838,
+    "files": [
+      {
+        "path": "docs/en/interactive-demo.html",
+        "status": "M",
+        "additions": 4,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "13ba56aa302f9df19c42f04826265eadfc19a3d5a320664c59dd1e73c2d29987",
+    "bytes": 2407,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "02dabae076c09f601d08fbc73a273d358e4d3266d0e51ac6eac7e72c4fbd640a",
+    "bytes": 1901
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "078bcb91cfff9bcd5a8d3b45430f69d847a9d367",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

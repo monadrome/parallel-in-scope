@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "remove-global-slot-fff165c3-20261129-062150-d750e3",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T06:21:51.399Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/remove-global-slot",
+    "name": "remove-global-slot",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "fb9dd43ce23062742812ca0f291c843ea4eb38ee",
+    "head": "fff165c3d811132015c264669efe39cb18310216",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "fb9dd43ce23062742812ca0f291c843ea4eb38ee",
+    "to": "fff165c3d811132015c264669efe39cb18310216",
+    "label": "fb9dd43c..fff165c3"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "7f02ccd766e6b0cc6e5494e1d85c9bc9cf4185572a8f047e65f64f35f1472268",
+    "bytes": 21350,
+    "files": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "additions": 9,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "status": "M",
+        "additions": 0,
+        "deletions": 42
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeGlobalSlotTest.java",
+        "status": "D",
+        "additions": 0,
+        "deletions": 140
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 52
+      },
+      {
+        "path": "design/decision-log.md",
+        "status": "M",
+        "additions": 23,
+        "deletions": 0
+      },
+      {
+        "path": "docs/en/interactive-demo.html",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "docs/en/user-guide.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 8
+      },
+      {
+        "path": "docs/zh/user-guide.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 8
+      },
+      {
+        "path": "scripts/check-verification-integrity.py",
+        "status": "M",
+        "additions": 17,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "8c0dc4fd8878975216320fc7161a2a827db158bc96e19b8944bcd8450ef5d80b",
+    "bytes": 2892,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "799bc4b40053e66476698f56c44c60ede39df973f2c929277de6b4e485f4dbc4",
+    "bytes": 3113
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "fff165c3d811132015c264669efe39cb18310216",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

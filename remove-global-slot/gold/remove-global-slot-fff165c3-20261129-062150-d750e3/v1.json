@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "llm-review-bench/gold/v1",
+  "runId": "remove-global-slot-fff165c3-20261129-062150-d750e3",
+  "version": 1,
+  "createdAt": "2026-11-29T06:28:47.564Z",
+  "status": "open-world",
+  "case": {
+    "fixCommit": null,
+    "base": "fb9dd43ce23062742812ca0f291c843ea4eb38ee",
+    "head": "fff165c3d811132015c264669efe39cb18310216"
+  },
+  "provenance": {
+    "source": "live",
+    "confirmedBy": null,
+    "note": "live review has no gold labels"
+  },
+  "labels": [],
+  "excludedFixScope": []
+}
