@@ -1,9 +1,5 @@
 # Extension Boundary and Wrapping Contract
 
-> The public execution/result shapes (`runAll()`/`Par.map` synchronous returns, `ImmediateResult`
-> data, and bounded-cleanup state) are in the [synchronous exit contract](synchronous-scope-exit.md);
-> this document constrains the extension boundary and the self-wrapping rules.
-
 > This document defines parallel-in-scope's **extension boundary**: how users add their own
 > cross-cutting capabilities (MDC, tracing, metrics, retries) to task code without breaking
 > structured-concurrency semantics, and which objects belong to the library versus the user.
@@ -422,15 +418,3 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 | Promising to cover code task code escapes asynchronously | Java 8 cannot stop user code from switching threads; only rules + negative tests can expose it (P4) |
 | Promising to propagate arbitrary `ThreadLocal`s/MDC | The propagation set is closed (A3) |
 | Optional Listening wrapping | `ListenableFuture` is an internal implementation detail; the external contract is `TaskBatchResult`/`TaskGroupResult` |
-
-## 11. References
-
-- [first-principles.md](first-principles.md): axioms and evaluation criteria
-- [../docs/zh/design/idea-graveyard.md](../docs/zh/design/idea-graveyard.md): rejection records
-- [task-group-submission.md](task-group-submission.md) §7.3, §9: the single-task submission
-  kernel's reuse boundary
-- [task-group-lifecycle.md](task-group-lifecycle.md) §4.8: TTL boundaries
-- Root package-private implementations: `TaskSubmissions`, `ScopedCallable`,
-  `ExecutionPhaseHintFuture`, `ExecutorRuntime`, `ExecutorIdentity`
-- TTL 2.14.5: `TtlCallable` (`get`'s idempotent semantics,
-  `releaseTtlValueReferenceAfterCall`), `TtlExecutors` (agent short-circuit), `TtlUnwrap`

@@ -4,7 +4,8 @@ This is the execution and acceptance policy for mutation verification. Read it
 for executable production changes (including refactors), mutation-relevant test
 or helper changes, toolchain or build/PIT configuration changes, and investigation
 of PIT results. Build configuration remains in [pom.xml](../pom.xml);
-review and delivery rules remain in [AGENTS.md](../AGENTS.md#adversarial-review).
+review rules remain in Adversarial Review in the
+[review procedure](../.agents/skills/project-delivery/references/review.md).
 
 The default mutation scope is the core library in `core/`. Standalone consumer
 and example modules (`demo/`, `integrations/`, and
@@ -162,7 +163,7 @@ Missing XML, an interrupted or partial run, zero evaluated mutants for a claimed
 executable scope, or an unaccounted expected class cannot establish a pass. Correct
 the scope or tool failure and rerun; record genuinely absent mutation sites as a
 reasoned skip. Retry failures only after addressing their cause, or once for a
-known transient, as AGENTS.md requires.
+known transient.
 
 ## Dispositions and completion
 

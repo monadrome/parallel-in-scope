@@ -31,7 +31,7 @@ for Chinese users, including `README.zh-CN.md`, `docs/zh/`, and `demo/docs/zh-CN
 Group related contracts, ADRs, and history by subject in their existing routes where useful. Link
 related documents by subject without duplicating implementation rationale. Subject grouping is a
 navigation aid, not a third documentation category or a replacement for the
-lifecycle rules in `design/AGENTS.md` and `adr/AGENTS.md`.
+lifecycle rules in Design Documents below and in `adr/AGENTS.md`.
 
 ## Documentation References
 
@@ -96,8 +96,7 @@ New capabilities and contract changes need no issue first: a proposal is written
 accepted, or in-progress. At landing, merge the summary into the live contract, write the
 historical back-reference, and delete the proposal and its route row in the same commit; details
 are in [proposal-lifecycle.md](../../../../design/proposal-lifecycle.md). Whether to also open an issue for public
-discussion is the maintainer's judgment (see Issue Tracking in the root
-[AGENTS.md](../../../../AGENTS.md)). Every proposal and PR touching public API or contracts must carry
+discussion is the maintainer's judgment (Issue Tracking in [operations](operations.md)). Every proposal and PR touching public API or contracts must carry
 concrete statements: the best user code writable before the change, the same code after, and the
 failure mode removed; breaking changes additionally carry a migration path.
 
@@ -119,7 +118,7 @@ merge into contract rules, and rejected or downgraded findings with their reason
 [decision-log.md](../../../../design/decision-log.md); reverse verifications, PIT classifications, and round
 transcripts are not archived — the commit message records the round's outcome.
 Baseline reading for later review rounds: read the decision-log and the document body first.
-The process is Adversarial Review in the review procedure linked from the root [AGENTS.md](../../../../AGENTS.md).
+The process is Adversarial Review in the [review procedure](review.md).
 
 ## Document maintenance principles
 
