@@ -76,9 +76,9 @@ runner, and the handle is what the caller was given.
 **Shared-verdict settlement.** A handoff failure is the batch's verdict for the failing element
 and every element after it. Because the token is bound while submission runs, settling any one
 element fires the fail-fast cascade against the rest, so settlement claims every affected
-element before settling any, and a recorded submission failure outranks the Future's own state. The externally visible contract recorded in
-[decision-log.md](../design/decision-log.md) ("Submission failures end the affected futures") is
-unchanged.
+element before settling any, and a recorded submission failure outranks the Future's own state.
+The externally visible contract recorded in [decision-log.md](../design/decision-log.md) ("Submission failures end the affected
+futures") is unchanged.
 
 **Borrowed-thread isolation.** A prepared Future clears the interrupt flag when it begins running
 and restores the entry state after the body has exited, as `ThreadPoolExecutor.runWorker` does
