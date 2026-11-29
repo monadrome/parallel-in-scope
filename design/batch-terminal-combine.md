@@ -63,9 +63,7 @@ the batch combine's mechanism invariants.
   reads). With an element failure the combine was merely cascade-cancelled, and reading only
   the combine would report the business root cause as a FAIL_FAST cancellation.
 
-## Verification baseline
+## Regression locks
 
-`ParMapAndCombineTest`: exactly-once, failure/timeout/rejection paths, null elements, TTL
-capture, nested inherited budgets, validation rejections, and 50 race rounds; the external Java
-8 consumer covers the public entry. Reverse verification: a variant submitting the combine
-unconditionally at admission fails 9 of 10 tests.
+`ParMapAndCombineTest` locks these invariants, including the exactly-once submission race and
+the failure, timeout, and rejection paths; the external Java 8 consumer covers the public entry.

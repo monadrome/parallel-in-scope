@@ -10,7 +10,7 @@
 > An implementer needs only this series and the current codebase to develop; earlier drafts are
 > not required. In this document, MUST, MUST NOT, and SHOULD mean required, forbidden, and
 > recommended respectively.
-> Series navigation: [API and options](task-group-api-and-options.md) · [Lifecycle and state machine](task-group-lifecycle.md) · [Submission and rejection](task-group-submission.md) · [Cancellation and attribution](task-group-cancellation.md) · [Observability and acceptance](task-group-observability-and-verification.md); the route index is [design/AGENTS.md](AGENTS.md).
+> Series navigation: [API and options](task-group-api-and-options.md) · [Lifecycle and state machine](task-group-lifecycle.md) · [Submission and rejection](task-group-submission.md) · [Cancellation and attribution](task-group-cancellation.md) · [Observability and invariants](task-group-observability-and-verification.md); the route index is [design/AGENTS.md](AGENTS.md).
 > The user-facing API documentation is the [user guide](../docs/zh/user-guide.md) and the
 > [v0.2 migration guide](../docs/zh/migration-v0.2.md).
 

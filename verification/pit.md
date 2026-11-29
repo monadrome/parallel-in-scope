@@ -32,7 +32,15 @@ before running PIT:
 Expand the scope when a relevant path has `NO_COVERAGE`, a narrow test selection
 omits a contract-level test, a survivor reveals another participating class, or
 an incoming commit changes the same mechanism. Changing a collaborator's behavior
-can invalidate evidence even when the mutated class itself is unchanged.
+can invalidate evidence even when the mutated class itself is unchanged. A
+reimplementation invalidates the previous implementation's evidence: each shape is
+verified on its own.
+
+Reverse verification (revert the fix, watch the regression go red) covers only the
+changed lines; review plus per-fix reverse verification can miss zero coverage on a
+critical path. Mutation testing asks whether the tests detect behavior changes
+across the scope. The two complement each other, and neither substitutes for the
+other.
 
 A broader core run selects the production classes directly in the root package
 and their relevant root-package tests. The POM's default
@@ -165,10 +173,28 @@ symbols and report artifacts instead of source-path line numbers in durable pros
 
 - **Missing scenario or weak assertion:** add a contract-level test and rerun.
   Verify the intended mutant is now detected. For a regression test, also perform
-  the fix-only reverse verification required by AGENTS.md.
+  the fix-only reverse verification required by AGENTS.md. A strengthened test
+  asserts the mechanism, not only the outcome:
+  - A case about ordering forces the orders apart (let a later-declared task finish
+    first) and establishes the order by observation, such as seeing futures
+    terminate, rather than by timing inside executions.
+  - An outcome that several mechanisms produce needs a distinguishing assertion: a
+    non-success terminal also requires the expected fail-fast and zero submissions
+    on the terminal executor; a `TIMEOUT` from a member budget also requires
+    convergence well before the group deadline.
+  - Bounded cleanup is proved with executions held unexited by a separate latch,
+    observed through a bounded `Future.get`, with the finishing call on a
+    controlled worker so a failure cannot hang the test.
+  - Critical paths use real Guava futures and real `interrupt()` calls; a
+    hand-written stub can spin or hang the mechanism under test (the "Historical
+    lessons" of the [interruption contract](../design/interruption-contract.md)).
+  - A replaced entry point's coverage does not carry over to its successor; the
+    successor gets its own cancellation, rejection, and exit cases.
 - **Equivalent:** show why original and mutated code have identical observable
   behavior for all contract-permitted inputs and relevant interleavings. One green
   example, several agreeing reviewers, or a high total score is not that proof.
+  Report a proven equivalent mutant as equivalent, not as a gap: misreported gaps
+  cost the reader's trust more than a missed report.
 - **Unreachable:** name the enforcing invariant and show why the site cannot be
   reached through supported paths. Treat reachable error, cancellation, and
   cleanup paths as testable behavior rather than excluding them for convenience.
@@ -183,7 +209,8 @@ no unresolved blocking gap, and evidence-backed dispositions for all exceptions.
 An unresolved execution failure is `blocked` or `inconclusive`, with the affected
 scope named. A reasoned non-applicable check is `skipped`.
 
-Include this compact record in the PR, owning design document, or commit message:
+Include this compact record in the PR or commit message; design contracts keep no PIT
+classifications ([documentation maintenance](../.agents/skills/project-delivery/references/documentation.md#design-documents)):
 
 - Applicability and contract/failure mode.
 - Production and test scope, expansion rationale, mutators, exclusions, command,

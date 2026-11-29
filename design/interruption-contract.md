@@ -2,7 +2,7 @@
 
 > This document is the authoritative full text of the rules for handling the interrupt flag and
 > `InterruptedException`: the general rule and P1–P4 (§1), the core design (§2), the per-role
-> rules (§3), and the verification matrix (§4). §5 is the JDK/Guava background the rules rely on,
+> rules (§3), and the test classes that lock them (§4). §5 is the JDK/Guava background the rules rely on,
 > and §6 is the historical lessons. `core/AGENTS.md` holds only the summary; on conflict this
 > document wins.
 
@@ -272,8 +272,8 @@ already holds**: calling `awaitQuiescence(Duration.ZERO)` on an already-quiescen
 the calling thread's flag set must throw `InterruptedException`. Do not copy the JDK
 `FutureTask.get()` shortcut of "already done, so skip the interruption check" (§5.3 — that is
 the behavior of a state-query method; this library reserves it for the read-only methods P4
-covers and does not extend it to blocking methods). A blocking method turning an interrupted
-caller into a boolean answer is exactly what verification-matrix case 9 forbids.
+covers and does not extend it to blocking methods). A blocking method MUST NOT turn an interrupted caller
+into a boolean answer.
 
 ### 3.3 Deferred restore: saving an observed interruption
 
@@ -349,31 +349,19 @@ equivalent to `runWorker`. One fresh thread per task avoids reuse pollution but 
 that thread's own interruption-handling duties. Task-boundary policy on borrowed threads is in
 §2.3.
 
-## 4. Verification matrix
+## 4. Regression locks
 
-Rules bind only when they are testable. The following cases are this contract's testing
-obligations:
+Every rule above is testable, and these classes lock them:
 
-| # | Case | Assertion |
-|---|---|---|
-| 1 | Read `TaskFuture.termination()` with the interrupt flag set | Conclusion unchanged, no throw, flag still set at return |
-| 2 | Read `TaskFuture.failure()` (failed task) with the flag set | Returns the real cause, no throw, flag still set |
-| 3 | Read `FutureInspector.outcome` of a bare `Future` with the flag set | Success still reads as `SUCCESS`, not `USER_FAILURE` |
-| 4 | Direct executor / `CallerRunsPolicy` (task code inline on the submitting thread) + task code restores the flag | The submitting thread's flag is false after `map` returns |
-| 4b | Same, 12-element batch | **All 12 execute**, no `SUBMISSION_FAILURE` (regression lock for the lost-tasks lesson in §6) |
-| 4c | Same, then call `reportString()` | Returns normally, no throw (regression lock for the compound defect in §6) |
-| 5 | Non-inline path + task code restores the flag | Submitting thread's flag is false throughout (control lock: prevents a fix from turning the two paths into a different inconsistency) |
-| 6 | Task code throws `InterruptedException` | Attributed per the token when a framework cancellation exists; `USER_FAILURE` without one |
-| 7 | Call `awaitExecutionExit` on a thread with the flag set | Throws `InterruptedException` with the flag cleared |
-| 8 | Call `Checkpoints.rawCheckpoint()` on a thread with the flag set | Throws `LeanCancellationException` with the flag still set (not the signal's sole consumer, consistent with blocking adapters) |
-| 9 | An interruptible blocking library method is interrupted | Throws `InterruptedException`, not converted to a boolean return; excludes the synchronous exit's declared uninterruptible waits |
-| 10 | Call `awaitQuiescence(Duration.ZERO)` on an already-quiescent runtime with the flag set | Throws `InterruptedException` with the flag cleared; must not return `true` |
-| 11 | Calling thread enters `map` / `runAll` with the flag set and is interrupted again during the wait (§2.2) | Executions are not cancelled, results return normally, the cleanup budget is not skipped, flag still set at return |
-| 12 | A checkpoint exits after the future has settled due to cancellation, reading a committed token | Late log is `FINE`, no `WARNING`; the result keeps its cancellation attribution |
-| 13 | Same, but the confirmation carries a suppressed `close()` failure | Logs `WARNING` and keeps the original confirmation and the suppressed exception |
-| 14 | A blocking adapter is interrupted with no committed token | Exception carries no library-origin marker, result is `USER_FAILURE`, late-log behavior unchanged |
-| 15 | After the kernel delivers a cancellation interruption, a JDK blocking call throws an `InterruptedException` with no suppressed | Late log is `FINE`; the next future on the same thread does not receive that interrupt (§2.4) |
-| 16 | A standalone `close()` throws `InterruptedException` or `CancellationException` (R4) | Still logged as `WARNING`; an implementation filtering by exception type fails |
+- read-only queries under a set flag (P4, §3.4): `InterruptedResultFreezingTest`,
+  `FutureInspectorTest`, `TaskFutureTest`;
+- borrowed-thread isolation on inline and pooled paths, including the 12-element lost-tasks
+  regression from §6 (§2.3): `InlineSubmissionLivenessTest`, `DirectExecutorSafetyTest`;
+- caller interruption during `map`/`runAll` (§2.2) and interruptible blocking methods (§3.2):
+  `SynchronousExecutionTest`, `ExecutionExitBarrierInterruptTest`, `ParRuntimeTest`;
+- checkpoint confirmations, their source marker, and late-failure log levels (§3.1, §2.4):
+  `CheckpointsTest`, `CheckpointsCancelledEntryTest`, `LateFailureLoggingTest`;
+- cancel-interrupt delivery bounds (§2.4): `ExecutionPhaseHintFutureTest`.
 
 ## 5. Background: the counterintuitive properties of interruption
 

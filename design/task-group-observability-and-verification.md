@@ -1,13 +1,13 @@
-# TaskGroup Design Contract: Observability and Acceptance
+# TaskGroup Design Contract: Observability and Concurrency Invariants
 
 > The group's declaration shape is in [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md);
 > the public execution/result shapes are in the [synchronous exit contract](synchronous-scope-exit.md).
-> This document constrains observation snapshots, executor-wait rules, concurrency invariants,
-> and the acceptance matrix.
+> This document constrains observation snapshots, executor-wait rules, and the group's
+> concurrency invariants, and names the test classes that lock them.
 >
 > This document is part of the TaskGroup design contract series (split by chapter from the
 > original "Independent Parallel Task Group Final Design Contract").
-> Series navigation: [API and options](task-group-api-and-options.md) · [Lifecycle and state machine](task-group-lifecycle.md) · [Submission and rejection](task-group-submission.md) · [Cancellation and attribution](task-group-cancellation.md) · [Observability and acceptance](task-group-observability-and-verification.md); the route index is [design/AGENTS.md](AGENTS.md).
+> Series navigation: [API and options](task-group-api-and-options.md) · [Lifecycle and state machine](task-group-lifecycle.md) · [Submission and rejection](task-group-submission.md) · [Cancellation and attribution](task-group-cancellation.md) · [Observability and invariants](task-group-observability-and-verification.md); the route index is [design/AGENTS.md](AGENTS.md).
 
 ## 10. Task observation and Group telemetry
 
@@ -117,7 +117,8 @@ Implementation and tests must prove:
    lost because classification or cascade cancellation throws an `Error`;
 7. the Group completion reason is fixed only once;
 8. group completion is published exactly once: the internal completion completes exactly once,
-   and `runAll()` returns exactly one frozen result;
+   and `runAll()` returns exactly one frozen result, which repeated reads neither consume nor
+   change;
 9. the internal completion future completes only after every frozen member is terminal;
 10. when cancellation wins the execution claim, the user callable does not execute;
 11. before any inline execution, all members already appear in the registry;
@@ -129,108 +130,32 @@ Implementation and tests must prove:
     (and in that callback's `finally`) — reentrancy safety is guaranteed by the idempotence of
     atomic state, not mutual exclusion;
 14. the same member's `TaskTermination`, member result, and Group result are consistent;
-    execution exit and logical termination are verified separately.
+    execution exit and logical termination are verified separately;
+15. framework code holding a callback point in a Guava listener fan-out catches `Throwable`
+    itself and establishes its invariants on both the "value written" and "value not written"
+    paths: the fan-out catches only `RuntimeException`, so an escaped `Error` skips later
+    listeners and the framework's own completion (futures pending forever, a barrier that never
+    counts down). Logging on those recovery paths is guarded against a throwing JUL handler,
+    because convergence matters more than the diagnostic. A caller listener that blocks on the
+    completion future from the convergence thread deadlocks; that risk is the caller's and is
+    declared in Javadoc rather than designed around.
 
-## 14. Required test matrix
+## 14. Regression locks
 
-### 14.1 Basic behavior
+Each invariant group above names its owning test classes; the rules themselves are in this
+series and its sibling contracts.
 
-1. three heterogeneous members each return a different type and each executes once;
-2. members run in parallel when using different `Par`s/executors;
-3. multiple members on the same `Par` are each submitted independently, without the sliding
-   window;
-4. duplicate/blank/null names, null arguments, and foreign `Par`s are rejected at
-   `par(...)`/`combine(...)` declaration time; continuing to call on an advanced draft stage or
-   off the creating thread throws `IllegalStateException`;
-5. `par(...)`/`combine(...)` declarations create no execution context, start no timer, and
-   submit or execute no callable;
-6. an empty group returns a `SUCCESS` result immediately after submission, with no timer
-   created.
-
-### 14.2 submit vs. close races
-
-7. a draft is single-use: continuing to call it after submission (including a duplicate
-   `runAll()`) throws `IllegalStateException`; different declarations produce independent
-   groupIds;
-8. when submission (`runAll()`) races `ParRuntime.close()`, either the complete group is
-   admitted or the submission is rejected completely — never partial admission;
-9. under a direct executor/inline fallback, the complete member set is queryable before any
-   callable executes;
-10. executor rejection produces SUBMISSION_FAILURE, triggers fail-fast, and leaves all futures
-    terminal;
-11. a member registered but not yet `executor.execute()`d must not run its callable after
-    fail-fast/cancel;
-12. repeated cleanup does not double-count; an inline failure in the submit loop terminates the
-    not-yet-submitted members.
-
-### 14.3 Cancellation and reasons
-
-13. cancelling the group through the package-private entry records GROUP_CANCELLED for
-    unfinished members;
-14. directly cancelling a member future through the package-private entry cascades into
-    cancelling the Group: that member `MEMBER_CANCELLED`, unfinished siblings
-    `GROUP_CANCELLED`, Group reason `CANCELLED`;
-15. a member failure fixes its own outcome (`USER_FAILURE`/`SUBMISSION_FAILURE`) regardless of
-    completion order — including the shape of a lone failure converging under a RUNNING token;
-    failedTaskName is the first failed task in declaration order, and siblings are FAIL_FAST;
-16. cancellation in the SUBMITTED/RUNNING/TERMINAL phases produces consistent states;
-17. when the user ignores interruption, a member future may be cancelled first, but the Group
-    still converges on member future terminality;
-18. an outer scoped task cancellation propagates to the group/members without affecting the
-    outer in reverse.
-
-### 14.4 Deadlines
-
-19. group deadline earlier than member deadlines: Group TIMEOUT, members TIMEOUT;
-20. a member deadline earlier than the group deadline: that member TIMEOUT and makes the Group
-    TIMEOUT;
-21. failure, timeout, and cancel racing simultaneously: first-wins, no overwriting;
-22. the outer deadline expiring during submit preparation: no frozen member executes, Group
-    TIMEOUT;
-23. after the Group completes early, the timer is cancelled or fires as a no-op.
-
-### 14.5 Context and monitoring
-
-24. every running member sees its own `TaskExecutionContext.current()`; the previous/null is
-    restored after execution;
-25. inline nested execution presents outer -> member -> outer;
-26. `SubmissionScope` covers only the executor submission and is restored after
-    rejection/inline/exception;
-27. member observation snapshots' taskName/unitId/taskIndex point at the correct member;
-28. before-execution-cancelled and submission-failure snapshots have zero start/end and real
-    outcomes — timing is never fabricated;
-29. `runAll()` returns exactly one frozen result; repeated reads of the result neither consume
-    nor change it;
-30. TTL values propagate with the submission preparation phase as capture time and are
-    restored; values at declaration-time registration do not constitute a snapshot, and
-    ordinary ThreadLocals are not promised to propagate.
-
-### 14.6 Executor waits and shutdown
-
-31. a request-thread Group records no waits;
-32. when an outer scoped task creates a Group, only the outer executor waiting on member and
-    combine executors is recorded, installed as one set;
-33. a nested `Par.map()` inside a member records the member executor waiting on the child Batch
-    executor;
-34. siblings on the same executor produce no self-loop from membership;
-35. new submissions are rejected after ParRuntime close; a complete Group that finished
-    admission before close keeps running;
-36. members fully frozen before close continue through termination, timeout, and telemetry;
-37. a Group closes no registered executor.
-
-## 15. Acceptance criteria
-
-All of the following must hold at acceptance:
-
-- the public API, state machine, and result reasons conform to this document and the
-  group-one-shot/synchronous exit contracts;
-- no new current-group ThreadLocal/TTL and no fictitious Group Batch;
-- Group and Batch share the single-task run kernel (`TaskSubmissions`), with no copied
-  cancellation/phase/ScopedCallable logic;
-- the races among submit admission, cancel, run, rejection, and timeout all have determined,
-  test-covered outcomes;
-- every frozen member future necessarily goes terminal;
-- the executor wait graph records only real synchronous waits;
-- the full Maven test suite passes with Java 8 main-source compatibility;
-- user documentation covers `group(...)`/`par`/`combine`/`runAll`, closeGrace, deadlines,
-  member cancellation attribution, and the executor wait report.
+- Declaration, single-use drafts, and declaration-time validation: `GroupDraftContractTest`,
+  `GroupDraftLifecycleTest`, `TaskGroupTest`.
+- Admission, registration before execution, rejection and inline paths, and admission racing
+  `ParRuntime.close()`: `TaskGroupStartupFailureTest`, `InlineSubmissionLivenessTest`,
+  `DirectExecutorSafetyTest`, `TaskGroupTest`.
+- Cancellation, failure attribution, and convergence counting: `TaskGroupConvergenceTest`,
+  `TaskGroupCascadeAndLoudFailureTest`, `TaskGroupFailedTaskResultTest`,
+  `TaskGroupListenerFailureTest`.
+- Deadlines and timers: `TaskGroupTest`, `VirtualDeadlineTest`.
+- Context, TTL, and submission-scope restoration: `ScopedCallableContextRestoreTest`,
+  `SubmissionScopeTest`, `TaskExecutionContextTest`.
+- Observation snapshots and execution exit: `TaskGroupExecutionExitTest`,
+  `TaskExitObservationTest`.
+- Executor waits: `ExecutorWaitAdmissionTest`.

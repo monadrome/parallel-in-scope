@@ -192,25 +192,15 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   consumer; member-level timeout is not provided for now — the group deadline is already the
   liveness source, and it can be parameterized when real use cases appear.
 
-## 4. Verification baseline
+## 4. Regression locks
 
-`TaskGroupAdoptedFutureTest` covers successful value handoff, mixing with `par` members and
-combines, failure and deadline cancellation, direct member cancellation, cancellation at
-admission, late sources ignoring cancellation, combine success gating, ordinary values not
-being closed by the group, settle times, admission failure and missing inherit deadline,
-declaration-phase validation, Guava's `ListenableFutureTask`/`FluentFuture`/`ClosingFuture`
-shapes, same-pool self-loops with a producer and no edges without one, and the wait-graph
-self-loop plus deadline cancellation when the source is queued on the waiter's own pool.
-`AdoptedSourceTest` covers abandoning a prepared source and abandonment after connection.
-`verification/maven-central-consumer` covers adopted members on the Java 8 runtime.
+`TaskGroupAdoptedFutureTest` locks the adoption contract in §2, including the scheduled-source
+rules; `AdoptedSourceTest` locks source abandonment before and after connection; the
+`verification/maven-central-consumer` module runs adopted members on the Java 8 runtime.
 
-The scheduled-source cases cover start and later stages, producer attribution, unconditional
-rejection of null, stale-stage, and foreign-thread calls through scheduled overloads, runtime
-rejection of periodic `RunnableScheduledFuture` sources without draft mutation or source
-cancellation, continued adoption of non-periodic scheduled sources, and the residual timeout for an
-opaque periodic wrapper. After compiling core, run `python3 scripts/check-adopt-compile-contract.py`
-to verify Java 8 consumer snippets against the built API: every scheduled overload produces an Error
-Prone `DoNotCall` diagnostic with migration guidance, ordinary javac emits deprecation diagnostics,
-and the supported general-future calls compile under both configurations. The check reuses the core
-Maven compiler configuration in a temporary project and writes its command logs under
-`target/adopt-compile-contract/`.
+The scheduled overloads' compile-time diagnostics are a gate rather than a test: after compiling
+core, `python3 scripts/check-adopt-compile-contract.py` compiles Java 8 consumer snippets against
+the built API and requires an Error Prone `DoNotCall` diagnostic with migration guidance for every
+scheduled overload, deprecation diagnostics from ordinary javac, and clean compilation of the
+supported general-future calls under both configurations. It reuses the core Maven compiler
+configuration in a temporary project and writes its logs under `target/adopt-compile-contract/`.

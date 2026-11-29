@@ -52,7 +52,9 @@ visible together: `map` / internal `submit` at most one (caller→batch), `mapAn
 two (caller→batch, caller→combine), group `runAll` one per distinct member / combine executor;
 sliding-window refills and late-submitted combines are not new logical admissions and produce
 no edges. A group records only after all members and the combine are prepared successfully; a
-preparation failure records nothing.
+preparation failure records nothing. When reading a unit fails after new edges were found, the whole admission
+is discarded: no partial set of its edges is ever installed, and the failure does not change the
+admission's result.
 
 **P6 No writes on the hot path.** A known edge costs one immutable-state read plus a table
 lookup and MUST NOT write, lock, or allocate collections; new edges install through a
@@ -165,31 +167,8 @@ conclusion, use a dedicated `ParRuntime` serving only that code (as in tests).
   philosophy and idea graveyard**: those sentences neither link to nor teach public usage and
   do not violate cancellation contract §5.3. Rejected.
 
-## 7. Verification baseline
+## 7. Regression locks
 
-Verification must cover, by risk area:
-
-- **No-edge conditions**: top-level calls record nothing; awaits on non-starvation-prone
-  targets and on executors external to this runtime form no edges; group membership and the
-  members-to-combine data flow are not waits; sliding-window refills and late-submitted
-  combines are not new logical admissions and produce no edges; a nested combine on the batch's
-  own pool is not a self-loop.
-- **Edge formation**: same-pool nesting produces the expected self-loop at every admission
-  path — batch, internal single-task submission, and group entries alike; a handoff pool
-  forms no edge; two unrelated calls compose a cross-request cycle; a `mapAndCombine`
-  combine returning to the caller's starvation-prone pool is a self-loop while the batch's
-  own pool is not; a nested group records one wait per member and the combine and a top-level
-  group records nothing; one pool registered under two ids is one member; one admission's
-  multiple edges install together (P5), and a newly announced component re-announces when it
-  merges into another; a densely connected executor set (for example a complete graph of a
-  dozen executors) reports one component, not an explosion.
-- **Admission safety**: announcement rejection, a throwing warning handler, and a blocking
-  handler neither fail nor stall the admission; warnings never run on the admission thread;
-  concurrent installation of the same edge and concurrent closing of the same cycle neither
-  lose edges nor double-announce; when reading a unit fails after new edges were found, the
-  whole admission is discarded with no partial edges installed — the regression must prove
-  partial installation cannot happen, with a failing element preceded by one that would have
-  installed a new edge; a recording failure never changes the admission's result.
-- **Hot-path discipline (P6)**: every recording form — single-target, the `mapAndCombine`
-  double target, and the group's per-member recording — must stay allocation-free on the
-  known-edge path; missing-edge lists are built only after new edges are found.
+`ExecutorWaitGraphTest` locks installation, component detection and announcement, and the
+hot-path discipline (P5–P8); `ExecutorWaitAdmissionTest` locks the edges each admission point
+records or omits (§4, P2–P4); `TaskNodeTest` locks the unit node model (§3).
