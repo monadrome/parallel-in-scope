@@ -165,7 +165,9 @@ When writing, changing, or deleting documents in this directory:
    behavior-changing commit message or PR description lists the MUST/MUST NOT items it changes
    or adds, so no contract section drifts silently behind.
 7. **The keep/drop criterion**: "if it were deleted, would decision quality drop?" Questions
-   code, tests, or git can answer are negative assets when written down.
+   code or git can answer are negative assets when written down. Tests are not a source of
+   truth: they check the rules, so a contract states each behavioral rule even when a test also
+   asserts it, and a rule is never deleted on the grounds that a test covers it.
 8. **Long-lived documents write invariants and mechanisms, not enumerations** (write the rules of
    the "token propagation tree", not a "public API inventory").
 9. **Analysis drafts are inputs, not documents**: the conclusions of audits, probe records, and

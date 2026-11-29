@@ -96,9 +96,10 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   member cancelled at admission (for example a `cancelOn` signal already completed) has its
   mirror cancelled in bind, and the mirror then cancels the source; the connection still
   registers the listener, so the execution slot is released when the source settles. The mirror
-  MUST complete only through this one settle listener and MUST NOT directly copy an
-  already-completed source (`setFuture`'s shortcut does not wait for the source's earlier
-  listeners to run).
+  MUST complete only through this one settle listener, which records the member's end time
+  before it settles the mirror (the start time is the connection), so the frozen observation
+  carries the source's settle time; it MUST NOT directly copy an already-completed source
+  (`setFuture`'s shortcut does not wait for the source's earlier listeners to run).
 - A3 Attribution: source success is `SUCCESS`; failure is `USER_FAILURE` with the original
   cause kept, and failures caused by cancellation are attributed by token; cancellation by a
   party outside the group is direct member cancellation — the member reads `MEMBER_CANCELLED`
