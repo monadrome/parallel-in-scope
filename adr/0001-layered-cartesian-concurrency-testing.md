@@ -8,7 +8,8 @@
 - Supersedes: None
 - Partially superseded by: [ADR 0008](0008-tasktype-as-workload-fit-diagnostic.md) (`TaskType` as a
   declaration that never changes scheduling); [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md) (no workload
-  declaration exists)
+  declaration exists); [ADR 0015](0015-blocking-queues-standalone-repository.md) (queue tests
+  live in the standalone repository)
 
 > Note (2026-10-27): the mechanisms under test changed after this record while the decision
 > stands. Elements outside the initial window are no longer backed by placeholder Futures
@@ -84,7 +85,7 @@ plane.
 | L5 Cancellation trigger | direct cancel, manual token cancel, timeout, fail-fast, parent cancel before or after child binding, shutdown and rejection | every case names its trigger and direction; child cancellation is never evidence of parent cancellation |
 | L6 Timeout boundary | before entry, during interruptible work, during non-cooperative work, racing completion, parent before or after child binding | invalid timeout configuration is an option-validation case, not a runtime timeout case |
 | L7 Propagation topology | none, parent to child, outer to nested call, failure to sibling, batch to admission, direct Future only | — |
-| L8 Queue condition race | operation × precondition × release × ordering | tested directly on `VariableLinkedBlockingQueue`, never multiplied through `Par` scenarios, so a failure names its condition; invariants are no lost signal, no capacity overshoot, FIFO, correct count, interruption contract, no mutation after a timed-out operation, eventual waiter completion |
+| L8 Queue condition race | operation × precondition × release × ordering | tested directly on the queue, never multiplied through `Par` scenarios; since [ADR 0015](0015-blocking-queues-standalone-repository.md) the standalone blocking-queues repository owns these tests, so a failure names its condition; invariants are no lost signal, no capacity overshoot, FIFO, correct count, interruption contract, no mutation after a timed-out operation, eventual waiter completion |
 | L9 Thread scheduling state | an uninvoked captured runnable, entry latch, entry plus release latch, interrupt flag plus exit latch, cancelled Future plus unreleased exit latch | deterministic substitutes stand in for scheduler state; `Thread.State` MAY show a waiter reached a blocking precondition but SHALL NOT be the sole oracle, because JVM thread states are transient |
 
 ### Compatibility predicates
@@ -219,3 +220,6 @@ predicates, the deep test report path, and the implementation mapping to individ
 On 2026-11-24, ADR 0016 removed `TaskType`. This record had said that `TaskType` is a declaration
 about the work rather than evidence of what a task does, that it never changes scheduling, and that
 it is an axis independent of workload behavior.
+
+On 2026-11-29 the L8 row was updated in place for ADR 0015. It had said queue condition races are
+tested directly on `VariableLinkedBlockingQueue` in this repository.
