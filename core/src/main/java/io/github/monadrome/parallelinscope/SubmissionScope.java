@@ -8,8 +8,8 @@ import org.jspecify.annotations.Nullable;
  * <p>A submission has a multi-task unit configuration but no current task. This scope lets a {@code
  * SubmissionAwareBlockingQueue} apply the unit's enqueue policy before a worker begins executing a task.
  *
- * <p>Callers bracket exactly one {@code executor.execute(...)} call: install the unit, hand off, and
- * restore the returned previous unit in {@code finally}. Restoration is stack-wise, so a nested
+ * <p>Callers bracket one handoff attempt: install the unit, hand the task off (a task already
+ * settled is not handed off), and restore the returned previous unit in {@code finally}. Restoration is stack-wise, so a nested
  * submission made by inline execution after a rejection restores the outer unit.
  */
 final class SubmissionScope {

@@ -23,7 +23,9 @@ COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 def unfenced_lines(text: str):
     """Visible lines with HTML comments and code fences removed, 1-indexed."""
     fence = None
-    for number, line in enumerate(COMMENT_RE.sub("", text).splitlines(), 1):
+    # Blank each comment but keep its line breaks, so reported line numbers match the source.
+    visible = COMMENT_RE.sub(lambda match: "\n" * match.group(0).count("\n"), text)
+    for number, line in enumerate(visible.splitlines(), 1):
         match = FENCE_RE.match(line)
         if fence is not None:
             if (match and match[1][0] == fence[0] and len(match[1]) >= len(fence)
