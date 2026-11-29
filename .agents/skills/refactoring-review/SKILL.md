@@ -65,9 +65,10 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
   from the plan's assignment, or `--reviewer` when unassigned. CLIs: `kimi`, `codex`, `claude`,
   `kiro`.
 - `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments.
-  `detect.jsonl` records each attempt's `reviewer` and `model`, the output's `unpinned` lists
-  detectors that ran without one, and `merge` reports a detector whose latest attempt was
-  unpinned as `unpinned`, leaving its findings out.
+  `detect.jsonl` records each attempt's `reviewer` and `model`, and the output's `unpinned` lists
+  detectors that ran without one. Each attempt clears the previous `findings.json` and writes
+  `seat.json` beside the new one; `merge` reports a detector whose `seat.json` names no model as
+  `unpinned`, leaving its findings out.
 - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
   compared before and after the run, and when the worktree was modified, all detectors are
   recorded `snapshot-modified`.
@@ -75,7 +76,8 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
   fails, record blocked.
 - You can also dispatch manually with this harness's subagents on a qualifying model: the prompt
   is likewise the full brief text, the final JSON is saved verbatim as
-  `<runDir>/agents/<id>/findings.json`, and the report names the model each detector used.
+  `<runDir>/agents/<id>/findings.json`, and `<runDir>/agents/<id>/seat.json` records
+  `{"reviewer": "<harness>", "model": "<model>"}`.
 
 ## 3. Merge
 

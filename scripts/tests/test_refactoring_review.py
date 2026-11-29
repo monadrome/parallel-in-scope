@@ -436,6 +436,29 @@ class DetectTest(RepoTestCase):
         _, result, _ = self.run_script("merge", str(self.run_dir))
         self.assertEqual({a["id"]: a["status"] for a in result["agents"]}["M"], "completed")
 
+    def test_a_failed_pinned_retry_leaves_no_unpinned_findings_to_merge(self):
+        self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M")
+        self.mode = "prose"
+        status, result, _ = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
+        self.assertEqual(result["detectors"][0]["status"], "unparsable")
+        _, result, _ = self.run_script("merge", str(self.run_dir))
+        self.assertEqual({a["id"]: a["status"] for a in result["agents"]}["M"], "missing")
+
+    def test_manual_dispatch_records_its_seat_beside_the_findings(self):
+        self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M")
+        agent_dir = self.run_dir / "agents" / "M"
+        (agent_dir / "seat.json").write_text(json.dumps({"reviewer": "manual", "model": "vendor/model-y"}), encoding="utf-8")
+        _, result, _ = self.run_script("merge", str(self.run_dir))
+        merged = {a["id"]: a for a in result["agents"]}["M"]
+        self.assertEqual((merged["status"], merged["model"]), ("completed", "vendor/model-y"))
+
+    def test_a_forced_re_plan_drops_the_previous_seat_and_findings(self):
+        self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M")
+        self.plan("--force")
+        agent_dir = self.run_dir / "agents" / "M"
+        self.assertFalse((agent_dir / "seat.json").exists())
+        self.assertFalse((agent_dir / "findings.json").exists())
+
     def test_unpinned_plan_seat_points_to_a_re_plan(self):
         run_dir, _, _ = self.plan("--reviewers", "fake", "--force")
         status, _, err = self.run_script("detect", str(run_dir), "--reviewer", "fake:vendor/model-x")
