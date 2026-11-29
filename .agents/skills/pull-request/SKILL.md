@@ -122,8 +122,8 @@ once; if that also fails, post the draft and say in your report that the pass di
   has no conditional update: when others are actively editing the PR, ask before replacing the
   body, and recover a lost edit from GitHub's description edit history. Then
   `gh pr edit <n> --title <title> --body-file <file>`. When reviews or
-  comments already exist, also post a [comment](#comments) naming what changed since the
-  last review: a body edit notifies no one.
+  comments already exist, also post `gh pr comment <n> --body-file <summary>`, shaped as in
+  [Comments](#comments), naming what changed since the last review: a body edit notifies no one.
 - Read the posted body back with `gh pr view <n> --json title,body,isDraft` and compare it with
   the file.
 
