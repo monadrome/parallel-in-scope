@@ -24,7 +24,7 @@ Subcommands:
     test lines that touch assertions or timing, and list commits that are not ``refactor:`` commits.
 
 Every subcommand prints one JSON object on stdout. Exit status: 0 success; 1 a check failed (detect:
-a detector did not complete; merge: a detector missing or invalid; verify: a stop rule, a test-oracle
+a detector did not complete; merge: a detector missing, invalid, unseated, or unpinned; verify: a stop rule, a test-oracle
 edit, or a non-refactor commit); 2 the command could not run.
 """
 
@@ -673,12 +673,17 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
             agent["brief"] = display_path(brief_path, repo)
             agent["findings"] = display_path(agent_dir / FINDINGS_NAME, repo)
 
-    (run_dir / "plan.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
-    # A --force re-plan starts every detector over: the old plan's results do not carry. Cleared only
-    # once the new plan is in place, so a failed re-plan leaves the previous run intact.
-    for agent in plan["agents"]:
+    # A --force re-plan starts every detector over: no result of the old plan carries, including
+    # those of detectors the new plan drops. The new plan is staged first and replaces plan.json only
+    # after the old results are gone, so neither a failed re-plan nor an interrupted cleanup pairs a
+    # plan with results it did not produce.
+    staged = run_dir / "plan.json.tmp"
+    staged.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+    (run_dir / MERGED_NAME).unlink(missing_ok=True)
+    for agent_dir in (run_dir / "agents").glob("*"):
         for stale in (FINDINGS_NAME, SEAT_NAME):
-            (run_dir / "agents" / agent["id"] / stale).unlink(missing_ok=True)
+            (agent_dir / stale).unlink(missing_ok=True)
+    staged.replace(run_dir / "plan.json")
     print(
         json.dumps(
             {
@@ -730,6 +735,7 @@ def kiro_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, mode
 # (tools/llm-review-bench/docs/adapters.md), except kiro, which trusts only its read tools instead of
 # every tool. Tests register extra entries.
 FINDINGS_NAME = "findings.json"
+MERGED_NAME = "merged.json"
 # The seat that produced findings.json, written beside it by `detect` (or by hand for manual dispatch).
 SEAT_NAME = "seat.json"
 
@@ -840,12 +846,12 @@ def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: in
                     process.wait()
     text = last_message.read_text(encoding="utf-8", errors="replace") if last_message.exists() else ""
     payload = extract_findings(text) or extract_findings(stdout_path.read_text(encoding="utf-8", errors="replace"))
-    if payload is not None:
+    if payload is not None and status == "completed":
         # The seat goes first: findings.json is the file merge treats as a finished attempt.
         seat_record = {"reviewer": seat.reviewer, "model": seat.model, "attempt": attempt}
         (agent_dir / SEAT_NAME).write_text(json.dumps(seat_record, indent=2) + "\n", encoding="utf-8")
         (agent_dir / FINDINGS_NAME).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    elif status == "completed":
+    elif payload is None and status == "completed":
         status = "unparsable"
     return {
         "agent": agent["id"],
@@ -959,7 +965,9 @@ def read_seat(path: Path, record: dict) -> str | None:
         reviewer, model = seat["reviewer"], seat["model"]
     except (json.JSONDecodeError, KeyError, TypeError) as error:
         return f"{path.name} is not a seat record: {error}"
-    if not isinstance(reviewer, str) or not reviewer or not (model is None or (isinstance(model, str) and model)):
+    if not isinstance(reviewer, str) or not reviewer.strip() or not (
+        model is None or (isinstance(model, str) and model.strip())
+    ):
         return f"{path.name} needs a non-empty reviewer and a non-empty model or null"
     record.update(reviewer=reviewer, model=model)
     return None

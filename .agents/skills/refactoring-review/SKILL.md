@@ -51,7 +51,7 @@ python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <cli>:<mo
   `codex:zcode/GLM-5.4,kiro:claude-haiku-5.5`); the script rotates deterministically by
   base/head and records each detector's `reviewer` and `model`. A plan seat takes precedence
   over `detect --reviewer`, so fix an unpinned plan seat by re-planning with `--force`; a forced
-  re-plan clears every detector's results, so run detect again for all of them.
+  re-plan clears every detector's results and `merged.json`, so run detect again for all of them.
 
 ## 2. Detection (parallel)
 
@@ -67,8 +67,8 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
   `kiro`.
 - `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments.
   `detect.jsonl` records each attempt's `reviewer` and `model`, and the output's `unpinned` lists
-  detectors that ran without one. Each attempt clears the previous `findings.json` and writes
-  `seat.json` beside the new one. `merge` counts findings only with that seat: a detector with no
+  detectors that ran without one. Each attempt clears the previous `findings.json` and, only when
+  it completes, writes `seat.json` and the new `findings.json`. `merge` counts findings only with that seat: a detector with no
   valid `seat.json` is `unseated`, and one whose seat names no model is `unpinned`; both leave
   their findings out.
 - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
