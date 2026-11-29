@@ -183,6 +183,47 @@ class PlanModeTest(RepoTestCase):
         self.assertEqual(reviewers, [a["reviewer"] for a in second["agents"]])
         self.assertEqual(set(reviewers), {"kiro", "claude"})
         self.assertNotEqual(reviewers[0], reviewers[1])
+        self.assertEqual({a["model"] for a in first["agents"]}, {None})
+
+    def test_reviewer_seats_pin_a_model_per_detector(self):
+        self.commit_medium_change()
+        _, _, plan = self.plan("--reviewers", "kiro:claude-haiku-5.5,codex:zcode/GLM-5.4")
+        seats = {(a["reviewer"], a["model"]) for a in plan["agents"]}
+        self.assertEqual(seats, {("kiro", "claude-haiku-5.5"), ("codex", "zcode/GLM-5.4")})
+
+
+class ReviewerArgvTest(unittest.TestCase):
+    def argv(self, reviewer, model):
+        return review.REVIEWERS[reviewer]("PROMPT", Path("/repo"), Path("/out"), Path("/out/last.txt"), model)
+
+    def test_a_pinned_model_is_passed_before_the_prompt(self):
+        for reviewer in ("kimi", "codex", "claude", "kiro"):
+            with self.subTest(reviewer=reviewer):
+                argv = self.argv(reviewer, "provider/model[1M]")
+                self.assertIn("--model", argv)
+                self.assertEqual(argv[argv.index("--model") + 1], "provider/model[1M]")
+                self.assertLess(argv.index("--model"), argv.index("PROMPT"))
+
+    def test_kimi_prompt_follows_p(self):
+        argv = self.argv("kimi", "m")
+        self.assertEqual(argv[-2:], ["-p", "PROMPT"])
+
+    def test_an_unpinned_seat_passes_no_model(self):
+        for reviewer in ("kimi", "codex", "claude", "kiro"):
+            with self.subTest(reviewer=reviewer):
+                self.assertNotIn("--model", self.argv(reviewer, None))
+
+    def test_kiro_trusts_only_read_tools(self):
+        argv = self.argv("kiro", None)
+        self.assertIn("--no-interactive", argv)
+        self.assertIn("--trust-tools=fs_read,grep,glob", argv)
+        self.assertNotIn("--trust-all-tools", argv)
+
+    def test_seat_parsing(self):
+        self.assertEqual(review.parse_seat("codex"), ("codex", None))
+        self.assertEqual(review.parse_seat("codex:zcode/GLM-5.4"), ("codex", "zcode/GLM-5.4"))
+        with self.assertRaises(review.RunError):
+            review.parse_seat(":model")
 
 
 class RoutesAndRulesTest(RepoTestCase):
@@ -348,9 +389,13 @@ class DetectTest(RepoTestCase):
         script = Path(self.temp.name) / "fake_reviewer.py"
         script.write_text(FAKE_REVIEWER, encoding="utf-8")
         self.mode = "ok"
-        review.REVIEWERS["fake"] = lambda prompt, repo, agent_dir, last: [
-            sys.executable, str(script), prompt, self.mode, str(agent_dir)
-        ]
+        self.models = []
+
+        def fake(prompt, repo, agent_dir, last, model):
+            self.models.append(model)
+            return [sys.executable, str(script), prompt, self.mode, str(agent_dir)]
+
+        review.REVIEWERS["fake"] = fake
         self.addCleanup(review.REVIEWERS.pop, "fake")
 
     def test_detect_runs_every_detector_and_saves_findings(self):
@@ -362,6 +407,15 @@ class DetectTest(RepoTestCase):
             self.assertEqual(saved["agent"], agent["id"])
         status, _, _ = self.run_script("merge", str(self.run_dir))
         self.assertEqual(status, 0)
+        self.assertEqual(sorted(result["unpinned"]), sorted(a["id"] for a in self.plan_data["agents"]))
+
+    def test_detect_passes_and_records_the_pinned_model(self):
+        status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
+        self.assertEqual(status, 0, err)
+        self.assertEqual(self.models, ["vendor/model-x"])
+        self.assertEqual(result["unpinned"], [])
+        logged = [json.loads(line) for line in (self.run_dir / "detect.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([(row["reviewer"], row["model"]) for row in logged], [("fake", "vendor/model-x")])
 
     def test_unparsable_output_and_snapshot_edits_fail(self):
         self.mode = "prose"

@@ -11,8 +11,10 @@ Subcommands:
     refactoring-review. When it does, write the run directory: ``plan.json``, the full and
     per-detector diffs, the rules as read, and one filled detector brief per detector.
 ``detect``
-    Run each planned detector's brief through a read-only reviewer CLI (kimi, codex, claude), at most
-    ``--concurrency`` at a time, and save the parsed JSON as ``agents/<id>/findings.json``.
+    Run each planned detector's brief through a read-only reviewer CLI (kimi, codex, claude, kiro),
+    on the pinned model when the reviewer is given as ``<cli>:<model>``, at most ``--concurrency`` at a
+    time, and save the parsed JSON as ``agents/<id>/findings.json``. ``detect.jsonl`` records each
+    detector's CLI and model; an unpinned detector's model is ``null``.
 ``merge``
     Validate each detector's ``agents/<id>/findings.json``, enforce per-detector budgets, merge
     duplicates, and write ``merged.json``.
@@ -436,6 +438,7 @@ def build_plan(files: list[ChangedFile], config: dict) -> dict:
                 "budget": budget,
                 "routes": routes_for(agent["files"], config),
                 "reviewer": None,
+                "model": None,
             }
         )
     return plan
@@ -522,12 +525,21 @@ def complexity_brief(evidence: dict, files: list[str]) -> str:
     return "\n".join(lines)
 
 
+def parse_seat(spec: str) -> tuple[str, str | None]:
+    """Split ``<cli>`` or ``<cli>:<model>`` into the CLI name and the pinned model (None when unpinned)."""
+    reviewer, _, model = spec.strip().partition(":")
+    if not reviewer:
+        raise RunError(f"reviewer {spec!r} names no CLI; use <cli> or <cli>:<model>")
+    return reviewer, model or None
+
+
 def assign_reviewers(plan: dict, reviewers: list[str], base: str, head: str) -> None:
     if not reviewers:
         return
-    offset = int(hashlib.sha256(f"{base}{head}".encode()).hexdigest(), 16) % len(reviewers)
+    seats = [parse_seat(spec) for spec in reviewers]
+    offset = int(hashlib.sha256(f"{base}{head}".encode()).hexdigest(), 16) % len(seats)
     for index, agent in enumerate(plan["agents"]):
-        agent["reviewer"] = reviewers[(offset + index) % len(reviewers)]
+        agent["reviewer"], agent["model"] = seats[(offset + index) % len(seats)]
 
 
 def render_brief(template: str, values: dict[str, str]) -> str:
@@ -663,7 +675,7 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
                 "runDir": display_path(run_dir, repo),
                 "mode": plan["mode"],
                 "agents": [
-                    {"id": a["id"], "lenses": a["lenses"], "budget": a["budget"], "reviewer": a["reviewer"]}
+                    {"id": a["id"], "lenses": a["lenses"], "budget": a["budget"], "reviewer": a["reviewer"], "model": a["model"]}
                     for a in plan["agents"]
                 ],
                 "uncovered": plan["uncovered"],
@@ -677,24 +689,35 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
 # ---------------------------------------------------------------------------- detect
 
 
-def kimi_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path) -> list[str]:
-    return ["kimi", "--output-format", "text", "--add-dir", str(agent_dir), "-p", prompt]
+def model_flag(model: str | None) -> list[str]:
+    return ["--model", model] if model else []
 
 
-def codex_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path) -> list[str]:
+def kimi_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, model: str | None) -> list[str]:
+    # Every flag precedes -p so that -p consumes the prompt.
+    return ["kimi", "--output-format", "text", "--add-dir", str(agent_dir), *model_flag(model), "-p", prompt]
+
+
+def codex_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, model: str | None) -> list[str]:
     return [
         "codex", "exec", "-C", str(repo), "--sandbox", "read-only",
-        "--add-dir", str(agent_dir), "--output-last-message", str(last_message), prompt,
+        "--add-dir", str(agent_dir), "--output-last-message", str(last_message), *model_flag(model), prompt,
     ]
 
 
-def claude_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path) -> list[str]:
-    return ["claude", "-p", prompt]
+def claude_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, model: str | None) -> list[str]:
+    return ["claude", *model_flag(model), "-p", prompt]
+
+
+def kiro_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, model: str | None) -> list[str]:
+    # Trusting only the read tools keeps the session read-only: non-interactive mode denies the rest.
+    return ["kiro-cli", "chat", "--no-interactive", "--trust-tools=fs_read,grep,glob", *model_flag(model), prompt]
 
 
 # Argv builders for detectors run by `detect`; the read-only flags mirror the review bench adapters
-# (tools/llm-review-bench/docs/adapters.md). Tests register extra entries.
-REVIEWERS = {"kimi": kimi_argv, "codex": codex_argv, "claude": claude_argv}
+# (tools/llm-review-bench/docs/adapters.md), except kiro, which trusts only its read tools instead of
+# every tool. Tests register extra entries.
+REVIEWERS = {"kimi": kimi_argv, "codex": codex_argv, "claude": claude_argv, "kiro": kiro_argv}
 
 
 def extract_findings(text: str) -> dict | None:
@@ -747,14 +770,16 @@ def _terminate_process_group(process: subprocess.Popen[str], grace: float) -> st
     return "killed"
 
 
-def run_detector(agent: dict, reviewer: str, repo: Path, run_dir: Path, timeout: int, kill_grace: int) -> dict:
+def run_detector(
+    agent: dict, reviewer: str, model: str | None, repo: Path, run_dir: Path, timeout: int, kill_grace: int
+) -> dict:
     agent_dir = run_dir / "agents" / agent["id"]
     attempt = len(list(agent_dir.glob("attempt-*.stdout.log"))) + 1
     stdout_path = agent_dir / f"attempt-{attempt}.stdout.log"
     stderr_path = agent_dir / f"attempt-{attempt}.stderr.log"
     last_message = agent_dir / f"attempt-{attempt}.last-message.txt"
     progress_path = agent_dir / f"attempt-{attempt}.progress.jsonl"
-    argv = REVIEWERS[reviewer]((agent_dir / "brief.md").read_text(encoding="utf-8"), repo, agent_dir, last_message)
+    argv = REVIEWERS[reviewer]((agent_dir / "brief.md").read_text(encoding="utf-8"), repo, agent_dir, last_message, model)
     started = datetime.datetime.now()
     status = "completed"
     with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open("w", encoding="utf-8") as stderr, progress_path.open("w", encoding="utf-8") as progress:
@@ -804,6 +829,7 @@ def run_detector(agent: dict, reviewer: str, repo: Path, run_dir: Path, timeout:
     return {
         "agent": agent["id"],
         "reviewer": reviewer,
+        "model": model,
         "attempt": attempt,
         "status": status,
         "seconds": round((datetime.datetime.now() - started).total_seconds()),
@@ -828,12 +854,18 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
     unknown = only - {agent["id"] for agent in plan["agents"]}
     if unknown:
         raise RunError(f"--only names unknown detectors: {', '.join(sorted(unknown))}")
-    choices = {agent["id"]: agent.get("reviewer") or args.reviewer for agent in agents}
-    missing = sorted({name for name in choices.values() if name not in REVIEWERS})
+    fallback = parse_seat(args.reviewer)
+    choices = {
+        agent["id"]: (agent["reviewer"], agent.get("model")) if agent.get("reviewer") else fallback for agent in agents
+    }
+    missing = sorted({name for name, _ in choices.values() if name not in REVIEWERS})
     if missing:
         raise RunError(f"no runner for reviewer(s) {', '.join(missing)}; known: {', '.join(sorted(REVIEWERS))}")
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
-        futures = [pool.submit(run_detector, agent, choices[agent["id"]], repo, run_dir, args.timeout, args.kill_grace) for agent in agents]
+        futures = [
+            pool.submit(run_detector, agent, *choices[agent["id"]], repo, run_dir, args.timeout, args.kill_grace)
+            for agent in agents
+        ]
         results = [future.result() for future in futures]
     after = git(repo, "status", "--porcelain")
     snapshot_modified = after != before
@@ -844,7 +876,8 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
     with log.open("a", encoding="utf-8") as handle:
         for result in results:
             handle.write(json.dumps(result) + "\n")
-    print(json.dumps({"detectors": results, "snapshotModified": snapshot_modified}, indent=2))
+    unpinned = sorted(result["agent"] for result in results if result["model"] is None)
+    print(json.dumps({"detectors": results, "snapshotModified": snapshot_modified, "unpinned": unpinned}, indent=2))
     return 0 if all(result["status"] == "completed" for result in results) else 1
 
 
@@ -1043,13 +1076,17 @@ def parser() -> argparse.ArgumentParser:
     plan.add_argument("--base", help="base ref; the merge-base with --head is used (default: config defaultBase)")
     plan.add_argument("--head", default="HEAD", help="behavior head commit (default: HEAD)")
     plan.add_argument("--output-dir", help="run directory (default: under config reportDir)")
-    plan.add_argument("--reviewers", help="comma-separated reviewer names to rotate across detectors")
+    plan.add_argument(
+        "--reviewers", help="comma-separated reviewer seats, <cli> or <cli>:<model>, to rotate across detectors"
+    )
     plan.add_argument("--allow-dirty", action="store_true", help="plan even with uncommitted code changes")
     plan.add_argument("--force", action="store_true", help="overwrite an existing plan.json")
 
     detect = commands.add_parser("detect", help="run each planned detector through a read-only reviewer CLI")
     detect.add_argument("run_dir")
-    detect.add_argument("--reviewer", default="kimi", help="reviewer for detectors the plan left unassigned")
+    detect.add_argument(
+        "--reviewer", default="kimi", help="seat, <cli> or <cli>:<model>, for detectors the plan left unassigned"
+    )
     detect.add_argument("--concurrency", type=int, default=3, help="detectors running at once (default: 3)")
     detect.add_argument("--timeout", type=int, default=1500, help="seconds per detector (default: 1500)")
     detect.add_argument("--kill-grace", type=int, default=10, help="seconds to wait after SIGTERM before SIGKILL")

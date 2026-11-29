@@ -65,7 +65,7 @@ may invoke this skill for the record, but should expect zero candidates.
    ```bash
    python3 scripts/refactoring-review.py detect \
      .agents/reviews/<topic>-complexity \
-     --reviewer codex
+     --reviewer codex:<model>
 
    python3 scripts/refactoring-review.py merge \
      .agents/reviews/<topic>-complexity

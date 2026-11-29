@@ -55,6 +55,10 @@ other ([review procedure](../project-delivery/references/review.md)); a lightwei
 one seat that differs from the implementer. Done when every seat has a concrete, pinned model
 whose family is known and whose smoke prompt answered.
 
+When the host has a model registry (for example a user-level `llm-aware` skill) that records
+each model's family, channel, and recent availability, take steps 1-3 from it and its
+availability check in place of step 4. The family and pinning rules below still apply.
+
 1. **Inventory seats.** A seat is a bench adapter (`ls tools/llm-review-bench/src/adapters/`)
    whose CLI is on `PATH`, paired with a model that CLI can route:
    - When `magpie` is on `PATH`, `magpie ls` lists the managed agents and their current
@@ -66,7 +70,9 @@ whose family is known and whose smoke prompt answered.
 2. **Resolve families.** Name each candidate's model family (Claude, GPT, GLM, Kimi, DeepSeek,
    MiniMax, Qwen, ...) from the concrete model id. An aggregator alias whose target is hidden
    (for example an `auto` route) has an unknown family: use it only after its routed model is
-   confirmed, and never count it as distinct. Include the implementer's own model.
+   confirmed, and never count it as distinct. Include the implementer's own model. Seat a concrete
+   model rather than a routing group or a route with automatic fallback, which may serve another
+   family.
 3. **Choose seats.** Prefer the current Magpie selection when its family qualifies; otherwise
    pick another routable model of a qualifying family. Pin it per run in the systems file
    (`model`, `provider` = the model id's prefix before the first `/`, `effort` from the
@@ -84,7 +90,9 @@ whose family is known and whose smoke prompt answered.
 Each systems file names an adapter at most once; two seats on one adapter (for example two
 `codex` seats on different Magpie models) run as separate cases on the same range. A CLI with
 no bench adapter (for example ZCode) gives an external review recorded separately, not a
-benchmark-counted seat. Record each run's routed model, provider and effort.
+benchmark-counted seat. Record each run's routed model, provider and effort. For a seat routed
+through Magpie, confirm the served model in `magpie usage --csv` (`served_model` for the run's
+requests) belongs to the seat's family; a served model of another family voids the seat.
 
 Example: two `codex` seats routed by Magpie, one file per run:
 
