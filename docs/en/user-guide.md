@@ -635,36 +635,12 @@ ioThreadPool.purge(); // executor-owner maintenance
 
 For a physical `ThreadPoolExecutor`, the prepared future is also the queued RunnableFuture, so JDK `purge()` can remove cancelled entries. An executor that wraps runnables must manage its actual queue objects. Purge cannot stop a task execution that ignores interruption. Applications needing periodic cleanup own that maintenance schedule and its shutdown; the former cancellation-driven purger is preserved on `dev/experimental`.
 
-## Lifecycle-aware queues
+## General-purpose queues
 
-`DrainingBlockingQueue` and `ResizableBlockingQueue` are published by the standalone
-`io.github.monadrome:blocking-queues` artifact, developed in the
-[blocking-queues](https://github.com/monadrome/blocking-queues) repository. Add it alongside
-`parallel-in-scope` when using these queues, and import them from `io.github.monadrome.queues`:
-
-```xml
-<dependency>
-    <groupId>io.github.monadrome</groupId>
-    <artifactId>blocking-queues</artifactId>
-    <version>0.1.0</version>
-</dependency>
-```
-
-`DrainingBlockingQueue` is a bounded `BlockingQueue` implementation with a one-way draining close:
-`close()` permanently rejects new production (write operations throw `IllegalStateException` or return
-`false`), while consumers keep taking existing elements until the queue is empty and reaches its
-terminal state, after which they observe the configured poison object, `null`, or `NoSuchElementException`.
-
-```java
-DrainingBlockingQueue<Job> queue = new DrainingBlockingQueue<>(100, poison);
-queue.put(job);
-queue.close();          // producers are closed; queued elements are never dropped
-queue.awaitDrained();   // optional: wait until drained
-
-Job job = queue.take(); // real element before drained; poison after drained
-```
-
-Consumers can still take elements that were queued before `close()`; no recovery channel is needed, and `drainTo` stays available in every state for discarding remaining work. Use `shutdown()` for "production is closed" and `drained()` for "the queue is empty and terminal". Full contract: [draining-close contract](https://github.com/monadrome/blocking-queues/blob/main/design/draining-queue-contract.md).
+`DrainingBlockingQueue` and `ResizableBlockingQueue` are not part of this library. They live in the
+standalone [blocking-queues](https://github.com/monadrome/blocking-queues) project
+(`io.github.monadrome:blocking-queues`, package `io.github.monadrome.queues`), which documents
+their usage and contracts.
 
 ## Integration recipes {#integration-recipes}
 
