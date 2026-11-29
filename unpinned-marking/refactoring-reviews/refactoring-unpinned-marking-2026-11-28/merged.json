@@ -1,0 +1,120 @@
+{
+  "agents": [
+    {
+      "id": "M",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "seat": "pinned",
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "D",
+      "status": "completed",
+      "error": null,
+      "reviewer": "kiro",
+      "model": "gpt-5.6-terra",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "S",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "seat": "pinned",
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "T",
+      "status": "completed",
+      "error": null,
+      "reviewer": "kiro",
+      "model": "gpt-5.6-terra",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    }
+  ],
+  "findings": [
+    {
+      "file": "scripts/refactoring-review.py",
+      "symbol": "read_seat",
+      "refactoring": "Extract Function onto the owning type: give Seat a label/pinned property and have read_seat build a Seat before labelling, so command_detect's two `seat.model is None` / `result[\"model\"] is None` derivations and merge's `seat != \"pinned\"` checks share one definition",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "What counts as pinned (and which label goes with it) is now encoded three ways: Seat.model is None in command_detect, model is None in run_detector's result, and `\"pinned\" if model else \"unpinned\"` in read_seat. A single predicate on Seat lets a future change to the pin rule or label set be made once and keeps detect's warning set and merge's labelled set from drifting apart; it also makes the label unit-testable without a seat.json fixture."
+      ],
+      "behaviorRisks": [
+        "Label strings (pinned/unpinned/unseated), the status values merge derives from them, notPinnedAgents, the detect warning text and the malformed-seat error messages must stay byte-identical; a missing seat.json must still be labelled unseated and a present-but-malformed one must still fail with the same message."
+      ],
+      "guardingTests": [
+        "DetectTest",
+        "MergeTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R1"
+    },
+    {
+      "file": "scripts/refactoring-review.py",
+      "symbol": "refactoring-review.py#merge_findings",
+      "refactoring": "Extract Function",
+      "rules": [
+        "S02"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "\u6bcf\u4e2a Agent \u7684\u5faa\u73af\u5f00\u5934\u6709\u4e00\u4e2a\u4e94\u6b65\u51c6\u5165\u9636\u68af\uff08\u7f3a\u5c11 `findings.json`\u3001\u65e0\u6548\u7684 JSON\u3001\u6ca1\u6709 findings \u6570\u7ec4\u3001\u65e0\u6548\u7684 `seat.json`\u3001\u5728 `--require-pinned` \u4e0b\u5e2d\u4f4d\u672a\u56fa\u5b9a\uff09\uff0c\u5b83\u4f1a\u4fee\u6539 `record` \u5e76 `continue`\uff0c\u7136\u540e\u8fd0\u884c\u7ea6 40 \u884c\u8de8\u53d1\u73b0\u9a8c\u8bc1\u3001\u9884\u7b97\u548c\u5408\u5e76\u903b\u8f91\u3002\u5c06\u9636\u68af\u63d0\u53d6\u4e3a `load_attempt(run_dir, agent, record) -> list | None`\uff0c\u4f7f\u5faa\u73af\u4f53\u8bfb\u8d77\u6765\u50cf\u662f\u201c\u5148\u51c6\u5165\uff0c\u540e\u5408\u5e76\u201d\uff0c\u5c06\u53d8\u66f4\u5f15\u5165\u7684\u4e09\u503c\u5e2d\u4f4d\u7b56\u7565\uff08`pinned`/`unpinned`/`unseated` \u52a0\u4e0a `--require-pinned`\uff09\u653e\u5165\u4e0e `read_seat` \u76f8\u90bb\u7684\u4e00\u4e2a\u547d\u540d\u6b65\u9aa4\u4e2d\uff0c\u5e76\u5141\u8bb8\u5728\u4e0d\u8003\u8651\u6587\u4ef6 I/O \u548c\u5e2d\u4f4d\u7b56\u7565\u7684\u60c5\u51b5\u4e0b\u8bfb\u53d6\u5408\u5e76\u90e8\u5206\u3002"
+      ],
+      "behaviorRisks": [
+        "\u9632\u62a4\u987a\u5e8f\u548c\u6bcf\u4e2a `(status, error)` \u6587\u672c\u90fd\u5fc5\u987b\u4fdd\u6301\u4e0d\u53d8\uff0c\u56e0\u4e3a\u8fd9\u4e9b\u72b6\u6001\u9a71\u52a8\u7740 `incompleteAgents`\u3001`notPinnedAgents` \u548c `command_merge` \u7684\u9000\u51fa\u4ee3\u7801\uff1b\u6bcf\u4e2a `continue` \u90fd\u4f1a\u53d8\u6210 `return None`\uff0c\u5e76\u4e14 `record` \u5fc5\u987b\u5728\u51c6\u5165\u524d\u50cf\u4ee5\u524d\u4e00\u6837\u8ffd\u52a0\u5230 `agents` \u4e2d\uff0c\u4ee5\u4fbf\u7f3a\u5931\u6216\u88ab\u6392\u9664\u7684\u68c0\u6d4b\u5668\u4ecd\u7136\u80fd\u88ab\u5217\u51fa\u3002"
+      ],
+      "guardingTests": [
+        "DetectTest",
+        "MergeTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "S",
+          "rule": "S02"
+        }
+      ],
+      "flags": [],
+      "id": "R2"
+    }
+  ],
+  "conflicts": [],
+  "uncovered": [],
+  "totals": {
+    "findings": 2,
+    "byTier": {
+      "T0": 1,
+      "T1": 1,
+      "T2": 0
+    },
+    "incompleteAgents": 0,
+    "notPinnedAgents": 0
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "unpinned-marking-84dfe8da-20261129-070848-672fe8",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T07:08:50.004Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/unpinned-marking",
+    "name": "unpinned-marking",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "4abcfe577bd788f1ab66b2c1f7474e661705a340",
+    "head": "84dfe8da500504002ca0f6b898c411e687102a26",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "4abcfe577bd788f1ab66b2c1f7474e661705a340",
+    "to": "84dfe8da500504002ca0f6b898c411e687102a26",
+    "label": "4abcfe57..84dfe8da"
+  },
+  "objective": {
+    "subject": "chore: record reviewed V2 exceptions for unpinned detector marking",
+    "body": "The three refactoring-review tests that asserted refusal of unpinned\nseats are replaced by tests of the marking and of --require-pinned; this\nrecords their removal for maintainer review."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "c27385cb44f841342113e81304e575c2ab7a162ad0a2a2ff5c61c2c2507d3701",
+    "bytes": 26682,
+    "files": [
+      {
+        "path": ".agents/skills/refactoring-review/SKILL.md",
+        "status": "M",
+        "additions": 18,
+        "deletions": 14
+      },
+      {
+        "path": "refactoring-review/report-template.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 1
+      },
+      {
+        "path": "scripts/check-verification-integrity.py",
+        "status": "M",
+        "additions": 13,
+        "deletions": 1
+      },
+      {
+        "path": "scripts/refactoring-review.py",
+        "status": "M",
+        "additions": 39,
+        "deletions": 31
+      },
+      {
+        "path": "scripts/tests/test_refactoring_review.py",
+        "status": "M",
+        "additions": 35,
+        "deletions": 27
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "5915bde9f1005f0acff6413daff22e10519ff0ba56e187bb2512d63eb06b7f54",
+    "bytes": 2514,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "84dfe8da500504002ca0f6b898c411e687102a26",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

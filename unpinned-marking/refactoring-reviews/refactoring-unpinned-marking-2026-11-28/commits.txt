@@ -1,0 +1,2 @@
+84dfe8da chore: record reviewed V2 exceptions for unpinned detector marking
+0430b596 fix: mark unpinned refactoring-review detectors instead of blocking them

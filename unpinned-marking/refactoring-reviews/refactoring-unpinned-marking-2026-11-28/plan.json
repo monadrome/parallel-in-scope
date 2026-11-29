@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "baseRef": "origin/dev/v0.5.0",
+  "base": "4abcfe577bd788f1ab66b2c1f7474e661705a340",
+  "head": "84dfe8da500504002ca0f6b898c411e687102a26",
+  "rulesSource": "base",
+  "configKeysFromHead": [],
+  "evaluation": {
+    "stage": "gray-evaluation",
+    "purpose": "attention-routing evidence; not a quality score or CI gate",
+    "complexity": {
+      "version": "complexity-metrics/v1",
+      "stage": "gray-evaluation",
+      "purpose": "attention-routing evidence; not a quality score or CI gate",
+      "base": "4abcfe577bd788f1ab66b2c1f7474e661705a340",
+      "head": "84dfe8da500504002ca0f6b898c411e687102a26",
+      "scope": "core/src/main/java/io/github/monadrome/parallelinscope",
+      "thresholds": {
+        "cyclomatic": 10,
+        "codeLines": 80,
+        "maxNesting": 4,
+        "deltaCyclomatic": 2,
+        "deltaCodeLines": 10,
+        "deltaMaxNesting": 1
+      },
+      "summary": {
+        "methods": 0,
+        "touchedCandidates": 0,
+        "injectedCandidates": 0
+      },
+      "candidates": [],
+      "omittedCandidates": 0,
+      "status": "completed"
+    }
+  },
+  "required": true,
+  "reason": "3 code file(s), 140 changed code line(s)",
+  "totals": {
+    "codeFiles": 3,
+    "codeLines": 140
+  },
+  "files": [
+    {
+      "path": "scripts/check-verification-integrity.py",
+      "class": "script",
+      "codeLines": 11,
+      "commentLines": 2
+    },
+    {
+      "path": "scripts/refactoring-review.py",
+      "class": "script",
+      "codeLines": 69,
+      "commentLines": 0
+    },
+    {
+      "path": "scripts/tests/test_refactoring_review.py",
+      "class": "test",
+      "codeLines": 60,
+      "commentLines": 0
+    }
+  ],
+  "skippedFiles": [
+    {
+      "path": ".agents/skills/refactoring-review/SKILL.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "refactoring-review/report-template.md",
+      "reason": "not a code path"
+    }
+  ],
+  "lenses": [
+    "M",
+    "D",
+    "S",
+    "T"
+  ],
+  "mode": "per-lens",
+  "agents": [
+    {
+      "id": "M",
+      "lenses": [
+        "M"
+      ],
+      "shard": null,
+      "wholeDiff": true,
+      "files": [
+        "scripts/check-verification-integrity.py",
+        "scripts/refactoring-review.py",
+        "scripts/tests/test_refactoring_review.py"
+      ],
+      "codeLines": 140,
+      "budget": 3,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md"
+      ],
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "diff": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/M/diff.patch",
+      "brief": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/M/brief.md",
+      "findings": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/M/findings.json"
+    },
+    {
+      "id": "D",
+      "lenses": [
+        "D"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "scripts/check-verification-integrity.py",
+        "scripts/refactoring-review.py"
+      ],
+      "codeLines": 80,
+      "budget": 3,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md"
+      ],
+      "reviewer": "kiro",
+      "model": "gpt-5.6-terra",
+      "diff": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/D/diff.patch",
+      "brief": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/D/brief.md",
+      "findings": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/D/findings.json"
+    },
+    {
+      "id": "S",
+      "lenses": [
+        "S"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "scripts/check-verification-integrity.py",
+        "scripts/refactoring-review.py"
+      ],
+      "codeLines": 80,
+      "budget": 3,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md"
+      ],
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "diff": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/S/diff.patch",
+      "brief": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/S/brief.md",
+      "findings": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/S/findings.json"
+    },
+    {
+      "id": "T",
+      "lenses": [
+        "T"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "scripts/tests/test_refactoring_review.py"
+      ],
+      "codeLines": 60,
+      "budget": 3,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md"
+      ],
+      "reviewer": "kiro",
+      "model": "gpt-5.6-terra",
+      "diff": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/T/diff.patch",
+      "brief": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/T/brief.md",
+      "findings": ".agents/reviews/refactoring-unpinned-marking-2026-11-28/agents/T/findings.json"
+    }
+  ],
+  "uncovered": [],
+  "limits": {
+    "singleAgentMaxLines": 80,
+    "perLensMaxLines": 400,
+    "shardLines": 200,
+    "minShardLines": 40,
+    "maxAgents": 6,
+    "findingBudget": 12,
+    "singleAgentBudget": 8,
+    "minBudgetPerAgent": 2,
+    "wholeDiffLensMinBudget": 3,
+    "refactorGrowthRatio": 0.3,
+    "maxAcceptedFindings": 5
+  }
+}

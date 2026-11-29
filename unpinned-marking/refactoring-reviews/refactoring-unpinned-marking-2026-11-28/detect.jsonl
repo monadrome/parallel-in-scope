@@ -1,0 +1,4 @@
+{"agent": "M", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 1, "status": "completed", "seconds": 168, "findings": 1, "progress": "agents/M/attempt-1.progress.jsonl"}
+{"agent": "D", "reviewer": "kiro", "model": "gpt-5.6-terra", "attempt": 1, "status": "completed", "seconds": 47, "findings": 0, "progress": "agents/D/attempt-1.progress.jsonl"}
+{"agent": "S", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 1, "status": "completed", "seconds": 175, "findings": 1, "progress": "agents/S/attempt-1.progress.jsonl"}
+{"agent": "T", "reviewer": "kiro", "model": "gpt-5.6-terra", "attempt": 1, "status": "completed", "seconds": 30, "findings": 0, "progress": "agents/T/attempt-1.progress.jsonl"}
