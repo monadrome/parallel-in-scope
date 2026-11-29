@@ -18,12 +18,11 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proposal_md import unfenced_lines  # noqa: E402
+from proposal_md import tracked_top_level_design_documents, unfenced_lines  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,19 +58,11 @@ MODEL_IDS = re.compile(
 
 
 def live_contracts(root: Path) -> list[str]:
-    result = subprocess.run(
-        ["git", "ls-files", "design/*.md"],
-        cwd=root,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    documents = []
-    for relative in result.stdout.splitlines():
-        parts = relative.split("/")
-        if len(parts) == 2 and parts[1] not in EXCLUDED and (root / relative).is_file():
-            documents.append(relative)
-    return sorted(documents)
+    return [
+        f"design/{name}"
+        for name in tracked_top_level_design_documents(root)
+        if name not in EXCLUDED
+    ]
 
 
 def line_findings(line: str) -> list[str]:

@@ -1,4 +1,4 @@
-"""Shared Markdown visibility and proposal-identity primitives for the design gates.
+"""Shared Markdown visibility, design-document discovery, and proposal-identity primitives for the design gates.
 
 Both ``check-design-routes.py`` and ``check-proposal.py`` read proposal files through the
 same rules: HTML comments and code fences hide content, the abstract section heading is
@@ -8,6 +8,8 @@ diverge where their granularity differs by design.
 """
 
 import re
+import subprocess
+from pathlib import Path
 
 NAME_RE = re.compile(r"^P([0-9]{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 SUMMARY_RE = re.compile(
@@ -32,3 +34,20 @@ def unfenced_lines(text: str):
             fence = match[1]
             continue
         yield number, line
+
+
+def tracked_top_level_design_documents(root: Path) -> list[str]:
+    """File names of the tracked, existing top-level ``design/*.md`` documents, sorted."""
+    result = subprocess.run(
+        ["git", "ls-files", "design/*.md"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    names = []
+    for relative in result.stdout.splitlines():
+        parts = relative.split("/")
+        if len(parts) == 2 and (root / relative).is_file():
+            names.append(parts[1])
+    return sorted(names)
