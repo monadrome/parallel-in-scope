@@ -333,7 +333,7 @@ class MergeTest(RepoTestCase):
         self.write_findings("S", [self.finding()])
         self.write_findings("C", [self.finding(rule="C02")])
         (self.run_dir / "agents" / "S" / "seat.json").unlink()
-        (self.run_dir / "agents" / "C" / "seat.json").write_text(json.dumps({"reviewer": "", "model": "m"}), encoding="utf-8")
+        (self.run_dir / "agents" / "C" / "seat.json").write_text(json.dumps({"reviewer": "x", "model": "  "}), encoding="utf-8")
         status, result, _ = self.run_script("merge", str(self.run_dir))
         self.assertEqual(status, 1)
         statuses = {a["id"]: a["status"] for a in result["agents"]}
@@ -380,6 +380,9 @@ prompt = sys.argv[1]
 agent = prompt.split("detector `", 1)[1].split("`", 1)[0]
 mode = sys.argv[2]
 if mode == "hang":
+    time.sleep(60)
+if mode == "print-then-hang":
+    print(json.dumps({"agent": agent, "summary": "s", "findings": []}), flush=True)
     time.sleep(60)
 if mode == "hang-child":
     child = subprocess.Popen([sys.executable, "-c", "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"])
@@ -464,6 +467,35 @@ class DetectTest(RepoTestCase):
         _, result, _ = self.run_script("merge", str(self.run_dir))
         merged = {a["id"]: a for a in result["agents"]}["M"]
         self.assertEqual((merged["status"], merged["model"]), ("completed", "vendor/model-y"))
+
+    def test_a_failed_re_plan_keeps_the_previous_results(self):
+        self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
+        agent_dir = self.run_dir / "agents" / "M"
+        with mock.patch.object(review, "render_brief", side_effect=review.RunError("boom")):
+            status, _, _ = self.run_script("plan", "--base", self.base, "--output-dir", str(self.run_dir), "--force")
+        self.assertEqual(status, 2)
+        self.assertTrue((agent_dir / "findings.json").exists())
+        self.assertTrue((agent_dir / "seat.json").exists())
+
+    def test_a_forced_re_plan_clears_dropped_detectors_and_the_merge(self):
+        self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
+        self.run_script("merge", str(self.run_dir))
+        orphan = self.run_dir / "agents" / "gone"
+        orphan.mkdir()
+        (orphan / "findings.json").write_text("{}", encoding="utf-8")
+        self.plan("--force")
+        self.assertFalse((orphan / "findings.json").exists())
+        self.assertFalse((self.run_dir / "merged.json").exists())
+        self.assertFalse((self.run_dir / "plan.json.tmp").exists())
+
+    def test_a_timed_out_attempt_saves_no_findings(self):
+        self.mode = "print-then-hang"
+        status, result, _ = self.run_script(
+            "detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M",
+            "--timeout", "2", "--kill-grace", "1",
+        )
+        self.assertEqual(result["detectors"][0]["status"], "timeout")
+        self.assertFalse((self.run_dir / "agents" / "M" / "findings.json").exists())
 
     def test_a_forced_re_plan_drops_the_previous_seat_and_findings(self):
         self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M")
