@@ -25,18 +25,18 @@ by default. Check `git status --short design/` for uncommitted analysis inputs.
 
 | Document | Summary |
 |---|---|
-| [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md) | **Group declaration contract + review baseline**: the one-shot chained draft `group(name, timeout).par(key, par, taskCode)….runAll()`, the three-stage builder, compile-time type safety via reference-identity `TaskKey<T>`, value views without runtime type tokens, uniform admission and a single lifecycle; §9 holds the review and verification lessons |
-| [synchronous-scope-exit.md](synchronous-scope-exit.md) | **Synchronous exit contract**: `runAll()`/`Par.map` execute synchronously on the calling thread to completion or failure, external root cancellation does not depend on a run handle, bounded cleanup waits, and late failures after cancellation get log levels by source |
-| [task-group-api-and-options.md](task-group-api-and-options.md) | TaskGroup goals and non-goals, the Group/Batch semantic boundary, option types (`BatchOptions`/`TaskOptions` + `closeGrace`), result types (`TaskGroupResult`/`TaskTermination`) |
-| [task-group-lifecycle.md](task-group-lifecycle.md) | TaskGroup object and context lifecycles (MemberState, TaskExecutionContext, SubmissionScope, TTL boundaries), structural parent/cancellation parent/deadline decoupling, the state machine and completion reasons, ParRuntime shutdown and resource ownership |
-| [task-group-submission.md](task-group-submission.md) | The freeze and uniform submission contract, declaration-phase validation, executor rejection, and the reuse boundary of the two-phase submission kernel `TaskSubmissions` |
-| [task-group-cancellation.md](task-group-cancellation.md) | TaskGroup cancellation token topology, direct member-cancel cascade, fail-fast, deadline computation and timers, member bind-skip policy, and the `originState()` attribution rules |
-| [task-group-observability-and-verification.md](task-group-observability-and-verification.md) | TaskGroup member observation snapshots (terminal `TaskExitObservation`), group-level completion observation (synchronous return), Group-side executor-wait rules (graph model in task-graph.md), concurrency invariants, the required test matrix, and acceptance criteria |
-| [task-group-terminal-combine.md](task-group-terminal-combine.md) | The optional single terminal combine task: full join, results, cancellation, observation, drawbacks, and non-goals |
-| [batch-terminal-combine.md](batch-terminal-combine.md) | The `Par.mapAndCombine` batch terminal combine contract: prepared and bound in one admission, exactly-once success-gated submission, shared deadline/cancellation lifecycle, graph-edge honesty, and empty-input rejection |
-| [batch-settle-attribution.md](batch-settle-attribution.md) | Batch elements and the terminal combine are attributed at **settle time**: the pin listener registered before bind, freezing waits for pins rather than the cleanup budget, an execution self-throwing CE/IE is FAILED(USER_CODE_FAILURE), and the difference scope versus freeze-time classification with the accepted residual |
-| [task-group-adopted-futures.md](task-group-adopted-futures.md) | **Group members adopting external futures contract**: `adopt` declares an in-flight `ListenableFuture` as a member; the group token cancels the source with the same cancellation intent, bind before connect, admission failure abandons the source; values enter ordinary combines and frozen results, with resources managed by the external pipeline or the recipient; a producer `Par` puts nested waits into the executor wait graph |
-| [task-termination-and-scope.md](task-termination-and-scope.md) | `[beta]` **Task termination and scope reason contract**: the unified model of logical termination, execution claim, live state, post-exit observation, and the single primary cause of Batch/Group |
+| [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md) | Group declaration: the one-shot typed draft and `TaskKey<T>` reads; read when changing how groups are declared |
+| [synchronous-scope-exit.md](synchronous-scope-exit.md) | Synchronous exit of `runAll`/`map`: results, aggregate reads, cleanup; read when changing scope return or late logs |
+| [task-group-api-and-options.md](task-group-api-and-options.md) | Group/Batch boundary, option and result types; read when adding an option or changing result shapes |
+| [task-group-lifecycle.md](task-group-lifecycle.md) | Group object and context lifecycles, the three parents, state machine; read when changing group runtime state |
+| [task-group-submission.md](task-group-submission.md) | Freeze and uniform submission, rejection, the shared kernel; read when changing admission or handoff |
+| [task-group-cancellation.md](task-group-cancellation.md) | Group token topology, fail-fast, deadlines, attribution; read when changing group cancellation or timeouts |
+| [task-group-observability-and-verification.md](task-group-observability-and-verification.md) | Group observation snapshots, executor-wait rules, invariants; read when changing group observation or races |
+| [task-group-terminal-combine.md](task-group-terminal-combine.md) | The optional group terminal combine; read when changing combine gating, threads, or its inline guard |
+| [batch-terminal-combine.md](batch-terminal-combine.md) | `Par.mapAndCombine` combine invariants; read when changing the batch combine's lifecycle or attribution |
+| [batch-settle-attribution.md](batch-settle-attribution.md) | Batch elements attributed when they settle; read when changing how batch outcomes freeze |
+| [task-group-adopted-futures.md](task-group-adopted-futures.md) | Group members adopting external futures; read when changing `adopt` ownership, cancellation, or values |
+| [task-termination-and-scope.md](task-termination-and-scope.md) | `[beta]` Task and scope termination model; read when changing termination, claims, or primary causes |
 
 Related decisions (load only when the task touches the corresponding decision background or boundary):
 
@@ -54,8 +54,8 @@ Related decisions (load only when the task touches the corresponding decision ba
 
 | Document | Summary |
 |---|---|
-| [task-graph.md](task-graph.md) | **Executor wait graph contract**: a runtime-owned, always-on, append-only executor waits-for graph; only synchronous waits form edges, both ends must be executors registered with this runtime, one admission's edges install atomically, the hot path is read-only, installation is CAS; reports carry cyclic strongly connected components and one concrete cycle, admission threads never log, and the semantics are "structural risk once observed"; rejected alternatives (request-level scopes, static queries and policy switches, enumerating all simple cycles, aging edges by time, rejecting on cycles) |
-| [task-identity.md](task-identity.md) | `[beta]` **Task identity contract**: the disjoint unit/group-run identity spaces and their minting, the closed `TaskId` hierarchy as the single kind source, kind+label equality as reconciliation, ids as process-local diagnostics only; rejected alternatives (phantom tags + Kind enum, value-only single class, two independent top-level classes) |
+| [task-graph.md](task-graph.md) | Runtime executor wait graph; read when changing wait recording, cycle detection, or its reports |
+| [task-identity.md](task-identity.md) | `[beta]` Unit and group-run identities (`TaskId`); read when minting or comparing task identities |
 
 Related decisions:
 
@@ -71,9 +71,9 @@ Related decisions:
 
 | Document | Summary |
 |---|---|
-| [cancellation-model.md](cancellation-model.md) | **Cancellation model overview (navigation, holds no rules)**: the six layers — decision/propagation/execution/cooperation/attribution/exit — with their authoritative contracts, the four cancellation sources and non-sources, the order one cancellation passes through the layers, token topologies per entry point, and easily confused facts; read this before changing cancellation-related mechanisms, then follow its index into the specific contracts |
-| [cancellation-propagation.md](cancellation-propagation.md) | The Guava `ListenableFuture` cancellation-propagation mechanics (the direction differences of transform/catching/addCallback/aggregate futures), the semantics `CancellationToken.bind` depends on, and the source index |
-| [sliding-window-refill.md](sliding-window-refill.md) | The sliding-window event-driven refill contract: the caller completes the initial window, completing threads claim the next element, the window cap and cancellation/failure handling, and the framework thread O(1) resource bound |
+| [cancellation-model.md](cancellation-model.md) | Navigation map of the cancellation layers (no rules); read first before changing any cancellation mechanism |
+| [cancellation-propagation.md](cancellation-propagation.md) | Guava cancellation-propagation mechanics `bind` relies on; read when wiring futures to tokens |
+| [sliding-window-refill.md](sliding-window-refill.md) | Event-driven sliding-window refill; read when changing batch windowing, refill threads, or abandonment |
 
 Related decisions:
 
@@ -93,18 +93,18 @@ Related decisions:
 
 | Document | Summary |
 |---|---|
-| [extension-and-wrapping.md](extension-and-wrapping.md) | The extension boundary contract: the only user extension point is task code itself (self-wrapping — no decorator SPI, with the deferral rationale and re-entry conditions), the three premises and three invariants (I1 structure / I2 synchronous dynamic scope / I3 detection only), the three objects users can wrap (thread pool/Callable/FutureTask), the 14 problem classes to avoid, self-wrapping rules (MDC/tracing/metrics/retry), and the contract and verification matrix |
-| [interruption-contract.md](interruption-contract.md) | The cross-layer interruption-handling rules: the general rule and the three owner classes, P1–P4, the core design (cancellation is the semantics, caller interruption is not a cancellation signal plus user duties, borrowed-thread isolation as the only lossy exception, delivery stays in bounds and the delivery marker), per-role rules (including the checkpoint cancellation confirmation's source marker), and the verification matrix; the P1–P4 summary lives in core/AGENTS.md |
-| [runner-interrupt-delivery.md](runner-interrupt-delivery.md) | The runner exit and cancellation interrupt-delivery handshake, the volatile-ordering proof, and the regression-verification and independent-review records |
-| [execution-future-simplification.md](execution-future-simplification.md) | The execution-phase non-blocking query contract, the cancellation/terminality race, the trade-offs and migration of moving automatic purge to an experimental branch, and the verification and review records |
+| [extension-and-wrapping.md](extension-and-wrapping.md) | The extension boundary and self-wrapping rules; read when wrapping executors, Callables, or context |
+| [interruption-contract.md](interruption-contract.md) | Interrupt-flag rules P1–P4 and per-role duties; read when code touches interruption or blocking waits |
+| [runner-interrupt-delivery.md](runner-interrupt-delivery.md) | The runner exit and cancel-interrupt handshake proof; read when changing runner exit or interrupt delivery |
+| [execution-future-simplification.md](execution-future-simplification.md) | Non-blocking execution phase queries and removed auto-purge; read when changing `phase()` or queue cleanup |
 
 ### Repository process
 
 | Document | Summary |
 |---|---|
-| [issue-automation.md](issue-automation.md) | The optional issue→triage→agent mechanism: the trust boundary (execution reads only trusted-identity text; no execution-capable agent on issue events), the label state machine and vetoes, triage managing only its own labels, selection and backpressure, the runner's enforced gates (clean export builds, reverse verification, PIT freshness, independent re-review, waiting for CI by SHA), merging into the dev line only, and the paths requiring human merging |
-| [llm-review-benchmark.md](llm-review-benchmark.md) | **LLM review benchmark live contract**: daily `/multi-review` goes through the TypeScript CLI; immutable raw evidence, versioned clusters/verdicts/gold and recomputable metrics; the four-state verdict, open-world recall boundaries, the 51m layered budget, gold isolation and security boundaries; the rejected pure Skill/Python core/text dedup/single total score/first-phase service alternatives |
-| [proposal-lifecycle.md](proposal-lifecycle.md) | Proposal tracking, abstracts, landing and rejection deletion preconditions, historical back-references, routes, and residual gates; read when maintaining proposals or harvesting analysis drafts |
+| [issue-automation.md](issue-automation.md) | The optional issue triage and unattended runner; read when changing the runner, its labels, or its gates |
+| [llm-review-benchmark.md](llm-review-benchmark.md) | The `/multi-review` CLI and benchmark protocol; read when changing review runs, verdicts, or metrics |
+| [proposal-lifecycle.md](proposal-lifecycle.md) | Proposal tracking, landing, and rejection; read when maintaining proposals or harvesting analysis drafts |
 
 Related decisions and engineering entries:
 
@@ -125,10 +125,10 @@ Related decisions and engineering entries:
 
 | Document | Summary |
 |---|---|
-| [first-principles.md](first-principles.md) | The project's axiom layer: the structured-concurrency starting points, the derived core decisions, and the evaluation criteria for new requirements; consult this first when evaluating any new feature/concept |
-| [decision-log.md](decision-log.md) | The conclusions, rejection reasons, and current landing places of rejected, superseded, or harvested directions; check here before reopening an old direction |
-| [docs/zh/design/philosophy.md](../docs/zh/design/philosophy.md) ([en](../docs/en/design/philosophy.md)) | The concurrency library's subtraction philosophy: core trade-offs and boundaries, for evaluating whether a new feature fits the project's positioning (a published site page, kept in place) |
-| [docs/zh/design/idea-graveyard.md](../docs/zh/design/idea-graveyard.md) ([en](../docs/en/design/idea-graveyard.md)) | Capabilities explicitly not provided, with alternatives; check the rejection records before introducing a new feature (a published site page, kept in place) |
+| [first-principles.md](first-principles.md) | The project's axioms and evaluation criteria; read first when evaluating any new feature or concept |
+| [decision-log.md](decision-log.md) | Rejected, superseded, or harvested directions with reasons; read before reopening an old direction |
+| [docs/zh/design/philosophy.md](../docs/zh/design/philosophy.md) ([en](../docs/en/design/philosophy.md)) | The subtraction philosophy (published page); read when judging whether a feature fits the project |
+| [docs/zh/design/idea-graveyard.md](../docs/zh/design/idea-graveyard.md) ([en](../docs/en/design/idea-graveyard.md)) | Capabilities not provided, with alternatives (published page); read before introducing a feature |
 
 ## In-flight proposals
 | Proposal | Summary |
