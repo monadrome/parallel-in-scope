@@ -3,7 +3,6 @@
 
 from pathlib import Path, PurePosixPath
 import re
-import subprocess
 import sys
 from urllib.parse import unquote, urlparse
 
@@ -14,7 +13,7 @@ BACK_REFERENCE_RE = re.compile(r"\bproposal:(P[0-9]{4})(?![a-zA-Z0-9])")
 INLINE_CODE_RE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proposal_md import NAME_RE, SUMMARY_RE, unfenced_lines  # noqa: E402
+from proposal_md import NAME_RE, SUMMARY_RE, tracked_top_level_design_documents, unfenced_lines  # noqa: E402
 BETA_TAG = "[beta]"
 BETA_MARKER_RE = re.compile(r"^>\s*Stability:\s*beta\b", re.MULTILINE)
 
@@ -44,19 +43,7 @@ def route_tables(text: str) -> dict[str, dict[PurePosixPath, str]]:
 
 
 def tracked_live_documents() -> list[str]:
-    result = subprocess.run(
-        ["git", "ls-files", "design/*.md"],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    documents = []
-    for relative in result.stdout.splitlines():
-        path = PurePosixPath(relative)
-        if len(path.parts) == 2 and path.name != "AGENTS.md" and (ROOT / relative).is_file():
-            documents.append(path.name)
-    return sorted(documents)
+    return [name for name in tracked_top_level_design_documents(ROOT) if name != "AGENTS.md"]
 
 
 def check_routes(documents: set[PurePosixPath], targets: dict[PurePosixPath, str],
