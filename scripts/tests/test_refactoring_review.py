@@ -222,8 +222,9 @@ class ReviewerArgvTest(unittest.TestCase):
     def test_seat_parsing(self):
         self.assertEqual(review.parse_seat("codex"), ("codex", None))
         self.assertEqual(review.parse_seat("codex:zcode/GLM-5.4"), ("codex", "zcode/GLM-5.4"))
-        with self.assertRaises(review.RunError):
-            review.parse_seat(":model")
+        for spec in (":model", "codex:"):
+            with self.subTest(spec=spec), self.assertRaises(review.RunError):
+                review.parse_seat(spec)
 
 
 class RoutesAndRulesTest(RepoTestCase):
