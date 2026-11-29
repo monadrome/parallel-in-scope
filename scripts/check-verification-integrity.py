@@ -151,9 +151,12 @@ _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = fr
 # Global installation slot removal (2026-11-28): ParRuntime.installGlobal and ParRuntime.global
 # left the public API, so the slot's own test file and the ParRuntimeTest cases that exercised
 # installation went with them. No replacement: no remaining behavior reads or releases the slot.
+# validatesPoliciesNamesAndStaticGlobalInstallation was renamed rejectsBlankParIdsAndNullExecutors
+# with its assertions unchanged; it never exercised installation.
 _GLOBAL_SLOT_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     (f"{_CORE_TESTS}ParRuntimeTest.java", "V2", case)
     for case in (
+        "validatesPoliciesNamesAndStaticGlobalInstallation",
         "installsAndReturnsTheProcessGlobalOnlyOnce",
         "closingTheInstalledInstanceReleasesTheGlobalSlot",
         "installingAClosedRuntimeIsRejected",
