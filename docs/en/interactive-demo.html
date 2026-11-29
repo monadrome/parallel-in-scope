@@ -400,7 +400,10 @@ httpPar.map(userIds, user -&gt; {
         <div class="code-head"><i></i><i></i><i></i><span>DeadlockDetection.java</span></div>
         <pre><code class="java">BatchOptions handleOrders = BatchOptions.timeout("handleOrders", Duration.ofSeconds(5));
 BatchOptions syncOrders = BatchOptions.timeout("syncOrders", Duration.ofSeconds(2));
-// runtime：组合根创建并注入的 ParRuntime
+ParRuntime runtime = ParRuntime.builder()
+    .register(ParId.of("http"), httpPool)
+    .register(ParId.of("database"), databasePool)
+    .build();
 Par http = runtime.par(ParId.of("http"));
 Par database = runtime.par(ParId.of("database"));
 
