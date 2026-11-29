@@ -97,7 +97,6 @@ Related decisions:
 | [interruption-contract.md](interruption-contract.md) | The cross-layer interruption-handling rules: the general rule and the three owner classes, P1–P4, the core design (cancellation is the semantics, caller interruption is not a cancellation signal plus user duties, borrowed-thread isolation as the only lossy exception, delivery stays in bounds and the delivery marker), per-role rules (including the checkpoint cancellation confirmation's source marker), and the verification matrix; the P1–P4 summary lives in core/AGENTS.md |
 | [runner-interrupt-delivery.md](runner-interrupt-delivery.md) | The runner exit and cancellation interrupt-delivery handshake, the volatile-ordering proof, and the regression-verification and independent-review records |
 | [execution-future-simplification.md](execution-future-simplification.md) | The execution-phase non-blocking query contract, the cancellation/terminality race, the trade-offs and migration of moving automatic purge to an experimental branch, and the verification and review records |
-| [confirmed-proposal-defects.md](confirmed-proposal-defects.md) | Current reproductions of proposal defects, their item-by-item retain/defer/reject dispositions, narrow fixes and independent verification records; the landing constraints for document recipes and release summaries |
 
 ### Repository process
 

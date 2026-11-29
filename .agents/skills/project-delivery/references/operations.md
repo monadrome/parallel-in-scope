@@ -19,6 +19,10 @@ Read only the section matching the operation. This is not authorization to relea
   `main` -- a maintainer action outside the development line. A matching
   `v0.5.0-SNAPSHOT` tag remains the manual publication path that bypasses this
   date gate; snapshot tags never create a GitHub Release.
+- The Snapshot run's summary claims publication only from the deploy step's
+  successful outcome, never from the gate decision, and distinguishes a failed
+  or skipped deploy from a skipped gate. It does not claim that Central already
+  serves a byte-identical artifact.
 - Dependabot reads `.github/dependabot.yml` from the default branch. Sync that
   file to `main` as a maintainer action; its update entries target `dev/v0.5.0`.
 

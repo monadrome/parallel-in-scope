@@ -193,6 +193,7 @@ Self-wrapping needs no extension point from the library.
 | R6 | **No swallowing exceptions/interruption**: MUST NOT catch and return a normal value to erase a failure; after catching an interruption, MUST restore the interrupt flag (P12) |
 | R7 | **No cross-thread assumptions**: on the inline path (caller-thread rejection fallback), capture and execution may share a thread; replay MUST be idempotent and harmless (P13) |
 | R8 | **Thread safety**: shared wrapper utility instances are invoked concurrently by many tasks and MUST NOT hold per-invocation mutable state |
+| R9 | **Documented recipes compile and teach the contract**: examples in user documentation MUST compile against the documented `Function`/`Callable` shape and follow interruption P1–P4; TTL/MDC bridges MUST restore the original context on the same thread, including nested and direct execution (R2); IO teaching MUST distinguish interrupt delivery, client wait timeouts, and the independent execution-exit boundary. Historical source: `proposal:P0011` |
 
 **Visibility**: an in-execution `finally` is not guaranteed to run before the future's
 completion notification — under a cancellation race the future may go terminal first; post
