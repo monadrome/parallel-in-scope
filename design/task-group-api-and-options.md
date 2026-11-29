@@ -71,9 +71,8 @@ Group MUST NOT be implemented through `Par.map(singletonList, ...)`, and MUST NO
 
 ## 3. Public API
 
-Public types live uniformly in `io.github.monadrome.parallelinscope`. The execution kernel
-shares the package, but must stay package-private; visibility must not be widened for
-cross-package calls.
+Public types live uniformly in `io.github.monadrome.parallelinscope`; the execution kernel shares
+the package and stays package-private (the maintainer note in `package-info.java`).
 
 The declaration chain (`GroupStart`/`GroupStep`/`CombinedGroupStep`), the value view
 (`GroupValues`), and the submission shape are governed by
@@ -91,10 +90,10 @@ type lets `parallelism` be written in a member position — a field "parsed but 
 the user believes a concurrency cap was set, and the runtime silently ignores it. Fields must
 be inexpressible at the type level, not warned against in documentation.
 
-| Option type | Sole position | Fields | Consumer of each field |
-|---|---|---|---|
-| `BatchOptions` | `Par.map` / `Par.mapAndCombine` | name / parallelism / timeout / rejectEnqueue / closeGrace / request source | batch unit resolution, the sliding window's concurrency cap, `SubmissionAwareBlockingQueue` enqueue refusal (§3.2.1), bounded cleanup budget, execution-token request cancellation |
-| `TaskOptions` | `par(...)`, `combine(...)` declarations | timeout / rejectEnqueue | that task execution's deadline, `SubmissionAwareBlockingQueue` enqueue refusal (§3.2.1) |
+`BatchOptions` is accepted only by `Par.map` / `Par.mapAndCombine`, and `TaskOptions` only by the
+`par(...)` and `combine(...)` declarations. Each type's fields are listed by its Javadoc and locked
+by the `scripts/check-api-surface.py` baseline; the rule that decides them is "Fields equal the
+consumption set" below.
 
 The public queue types' names describe their contracts directly (proposal:P0038):
 `SubmissionAwareBlockingQueue` reads `rejectEnqueue` from the submission scope and refuses
@@ -176,13 +175,10 @@ any resolution result or execution behavior):
   and a Par not belonging to the owner `ParRuntime` fails at declaration; site-dependent
   validation (whether an inherit deadline exists) stays at submission.
 
-**The kernel is agnostic to option types.** `MultiTaskContext.resolve(...)` MUST NOT accept
-public option types; each option type provides a package-private adapter method folding its
-options into the kernel carrier (name, requestedParallelism, timeout, rejectEnqueue).
-The member side adapts from `TaskOptions` (name is the member declaration name,
-requestedParallelism is always 1), and the batch side adapts from `BatchOptions`. Request
-sources do not enter `UnitSpec`; they are wired into the execution token separately at
-admission. The resolution entry and the three-parent decoupling semantics are in
+**The kernel is agnostic to option types.** Unit resolution reads only the kernel carrier
+`UnitSpec`, never a public option type; the adapters and their field mapping are documented on
+`UnitSpec`. Request sources do not enter `UnitSpec`; they are wired into the execution token
+separately at admission. The resolution entry and the three-parent decoupling semantics are in
 [Lifecycle and state machine §5](task-group-lifecycle.md).
 
 #### 3.2.1 Admission diagnostics
@@ -242,15 +238,12 @@ and `cancellationReason()`; the kind is only `SUCCESS`, `FAILED`, or
 The full model is in the [task termination and scope reason contract](task-termination-and-scope.md).
 
 `TaskGroupResult<R>`'s accessor surface takes [synchronous exit contract §3](synchronous-scope-exit.md)
-as its single source of truth (`results`/`resultOf`/`resultAt`,
-`valuesResult`/`terminalResult`, `valuesOrThrow()`/`terminalValueOrThrow()`,
-`executionExitConfirmed()`/`unexitedExecutions()`, and the `members()`/`terminal()` snapshots).
+as its single source of truth.
 
-Member completion snapshots are unified as `TaskExitObservation` (shared by batch elements and
-group members), with fields `taskName()`/`unitId()`/`taskIndex()`/three
-timestamps/`termination()`/`result()`/`failure()`. Member snapshots in group results are rebuilt
-from completion signals, retaining real success values and final times; `taskIndex()` is always
-0 for group members; `taskName()` is the member declaration name.
+Member completion snapshots are unified as `TaskExitObservation`, shared by batch elements and
+group members. Member snapshots in group results are rebuilt from completion signals, retaining
+real success values and final times; `taskIndex()` is always 0 for group members, and
+`taskName()` is the member declaration name.
 
 Requirements:
 
