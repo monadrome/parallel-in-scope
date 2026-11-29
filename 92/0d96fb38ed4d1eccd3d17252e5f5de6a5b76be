@@ -1,0 +1,21 @@
+scripts/tests/test_check_design_content.py
+  s_a72c1b4c0bbfd6::t_eebbf91b64511c 86,95-97,99
+scripts/check-design-content.py
+  s_a72c1b4c0bbfd6::t_eebbf91b64511c 37,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "920d96fb38ed4d1eccd3d17252e5f5de6a5b76be",
+  "prompts": {},
+  "sessions": {
+    "s_a72c1b4c0bbfd6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a226de-a504-7322-b831-3c917110d91d",
+        "model": "ctrip-ada/claude-auto[1M]"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
