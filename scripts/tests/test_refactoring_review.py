@@ -401,7 +401,9 @@ class DetectTest(RepoTestCase):
         self.addCleanup(review.REVIEWERS.pop, "fake")
 
     def test_detect_runs_every_detector_and_saves_findings(self):
-        status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--concurrency", "2")
+        status, result, err = self.run_script(
+            "detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--concurrency", "2"
+        )
         self.assertEqual(status, 0, err)
         self.assertEqual({d["agent"] for d in result["detectors"]}, {a["id"] for a in self.plan_data["agents"]})
         for agent in self.plan_data["agents"]:
@@ -409,7 +411,7 @@ class DetectTest(RepoTestCase):
             self.assertEqual(saved["agent"], agent["id"])
         status, _, _ = self.run_script("merge", str(self.run_dir))
         self.assertEqual(status, 0)
-        self.assertEqual(sorted(result["unpinned"]), sorted(a["id"] for a in self.plan_data["agents"]))
+        self.assertEqual(result["unpinned"], [])
 
     def test_detect_refuses_unpinned_or_seatless_detectors(self):
         status, _, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake")
@@ -419,6 +421,26 @@ class DetectTest(RepoTestCase):
         self.assertEqual(status, 2)
         self.assertIn("no seat", err)
         self.assertEqual(self.models, [])
+
+    def test_merge_excludes_detectors_whose_latest_attempt_was_unpinned(self):
+        status, result, err = self.run_script(
+            "detect", str(self.run_dir), "--reviewer", "fake", "--allow-unpinned", "--only", "M"
+        )
+        self.assertEqual(status, 0, err)
+        self.assertEqual(result["unpinned"], ["M"])
+        status, result, _ = self.run_script("merge", str(self.run_dir))
+        self.assertEqual(status, 1)
+        self.assertEqual({a["id"]: a["status"] for a in result["agents"]}["M"], "unpinned")
+        status, _, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
+        self.assertEqual(status, 0, err)
+        _, result, _ = self.run_script("merge", str(self.run_dir))
+        self.assertEqual({a["id"]: a["status"] for a in result["agents"]}["M"], "completed")
+
+    def test_unpinned_plan_seat_points_to_a_re_plan(self):
+        run_dir, _, _ = self.plan("--reviewers", "fake", "--force")
+        status, _, err = self.run_script("detect", str(run_dir), "--reviewer", "fake:vendor/model-x")
+        self.assertEqual(status, 2)
+        self.assertIn("re-plan with --reviewers", err)
 
     def test_detect_passes_and_records_the_pinned_model(self):
         status, result, err = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
