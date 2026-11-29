@@ -1,6 +1,6 @@
 # Delivery ledger
 
-Each delivery to the development line leaves one JSON record under `ledger/`.
+Each code delivery to the development line leaves one JSON record under `ledger/`.
 The record keeps the process numbers of that change: review rounds, rule
 findings and their dispositions, local gate failures, maintainer
 interventions, PIT inconclusive rate, and implementer usage. The ledger exists
@@ -24,9 +24,10 @@ time.
 
 ## When to record
 
-Record every delivery except the mechanical route of the Task Routes table in
-the root `AGENTS.md`. Issue-runner sessions record too; the record is one more
-local commit that the runner pushes with the rest.
+Record every code delivery except the mechanical route of the Task Routes table in
+the root `AGENTS.md`. Skill, instruction, and documentation deliveries write no record.
+Issue-runner sessions that change code record too; the record is one more local
+commit that the runner pushes with the rest.
 
 After the change's last commit and before the rebase and push, run `record`
 and commit the file alone as `chore: record delivery <topic>`. A separate

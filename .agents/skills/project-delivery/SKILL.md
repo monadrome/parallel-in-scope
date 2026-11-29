@@ -89,9 +89,10 @@ unreadable review is blocked, not clean.
 
 ### 4. Record And Deliver
 
-For a non-mechanical delivery, read `verification/delivery-ledger.md` and record the change
-after its last implementation/fix commit; commit the ledger alone as
-`chore: record delivery <topic>`. Record unknown usage as unknown.
+For a non-mechanical code delivery, read `verification/delivery-ledger.md` and record the
+change after its last implementation/fix commit; commit the ledger alone as
+`chore: record delivery <topic>`. Skill, instruction, and documentation deliveries write no
+record. Record unknown usage as unknown.
 
 Before pushing, read Current Development Line in [operations](references/operations.md),
 including for ordinary development delivery: its push can trigger snapshot publication.
