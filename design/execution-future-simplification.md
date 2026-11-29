@@ -64,6 +64,9 @@ execution, or that the thread has been handed back to the executor.
   delivery, or the delivery threw and afterDone never ran.
 - After exit cleanup publishes `TERMINAL`, a late cancellation cleanup MUST NOT regress the
   state to `CANCEL_REQUESTED_RUNNING`.
+- Exit cleanup MUST publish `TERMINAL` even when restoring the entry interrupt flag throws (a
+  custom `Thread.interrupt` can): publication sits in the `finally` around the restore, so a
+  completed task never stays `RUNNING`.
 - A query is a concurrent snapshot, not a complete phase history; callers may miss intermediate
   phases. Concurrent phase/future reads are not a cross-field transaction and MUST NOT be used
   as proof of "certainly running at cancellation" or "the thread was certainly handed over".
@@ -114,69 +117,12 @@ by this explicit implementation request: the removed monitor was previously used
 notification ordering, the retained delivery protocol is unchanged, and CAS continues to
 arbitrate execution rights as before.
 
-## Verification and adversarial review
+## Regression locks
 
-The verification scope includes cancellation timing × mayInterrupt, delayed/throwing interrupt
-delivery, self-cancellation, duplicate run, cancellation between submission-failure claim and
-settlement, capture release, execution completion, inline isolation, the public API inventory,
-and application manual purge. The original phase-callback blocking test was changed to pause
-ExecutionRecord's claim inside the test, adding no production callback.
-
-Spotless applied. Related tests passed before the change; the first round after implementation
-passed 89 related tests. The independent verification worktree applied only this change's
-staged diff, excluding the concurrent sliding-window optimization and its tests; the full
-offline `mvn test` on JDK 25 passed all 740 tests, with Java 8 production / Java 11 test
-releases both checked by the build.
-
-### Independent review and dispositions
-
-GPT-6 Astra reviewed read-only in an independent context with a 15-minute budget, covering
-interleavings, contract item-by-item mapping, listener/execution cleanup, Java 8, generics,
-API migration, and test quality; a second read-only round rechecked the fixes and the new
-tests. The audit and verification worktree is kept at
-`/tmp/parallel-simplification-review.53RBoO/`.
-
-- Kept and fixed: publishing TERMINAL after the entry-flag restore — if a custom
-  Thread.interrupt throws during the restore, a completed task would stay RUNNING. The
-  regression test first went red (RUNNING instead of TERMINAL), then turned green after the
-  publish moved into the restore path's finally. The fix guarantees the exceptional restore
-  path also reports the terminal state; the success result and delivery handshake are
-  unchanged.
-- Kept test suggestion: 100 scheduling races cannot guarantee hitting a late afterDone. Added
-  a test-side spy gate that releases the real cancellation cleanup only after the runner
-  publishes TERMINAL, and checks the state does not regress. Only the real method is paused;
-  no Future results or cancellation behavior is faked; no production hook. The second review
-  round confirmed the timing is controllable.
-- Kept documentation suggestion: purge references removed from the demo's current architecture
-  inventory and executor test comments; dated extension-mechanism history and the pinned
-  BACKLOG are not rewritten.
-- Wording corrected: the old implementation used two synchronized regions on one monitor, not
-  two monitors.
-
-The review confirmed item by item that the phase query contract, submission §7.3, extension
-L1–L8, and the interruption contract's delivery clauses (now the "cancel-interrupt delivery
-stays within bounds" section) correspond to the implementation; after the fixes there were no
-blocking findings and no rejected findings.
-
-### Reverse verification
-
-Temporarily removing the phase query's cancellation-supplement logic so it returns only the
-stored state turned both the delayed-interrupt-delivery and delivery-throws tests red:
-expected CANCEL_REQUESTED_RUNNING, actual RUNNING. The supplement logic has been restored, and
-the full verification passed on the restored code. The restore-exception regression was red
-before the fix and green after; the remaining new cases cover behavioral compatibility and
-timing, and do not claim the old implementation necessarily fails.
-
-The standalone demo's `mvn -o test` fails to compile because the existing 0.3.0-SNAPSHOT
-dependency lacks interfaces its sources need, such as ImmediateResult; this change only
-touches the demo's architecture documentation and did not change its sources, pom, or
-dependencies, nor were dependencies installed. This is a pre-existing version mismatch of a
-standalone module and does not block the main library's verification.
-
-Scoped PIT was started twice against `ExecutionPhaseHintFuture` and related root-package
-tests; after the coverage phase, the mutation minions exited on timeout in
-`TaskFutureTest`/sliding-window concurrency waits respectively, producing no classifiable
-`mutations.xml`. This is a tooling limitation of existing long-wait tests interacting with
-PIT's mutation timeout; the 740 normal tests, targeted regressions, and two independent
-read-only review rounds have passed, and this PIT attempt must not be reported as a green
-mutation score.
+`ExecutionPhaseHintFutureTest` owns the phase query contract. The cancellation supplement in
+`phase()` and the `TERMINAL` publication after a throwing restore are registered as
+`phase-query-reports-cancel-requested-running` and
+`terminal-phase-published-after-failed-restore` in the
+[race-claim registry](../verification/race-claims/README.md). A late cancellation cleanup is
+released by a test-side gate only after the runner publishes `TERMINAL`, rather than by scheduling
+races, so the no-regression rule is checked deterministically without a production hook.

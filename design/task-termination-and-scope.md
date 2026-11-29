@@ -40,7 +40,9 @@ code must rely on `TaskTermination`'s kind and cause.
 execution claim:
 
 - a cancellation that wins `UNCLAIMED -> SKIPPED` before the claim leaves the record `SKIPPED`,
-  and the user callable must never execute;
+  and the user callable must never execute; a cancellation landing after the future entered the
+  `RUNNING` phase but before the claim CAS races that CAS, and only a cancellation that wins
+  `UNCLAIMED -> SKIPPED` releases the callable early;
 - a rejected submission skips the record, and the user callable must never execute;
 - a cancellation after the claim CAS succeeds leaves the record `CLAIMED` until execution exits,
   even if the callable was never invoked;
@@ -229,6 +231,11 @@ The stable categories of task-level reasons are:
 | `ABORTED_BY_FAIL_FAST` | A cascade triggered by a sibling failure |
 | `CANCELLED_BY_MEMBER` | A scope cancellation caused by direct member cancellation |
 
+Sources map to categories by who requested the cancellation: a caller-owned `cancelOn` source
+and an explicit group cancel record `CANCELLED_BY_CALLER`; a member adopting an
+already-cancelled source records `CANCELLED_BY_MEMBER`; propagation from an enclosing scope
+keeps `CANCELLED_BY_PARENT_SCOPE`.
+
 Reason objects carry a source identity, used especially for diagnosing multi-level parents and
 multiple members. Enum names cannot substitute for source identity. A task's cancellation reason
 is expressed only by `CancellationReason`; the kernel keeps no second attribution vocabulary
@@ -259,7 +266,11 @@ Every task has exactly one attribution, published by its owning scope's authorit
 element pins its termination when its future settles (the settle-time pin, so the fail-fast its
 own failure commits cannot rewrite its own attribution), and a group member is classified in
 `memberCompleted` from the group token and the member deadline; the observation snapshot and the
-frozen result share the same `TaskTermination`. The token-state-to-cancellation-reason mapping
+frozen result share the same `TaskTermination`. A future that completed with a
+`CancellationException` while its token had committed a cancellation terminates as `Cancelled`
+with the token's reason; it is never projected as `Failed(USER_CODE_FAILURE)` by exception type
+alone, and `ImmediateResult.failure()` still keeps the original exception. The
+token-state-to-cancellation-reason mapping
 (`TokenOutcomes`) reads only committed token state at settle or classification time; there is no
 second recording channel.
 
@@ -270,14 +281,16 @@ were flattened and then rebuilt as `CANCELLED_BY_CALLER`), one fact was stored t
 the termination and the outcome, and the observation snapshot and the frozen result could be
 attributed independently. The rejected alternative was to keep the legacy enum as the internal
 vocabulary with the new model as a projection only: it demotes the documented model to a derived
-view, and the four attribution fixes recorded in §8 all stemmed from such after-the-fact
+view, and four attribution defects found in review (a token-committed cancellation projected as
+a user failure, a fail-fast replayed before its trigger, an early callable release before the
+claim, and caller/member/parent sources flattened) all stemmed from such after-the-fact
 classification.
 
 P0037's staged path consumes `TaskTermination`'s three branches and `CancellationReason`. Java 8
 has no sealed unions, so all public result types use final classes, private constructors, and
 restricted factories.
 
-## 7. Acceptance invariants
+## 7. Invariants
 
 - Logical-termination publication does not wait for a user thread ignoring interruption to
   exit;
@@ -292,28 +305,3 @@ restricted factories.
   failure-selection rules;
 - all rejection, window abandonment, inline-guard, and cancellation interleavings must land on
   `TaskTermination` — no pending future left behind.
-
-## 8. Review-fix record
-
-Independent review found that when a cancellation signal completes the future as a
-`CancellationException` and the legacy attribution used for freezing is `TIMEOUT`, `FAIL_FAST`,
-`GROUP_CANCELLED`, or `MEMBER_CANCELLED`, the result must not be projected as
-`Failed(UserCodeFailure)` by exception type alone. The implementation now selects the
-`TaskTermination` branch by the frozen legacy attribution while continuing to keep the original
-cancellation exception as `ImmediateResult.failure()`, and a regression test covers the
-`FAIL_FAST` path; reverse verification — reverting only that classification fix — observes
-`FAILED`, so the fix protects the three-state contract of this section and §1.
-
-A second independent review round confirmed four more concurrency and source-attribution
-issues, all now fixed:
-
-- When a Batch installs the scope observer only after submission completes, an already
-  completed `ABORTED_BY_FAIL_FAST` could replay before the triggering failure. The fix first made
-  that cancellation a provisional cause; since 2026-11-28 the scope termination is derived at
-  freeze time with failures first (§4), so no observer and no replay order exist.
-- Cancellation while the future has entered the `RUNNING` phase but the execution claim has
-  not yet succeeded now races the `UNCLAIMED -> CLAIMED` CAS; only a cancellation that truly wins
-  `UNCLAIMED -> SKIPPED` releases the callable early.
-- Caller-owned `cancelOn` and explicit group cancel record `CANCELLED_BY_CALLER`; a member
-  adopting an already-cancelled source records `CANCELLED_BY_MEMBER`; parent propagation keeps
-  `CANCELLED_BY_PARENT_SCOPE`.
