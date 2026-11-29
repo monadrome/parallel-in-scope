@@ -24,7 +24,8 @@ time.
 
 ## When to record
 
-Record every code delivery except the mechanical route of the Task Routes table in
+A code delivery changes Java sources or tests, build configuration, or code under `scripts/`
+or `tools/`. Record every code delivery except the mechanical route of the Task Routes table in
 the root `AGENTS.md`. Skill, instruction, and documentation deliveries write no record.
 Issue-runner sessions that change code record too; the record is one more local
 commit that the runner pushes with the rest.

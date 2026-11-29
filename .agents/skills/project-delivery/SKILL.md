@@ -27,7 +27,8 @@ failure. If the environment denies a prescribed action, report the exact command
 working around the denial. After the same user correction twice, propose a preventive rule;
 permission/gate changes require maintainer approval and cannot widen their originating task.
 
-Track failed required checks, decision stops, and user corrections as they occur for the ledger.
+For a code delivery, track failed required checks, decision stops, and user corrections as they
+occur for the ledger.
 
 ## Delivery Steps
 
