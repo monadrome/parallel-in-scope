@@ -3,9 +3,10 @@ name: Snapshot
 # Publish `0.5.0-SNAPSHOT` when the development line has moved past Central's
 # last publication in UTC days, preserving the previous development line's policy.
 #
-# Three triggers share that one gate. `push` publishes a moved line immediately; the daily
-# `schedule` republishes a tip whose publish never reached Central -- a failed deploy or a
-# lost run -- without waiting for the next push; `workflow_dispatch` is the manual fallback.
+# Three triggers share that one gate. `push` publishes a moved line immediately; the
+# every-three-days `schedule` republishes a tip whose publish never reached Central -- a failed
+# deploy or a lost run -- without waiting for the next push; `workflow_dispatch` is the manual
+# fallback.
 # A run that finds nothing newer than Central publishes nothing. The UTC-day rate limit binds
 # every trigger alike: a tip committed on an already-published UTC day never satisfies the
 # gate on a later day either, so a same-day second push waits for a later-dated commit (whose
@@ -22,10 +23,12 @@ name: Snapshot
 on:
   push:
     branches: [dev/v0.5.0]
-  # 02:17 UTC daily. Off the top of the hour because GitHub delays scheduled workflows the
-  # most around popular cron minutes; the gate makes the exact minute uncritical.
+  # 02:17 UTC on every third day of the month (1st, 4th, ..., 31st; the step restarts each
+  # month, so a month end can shorten the gap to one or two days). Off the top of the hour
+  # because GitHub delays scheduled workflows the most around popular cron minutes; the gate
+  # makes the exact minute uncritical.
   schedule:
-    - cron: '17 2 * * *'
+    - cron: '17 2 */3 * *'
   # Manual runs still gate on the same UTC-day rule, so pressing the button twice in a day
   # publishes once -- for a same-day republication that skips the gate, push the
   # `v0.5.0-SNAPSHOT` tag by hand.
