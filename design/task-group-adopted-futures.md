@@ -191,16 +191,3 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
 - **Adopted members accepting `TaskOptions`**: rejectEnqueue would have no
   consumer; member-level timeout is not provided for now — the group deadline is already the
   liveness source, and it can be parameterized when real use cases appear.
-
-## 4. Regression locks
-
-`TaskGroupAdoptedFutureTest` locks the adoption contract in §2, including the scheduled-source
-rules; `AdoptedSourceTest` locks source abandonment before and after connection; the
-`verification/maven-central-consumer` module runs adopted members on the Java 8 runtime.
-
-The scheduled overloads' compile-time diagnostics are a gate rather than a test: after compiling
-core, `python3 scripts/check-adopt-compile-contract.py` compiles Java 8 consumer snippets against
-the built API and requires an Error Prone `DoNotCall` diagnostic with migration guidance for every
-scheduled overload, deprecation diagnostics from ordinary javac, and clean compilation of the
-supported general-future calls under both configurations. It reuses the core Maven compiler
-configuration in a temporary project and writes its logs under `target/adopt-compile-contract/`.

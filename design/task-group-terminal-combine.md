@@ -372,8 +372,3 @@ execution runs on the submitting thread" and "the rejection handler ran it" are 
 fact. For an always-inline executor like `directExecutor()`, inline is not a saturation
 symptom but its entire contract, explicitly chosen by the registrant and listed in the
 `Combiner` Javadoc as an accepted exception, so it is allowed through.
-
-The remaining combine guarantees (success gating, preparation inside the submission admission,
-completion counting, deadlines, and attribution) are stated in §3, §6, §7, and §8.
-`TaskGroupCombineTest`, `TaskGroupCombineInlineGuardTest`, `TaskGroupCombineNestedGuardTest`,
-and `TaskGroupCombineGuardCancellationTest` are their regression locks.

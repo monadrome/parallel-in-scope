@@ -401,7 +401,7 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 |---|---|---|
 | INV-1 | The context layer sits outside all user code (I1) | Ordering assertions + context visible inside executions |
 | INV-2 | Replay takes effect inside task code's synchronous same-thread dynamic scope (I2) | In-execution context reads == submitting thread values; escape negative cases |
-| INV-3 | Precise restoration: success, exception, Error, interruption, rejection, and inline all restore the worker's original state | Single-thread pool running polluting/failing/successor tasks in sequence; interruption and inline locked by `InlineSubmissionLivenessTest` (with a pooled-path control), see [ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md) |
+| INV-3 | Precise restoration: success, exception, Error, interruption, rejection, and inline all restore the worker's original state | Single-thread pool running polluting/failing/successor tasks in sequence; interruption and inline paths with a pooled-path control ([ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md)) |
 | INV-4 | Independent snapshots: each prepare captures independently, never reused across tasks | Concurrent submissions with different context values |
 | INV-5 | Closed propagation set: only registered `TransmittableThreadLocal`s propagate | Registered/unregistered control tests |
 | INV-6 | Unique prepared-future identity: what is submitted to the executor is the instance prepare produced; the view returned to the caller wraps that instance from creation, identical inside and outside the window — no placeholders, no `bind` bridge | Spy executor reference-equality assertions |
@@ -410,16 +410,6 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 | INV-9 | Inline path ordered identically to the normal path | Rejection-fallback tests |
 | INV-10 | The library only calls `execute()`, and rejections must terminate futures | Spy executor + rejecting executor |
 | INV-11 | Capability probing does not change identity | `ExecutorIdentity` still == the registered object |
-
-## 9. Regression locks
-
-`ScopedTaskContractTest` runs every entry point through context visibility, attribution, direct
-execution, rejection, and cancellation (INV-1, INV-2, INV-7, INV-8, INV-10);
-`ContextExecutorsTest` locks restoration and per-command snapshots (INV-3, INV-4);
-`InlineSubmissionLivenessTest` and `DirectExecutorSafetyTest` lock the inline path (INV-3,
-INV-9); `TaskFutureTest` locks the caller's view wrapping the prepared future inside and outside
-the window, and `ExecutionPhaseHintFutureTest` that the submitted future is the queued runnable
-(INV-6); `ParRuntimeTest` locks registered executor identity (INV-11).
 
 ## 10. Explicitly not done
 

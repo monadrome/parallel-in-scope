@@ -3,7 +3,7 @@
 > The group's declaration shape is in [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md);
 > the public execution/result shapes are in the [synchronous exit contract](synchronous-scope-exit.md).
 > This document constrains observation snapshots, executor-wait rules, and the group's
-> concurrency invariants, and names the test classes that lock them.
+> concurrency invariants.
 >
 > This document is part of the TaskGroup design contract series (split by chapter from the
 > original "Independent Parallel Task Group Final Design Contract").
@@ -102,7 +102,7 @@ Rules:
 
 ## 13. Concurrency invariants
 
-Implementation and tests must prove:
+The implementation must uphold, and tests must prove:
 
 1. each memberName is declared at most once in one group declaration;
 2. each callable executes at most once per submission;
@@ -139,23 +139,3 @@ Implementation and tests must prove:
     because convergence matters more than the diagnostic. A caller listener that blocks on the
     completion future from the convergence thread deadlocks; that risk is the caller's and is
     declared in Javadoc rather than designed around.
-
-## 14. Regression locks
-
-Each invariant group above names its owning test classes; the rules themselves are in this
-series and its sibling contracts.
-
-- Declaration, single-use drafts, and declaration-time validation: `GroupDraftContractTest`,
-  `GroupDraftLifecycleTest`, `TaskGroupTest`.
-- Admission, registration before execution, rejection and inline paths, and admission racing
-  `ParRuntime.close()`: `TaskGroupStartupFailureTest`, `InlineSubmissionLivenessTest`,
-  `DirectExecutorSafetyTest`, `TaskGroupTest`.
-- Cancellation, failure attribution, and convergence counting: `TaskGroupConvergenceTest`,
-  `TaskGroupCascadeAndLoudFailureTest`, `TaskGroupFailedTaskResultTest`,
-  `TaskGroupListenerFailureTest`.
-- Deadlines and timers: `TaskGroupTest`, `VirtualDeadlineTest`.
-- Context, TTL, and submission-scope restoration: `ScopedCallableContextRestoreTest`,
-  `SubmissionScopeTest`, `TaskExecutionContextTest`.
-- Observation snapshots and execution exit: `TaskGroupExecutionExitTest`,
-  `TaskExitObservationTest`.
-- Executor waits: `ExecutorWaitAdmissionTest`.

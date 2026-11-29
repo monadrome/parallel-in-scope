@@ -2,7 +2,7 @@
 
 > This document is the authoritative full text of the rules for handling the interrupt flag and
 > `InterruptedException`: the general rule and P1–P4 (§1), the core design (§2), the per-role
-> rules (§3), and the test classes that lock them (§4). §5 is the JDK/Guava background the rules rely on,
+> rules (§3). §5 is the JDK/Guava background the rules rely on,
 > and §6 is the historical lessons. `core/AGENTS.md` holds only the summary; on conflict this
 > document wins.
 
@@ -352,20 +352,6 @@ equivalent to `runWorker`. One fresh thread per task avoids reuse pollution but 
 that thread's own interruption-handling duties. Task-boundary policy on borrowed threads is in
 §2.3.
 
-## 4. Regression locks
-
-Every rule above is testable, and these classes lock them:
-
-- read-only queries under a set flag (P4, §3.4): `InterruptedResultFreezingTest`,
-  `FutureInspectorTest`, `TaskFutureTest`;
-- borrowed-thread isolation on inline and pooled paths, including the 12-element lost-tasks
-  regression from §6 (§2.3): `InlineSubmissionLivenessTest`, `DirectExecutorSafetyTest`;
-- caller interruption during `map`/`runAll` (§2.2) and interruptible blocking methods (§3.2):
-  `SynchronousExecutionTest`, `ExecutionExitBarrierInterruptTest`, `ParRuntimeTest`;
-- checkpoint confirmations, their source marker, and late-failure log levels (§3.1, §2.4):
-  `CheckpointsTest`, `CheckpointsCancelledEntryTest`, `LateFailureLoggingTest`;
-- cancel-interrupt delivery bounds (§2.4): `ExecutionPhaseHintFutureTest`.
-
 ## 5. Background: the counterintuitive properties of interruption
 
 If interruption conventions are scattered across mechanism documents, the same problem gets
@@ -497,8 +483,7 @@ not archived.
    "a read-only public API crashed by an unrelated thread flag". Root cause: a synchronous path
    borrowed a thread it did not own without isolating before and after the borrow. Fix and
    trade-offs in §2.3 and
-   [adr/0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md); the regression
-   lock is `InlineSubmissionLivenessTest`.
+   [adr/0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md).
 3. **Structural deadlock on the inline path (not interruption)**: while the submitting thread is
    synchronously occupied, the batch's deadline structurally cannot rescue it. Fix: every entry
    point binds before submitting (adr/0007); the inline fallback's three defects and the reasons

@@ -62,8 +62,3 @@ the batch combine's mechanism invariants.
   itself (the rules are in [synchronous-scope-exit.md](synchronous-scope-exit.md) §3 aggregate
   reads). With an element failure the combine was merely cascade-cancelled, and reading only
   the combine would report the business root cause as a FAIL_FAST cancellation.
-
-## Regression locks
-
-`ParMapAndCombineTest` locks these invariants, including the exactly-once submission race and
-the failure, timeout, and rejection paths; the external Java 8 consumer covers the public entry.

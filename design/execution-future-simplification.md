@@ -121,13 +121,3 @@ The root AGENTS.md confirmation requirement for low-level concurrency mechanisms
 by this explicit implementation request: the removed monitor was previously used for
 notification ordering, the retained delivery protocol is unchanged, and CAS continues to
 arbitrate execution rights as before.
-
-## Regression locks
-
-`ExecutionPhaseHintFutureTest` owns the phase query contract. The cancellation supplement in
-`phase()` and the `TERMINAL` publication after a throwing restore are registered as
-`phase-query-reports-cancel-requested-running` and
-`terminal-phase-published-after-failed-restore` in the
-[race-claim registry](../verification/race-claims/README.md). A late cancellation cleanup is
-released by a test-side gate only after the runner publishes `TERMINAL`, rather than by scheduling
-races, so the no-regression rule is checked deterministically without a production hook.

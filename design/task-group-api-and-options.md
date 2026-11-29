@@ -72,7 +72,7 @@ Group MUST NOT be implemented through `Par.map(singletonList, ...)`, and MUST NO
 ## 3. Public API
 
 Public types live uniformly in `io.github.monadrome.parallelinscope`; the execution kernel shares
-the package and stays package-private (the maintainer note in `package-info.java`).
+the package and stays package-private.
 
 The declaration chain (`GroupStart`/`GroupStep`/`CombinedGroupStep`), the value view
 (`GroupValues`), and the submission shape are governed by
@@ -91,9 +91,8 @@ the user believes a concurrency cap was set, and the runtime silently ignores it
 be inexpressible at the type level, not warned against in documentation.
 
 `BatchOptions` is accepted only by `Par.map` / `Par.mapAndCombine`, and `TaskOptions` only by the
-`par(...)` and `combine(...)` declarations. Each type's fields are listed by its Javadoc and locked
-by the `scripts/check-api-surface.py` baseline; the rule that decides them is "Fields equal the
-consumption set" below.
+`par(...)` and `combine(...)` declarations. The rule that decides each type's fields is "Fields
+equal the consumption set" below.
 
 The public queue types' names describe their contracts directly (proposal:P0038):
 `SubmissionAwareBlockingQueue` reads `rejectEnqueue` from the submission scope and refuses
@@ -176,8 +175,7 @@ any resolution result or execution behavior):
   validation (whether an inherit deadline exists) stays at submission.
 
 **The kernel is agnostic to option types.** Unit resolution reads only the kernel carrier
-`UnitSpec`, never a public option type; the adapters and their field mapping are documented on
-`UnitSpec`. Request sources do not enter `UnitSpec`; they are wired into the execution token
+`UnitSpec`, never a public option type; each option type adapts itself into that carrier. Request sources do not enter `UnitSpec`; they are wired into the execution token
 separately at admission. The resolution entry and the three-parent decoupling semantics are in
 [Lifecycle and state machine §5](task-group-lifecycle.md).
 

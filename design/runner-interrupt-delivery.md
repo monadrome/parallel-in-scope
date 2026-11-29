@@ -50,10 +50,3 @@ pending interrupt, using Java 8 APIs only. Do not
 hold a monitor across the overridable Thread.interrupt method. A custom interrupt that
 never returns also prevents safe thread handoff; a timeout cannot safely release it.
 Execution exit publication remains independent of thread handoff.
-
-## Regression locks
-
-`ExecutionPhaseHintFutureTest` is the handshake's regression class. The two orderings it locks,
-the exit wait and the `finally` release, are registered as
-`runner-exit-waits-for-interrupt-delivery` and `interrupt-delivery-ends-in-finally` in the
-[race-claim registry](../verification/race-claims/README.md).
