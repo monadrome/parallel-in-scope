@@ -104,8 +104,9 @@ evidence, then remove the worktree and delete its branch:
 - **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip.
   The *ownership check* passes when the PR's head repository is this repository and every
   commit in `<development tip>..<recorded remote head SHA>` and `<development tip>..HEAD`
-  carries this checkout's `user.email`. A branch is agent-owned only while it passes. When it
-  fails or is inconclusive, report that the branch is behind and leave its history alone.
+  has this checkout's `user.email` as its author email. A branch is agent-owned only while it
+  passes. When it fails or is inconclusive, report that the branch is behind and leave its
+  history alone.
   Runner branches (`auto/issue-*`) follow `design/issue-automation.md` section 6. Before each
   push to the branch, PR refresh, review hand-off, and CI watch:
   1. Fetch the development line and the PR branch, record the remote head SHA, and run the
@@ -121,11 +122,11 @@ evidence, then remove the worktree and delete its branch:
      Review, and its Adversarial Review when that tier requires it, to `<new base>..<new head>`
      together with the incoming `<old base>..<new base>` changes in the resolved paths. Add
      `git range-diff <old base>..<old head> <new base>..<new head>` to show what the resolution
-     changed, and rerun the route's own checks.
+     changed, and rerun the checks of every applicable route.
   4. Rerun the checks whose inputs the incoming commits changed. Head-bound results such as PIT
-     and assurance are not fresh after a rebase unless their own freshness rules say so. A
-     commit made after step 3, such as a fix for a failed check, returns to step 3 when the
-     rebase needed conflict resolution, so the review covers the head that is pushed.
+     and assurance are not fresh after a rebase unless their own freshness rules say so. Any
+     unpushed commit made after a conflict review, such as a fix for a failed check, returns to
+     step 3, so the review covers the head that is pushed.
   5. Rerun the ownership check on the final head; stop on failure. Push with
      `git push --force-with-lease=<branch>:<recorded remote head SHA>`, monitor CI for the new
      head, then refresh the PR with the pull-request skill.
