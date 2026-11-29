@@ -1,0 +1,19 @@
+ledger/2026-11-29-docs-ssot-condensation.json
+  s_970d6d9204c6ae::t_8efb57fd144025 25-31,33-35,74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "e1c5bca71388a5559dd8f4ada26051a05e5f94ff",
+  "prompts": {},
+  "sessions": {
+    "s_970d6d9204c6ae": {
+      "agent_id": {
+        "tool": "kiro-cli",
+        "id": "2aede75f-1383-4d1c-9472-db5257735e07",
+        "model": "gpt-5.6-terra"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
