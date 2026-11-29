@@ -8,7 +8,7 @@
 - Routes: defect (stage A, settle-order-dependent scope termination), contract and concurrency
   (stage B, `JoinPolicy.AWAIT_ALL`). Required gates: full-suite, consumer, pit,
   independent-review, docs, race-claims, refactoring-review, regression-tests, related-tests.
-- Frozen scope: the fourteen commits `2879fa6c` to `9bbeee48` on `feat/join-policy-await-all`.
+- Frozen scope: the thirteen commits `2879fa6c` to `9bbeee48` on `feat/join-policy-await-all`.
 - Later commits, none of which changes production code or core tests: `d1f3dd7a` (promotion),
   `0c09311a` (PIT record), `80bd994e` and `a9e70cd5` (delivery ledger), reviewed in round 5;
   `b8c7e236` and `96f2c39d` (PIT record corrections and maintainer acceptance), reviewed in round 6.

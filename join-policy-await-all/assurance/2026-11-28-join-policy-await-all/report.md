@@ -1,7 +1,7 @@
 # Contract-first assurance: JoinPolicy.AWAIT_ALL and deterministic scope termination
 
 Run `2026-11-28-join-policy-await-all` used contract-first-assurance 1.5.2 with adapter vformation
-1.5.2. Base is `729cb874`, and the frozen head `9bbeee48` covers the fourteen commits from
+1.5.2. Base is `729cb874`, and the frozen head `9bbeee48` covers the thirteen commits from
 `2879fa6c` (`fix`, stage A) to `9bbeee48` (`test`). The later commits `d1f3dd7a`, `0c09311a`,
 `80bd994e`, `a9e70cd5`, `b8c7e236`, and `96f2c39d` change no production code or core test; review
 rounds 5 and 6 covered them. `verification-summary.md` lists every command, log, and count.
@@ -128,7 +128,8 @@ merging them changes the convergence barrier ordering).
   - The consumer and demo on JDK 8; CI covers the wider matrix.
   - Regression metadata, tests, and execution for C-0008 and C-0009.
   - The refactoring review, with uncovered shards.
-  - Independent review: six rounds on GLM-5.4 and DeepSeek V4 Pro. Rounds 1, 2, 4, and 5 found
+  - Independent review: six rounds. Rounds 1 and 2 had two seats (DeepSeek V4 Pro and GLM-5.4);
+    rounds 3, 4, and 6 had one DeepSeek V4 Pro seat; round 5 had one GLM-5.4 seat. Rounds 1, 2, 4, and 5 found
     defects that later commits fixed; one round-2 finding was rejected with reasons. Round 6 reviewed `b8c7e236` and `96f2c39d` and reported no findings.
 - Passed with accepted exceptions: PIT.
   - The four `TaskGroup` `TIMED_OUT` entries are accepted as `EXPECTED_MUTATION_LIVENESS`, with the
