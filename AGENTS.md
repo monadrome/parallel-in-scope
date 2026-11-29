@@ -11,6 +11,10 @@ The standalone `blocking-queues` implementation and tests belong to its separate
 
 - All new work targets `dev/v0.5.0`, including agent pull requests; never develop on `main`.
 - `.agents/project-baseline.json` is the checked source for the development line and upstream.
+- Keep the local branch current with its upstream: run `git fetch origin` at task start, before
+  each commit, and before each push. When the branch is behind, update it before continuing
+  (`git merge --ff-only` without local commits, otherwise `git rebase --autostash` onto the
+  upstream). On conflicts, stop and report; never discard either side to resolve them.
 - Before any development-line push, or release/snapshot/development-line maintenance, read
   Current Development Line in
   [operations](.agents/skills/project-delivery/references/operations.md): publication safeguards,
