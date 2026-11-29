@@ -17,8 +17,8 @@ Subcommands:
     detector's CLI and model; an unpinned detector's model is ``null``.
 ``merge``
     Validate each detector's ``agents/<id>/findings.json``, enforce per-detector budgets, merge
-    duplicates, and write ``merged.json``. A detector whose latest ``detect`` attempt was unpinned
-    is reported ``unpinned`` and its findings are left out.
+    duplicates, and write ``merged.json``. A detector whose ``seat.json`` names no model is reported
+    ``unpinned`` and its findings are left out.
 ``verify``
     After the refactor commits, measure their code-line growth against the behavior change, list
     test lines that touch assertions or timing, and list commits that are not ``refactor:`` commits.
@@ -647,6 +647,9 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
         for agent in plan["agents"]:
             agent_dir = run_dir / "agents" / agent["id"]
             agent_dir.mkdir(parents=True, exist_ok=True)
+            # A --force re-plan starts the detector over; findings from the old plan's seat do not carry.
+            for stale in (FINDINGS_NAME, SEAT_NAME):
+                (agent_dir / stale).unlink(missing_ok=True)
             diff_path = agent_dir / "diff.patch"
             diff_path.write_text(
                 git(repo, "diff", "--no-color", "--no-ext-diff", "-M", merge_base, head, "--", *agent["files"]),
@@ -671,7 +674,7 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
             brief_path.write_text(render_brief(rules[BRIEF_PATH], values), encoding="utf-8")
             agent["diff"] = display_path(diff_path, repo)
             agent["brief"] = display_path(brief_path, repo)
-            agent["findings"] = display_path(agent_dir / "findings.json", repo)
+            agent["findings"] = display_path(agent_dir / FINDINGS_NAME, repo)
 
     (run_dir / "plan.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
     print(
@@ -724,6 +727,10 @@ def kiro_argv(prompt: str, repo: Path, agent_dir: Path, last_message: Path, mode
 # Argv builders for detectors run by `detect`; the read-only flags mirror the review bench adapters
 # (tools/llm-review-bench/docs/adapters.md), except kiro, which trusts only its read tools instead of
 # every tool. Tests register extra entries.
+FINDINGS_NAME = "findings.json"
+# The seat that produced findings.json, written beside it by `detect` (or by hand for manual dispatch).
+SEAT_NAME = "seat.json"
+
 REVIEWERS = {"kimi": kimi_argv, "codex": codex_argv, "claude": claude_argv, "kiro": kiro_argv}
 
 
@@ -785,6 +792,10 @@ def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: in
     last_message = agent_dir / f"attempt-{attempt}.last-message.txt"
     progress_path = agent_dir / f"attempt-{attempt}.progress.jsonl"
     argv = REVIEWERS[seat.reviewer]((agent_dir / "brief.md").read_text(encoding="utf-8"), repo, agent_dir, last_message, seat.model)
+    # Findings and their seat belong to one attempt: a failed retry must not leave an earlier
+    # attempt's output for merge to read.
+    for stale in (FINDINGS_NAME, SEAT_NAME):
+        (agent_dir / stale).unlink(missing_ok=True)
     started = datetime.datetime.now()
     status = "completed"
     with stdout_path.open("w", encoding="utf-8") as stdout, stderr_path.open("w", encoding="utf-8") as stderr, progress_path.open("w", encoding="utf-8") as progress:
@@ -828,7 +839,9 @@ def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: in
     text = last_message.read_text(encoding="utf-8", errors="replace") if last_message.exists() else ""
     payload = extract_findings(text) or extract_findings(stdout_path.read_text(encoding="utf-8", errors="replace"))
     if payload is not None:
-        (agent_dir / "findings.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        (agent_dir / FINDINGS_NAME).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        seat_record = {"reviewer": seat.reviewer, "model": seat.model, "attempt": attempt}
+        (agent_dir / SEAT_NAME).write_text(json.dumps(seat_record, indent=2) + "\n", encoding="utf-8")
     elif status == "completed":
         status = "unparsable"
     return {
@@ -934,19 +947,6 @@ def validate_finding(finding: object) -> str | None:
     return None
 
 
-def latest_detect_seats(run_dir: Path) -> dict[str, Seat]:
-    """Return the seat of each detector's latest ``detect`` attempt; manual dispatch leaves no row."""
-    log = run_dir / "detect.jsonl"
-    if not log.exists():
-        return {}
-    seats = {}
-    for line in log.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            row = json.loads(line)
-            seats[row["agent"]] = Seat(row["reviewer"], row.get("model"))
-    return seats
-
-
 def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> dict:
     lens_by_id = {lens["id"]: lens for lens in config["lenses"]}
     known: dict[str, set[str]] = {}
@@ -956,15 +956,24 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> 
 
     agents = []
     merged: dict[tuple[str, str, str], dict] = {}
-    latest_seats = latest_detect_seats(run_dir)
     for agent in plan["agents"]:
-        record = {"id": agent["id"], "status": "completed", "error": None, "findings": 0, "budgetDropped": 0, "invalid": []}
+        record = {
+            "id": agent["id"], "status": "completed", "error": None, "reviewer": None, "model": None,
+            "findings": 0, "budgetDropped": 0, "invalid": [],
+        }
         agents.append(record)
-        seat = latest_seats.get(agent["id"])
-        if seat is not None and seat.model is None:
-            record.update(status="unpinned", error="the latest detect attempt ran without a pinned model; not review evidence")
-            continue
-        path = run_dir / "agents" / agent["id"] / "findings.json"
+        seat_path = run_dir / "agents" / agent["id"] / SEAT_NAME
+        if seat_path.exists():
+            try:
+                seat = json.loads(seat_path.read_text(encoding="utf-8"))
+                record.update(reviewer=seat["reviewer"], model=seat["model"])
+            except (json.JSONDecodeError, KeyError, TypeError) as error:
+                record.update(status="invalid", error=f"{SEAT_NAME} is not a seat record: {error}")
+                continue
+            if record["model"] is None:
+                record.update(status="unpinned", error="these findings came from an unpinned seat; not review evidence")
+                continue
+        path = run_dir / "agents" / agent["id"] / FINDINGS_NAME
         if not path.exists():
             record.update(status="missing", error=f"{path.name} not found")
             continue
@@ -1114,7 +1123,7 @@ def parser() -> argparse.ArgumentParser:
     plan.add_argument("--head", default="HEAD", help="behavior head commit (default: HEAD)")
     plan.add_argument("--output-dir", help="run directory (default: under config reportDir)")
     plan.add_argument(
-        "--reviewers", help="comma-separated reviewer seats, <cli> or <cli>:<model>, to rotate across detectors"
+        "--reviewers", help="comma-separated reviewer seats, <cli>:<model>, to rotate across detectors"
     )
     plan.add_argument("--allow-dirty", action="store_true", help="plan even with uncommitted code changes")
     plan.add_argument("--force", action="store_true", help="overwrite an existing plan.json")
