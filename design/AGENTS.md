@@ -26,17 +26,17 @@ by default. Check `git status --short design/` for uncommitted analysis inputs.
 | Document | Summary |
 |---|---|
 | [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md) | Group declaration: the one-shot typed draft and `TaskKey<T>` reads; read when changing how groups are declared |
-| [synchronous-scope-exit.md](synchronous-scope-exit.md) | Synchronous exit of `runAll`/`map`: results, aggregate reads, cleanup; read when changing scope return or late logs |
+| [synchronous-scope-exit.md](synchronous-scope-exit.md) | Synchronous exit of `runAll`/`map`: results, aggregate reads, cleanup, log levels of late failures; read when changing scope return or late-failure logging |
 | [task-group-api-and-options.md](task-group-api-and-options.md) | Group/Batch boundary, option and result types; read when adding an option or changing result shapes |
-| [task-group-lifecycle.md](task-group-lifecycle.md) | Group object and context lifecycles, the three parents, state machine; read when changing group runtime state |
+| [task-group-lifecycle.md](task-group-lifecycle.md) | Group object and context lifecycles, TTL boundaries, the three parents, state machine; read when changing group runtime state or member TTL capture |
 | [task-group-submission.md](task-group-submission.md) | Freeze and uniform submission, rejection, the shared kernel; read when changing admission or handoff |
-| [task-group-cancellation.md](task-group-cancellation.md) | Group token topology, fail-fast, deadlines, attribution; read when changing group cancellation or timeouts |
+| [task-group-cancellation.md](task-group-cancellation.md) | Group token topology, fail-fast, deadlines, members that skip bind, `originState()` attribution; read when changing group cancellation or timeouts |
 | [task-group-observability-and-verification.md](task-group-observability-and-verification.md) | Group observation snapshots, executor-wait rules, invariants; read when changing group observation or races |
 | [task-group-terminal-combine.md](task-group-terminal-combine.md) | The optional group terminal combine; read when changing combine gating, threads, or its inline guard |
 | [batch-terminal-combine.md](batch-terminal-combine.md) | `Par.mapAndCombine` combine invariants; read when changing the batch combine's lifecycle or attribution |
 | [batch-settle-attribution.md](batch-settle-attribution.md) | Batch elements attributed when they settle; read when changing how batch outcomes freeze |
 | [task-group-adopted-futures.md](task-group-adopted-futures.md) | Group members adopting external futures; read when changing `adopt` ownership, cancellation, or values |
-| [task-termination-and-scope.md](task-termination-and-scope.md) | `[beta]` Task and scope termination model; read when changing termination, claims, or primary causes |
+| [task-termination-and-scope.md](task-termination-and-scope.md) | `[beta]` Task and scope termination model, the single primary termination of a Batch or Group; read when changing termination, claims, or primary-termination selection |
 
 Related decisions (load only when the task touches the corresponding decision background or boundary):
 
