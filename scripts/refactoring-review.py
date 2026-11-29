@@ -13,18 +13,19 @@ Subcommands:
 ``detect``
     Run each planned detector's brief through a read-only reviewer CLI (kimi, codex, claude, kiro),
     on the pinned model when the reviewer is given as ``<cli>:<model>``, at most ``--concurrency`` at a
-    time, and save the parsed JSON as ``agents/<id>/findings.json``. ``detect.jsonl`` records each
-    detector's CLI and model; an unpinned detector's model is ``null``.
+    time, and save a completed attempt's JSON as ``agents/<id>/findings.json`` with its seat in
+    ``seat.json``. ``detect.jsonl`` records each attempt's CLI and model (``null`` when unpinned). An
+    unpinned seat runs with a warning, or is refused under ``--require-pinned``.
 ``merge``
     Validate each detector's ``agents/<id>/findings.json``, enforce per-detector budgets, merge
-    duplicates, and write ``merged.json``. Findings count only with the ``seat.json`` that produced
-    them: without one the detector is ``unseated``, and with no model it is ``unpinned``.
+    duplicates, and write ``merged.json``. Each detector's ``seat`` is ``pinned``, ``unpinned``, or
+    ``unseated`` (no ``seat.json``); ``--require-pinned`` leaves out findings that are not pinned.
 ``verify``
     After the refactor commits, measure their code-line growth against the behavior change, list
     test lines that touch assertions or timing, and list commits that are not ``refactor:`` commits.
 
 Every subcommand prints one JSON object on stdout. Exit status: 0 success; 1 a check failed (detect:
-a detector did not complete; merge: a detector missing, invalid, unseated, or unpinned; verify: a stop rule, a test-oracle
+a detector did not complete; merge: a detector missing or invalid, or not pinned under --require-pinned; verify: a stop rule, a test-oracle
 edit, or a non-refactor commit); 2 the command could not run.
 """
 
@@ -882,27 +883,23 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
     unknown = only - {agent["id"] for agent in plan["agents"]}
     if unknown:
         raise RunError(f"--only names unknown detectors: {', '.join(sorted(unknown))}")
-    fallback = parse_seat(args.reviewer) if args.reviewer else None
+    fallback = parse_seat(args.reviewer)
     plan_seats = {agent["id"]: Seat(agent["reviewer"], agent.get("model")) for agent in agents if agent.get("reviewer")}
     choices = {agent["id"]: plan_seats.get(agent["id"], fallback) for agent in agents}
-    seatless = sorted(agent_id for agent_id, seat in choices.items() if seat is None)
-    if seatless:
-        raise RunError(f"detectors {', '.join(seatless)} have no seat; plan with --reviewers or pass --reviewer")
     missing = sorted({seat.reviewer for seat in choices.values() if seat.reviewer not in REVIEWERS})
     if missing:
         raise RunError(f"no runner for reviewer(s) {', '.join(missing)}; known: {', '.join(sorted(REVIEWERS))}")
     unpinned_seats = sorted(agent_id for agent_id, seat in choices.items() if seat.model is None)
-    if unpinned_seats and not args.allow_unpinned:
+    if unpinned_seats:
         from_plan = [agent_id for agent_id in unpinned_seats if plan_seats.get(agent_id)]
-        remedy = (
-            "re-plan with --reviewers <cli>:<model> --force"
-            if from_plan
-            else "pass --reviewer <cli>:<model>"
+        remedy = "re-plan with --reviewers <cli>:<model> --force" if from_plan else "pass --reviewer <cli>:<model>"
+        message = (
+            f"detectors {', '.join(unpinned_seats)} have no pinned model, so their detection is not independent "
+            f"of the implementer; {remedy} to pin one"
         )
-        raise RunError(
-            f"detectors {', '.join(unpinned_seats)} have no pinned model, so they cannot count as independent; "
-            f"{remedy}, or pass --allow-unpinned for a run that is not review evidence"
-        )
+        if args.require_pinned:
+            raise RunError(message)
+        print(f"warning: {message}; merge will label them unpinned", file=sys.stderr)
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
         futures = [
             pool.submit(run_detector, agent, choices[agent["id"]], repo, run_dir, args.timeout, args.kill_grace)
@@ -962,9 +959,14 @@ def validate_finding(finding: object) -> str | None:
 
 
 def read_seat(path: Path, record: dict) -> str | None:
-    """Copy the seat that produced a detector's findings into ``record``; return why it cannot, if so."""
+    """Copy the seat that produced a detector's findings into ``record`` and set its ``seat`` label.
+
+    The label is ``pinned``, ``unpinned`` (no model), or ``unseated`` (no ``seat.json``). Returns why a
+    present ``seat.json`` is not a seat record, if so.
+    """
     if not path.exists():
-        return f"{path.name} not found; findings without the seat that produced them are not review evidence"
+        record["seat"] = "unseated"
+        return None
     try:
         seat = json.loads(path.read_text(encoding="utf-8"))
         reviewer, model = seat["reviewer"], seat["model"]
@@ -974,11 +976,11 @@ def read_seat(path: Path, record: dict) -> str | None:
         model is None or (isinstance(model, str) and model.strip())
     ):
         return f"{path.name} needs a non-empty reviewer and a non-empty model or null"
-    record.update(reviewer=reviewer, model=model)
+    record.update(reviewer=reviewer, model=model, seat="pinned" if model else "unpinned")
     return None
 
 
-def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> dict:
+def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path, require_pinned: bool = False) -> dict:
     lens_by_id = {lens["id"]: lens for lens in config["lenses"]}
     known: dict[str, set[str]] = {}
     for lens_id, lens in lens_by_id.items():
@@ -989,7 +991,7 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> 
     merged: dict[tuple[str, str, str], dict] = {}
     for agent in plan["agents"]:
         record = {
-            "id": agent["id"], "status": "completed", "error": None, "reviewer": None, "model": None,
+            "id": agent["id"], "status": "completed", "error": None, "reviewer": None, "model": None, "seat": None,
             "findings": 0, "budgetDropped": 0, "invalid": [],
         }
         agents.append(record)
@@ -1008,10 +1010,10 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> 
             continue
         seat_problem = read_seat(run_dir / "agents" / agent["id"] / SEAT_NAME, record)
         if seat_problem:
-            record.update(status="unseated", error=seat_problem)
+            record.update(status="invalid", error=seat_problem)
             continue
-        if record["model"] is None:
-            record.update(status="unpinned", error="these findings came from an unpinned seat; not review evidence")
+        if require_pinned and record["seat"] != "pinned":
+            record.update(status=record["seat"], error="--require-pinned: findings without a pinned seat are left out")
             continue
         allowed = set().union(*(known.get(lens, set()) for lens in agent["lenses"])) | {DEFECT_RULE}
         valid = []
@@ -1081,6 +1083,7 @@ def merge_findings(plan: dict, config: dict, rules_dir: Path, run_dir: Path) -> 
             "findings": len(findings),
             "byTier": {tier: sum(1 for f in findings if f["tier"] == tier) for tier in TIERS},
             "incompleteAgents": sum(1 for a in agents if a["status"] != "completed"),
+            "notPinnedAgents": sum(1 for a in agents if a["status"] == "completed" and a["seat"] != "pinned"),
         },
     }
 
@@ -1091,7 +1094,7 @@ def command_merge(args: argparse.Namespace, repo: Path) -> int:
     plan = load_plan(run_dir)
     if not plan.get("required"):
         raise RunError("the plan did not require refactoring-review; nothing to merge")
-    result = merge_findings(plan, run_rules(run_dir), run_dir / "rules", run_dir)
+    result = merge_findings(plan, run_rules(run_dir), run_dir / "rules", run_dir, require_pinned=args.require_pinned)
     (run_dir / "merged.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"mergedJson": str(run_dir / "merged.json"), **result["totals"], "agents": result["agents"]}, indent=2))
     return 1 if result["totals"]["incompleteAgents"] else 0
@@ -1157,11 +1160,13 @@ def parser() -> argparse.ArgumentParser:
 
     detect = commands.add_parser("detect", help="run each planned detector through a read-only reviewer CLI")
     detect.add_argument("run_dir")
-    detect.add_argument("--reviewer", help="seat, <cli>:<model>, for detectors the plan left unassigned")
     detect.add_argument(
-        "--allow-unpinned",
-        action="store_true",
-        help="also run <cli> seats without a model; merge then reports those detectors as unpinned",
+        "--reviewer",
+        default="kimi",
+        help="seat, <cli>:<model> (a bare <cli> runs unpinned), for detectors the plan left unassigned",
+    )
+    detect.add_argument(
+        "--require-pinned", action="store_true", help="refuse a seat without a model instead of labelling it unpinned"
     )
     detect.add_argument("--concurrency", type=int, default=3, help="detectors running at once (default: 3)")
     detect.add_argument("--timeout", type=int, default=1500, help="seconds per detector (default: 1500)")
@@ -1170,6 +1175,9 @@ def parser() -> argparse.ArgumentParser:
 
     merge = commands.add_parser("merge", help="validate and merge detector findings")
     merge.add_argument("run_dir")
+    merge.add_argument(
+        "--require-pinned", action="store_true", help="leave out findings whose seat is unpinned or unrecorded, and fail"
+    )
 
     verify = commands.add_parser("verify", help="check refactor commits against the stop rules and test oracle")
     verify.add_argument("run_dir")
