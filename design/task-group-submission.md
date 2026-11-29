@@ -159,6 +159,13 @@ Must guarantee:
   submission must not enter the user callable;
 - when a prepared submission is rejected by the executor or its handoff throws an `Error`, the
   future must be completed as a submission failure — no pending future left behind;
+- every entry point MUST bind its cancellation token before the first executor handoff, so the
+  deadline covers the submission window and can reach a body already running inline on the
+  submitting thread ([ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md));
+- a handoff failure is the verdict for the failing element and every element after it; because
+  the bound token cascades as soon as one of them settles, settlement MUST claim every affected
+  future (record its attribution and publish its observation) before settling any of them, and
+  a recorded submission failure MUST outrank the future's own state when the two disagree;
 - the user callable executes at most once;
 - phases keep distinguishing `CANCELLED_BEFORE_RUN` and `CANCEL_REQUESTED_RUNNING`;
 - `phase()` MUST provide a non-blocking, interruption-side-effect-free hint of the current

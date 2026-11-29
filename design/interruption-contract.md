@@ -149,7 +149,10 @@ boolean state when the execution exits and the interrupt-delivery handshake has 
 covers caller threads, refill completion threads, and threads borrowed by rejection handlers, and
 also applies on the pooled path. When the entry state is false, exit clears flags left during
 the period, including new external interruptions. When the entry state is true, exit re-sets the
-flag. The user-visible limits are in the [user guide](../docs/en/user-guide.md#interruption-and-cleanup).
+flag. The restore MUST happen after the body has exited, never mid-body, so a cancellation
+interrupt still reaches the body it was meant for; the isolation lives only in the future's run
+method and MUST NOT be reimplemented at submission sites, which would miss the thread a user's
+rejection handler borrows. The user-visible limits are in the [user guide](../docs/en/user-guide.md#interruption-and-cleanup).
 
 **Restoring the entry state is not saving the interruption.** It differs from §3.3's "re-set the
 flag once an interruption has been observed": the former must not become the default pattern for
