@@ -1,13 +1,8 @@
 # TaskGroup Design Contract: Lifecycle and State Machine
 
-> The group's declaration shape is in [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md);
-> the public execution/result shapes are in the [synchronous exit contract](synchronous-scope-exit.md).
-> This document constrains object and context lifecycles, the decoupling of the three parents,
-> the state machine and completion reasons, and ParRuntime shutdown and resource ownership.
->
-> This document is part of the TaskGroup design contract series (split by chapter from the
-> original "Independent Parallel Task Group Final Design Contract").
-> Series navigation: [API and options](task-group-api-and-options.md) · [Lifecycle and state machine](task-group-lifecycle.md) · [Submission and rejection](task-group-submission.md) · [Cancellation and attribution](task-group-cancellation.md) · [Observability and invariants](task-group-observability-and-verification.md); the route index is [design/AGENTS.md](AGENTS.md).
+> This document constrains TaskGroup object and context lifecycles, the decoupling of the three
+> parents, the state machine and completion reasons, and ParRuntime shutdown and resource
+> ownership.
 
 ## 4. Object and context lifecycles
 

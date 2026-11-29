@@ -1,13 +1,7 @@
 # TaskGroup Terminal Combine Design
 
-> The declaration shape is governed by [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md);
-> the public execution/result shapes are in the [synchronous exit contract](synchronous-scope-exit.md).
-> This document constrains the combine's join model, preparation phase, cancellation, and
-> observation mechanics.
->
-> This document is part of the TaskGroup design contract series (split by chapter from the
-> original "Independent Parallel Task Group Final Design Contract").
-> Series navigation: [API and options](task-group-api-and-options.md) · [Lifecycle and state machine](task-group-lifecycle.md) · [Submission and rejection](task-group-submission.md) · [Cancellation and attribution](task-group-cancellation.md) · [Observability and invariants](task-group-observability-and-verification.md); the route index is [design/AGENTS.md](AGENTS.md).
+> This document constrains the TaskGroup terminal combine's join model, preparation phase,
+> cancellation, and observation mechanics.
 
 ## 1. Goal
 
