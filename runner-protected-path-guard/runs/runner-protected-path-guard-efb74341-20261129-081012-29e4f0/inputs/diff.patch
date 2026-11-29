@@ -1,0 +1,28 @@
+diff --git a/.agents/skills/project-delivery/SKILL.md b/.agents/skills/project-delivery/SKILL.md
+index 20ab2b5b..9ca65c64 100644
+--- a/.agents/skills/project-delivery/SKILL.md
++++ b/.agents/skills/project-delivery/SKILL.md
+@@ -27,7 +27,8 @@ failure. If the environment denies a prescribed action, report the exact command
+ working around the denial. After the same user correction twice, propose a preventive rule;
+ permission/gate changes require maintainer approval and cannot widen their originating task.
+ 
+-Track failed required checks, decision stops, and user corrections as they occur for the ledger.
++For a code delivery, track failed required checks, decision stops, and user corrections as they
++occur for the ledger.
+ 
+ ## Delivery Steps
+ 
+diff --git a/verification/delivery-ledger.md b/verification/delivery-ledger.md
+index 2fb7bcf7..47cc9e5d 100644
+--- a/verification/delivery-ledger.md
++++ b/verification/delivery-ledger.md
+@@ -24,7 +24,8 @@ time.
+ 
+ ## When to record
+ 
+-Record every code delivery except the mechanical route of the Task Routes table in
++A code delivery changes Java sources or tests, build configuration, or code under `scripts/`
++or `tools/`. Record every code delivery except the mechanical route of the Task Routes table in
+ the root `AGENTS.md`. Skill, instruction, and documentation deliveries write no record.
+ Issue-runner sessions that change code record too; the record is one more local
+ commit that the runner pushes with the rest.

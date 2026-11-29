@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "runner-protected-path-guard-0bbaf623-20261129-074942-65966b",
+  "version": 1,
+  "createdAt": "2026-11-29T08:09:02.413Z",
+  "method": "identity",
+  "note": "each finding is its own cluster; semantic deduplication requires explicit clusters input",
+  "clusters": []
+}

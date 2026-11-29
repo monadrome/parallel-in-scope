@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "runner-protected-path-guard-137f3c09-20261129-081646-afb98b",
+  "status": "completed",
+  "createdAt": "2026-11-29T08:16:47.308Z",
+  "updatedAt": "2026-11-29T08:19:12.351Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T08:16:47.353Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-11-29T08:16:47.366Z",
+            "endedAt": "2026-11-29T08:19:12.111Z",
+            "durationMs": 144612,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-11-29T08:19:12.124Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T08:19:12.206Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T08:19:12.260Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-11-29T08:19:12.328Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-11-29T08:16:47.308Z",
+      "error": null
+    }
+  },
+  "eventSeq": 24
+}

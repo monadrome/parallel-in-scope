@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "runner-protected-path-guard-efb74341-20261129-080959-8e9297",
+  "version": 1,
+  "createdAt": "2026-11-29T08:13:56.266Z",
+  "method": "identity",
+  "note": "each finding is its own cluster; semantic deduplication requires explicit clusters input",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "codex:1"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "codex:2"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C04",
+      "findingIds": [
+        "codex:3"
+      ],
+      "note": null
+    }
+  ]
+}

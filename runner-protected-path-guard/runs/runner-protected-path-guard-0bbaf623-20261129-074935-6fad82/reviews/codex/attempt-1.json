@@ -1,0 +1,140 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "runner-protected-path-guard-0bbaf623-20261129-074935-6fad82",
+  "agent": "codex",
+  "attempt": 1,
+  "startedAt": "2026-11-29T07:49:35.829Z",
+  "endedAt": "2026-11-29T07:57:28.430Z",
+  "durationMs": 472356,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "codex",
+    "args": [
+      "exec",
+      "-C",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard/.review-benchmark/runs/runner-protected-path-guard-0bbaf623-20261129-074935-6fad82/snapshot",
+      "--sandbox",
+      "read-only",
+      "--add-dir",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard/.review-benchmark/runs/runner-protected-path-guard-0bbaf623-20261129-074935-6fad82/agent-output/codex/attempt-1",
+      "--output-last-message",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard/.review-benchmark/runs/runner-protected-path-guard-0bbaf623-20261129-074935-6fad82/agent-output/codex/attempt-1/last-message.json",
+      "--model",
+      "deepseek/deepseek-v4-pro",
+      "-c",
+      "model_reasoning_effort=high",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from 4abcfe577bd788f1ab66b2c1f7474e661705a340 to 0bbaf6232c68b7e1adddd7eb7bc63c60fa261108. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard/.review-benchmark/runs/runner-protected-path-guard-0bbaf623-20261129-074935-6fad82/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard/.review-benchmark/runs/runner-protected-path-guard-0bbaf623-20261129-074935-6fad82/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Review context: runner protected-path guard and code-only ledger scope\n\nRange: 4abcfe57..0bbaf623, three commits.\n\nChange 1 (6655477d). The unattended issue runner's human-merge list gains\n`verification/verification-integrity.md`. Code: `scripts/issue_agent/policy.py`, `HUMAN_FILES`.\nDesign: `design/issue-automation.md`, the \"Human-merge-required\" bullet in the path policy section.\n\nChange 2 (9eac3630). Delivery ledger records cover code deliveries only. Skill, instruction, and\ndocumentation deliveries write none. Edited: root `AGENTS.md` (the \"Delivery record\" row of the document\nroutes table), `verification/delivery-ledger.md` (the opening sentence and \"When to record\"), and\n`.agents/skills/project-delivery/SKILL.md` (step 4, \"Record And Deliver\").\n\nChange 3 (0bbaf623). Removes `ledger/2026-11-27-direct-push-protected-paths.json`, the record of a skill-only\ndelivery. Its review evidence stays on the llm-ledger branch.\n\nMaintainer instructions this session: close the runner gap with a direct push and no pull request; keep\nledger records to code changes and state that rule in the project context for reuse.\n\nAttack surfaces. Read each changed file and the files it names. Do not edit anything.\n\n1. Runner guard. Compare `HUMAN_PREFIXES`, `HUMAN_SUFFIXES`, and `HUMAN_FILES` in\n   `scripts/issue_agent/policy.py` with the protected list in `verification/verification-integrity.md`\n   (\"Protected infrastructure\"). Name every protected path the runner could still merge unattended. Check\n   that the exact-match `HUMAN_FILES` entry matches git's path, including renames and deletions. Check that\n   the design bullet agrees with the code.\n2. Ledger scope. Is \"code delivery\" defined well enough for an agent to apply it? Do the three edited places\n   agree? Search every live instruction and skill for requirements to write a ledger record or to record a\n   delivery (for example `.agents/skills/*/SKILL.md`, `.agents/skills/project-delivery/references/*.md`,\n   `design/*.md`, `verification/*.md`). Report any requirement that still applies to skill or documentation\n   deliveries.\n3. Record removal. Does anything still refer to `ledger/2026-11-27-direct-push-protected-paths.json`? Does\n   deleting it break a script or a report, for example `scripts/process-metrics.py`?\n4. Commit bodies. Each governance commit must list the MUST and MUST NOT lines it adds or changes. Check\n   each commit body, and check each assurance reason against `.agents/skills/project-delivery/references/assurance.md`.\n5. Writing. The wording should be exact, state each rule once, avoid line numbers and commit hashes, and\n   avoid restating facts another document owns.\n\nFor each finding, give the file, the heading or rule text, a severity (blocking, high, medium, or low), the\nevidence, and the smallest fix. If there are no findings, say so.\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard/.review-benchmark/runs/runner-protected-path-guard-0bbaf623-20261129-074935-6fad82/snapshot"
+  },
+  "stdoutPath": "logs/codex-attempt-1.stdout.log",
+  "stderrPath": "logs/codex-attempt-1.stderr.log",
+  "messagePath": "agent-output/codex/attempt-1/last-message.json",
+  "worktreeModified": false,
+  "system": {
+    "agent": "codex",
+    "version": "codex-cli 0.169.0",
+    "provider": "deepseek",
+    "model": "deepseek/deepseek-v4-pro",
+    "revision": null,
+    "effort": "high"
+  },
+  "budgetDropped": 0,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 124293,
+    "cost": null,
+    "currency": null
+  },
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "The runner guard correctly adds `verification/verification-integrity.md` to `HUMAN_FILES` and keeps the design bullet in sync, so every CODEOWNERS / \"Protected infrastructure\" path is now routed to a human merge; the deleted ledger record leaves no dangling references and `scripts/process-metrics.py` globs `ledger/*.json`, so removal is safe. The remaining issues are verification and precision: the new guard has no regression test (admitted in the commit body), the term \"code delivery\" is defined only by exclusion, and the project-delivery skill still instructs every delivery to track ledger inputs even for skill/instruction/documentation deliveries that now write no record.",
+  "findings": [
+    {
+      "file": "scripts/issue_agent/policy.py",
+      "lineStart": 25,
+      "lineEnd": 28,
+      "title": "New human-merge guard for verification-integrity.md has no regression test",
+      "trigger": "A later edit renames verification/verification-integrity.md, removes the exact-match entry from HUMAN_FILES, or breaks classify_paths; no test fails, so the protection silently disappears.",
+      "consequence": "The unattended runner again auto-merges changes to the integrity contract that names the protected paths, bypassing the code-owner trust boundary this change was meant to close.",
+      "evidence": "policy.py:25-28 adds 'verification/verification-integrity.md' to HUMAN_FILES; scripts/issue_agent/tests/test_policy.py PathPolicyTest (lines 110-113) covers design/issue-automation.md and gate scripts but never this entry; commit 6655477d states the regression test was deliberately omitted.",
+      "severity": "P2",
+      "confidence": 0.7,
+      "suggestedFix": "Add a PathPolicyTest case asserting classify_paths([('M','verification/verification-integrity.md')]) returns the path as human, plus a rename/deletion case, and reverse-verify the guard.",
+      "id": "codex:0",
+      "reviewer": "codex",
+      "attempt": 1
+    },
+    {
+      "file": "verification/delivery-ledger.md",
+      "lineStart": 27,
+      "lineEnd": 29,
+      "title": "'Code delivery' is never positively defined",
+      "trigger": "An agent delivering a change that edits scripts, build/CI configuration, or a mix of prose and Python must classify it as 'code' or not, but the documents only name the excluded categories.",
+      "consequence": "Deliveries are misclassified: a code delivery omits its required ledger record (losing process metrics), or a documentation/skill delivery writes one, violating the new rule.",
+      "evidence": "verification/delivery-ledger.md:27-29 defines the scope only by exclusion ('Skill, instruction, and documentation deliveries write no record'); AGENTS.md:179 and .agents/skills/project-delivery/SKILL.md:92-95 repeat the same negative without ever defining what counts as 'code'.",
+      "severity": "P3",
+      "confidence": 0.3,
+      "suggestedFix": "Define 'code delivery' once in verification/delivery-ledger.md (e.g., a delivery that adds or modifies Java/Python source, build/CI configuration, or scripts) and have the other two places reference that definition.",
+      "id": "codex:1",
+      "reviewer": "codex",
+      "attempt": 1
+    },
+    {
+      "file": ".agents/skills/project-delivery/SKILL.md",
+      "lineStart": 30,
+      "lineEnd": 30,
+      "title": "Ledger-tracking instruction still applies to deliveries that write no record",
+      "trigger": "An agent performs a skill, instruction, or documentation delivery and follows 'Track failed required checks, decision stops, and user corrections as they occur for the ledger'.",
+      "consequence": "The agent tracks ledger inputs for a delivery that step 4 says 'writes no record', a dangling instruction that invites wasted tracking or an erroneous record.",
+      "evidence": "SKILL.md:30 instructs tracking 'for the ledger' unconditionally, while SKILL.md:92-95 and verification/delivery-ledger.md:27-29 now exempt skill/instruction/documentation deliveries from any ledger record.",
+      "severity": "P3",
+      "confidence": 0.3,
+      "suggestedFix": "Qualify SKILL.md:30 to apply only to code deliveries (for example, 'For a code delivery, track ... for the ledger') or drop the phrase 'for the ledger'.",
+      "id": "codex:2",
+      "reviewer": "codex",
+      "attempt": 1
+    }
+  ],
+  "rawFindings": [
+    {
+      "file": "scripts/issue_agent/policy.py",
+      "lineStart": 25,
+      "lineEnd": 28,
+      "title": "New human-merge guard for verification-integrity.md has no regression test",
+      "trigger": "A later edit renames verification/verification-integrity.md, removes the exact-match entry from HUMAN_FILES, or breaks classify_paths; no test fails, so the protection silently disappears.",
+      "consequence": "The unattended runner again auto-merges changes to the integrity contract that names the protected paths, bypassing the code-owner trust boundary this change was meant to close.",
+      "evidence": "policy.py:25-28 adds 'verification/verification-integrity.md' to HUMAN_FILES; scripts/issue_agent/tests/test_policy.py PathPolicyTest (lines 110-113) covers design/issue-automation.md and gate scripts but never this entry; commit 6655477d states the regression test was deliberately omitted.",
+      "severity": "P2",
+      "confidence": 0.7,
+      "suggestedFix": "Add a PathPolicyTest case asserting classify_paths([('M','verification/verification-integrity.md')]) returns the path as human, plus a rename/deletion case, and reverse-verify the guard."
+    },
+    {
+      "file": "verification/delivery-ledger.md",
+      "lineStart": 27,
+      "lineEnd": 29,
+      "title": "'Code delivery' is never positively defined",
+      "trigger": "An agent delivering a change that edits scripts, build/CI configuration, or a mix of prose and Python must classify it as 'code' or not, but the documents only name the excluded categories.",
+      "consequence": "Deliveries are misclassified: a code delivery omits its required ledger record (losing process metrics), or a documentation/skill delivery writes one, violating the new rule.",
+      "evidence": "verification/delivery-ledger.md:27-29 defines the scope only by exclusion ('Skill, instruction, and documentation deliveries write no record'); AGENTS.md:179 and .agents/skills/project-delivery/SKILL.md:92-95 repeat the same negative without ever defining what counts as 'code'.",
+      "severity": "P3",
+      "confidence": 0.3,
+      "suggestedFix": "Define 'code delivery' once in verification/delivery-ledger.md (e.g., a delivery that adds or modifies Java/Python source, build/CI configuration, or scripts) and have the other two places reference that definition."
+    },
+    {
+      "file": ".agents/skills/project-delivery/SKILL.md",
+      "lineStart": 30,
+      "lineEnd": 30,
+      "title": "Ledger-tracking instruction still applies to deliveries that write no record",
+      "trigger": "An agent performs a skill, instruction, or documentation delivery and follows 'Track failed required checks, decision stops, and user corrections as they occur for the ledger'.",
+      "consequence": "The agent tracks ledger inputs for a delivery that step 4 says 'writes no record', a dangling instruction that invites wasted tracking or an erroneous record.",
+      "evidence": "SKILL.md:30 instructs tracking 'for the ledger' unconditionally, while SKILL.md:92-95 and verification/delivery-ledger.md:27-29 now exempt skill/instruction/documentation deliveries from any ledger record.",
+      "severity": "P3",
+      "confidence": 0.3,
+      "suggestedFix": "Qualify SKILL.md:30 to apply only to code deliveries (for example, 'For a code delivery, track ... for the ledger') or drop the phrase 'for the ledger'."
+    }
+  ],
+  "error": null
+}

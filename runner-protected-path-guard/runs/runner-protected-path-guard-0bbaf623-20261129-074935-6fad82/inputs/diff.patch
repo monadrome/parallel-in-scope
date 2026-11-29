@@ -1,0 +1,317 @@
+diff --git a/.agents/skills/project-delivery/SKILL.md b/.agents/skills/project-delivery/SKILL.md
+index 3055b28e..20ab2b5b 100644
+--- a/.agents/skills/project-delivery/SKILL.md
++++ b/.agents/skills/project-delivery/SKILL.md
+@@ -89,9 +89,10 @@ unreadable review is blocked, not clean.
+ 
+ ### 4. Record And Deliver
+ 
+-For a non-mechanical delivery, read `verification/delivery-ledger.md` and record the change
+-after its last implementation/fix commit; commit the ledger alone as
+-`chore: record delivery <topic>`. Record unknown usage as unknown.
++For a non-mechanical code delivery, read `verification/delivery-ledger.md` and record the
++change after its last implementation/fix commit; commit the ledger alone as
++`chore: record delivery <topic>`. Skill, instruction, and documentation deliveries write no
++record. Record unknown usage as unknown.
+ 
+ Before pushing, read Current Development Line in [operations](references/operations.md),
+ including for ordinary development delivery: its push can trigger snapshot publication.
+diff --git a/AGENTS.md b/AGENTS.md
+index 9033f590..c22f41b2 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -176,7 +176,7 @@ Load only the matching row, then follow that document's subject-specific routes.
+ | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
+ | Planned release work | `BACKLOG.md`; verify entries against current sources; remove landed entries |
+ | Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
+-| Delivery record | `verification/delivery-ledger.md` before delivery or process-metrics changes |
++| Delivery record | `verification/delivery-ledger.md` before recording a code delivery or changing process metrics; skill, instruction, and documentation deliveries write no record |
+ | Hidden contract regression promotion or maintenance | `verification/contract-tests/AGENTS.md`; other implementation routes keep the suite unread |
+ | Java convention gate | `verification/java-conventions.md` when changing the gate or diagnosing a finding |
+ | Verification integrity gate | `verification/verification-integrity.md` when changing tests or verification infrastructure, or diagnosing a finding |
+diff --git a/design/issue-automation.md b/design/issue-automation.md
+index a8391e5c..8b620d4f 100644
+--- a/design/issue-automation.md
++++ b/design/issue-automation.md
+@@ -163,8 +163,9 @@ Path policy:
+   lack the `workflow` scope, so GitHub rejects such pushes as a backstop.
+ - Human-merge-required: deletions or renames, `.github/`, `.mvn/`, `pom.xml`, new ADRs,
+   `scripts/` (the runner and gate scripts), `.agents/skills/project-delivery/` (the mandatory
+-  delivery instructions and references), any `AGENTS.md`/`CLAUDE.md`. An agent must not
+-  loosen its own guardrails, rewrite its gates, or rewrite its own instructions unattended.
++  delivery instructions and references), `verification/verification-integrity.md` (the
++  protected integrity contract), any `AGENTS.md`/`CLAUDE.md`. An agent must not loosen its own
++  guardrails, rewrite its gates, or rewrite its own instructions unattended.
+ 
+ These guardrails defend against mistakes and naive injection, not a sandbox: the execution
+ agent still has local filesystem read access. The trust boundary (§2) guarantees the
+diff --git a/ledger/2026-11-27-direct-push-protected-paths.json b/ledger/2026-11-27-direct-push-protected-paths.json
+deleted file mode 100644
+index 3382298e..00000000
+--- a/ledger/2026-11-27-direct-push-protected-paths.json
++++ /dev/null
+@@ -1,222 +0,0 @@
+-{
+-  "schemaVersion": "process-ledger/v1",
+-  "id": "2026-11-27-direct-push-protected-paths",
+-  "date": "2026-11-27",
+-  "topic": "direct-push-protected-paths",
+-  "routes": [
+-    "contract",
+-    "docs"
+-  ],
+-  "implementer": {
+-    "agent": "kiro",
+-    "model": "claude-haiku-5.5"
+-  },
+-  "change": {
+-    "commits": [
+-      "docs: route protected-path changes through pull requests",
+-      "docs: require pull requests for every protected-path change"
+-    ],
+-    "files": 1,
+-    "insertions": 6,
+-    "deletions": 0
+-  },
+-  "reviews": {
+-    "adversarial": [
+-      {
+-        "runId": "direct-push-protected-paths-56f3b8b4-20261128-030331-7ae6b7",
+-        "status": "completed",
+-        "systems": [
+-          {
+-            "agent": "codex",
+-            "status": "completed",
+-            "attempts": 1,
+-            "durationMs": 314294,
+-            "findings": {
+-              "total": 1,
+-              "adjudicated": 0,
+-              "confirmed": 0,
+-              "rejected": 0,
+-              "neutral": 0,
+-              "uncertain": 0,
+-              "pending": 1
+-            },
+-            "usage": {
+-              "inputTokens": null,
+-              "outputTokens": null,
+-              "totalTokens": 72812,
+-              "cost": null,
+-              "currency": null
+-            }
+-          }
+-        ],
+-        "clusters": {
+-          "total": 1,
+-          "adjudicated": 0,
+-          "confirmed": 0,
+-          "rejected": 0,
+-          "neutral": 0,
+-          "uncertain": 0,
+-          "pending": 1
+-        },
+-        "usage": {
+-          "inputTokens": null,
+-          "outputTokens": null,
+-          "totalTokens": 72812,
+-          "systemsWithUsage": 1,
+-          "systemsTotal": 1,
+-          "costsByCurrency": []
+-        }
+-      },
+-      {
+-        "runId": "direct-push-protected-paths-56f3b8b4-20261128-030336-0c5585",
+-        "status": "completed",
+-        "systems": [
+-          {
+-            "agent": "codex",
+-            "status": "completed",
+-            "attempts": 1,
+-            "durationMs": 634420,
+-            "findings": {
+-              "total": 3,
+-              "adjudicated": 0,
+-              "confirmed": 0,
+-              "rejected": 0,
+-              "neutral": 0,
+-              "uncertain": 0,
+-              "pending": 3
+-            },
+-            "usage": {
+-              "inputTokens": null,
+-              "outputTokens": null,
+-              "totalTokens": 228183,
+-              "cost": null,
+-              "currency": null
+-            }
+-          }
+-        ],
+-        "clusters": {
+-          "total": 3,
+-          "adjudicated": 0,
+-          "confirmed": 0,
+-          "rejected": 0,
+-          "neutral": 0,
+-          "uncertain": 0,
+-          "pending": 3
+-        },
+-        "usage": {
+-          "inputTokens": null,
+-          "outputTokens": null,
+-          "totalTokens": 228183,
+-          "systemsWithUsage": 1,
+-          "systemsTotal": 1,
+-          "costsByCurrency": []
+-        }
+-      },
+-      {
+-        "runId": "direct-push-protected-paths-91e82480-20261128-031842-6943c7",
+-        "status": "completed",
+-        "systems": [
+-          {
+-            "agent": "codex",
+-            "status": "completed",
+-            "attempts": 1,
+-            "durationMs": 250044,
+-            "findings": {
+-              "total": 1,
+-              "adjudicated": 0,
+-              "confirmed": 0,
+-              "rejected": 0,
+-              "neutral": 0,
+-              "uncertain": 0,
+-              "pending": 1
+-            },
+-            "usage": {
+-              "inputTokens": null,
+-              "outputTokens": null,
+-              "totalTokens": 63901,
+-              "cost": null,
+-              "currency": null
+-            }
+-          }
+-        ],
+-        "clusters": {
+-          "total": 1,
+-          "adjudicated": 0,
+-          "confirmed": 0,
+-          "rejected": 0,
+-          "neutral": 0,
+-          "uncertain": 0,
+-          "pending": 1
+-        },
+-        "usage": {
+-          "inputTokens": null,
+-          "outputTokens": null,
+-          "totalTokens": 63901,
+-          "systemsWithUsage": 1,
+-          "systemsTotal": 1,
+-          "costsByCurrency": []
+-        }
+-      },
+-      {
+-        "runId": "direct-push-protected-paths-91e82480-20261128-031847-a31c66",
+-        "status": "completed",
+-        "systems": [
+-          {
+-            "agent": "codex",
+-            "status": "completed",
+-            "attempts": 1,
+-            "durationMs": 342813,
+-            "findings": {
+-              "total": 2,
+-              "adjudicated": 0,
+-              "confirmed": 0,
+-              "rejected": 0,
+-              "neutral": 0,
+-              "uncertain": 0,
+-              "pending": 2
+-            },
+-            "usage": {
+-              "inputTokens": null,
+-              "outputTokens": null,
+-              "totalTokens": 125487,
+-              "cost": null,
+-              "currency": null
+-            }
+-          }
+-        ],
+-        "clusters": {
+-          "total": 2,
+-          "adjudicated": 0,
+-          "confirmed": 0,
+-          "rejected": 0,
+-          "neutral": 0,
+-          "uncertain": 0,
+-          "pending": 2
+-        },
+-        "usage": {
+-          "inputTokens": null,
+-          "outputTokens": null,
+-          "totalTokens": 125487,
+-          "systemsWithUsage": 1,
+-          "systemsTotal": 1,
+-          "costsByCurrency": []
+-        }
+-      }
+-    ],
+-    "refactoring": []
+-  },
+-  "gates": {
+-    "failures": {}
+-  },
+-  "pit": [],
+-  "interventions": {
+-    "asks": 1,
+-    "corrections": 0
+-  },
+-  "usage": {
+-    "totalTokens": null,
+-    "cost": null,
+-    "currency": null
+-  },
+-  "notes": "Protected-path rule in the project-delivery workflow reference. Two review rounds on two non-Claude seats. Round 1 self-approval exception removed; named-branch conflict and restated trigger fixed. Open, not fixed here: runner human-merge list omits verification/verification-integrity.md; the rule file itself is not protected; branch protection on dev/v0.5.0 has enforce_admins off, so admin credentials bypass code-owner review on direct pushes. Publish decision pending: a push on this UTC day publishes a 0.5.0-SNAPSHOT to Maven Central."
+-}
+diff --git a/scripts/issue_agent/policy.py b/scripts/issue_agent/policy.py
+index a1144bf4..149daf2f 100644
+--- a/scripts/issue_agent/policy.py
++++ b/scripts/issue_agent/policy.py
+@@ -22,7 +22,10 @@ SECRET_RE = re.compile(
+ HUMAN_PREFIXES = (".github/", ".mvn/", "scripts/", "adr/", ".agents/skills/project-delivery/")
+ LOCAL_ONLY_PREFIXES = (".github/workflows/", ".github/actions/")
+ HUMAN_SUFFIXES = ("AGENTS.md", "CLAUDE.md")
+-HUMAN_FILES = frozenset({"pom.xml", "demo/pom.xml", "LICENSE", "design/issue-automation.md"})
++HUMAN_FILES = frozenset({
++    "pom.xml", "demo/pom.xml", "LICENSE", "design/issue-automation.md",
++    "verification/verification-integrity.md",
++})
+ BRANCH_PREFIX = "auto/issue-"
+ 
+ 
+diff --git a/verification/delivery-ledger.md b/verification/delivery-ledger.md
+index 5cd33bc7..2fb7bcf7 100644
+--- a/verification/delivery-ledger.md
++++ b/verification/delivery-ledger.md
+@@ -1,6 +1,6 @@
+ # Delivery ledger
+ 
+-Each delivery to the development line leaves one JSON record under `ledger/`.
++Each code delivery to the development line leaves one JSON record under `ledger/`.
+ The record keeps the process numbers of that change: review rounds, rule
+ findings and their dispositions, local gate failures, maintainer
+ interventions, PIT inconclusive rate, and implementer usage. The ledger exists
+@@ -24,9 +24,10 @@ time.
+ 
+ ## When to record
+ 
+-Record every delivery except the mechanical route of the Task Routes table in
+-the root `AGENTS.md`. Issue-runner sessions record too; the record is one more
+-local commit that the runner pushes with the rest.
++Record every code delivery except the mechanical route of the Task Routes table in
++the root `AGENTS.md`. Skill, instruction, and documentation deliveries write no record.
++Issue-runner sessions that change code record too; the record is one more local
++commit that the runner pushes with the rest.
+ 
+ After the change's last commit and before the rebase and push, run `record`
+ and commit the file alone as `chore: record delivery <topic>`. A separate

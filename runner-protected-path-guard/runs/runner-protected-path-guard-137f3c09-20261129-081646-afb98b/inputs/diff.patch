@@ -1,0 +1,44 @@
+diff --git a/.agents/skills/project-delivery/SKILL.md b/.agents/skills/project-delivery/SKILL.md
+index 9ca65c64..b3003538 100644
+--- a/.agents/skills/project-delivery/SKILL.md
++++ b/.agents/skills/project-delivery/SKILL.md
+@@ -27,8 +27,8 @@ failure. If the environment denies a prescribed action, report the exact command
+ working around the denial. After the same user correction twice, propose a preventive rule;
+ permission/gate changes require maintainer approval and cannot widen their originating task.
+ 
+-For a code delivery, track failed required checks, decision stops, and user corrections as they
+-occur for the ledger.
++For a non-mechanical code delivery, track failed required checks, decision stops, and user
++corrections as they occur for the ledger.
+ 
+ ## Delivery Steps
+ 
+diff --git a/.agents/skills/project-delivery/references/assurance.md b/.agents/skills/project-delivery/references/assurance.md
+index cd3fef01..6955a580 100644
+--- a/.agents/skills/project-delivery/references/assurance.md
++++ b/.agents/skills/project-delivery/references/assurance.md
+@@ -33,7 +33,7 @@ not mechanical.
+ 
+ Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
+ holds in the initial commit message, or in the PR description when an existing PR carries the
+-work; copy the same disposition into the delivery ledger note. The independent reviewer records
++work; for a code delivery, copy the same disposition into the delivery ledger note. The independent reviewer records
+ confirmation against the complete diff. If either model cannot establish that no required
+ condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
+ required**; an unreviewed or unrecorded skip does not satisfy the gate.
+diff --git a/verification/delivery-ledger.md b/verification/delivery-ledger.md
+index 47cc9e5d..abb1fcac 100644
+--- a/verification/delivery-ledger.md
++++ b/verification/delivery-ledger.md
+@@ -24,8 +24,9 @@ time.
+ 
+ ## When to record
+ 
+-A code delivery changes Java sources or tests, build configuration, or code under `scripts/`
+-or `tools/`. Record every code delivery except the mechanical route of the Task Routes table in
++A code delivery changes Java sources or tests, build or CI configuration, or executable scripts
++and tools (for example `scripts/`, `demo/scripts/`, and `tools/`). Record every code delivery
++except the mechanical route of the Task Routes table in
+ the root `AGENTS.md`. Skill, instruction, and documentation deliveries write no record.
+ Issue-runner sessions that change code record too; the record is one more local
+ commit that the runner pushes with the rest.

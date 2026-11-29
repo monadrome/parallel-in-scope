@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "runner-protected-path-guard-0bbaf623-20261129-074942-65966b",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T07:49:43.444Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard",
+    "name": "runner-protected-path-guard",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "4abcfe577bd788f1ab66b2c1f7474e661705a340",
+    "head": "0bbaf6232c68b7e1adddd7eb7bc63c60fa261108",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "4abcfe577bd788f1ab66b2c1f7474e661705a340",
+    "to": "0bbaf6232c68b7e1adddd7eb7bc63c60fa261108",
+    "label": "4abcfe57..0bbaf623"
+  },
+  "objective": {
+    "subject": "chore: drop the ledger record of a skill-only delivery",
+    "body": "The record covered the protected-path rule in the project-delivery workflow reference, a\nskill-only change that the ledger rule above no longer records. Its review evidence stays on\nllm-ledger."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "42e92f00d53058629f0440bf3b25b6be227f43577e3981f323f1614171b6e0cf",
+    "bytes": 11900,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "design/issue-automation.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 2
+      },
+      {
+        "path": "ledger/2026-11-27-direct-push-protected-paths.json",
+        "status": "D",
+        "additions": 0,
+        "deletions": 222
+      },
+      {
+        "path": "scripts/issue_agent/policy.py",
+        "status": "M",
+        "additions": 4,
+        "deletions": 1
+      },
+      {
+        "path": "verification/delivery-ledger.md",
+        "status": "M",
+        "additions": 5,
+        "deletions": 4
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "a30dd0ce9f61d82886b40f67bcbb9390830a7754ebd80985f9f59f448f7ea0ee",
+    "bytes": 2845,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "0bbaf6232c68b7e1adddd7eb7bc63c60fa261108",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

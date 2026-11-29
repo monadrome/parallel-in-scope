@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "runner-protected-path-guard-137f3c09-20261129-081646-3bed67",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T08:16:47.284Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard",
+    "name": "runner-protected-path-guard",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "efb74341e16a12598f8e982ffd36de5d09e96cbb",
+    "head": "137f3c098a621f90a66d22a9f7aa2f684fe70b71",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "efb74341e16a12598f8e982ffd36de5d09e96cbb",
+    "to": "137f3c098a621f90a66d22a9f7aa2f684fe70b71",
+    "label": "efb74341..137f3c09"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "9e6b1cb6570efd70ca6b4bfe08ded93cde076ee202429098fd771de12027c586",
+    "bytes": 2658,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/assurance.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "verification/delivery-ledger.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "c71829a1b52f78e05368135d7c3f997d1913fc2602d85a27e57667403f777d0c",
+    "bytes": 1032,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "e1581a0b9d24380347495d4ac63e5ecec115bb08565f6a582dd988ecd294ccfb",
+    "bytes": 2622
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "137f3c098a621f90a66d22a9f7aa2f684fe70b71",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

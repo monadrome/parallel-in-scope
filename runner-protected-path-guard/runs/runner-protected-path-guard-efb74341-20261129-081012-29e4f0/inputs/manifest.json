@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "runner-protected-path-guard-efb74341-20261129-081012-29e4f0",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T08:10:12.858Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard",
+    "name": "runner-protected-path-guard",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "0bbaf6232c68b7e1adddd7eb7bc63c60fa261108",
+    "head": "efb74341e16a12598f8e982ffd36de5d09e96cbb",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "0bbaf6232c68b7e1adddd7eb7bc63c60fa261108",
+    "to": "efb74341e16a12598f8e982ffd36de5d09e96cbb",
+    "label": "0bbaf623..efb74341"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "3fe6a4de21c77b8e1c147934e542744bd6f68c0b8d82ec04292fa6652d57dd9e",
+    "bytes": 1477,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "verification/delivery-ledger.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "95359ef14c870bb0c736a899008f34b64782625e9f5356e21c53c53c687fd999",
+    "bytes": 1106,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "01d03d1d9f8d5f62bb5a1dd53b40ab4f2d9235dfbc6d11a4e71528ac79885cb4",
+    "bytes": 2333
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "efb74341e16a12598f8e982ffd36de5d09e96cbb",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

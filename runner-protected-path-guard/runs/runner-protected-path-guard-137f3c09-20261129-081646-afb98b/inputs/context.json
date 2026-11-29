@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "runner-protected-path-guard-137f3c09-20261129-081646-afb98b",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-29T08:16:47.256Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/runner-protected-path-guard",
+    "name": "runner-protected-path-guard",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "efb74341e16a12598f8e982ffd36de5d09e96cbb",
+    "head": "137f3c098a621f90a66d22a9f7aa2f684fe70b71",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "efb74341e16a12598f8e982ffd36de5d09e96cbb",
+    "to": "137f3c098a621f90a66d22a9f7aa2f684fe70b71",
+    "label": "efb74341..137f3c09"
+  },
+  "objective": {
+    "subject": "docs: align assurance and tracking with code deliveries",
+    "body": "Review found three wording conflicts with the code-only ledger rule. The assurance reference\nasked every skip-eligible delivery to copy its disposition into a ledger note. The tracking\nline applied to mechanical code deliveries. The definition of a code delivery left out CI\nconfiguration and demo scripts. This commit fixes each one.\n\nMUST: only a code delivery copies an assurance disposition into a ledger note.\nMUST NOT: require a ledger note for a skill, instruction, or documentation delivery.\n\nassurance: SKIPPED. Scope: documentation wording in the project-delivery skill, its assurance reference, and the ledger reference. No library runtime contract or behavioral evidence changes."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "9e6b1cb6570efd70ca6b4bfe08ded93cde076ee202429098fd771de12027c586",
+    "bytes": 2658,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/assurance.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "verification/delivery-ledger.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "c71829a1b52f78e05368135d7c3f997d1913fc2602d85a27e57667403f777d0c",
+    "bytes": 1032,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "137f3c098a621f90a66d22a9f7aa2f684fe70b71",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}
