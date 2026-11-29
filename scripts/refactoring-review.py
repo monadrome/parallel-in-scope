@@ -533,7 +533,7 @@ class Seat(NamedTuple):
 
 def parse_seat(spec: str) -> Seat:
     """Split ``<cli>`` or ``<cli>:<model>`` into the CLI name and the pinned model (None when unpinned)."""
-    reviewer, separator, model = spec.strip().partition(":")
+    reviewer, separator, model = (part.strip() for part in spec.partition(":"))
     if not reviewer or (separator and not model):
         raise RunError(f"reviewer {spec!r} must be <cli> or <cli>:<model>")
     return Seat(reviewer, model or None)
@@ -858,13 +858,22 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
     unknown = only - {agent["id"] for agent in plan["agents"]}
     if unknown:
         raise RunError(f"--only names unknown detectors: {', '.join(sorted(unknown))}")
-    fallback = parse_seat(args.reviewer)
+    fallback = parse_seat(args.reviewer) if args.reviewer else None
     choices = {
         agent["id"]: Seat(agent["reviewer"], agent.get("model")) if agent.get("reviewer") else fallback for agent in agents
     }
+    seatless = sorted(agent_id for agent_id, seat in choices.items() if seat is None)
+    if seatless:
+        raise RunError(f"detectors {', '.join(seatless)} have no seat; plan with --reviewers or pass --reviewer")
     missing = sorted({seat.reviewer for seat in choices.values() if seat.reviewer not in REVIEWERS})
     if missing:
         raise RunError(f"no runner for reviewer(s) {', '.join(missing)}; known: {', '.join(sorted(REVIEWERS))}")
+    unpinned_seats = sorted(agent_id for agent_id, seat in choices.items() if seat.model is None)
+    if unpinned_seats and not args.allow_unpinned:
+        raise RunError(
+            f"detectors {', '.join(unpinned_seats)} have no pinned model, so they cannot count as independent; "
+            "use <cli>:<model> seats, or pass --allow-unpinned for a run that is not review evidence"
+        )
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as pool:
         futures = [
             pool.submit(run_detector, agent, choices[agent["id"]], repo, run_dir, args.timeout, args.kill_grace)
@@ -1088,8 +1097,9 @@ def parser() -> argparse.ArgumentParser:
 
     detect = commands.add_parser("detect", help="run each planned detector through a read-only reviewer CLI")
     detect.add_argument("run_dir")
+    detect.add_argument("--reviewer", help="seat, <cli> or <cli>:<model>, for detectors the plan left unassigned")
     detect.add_argument(
-        "--reviewer", default="kimi", help="seat, <cli> or <cli>:<model>, for detectors the plan left unassigned"
+        "--allow-unpinned", action="store_true", help="run seats without a model; such detectors are not review evidence"
     )
     detect.add_argument("--concurrency", type=int, default=3, help="detectors running at once (default: 3)")
     detect.add_argument("--timeout", type=int, default=1500, help="seconds per detector (default: 1500)")
