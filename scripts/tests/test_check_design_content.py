@@ -117,6 +117,14 @@ class CheckDesignContentTest(unittest.TestCase):
         )
         self.assertEqual(content.findings(self.root), [])
 
+    def test_split_and_tabular_mutation_tallies_are_flagged(self):
+        self.write("design/contract.md", "# Contract\n| Terminal phase OR condition | 4 survived, 2 uncovered |\n41 killed.\n")
+        self.assertEqual(self.kinds(), ["mutation tally", "mutation tally"])
+
+    def test_line_numbers_survive_multi_line_comments(self):
+        self.write("design/contract.md", "# Contract\n<!--\nnote\n-->\n775 tests\n")
+        self.assertEqual(content.findings(self.root), ["design/contract.md:5: test count: 775 tests"])
+
     def test_scope_is_tracked_top_level_contracts_only(self):
         evidence = "# Doc\n775 tests\n"
         for relative in (

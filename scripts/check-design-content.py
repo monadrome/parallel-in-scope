@@ -32,7 +32,10 @@ ROOT = Path(__file__).resolve().parents[1]
 EXCLUDED = {"AGENTS.md", "decision-log.md", "proposal-lifecycle.md"}
 
 TEST_COUNT = re.compile(r"\b\d+ tests\b")
-MUTATION_TALLY = re.compile(r"\bmutations?\b.*\bkilled\b|\b\d+/\d+ killed\b", re.IGNORECASE)
+MUTATION_TALLY = re.compile(
+    r"\bmutations?\b.*\bkilled\b|\b\d+/\d+ killed\b|\b\d+ (?:killed|survived|uncovered)\b",
+    re.IGNORECASE,
+)
 RATIO = re.compile(r"\b\d+/\d+\b")
 COVERAGE = re.compile(r"\bcoverage\b", re.IGNORECASE)
 TEST_CLASS = re.compile(r"\b[A-Z][A-Za-z0-9]*Tests?\b(?:#\w+)?")

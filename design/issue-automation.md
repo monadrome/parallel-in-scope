@@ -170,7 +170,8 @@ Path policy:
   protected integrity contract), any `AGENTS.md`/`CLAUDE.md`, and this document. An agent must
   not loosen its own guardrails, rewrite its gates, or rewrite its own instructions unattended.
   Other `design/` documents stay outside this list, because a contract change must land in the
-  same commit as its implementation.
+  same commit as its implementation. `mkdocs/mkdocs.yml` stays outside it too: adding a documentation
+  page must change it, so requiring a human for it would block ordinary documentation work.
 
 These guardrails defend against mistakes and naive injection, not a sandbox: the execution
 agent still has local filesystem read access. The trust boundary (§2) guarantees the
