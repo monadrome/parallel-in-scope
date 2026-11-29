@@ -12,6 +12,13 @@ is part of the prescribed delivery route. When no different model is available f
 the reviewer seat, say so and mark the review accordingly instead of silently
 running a same-model review.
 
+- When the host model registry (for example the user-level `llm-aware` skill) assigns review
+  scores, the seats' summed scores must exceed its threshold for the change: one threshold for
+  a code change (as defined in `verification/delivery-ledger.md`), one for any other change.
+  Each model counts once, a seat in the implementer's model family scores 0, and the
+  implementer's own model never takes a seat. Add seats until the sum exceeds the threshold, on
+  top of the seat counts below; when available seats cannot reach it, record the review as
+  blocked.
 - A mechanical or documentation-only change uses a lightweight review of the diff,
   referenced paths, cited commands, and route classification. It does not require
   the full adversarial review unless another route also applies.
