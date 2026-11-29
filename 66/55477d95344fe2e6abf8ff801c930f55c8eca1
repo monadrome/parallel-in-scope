@@ -1,0 +1,21 @@
+scripts/issue_agent/policy.py
+  s_c7971fb45429b8::t_a7a7c4325d276a 25-28
+design/issue-automation.md
+  s_c7971fb45429b8::t_aff97e7574e7ee 166-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "6655477d95344fe2e6abf8ff801c930f55c8eca1",
+  "prompts": {},
+  "sessions": {
+    "s_c7971fb45429b8": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_8c751024-ded5-4ebb-ad1c-2717b931220e",
+        "model": "claude-haiku-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
