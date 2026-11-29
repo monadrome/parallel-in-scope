@@ -1,0 +1,19 @@
+AGENTS.md
+  s_a6e14fc22f1cbc::t_c18f680603fb74 14-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "fbe9f5af5c3e448f87b0982e4c67c6072f08a593",
+  "prompts": {},
+  "sessions": {
+    "s_a6e14fc22f1cbc": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_5c7d5931-2fbd-42d1-bea5-3865eb01ccd6",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}

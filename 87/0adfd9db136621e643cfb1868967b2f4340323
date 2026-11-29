@@ -1,0 +1,32 @@
+.github/workflows/snapshot.yml
+  s_a6e14fc22f1cbc::t_65765833960ef2 6,26,31
+  s_a6e14fc22f1cbc::t_b0a279b8225339 7-9,27-29
+.agents/skills/project-delivery/references/operations.md
+  s_a6e14fc22f1cbc::t_65765833960ef2 12
+  s_a6e14fc22f1cbc::t_b0a279b8225339 13
+  s_dfb675520da0f7::t_1d345cace28563 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "870adfd9db136621e643cfb1868967b2f4340323",
+  "prompts": {},
+  "sessions": {
+    "s_a6e14fc22f1cbc": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_5c7d5931-2fbd-42d1-bea5-3865eb01ccd6",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_dfb675520da0f7": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_37006b79-e3ed-4283-af20-65b60bc19efd",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
