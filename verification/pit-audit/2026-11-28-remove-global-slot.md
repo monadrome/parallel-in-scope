@@ -18,7 +18,11 @@ once killed by `closingTheInstalledInstanceReleasesTheGlobalSlot`, so that site 
 - Tests: `io.github.monadrome.parallelinscope.*`; the `pitest` profile excludes `*LincheckTest`.
 - Mutators: `CONDITIONALS_BOUNDARY`, `NEGATE_CONDITIONALS`, `INCREMENTS`, `INVERT_NEGS`,
   `NULL_RETURNS`, `FALSE_RETURNS`, `TRUE_RETURNS`, `PRIMITIVE_RETURNS`, `EMPTY_RETURNS`,
-  `VOID_METHOD_CALLS`. Profile defaults for threads and timeouts.
+  `VOID_METHOD_CALLS`. Profile defaults for threads and timeouts. `INCREMENTS` and `INVERT_NEGS`
+  found no sites in these classes, so neither run generated a mutant for them.
+- Collaborators: none added. The edit removes a compare-and-set on a field only the deleted methods
+  read, so no collaborator's input or call order changes; `ExecutorRuntime*` and `ExecutorIdentity*`
+  were not reached by the deleted code.
 - Toolchain: OpenJDK 25.0.4.1 (Homebrew), Maven 3.9.11 offline, PIT 1.30.1. No run used a history
   input.
 
@@ -28,7 +32,9 @@ once killed by `closingTheInstalledInstanceReleasesTheGlobalSlot`, so that site 
 | `focused-par-runtime-final` | docs fix commit (final production and test code) | `ParRuntime*` | root package | 107 | 98 `KILLED`, 3 `SURVIVED`, 2 `NO_COVERAGE`, 4 `TIMED_OUT` |
 
 The narrow run is iteration feedback only: its test selection omitted the group and batch tests that
-reach `ParRuntime`, which produced the extra `NO_COVERAGE` entries. The final run is the evidence.
+reach `ParRuntime`, which produced the extra `NO_COVERAGE` entries. Its `RUN_ERROR` is the removed
+`Monitor::leave` after a satisfied wait in `awaitQuiescence`, a liveness mutant whose minion exited
+abnormally; in the final run the same mutant is `KILLED`. The final run is the evidence.
 Production and test code are identical between the two revisions; the final revision adds only a
 documentation commit.
 
@@ -56,10 +62,12 @@ non-killed entry has the same class, method, mutator, and status. No retained mu
 | `ParRuntime` execution-tracking listener (`lambda$trackExecutions$0`) | removed `Monitor::leave` | `TIMED_OUT` | Expected mutation-induced liveness failure |
 | `ParRuntime$DispatchingScheduledExecutorService` scheduled action (`lambda$schedule$0`) | removed `ExecutorService::execute` | `TIMED_OUT` | Expected mutation-induced liveness failure |
 
-- `ParRuntime.<init>`, negated ticker default: the 2026-11-27 equivalence argument still holds. The
-  public builder cannot set a ticker, and a null ticker maps to `Ticker.systemTicker()` in
+- `ParRuntime.<init>`, negated ticker default: the 2026-11-27 equivalence argument still holds for
+  every runtime the public API can build. The public builder cannot set a ticker, and a null ticker maps to `Ticker.systemTicker()` in
   `MultiTaskContext.domainFor`. That record already observed the site `SURVIVED` while the
-  installation tests still existed, so this change loses no evidence there.
+  installation tests still existed, so this change loses no evidence there. The caveat carries over:
+  under the package-private `Builder.ticker` test seam the mutant swaps a fake ticker for the system
+  ticker and the two seam users do not detect it, a weakness of the seam rather than of a contract.
 - The accepted limitations and timeouts are in methods this change did not edit, with the same raw
   statuses and liveness mechanisms as the 2026-11-24 and 2026-11-27 records.
 
