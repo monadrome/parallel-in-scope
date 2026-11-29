@@ -141,13 +141,16 @@ sessions and jdtls).
 4. Independent re-review: another model and tool (codex, read-only sandbox) reviews the diff
    against the contracts. Blocker/major findings go back to the agent for reproduction and
    disposition (retain, downgrade, reject — rejection needs evidence) and fixing; re-review
-   rounds are capped, and each round's conclusion is posted on the PR. When the re-review
-   output cannot be parsed into a conclusion, retry once with a "JSON only" requirement; still
-   unparseable → to a human.
+   rounds are capped, and each round's conclusion is posted on the PR. Output is parsed
+   leniently, because a provider may ignore the output schema and wrap JSON in a code block; an
+   unknown severity counts as major, and a conclusion without a `findings` list is no conclusion.
+   When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
+   requirement; still unparseable → to a human.
 5. CI: read check runs by commit SHA; the run is finished only when the check set is stable and
    all complete; failure logs go back to the agent, and re-review follows the fix. A workflow
-  chained by `workflow_run` that appears later than other checks is outside the wait scope;
-   this repository has none.
+   chained by `workflow_run` that appears later than other checks is outside the wait scope;
+   this repository has none. Waiting on check suites instead was rejected: a suite that never
+   runs would hang the wait.
 6. Rebase onto the dev line's latest before merging; on any change, rerun the gates (except
    PIT, since the patch is unchanged) and CI. Conflicts, post-rerun gate failures, or
    inconclusive conclusions all go to a human.
@@ -164,8 +167,10 @@ Path policy:
 - Human-merge-required: deletions or renames, `.github/`, `.mvn/`, `pom.xml`, new ADRs,
   `scripts/` (the runner and gate scripts), `.agents/skills/project-delivery/` (the mandatory
   delivery instructions and references), `verification/verification-integrity.md` (the
-  protected integrity contract), any `AGENTS.md`/`CLAUDE.md`. An agent must not loosen its own
-  guardrails, rewrite its gates, or rewrite its own instructions unattended.
+  protected integrity contract), any `AGENTS.md`/`CLAUDE.md`, and this document. An agent must
+  not loosen its own guardrails, rewrite its gates, or rewrite its own instructions unattended.
+  Other `design/` documents stay outside this list, because a contract change must land in the
+  same commit as its implementation.
 
 These guardrails defend against mistakes and naive injection, not a sandbox: the execution
 agent still has local filesystem read access. The trust boundary (§2) guarantees the
@@ -247,125 +252,3 @@ external comments must not speak through a maintainer issue's public comments.
 - One long-lived session looping over the queue: a session can be silently interrupted by
   external causes such as Stop hooks. Replaced by an external loop, one bounded headless
   session per task, judging progress by side effects like pushes and PRs.
-
-## 10. Independent review record
-
-Round 1 (codex `deepseek-v4-pro`, read-only sandbox, reviewing a snapshot of the then-dev
-line): 5 major, 5 minor.
-
-| Finding | Disposition | The fix's actual effect |
-|---|---|---|
-| Run spend caps checked only before repair rounds; a single call could exceed the whole run budget | Retained | Each call's cap is the smaller of the per-call cap and the remaining budget; the re-review side has no spend parameter — written into §8 |
-| Cross-machine claiming not atomic; two machines could work one issue simultaneously | Retained | Switched to atomically creating the claim label on GitHub; creation failure means giving up |
-| Merging validated only the configured target branch; a retargeted PR could merge into `main` | Retained | Re-read the PR's target branch before merging |
-| Wrap-up changed labels before writing the marker; a mid failure could stick at `agent/review` | Retained | Terminal-state marker written first; stale states recovered by marker |
-| Wrap-up, rejection, credential neutralization, and merge guardrails had no tests | Retained | Those tests added; every guardrail reverse-verified |
-| CI waiting judged completion by "stable across two polls", missing late-appearing checks | Downgraded to known limitation | Only checks chained by `workflow_run` appear late, and this repository has none; judging by check suite could hang on a suite that never runs. Written into §6 |
-| Gate scripts not in the human-merge path | Retained | `scripts/` as a whole requires human merge; `mkdocs.yml` excluded (adding a page must change it) |
-| A bug fix without test changes skipped reverse verification outright | Retained | Changed to judge "inconclusive" and go to a human |
-| The runner misjudged failure when the maintainer merged first | Retained | Treated as merged |
-| Marker parsing lacked tests for nested payloads | Retained | Tests added; `--` in payloads is escaped and cannot close early |
-
-The review also found one problem: that custom provider did not enforce `--output-schema`, so
-re-review output was wrapped in a markdown code block and the original parser treated it as "no
-conclusion". Switched to lenient parsing, with unknown severities treated as major.
-
-Round 2 (same model, fresh session; baseline the round-1 dispositions, reviewing their fixes):
-4 major, 3 minor.
-
-| Finding | Disposition | The fix's actual effect |
-|---|---|---|
-| A crash between claiming and the run marker left the claim label forever | Retained | The claim commit records machine ID and run; recovery follows the claim, and a local claim is always reclaimed |
-| After wrap-up's claim deletion failed, labels stayed and the issue could not retry | Retained | Claim deletion moved to the very end of wrap-up, executed only on success; a failed claim is reclaimed by the next tick |
-| Ownership judged by hostname; same-named machines could reclaim others' claims | Retained | Switched to a random machine ID in the state directory; other machines' claims require timeout for reclamation |
-| The budget-clamp call sites had no tests; round 1's reverse verification missed them | Retained | Call-site tests added, with defects injected at both call sites and at "no more calls under $1 remaining" |
-| A race remained between reading the target branch and merging | Retained, downgraded to known limitation | GitHub's API cannot be atomic; re-check after merging, judging failure and notifying on mismatch |
-| A conclusion missing the `findings` field was treated as clean | Retained | A missing `findings` list means no conclusion — to a human |
-| `design/issue-automation.md` could be rewritten unattended | Retained | That file joined the human-merge path; other `design/` documents did not (contract and implementation must be one commit) |
-
-Reverse verification: defects injected one by one at 38 guardrails, each caught by its
-corresponding test. The budget call site round 1 missed is among them.
-
-Round 3 (same model, fresh session; reviewing round-2 fixes, walking each crash point): 2
-major, 2 minor.
-
-| Finding | Disposition | The fix's actual effect |
-|---|---|---|
-| Claims expired by age only: after a slow run was reclaimed by another machine, its wrap-up would delete the successor run's claim | Retained | Switched to compare-then-delete; confirm the claim is still held before merging; run wall-clock shorter than the claim limit |
-| A claim with unreadable creation time never expired, sticking the issue forever | Retained | Creation time written into the commit message; dates parsed in any timezone-bearing format; unreadable claims notify the maintainer once |
-| The post-merge target-branch re-check failing still closed the issue as merged | Retained | An unreadable re-check transitions to `needs-decision` |
-| A crash between merging and wrap-up was misjudged blocked at recovery, and a retry would redo | Retained | PR number recorded after opening; recovery checks the PR, transitioning to `needs-decision` when merged |
-
-Reverse verification: defects injected one by one at 46 guardrails, each caught by its
-corresponding test.
-
-Round 4 (same model, fresh session; reviewing round-3 fixes): 2 major, 2 minor.
-
-| Finding | Disposition | The fix's actual effect |
-|---|---|---|
-| Wrap-up of a run whose claim had expired still rewrote the successor run's markers and labels | Retained | Confirm the claim is still held before wrap-up, otherwise notify only; reading a claim distinguishes 404 from other failures |
-| A PR read failure at recovery aborted the whole tick, leaving the claim too | Retained | Unreadable means treated as blocked; cleanup isolated per issue |
-| A claim with a future creation time had negative age and never expired | Retained | More than one hour ahead is treated as unreadable, notifying the maintainer |
-| After recovery the PR was still mergeable, never converted to draft | Retained | Recovery to blocked converts the PR to draft |
-
-Reverse verification: defects injected one by one at 52 guardrails, each caught by its
-corresponding test.
-
-Round 5 (same model, fresh session; reviewing round-4 fixes): 2 major.
-
-| Finding | Disposition | The fix's actual effect |
-|---|---|---|
-| Occasional claim-read failures aborted wrap-up wholesale; the next tick could only infer from the PR, losing real terminal states like `merged`/`review` | Retained | Terminal state written to the local run directory first; wrap-up proceeds as usual when the claim read is "unknown"; wrap-up failures never crash a tick, and the next tick recovers completely from the local record |
-| At recovery an occasionally unreadable PR was written down as terminal blocked, and the PR was converted to draft | Retained | On unreadable: keep the claim, count attempts, re-read next tick, give up only after 3 consecutive; draft conversion only when the PR is confirmed still open |
-
-Reverse verification: defects injected one by one at 60 guardrails, each caught by its
-corresponding test.
-
-Round 6 (same model, fresh session; reviewing round-5 fixes): 1 major, 1 minor.
-
-| Finding | Disposition | The fix's actual effect |
-|---|---|---|
-| Recovering a blocked terminal state from the local record did not convert to draft: round 4's problem reproduced through the new path | Retained | Wrap-up, recovery, timeout reclamation, and post-merge cleanup share one settling step; the draft-conversion rule is written in one place |
-| Local records did not validate ownership, and run ids were second-precise — replayable onto another run | Retained | Records carry issue number and machine ID, mismatches at recovery count as absent; run ids gained a random suffix |
-
-Reverse verification: defects injected one by one at 64 guardrails, each caught by its
-corresponding test.
-
-Round 7 (same model, fresh session; reviewing round-6 fixes): 1 major, 2 minor.
-
-| Finding | Disposition | The fix's actual effect |
-|---|---|---|
-| Reclaiming another machine's claim on timeout settled with empty data, never converted to draft, and flushed the PR number from the run marker | Retained | When the run marker belongs to that run, follow the same recovery rules as local (including reading the PR, retries, draft conversion); otherwise settle as blocked |
-| Terminal-state replay converted to draft without reading the PR state first | Downgraded, contract rewritten | For an already merged or closed PR, draft conversion is rejected by GitHub and the runner does not treat it as a failure; the contract now says so honestly instead of "does not convert" |
-| Round 6's record ended with "results below" and no results followed | Retained | Results added |
-
-Round 8 (same model, fresh session; reviewing round-7 fixes): no new findings. In this round
-the re-review side replied with a plain-text conclusion and no JSON. The runner goes to a human
-on such output — safe but obstructive to automation — so one "JSON only" retry was added.
-
-Reverse verification: defects injected one by one at 66 guardrails, each caught by its
-corresponding test, plus one for the re-review retry.
-
-When this runner was committed, GitHub rejected the push: the runner's token lacked the
-`workflow` scope. This exposed a gap in the path policy: changes to `.github/workflows/` run
-with secrets the moment they are pushed, and "human-merge-required" could not stop that.
-Changed to local-only: save a patch and transition to `needs-decision` (§6). The runner
-therefore needs no token with the `workflow` scope either.
-
-Round 9 (same model, fresh session; reviewing this change): conclusion clean. The re-review
-checked the repair rounds, the re-push after the CI fix, the post-rebase state, renames, and
-the symlink paths one by one, and none could push such changes through. 1 minor: one residual-risk
-sentence in §2 disagreed with `snapshot.yml` (the passphrase also appears in the setup-java
-step) — corrected.
-
-Reverse verification: defects injected one by one at 70 guardrails, each caught by its
-corresponding test.
-
-Round 10 (`/multi-review`, read-only snapshot; reviewing the two fixes for PIT raw statuses and
-the post-rebase inconclusive gate): kimi read the diff, the changed code, the tests, and the
-contract, ran all 184 script tests green, and found nothing. codex gave no conclusion twice:
-the first time a 503 from the model channel, the second a timeout after repeated reconnects —
-recorded as blocked, not clean.
-
-Reverse verification: defects injected one by one at 6 fixes, each caught by its corresponding
-test.
