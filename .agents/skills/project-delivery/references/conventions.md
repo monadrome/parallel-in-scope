@@ -64,6 +64,8 @@ Java-specific bullets apply only to Java.
   alternative when one exists. A leading code identifier keeps its exact casing
   (`"ParRuntime is closed"`). Message templates use
   `%s` only (Guava `lenientFormat` supports nothing else).
+- A test class's name matches its file name, so `mvn test -Dtest=<FileName>` selects
+  the intended class.
 - Suffixes: `Scope` is a lifecycle scope (public scopes are closeable;
   package-private scopes may be stack-installed); `Context` is a data carrier;
   `Step` is a one-shot builder stage (`GroupStart` opens the chain); `Id` is an
