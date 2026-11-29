@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Flag dated verification and review evidence inside live design contracts.
 
-Live contracts state principles, invariants, trade-offs, and rejected alternatives; the code
-and tests are the source of truth for what the library does. Test counts, mutation tallies,
+Live contracts state principles, invariants, trade-offs, and rejected alternatives; the code is
+the source of truth for what the library does. Tests check the contracts' rules and may repeat
+them; they do not replace a rule's statement. Test counts, mutation tallies,
 throwaway paths, reviewer or model identities, and review or verification record sections are
 dated evidence that belongs in commit messages or ``verification/delivery-ledger.md``. Test class
 names are volatile too: they change with test refactors, so a contract does not map its rules to
