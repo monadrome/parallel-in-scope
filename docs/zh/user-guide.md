@@ -27,14 +27,7 @@ id 在构建期注册；`build()` 后其**拓扑**（id 到执行器的绑定和
 
 注册时还会校验每个执行器的契约并读取其结构用于阻塞风险检测：请注册物理池而非装饰器，并避免会静默丢弃任务的拒绝策略。具体规则见[执行器注册](reference/executor-registration.md)。
 
-需要进程级便捷入口时，在启动阶段安装一个已构建的拓扑即可：
-
-```java
-ParRuntime.installGlobal(global);
-Par defaultPar = ParRuntime.global().defaultPar();
-```
-
-测试和库代码应优先显式注入。`installGlobal` 只能成功一次，不能替换已有实例。关闭已安装的实例会释放该槽位，重启的容器可重新安装；对已关闭的实例调用 `installGlobal` 会以 `IllegalStateException` 明确失败，且不占用槽位。
+把运行时，或组件需要的具体 `Par` 条目，显式传给组件。库不保存进程级实例；需要全局入口的应用自行用字段持有运行时。
 
 ## 执行批次 {#batch}
 

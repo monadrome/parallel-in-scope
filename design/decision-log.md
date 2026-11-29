@@ -404,6 +404,29 @@ candidates that remain undecided live in the active proposal, not here.
 - `LeanCancellationException`: the observable exception type crossing user lambdas; half of the
   dual-exception policy.
 
+### Process-wide installation slot removed (2026-11-28, maintainer decision)
+
+`ParRuntime.installGlobal(ParRuntime)` and `ParRuntime.global()` were removed. They stored one
+runtime in a static slot that `close()` of the installed instance released. Reasons for removal:
+
+- Nothing in the library read the slot. It was a service locator over a value applications
+  already hold, so an application-owned field gives the same entry point.
+- It tied every `close()` to static state and needed its own protocol: rejecting a closed
+  instance, and undoing an install that raced `close()` of the same instance. A defect in that
+  protocol once left the slot permanently occupied, and the closed-instance check stayed a
+  surviving PIT mutant accepted as a residual limitation.
+- The slot was shared by everything loaded by one class loader, so tests and shared containers
+  had to coordinate its cleanup; the user guide already told tests and libraries not to use it.
+
+Rejected alternatives:
+
+- Keeping it and documenting it less prominently: the maintenance and lifecycle coupling stay
+  whether or not users are steered away.
+- Classifying it as a breach of the "no implicit state" principle in
+  [first-principles.md](first-principles.md): that principle covers ambient execution context
+  such as a current-group ThreadLocal. The slot changed no behavior and had to be read explicitly,
+  so the removal rests on the cost reasons above, not on that principle.
+
 ## Observation and diagnostics
 
 ### Listener SPIs removed (v0.3)
