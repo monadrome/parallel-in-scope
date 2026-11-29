@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  * the {@code submitAll()} boundary.
  *
  * <p>The preparation kernel receives the group name, the forced choice between an explicit timeout
- * and an inherited one, the optional close grace and request-cancellation input, the plain member
+ * and an inherited one, the optional close grace and request-cancellation input, the join policy, the plain member
  * slots in declaration order, and the optional terminal combine slot. Each slot carries its name,
  * the {@link Par} resolved at declaration time, immutable {@link TaskOptions}, and the {@link
  * TaskKey} used for typed result lookup. No runtime type information is retained.
@@ -27,6 +27,7 @@ final class TaskGroupDefinition {
     private final @Nullable Duration timeout;
     private final @Nullable Duration closeGrace;
     private final @Nullable ListenableFuture<?> cancellationSignal;
+    private final JoinPolicy joinPolicy;
     private final ImmutableList<Slot> members;
     private final @Nullable Slot combine;
 
@@ -35,12 +36,14 @@ final class TaskGroupDefinition {
             @Nullable Duration timeout,
             @Nullable Duration closeGrace,
             @Nullable ListenableFuture<?> cancellationSignal,
+            JoinPolicy joinPolicy,
             List<Slot> members,
             @Nullable Slot combine) {
         this.name = name;
         this.timeout = timeout;
         this.closeGrace = closeGrace;
         this.cancellationSignal = cancellationSignal;
+        this.joinPolicy = joinPolicy;
         this.members = ImmutableList.copyOf(members);
         this.combine = combine;
     }
@@ -59,6 +62,11 @@ final class TaskGroupDefinition {
     @Nullable
     Duration closeGrace() {
         return closeGrace;
+    }
+
+    /** When the group decides its outcome. */
+    JoinPolicy joinPolicy() {
+        return joinPolicy;
     }
 
     CancellationToken.@Nullable RequestCancellationLink admitCancellation(CancellationToken token) {

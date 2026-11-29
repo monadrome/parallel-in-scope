@@ -88,8 +88,14 @@ class TaskGroupConvergenceTest {
                 assertThat(named).isIn("m1", "m3");
                 TerminationAssertions.assertUserFailure(
                         Objects.requireNonNull(result.members().get(named)).termination());
-                // Once fixed, the failing task name is never rewritten.
-                assertThat(result.failedTaskName()).isEqualTo(named);
+                // The name is the first failed member in declaration order, whichever settled first,
+                // and the scope termination names the same member.
+                boolean firstFailed = Objects.requireNonNull(result.members().get("m1"))
+                                .termination()
+                                .kind()
+                        == TaskTermination.Kind.FAILED;
+                assertThat(named).isEqualTo(firstFailed ? "m1" : "m3");
+                assertThat(result.termination().failedTask()).isEqualTo(named);
             }
         } finally {
             aggregateFuture.setLevel(previousLevel);

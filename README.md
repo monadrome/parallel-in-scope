@@ -149,7 +149,6 @@ Staying on the stable `0.2.0` line? Its API is different (`GlobalPar` / `ParName
 - Thread-pool waiting-graph and deadlock diagnostics
 - Opt-in queue refusal with `rejectEnqueue` and `SubmissionAwareBlockingQueue`
 - Cycle detection across task and executor graphs
-- Queue extensions including `DrainingBlockingQueue` and `ResizableBlockingQueue`
 
 ## Documentation
 

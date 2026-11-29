@@ -184,19 +184,34 @@ Batch keeps elements by input index; Group keeps results by key, member, and ter
 Sharing the three states does not mean sharing all aggregation rules: Batch keeps element
 counts, and Group keeps the failed key, member snapshots, and combine attribution.
 
-A scope keeps only one primary termination. `ScopeTerminationAccumulator` uses one
-`compareAndSet(null, termination)` as its linearization point:
+A scope keeps only one primary termination. It is derived once, when the scope freezes, from the
+frozen member terminations and the scope token's committed state; the order in which members
+settled never enters the derivation. The rules, in priority order:
 
-- a member or terminal combine failure must commit `FAILED` before triggering fail-fast
-  cancellation;
-- an `ABORTED_BY_FAIL_FAST` cancellation can only be a consequence on sibling members — it cannot
-  preempt the scope primary termination;
-- deadline, parent, caller, and member cancellation race for the same primary slot;
-- later failures do not overwrite a committed cancellation, and stay in member termination
-  results, the failed task, counts, and diagnostics;
-- the CAS order only guarantees linearization within a single run — it does not promise
-  cross-run reproducibility and cannot alone serve as a stable key for retries, alerts, or
-  billing.
+- **Batch** (`TaskBatch`): the first `FAILED` element in input order (with no `failedTask`
+  identity, since every element shares the batch name); the caller's own cancellation of the
+  batch (`CANCELLED_BY_CALLER` with the batch name); `SUCCESS` when no element was cancelled; the
+  first element cancelled directly (its own `CANCELLED_BY_CALLER`), which triggered any cascade;
+  the first cancelled element's reason, which every element reads from the one batch token.
+- **Group** (`TaskGroup`): the first `FAILED` task, members in declaration order and then the
+  terminal combine, with that task's name as `failedTask`; `SUCCESS` when every member and the
+  combine succeeded; the first task cancelled directly, as `CANCELLED_BY_MEMBER` with its name;
+  the caller's own cancellation of the group (`CANCELLED_BY_CALLER` with the group name); the
+  group token's committed state through `TokenOutcomes`, defaulting to `CANCELLED_BY_CALLER`
+  when no path committed.
+- A recorded failure therefore always outranks a cancellation, even one that committed first; an
+  `ABORTED_BY_FAIL_FAST` cancellation is only ever a consequence on siblings and names the scope
+  only when nothing else does.
+- `termination()`, `failedTaskName()`/`failedTaskResult()`, `orThrow()`, and the group values
+  future name the same failed task, so two failures racing in one run cannot make them disagree.
+
+Rejected alternative (2026-11-28): the arrival-order `ScopeTerminationAccumulator`, a
+first-writer-wins compare-and-set with a provisional fail-fast slot. When two elements of a
+batch failed and the later-indexed one settled first, `termination().failure()` named that one
+while `orThrow()` and `failedTaskResult()` selected the first in input order; a group kept the
+failed task name and the primary termination in two separate first-writer slots that could name
+different members. The same run could thus report two different primary failures, and the
+reported one depended on scheduling. `ScopeTerminationOrderTest` reproduces the batch case.
 
 `TaskBatchResult.termination()`, `TaskGroupResult.termination()`, and `scopeTermination()`
 return this frozen projection. An empty scope has only `SUCCESS`, with no failure or cancellation
@@ -271,8 +286,8 @@ restricted factories.
   observation registration, and cleanup may still have happened;
 - `TaskExitObservation` is published only after exit, and is consistent with the corresponding
   frozen `ImmediateResult`'s logical termination;
-- the scope primary termination is published through exactly one CAS, while member results keep the
-  secondary events;
+- the scope primary termination is a function of the frozen member results and the scope token's
+  committed state, never of settle order, while member results keep the secondary events;
 - Batch and Group share `ScopeTermination` but keep their own indexing, key, combine, and
   failure-selection rules;
 - all rejection, window abandonment, inline-guard, and cancellation interleavings must land on
@@ -293,9 +308,9 @@ A second independent review round confirmed four more concurrency and source-att
 issues, all now fixed:
 
 - When a Batch installs the scope observer only after submission completes, an already
-  completed `ABORTED_BY_FAIL_FAST` could replay before the triggering failure; that
-  cancellation is now a provisional cause replaceable by a later triggering failure, with a
-  regression test and reverse verification.
+  completed `ABORTED_BY_FAIL_FAST` could replay before the triggering failure. The fix first made
+  that cancellation a provisional cause; since 2026-11-28 the scope termination is derived at
+  freeze time with failures first (§4), so no observer and no replay order exist.
 - Cancellation while the future has entered the `RUNNING` phase but the execution claim has
   not yet succeeded now races the `UNCLAIMED -> CLAIMED` CAS; only a cancellation that truly wins
   `UNCLAIMED -> SKIPPED` releases the callable early.

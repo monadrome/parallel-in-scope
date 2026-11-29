@@ -205,7 +205,7 @@ public class CancellationTokenTest {
     public void testStateInterruptionSemantics() {
         assertThat(CancellationToken.State.RUNNING.shouldInterruptCurrentThread())
                 .isFalse();
-        assertThat(CancellationToken.State.SUCCESS.shouldInterruptCurrentThread())
+        assertThat(CancellationToken.State.COMPLETED.shouldInterruptCurrentThread())
                 .isFalse();
         assertThat(CancellationToken.State.FAIL_FAST.shouldInterruptCurrentThread())
                 .isTrue();
@@ -267,7 +267,7 @@ public class CancellationTokenTest {
         assertThat(aggregate.isDone()).isFalse();
 
         pending.set("done");
-        await().untilAsserted(() -> assertThat(token.state()).isEqualTo(CancellationToken.State.SUCCESS));
+        await().untilAsserted(() -> assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED));
     }
 
     @Test
@@ -286,7 +286,7 @@ public class CancellationTokenTest {
         f3.set("c");
 
         Thread.sleep(50);
-        assertThat(token.state()).isEqualTo(CancellationToken.State.SUCCESS);
+        assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED);
         assertAggregateDone(aggregate);
     }
 
@@ -423,13 +423,13 @@ public class CancellationTokenTest {
         ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
         task.set("done");
 
-        await().until(() -> token.state() == CancellationToken.State.SUCCESS);
+        await().until(() -> token.state() == CancellationToken.State.COMPLETED);
 
         token.cancel();
 
         assertThat(task.isDone()).isTrue();
         assertThat(task.get()).isEqualTo("done");
-        assertThat(token.state()).isEqualTo(CancellationToken.State.SUCCESS);
+        assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED);
         assertAggregateDone(aggregate);
     }
 
@@ -786,11 +786,11 @@ public class CancellationTokenTest {
         InterruptRecordingFuture childWork = new InterruptRecordingFuture();
         ListenableFuture<?> aggregate = child.bind(ImmutableList.of(childWork), Futures.immediateVoidFuture(), TIMER);
         childWork.complete("done");
-        await().until(() -> child.state() == CancellationToken.State.SUCCESS);
+        await().until(() -> child.state() == CancellationToken.State.COMPLETED);
 
         parent.cancel();
 
-        assertThat(child.state()).isEqualTo(CancellationToken.State.SUCCESS);
+        assertThat(child.state()).isEqualTo(CancellationToken.State.COMPLETED);
         assertThat(childWork.isCancelled()).isFalse();
         assertThat(childWork.cancelInterrupt).hasValue(null);
         assertAggregateDone(aggregate);

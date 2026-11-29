@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@code PROPAGATED_CANCELLED} → the token carries no reason of its own, so {@link
  *       CancellationToken#originState()} walks the parent chain: an originating {@code TIMEOUT}
  *       stays {@code DEADLINE_EXCEEDED}, anything else is {@code CANCELLED_BY_PARENT_SCOPE}
- *   <li>{@code RUNNING}/{@code SUCCESS} → no framework cancellation path committed; the caller
+ *   <li>{@code RUNNING}/{@code COMPLETED} → no framework cancellation path committed; the caller
  *       supplies what an unattributed cancellation means in its context via {@code whenUncommitted}
  * </ul>
  */
@@ -34,7 +34,7 @@ final class TokenOutcomes {
      * @param token the token owning the cancelled work
      * @param source the diagnostic source identity carried by the reason
      * @param whenUncommitted the reason when the token is still {@code RUNNING} or {@code
-     *     SUCCESS}, meaning no framework path cancelled the work (for example a direct user
+     *     COMPLETED}, meaning no framework path cancelled the work (for example a direct user
      *     cancellation); null lets an uncommitted token yield null
      * @return the attributed reason, or {@code whenUncommitted} when no framework cancellation
      *     path committed
@@ -52,7 +52,7 @@ final class TokenOutcomes {
                         : CancellationReason.cancelledByParentScope(source);
             case CANCELLED:
                 return CancellationReason.cancelledByParentScope(source);
-            case SUCCESS:
+            case COMPLETED:
             case RUNNING:
             default:
                 return whenUncommitted;

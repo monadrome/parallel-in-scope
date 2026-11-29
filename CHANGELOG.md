@@ -4,6 +4,20 @@
 
 ### Added
 
+- Add a per-scope `JoinPolicy`: `BatchOptions.joinPolicy(JoinPolicy)` and
+  `GroupStart.joinPolicy(JoinPolicy)` (declared before the first member). `FAIL_FAST` is the
+  default and keeps today's behavior. Under `AWAIT_ALL` a failed or directly cancelled member ends
+  only itself: its siblings run to completion, a batch's sliding window keeps submitting, and the
+  result holds every member's own outcome. The deadline, `cancelOn`, and enclosing-scope
+  cancellation still cancel every unfinished member. A declared group combine or
+  `mapAndCombine` combine still runs only when every member succeeded, and is otherwise cancelled
+  with `ABORTED_BY_FAIL_FAST` once the last member settles. The scope termination and `orThrow()`
+  report the first failure in input or declaration order under both policies. Before, a caller
+  that wanted every SKU quoted caught the failure inside the element and returned a fallback
+  value, which counted as a success and, with a broad `catch`, also swallowed a deadline's
+  cancellation; now `BatchOptions.timeout("quotes", timeout).joinPolicy(JoinPolicy.AWAIT_ALL)`
+  keeps each failure as `FAILED`. No migration is needed.
+
 - Add `adopt` overloads for statically typed `ListenableScheduledFuture` sources. Error Prone reports
   these calls through `@DoNotCall` with migration guidance; `@Deprecated` also warns callers using
   ordinary Java tooling. Every call throws `UnsupportedOperationException`, including null arguments,
@@ -14,6 +28,19 @@
 
 ### Fixed
 
+- Make the scope termination a function of the frozen results instead of the order in which members
+  settled. When two batch elements failed and the later-indexed one settled first,
+  `TaskBatchResult.termination()` named that element's failure while `orThrow()` and
+  `failedTaskResult()` selected the first in input order; a group kept its failed task name and its
+  primary termination in two separate first-writer slots that could name different members. Now a
+  recorded failure always outranks a cancellation, and the first failure in input order (a batch) or
+  declaration order (a group's members, then its combine) names the scope, `failedTaskName()`,
+  `failedTaskResult()`, and `orThrow()` alike. A group or batch whose deadline, caller, or parent
+  cancellation committed before a racing member failure now reports `FAILED` with that failure
+  instead of the cancellation. With no failure, a group still reports `CANCELLED_BY_MEMBER` for a
+  directly cancelled member (the first in declaration order) and `CANCELLED_BY_CALLER` for its own
+  caller's cancellation. No migration is needed; code that branched on a cancelled scope while
+  `orThrow()` threw a failure now sees `FAILED`.
 - Reject a periodic `RunnableScheduledFuture` immediately through every general `adopt` overload
   instead of registering a member that cannot settle successfully and waiting for the group deadline.
   Rejection leaves the draft unchanged and the source caller-owned; non-periodic scheduled sources

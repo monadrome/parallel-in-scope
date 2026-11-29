@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The terminal combine shares the batch's deadline and cancellation lifecycle: it runs exactly
  * once, only after every element succeeded, and it is cancelled without running when any element
- * failed, was cancelled, or the deadline expired first. Its termination is attributed like an
+ * failed, was cancelled, or the deadline expired first; under {@link JoinPolicy#AWAIT_ALL} it is
+ * cancelled once every element has settled. Its termination is attributed like an
  * element's: {@code FAILED} with a {@code USER_CODE_FAILURE} cause for a business failure of the
  * combiner (the original throwable is preserved) or {@code SUBMISSION_REJECTED} when the combine's
  * own executor rejected it, and {@code CANCELLED} with the matching {@code CancellationReason}

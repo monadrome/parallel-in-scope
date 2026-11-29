@@ -107,6 +107,35 @@ A refused `offer` makes the pool grow a thread or run its rejection handler inst
 the task. Idle workers only take queued tasks, so once a fixed-size pool has created all its
 workers every refused task reaches the rejection handler, even while workers are idle.
 
+### Let every element finish {#join-policy}
+
+By default a batch is `JoinPolicy.FAIL_FAST`: the first failure cancels the unfinished siblings.
+When each element is an independent unit of work, such as one quote per SKU, declare
+`JoinPolicy.AWAIT_ALL` so one failure ends only its own element:
+
+```java
+TaskBatchResult<Quote> quotes = quotePar.map(
+        skus, this::quote,
+        BatchOptions.timeout("quotes", Duration.ofSeconds(5))
+                .parallelism(8)
+                .joinPolicy(JoinPolicy.AWAIT_ALL));
+for (ImmediateResult<Quote> quote : quotes.results()) {
+    // each SKU's own SUCCESS, FAILED, or CANCELLED outcome
+}
+```
+
+Every element runs to completion, including those the sliding window has not submitted yet, and
+`results()` holds each element's own outcome: a failed element stays `FAILED` with its
+`FailureCause`. The batch deadline, `cancelOn`, and an enclosing scope's cancellation still cancel
+every unfinished element, so a deadline that fires after a failure ends the remaining
+elements with `DEADLINE_EXCEEDED`. The scope termination and `orThrow()` name the first failure in
+input order, as under fail-fast. Prefer this over catching exceptions inside the function and
+returning a fallback value: a broad `catch` also catches the cancellation that a deadline or
+`cancelOn` delivers to the element, and the fallback counts as a success.
+
+The policy is declared per scope and never inherited: a nested batch or group keeps its own
+policy, and a cancelled enclosing scope still cancels it.
+
 ### Combine a batch into one result {#batch-combine}
 
 `Par.mapAndCombine` runs a finite batch and then, only when every element succeeded, one terminal
@@ -128,7 +157,9 @@ The combine is prepared with the batch (Alibaba TransmittableThreadLocal (TTL) c
 thread) but submitted to its own Par exactly once, only after all elements succeed. When any element
 fails or the deadline expires first, the combine never runs and its `terminalResult()` records the
 batch's attribution (`ABORTED_BY_FAIL_FAST` / `DEADLINE_EXCEEDED`); a rejected combine handoff
-records a submission rejection (`SUBMISSION_REJECTED`). The combiner takes the element values in input order as a
+records a submission rejection (`SUBMISSION_REJECTED`). Under `JoinPolicy.AWAIT_ALL` the elements
+all run first, and the combine is cancelled with `ABORTED_BY_FAIL_FAST` once every element has
+settled and any did not succeed. The combiner takes the element values in input order as a
 `Combiner<List<@Nullable E>, C>` — so it may throw checked exceptions — and successful null
 elements appear as null entries, which the signature spells out for nullness-aware consumers. The input must be non-empty: a combine over zero elements has no fan-out to
 summarize, and the call rejects it like an empty group with a combine. Element results,
@@ -165,6 +196,14 @@ Optional member/combine `TaskOptions` can shorten deadlines. A member timeout ca
 The terminal combine runs only after every member succeeds and has its own scoped execution and TTL
 snapshot. A ThreadPoolExecutor's rejection handler may not run the combine inline; a deliberate
 direct executor remains supported.
+
+A group is `JoinPolicy.FAIL_FAST` by default: a member failure or a directly cancelled member
+cancels every unfinished member. Declare `.joinPolicy(JoinPolicy.AWAIT_ALL)` before the first
+member when every member must run regardless of its siblings, such as stopping each subsystem
+during shutdown: a failed or directly cancelled member ends only itself, and `results()` holds every
+member's own outcome. A declared combine is then cancelled with `ABORTED_BY_FAIL_FAST` once the last
+member settles and any member did not succeed. The group deadline, a member deadline, `cancelOn`,
+and an enclosing scope cancel every unfinished member under either policy.
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
@@ -293,7 +332,7 @@ TaskGroupResult<Page> result = global
   members — a failure, the deadline, `cancelOn`, an enclosing scope — cancels the future with
   `cancel(true)`; a `runAll()` that fails admission cancels every adopted future (a
   stale-stage or wrong-thread rejection leaves them untouched).
-  Do not cancel it yourself: that is a direct member cancellation, which cancels the group. Adopt each
+  Do not cancel it yourself: that is a direct member cancellation, which cancels the group under fail-fast. Adopt each
   future once per group.
 - A successful future's termination is `SUCCESS`; a failed one's is `FAILED` with a `FailureCause`
   retaining its own throwable.
@@ -397,12 +436,14 @@ one, the failed task name through `failedTask()`; `CANCELLED` carries the primar
 `CancellationReason`. Each accessor returns null outside its branch, `failedTask()` is also null
 when a failure records no task identity, and `successful()` tests `SUCCESS` alone.
 
-Member outcomes stay on the member results. The scope keeps the first committed primary
-termination, except that a provisional fail-fast cancellation yields to its triggering failure.
-The resulting termination is the authority for scope attribution; aggregate reads such as
-`failedTaskResult()` and `orThrow()` keep their own first-failure selection, so under a race the
-scope can name a different member than the one those APIs report. Read the scope for attribution
-and diagnostics, and the member results for each task's own outcome.
+Member outcomes stay on the member results. The scope termination is derived from the frozen
+results when the scope ends, never from the order in which members settled: a recorded failure
+outranks any cancellation, and among failures the first in input order (a batch) or declaration
+order (a group's members, then its combine) is selected. `failedTaskResult()`, `failedTaskName()`,
+and `orThrow()` follow the same selection, so they always name the failure the scope names. With no
+failure, a directly cancelled member names a group (`CANCELLED_BY_MEMBER`); otherwise the caller's
+own cancellation or the committed deadline, parent, or fail-fast state does. Read the scope for
+attribution and diagnostics, and the member results for each task's own outcome.
 
 ```java
 ScopeTermination termination = batch.termination();
@@ -635,36 +676,12 @@ ioThreadPool.purge(); // executor-owner maintenance
 
 For a physical `ThreadPoolExecutor`, the prepared future is also the queued RunnableFuture, so JDK `purge()` can remove cancelled entries. An executor that wraps runnables must manage its actual queue objects. Purge cannot stop a task execution that ignores interruption. Applications needing periodic cleanup own that maintenance schedule and its shutdown; the former cancellation-driven purger is preserved on `dev/experimental`.
 
-## Lifecycle-aware queues
+## General-purpose queues
 
-`DrainingBlockingQueue` and `ResizableBlockingQueue` are published by the standalone
-`io.github.monadrome:blocking-queues` artifact, developed in the
-[blocking-queues](https://github.com/monadrome/blocking-queues) repository. Add it alongside
-`parallel-in-scope` when using these queues, and import them from `io.github.monadrome.queues`:
-
-```xml
-<dependency>
-    <groupId>io.github.monadrome</groupId>
-    <artifactId>blocking-queues</artifactId>
-    <version>0.1.0</version>
-</dependency>
-```
-
-`DrainingBlockingQueue` is a bounded `BlockingQueue` implementation with a one-way draining close:
-`close()` permanently rejects new production (write operations throw `IllegalStateException` or return
-`false`), while consumers keep taking existing elements until the queue is empty and reaches its
-terminal state, after which they observe the configured poison object, `null`, or `NoSuchElementException`.
-
-```java
-DrainingBlockingQueue<Job> queue = new DrainingBlockingQueue<>(100, poison);
-queue.put(job);
-queue.close();          // producers are closed; queued elements are never dropped
-queue.awaitDrained();   // optional: wait until drained
-
-Job job = queue.take(); // real element before drained; poison after drained
-```
-
-Consumers can still take elements that were queued before `close()`; no recovery channel is needed, and `drainTo` stays available in every state for discarding remaining work. Use `shutdown()` for "production is closed" and `drained()` for "the queue is empty and terminal". Full contract: [draining-close contract](https://github.com/monadrome/blocking-queues/blob/main/design/draining-queue-contract.md).
+`DrainingBlockingQueue` and `ResizableBlockingQueue` are not part of this library. They live in the
+standalone [blocking-queues](https://github.com/monadrome/blocking-queues) project
+(`io.github.monadrome:blocking-queues`, package `io.github.monadrome.queues`), which documents
+their usage and contracts.
 
 ## Integration recipes {#integration-recipes}
 

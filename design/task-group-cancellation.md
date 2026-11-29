@@ -12,12 +12,13 @@
 
 The current result contract separates the cancellation reason from execution facts: a task
 freezes as `Cancelled(CancellationReason)`, and whether user code started stays on the internal
-execution record; a Batch/Group freezes as the three-state `ScopeTermination`, keeping
-only the primary cause committed by a single CAS. The legacy outcome mapping is removed along
+execution record; a Batch/Group freezes as the three-state `ScopeTermination`, derived once at
+convergence from the frozen member results
+([task-termination-and-scope.md](task-termination-and-scope.md) §4). The legacy outcome mapping is removed along
 with the internal outcome enum: `GROUP_CANCELLED`, `MEMBER_CANCELLED`, and `FAIL_FAST` are no
 longer task reasons, and a task's cancellation reason is expressed only by `CancellationReason`. Reason objects carry the source identity of the parent, member,
-deadline, or request entry; late business failures stay in member results and diagnostics and do
-not overwrite an already-committed scope cause.
+deadline, or request entry; a recorded member failure outranks every cancellation in the scope
+termination, even one that committed first.
 
 ### 8.1 Token structure
 
@@ -48,8 +49,11 @@ token must escalate the timeout into `groupToken.timeoutCancel()`, so the group 
 A member future (or member token) is cancelled directly (a package-private entry; no member
 handle exists on the public surface):
 
-- Group cancellation semantics are exactly the batch's (structured concurrency): a directly
-  cancelled member cascades into cancelling the whole group;
+- Group cancellation semantics are exactly the batch's (structured concurrency): under
+  `JoinPolicy.FAIL_FAST` a directly cancelled member cascades into cancelling the whole group;
+  under `JoinPolicy.AWAIT_ALL` it ends only that member and the rest of this list after the
+  member's own reason does not apply
+  ([cancellation-propagation.md](cancellation-propagation.md) §1.1);
 - that member's reason is recorded as `MEMBER_CANCELLED`;
 - unfinished siblings are cancelled through their own member tokens and recorded
   `GROUP_CANCELLED`;
@@ -61,18 +65,20 @@ handle exists on the public surface):
 
 ### 8.3 Fail-fast
 
-Any member producing `USER_FAILURE` or `SUBMISSION_FAILURE`:
+Under `JoinPolicy.FAIL_FAST` (the default), any member producing `USER_FAILURE` or
+`SUBMISSION_FAILURE`:
 
 ```text
 CAS group reason FAILED
-record failedTaskName (first winner only; may be a member or the terminal combine)
+the first failed task in declaration order names the group (may be a member or the terminal combine)
 cancel every other unfinished member
 wait every frozen member future terminal
 publish CLOSED/result
 ```
 
 Siblings cancelled by propagation are recorded `FAIL_FAST`; they must not show up as a generic
-"cancelled".
+"cancelled". Under `JoinPolicy.AWAIT_ALL` a member failure cancels nothing; the group converges
+when every member has settled.
 
 ### 8.4 Deadline
 
@@ -131,7 +137,7 @@ construction); `bind(List, submitCanceller, timer)` no longer accepts a Duration
    future's cancellation is covered by the group bind above, and a member bind would only arm
    one redundant timer for the same instant. A member that skips bind can still have TIMEOUT
    committed by the checkpoint backstop; omitting the duplicate timer MUST NOT also omit the
-   escalation of that real event. Such a token does not observe SUCCESS through bind; its other
+   escalation of that real event. Such a token does not observe COMPLETED through bind; its other
    cancellations are still attributed by parent propagation.
 
 This fix preserves the token's own clock domain, the real winning source, and first-wins.
@@ -149,15 +155,12 @@ futures): `TIMEOUT`/`FAIL_FAST`/`CANCELLED` map to
 tokens still `RUNNING` means no framework path ever touched the member, i.e. direct user
 cancellation, recorded `MEMBER_CANCELLED`.
 
-The group-level outcome is likewise derived by reading the group token
-(`TaskGroupResult.termination()`): `TIMEOUT` → `TIMEOUT`; `FAIL_FAST` → when a failed member
-exists, keep that member's own outcome (`USER_FAILURE`/`SUBMISSION_FAILURE`), otherwise
-(fail-fast triggered by direct member cancellation) record `MEMBER_CANCELLED`;
-`PROPAGATED_CANCELLED` → attributed `TIMEOUT` or `GROUP_CANCELLED` per `originState()`;
-`CANCELLED` (request source, internal direct group cancellation, or direct member cancellation
-cascading) → `GROUP_CANCELLED`; while the token is still `RUNNING`/`SUCCESS`, a recorded failed
-task keeps its outcome first (failure attribution does not drift with completion order),
-otherwise all members successful records `SUCCESS`, otherwise `MEMBER_CANCELLED`.
+The group-level outcome (`TaskGroupResult.termination()`) is derived at convergence from the
+frozen member and combine terminations first and the group token second; the priority order is
+owned by [task-termination-and-scope.md](task-termination-and-scope.md) §4: the first failed task
+in declaration order, then all-success, then the first directly cancelled member
+(`CANCELLED_BY_MEMBER`), then the caller's own cancellation, then the group token's committed
+state.
 
 Nested submissions have non-unique terminal states but deterministic attribution: a nested batch
 inside a member callable inherits the group deadline, gets bound itself, and arms its own timer,
@@ -181,12 +184,12 @@ root package's package-private `TokenOutcomes.forCancelled(token, whenUncommitte
 | `FAIL_FAST` | `FAIL_FAST` |
 | `CANCELLED` | `GROUP_CANCELLED` (after-the-fact view: the token as a whole was cancelled) |
 | `PROPAGATED_CANCELLED` | `TIMEOUT` when `originState()` is `TIMEOUT`, otherwise `GROUP_CANCELLED` |
-| `RUNNING`/`SUCCESS` (no framework path committed) | the caller-supplied `whenUncommitted` |
+| `RUNNING`/`COMPLETED` (no framework path committed) | the caller-supplied `whenUncommitted` |
 
 The group side makes two judgments before the shared mapping: `TaskGroup.classifyCancelled`
 first checks the member's own token for `TIMEOUT` (the member's own deadline), then delegates to
 the shared mapping to read the group token; `deriveOutcome` first intercepts `FAIL_FAST` (keep
-the failed task's outcome) and `RUNNING`/`SUCCESS` (a recorded failure first, then the
+the failed task's outcome) and `RUNNING`/`COMPLETED` (a recorded failure first, then the
 all-success determination), delegating the rest to the shared mapping.
 
 **Every task has exactly one attribution.** MUST: the outcomes of task observations in batch and

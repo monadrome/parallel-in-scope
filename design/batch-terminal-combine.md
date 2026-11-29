@@ -12,13 +12,15 @@ the batch combine's mechanism invariants.
   TaskExecutionContext, and TTL capture all complete on the calling thread), and bound before
   submission; no lazy preparation.
 - MUST: the combine view wraps the real prepared future from creation and joins the batch
-  token's bind set; the batch token MUST NOT commit SUCCESS before the combine is terminal, and
+  token's bind set; the batch token MUST NOT commit COMPLETED before the combine is terminal, and
   the fail-fast/deadline cascade MUST be able to reach an unsubmitted combine.
 - MUST: the combine is submitted exactly once after all elements succeed (three layers: a
   one-shot latch + a future terminality check + a phase claim), and is submitted to combinePar
   only at that moment; when any element fails, is cancelled, or the deadline expires first, the
   combine does not run and goes terminal as cancelled (following batch attribution), and a
-  submission rejection is FAILED(SUBMISSION_REJECTED).
+  submission rejection is FAILED(SUBMISSION_REJECTED). Under `JoinPolicy.AWAIT_ALL` the combine
+  is cancelled only once every element has settled, by committing `FAIL_FAST` on the batch token
+  ([cancellation-propagation.md](cancellation-propagation.md) §1.1).
 - MUST: the combiner is a `Combiner<List<@Nullable E>, C>`, receiving element success values in
   input order; successful null elements appear as null entries, and element-level nullability
   must be written on the signature (JSpecify-aware users check for null accordingly); checked

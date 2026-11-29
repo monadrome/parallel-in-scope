@@ -49,6 +49,7 @@ final class GroupDraft {
     private @Nullable CombineDecl combine;
     private @Nullable Duration closeGrace;
     private @Nullable ListenableFuture<?> cancellationSignal;
+    private JoinPolicy joinPolicy = JoinPolicy.FAIL_FAST;
     private int stage;
 
     GroupDraft(ParRuntime owner, String name, @Nullable Duration timeout) {
@@ -110,6 +111,10 @@ final class GroupDraft {
 
     void setCancellation(ListenableFuture<?> signal) {
         this.cancellationSignal = checkNotNull(signal, "signal cannot be null");
+    }
+
+    void setJoinPolicy(JoinPolicy policy) {
+        this.joinPolicy = checkNotNull(policy, "joinPolicy cannot be null");
     }
 
     void addMember(TaskKey<?> key, Par par, TaskOptions options, Callable<?> taskCode) {
@@ -212,7 +217,8 @@ final class GroupDraft {
         TaskGroupDefinition.Slot combineSlot = declaredCombine == null
                 ? null
                 : TaskGroupDefinition.Slot.combine(declaredCombine.key, declaredCombine.par, declaredCombine.options);
-        return new TaskGroupDefinition(name, timeout, closeGrace, cancellationSignal, memberSlots, combineSlot);
+        return new TaskGroupDefinition(
+                name, timeout, closeGrace, cancellationSignal, joinPolicy, memberSlots, combineSlot);
     }
 
     /**
@@ -312,6 +318,15 @@ final class GroupDraft {
             draft.checkThread();
             draft.checkStage(0);
             draft.setCancellation(signal);
+            return this;
+        }
+
+        @Override
+        @CanIgnoreReturnValue
+        public Start joinPolicy(JoinPolicy joinPolicy) {
+            draft.checkThread();
+            draft.checkStage(0);
+            draft.setJoinPolicy(joinPolicy);
             return this;
         }
 

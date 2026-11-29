@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -26,8 +27,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * An execution entry bound to one executor in a {@link ParRuntime}.
  *
- * <p>Provides synchronous batch execution with bounded parallelism, deadlines, fail-fast
- * cancellation, and frozen results. Nested executions inherit cancellation and cannot extend an
+ * <p>Provides synchronous batch execution with bounded parallelism, deadlines, a per-batch {@link
+ * JoinPolicy} (fail-fast by default), and frozen results. Nested executions inherit cancellation and cannot extend an
  * enclosing deadline. New executions are rejected once the owning runtime begins shutdown.
  */
 public final class Par {
@@ -122,7 +123,8 @@ public final class Par {
      * exactly once, only after every element succeeded. When any element fails, is cancelled, or
      * the deadline expires first, the combine never runs and its result is terminal: cancelled with
      * the batch's attribution, or failed with {@code SUBMISSION_REJECTED} when its own executor
-     * rejected it. The
+     * rejected it. Under {@link JoinPolicy#AWAIT_ALL} the combine is cancelled, with {@code
+     * ABORTED_BY_FAIL_FAST}, only once every element has settled. The
      * combiner receives the element values in input order; successful null elements appear as
      * null entries. One execution budget covers both the elements and the combine, and the call
      * returns only after their results settle and bounded cleanup has been attempted.
@@ -249,23 +251,44 @@ public final class Par {
         bound.add(terminalView);
         ListenableFuture<?> completion = bindAll(unit.cancellationToken(), options, bound, submitCanceller);
         AtomicBoolean terminalSubmitted = new AtomicBoolean();
-        Futures.addCallback(
-                Futures.allAsList(views),
-                new FutureCallback<List<R>>() {
-                    @Override
-                    public void onSuccess(@Nullable List<R> values) {
-                        if (terminalSubmitted.compareAndSet(false, true) && !terminalFuture.isDone()) {
-                            TaskSubmissions.submitScoped(
-                                    terminalFuture,
-                                    terminalUnit,
-                                    combinePar.executorRuntime().submissionExecutor());
+        Runnable submitTerminal = () -> {
+            if (terminalSubmitted.compareAndSet(false, true) && !terminalFuture.isDone()) {
+                TaskSubmissions.submitScoped(
+                        terminalFuture,
+                        terminalUnit,
+                        combinePar.executorRuntime().submissionExecutor());
+            }
+        };
+        if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
+            /* Nothing else settles the combine under await-all: once every element has settled, a
+             * non-success skips it by committing fail-fast on the batch token, which cancels the only
+             * future still bound to it. successfulAsList, unlike allAsList, does not log each
+             * additional element failure, which await-all makes ordinary. */
+            Futures.successfulAsList(views)
+                    .addListener(
+                            () -> {
+                                if (allSucceeded(views)) {
+                                    submitTerminal.run();
+                                } else {
+                                    unit.cancellationToken().failFastCancel();
+                                }
+                            },
+                            MoreExecutors.directExecutor());
+        } else {
+            // Under fail-fast the first non-success already cancelled the combine through the token.
+            Futures.addCallback(
+                    Futures.allAsList(views),
+                    new FutureCallback<List<R>>() {
+                        @Override
+                        public void onSuccess(@Nullable List<R> values) {
+                            submitTerminal.run();
                         }
-                    }
 
-                    @Override
-                    public void onFailure(Throwable failure) {}
-                },
-                MoreExecutors.directExecutor());
+                        @Override
+                        public void onFailure(Throwable failure) {}
+                    },
+                    MoreExecutors.directExecutor());
+        }
         runtime.trackAdmission(completion, executionExit);
         TaskBatch<R> batch = submitter.submitAll(tasks, views);
         submitCanceller.setFuture(batch.submitCanceller());
@@ -285,13 +308,25 @@ public final class Par {
             ListenableFuture<?> submitCanceller) {
         CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
         try {
-            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler());
+            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy());
         } catch (RuntimeException | Error failure) {
             if (cancellation != null) {
                 cancellation.sever();
             }
             throw failure;
         }
+    }
+
+    /** Whether every future is done and succeeded; callers pass only settled futures. */
+    private static boolean allSucceeded(List<? extends ListenableFuture<?>> futures) {
+        for (ListenableFuture<?> future : futures) {
+            try {
+                Futures.getDone(future);
+            } catch (ExecutionException | CancellationException notSuccessful) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Reads every element's successful value in input order; the success gate settled them all. */

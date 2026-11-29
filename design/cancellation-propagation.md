@@ -19,9 +19,13 @@ duration. The protocol assembles four roles:
   pending, and cancelling it cascades to all inputs, including the submit canceller (§3). Every
   cancelling transition cancels this one handle with `cancel(true)` — every framework
   cancellation interrupts (§5.1).
-- **Business outcome**: `allAsList(futures)`, observed through a direct-executor `addCallback`:
-  `onSuccess` commits `SUCCESS`; `onFailure` commits `FAIL_FAST` and cancels the cancel handle.
-  The `allAsList` callback is the only FAIL_FAST source — event sources are distinguished by
+- **Business outcome**: chosen by the scope's join policy (§1.1) and observed through a
+  direct-executor `addCallback`. Under `FAIL_FAST` it is `allAsList(futures)`: `onSuccess`
+  commits `COMPLETED`; `onFailure` commits `FAIL_FAST` and cancels the cancel handle. Under
+  `AWAIT_ALL` it is `successfulAsList(futures)`, which never fails: `onSuccess` commits
+  `COMPLETED` once every future settled, and `onFailure` is reached only when the aggregate is
+  cancelled through the futureToken bridge after another transition already committed.
+  The `allAsList` callback is the only FAIL_FAST source in bind — event sources are distinguished by
   source, never guessed by exception type, because a business body may legitimately throw
   `TimeoutException`.
 - **Deadline timer**: when the token has a deadline and is still `RUNNING`, the timeout action
@@ -59,6 +63,62 @@ Three shape constraints determine this form (mechanics in §2/§3, rules collect
    done by `instanceof TimeoutException`; a business `TimeoutException` was misrecorded as a
    framework TIMEOUT. `withTimeout` is still used in `Task.withTimeout` derived views; it no
    longer plays a token-attribution role.
+
+### 1.1 Join policy
+
+A batch (`BatchOptions.joinPolicy`) or group (`GroupStart.joinPolicy`, before the first member)
+declares one `JoinPolicy` at admission; the default is `FAIL_FAST` and there is no runtime-level
+default. The policy chooses only when the scope's outcome is decided; what follows the decision
+(commit, cascade, interrupt, attribute, freeze) is shared.
+
+- MUST: under `FAIL_FAST`, the first member failure or cancellation cancels every unfinished
+  member. A failure commits `FAIL_FAST` on the scope token, so its siblings read
+  `ABORTED_BY_FAIL_FAST`; a group's direct member cancellation instead cancels the group token and
+  every unfinished member token, so its siblings read `CANCELLED_BY_PARENT_SCOPE`.
+- MUST: under `AWAIT_ALL`, no member's failure or cancellation commits a token state or cancels a
+  sibling; the scope token commits `COMPLETED` when every bound future has settled, and a
+  batch's sliding window keeps refilling.
+- MUST: the deadline, a member deadline escalating to its group, `cancelOn`, parent propagation,
+  and the internal scope `close()` cancel the scope under either policy; a `COMPLETED` token never propagates
+  cancellation (`shouldInterruptCurrentThread()` is false for it).
+- MUST: a terminal combine runs only when every member succeeded. Under `AWAIT_ALL`, once every
+  member has settled and any did not succeed, the settling thread commits `FAIL_FAST` on the
+  scope token (`failFastCancel`), which cancels the only still-bound future, the never-submitted
+  combine; it reads `ABORTED_BY_FAIL_FAST`. A group calls this after the settling member's
+  success count is published, before that member is counted by the convergence barrier, so
+  convergence never waits for a combine nothing would settle.
+- MUST NOT: a nested scope inherit its parent's policy; each scope declares its own.
+
+Scope termination is the same function of frozen results under both policies
+([task-termination-and-scope.md](task-termination-and-scope.md) §4): `AWAIT_ALL` adds no
+termination kind, and a scope with one failure among successes is `FAILED`, its per-member
+outcomes in `results()`.
+
+Rejected alternatives (2026-11-28):
+
+- **An open cancellation-strategy interface or user predicate.** It would expose the
+  package-private token (§5.3) or mirror its state machine publicly, and put user code on the
+  convergence thread (the direct-executor callbacks of bind and group member completion).
+  `AWAIT_ALL` plus `cancelOn(signal)` already expresses "cancel when my rule says so", attributed
+  `CANCELLED_BY_CALLER`.
+- **`IGNORE`/`COLLECT` policies and a `PARTIAL` scope termination.** Partial outcomes already have
+  a vocabulary: per-member `TaskTermination` in `results()`. A third scope kind would duplicate
+  it and weaken the `orThrow()` gate.
+- **First-k-successes as a third policy.** It returns k winners, not input-aligned results, and
+  `orThrow()` means "every element succeeded"; that shape belongs to its own entry point
+  (the in-flight `Par.raceK` proposal).
+- **A per-member "optional" flag.** It collides with null-as-success in `GroupValues`; a member
+  that may degrade returns a fallback value itself.
+- **A runtime-wide default policy.** It would silently change the meaning of every existing
+  `map` call site.
+- **Committing the combine skip on the combine's own token.** A batch combine's view is bound to
+  the batch token so that fail-fast reads `ABORTED_BY_FAIL_FAST`; a child token would read
+  `CANCELLED_BY_PARENT_SCOPE` under fail-fast. Committing on the scope token after every member
+  settled reaches only the combine, under one rule for batches and groups.
+- **Renaming `ABORTED_BY_FAIL_FAST` to `ABORTED_BY_SIBLING`** (maintainer, 2026-11-28). The name
+  reads oddly only for the skipped combine under `AWAIT_ALL`, where the scope token does commit
+  `FAIL_FAST`; the rename would break every caller's `switch` and the published documentation for
+  that one case. The kind's Javadoc states both uses instead.
 
 ## 2. Mechanic one: cancellation and failure travel on two different paths
 
@@ -308,7 +368,7 @@ Historical source: `proposal:P0001`; the removal of the interruption parameter i
 Claims rejected in review: counting the second cancellation from a terminal-race loser was
 requested — the loser only calls `futureToken.cancel(true)` once more; that future's value is
 never read, its listeners (parent propagation, timer revocation) all re-read state, and with
-SUCCESS already committed parent propagation is a no-op, equivalent to not calling. Supporting
+COMPLETED already committed parent propagation is a no-op, equivalent to not calling. Supporting
 `cancel(false)` for adopted members was requested — the public surface has no member handle and
 adopted members are not handed to executors, so there is no selectable interruption intent.
 Upgrading every ordinary bound direct-cancel or parent-propagated `cancel(false)` to `true` was
@@ -359,7 +419,7 @@ token directly** but reaches it through the private holder `ParentCancellationLi
 parent and a nullable child), whose child reference can be explicitly released. When the parent
 future dispatches its terminal state, propagation runs only while the child reference is non-null.
 
-- MUST: when the child token wins any terminal transition in `transitionTo` (SUCCESS, TIMEOUT,
+- MUST: when the child token wins any terminal transition in `transitionTo` (COMPLETED, TIMEOUT,
   FAIL_FAST, CANCELLED, PROPAGATED_CANCELLED), it releases the holder's child reference (sets the
   child to null), so a completed child token is no longer strongly referenced by the still-running
   parent token's pending listener list.

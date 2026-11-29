@@ -128,7 +128,6 @@ Profile value = profile.terminalValueOrThrow();
 - 线程池等待图与死锁诊断
 - 可选的入队拒绝：`rejectEnqueue` 配合 `SubmissionAwareBlockingQueue`
 - 任务图与执行器图的环路检测
-- 队列扩展：`DrainingBlockingQueue` 与 `ResizableBlockingQueue`
 
 ## 文档
 

@@ -41,7 +41,6 @@ final class TaskBatch<T> implements AutoCloseable {
     private final ExecutionExitTracker executionExit;
     private final @Nullable CancellationToken token;
     private final @Nullable Duration closeGrace;
-    private final ScopeTerminationAccumulator scopeTermination;
     /** Publication barrier for synchronous exits, without an aggregated observation value. */
     private final ListenableFuture<?> observationsReady;
 
@@ -59,25 +58,10 @@ final class TaskBatch<T> implements AutoCloseable {
         this.executionExit = checkNotNull(executionExit, "executionExit cannot be null");
         this.token = token;
         this.closeGrace = closeGrace;
-        this.scopeTermination = new ScopeTerminationAccumulator();
         ImmutableList.Builder<ListenableFuture<TaskExitObservation<T>>> observations =
                 ImmutableList.builderWithExpectedSize(this.results.size());
         for (TaskFuture<T> element : this.results) {
             observations.add(((Task<T>) element).observationView());
-            ((Task<T>) element)
-                    .terminationFuture()
-                    .addListener(
-                            () -> {
-                                try {
-                                    scopeTermination.observe(
-                                            Verify.verifyNotNull(
-                                                    Futures.getDone(((Task<T>) element).terminationFuture())),
-                                            null);
-                                } catch (ExecutionException failure) {
-                                    throw new AssertionError("task termination classification cannot fail", failure);
-                                }
-                            },
-                            MoreExecutors.directExecutor());
         }
         ImmutableList<ListenableFuture<TaskExitObservation<T>>> inputs = observations.build();
         this.observationsReady = Futures.whenAllSucceed(inputs).call(() -> null, MoreExecutors.directExecutor());
@@ -243,15 +227,49 @@ final class TaskBatch<T> implements AutoCloseable {
         }
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
         String batchName = results.isEmpty() ? "" : results.get(0).taskName();
-        ScopeTermination primary = scopeTermination.primary();
-        if (token != null
-                && token.cancelledByCaller()
-                && (primary == null || primary.kind() == ScopeTermination.Kind.CANCELLED)) {
-            primary = ScopeTermination.cancelled(CancellationReason.cancelledByCaller(batchName));
+        return new TaskBatchResult<>(
+                batchName, frozen, observations, unfinished, deriveScopeTermination(batchName, frozen));
+    }
+
+    /**
+     * Derives the batch's scope termination from its frozen element results and its token. The
+     * result depends only on frozen data, never on the order in which elements settled, so it
+     * names the same failure {@link TaskBatchResult#orThrow()} throws.
+     */
+    private ScopeTermination deriveScopeTermination(String batchName, List<ImmediateResult<T>> frozen) {
+        /* Priority: the first FAILED element in input order; the caller's own cancellation of the
+         * batch; success when no element was cancelled; the first element cancelled directly,
+         * which triggered any cascade; the first cancelled element. Every element is attributed
+         * from the one batch token, so any other cancelled element already carries the token's
+         * committed reason. */
+        ImmediateResult<T> firstCancelled = null;
+        ImmediateResult<T> firstDirectlyCancelled = null;
+        for (ImmediateResult<T> result : frozen) {
+            TaskTermination<T> termination = result.termination();
+            if (termination.kind() == TaskTermination.Kind.FAILED) {
+                return ScopeTermination.failed(Verify.verifyNotNull(termination.failureCause()), null);
+            }
+            if (termination.kind() == TaskTermination.Kind.CANCELLED) {
+                if (firstCancelled == null) {
+                    firstCancelled = result;
+                }
+                if (firstDirectlyCancelled == null
+                        && Verify.verifyNotNull(termination.cancellationReason())
+                                        .kind()
+                                == CancellationReason.Kind.CANCELLED_BY_CALLER) {
+                    firstDirectlyCancelled = result;
+                }
+            }
         }
-        ScopeTermination aggregate =
-                ScopeTermination.primaryOr(primary, ScopeTermination.fromResults(batchName, frozen));
-        return new TaskBatchResult<>(batchName, frozen, observations, unfinished, aggregate);
+        CancellationToken batchToken = token;
+        if (batchToken != null && batchToken.cancelledByCaller()) {
+            return ScopeTermination.cancelled(CancellationReason.cancelledByCaller(batchName));
+        }
+        if (firstCancelled == null) {
+            return ScopeTermination.succeeded();
+        }
+        ImmediateResult<T> named = firstDirectlyCancelled != null ? firstDirectlyCancelled : firstCancelled;
+        return ScopeTermination.cancelled(Verify.verifyNotNull(named.cancellationReason()));
     }
 
     /**
@@ -462,7 +480,8 @@ final class TaskBatch<T> implements AutoCloseable {
      *
      * <p>Each element is attributed from its own token, which is the batch's single token: {@code
      * DEADLINE_EXCEEDED} for deadline expiry, {@code ABORTED_BY_FAIL_FAST} for the cascade after a
-     * sibling failure, {@code CANCELLED_BY_PARENT_SCOPE} for batch-level or propagated
+     * sibling failure (only under {@link JoinPolicy#FAIL_FAST}; under {@link JoinPolicy#AWAIT_ALL}
+     * a failure cancels no sibling), {@code CANCELLED_BY_PARENT_SCOPE} for batch-level or propagated
      * cancellation, and {@code CANCELLED_BY_CALLER} when no framework path committed (a direct
      * cancellation). A failure that merely signals observed cancellation (a cooperative checkpoint
      * or an interrupt racing the cascade cancel) is attributed the same way instead of reading

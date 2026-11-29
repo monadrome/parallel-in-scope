@@ -148,8 +148,15 @@ _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = fr
         )
     }
 )
+# The arrival-order ScopeTerminationAccumulator was removed with its own unit test; the scope
+# termination is now derived at freeze time (design/task-termination-and-scope.md section 4).
+_SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
+    {(f"{_CORE_TESTS}ScopeTerminationTest.java", "V2", "accumulatorRejectsASuccessPrimaryTermination")}
+)
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     _TASK_TYPE_REMOVAL_EXCEPTIONS
+    | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
     | _TASK_STATE_REMOVAL_EXCEPTIONS
     | _DISPOSITION_REMOVAL_EXCEPTIONS
     | _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS

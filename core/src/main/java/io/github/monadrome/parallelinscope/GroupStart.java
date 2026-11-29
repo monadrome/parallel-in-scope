@@ -22,9 +22,10 @@ import java.util.concurrent.Callable;
  * the submission and cannot be retried, extended, or reused.
  *
  * <p>This stage carries the whole-group settings that must precede the first member: the group's
- * identity, {@link #closeGrace(Duration)}, and {@link #cancelOn(ListenableFuture)}.
- * Declaring a member moves the chain to {@link GroupStep}, which never exposes these settings
- * again, so a late {@code closeGrace} or {@code cancelOn} does not compile.
+ * identity, {@link #closeGrace(Duration)}, {@link #cancelOn(ListenableFuture)}, and {@link
+ * #joinPolicy(JoinPolicy)}. Declaring a member moves the chain to {@link GroupStep}, which never
+ * exposes these settings again, so a late {@code closeGrace}, {@code cancelOn}, or {@code
+ * joinPolicy} does not compile.
  *
  * <p>The draft is mutable and single-threaded: every method, including {@code runAll}, must be
  * called from the thread that created it. The frozen {@link TaskGroupResult} can be used across
@@ -62,13 +63,15 @@ public interface GroupStart {
      * this member's result. The key supplies the name and type exactly as for {@link #par}.
      *
      * <p>From {@code runAll()} on the group owns {@code source}. Whatever cancels the group's
-     * unfinished members — a failure, a deadline, {@link #cancelOn}, ancestor cancellation, or a
-     * directly cancelled member — cancels the source with {@code cancel(true)}. When {@code
+     * unfinished members — a deadline, {@link #cancelOn}, ancestor cancellation, and under {@link
+     * JoinPolicy#FAIL_FAST} a failure or a directly cancelled member — cancels the source with
+     * {@code cancel(true)}. When {@code
      * runAll()} fails admission, every adopted source is cancelled; a stale-stage or
      * thread-confinement violation throws before the draft is consumed and leaves the sources
      * untouched. Do not cancel
      * or reuse the source yourself afterwards: cancelling it is a direct member cancellation, which
-     * cancels the whole group. Each future can be adopted once per group.
+     * cancels the whole group under {@link JoinPolicy#FAIL_FAST}. Each future can be adopted once
+     * per group.
      *
      * <p>The member succeeds with the source's value and fails with its failure as a {@link
      * FailureCause.Kind#USER_CODE_FAILURE}; cancellation is attributed through the group like
@@ -191,6 +194,27 @@ public interface GroupStart {
      */
     @CanIgnoreReturnValue
     GroupStart cancelOn(ListenableFuture<?> signal);
+
+    /**
+     * Declares when this group decides its outcome; the default is {@link JoinPolicy#FAIL_FAST}.
+     *
+     * <p>Under {@link JoinPolicy#AWAIT_ALL} a failed member and a directly cancelled member end only
+     * themselves; every other member runs to completion and keeps its own result. A declared
+     * combine still runs only when every member succeeded; otherwise it is cancelled without
+     * running once the last member settles. The group deadline, a member deadline, {@link
+     * #cancelOn(ListenableFuture)}, and an enclosing scope's cancellation still cancel every
+     * unfinished member. The group termination is the first failure in declaration
+     * order, which {@link TaskGroupResult#orThrow()} throws.
+     *
+     * <p>Callable only before the first member is declared.
+     *
+     * @param joinPolicy the join policy
+     * @return this stage, for chaining
+     * @throws NullPointerException if {@code joinPolicy} is null
+     * @throws IllegalStateException if a member is already declared, or this stage is stale
+     */
+    @CanIgnoreReturnValue
+    GroupStart joinPolicy(JoinPolicy joinPolicy);
 
     /**
      * Executes an empty group: no members, no combine, immediately successful on an open runtime.

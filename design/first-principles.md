@@ -39,7 +39,9 @@
 - A deadline is an end-to-end budget: `min(own request, parent cap)`; no nesting level ever
   regains the full budget.
 - Fail-fast is on by default: one failure cancels siblings — partial success usually costs
-  more than starting over.
+  more than starting over. A scope whose members are independent units of work declares
+  `JoinPolicy.AWAIT_ALL`, which changes only when the outcome is decided, never how
+  cancellation, deadlines, or attribution work.
 
 ### Context
 
