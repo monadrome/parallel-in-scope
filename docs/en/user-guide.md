@@ -37,14 +37,7 @@ Registration also checks each executor's contract and reads its structure for bl
 detection: register the physical pool rather than a decorator, and avoid rejection handlers that
 drop tasks silently. See [Executor registration](reference/executor-registration.md) for the rules.
 
-For a process-wide convenience entry point, install exactly one already-built topology during bootstrap:
-
-```java
-ParRuntime.installGlobal(global);
-Par defaultPar = ParRuntime.global().defaultPar();
-```
-
-Prefer explicit injection in tests and libraries. `installGlobal` is one-time and intentionally rejects replacement. Closing the installed instance releases the slot so a restarted container context may install again; installing a closed instance fails with `IllegalStateException` and leaves the slot free.
+Pass the runtime, or the individual `Par` entries a component needs, to that component explicitly. The library keeps no process-wide instance; an application that wants one keeps the runtime in its own field.
 
 ## Execute a batch {#batch}
 

@@ -2,7 +2,6 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
-import static com.google.common.base.Preconditions.checkState;
 
 import com.alibaba.ttl.TtlUnwrap;
 import com.google.common.annotations.VisibleForTesting;
@@ -39,7 +38,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -60,7 +58,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ParRuntime implements AutoCloseable {
     private static final Logger LOGGER = Logger.getLogger(ParRuntime.class.getName());
-    private static final AtomicReference<@Nullable ParRuntime> INSTALLED = new AtomicReference<>();
     private final Map<ParId, Par> pars;
     private final Map<ParId, ExecutorRuntime> runtimes;
     private final Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
@@ -170,44 +167,6 @@ public final class ParRuntime implements AutoCloseable {
     /** Returns a mutable builder for a runtime topology. */
     public static Builder builder() {
         return new Builder();
-    }
-
-    /**
-     * Installs the process-wide convenience instance, replacing none.
-     *
-     * <p>This does not transfer ownership of supplied executors. Applications should normally pass
-     * individual {@code Par} instances to their components rather than use {@link #global()} as a
-     * service locator. Installation is symmetric with the instance lifecycle: {@link #close()} of
-     * the installed instance uninstalls it, so a restarted container context may install again.
-     * Only a live instance can be installed: installing a closed instance fails with {@link
-     * IllegalStateException} without occupying the slot, and an install that races {@code close()}
-     * of the same instance undoes itself, so the slot never retains an instance that has shut down.
-     *
-     * @throws NullPointerException if {@code runtime} is null
-     * @throws IllegalStateException if another instance is currently installed, or if the given
-     *     runtime is closed or closes while being installed
-     */
-    public static void installGlobal(ParRuntime runtime) {
-        Objects.requireNonNull(runtime, "runtime cannot be null");
-        checkState(!runtime.closed.get(), "ParRuntime is closed");
-        if (!INSTALLED.compareAndSet(null, runtime)) {
-            throw new IllegalStateException("ParRuntime is already installed");
-        }
-        if (runtime.closed.get()) {
-            INSTALLED.compareAndSet(runtime, null);
-            throw new IllegalStateException("ParRuntime is closed");
-        }
-    }
-
-    /**
-     * Returns the installed process-wide runtime.
-     *
-     * @throws IllegalStateException if no runtime has been installed
-     */
-    public static ParRuntime global() {
-        ParRuntime value = INSTALLED.get();
-        if (value == null) throw new IllegalStateException("ParRuntime has not been installed");
-        return value;
     }
 
     /**
@@ -382,7 +341,6 @@ public final class ParRuntime implements AutoCloseable {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            INSTALLED.compareAndSet(this, null);
             shutdownServicesWhenAdmissionsComplete();
         }
     }

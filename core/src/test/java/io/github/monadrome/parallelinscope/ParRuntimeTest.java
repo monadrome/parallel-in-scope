@@ -24,7 +24,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.ResourceLock;
 
 class ParRuntimeTest {
     @Test
@@ -292,41 +291,6 @@ class ParRuntimeTest {
                     .isInstanceOf(NullPointerException.class);
         } finally {
             executor.shutdownNow();
-        }
-    }
-
-    @Test
-    @ResourceLock(ParRuntimeGlobalSlotTest.GLOBAL_SLOT_LOCK)
-    void installsAndReturnsTheProcessGlobalOnlyOnce() {
-        ParRuntime installed = ParRuntime.builder().build();
-        try {
-            ParRuntime.installGlobal(installed);
-
-            assertThat(ParRuntime.global()).isSameAs(installed);
-            ParRuntime rejected = ParRuntime.builder().build();
-            try {
-                assertThatThrownBy(() -> ParRuntime.installGlobal(rejected)).isInstanceOf(IllegalStateException.class);
-            } finally {
-                rejected.close();
-            }
-        } finally {
-            installed.close();
-        }
-    }
-
-    @Test
-    @ResourceLock(ParRuntimeGlobalSlotTest.GLOBAL_SLOT_LOCK)
-    void closingTheInstalledInstanceReleasesTheGlobalSlot() {
-        ParRuntime first = ParRuntime.builder().build();
-        ParRuntime.installGlobal(first);
-        first.close();
-
-        ParRuntime second = ParRuntime.builder().build();
-        try {
-            ParRuntime.installGlobal(second);
-            assertThat(ParRuntime.global()).isSameAs(second);
-        } finally {
-            second.close();
         }
     }
 
@@ -913,21 +877,6 @@ class ParRuntimeTest {
                     .containsEntry(TaskTermination.Kind.CANCELLED, 2);
         } finally {
             global.close();
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    void installingAClosedRuntimeIsRejected() {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        ParRuntime runtime =
-                ParRuntime.builder().register(ParId.of("late"), executor).build();
-        try {
-            runtime.close();
-            assertThatThrownBy(() -> ParRuntime.installGlobal(runtime))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("ParRuntime is closed");
-        } finally {
             executor.shutdownNow();
         }
     }

@@ -148,6 +148,19 @@ _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = fr
         )
     }
 )
+# Global installation slot removal (2026-11-28): ParRuntime.installGlobal and ParRuntime.global
+# left the public API, so the slot's own test file and the ParRuntimeTest cases that exercised
+# installation went with them. No replacement: no remaining behavior reads or releases the slot.
+_GLOBAL_SLOT_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
+    (f"{_CORE_TESTS}ParRuntimeTest.java", "V2", case)
+    for case in (
+        "installsAndReturnsTheProcessGlobalOnlyOnce",
+        "closingTheInstalledInstanceReleasesTheGlobalSlot",
+        "installingAClosedRuntimeIsRejected",
+    )
+) | frozenset(
+    {(f"{_CORE_TESTS}ParRuntimeGlobalSlotTest.java", "V1", f"{_CORE_TESTS}ParRuntimeGlobalSlotTest.java")}
+)
 # The arrival-order ScopeTerminationAccumulator was removed with its own unit test; the scope
 # termination is now derived at freeze time (design/task-termination-and-scope.md section 4).
 _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
@@ -172,6 +185,7 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     | _TASK_STATE_REMOVAL_EXCEPTIONS
     | _DISPOSITION_REMOVAL_EXCEPTIONS
     | _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS
+    | _GLOBAL_SLOT_REMOVAL_EXCEPTIONS
     | frozenset(
     ("scripts/tests/test_verify_run.py", "V2", f"VerifyRunAcceptedExceptionTest.{method}")
     for method in (

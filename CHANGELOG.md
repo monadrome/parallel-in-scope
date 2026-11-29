@@ -56,6 +56,15 @@
 
 ### Breaking changes
 
+- Remove the process-wide installation slot: `ParRuntime.installGlobal(ParRuntime)` and
+  `ParRuntime.global()` are deleted, and `close()` no longer releases a slot. Nothing in the
+  library read the slot; it was a service locator that applications can hold themselves, and
+  keeping it inside `ParRuntime` tied every `close()` to static state and needed its own
+  closed-instance and install-versus-close race handling. Migration: keep the runtime built at
+  bootstrap in an application-owned field (for example `static final ParRuntime RUNTIME`) or,
+  preferably, pass the runtime or the needed `Par` entries to each component; replace
+  `ParRuntime.global()` with a read of that field.
+
 - Remove thread-pool starvation observation: `ParRuntime.openThreadPoolStarvationObservation(Duration)`,
   `ThreadPoolStarvationObservationScope`, `ThreadPoolStarvationReport` with its `Status` and
   `Evidence`, and `ParRuntimeSnapshot.activeObservations()` are deleted, and the runtime no longer
