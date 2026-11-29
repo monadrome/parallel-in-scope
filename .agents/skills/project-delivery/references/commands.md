@@ -16,6 +16,7 @@ python3 scripts/check-doc-refs.py     # documentation must not depend on hashes 
 python3 scripts/check-adr.py          # ADR metadata fields and required sections
 python3 scripts/check-design-routes.py  # design route tables, proposal identity, beta markers
 python3 scripts/check-proposal.py     # proposal abstracts, id uniqueness across proposal/ and archive/, content bans
+python3 scripts/check-design-content.py [--strict]  # dated test/review evidence in live design contracts; warns, --strict fails; not in CI
 python3 scripts/check-local-links.py  # relative Markdown links resolve; no live links into design/archive/
 python3 scripts/check-english-docs.py  # English locations contain no Han characters
 python3 scripts/check-java-conventions.py  # new library-source convention violations; see verification/java-conventions.md
