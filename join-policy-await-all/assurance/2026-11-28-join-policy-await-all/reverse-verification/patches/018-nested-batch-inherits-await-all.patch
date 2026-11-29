@@ -1,0 +1,13 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/Par.java b/core/src/main/java/io/github/monadrome/parallelinscope/Par.java
+index 736c4b8f..ff392dda 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/Par.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/Par.java
+@@ -308,7 +308,7 @@ public final class Par {
+             ListenableFuture<?> submitCanceller) {
+         CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
+         try {
+-            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy());
++            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler(), TaskExecutionContext.current() != null && options.joinPolicy() == JoinPolicy.FAIL_FAST ? JoinPolicy.AWAIT_ALL : options.joinPolicy());
+         } catch (RuntimeException | Error failure) {
+             if (cancellation != null) {
+                 cancellation.sever();

@@ -1,0 +1,1074 @@
+{
+  "schemaVersion": "contract-assurance-run/v2",
+  "runId": "2026-11-28-join-policy-await-all",
+  "createdAt": "2026-11-29T01:05:59Z",
+  "package": {
+    "name": "contract-first-assurance",
+    "version": "1.5.2"
+  },
+  "adapter": {
+    "name": "vformation",
+    "version": "1.5.2",
+    "requiredGates": [
+      "full-suite",
+      "consumer",
+      "pit",
+      "independent-review",
+      "docs",
+      "race-claims",
+      "refactoring-review",
+      "regression-tests",
+      "related-tests"
+    ],
+    "acceptedDispositions": {
+      "EXPECTED_MUTATION_LIVENESS": {
+        "allowedRawStatuses": [
+          "TIMED_OUT"
+        ],
+        "requiredEvidence": [
+          "repeatable-focused-rerun",
+          "unmutated-tests-pass",
+          "complete-xml-and-logs",
+          "source-level-liveness-invariant",
+          "maintainer-or-independent-review"
+        ]
+      }
+    },
+    "regressionSuite": {
+      "path": "verification/contract-tests",
+      "regression-metadata": [
+        "python3",
+        "scripts/check-contract-tests.py"
+      ],
+      "regression-tests": [
+        "mvn",
+        "-o",
+        "-Pcontract-tests",
+        "-pl",
+        "verification/contract-tests",
+        "-am",
+        "clean",
+        "test"
+      ],
+      "regression-execution": [
+        "python3",
+        "scripts/check-contract-tests.py",
+        "--reports",
+        "verification/contract-tests/target/surefire-reports"
+      ]
+    }
+  },
+  "workspace": {
+    "base": "729cb8742acc529db16980e12e7433ea91fe1311",
+    "head": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+    "dirty": false
+  },
+  "finalHead": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+  "status": "pass",
+  "requiredGates": [
+    "full-suite",
+    "consumer",
+    "pit",
+    "independent-review",
+    "docs",
+    "race-claims",
+    "refactoring-review",
+    "regression-tests",
+    "related-tests"
+  ],
+  "checks": {
+    "full-suite": "pass",
+    "consumer": "pass",
+    "pit": "pass",
+    "independent-review": "pass",
+    "docs": "pass",
+    "race-claims": "pass",
+    "refactoring-review": "pass",
+    "regression-tests": "pass",
+    "related-tests": "pass"
+  },
+  "inputs": {
+    "inputs/adapter.yaml": "bc2ae2b867fbd48eadd493d9bba88e8860a0eb7dca29c4c2545ddc99465c842e",
+    "inputs/change.diff": "66619d5553c4db54ca22e54e2fd1549fea8fa9f01d9c716df71f15bd7e97002e",
+    "inputs/contract-gaps-initial.md": "44dbf236ac210eacb54000e69d70231a54c409e6b55f493125d251a130f43f09",
+    "inputs/contract.md": "4755d49390f229aefbb8653f12df40a3c45c17ba8014c9a5ffd72b76d5f30913",
+    "inputs/generator-prompt.md": "4903f99b68263c3fe25962de69cca3ad1967c75eca83e5b5c0ab12f45f040aab",
+    "inputs/package.yaml": "74b87ee6532098d0bcc132eb84542501e676e4cab09ccc3437eec4b724baa921",
+    "inputs/promoter-prompt.md": "6f29604576f7dab7acb9b0f752bf2c189b8f88ec4123fda393b8ae35014d25a9",
+    "inputs/sanitized-api.md": "7fa1bbcecc975dc4f654dd78753bb2ad7fc52b529a228357b26dc2bd58d46d29",
+    "inputs/generator/README.md": "e412126fc1cc2989f5001eca554fd42087fd8becd16c83145f610be4db4f86c8",
+    "inputs/generator/commands.md": "6b634bd35195e41f5fe7a60dae7ef75e06c1a19e8dafba734c29c6853e686b99",
+    "inputs/sanitizer/SanitizeApi.java": "58e56761c78bf10babe56a4af3d6536c271b5b647c6dff53593a2d30c69ad615",
+    "inputs/sources/.agents_skills_project-delivery_references_assurance.md": "a253c5166cb1255384342e62456828eacc779ab4e84e6541d6cb2f696704c5fb",
+    "inputs/sources/.agents_skills_project-delivery_references_review.md": "f13a489dac11280332b1c263aea75f1883360f639e3cdf4642dc124f4cadf119",
+    "inputs/sources/AGENTS.md": "9fd5e3027732c2d44dc55f4030533f815a835eb1fe9690a66944a4a5430e7494",
+    "inputs/sources/CHANGELOG.md": "738564016e5b43faeffea7ac3be0a428a973efedb4f241c4456bc1d3c216521a",
+    "inputs/sources/design_batch-terminal-combine.md": "2a4468fdf476db77d075a791275eec436fdbb43befb852efa47c22ca77b6592f",
+    "inputs/sources/design_cancellation-propagation.md": "06f723ff15890982adae39cca37afa3af49f37e144cb327796dd4f0116600ee7",
+    "inputs/sources/design_task-group-cancellation.md": "37f6512e44bb173c9dd1599cb21c53bbd3123f749b88a1bb070651acd719de2e",
+    "inputs/sources/design_task-group-lifecycle.md": "e98750314d25f490527730184855d19efdd0e0ff7fc64463d14a5fc89edaa80b",
+    "inputs/sources/design_task-group-terminal-combine.md": "9def66fa15aa0cf3c1dc41baf69562481c614f48fc98b191f4bc405a31a01d68",
+    "inputs/sources/design_task-termination-and-scope.md": "a842f29787049fc3f741508a273413569be21d23a42588743eb6ac893b44104c",
+    "inputs/sources/docs_en_user-guide.md": "f73c9285679d1a6bbdffe36c8d6f1526ad9c4a851ff8fe74fceb0d6d36c7996d",
+    "inputs/sources/pit-audit.md": "cab285c8eb727731cfa54e765f313fee306822464cb7e05f2a757b919b477999",
+    "inputs/sources/verification_pit.md": "241a6126103d2c22979051da4c8cd085b5a2819dfcd0844deddafd941a41e028"
+  },
+  "commands": [
+    {
+      "phase": "sanitize",
+      "argv": [
+        "java",
+        "inputs/sanitizer/SanitizeApi.java",
+        "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/core/src/main/java",
+        "inputs/sanitized-api.md",
+        "core/src/main/java at 9bbeee488fddde0706e8a17e64407ad1e82c4619"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.contract-first-assurance/2026-11-28-join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home"
+      },
+      "exitCode": 0,
+      "stdout": "logs/000-sanitize.stdout.log",
+      "stderr": "logs/000-sanitize.stderr.log",
+      "startedAt": "2026-11-29T01:05:59Z",
+      "note": "Launched directly; argv reconstructed from the sanitizer usage line and the header of inputs/sanitized-api.md. Output is inputs/sanitized-api.md."
+    },
+    {
+      "phase": "isolated-generation",
+      "argv": [
+        "codex",
+        "exec",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "-C",
+        "/tmp/jpa-gen-9bbeee48",
+        "--sandbox",
+        "workspace-write",
+        "--model",
+        "deepseek/deepseek-v4-pro",
+        "-c",
+        "model_reasoning_effort=medium",
+        "--output-last-message",
+        "logs/001-isolated-generation.last-message.md",
+        "You are a fresh, isolated contract-test generator. Read README.md in the current directory and perform exactly the task it describes. Read only README.md, contract.md, sanitized-api.md, and commands.md in the current directory; do not inspect, list, or search anything outside it. Keep every reply short: write exactly one file per tool call, and begin writing the first candidate soon after reading the inputs. Write the candidate files under candidates/ and stop."
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "exitCode": 0,
+      "stdout": "logs/001-isolated-generation.stdout.log",
+      "stderr": "logs/001-isolated-generation.stderr.log",
+      "startedAt": "2026-11-29T01:07:56Z",
+      "note": "Launched directly rather than through the gate wrapper; argv reconstructed from the frozen prompt under inputs/ and the Codex log header (workdir, model, provider, effort). Sealed candidates: logs/001-sealed-candidates.sha256."
+    },
+    {
+      "phase": "candidate-compile",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test-compile"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 1,
+      "stdout": "logs/011-candidate-compile.stdout.log",
+      "stderr": "logs/011-candidate-compile.stderr.log",
+      "startedAt": "2026-11-29T01:19:57Z",
+      "endedAt": "2026-11-29T01:20:08Z"
+    },
+    {
+      "phase": "candidate-compile-adapted",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test-compile"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/012-candidate-compile-adapted.stdout.log",
+      "stderr": "logs/012-candidate-compile-adapted.stderr.log",
+      "startedAt": "2026-11-29T01:20:27Z",
+      "endedAt": "2026-11-29T01:20:40Z"
+    },
+    {
+      "phase": "candidate-verification",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test",
+        "-Dtest=io.github.monadrome.parallelinscope.assurance.*Test",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 1,
+      "stdout": "logs/013-candidate-verification.stdout.log",
+      "stderr": "logs/013-candidate-verification.stderr.log",
+      "startedAt": "2026-11-29T01:20:48Z",
+      "endedAt": "2026-11-29T01:20:51Z"
+    },
+    {
+      "phase": "reverse-apply-tdd-013",
+      "argv": [
+        "git",
+        "apply",
+        "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.contract-first-assurance/2026-11-28-join-policy-await-all/reverse-verification/patches/013-member-deadline-does-not-escalate-under-await-all.patch"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/014-reverse-apply-tdd-013.stdout.log",
+      "stderr": "logs/014-reverse-apply-tdd-013.stderr.log",
+      "startedAt": "2026-11-29T01:22:18Z",
+      "endedAt": "2026-11-29T01:22:18Z"
+    },
+    {
+      "phase": "reverse-candidate-tdd-013",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test",
+        "-Dtest=io.github.monadrome.parallelinscope.assurance.ContractTdd013*Test",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 1,
+      "stdout": "logs/015-reverse-candidate-tdd-013.stdout.log",
+      "stderr": "logs/015-reverse-candidate-tdd-013.stderr.log",
+      "startedAt": "2026-11-29T01:22:18Z",
+      "endedAt": "2026-11-29T01:23:05Z"
+    },
+    {
+      "phase": "reverse-restore-tdd-013",
+      "argv": [
+        "git",
+        "apply",
+        "-R",
+        "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.contract-first-assurance/2026-11-28-join-policy-await-all/reverse-verification/patches/013-member-deadline-does-not-escalate-under-await-all.patch"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/016-reverse-restore-tdd-013.stdout.log",
+      "stderr": "logs/016-reverse-restore-tdd-013.stderr.log",
+      "startedAt": "2026-11-29T01:23:05Z",
+      "endedAt": "2026-11-29T01:23:05Z"
+    },
+    {
+      "phase": "reverse-clean-tdd-013",
+      "argv": [
+        "git",
+        "diff",
+        "--exit-code",
+        "--",
+        "core/src/main"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/017-reverse-clean-tdd-013.stdout.log",
+      "stderr": "logs/017-reverse-clean-tdd-013.stderr.log",
+      "startedAt": "2026-11-29T01:23:05Z",
+      "endedAt": "2026-11-29T01:23:05Z"
+    },
+    {
+      "phase": "reverse-apply-tdd-018",
+      "argv": [
+        "git",
+        "apply",
+        "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.contract-first-assurance/2026-11-28-join-policy-await-all/reverse-verification/patches/018-nested-batch-inherits-await-all.patch"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/018-reverse-apply-tdd-018.stdout.log",
+      "stderr": "logs/018-reverse-apply-tdd-018.stderr.log",
+      "startedAt": "2026-11-29T01:23:05Z",
+      "endedAt": "2026-11-29T01:23:05Z"
+    },
+    {
+      "phase": "reverse-candidate-tdd-018",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test",
+        "-Dtest=io.github.monadrome.parallelinscope.assurance.ContractTdd018*Test",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 1,
+      "stdout": "logs/019-reverse-candidate-tdd-018.stdout.log",
+      "stderr": "logs/019-reverse-candidate-tdd-018.stderr.log",
+      "startedAt": "2026-11-29T01:23:05Z",
+      "endedAt": "2026-11-29T01:23:27Z"
+    },
+    {
+      "phase": "reverse-restore-tdd-018",
+      "argv": [
+        "git",
+        "apply",
+        "-R",
+        "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.contract-first-assurance/2026-11-28-join-policy-await-all/reverse-verification/patches/018-nested-batch-inherits-await-all.patch"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/020-reverse-restore-tdd-018.stdout.log",
+      "stderr": "logs/020-reverse-restore-tdd-018.stderr.log",
+      "startedAt": "2026-11-29T01:23:27Z",
+      "endedAt": "2026-11-29T01:23:27Z"
+    },
+    {
+      "phase": "reverse-clean-tdd-018",
+      "argv": [
+        "git",
+        "diff",
+        "--exit-code",
+        "--",
+        "core/src/main"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/021-reverse-clean-tdd-018.stdout.log",
+      "stderr": "logs/021-reverse-clean-tdd-018.stderr.log",
+      "startedAt": "2026-11-29T01:23:27Z",
+      "endedAt": "2026-11-29T01:23:27Z"
+    },
+    {
+      "phase": "reverse-restored-run",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test",
+        "-Dtest=io.github.monadrome.parallelinscope.assurance.ContractTdd013*Test,io.github.monadrome.parallelinscope.assurance.ContractTdd018*Test",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-verify",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/022-reverse-restored-run.stdout.log",
+      "stderr": "logs/022-reverse-restored-run.stderr.log",
+      "startedAt": "2026-11-29T01:23:27Z",
+      "endedAt": "2026-11-29T01:23:50Z"
+    },
+    {
+      "phase": "full-suite",
+      "argv": [
+        "mvn",
+        "-o",
+        "test"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/030-full-suite.stdout.log",
+      "stderr": "logs/030-full-suite.stderr.log",
+      "startedAt": "2026-11-29T01:24:32Z",
+      "endedAt": "2026-11-29T01:26:37Z"
+    },
+    {
+      "phase": "format-spotless",
+      "argv": [
+        "mvn",
+        "-o",
+        "spotless:check"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/031-format-spotless.stdout.log",
+      "stderr": "logs/031-format-spotless.stderr.log",
+      "startedAt": "2026-11-29T01:26:37Z",
+      "endedAt": "2026-11-29T01:26:39Z"
+    },
+    {
+      "phase": "format-doc-refs",
+      "argv": [
+        "python3",
+        "scripts/check-doc-refs.py"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/032-format-doc-refs.stdout.log",
+      "stderr": "logs/032-format-doc-refs.stderr.log",
+      "startedAt": "2026-11-29T01:26:39Z",
+      "endedAt": "2026-11-29T01:26:39Z"
+    },
+    {
+      "phase": "related-tests",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test",
+        "-Dtest=AwaitAllJoinPolicyTest,ScopeTerminationOrderTest,ScopeTerminationTest,TaskBatchResultTest,TaskGroup*Test,BatchSettleAttributionTest,ParMapAndCombineTest,RequestCancellationTest,CancellationToken*Test,GroupDraft*Test",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/033-related-tests.stdout.log",
+      "stderr": "logs/033-related-tests.stderr.log",
+      "startedAt": "2026-11-29T01:26:39Z",
+      "endedAt": "2026-11-29T01:28:58Z"
+    },
+    {
+      "phase": "regression-tests-base",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test",
+        "-Dtest=ScopeTerminationOrderTest",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/jpa-assurance-base",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 1,
+      "stdout": "logs/034-regression-tests-base.stdout.log",
+      "stderr": "logs/034-regression-tests-base.stderr.log",
+      "startedAt": "2026-11-29T01:29:15Z",
+      "endedAt": "2026-11-29T01:29:29Z"
+    },
+    {
+      "phase": "regression-tests-head",
+      "argv": [
+        "mvn",
+        "-o",
+        "-pl",
+        "core",
+        "test",
+        "-Dtest=ScopeTerminationOrderTest",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/035-regression-tests-head.stdout.log",
+      "stderr": "logs/035-regression-tests-head.stderr.log",
+      "startedAt": "2026-11-29T01:29:29Z",
+      "endedAt": "2026-11-29T01:29:32Z"
+    },
+    {
+      "phase": "docs",
+      "argv": [
+        "bash",
+        "-lc",
+        "python3 scripts/check-doc-refs.py && python3 scripts/check-local-links.py && python3 scripts/check-english-docs.py && python3 scripts/check-adr.py && python3 scripts/check-design-routes.py && python3 scripts/check-proposal.py && python3 scripts/check-project-baseline.py && python3 scripts/check-worktree-skills.py && python3 scripts/check-verification-integrity.py && python3 .agents/skills/contract-first-assurance/scripts/verify_package.py && mkdocs build --strict --config-file mkdocs/mkdocs.yml"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/036-docs.stdout.log",
+      "stderr": "logs/036-docs.stderr.log",
+      "startedAt": "2026-11-29T01:29:43Z",
+      "endedAt": "2026-11-29T01:30:02Z"
+    },
+    {
+      "phase": "race-claims",
+      "argv": [
+        "python3",
+        "scripts/check-race-claims.py",
+        "--fresh"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/037-race-claims.stdout.log",
+      "stderr": "logs/037-race-claims.stderr.log",
+      "startedAt": "2026-11-29T01:30:02Z",
+      "endedAt": "2026-11-29T01:35:33Z"
+    },
+    {
+      "phase": "consumer-build",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dmaven.test.skip=true",
+        "-Dmaven.javadoc.skip=true",
+        "clean",
+        "install"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/038-consumer-build.stdout.log",
+      "stderr": "logs/038-consumer-build.stderr.log",
+      "startedAt": "2026-11-29T01:35:45Z",
+      "endedAt": "2026-11-29T01:35:51Z"
+    },
+    {
+      "phase": "consumer-jdk8",
+      "argv": [
+        "env",
+        "JAVA_HOME=/Users/linqh/Library/Java/JavaVirtualMachines/azul-1.8.0_432/Contents/Home",
+        "PATH=/Users/linqh/Library/Java/JavaVirtualMachines/azul-1.8.0_432/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin",
+        "MAVEN_BASEDIR=/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/verification/maven-central-consumer",
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.5.0-SNAPSHOT",
+        "clean",
+        "test"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/verification/maven-central-consumer",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/039-consumer-jdk8.stdout.log",
+      "stderr": "logs/039-consumer-jdk8.stderr.log",
+      "startedAt": "2026-11-29T01:35:51Z",
+      "endedAt": "2026-11-29T01:35:54Z"
+    },
+    {
+      "phase": "consumer-demo-jdk8",
+      "argv": [
+        "env",
+        "JAVA_HOME=/Users/linqh/Library/Java/JavaVirtualMachines/azul-1.8.0_432/Contents/Home",
+        "PATH=/Users/linqh/Library/Java/JavaVirtualMachines/azul-1.8.0_432/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin",
+        "MAVEN_BASEDIR=/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/demo",
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.5.0-SNAPSHOT",
+        "test"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/demo",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/040-consumer-demo-jdk8.stdout.log",
+      "stderr": "logs/040-consumer-demo-jdk8.stderr.log",
+      "startedAt": "2026-11-29T01:35:54Z",
+      "endedAt": "2026-11-29T01:37:03Z"
+    },
+    {
+      "phase": "pit",
+      "argv": [
+        "mvn",
+        "-o",
+        "-Ppitest",
+        "-pl",
+        "core",
+        "clean",
+        "test-compile",
+        "org.pitest:pitest-maven:1.30.1:mutationCoverage",
+        "-DtargetClasses=io.github.monadrome.parallelinscope.TaskBatch,io.github.monadrome.parallelinscope.TaskBatch$*,io.github.monadrome.parallelinscope.TaskBatchResult,io.github.monadrome.parallelinscope.TaskGroup,io.github.monadrome.parallelinscope.TaskGroup$*,io.github.monadrome.parallelinscope.CancellationToken,io.github.monadrome.parallelinscope.CancellationToken$*,io.github.monadrome.parallelinscope.Par,io.github.monadrome.parallelinscope.Par$*,io.github.monadrome.parallelinscope.BatchOptions,io.github.monadrome.parallelinscope.GroupDraft,io.github.monadrome.parallelinscope.GroupDraft$*,io.github.monadrome.parallelinscope.TokenOutcomes,io.github.monadrome.parallelinscope.TaskGroupDefinition,io.github.monadrome.parallelinscope.TaskGroupDefinition$*,io.github.monadrome.parallelinscope.ScopeTermination,io.github.monadrome.parallelinscope.ScopeTermination$*",
+        "-DtargetTests=io.github.monadrome.parallelinscope.*",
+        "-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/041-pit.stdout.log",
+      "stderr": "logs/041-pit.stderr.log",
+      "startedAt": "2026-11-29T01:37:19Z",
+      "endedAt": "2026-11-29T01:45:43Z"
+    },
+    {
+      "phase": "pit-focused-timeouts",
+      "argv": [
+        "mvn",
+        "-o",
+        "-Ppitest",
+        "-pl",
+        "core",
+        "clean",
+        "test-compile",
+        "org.pitest:pitest-maven:1.30.1:mutationCoverage",
+        "-DtargetClasses=io.github.monadrome.parallelinscope.TaskGroup,io.github.monadrome.parallelinscope.TaskGroup$*",
+        "-DtargetTests=io.github.monadrome.parallelinscope.TaskGroupExecutionExitTest,io.github.monadrome.parallelinscope.TaskGroupAdoptedFutureTest,io.github.monadrome.parallelinscope.AwaitAllJoinPolicyTest",
+        "-Dmutators=NEGATE_CONDITIONALS,NULL_RETURNS",
+        "-Dpitest.timeoutConstant=15000"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/042-pit-focused-timeouts.stdout.log",
+      "stderr": "logs/042-pit-focused-timeouts.stderr.log",
+      "startedAt": "2026-11-29T01:46:04Z",
+      "endedAt": "2026-11-29T01:50:09Z"
+    },
+    {
+      "phase": "promotion",
+      "argv": [
+        "codex",
+        "exec",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "-C",
+        "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+        "--sandbox",
+        "workspace-write",
+        "--model",
+        "deepseek/deepseek-v4-pro",
+        "-c",
+        "model_reasoning_effort=medium",
+        "--output-last-message",
+        "logs/050-promotion.last-message.md",
+        "You are a fresh assurance-promotion agent for the parallel-in-scope repository (current directory, a\ngit worktree). You did not implement the change under review. Your only task is phase seven of the\ncontract-first-assurance package: promote two sealed, verified candidate tests into the persistent\nhidden contract regression suite. Work only on the files named here.\n\nInputs (read them; do not read other assurance artifacts, reviews, or conversation history):\n\n- `verification/contract-tests/AGENTS.md`: the suite's conventions (class naming\n  `Cnnnn<Subject>ContractTest`, `@Tag(\"C-nnnn\")`, next unused four-digit ID, public behavior only).\n- `verification/contract-tests/`: the existing suite, to find the next unused IDs and the package,\n  directory, and build layout to copy.\n- `.agents/skills/contract-first-assurance/SKILL.md`, section \"Phase seven: promote confirmed\n  regressions\": the eligibility and adaptation rules.\n- The two sealed candidates, both eligible (new coverage, passing on the real implementation,\n  reverse-verified):\n  - `.contract-first-assurance/2026-11-28-join-policy-await-all/candidates/ContractTdd013GroupMemberDeadlineCancelsGroupTest.java`\n    (candidate CONTRACT-TDD-013, frozen contract C-6 in\n    `.contract-first-assurance/2026-11-28-join-policy-await-all/contract.md`);\n  - `.contract-first-assurance/2026-11-28-join-policy-await-all/candidates/ContractTdd018PerScopePolicyTest.java`\n    (candidate CONTRACT-TDD-018, contract C-9).\n\nDo:\n\n1. Allocate the next two unused contract IDs in the suite, the lower one for candidate 013.\n2. Adapt each candidate only for package and build integration and the suite's naming and\n   `@Tag` convention. Keep the precondition state, operation sequence, observation window, and\n   every assertion unchanged. Do not modify any other file in the suite or any production or core\n   test file.\n3. Write each adapted test to its suite path, and also copy it byte-for-byte to\n   `.contract-first-assurance/2026-11-28-join-policy-await-all/promotions/<file name>` and to\n   `.contract-first-assurance/2026-11-28-join-policy-await-all/promotion-targets/<repository-relative suite path>`.\n4. Do not run Maven or any build: the orchestrator runs `spotless:apply` and the suite's three\n   checks after you finish and reports only their exit codes.\n5. Write `.contract-first-assurance/2026-11-28-join-policy-await-all/promotion-status.csv` with the\n   header `candidate_id,source_contract_id,contract_id,target_path,archive_path,status,reason`, one\n   row per candidate: `CONTRACT-TDD-013,C-6,<C-nnnn>,<suite path>,promotions/<file>,promoted,<reason>`\n   and likewise for 018 with source contract `C-9`. Write `promoted` with the reason \"eligible: new coverage, passed on the real\n   implementation, reverse-verified; pending suite checks\"; the orchestrator downgrades a row to\n   `blocked` if a check fails.\n6. Write `.contract-first-assurance/2026-11-28-join-policy-await-all/promotions/adaptation.md`\n   listing, per candidate, every change you made relative to the sealed candidate (package, class\n   name, tag, imports) as a unified diff.\n\nDo not commit. When done, reply with the allocated IDs and the suite paths.\n"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "exitCode": 0,
+      "stdout": "logs/050-promotion.stdout.log",
+      "stderr": "logs/050-promotion.stderr.log",
+      "startedAt": "2026-11-29T01:50:56Z",
+      "note": "Launched directly rather than through the gate wrapper; argv reconstructed from the frozen prompt under inputs/ and the Codex log header (workdir, model, provider, effort)."
+    },
+    {
+      "phase": "regression-format",
+      "argv": [
+        "mvn",
+        "-o",
+        "-Pcontract-tests",
+        "-pl",
+        "verification/contract-tests",
+        "spotless:apply"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/051-regression-format.stdout.log",
+      "stderr": "logs/051-regression-format.stderr.log",
+      "startedAt": "2026-11-29T01:55:51Z",
+      "endedAt": "2026-11-29T01:55:53Z"
+    },
+    {
+      "phase": "regression-metadata",
+      "argv": [
+        "python3",
+        "scripts/check-contract-tests.py"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/052-regression-metadata.stdout.log",
+      "stderr": "logs/052-regression-metadata.stderr.log",
+      "startedAt": "2026-11-29T01:55:53Z",
+      "endedAt": "2026-11-29T01:55:54Z"
+    },
+    {
+      "phase": "regression-tests",
+      "argv": [
+        "mvn",
+        "-o",
+        "-Pcontract-tests",
+        "-pl",
+        "verification/contract-tests",
+        "-am",
+        "clean",
+        "test"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/053-regression-tests.stdout.log",
+      "stderr": "logs/053-regression-tests.stderr.log",
+      "startedAt": "2026-11-29T01:55:54Z",
+      "endedAt": "2026-11-29T01:57:58Z"
+    },
+    {
+      "phase": "regression-execution",
+      "argv": [
+        "python3",
+        "scripts/check-contract-tests.py",
+        "--reports",
+        "verification/contract-tests/target/surefire-reports"
+      ],
+      "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all",
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home",
+        "PATH": "/opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      },
+      "exitCode": 0,
+      "stdout": "logs/054-regression-execution.stdout.log",
+      "stderr": "logs/054-regression-execution.stderr.log",
+      "startedAt": "2026-11-29T01:57:58Z",
+      "endedAt": "2026-11-29T01:57:58Z"
+    }
+  ],
+  "artifacts": {
+    "adaptation/compile-adaptation.diff": "9815ba69eeb6fec4eef3d98a2c1464780c7caa071c289c78f09b3377f21cae4a",
+    "candidate-status.csv": "cd8d022b03b3d358c604516b404688fde8af821562ebeb9cb0cd237268c1c169",
+    "candidates/ContractTdd001BatchOptionsDeclarationTest.java": "7b9eede5c87d4854f9f602eeee8b0032327b6323ef86d6c5fdeda97e031d4580",
+    "candidates/ContractTdd002GroupStartDeclarationTest.java": "58a9f80136de95dfac326398ea45dee44d72d94c728afc1200de464042429581",
+    "candidates/ContractTdd003BatchAwaitAllCompletionTest.java": "5517dc7e759441a526773286e688bfab0e18bfb1f9d479ea64b03394d9cb4fe1",
+    "candidates/ContractTdd004BatchAwaitAllCancellationSourcesTest.java": "1cddd9d9da6d2ee6e5faa314f5078b9bc3386f9a35dabf2a8388de72a436482d",
+    "candidates/ContractTdd005NestedAwaitAllBatchParentCancellationTest.java": "5ac57f38fabbcd908f9e269e8ad36259027c1dd93323d7bfe053f415384bdf69",
+    "candidates/ContractTdd006MapAndCombineAwaitAllTest.java": "9b308a4cad5da6a37d5f00d24777052e3424e755dc15c6c6f1bd013dbfc3dc3a",
+    "candidates/ContractTdd007MapAndCombineNoSevereLoggingTest.java": "c60c9bc87f1697c1d9ecc89b614d45a6d84550871e69d9ba47570cc585cf6b5e",
+    "candidates/ContractTdd008GroupAwaitAllMemberFailureTest.java": "e226b5760f42e6e1509ddc10033b504fb4dadc0553793b54ac625430b60392f3",
+    "candidates/ContractTdd009GroupAwaitAllCombineTest.java": "c9f38476dc8d7cb53fe0689e35af7a72cffecf8cc5444a5ff63a991e76c81a6f",
+    "candidates/ContractTdd010GroupAwaitAllDirectMemberCancellationTest.java": "e9c675c1381824fcd835c657f60923275c30e0a12ba6bbdfdf2ae1b22e10f829",
+    "candidates/ContractTdd011GroupAwaitAllDeadlineTest.java": "eba72451d720768ef86d76fdb2bb8ae74ce1a9e8c19540c23f7cababae712ce2",
+    "candidates/ContractTdd012GroupAwaitAllCancelOnTest.java": "ba7238f17bc71e2b14c174b710ab3dfbf7675bba96414122f6f64c9da0192d02",
+    "candidates/ContractTdd013GroupMemberDeadlineCancelsGroupTest.java": "3f8bfe8eadd46a7ebbfbf50854f805e932d5196ffe41077c8e5fc63538f8308e",
+    "candidates/ContractTdd014SettleOrderIndependenceTest.java": "89d658ee41cab5d8886655fafc49d3137615ff41c0b43b90d4889a313d4169cb",
+    "candidates/ContractTdd015FailureOutranksCancellationTest.java": "8bc0cccef42234323e27aa3fb3a15dfa4421e2c1e361d29fe9ebd086f0df9ea3",
+    "candidates/ContractTdd016BatchFailFastDefaultTest.java": "4ef0629ab1e85127e436ad957f9b699b26fe0ab3b59743836c7471a29d31c3c0",
+    "candidates/ContractTdd017GroupFailFastDefaultTest.java": "a39d059209bf93a0c33fb3bcaba59a2002f7c6a9b481beb7ca2bc33f05e0c3dd",
+    "candidates/ContractTdd018PerScopePolicyTest.java": "1dea850eaec693ebdd206c5ff83e0859c71f31cb969e27d48ebeb2da4c767caf",
+    "candidates/candidate-plan.csv": "1763a9f77db3b5f003fac20657480ebcba94d0413fb8bedfce6ead9e2ba414ef",
+    "candidates/generation-notes.md": "3129e2d2566757ccc65798f54ecf3103e7495ddb0b44e0a3b1810cad5dcab10e",
+    "contract-gaps.md": "1428b36792c3ff9cb73a7a5072d89287c16688497870e7d927715fcc4023061f",
+    "contract.md": "4755d49390f229aefbb8653f12df40a3c45c17ba8014c9a5ffd72b76d5f30913",
+    "evidence/pit/2026-11-28-join-policy.md": "3c80df20e8599702a4d821e65af3b6d31428a1e15f8c5dfd52753f2a3ba53f45",
+    "evidence/pit/2026-11-28-join-policy/README.md": "fc33bffb1d021fabbe7317d296c91552fcf4146e07178a00d14c34af7d579a8b",
+    "evidence/pit/2026-11-28-join-policy/SHA256SUMS": "5850ff77ad1181227f7c1dec1c0e681fab2e516a4e2cb87fc27130ca19bfd486",
+    "evidence/pit/2026-11-28-join-policy/logs/final-attempt1-coverage-flake.log.gz": "b76f86466b1a43abda8a2f5540f1374f525f190ed558276cff972d55c5e83928",
+    "evidence/pit/2026-11-28-join-policy/logs/final.log.gz": "c47431add7b194e9a1311392b9f584b98805800a56c3f81679c2ca5c509bbf9a",
+    "evidence/pit/2026-11-28-join-policy/logs/focused-timeouts.log.gz": "d91a5f542fdeb4231f9ab97eb48cccf1f391b88918df56419040905508091129",
+    "evidence/pit/2026-11-28-join-policy/logs/head-9bbeee48.log.gz": "791ea1860d4570812242ae9c4895916a249d27942caefe37cc25954e6535d379",
+    "evidence/pit/2026-11-28-join-policy/logs/manual-prepareMember-adopted-null.log.gz": "afbe71f356379410b041a09f4d08f346390197804424d60f2e745ba119640fdf",
+    "evidence/pit/2026-11-28-join-policy/reports/final.xml": "81134925f8bc51c6e10d102246086dafecad98b610705ca02ca5b8a01c6e41a5",
+    "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml": "44ab65458897b99e37eb3d70da8f44a53ed61bb8fb04713ee42fd17aa5338bdf",
+    "evidence/pit/2026-11-28-join-policy/reports/head-9bbeee48.xml": "0a79c6d9e8bf7be5acceecb13f1d4f7c1e39c53f6bbd0674b752baa43a345fb7",
+    "evidence/pit/2026-11-28-join-policy/run-meta/final.txt": "55d5beaea300d8631f8cc3ba8d0257bd495b67e4bca25c9ec29114bfbd0779ce",
+    "evidence/pit/2026-11-28-join-policy/run-meta/focused-timeouts.txt": "b3cbb7c9dcc240b7b7aa46aa515dca1c345ff2fe3a2e383b3b7fe074269cc438",
+    "evidence/pit/2026-11-28-join-policy/run-meta/head-9bbeee48.txt": "54d637249cb04dafbc8e769060d4a1600e085d869dd031139c7468efaecc49ec",
+    "evidence/refactoring-review/report.md": "aa4fb26c21b5b8e40e9d447b0f66d647f34b5604ac2b9ea09c075cba43edb9bf",
+    "evidence/reviews/join-policy-await-all-6bd5d76e-20261128-132352-aa2610-codex-attempt-1.json": "3983a11e2a68c1b32e48f02413b58f5c005dcef752acf4c425abdcb1b1953b1b",
+    "evidence/reviews/join-policy-await-all-6bd5d76e-20261128-132352-aa2610-codex-attempt-2.json": "545d1c8dbac63a20023973ca58ad0dea68a86eac036a185c298ec6f9189c0602",
+    "evidence/reviews/join-policy-await-all-6bd5d76e-20261128-132357-59b0e2-codex-attempt-1.json": "d22e7cd03bc5a80c7169a78967836bdbea943558ba44ef054b5a1283eca1c403",
+    "evidence/reviews/join-policy-await-all-96f2c39d-20261129-032924-8045ae-codex-attempt-1.json": "e299df9e9649caf9797b47116a57176ee44023213ddc0ba68b90c59476a07201",
+    "evidence/reviews/join-policy-await-all-9bbeee48-20261129-012415-ddba42-codex-attempt-1.json": "9fc47d4290695cec593776a772b7ad5f5f424a5892ced6bd72ffdeabed20b814",
+    "evidence/reviews/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb-codex-attempt-1.json": "646a2833f2e5dcc694f48c8c6e5e3dafb11bb9469fc45f3580301aece55b2390",
+    "evidence/reviews/join-policy-await-all-ce7b5cc2-20261128-125057-d99db7-codex-attempt-1.json": "e1c9cf89ad5eabc29190acbeaaaa4b211d8df74f080d89230555c38153e356f0",
+    "evidence/reviews/join-policy-await-all-ce7b5cc2-20261128-125101-c0b616-codex-attempt-1.json": "7db830a785720ce723ccaa15fdcd5fb63351cc7a8c925d5d9a64f0c44eb5f9c4",
+    "evidence/reviews/join-policy-await-all-e4dc3e01-20261128-140108-2f5908-codex-attempt-1.json": "023e49bea6e2f77bab7d4cec65c67acdcbe6c45879a478f4f79e977d22c848db",
+    "logs/000-sanitize.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/000-sanitize.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/001-isolated-generation.last-message.md": "0b4e22d69a5d449ba4ae0a32a88ecc645e4b58f31d9f1da4242328a1a9b996ea",
+    "logs/001-isolated-generation.started": "3dd75fe7df561c4d60d49cff70ca10352222f5dba70eb76f447fef2da75df923",
+    "logs/001-isolated-generation.stderr.log": "e30bda22d6d968e44a3bf616e3e7fef5e0741a87c94c0bd8a55dc3e30e9e5ce7",
+    "logs/001-isolated-generation.stdout.log": "6b6a05ca9e614f634e3fa8835a35b584e60d48a68e900dcbe982d2892f350aeb",
+    "logs/001-sealed-candidates.sha256": "89714082892f3b3c201836ef24da55fe505fb28535fd74e6cf88e23984476024",
+    "logs/011-candidate-compile.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/011-candidate-compile.stdout.log": "0b89f20bd24dd65ac7f4c750041f25a45238f89301aad97a3efa37038d38c569",
+    "logs/012-candidate-compile-adapted.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/012-candidate-compile-adapted.stdout.log": "72ec5d8017e44f3f04fabf1843becf7633cab000969cb89cb13e37fe1d8f7cad",
+    "logs/013-candidate-verification.stderr.log": "bb4b04b22026afd293614486598278a2557392a995b1e8aef322bcc694c6abe3",
+    "logs/013-candidate-verification.stdout.log": "03ff070c9273a2ddac3a01633c1cbf1bf891e11cda4860d2504d6e18e678e3c4",
+    "logs/014-reverse-apply-tdd-013.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/014-reverse-apply-tdd-013.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/015-reverse-candidate-tdd-013.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/015-reverse-candidate-tdd-013.stdout.log": "56f18f2b1d9de113a6ed94da6c5e1dbac4d856614d52d4d13ef60023b5dc25ed",
+    "logs/016-reverse-restore-tdd-013.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/016-reverse-restore-tdd-013.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/017-reverse-clean-tdd-013.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/017-reverse-clean-tdd-013.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/018-reverse-apply-tdd-018.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/018-reverse-apply-tdd-018.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/019-reverse-candidate-tdd-018.stderr.log": "23f535fca99ebb544a047edc40eaf973745b5befa7b39b9cb26174d0ef894bbb",
+    "logs/019-reverse-candidate-tdd-018.stdout.log": "0f70b3ea2c14a794c7282a48693c100d06cfe17ea47b6c4fa802fe1f7f75e6f2",
+    "logs/020-reverse-restore-tdd-018.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/020-reverse-restore-tdd-018.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/021-reverse-clean-tdd-018.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/021-reverse-clean-tdd-018.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/022-reverse-restored-run.stderr.log": "83091e00bac2587939c4661502d7da1a42e518ae1726027f8c337f1af27dd0af",
+    "logs/022-reverse-restored-run.stdout.log": "da3a26fa1c08177d537a27c1d6b1c9e5b6751ddbd5a0cfbe8f5aafb4d8eab969",
+    "logs/030-full-suite.stderr.log": "3feac19013ee1e493e6cb3b09aaad670d96bdcdad30cf310084d5595f6a55158",
+    "logs/030-full-suite.stdout.log": "f4e561ab036749c56c3e1b39a2fb60b6cf69e1e699d0df19903eec27c5974b25",
+    "logs/031-format-spotless.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/031-format-spotless.stdout.log": "b65ae52e01fa623b7b38fab71df76facad35b1ac1ab55436afa0bfc47a3743cb",
+    "logs/032-format-doc-refs.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/032-format-doc-refs.stdout.log": "972f50c61c2d961fc3f493f09960d7babd78287559b21a4b9cd8936e1e0b1b7a",
+    "logs/033-related-tests.stderr.log": "5f8789999da9ee4a8ada71926a7ada70bbb780baad76b296404be7411660cdfc",
+    "logs/033-related-tests.stdout.log": "a7211d26c381b15a2cc6f181ec8cfa367d2cdcaf586b95496b1eaf2aa60753d5",
+    "logs/034-regression-base-setup.txt": "c2c582f991fd81b01f4680e9ebd495f85056ace38ccbb545ac8f7c27e46ab60f",
+    "logs/034-regression-tests-base.stderr.log": "07164dbd5b7ab4d382c1009d3cf08bb6771466526a42b64563a6d3de00fc864d",
+    "logs/034-regression-tests-base.stdout.log": "8610928c6205741105ba77cf75935eeacf742858b21e99389ca195d529394369",
+    "logs/035-regression-tests-head.stderr.log": "d0f39ef53fedf3578292248196446d84686743004efd20c4124e49bf273af239",
+    "logs/035-regression-tests-head.stdout.log": "1262c3e6f1874a887fffe8043328252f5ef2a9d87272c9ae6e8450ff4b857e6a",
+    "logs/036-docs.stderr.log": "6e68cbd3b4d734ffbda9d251545f06b4421f062b5acd2c8236dbae172a896a85",
+    "logs/036-docs.stdout.log": "9b0dcf9d5119bac910a0cf54923c7cb38945b4393767bbbc3d1b78aac0797aac",
+    "logs/037-race-claims.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/037-race-claims.stdout.log": "a5d6878a959cf06adcc16ec8a362e6ee151b394a5b409d0478c708787c80fe8b",
+    "logs/038-consumer-build.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/038-consumer-build.stdout.log": "9f41c13c7e6eabe50e84b1eaa47b0eec8c17d15cd24792904dc541f212929855",
+    "logs/039-consumer-jdk8.stderr.log": "d491fea9f594113e4892dd568f2947640493e4c32d405eaafe79ee2ee25c51e4",
+    "logs/039-consumer-jdk8.stdout.log": "c7d406c2634233e49ef1d3a2797d6990551feea9b33e6cdab4b790b08f13139a",
+    "logs/040-consumer-demo-jdk8.stderr.log": "27a87f201cc9d18db4860a136e0dbc1510a0a503c249d2f9d3a9b8d3af9a0e4b",
+    "logs/040-consumer-demo-jdk8.stdout.log": "830c1517bc2ccf370ec39e5464257710df06755fcfb99fba9ebdd35040947243",
+    "logs/041-pit.stderr.log": "b786383d60dbda169ecd5f6e20c67c231cca8f4d1201656c9efa18dea2f4d1d2",
+    "logs/041-pit.stdout.log": "61460d357e4c2d81f324cfa647f805ef7fe7f44a6b854c4c7969b23f629ce91c",
+    "logs/042-pit-focused-timeouts.stderr.log": "5d4767a5bf2ef01e1e4805b6630602acdd1464b26d180ed85d17cc6f56cb5036",
+    "logs/042-pit-focused-timeouts.stdout.log": "7684eb1e9fd6b320dee8d560d5ff724e52dc6b5c2817098e28d40e7d42c6da8b",
+    "logs/050-promotion.last-message.md": "9091ac977c43eae4ecf8ccc4c87f0d1957c5ed0ec603640e98e39a023ffd6b68",
+    "logs/050-promotion.started": "a49ef4f5db5ae35162c8085d2379686c751d9a8d089577d83da540eea4e7f3e8",
+    "logs/050-promotion.stderr.log": "7c81a7c0c6ace6a93dd635d1380c7f22e448365a19dfff7f482c14a0321a67eb",
+    "logs/050-promotion.stdout.log": "285eef1333d026414319d9f38f304b42f0ce579051da46c580df220e9dd36040",
+    "logs/051-regression-format.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/051-regression-format.stdout.log": "14a69b1405a028538f1b95b2c5a4d0ecbd852dfa7963418d92774d7f444e1ba5",
+    "logs/052-regression-metadata.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/052-regression-metadata.stdout.log": "a54c12016cdcc821d08c767f8f34fe4b1f78e1d0a9904c3793c8415d3eb61218",
+    "logs/053-regression-tests.stderr.log": "602f4f56b6e4483e33b9d58bd5b2498a98ddb29912f6bb6abeca5e80cccc5b31",
+    "logs/053-regression-tests.stdout.log": "f76001dcadb695a5ff29b93a7eebbf9ffcf4ffeb671d14ceb1c5c3c3c6f386f3",
+    "logs/054-regression-execution.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/054-regression-execution.stdout.log": "da2830ffac2eb57535fa1894862c96391d9aa331f594e87f50bf49e026119465",
+    "logs/commands.jsonl": "d5473492a0f550e9b8a296fdfcceb28cb40abd3e59768cbcb5231592480a23ec",
+    "promotion-status.csv": "1f68355f431348aef8498fac2d8452ee08e9fddb991771205b3b5e4db43340c4",
+    "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0008GroupMemberDeadlineCancelsGroupContractTest.java": "79c9dc987ec1fbdadb2e8ffb5a2bf7ecfa4cfaf5f1e67506f4ff0dfca0154f82",
+    "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0009PerScopePolicyContractTest.java": "81417c3b57dfee4384c0eba861bce2672ae47a710e9e50087b847924ef746c81",
+    "promotions/C0008GroupMemberDeadlineCancelsGroupContractTest.java": "79c9dc987ec1fbdadb2e8ffb5a2bf7ecfa4cfaf5f1e67506f4ff0dfca0154f82",
+    "promotions/C0009PerScopePolicyContractTest.java": "81417c3b57dfee4384c0eba861bce2672ae47a710e9e50087b847924ef746c81",
+    "promotions/adaptation.md": "135dd10b1245311222bfc7190b06b6ab80bac30ed509fa00276cfe85f9d88d88",
+    "report.md": "ad5f7a1aa7c0d732819a689ab0f0e6743984975f49d96a8460440aa913d222a8",
+    "reverse-verification/README.md": "31ef265e0f9888742f839354c6a6c677a99f742d4f739aed33249f0da2143628",
+    "reverse-verification/patches/013-member-deadline-does-not-escalate-under-await-all.patch": "49547b0e4c60a9f10786189df387fe44d6aa1cee5216e8c2404f8f1b0f21cfd7",
+    "reverse-verification/patches/018-nested-batch-inherits-await-all.patch": "a85ce5268cec4ead971d95b2abebe95fa3e7213114bf3b0e68be95e4c7640c99",
+    "verification-summary.md": "70b373b99e71fffd6a9401576829bb9f484bfacd9cee621cbc31e4bb464e8ae6"
+  },
+  "acceptedExceptions": [
+    {
+      "phase": "pit",
+      "rawStatus": "TIMED_OUT",
+      "disposition": "EXPECTED_MUTATION_LIVENESS",
+      "accepted": true,
+      "mutant": "TaskGroup#prepare NegateConditionalsMutator: negated definition.combineSlot() == null in the execution-exit slot count (line 574)",
+      "evidence": {
+        "repeatable-focused-rerun": [
+          "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+          "evidence/pit/2026-11-28-join-policy/run-meta/focused-timeouts.txt",
+          "logs/042-pit-focused-timeouts.stdout.log"
+        ],
+        "unmutated-tests-pass": [
+          "logs/030-full-suite.stdout.log",
+          "logs/041-pit.stdout.log",
+          "logs/042-pit-focused-timeouts.stdout.log"
+        ],
+        "complete-xml-and-logs": [
+          "evidence/pit/2026-11-28-join-policy/SHA256SUMS",
+          "evidence/pit/2026-11-28-join-policy/reports/head-9bbeee48.xml",
+          "evidence/pit/2026-11-28-join-policy/logs/head-9bbeee48.log.gz",
+          "evidence/pit/2026-11-28-join-policy/run-meta/head-9bbeee48.txt",
+          "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+          "evidence/pit/2026-11-28-join-policy/logs/focused-timeouts.log.gz"
+        ],
+        "source-level-liveness-invariant": [
+          "evidence/pit/2026-11-28-join-policy.md",
+          "evidence/pit/2026-11-28-join-policy/logs/manual-prepareMember-adopted-null.log.gz"
+        ],
+        "maintainer-or-independent-review": [
+          "evidence/reviews/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb-codex-attempt-1.json"
+        ]
+      },
+      "approvedBy": "Independent review, codex zcode/GLM-5.4, llm-review-bench run join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb (TIMED_OUT dispositions APPROVE)"
+    },
+    {
+      "phase": "pit",
+      "rawStatus": "TIMED_OUT",
+      "disposition": "EXPECTED_MUTATION_LIVENESS",
+      "accepted": true,
+      "mutant": "TaskGroup$PreparationContext#prepareMember NullReturnValsMutator: null return for an adopted member (line 668)",
+      "evidence": {
+        "repeatable-focused-rerun": [
+          "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+          "evidence/pit/2026-11-28-join-policy/run-meta/focused-timeouts.txt",
+          "logs/042-pit-focused-timeouts.stdout.log"
+        ],
+        "unmutated-tests-pass": [
+          "logs/030-full-suite.stdout.log",
+          "logs/041-pit.stdout.log",
+          "logs/042-pit-focused-timeouts.stdout.log"
+        ],
+        "complete-xml-and-logs": [
+          "evidence/pit/2026-11-28-join-policy/SHA256SUMS",
+          "evidence/pit/2026-11-28-join-policy/reports/head-9bbeee48.xml",
+          "evidence/pit/2026-11-28-join-policy/logs/head-9bbeee48.log.gz",
+          "evidence/pit/2026-11-28-join-policy/run-meta/head-9bbeee48.txt",
+          "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+          "evidence/pit/2026-11-28-join-policy/logs/focused-timeouts.log.gz"
+        ],
+        "source-level-liveness-invariant": [
+          "evidence/pit/2026-11-28-join-policy.md",
+          "evidence/pit/2026-11-28-join-policy/logs/manual-prepareMember-adopted-null.log.gz"
+        ],
+        "maintainer-or-independent-review": [
+          "evidence/reviews/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb-codex-attempt-1.json"
+        ]
+      },
+      "approvedBy": "Independent review, codex zcode/GLM-5.4, llm-review-bench run join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb (TIMED_OUT dispositions APPROVE)"
+    },
+    {
+      "phase": "pit",
+      "rawStatus": "TIMED_OUT",
+      "disposition": "EXPECTED_MUTATION_LIVENESS",
+      "accepted": true,
+      "mutant": "TaskGroup$RunBindings#adoptedAt NullReturnValsMutator: null return (line 1272)",
+      "evidence": {
+        "repeatable-focused-rerun": [
+          "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+          "evidence/pit/2026-11-28-join-policy/run-meta/focused-timeouts.txt",
+          "logs/042-pit-focused-timeouts.stdout.log"
+        ],
+        "unmutated-tests-pass": [
+          "logs/030-full-suite.stdout.log",
+          "logs/041-pit.stdout.log",
+          "logs/042-pit-focused-timeouts.stdout.log"
+        ],
+        "complete-xml-and-logs": [
+          "evidence/pit/2026-11-28-join-policy/SHA256SUMS",
+          "evidence/pit/2026-11-28-join-policy/reports/head-9bbeee48.xml",
+          "evidence/pit/2026-11-28-join-policy/logs/head-9bbeee48.log.gz",
+          "evidence/pit/2026-11-28-join-policy/run-meta/head-9bbeee48.txt",
+          "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+          "evidence/pit/2026-11-28-join-policy/logs/focused-timeouts.log.gz"
+        ],
+        "source-level-liveness-invariant": [
+          "evidence/pit/2026-11-28-join-policy.md",
+          "evidence/pit/2026-11-28-join-policy/logs/manual-prepareMember-adopted-null.log.gz"
+        ],
+        "maintainer-or-independent-review": [
+          "evidence/reviews/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb-codex-attempt-1.json"
+        ]
+      },
+      "approvedBy": "Independent review, codex zcode/GLM-5.4, llm-review-bench run join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb (TIMED_OUT dispositions APPROVE)"
+    },
+    {
+      "phase": "pit",
+      "rawStatus": "TIMED_OUT",
+      "disposition": "EXPECTED_MUTATION_LIVENESS",
+      "accepted": true,
+      "mutant": "TaskGroup$MemberState#adopted NullReturnValsMutator: null return (line 1215)",
+      "evidence": {
+        "repeatable-focused-rerun": [
+          "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+          "evidence/pit/2026-11-28-join-policy/run-meta/focused-timeouts.txt",
+          "logs/042-pit-focused-timeouts.stdout.log"
+        ],
+        "unmutated-tests-pass": [
+          "logs/030-full-suite.stdout.log",
+          "logs/041-pit.stdout.log",
+          "logs/042-pit-focused-timeouts.stdout.log"
+        ],
+        "complete-xml-and-logs": [
+          "evidence/pit/2026-11-28-join-policy/SHA256SUMS",
+          "evidence/pit/2026-11-28-join-policy/reports/head-9bbeee48.xml",
+          "evidence/pit/2026-11-28-join-policy/logs/head-9bbeee48.log.gz",
+          "evidence/pit/2026-11-28-join-policy/run-meta/head-9bbeee48.txt",
+          "evidence/pit/2026-11-28-join-policy/reports/focused-timeouts.xml",
+          "evidence/pit/2026-11-28-join-policy/logs/focused-timeouts.log.gz"
+        ],
+        "source-level-liveness-invariant": [
+          "evidence/pit/2026-11-28-join-policy.md",
+          "evidence/pit/2026-11-28-join-policy/logs/manual-prepareMember-adopted-null.log.gz"
+        ],
+        "maintainer-or-independent-review": [
+          "evidence/reviews/join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb-codex-attempt-1.json"
+        ]
+      },
+      "approvedBy": "Independent review, codex zcode/GLM-5.4, llm-review-bench run join-policy-await-all-a9e70cd5-20261129-022546-dfb0bb (TIMED_OUT dispositions APPROVE)"
+    }
+  ],
+  "promotionTargets": {
+    "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0008GroupMemberDeadlineCancelsGroupContractTest.java": "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0008GroupMemberDeadlineCancelsGroupContractTest.java",
+    "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0009PerScopePolicyContractTest.java": "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0009PerScopePolicyContractTest.java"
+  },
+  "notes": [
+    "The nineteen pre-existing SURVIVED and NO_COVERAGE PIT entries on unmodified lines were accepted by the maintainer as residual nonblocking limitations on 2026-11-29 (evidence/pit/2026-11-28-join-policy.md); they are not mutation-liveness exceptions."
+  ]
+}

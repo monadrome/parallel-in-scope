@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "join-policy-await-all-9bbeee48-20261129-012415-ddba42",
+  "agent": "codex",
+  "attempt": 1,
+  "startedAt": "2026-11-29T01:24:16.188Z",
+  "endedAt": "2026-11-29T01:32:31.400Z",
+  "durationMs": 494927,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "codex",
+    "args": [
+      "exec",
+      "-C",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-9bbeee48-20261129-012415-ddba42/snapshot",
+      "--sandbox",
+      "read-only",
+      "--add-dir",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-9bbeee48-20261129-012415-ddba42/agent-output/codex/attempt-1",
+      "--output-last-message",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-9bbeee48-20261129-012415-ddba42/agent-output/codex/attempt-1/last-message.json",
+      "--model",
+      "deepseek/deepseek-v4-pro",
+      "-c",
+      "model_reasoning_effort=high",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from e4dc3e01c7970d4de2c0af6d80d22015f552da43 to 9bbeee488fddde0706e8a17e64407ad1e82c4619. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-9bbeee48-20261129-012415-ddba42/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-9bbeee48-20261129-012415-ddba42/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Review context, round 4 (lightweight): commits after the last review\n\nRange: e4dc3e01 .. 9bbeee48 on branch feat/join-policy-await-all (PR #88). Commits:\n\n- 01843060 `docs: rewrap the JoinPolicy class Javadoc` (whitespace only).\n- 0bdf74f8 `docs: record the kept ABORTED_BY_FAIL_FAST name as a rejected rename`\n  (design/cancellation-propagation.md section 1.1).\n- 8259fcb0 `docs: archive join-policy PIT evidence` (verification/pit-audit/2026-11-28-join-policy*).\n- ffea2220 `chore: record delivery join-policy-await-all` (ledger/).\n- 9bbeee48 `test: confirm execution exit for a settled group without a combine` (one new test in\n  TaskGroupExecutionExitTest, killing a TIMED_OUT PIT mutant in TaskGroup#prepare).\n\nCheck: accuracy of the PIT record against its XML (counts, the claim that every non-killed entry\nis on an unchanged line), the rejected-rename text, the new test's determinism and that it detects\na wrong execution-exit slot count for a group without a combine, and the ledger record's fields.\nAlso confirm that none of these commits changes library behavior, so an assurance run frozen at\n9bbeee48 covers the semantic diff. Do not read `verification/contract-tests/`.\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/join-policy-await-all/.review-benchmark/runs/join-policy-await-all-9bbeee48-20261129-012415-ddba42/snapshot"
+  },
+  "stdoutPath": "logs/codex-attempt-1.stdout.log",
+  "stderrPath": "logs/codex-attempt-1.stderr.log",
+  "messagePath": "agent-output/codex/attempt-1/last-message.json",
+  "worktreeModified": false,
+  "system": {
+    "agent": "codex",
+    "version": "codex-cli 0.169.0",
+    "provider": "deepseek",
+    "model": "deepseek/deepseek-v4-pro",
+    "revision": null,
+    "effort": "high"
+  },
+  "budgetDropped": 0,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 120552,
+    "cost": null,
+    "currency": null
+  },
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "Reviewed the five round-4 commits (Javadoc rewrap, rejected-rename record, PIT evidence archive, delivery ledger, and the new TaskGroupExecutionExitTest). The PIT record matches its XML exactly (469 KILLED / 11 SURVIVED / 8 NO_COVERAGE / 1 TIMED_OUT = 489, with every non-killed entry on an unchanged line), checksums verify, the rejected-rename text is accurate, the new test is deterministic and genuinely kills the TaskGroup#prepare slot-count mutant, and no commit changes library behavior. The only defect found is that the delivery ledger's `change` section was frozen before the final test commit and therefore underreports the delivered change.",
+  "findings": [
+    {
+      "file": "ledger/2026-11-28-join-policy-await-all.json",
+      "lineStart": 16,
+      "lineEnd": 31,
+      "title": "Delivery ledger omits the final test commit and underreports change size",
+      "trigger": "Reading the ledger at branch head 9bbeee48, or running `scripts/process-metrics.py report`, after the change gained commit 9bbeee48 (\"test: confirm execution exit for a settled group without a combine\").",
+      "consequence": "The `change` record lists 11 commits ending at \"docs: archive join-policy PIT evidence\" and reports 51 files / 2407 insertions, but the delivered range 729cb874..9bbeee48 contains 13 commits and 53 files / 2781 insertions / 404 deletions. The delivery metrics therefore misstate the commit count and diff size for this change.",
+      "evidence": "ledger/2026-11-28-join-policy-await-all.json:16-31 shows an 11-entry `commits` array plus `files: 51` and `insertions: 2407`; `git diff --shortstat 729cb874 9bbeee48` yields 53 files, 2781 insertions, 404 deletions; `git log --oneline 729cb874..9bbeee48` yields 13 commits including 9bbeee48. verification/delivery-ledger.md requires re-running `record` when the change gains commits.",
+      "severity": "P3",
+      "confidence": 0.75,
+      "suggestedFix": "Re-run `python3 scripts/process-metrics.py record ...` with the same flags at head 9bbeee48 (or manually append the 9bbeee48 commit subject and update `files`/`insertions` to 53/2781) so the ledger reflects the full delivered change.",
+      "id": "codex:0",
+      "reviewer": "codex",
+      "attempt": 1
+    }
+  ],
+  "rawFindings": [
+    {
+      "file": "ledger/2026-11-28-join-policy-await-all.json",
+      "lineStart": 16,
+      "lineEnd": 31,
+      "title": "Delivery ledger omits the final test commit and underreports change size",
+      "trigger": "Reading the ledger at branch head 9bbeee48, or running `scripts/process-metrics.py report`, after the change gained commit 9bbeee48 (\"test: confirm execution exit for a settled group without a combine\").",
+      "consequence": "The `change` record lists 11 commits ending at \"docs: archive join-policy PIT evidence\" and reports 51 files / 2407 insertions, but the delivered range 729cb874..9bbeee48 contains 13 commits and 53 files / 2781 insertions / 404 deletions. The delivery metrics therefore misstate the commit count and diff size for this change.",
+      "evidence": "ledger/2026-11-28-join-policy-await-all.json:16-31 shows an 11-entry `commits` array plus `files: 51` and `insertions: 2407`; `git diff --shortstat 729cb874 9bbeee48` yields 53 files, 2781 insertions, 404 deletions; `git log --oneline 729cb874..9bbeee48` yields 13 commits including 9bbeee48. verification/delivery-ledger.md requires re-running `record` when the change gains commits.",
+      "severity": "P3",
+      "confidence": 0.75,
+      "suggestedFix": "Re-run `python3 scripts/process-metrics.py record ...` with the same flags at head 9bbeee48 (or manually append the 9bbeee48 commit subject and update `files`/`insertions` to 53/2781) so the ledger reflects the full delivered change."
+    }
+  ],
+  "error": null
+}

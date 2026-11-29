@@ -1,0 +1,13 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java
+index a0a49348..db26bc15 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java
+@@ -781,7 +781,7 @@ final class TaskGroup<R> implements AutoCloseable {
+     private void bindMemberDeadline(MemberState member, ParRuntime global) {
+         CancellationToken memberToken = member.context.multiTaskContext().cancellationToken();
+         memberToken.addStateListener(state -> {
+-            if (state == CancellationToken.State.TIMEOUT) {
++            if (state == CancellationToken.State.TIMEOUT && joinPolicy == JoinPolicy.FAIL_FAST) {
+                 groupToken.timeoutCancel();
+             }
+         });

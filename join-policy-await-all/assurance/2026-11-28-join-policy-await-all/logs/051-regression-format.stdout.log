@@ -1,0 +1,18 @@
+[INFO] Scanning for projects...
+[INFO] Inspecting build with total of 1 modules
+[INFO] Installing Central Publishing features
+[INFO] 
+[INFO] --------< io.github.monadrome:parallel-in-scope-contract-tests >--------
+[INFO] Building parallel-in-scope hidden contract regression tests 0.5.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- spotless:3.10.4:apply (default-cli) @ parallel-in-scope-contract-tests ---
+[INFO] Index file does not exist. Fallback to an empty index
+[INFO] Spotless.Java is keeping 9 files clean - 0 were changed to be clean, 9 were already clean, 0 were skipped because caching determined they were already clean
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  0.914 s
+[INFO] Finished at: 2026-11-28T17:55:53-08:00
+[INFO] ------------------------------------------------------------------------

@@ -1,0 +1,11 @@
+--- /tmp/c009.orig	2026-11-28 17:20:27
++++ core/src/test/java/io/github/monadrome/parallelinscope/assurance/ContractTdd009GroupAwaitAllCombineTest.java	2026-11-28 17:20:27
+@@ -82,7 +82,7 @@
+                         throw boom;
+                     })
+                     .par(d, par, () -> 2)
+-                    .combine(TaskKey.named("sum-bad-009"), par, values -> {
++                    .combine(TaskKey.<Integer>named("sum-bad-009"), par, values -> {
+                         skippedCombineRuns.incrementAndGet();
+                         throw new AssertionError("combiner must not run");
+                     })
