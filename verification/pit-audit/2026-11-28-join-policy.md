@@ -31,8 +31,11 @@ section 1.1 (the join policy decides only when the outcome is decided; the await
 | `head-9bbeee48` | with the execution-exit test | changed classes | root package | 603 | 580 `KILLED`, 11 `SURVIVED`, 8 `NO_COVERAGE`, 4 `TIMED_OUT` |
 | `focused-timeouts` | same | `TaskGroup*` | `TaskGroupExecutionExitTest`, `TaskGroupAdoptedFutureTest`, `AwaitAllJoinPolicyTest` | 154 | 116 `KILLED`, 18 `SURVIVED`, 14 `NO_COVERAGE`, 6 `TIMED_OUT` (focused mutators `NEGATE_CONDITIONALS`, `NULL_RETURNS`, timeout constant 15000 ms) |
 
-The two root-package runs differ in mutant count because PIT's coverage-guided test selection
-differed between them; `head-9bbeee48` is the authoritative run. The first attempt of `final` aborted
+The `final` run mutated only the top-level classes: its command was passed through `sh -c`, which
+expanded each `$*` nested-class pattern to nothing (its XML covers 10 classes and no nested class).
+`head-9bbeee48` was run without that expansion and covers the nested classes as well (114 more
+mutants, all in nested classes), so it is the authoritative run; `final` is kept only as the
+earlier record. The first attempt of `final` aborted
 in PIT's coverage phase because the unrelated timing test
 `ParRuntimeQuiescenceTest#awaitQuiescenceAfterCloseWaitsOutStillRunningExecutions` did not pass
 without mutation; it passes in every full `mvn test` of the change and was retried once.
@@ -82,6 +85,7 @@ nor removes their evidence. They need a maintainer disposition.
 
 ## Status
 
-`pass` for the changed code: every mutant on a modified line is `KILLED`. The four `TIMED_OUT`
-entries are expected mutation-induced liveness failures detected by deterministic tests, and the
-pre-existing gaps above are unchanged.
+`blocked` until the maintainer disposes of the pre-existing gaps above. For the changed code every
+mutant on a modified line is `KILLED`, and the four `TIMED_OUT` entries are expected
+mutation-induced liveness failures detected by deterministic tests; the independent review of
+2026-11-29 (GLM-5.4) approved those four dispositions.
