@@ -618,6 +618,27 @@ class TaskGroupExecutionExitTest {
         }
     }
 
+    /**
+     * A group without a combine registers exactly one execution-exit slot per member: with every
+     * member settled, a zero-budget check already confirms exit rather than waiting on a slot that
+     * no execution would ever release.
+     */
+    @Test
+    void groupWithoutCombineConfirmsExitOnceEveryMemberSettled() throws Exception {
+        ParRuntime global = ParRuntime.builder().build();
+        try {
+            TaskGroup<Void> group = global.groupDraft("no-combine", TIMEOUT)
+                    .adopt(TaskKey.<String>named("adopted"), Futures.immediateFuture("done"))
+                    .submitAll();
+
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
+            assertThat(group.awaitExecutionExit(Duration.ZERO)).isTrue();
+        } finally {
+            global.close();
+        }
+    }
+
     @Test
     void emptyGroupReportsImmediateExecutionExit() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
