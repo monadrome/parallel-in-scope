@@ -1,0 +1,19 @@
+core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupExecutionExitTest.java
+  s_d632f9c7dee326::t_20e38c79af945d 621-641
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "9bbeee488fddde0706e8a17e64407ad1e82c4619",
+  "prompts": {},
+  "sessions": {
+    "s_d632f9c7dee326": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_ac4ff331-d98c-404b-a4b4-2981bdd754ef",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
