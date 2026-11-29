@@ -1,0 +1,30 @@
+AGENTS.md
+  s_d8a4db14feb7ea::t_beb9e2069be498 25
+  s_d7a1ec3dd2e528::t_0c2748bff05f76 64
+design/first-principles.md
+  s_d7a1ec3dd2e528::t_0c2748bff05f76 59-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "66fa4d3c86966da651fcc1561a7ddcf6f4ac6193",
+  "prompts": {},
+  "sessions": {
+    "s_d7a1ec3dd2e528": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_f14eecf4-7d62-459b-8a60-9d237923c6eb",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_d8a4db14feb7ea": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_d52d38a0-8b46-451c-98bf-85f5cac48718",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
