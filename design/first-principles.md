@@ -56,7 +56,9 @@
   as exceptions.
 - Observation records only real structural relationships: no fabricated dependency edges, no
   fabricated listener events.
-- Listeners are invoked only once, exception-isolated, and never run inside locks.
+- Internal completion callbacks (token state listeners and the Guava future listeners the
+  library registers) fire at most once, isolate failures, and never run inside locks. No public
+  listener SPI exists; callers observe through futures and snapshots.
 
 ### Mechanism reuse
 
