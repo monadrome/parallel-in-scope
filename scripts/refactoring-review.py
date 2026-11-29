@@ -673,8 +673,8 @@ def command_plan(args: argparse.Namespace, repo: Path) -> int:
             agent["brief"] = display_path(brief_path, repo)
             agent["findings"] = display_path(agent_dir / FINDINGS_NAME, repo)
 
-    # A --force re-plan starts every detector over: no result of the old plan carries, including
-    # those of detectors the new plan drops. The new plan is staged first and replaces plan.json only
+    # A --force re-plan starts every detector over: no findings, seat, or merge of the old plan
+    # carries, including those of detectors the new plan drops; detect.jsonl keeps its attempt history. The new plan is staged first and replaces plan.json only
     # after the old results are gone, so neither a failed re-plan nor an interrupted cleanup pairs a
     # plan with results it did not produce.
     staged = run_dir / "plan.json.tmp"
@@ -846,7 +846,8 @@ def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: in
                     process.wait()
     text = last_message.read_text(encoding="utf-8", errors="replace") if last_message.exists() else ""
     payload = extract_findings(text) or extract_findings(stdout_path.read_text(encoding="utf-8", errors="replace"))
-    if payload is not None and status == "completed":
+    saved = payload is not None and status == "completed"
+    if saved:
         # The seat goes first: findings.json is the file merge treats as a finished attempt.
         seat_record = {"reviewer": seat.reviewer, "model": seat.model, "attempt": attempt}
         (agent_dir / SEAT_NAME).write_text(json.dumps(seat_record, indent=2) + "\n", encoding="utf-8")
@@ -860,7 +861,7 @@ def run_detector(agent: dict, seat: Seat, repo: Path, run_dir: Path, timeout: in
         "attempt": attempt,
         "status": status,
         "seconds": round((datetime.datetime.now() - started).total_seconds()),
-        "findings": None if payload is None else len(payload["findings"]),
+        "findings": len(payload["findings"]) if saved else None,
         "progress": str(progress_path.relative_to(run_dir)),
     }
 
@@ -911,8 +912,12 @@ def command_detect(args: argparse.Namespace, repo: Path) -> int:
     after = git(repo, "status", "--porcelain")
     snapshot_modified = after != before
     if snapshot_modified:
+        # A modified worktree voids every attempt of this command; their findings are not evidence.
         for result in results:
             result["status"] = "snapshot-modified"
+            result["findings"] = None
+            for saved in (FINDINGS_NAME, SEAT_NAME):
+                (run_dir / "agents" / result["agent"] / saved).unlink(missing_ok=True)
     log = run_dir / "detect.jsonl"
     with log.open("a", encoding="utf-8") as handle:
         for result in results:

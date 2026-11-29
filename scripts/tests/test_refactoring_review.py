@@ -488,13 +488,21 @@ class DetectTest(RepoTestCase):
         self.assertFalse((self.run_dir / "merged.json").exists())
         self.assertFalse((self.run_dir / "plan.json.tmp").exists())
 
+    def test_a_snapshot_modifying_run_saves_no_findings(self):
+        self.mode = "edit"
+        status, result, _ = self.run_script("detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M")
+        self.assertEqual(status, 1)
+        self.assertEqual((result["detectors"][0]["status"], result["detectors"][0]["findings"]), ("snapshot-modified", None))
+        self.assertFalse((self.run_dir / "agents" / "M" / "findings.json").exists())
+        self.assertFalse((self.run_dir / "agents" / "M" / "seat.json").exists())
+
     def test_a_timed_out_attempt_saves_no_findings(self):
         self.mode = "print-then-hang"
         status, result, _ = self.run_script(
             "detect", str(self.run_dir), "--reviewer", "fake:vendor/model-x", "--only", "M",
             "--timeout", "2", "--kill-grace", "1",
         )
-        self.assertEqual(result["detectors"][0]["status"], "timeout")
+        self.assertEqual((result["detectors"][0]["status"], result["detectors"][0]["findings"]), ("timeout", None))
         self.assertFalse((self.run_dir / "agents" / "M" / "findings.json").exists())
 
     def test_a_forced_re_plan_drops_the_previous_seat_and_findings(self):
