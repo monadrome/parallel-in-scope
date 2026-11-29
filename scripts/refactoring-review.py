@@ -527,9 +527,9 @@ def complexity_brief(evidence: dict, files: list[str]) -> str:
 
 def parse_seat(spec: str) -> tuple[str, str | None]:
     """Split ``<cli>`` or ``<cli>:<model>`` into the CLI name and the pinned model (None when unpinned)."""
-    reviewer, _, model = spec.strip().partition(":")
-    if not reviewer:
-        raise RunError(f"reviewer {spec!r} names no CLI; use <cli> or <cli>:<model>")
+    reviewer, separator, model = spec.strip().partition(":")
+    if not reviewer or (separator and not model):
+        raise RunError(f"reviewer {spec!r} must be <cli> or <cli>:<model>")
     return reviewer, model or None
 
 
