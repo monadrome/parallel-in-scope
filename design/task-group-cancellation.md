@@ -40,6 +40,10 @@ outer task token (nullable)
    └─ member C token
 ```
 
+Propagation runs downward only: an outer task's cancellation reaches the group and its members,
+and nothing the group or a member does cancels the outer token. A failure inside the group
+reaches the outer task only as that member's or the group's result.
+
 When a member deadline expires before the group deadline, the timeout listener on the member
 token must escalate the timeout into `groupToken.timeoutCancel()`, so the group converges to
 `TIMEOUT` instead of fail-fast `FAILED`.
