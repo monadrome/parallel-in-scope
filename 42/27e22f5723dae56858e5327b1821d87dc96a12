@@ -1,0 +1,21 @@
+scripts/check-design-content.py
+  s_eea40e05f78453::t_fba154943fefb3 1-120
+scripts/tests/test_check_design_content.py
+  s_eea40e05f78453::t_94e6e5b2804e62 1-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "4227e22f5723dae56858e5327b1821d87dc96a12",
+  "prompts": {},
+  "sessions": {
+    "s_eea40e05f78453": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_f076f7b3-f9be-4d93-91a1-462fe1f3f467",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
