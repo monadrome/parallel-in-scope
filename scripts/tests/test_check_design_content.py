@@ -53,6 +53,7 @@ class CheckDesignContentTest(unittest.TestCase):
             "# Contract\n"
             "Final `mvn test`: 775 tests, zero failures.\n"
             "56 mutations, 41 killed.\n"
+            "Final PIT completed with 27/27 killed.\n"
             "Line coverage 133/133.\n"
             "The audit tree is kept at `/tmp/review.53RBoO/`.\n"
             "A GPT-6 Astra reviewer checked it; codex `deepseek-v4-pro` agreed.\n",
@@ -62,9 +63,10 @@ class CheckDesignContentTest(unittest.TestCase):
             [
                 "design/contract.md:2: test count: Final `mvn test`: 775 tests, zero failures.",
                 "design/contract.md:3: mutation tally: 56 mutations, 41 killed.",
-                "design/contract.md:4: coverage ratio: Line coverage 133/133.",
-                "design/contract.md:5: /tmp/ path: The audit tree is kept at `/tmp/review.53RBoO/`.",
-                "design/contract.md:6: reviewer or model identity: "
+                "design/contract.md:4: mutation tally: Final PIT completed with 27/27 killed.",
+                "design/contract.md:5: coverage ratio: Line coverage 133/133.",
+                "design/contract.md:6: /tmp/ path: The audit tree is kept at `/tmp/review.53RBoO/`.",
+                "design/contract.md:7: reviewer or model identity: "
                 "A GPT-6 Astra reviewer checked it; codex `deepseek-v4-pro` agreed.",
             ],
         )
@@ -74,6 +76,7 @@ class CheckDesignContentTest(unittest.TestCase):
             "## 10. Independent review record",
             "### Adversarial review",
             "## Verification and review",
+            "## Verification and adversarial review",
             "## 14. Required test matrix",
             "## 4. Verification matrix",
             "## 7. Verification baseline",
