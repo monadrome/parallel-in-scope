@@ -50,7 +50,8 @@ python3 scripts/refactoring-review.py plan [--base <ref>] [--reviewers <cli>:<mo
 - `--reviewers` gives the seat roster as `<cli>:<model>` seats (for example
   `codex:zcode/GLM-5.4,kiro:claude-haiku-5.5`); the script rotates deterministically by
   base/head and records each detector's `reviewer` and `model`. A plan seat takes precedence
-  over `detect --reviewer`, so fix an unpinned plan seat by re-planning with `--force`.
+  over `detect --reviewer`, so fix an unpinned plan seat by re-planning with `--force`; a forced
+  re-plan clears every detector's results, so run detect again for all of them.
 
 ## 2. Detection (parallel)
 
@@ -67,8 +68,9 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
 - `detect` refuses a seat without a model; `--allow-unpinned` runs it anyway for experiments.
   `detect.jsonl` records each attempt's `reviewer` and `model`, and the output's `unpinned` lists
   detectors that ran without one. Each attempt clears the previous `findings.json` and writes
-  `seat.json` beside the new one; `merge` reports a detector whose `seat.json` names no model as
-  `unpinned`, leaving its findings out.
+  `seat.json` beside the new one. `merge` counts findings only with that seat: a detector with no
+  valid `seat.json` is `unseated`, and one whose seat names no model is `unpinned`; both leave
+  their findings out.
 - Read-only parameters match `tools/llm-review-bench/docs/adapters.md`; `git status` is
   compared before and after the run, and when the worktree was modified, all detectors are
   recorded `snapshot-modified`.
@@ -85,7 +87,7 @@ python3 scripts/refactoring-review.py detect <runDir> [--reviewer <cli>:<model>]
 python3 scripts/refactoring-review.py merge <runDir>
 ```
 
-Exit code 1 means a detector is missing, invalid, or unpinned: rerun once per the hard
+Exit code 1 means a detector is missing, invalid, unseated, or unpinned: rerun once per the hard
 constraints, then merge; if it still fails, record that detector blocked and continue. `merged.json` gives the
 deduplicated findings (strictest tier wins), `flags` (`unknown-rule`,
 `outside-agent-files`), and `conflicts` (different approaches for the same symbol).

@@ -324,8 +324,21 @@ class MergeTest(RepoTestCase):
         return finding
 
     def write_findings(self, agent, findings):
-        path = self.run_dir / "agents" / agent / "findings.json"
+        agent_dir = self.run_dir / "agents" / agent
+        (agent_dir / "seat.json").write_text(json.dumps({"reviewer": "manual", "model": "vendor/m"}), encoding="utf-8")
+        path = agent_dir / "findings.json"
         path.write_text(json.dumps({"agent": agent, "summary": "s", "findings": findings}), encoding="utf-8")
+
+    def test_findings_without_a_valid_seat_are_not_evidence(self):
+        self.write_findings("S", [self.finding()])
+        self.write_findings("C", [self.finding(rule="C02")])
+        (self.run_dir / "agents" / "S" / "seat.json").unlink()
+        (self.run_dir / "agents" / "C" / "seat.json").write_text(json.dumps({"reviewer": "", "model": "m"}), encoding="utf-8")
+        status, result, _ = self.run_script("merge", str(self.run_dir))
+        self.assertEqual(status, 1)
+        statuses = {a["id"]: a["status"] for a in result["agents"]}
+        self.assertEqual((statuses["S"], statuses["C"]), ("unseated", "unseated"))
+        self.assertEqual(result["findings"], 0)
 
     def test_merge_deduplicates_raises_tier_and_flags_problems(self):
         self.write_findings("S", [self.finding(), self.finding(rule="S99"), {"file": "x"}])
