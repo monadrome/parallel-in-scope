@@ -1,0 +1,19 @@
+adr/0001-layered-cartesian-concurrency-testing.md
+  s_a40d9a16513aa3::t_e3ac44f6ca8fbf 11-12,88,223-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "2e67335bacbf5ea66e8cdfa1f73dd22611d33705",
+  "prompts": {},
+  "sessions": {
+    "s_a40d9a16513aa3": {
+      "agent_id": {
+        "tool": "kiro-cli",
+        "id": "a3625629-2cee-4a76-bac0-e106bd70f83d",
+        "model": "gpt-5.6-terra"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
