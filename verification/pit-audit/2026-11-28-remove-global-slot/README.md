@@ -3,7 +3,7 @@
 This directory archives the mutation runs for the change that removes `ParRuntime.installGlobal`
 and `ParRuntime.global()`. The dispositions and overall status are in the parent record
 [`2026-11-28-remove-global-slot.md`](../2026-11-28-remove-global-slot.md). The raw XML statuses are
-the source of truth; PIT's console headline folds `TIMED_OUT` into its killed count.
+the source of truth; PIT's console headline counts `TIMED_OUT` and `RUN_ERROR` as killed.
 
 ## Contents
 
