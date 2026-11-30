@@ -1,8 +1,10 @@
 package io.github.monadrome.parallelinscope;
 
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.ListenableScheduledFuture;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import com.google.errorprone.annotations.CheckReturnValue;
+import com.google.errorprone.annotations.DoNotCall;
 import java.time.Duration;
 import java.util.concurrent.Callable;
 
@@ -20,9 +22,10 @@ import java.util.concurrent.Callable;
  * the submission and cannot be retried, extended, or reused.
  *
  * <p>This stage carries the whole-group settings that must precede the first member: the group's
- * identity, {@link #closeGrace(Duration)}, and {@link #cancelOn(ListenableFuture)}.
- * Declaring a member moves the chain to {@link GroupStep}, which never exposes these settings
- * again, so a late {@code closeGrace} or {@code cancelOn} does not compile.
+ * identity, {@link #closeGrace(Duration)}, {@link #cancelOn(ListenableFuture)}, and {@link
+ * #joinPolicy(JoinPolicy)}. Declaring a member moves the chain to {@link GroupStep}, which never
+ * exposes these settings again, so a late {@code closeGrace}, {@code cancelOn}, or {@code
+ * joinPolicy} does not compile.
  *
  * <p>The draft is mutable and single-threaded: every method, including {@code runAll}, must be
  * called from the thread that created it. The frozen {@link TaskGroupResult} can be used across
@@ -32,8 +35,6 @@ import java.util.concurrent.Callable;
  *
  * <p>Implementations are created only by the library; the interface is public so the chain type can
  * be named, not so it can be implemented elsewhere.
- *
- * @since 0.3.0
  */
 @CheckReturnValue
 public interface GroupStart {
@@ -47,7 +48,7 @@ public interface GroupStart {
      * @throws IllegalArgumentException if the name is duplicated or the Par belongs to another runtime
      * @throws IllegalStateException if this stage is stale or used from another thread
      */
-    <T> GroupStep<T> par(TaskKey<T> key, Par par, Callable<? extends T> taskCode);
+    <T> GroupStep par(TaskKey<T> key, Par par, Callable<? extends T> taskCode);
 
     /** Declares the first keyed member with explicit task options.
      *
@@ -55,58 +56,110 @@ public interface GroupStart {
      * @throws IllegalArgumentException if the name is duplicated or the Par belongs to another runtime
      * @throws IllegalStateException if this stage is stale or used from another thread
      */
-    <T> GroupStep<T> par(TaskKey<T> key, Par par, TaskOptions options, Callable<? extends T> taskCode);
+    <T> GroupStep par(TaskKey<T> key, Par par, TaskOptions options, Callable<? extends T> taskCode);
 
     /**
      * Declares the first member as an adopted future: work already in flight whose result becomes
      * this member's result. The key supplies the name and type exactly as for {@link #par}.
      *
      * <p>From {@code runAll()} on the group owns {@code source}. Whatever cancels the group's
-     * unfinished members — a failure, a deadline, {@link #cancelOn}, ancestor cancellation, or a
-     * directly cancelled member — cancels the source with {@code cancel(true)}. When {@code
+     * unfinished members — a deadline, {@link #cancelOn}, ancestor cancellation, and under {@link
+     * JoinPolicy#FAIL_FAST} a failure or a directly cancelled member — cancels the source with
+     * {@code cancel(true)}. When {@code
      * runAll()} fails admission, every adopted source is cancelled; a stale-stage or
      * thread-confinement violation throws before the draft is consumed and leaves the sources
      * untouched. Do not cancel
      * or reuse the source yourself afterwards: cancelling it is a direct member cancellation, which
-     * cancels the whole group. Each future can be adopted once per group.
+     * cancels the whole group under {@link JoinPolicy#FAIL_FAST}. Each future can be adopted once
+     * per group.
      *
-     * <p>The member reads {@link TaskOutcome#SUCCESS} with the source's value and {@link
-     * TaskOutcome#USER_FAILURE} with its failure; cancellation is attributed through the group like
-     * any member's. The library runs no execution for it: no executor submission, TTL replay, task-type
-     * diagnostic, or workload-fit timing applies. Its execution-exit slot is released when the source
-     * settles, so {@link TaskGroupResult#executionExitConfirmed()} also confirms that every adopted
-     * source settled. A source that ignores cancellation keeps the group's bounded cleanup wait
-     * waiting and is reported among the unfinished executions.
+     * <p>The member succeeds with the source's value and fails with its failure as a {@link
+     * FailureCause.Kind#USER_CODE_FAILURE}; cancellation is attributed through the group like
+     * any member's. The library runs no execution for it: no executor submission or TTL replay
+     * applies. Its execution-exit slot is released when the source settles, so {@link
+     * TaskGroupResult#executionExitConfirmed()} also confirms that every adopted source settled. A
+     * source that ignores cancellation keeps the group's bounded cleanup wait waiting and is
+     * reported among the unfinished executions.
      *
      * <p>The group never closes the source's value. Resource lifetime belongs to the source's own
      * pipeline or the value's recipient. A {@link com.google.common.util.concurrent.ClosingFuture}
      * pipeline can join through {@code finishToFuture()}; cancelling the adopted future cancels the
      * pipeline, but source settlement does not wait for the pipeline's asynchronous close.
      *
+     * <p>The source must represent one finite operation. A {@link
+     * java.util.concurrent.RunnableScheduledFuture} whose {@code isPeriodic()} returns {@code true}
+     * is rejected before it is registered, leaving this draft and the source untouched. A
+     * non-periodic scheduled future remains supported through this overload. Other wrappers can hide
+     * periodicity, so do not adopt a periodic scheduled future through any {@code
+     * ListenableFuture}-typed reference: successful ticks never settle the member, so an otherwise
+     * successful group waits until its deadline and then cancels the loop. Keep the scheduler
+     * application-owned and structure each tick as its own group instead.
+     *
      * <p>An unattributed source records no executor wait. Use {@link #adopt(TaskKey, Par,
      * ListenableFuture)} when a registered executor completes the source.
      *
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated or the source is already adopted
+     * @throws UnsupportedOperationException if the source is a periodic {@code
+     *     RunnableScheduledFuture}
      * @throws IllegalStateException if this stage is stale or used from another thread
-     * @since 0.4.0
      */
-    <T> GroupStep<T> adopt(TaskKey<T> key, ListenableFuture<? extends T> source);
+    <T> GroupStep adopt(TaskKey<T> key, ListenableFuture<? extends T> source);
+
+    /**
+     * Rejects a source whose static type is {@link ListenableScheduledFuture}. One-shot and periodic
+     * scheduled futures both select this overload. To adopt a one-shot scheduled result, refer to it
+     * as a {@code ListenableFuture} and use {@link #adopt(TaskKey, ListenableFuture)}.
+     *
+     * <p>Periodic scheduled futures must not be adopted: successful ticks never settle the member,
+     * so an otherwise successful group waits until its deadline and then cancels the loop. Keep the
+     * scheduler application-owned and structure each tick as its own group instead.
+     *
+     * <p>Error Prone reports calls to this method through {@link DoNotCall}. Without Error Prone, a
+     * call always throws without inspecting arguments, the calling thread, or the draft stage,
+     * and leaves the source caller-owned.
+     *
+     * @deprecated This overload must not be called. Use a {@code ListenableFuture}-typed reference
+     *     only for a one-shot source; keep periodic work outside the group.
+     * @throws UnsupportedOperationException always
+     */
+    @Deprecated
+    @DoNotCall(
+            "scheduled sources are rejected; use a ListenableFuture reference only for a one-shot source; keep periodic work outside the group")
+    <T> GroupStep adopt(TaskKey<T> key, ListenableScheduledFuture<? extends T> source);
 
     /**
      * Declares the first member as an adopted future completed by work on {@code producer}'s
      * registered executor. The attribution feeds only the runtime's executor wait report: a group
      * run from a task execution waits for the producer's executor like it waits for a {@code par}
      * member's. It never submits, wraps, or reroutes work. Declare a producer only when that
-     * executor completes the source; a wrong attribution records a wrong wait.
+     * executor completes the source; a wrong attribution records a wrong wait. The source must
+     * satisfy the same finite-operation rule as {@link #adopt(TaskKey, ListenableFuture)}; in
+     * particular, periodic scheduled futures must not be adopted.
      *
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated, the source is already adopted, or
      *     {@code producer} belongs to another runtime
+     * @throws UnsupportedOperationException if the source is a periodic {@code
+     *     RunnableScheduledFuture}
      * @throws IllegalStateException if this stage is stale or used from another thread
-     * @since 0.4.0
      */
-    <T> GroupStep<T> adopt(TaskKey<T> key, Par producer, ListenableFuture<? extends T> source);
+    <T> GroupStep adopt(TaskKey<T> key, Par producer, ListenableFuture<? extends T> source);
+
+    /**
+     * Rejects a scheduled source with producer attribution. See {@link #adopt(TaskKey,
+     * ListenableScheduledFuture)} for the one-shot migration and the prohibition on periodic sources.
+     * This overload likewise always throws without inspecting arguments, the calling thread, or the
+     * draft stage, and leaves the source caller-owned.
+     *
+     * @deprecated This overload must not be called. Use a {@code ListenableFuture}-typed reference
+     *     only for a one-shot source; keep periodic work outside the group.
+     * @throws UnsupportedOperationException always
+     */
+    @Deprecated
+    @DoNotCall(
+            "scheduled sources are rejected; use a ListenableFuture reference only for a one-shot source; keep periodic work outside the group")
+    <T> GroupStep adopt(TaskKey<T> key, Par producer, ListenableScheduledFuture<? extends T> source);
 
     /**
      * Sets the bounded cleanup wait that runAll performs after results settle. The wait ignores
@@ -143,6 +196,27 @@ public interface GroupStart {
     GroupStart cancelOn(ListenableFuture<?> signal);
 
     /**
+     * Declares when this group decides its outcome; the default is {@link JoinPolicy#FAIL_FAST}.
+     *
+     * <p>Under {@link JoinPolicy#AWAIT_ALL} a failed member and a directly cancelled member end only
+     * themselves; every other member runs to completion and keeps its own result. A declared
+     * combine still runs only when every member succeeded; otherwise it is cancelled without
+     * running once the last member settles. The group deadline, a member deadline, {@link
+     * #cancelOn(ListenableFuture)}, and an enclosing scope's cancellation still cancel every
+     * unfinished member. The group termination is the first failure in declaration
+     * order, which {@link TaskGroupResult#orThrow()} throws.
+     *
+     * <p>Callable only before the first member is declared.
+     *
+     * @param joinPolicy the join policy
+     * @return this stage, for chaining
+     * @throws NullPointerException if {@code joinPolicy} is null
+     * @throws IllegalStateException if a member is already declared, or this stage is stale
+     */
+    @CanIgnoreReturnValue
+    GroupStart joinPolicy(JoinPolicy joinPolicy);
+
+    /**
      * Executes an empty group: no members, no combine, immediately successful on an open runtime.
      *
      * <p>Consumes the draft and returns a frozen result with empty GroupValues. Like every runAll,
@@ -154,5 +228,5 @@ public interface GroupStart {
      * @throws IllegalArgumentException if the group inherits its deadline and the calling thread has
      *     no enclosing scoped task
      */
-    TaskGroupResult<Void, Void> runAll();
+    TaskGroupResult<Void> runAll();
 }

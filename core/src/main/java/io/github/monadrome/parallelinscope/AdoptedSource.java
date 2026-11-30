@@ -60,7 +60,7 @@ final class AdoptedSource {
 
     /** Attaches the prepared member context; called once on the admitting thread before binding. */
     void attach(TaskExecutionContext prepared) {
-        verify(prepared.executionState() != null, "an adopted member must own an execution slot");
+        verify(prepared.executionRecord() != null, "an adopted member must own an execution slot");
         this.context = prepared;
     }
 
@@ -72,10 +72,7 @@ final class AdoptedSource {
     void connect() {
         verify(claimed.compareAndSet(false, true), "adopted source '%s' was already claimed", name);
         TaskExecutionContext prepared = verifyNotNull(context, "adopted member '%s' was not prepared", name);
-        verify(
-                verifyNotNull(prepared.executionState()).claimRunning(),
-                "adopted member '%s' already left PENDING",
-                name);
+        verify(verifyNotNull(prepared.executionRecord()).claim(), "adopted member '%s' already left UNCLAIMED", name);
         prepared.markStarted(System.nanoTime());
         connected = true;
         source.addListener(this::sourceSettled, directExecutor());
@@ -90,16 +87,16 @@ final class AdoptedSource {
             return;
         }
         TaskExecutionContext prepared = context;
-        TaskExecutionState taskCode = prepared == null ? null : prepared.executionState();
-        if (taskCode != null) {
-            taskCode.claimRunning();
+        ExecutionRecord record = prepared == null ? null : prepared.executionRecord();
+        if (record != null) {
+            record.claim();
         }
         cancelSource(true);
         mirror.cancel(false);
         source.addListener(
                 () -> {
-                    if (taskCode != null) {
-                        taskCode.exited();
+                    if (record != null) {
+                        record.exited();
                     }
                 },
                 directExecutor());
@@ -112,9 +109,8 @@ final class AdoptedSource {
         TaskExecutionContext prepared = verifyNotNull(context);
         prepared.markEnded(System.nanoTime());
         try {
-            verifyNotNull(prepared.executionState()).exited();
+            verifyNotNull(prepared.executionRecord()).exited();
         } finally {
-            /* After the end time: a convergence this settle triggers snapshots the final end time. */
             mirror.settleFrom(source);
         }
     }
@@ -135,7 +131,6 @@ final class AdoptedSource {
                         "a listener of adopted member '" + name + "' failed while the group cancelled it",
                         listenerFailure);
             } catch (Throwable ignored) {
-                // A user-installed log handler must not stop the group's cancellation cascade.
             }
         }
         if (connected && source.isDone()) {
@@ -162,6 +157,12 @@ final class AdoptedSource {
             } catch (CancellationException cancelled) {
                 cancel(false);
             }
+        }
+
+        /** Names the adopted member while the mirror still waits on its source. */
+        @Override
+        protected @Nullable String pendingToString() {
+            return "member='" + name + "'";
         }
 
         @Override
