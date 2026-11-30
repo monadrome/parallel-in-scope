@@ -59,7 +59,7 @@
         <junit-jupiter.version>6.1.3</junit-jupiter.version>
         <lincheck.version>3.7</lincheck.version>
         <mockito.version>5.24.0</mockito.version>
-        <byte-buddy.version>1.17.7</byte-buddy.version>
+        <byte-buddy.version>1.18.17</byte-buddy.version>
         <assertj.version>3.27.7</assertj.version>
         <awaitility.version>4.3.0</awaitility.version>
         <jspecify.version>1.0.1</jspecify.version>
