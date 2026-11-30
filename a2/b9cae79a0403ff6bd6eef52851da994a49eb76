@@ -1,0 +1,419 @@
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-69
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-17
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-148
+ask-prophet/gold/ask-prophet-704d3ae0-20261130-102046-641f09/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-58
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-82
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-11
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/reviews/kiro/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-44
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-150
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-150
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-102
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/reviews/kiro/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-127
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-96
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-96
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-102
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-130
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-55
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-69
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-123
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-104
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-69
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-108
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-104
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-5
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-96
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/reviews/kiro/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-154
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-66
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-75
+ask-prophet/gold/ask-prophet-81a6c604-20261130-112125-3bfa32/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/reports/report-v2.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-109
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-41
+ask-prophet/gold/ask-prophet-876bfda8-20261130-091224-d24802/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-149
+ask-prophet/gold/ask-prophet-0922149c-20261130-132006-ff0a16/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-8
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-96
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-31
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/reports/metrics-v2.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/gold/ask-prophet-085b062a-20261130-104523-66958f/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-45
+ask-prophet/gold/ask-prophet-40f34b70-20261130-092841-a5b857/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-69
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-38
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-38
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-5
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-96
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-744
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/reviews/kiro/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-154
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/gold/ask-prophet-0705dbe8-20261130-094030-ac5b89/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-59
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-64
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-76
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/reviews/kiro/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-44
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-203
+ask-prophet/gold/ask-prophet-876bfda8-20261130-091200-c50a16/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-69
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-174
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/derived/evaluation/v2.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-57
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/reviews/codex/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-51
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-149
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-52
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-101
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-15
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-58
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-150
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-50
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-123
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-108
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-58
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-123
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-64
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-38
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-5
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-149
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-57
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-123
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/reviews/kiro/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-154
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-106
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-10
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-149
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/reviews/codex/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-51
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-58
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/reviews/kiro/attempt-2.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-100
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/reviews/codex/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-194
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-112
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-68
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/reports/metrics-v2.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-7
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-111
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-107
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-78
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-69
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-150
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-5
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/reviews/codex/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-51
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-68
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/reviews/codex/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-57
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-57
+ask-prophet/gold/ask-prophet-5798ef47-20261130-133456-3f1df1/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-118
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-58
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-15
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-102
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-57
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-108
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/reviews/kiro/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-154
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-108
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-82
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-38
+ask-prophet/gold/ask-prophet-876bfda8-20261130-091058-dfc370/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-137
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-64
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-5
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-198
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/derived/dedup/v2.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-24
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091200-c50a16/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-5
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-57
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-91
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-74
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-96
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-40f34b70-20261130-092841-a5b857/derived/evaluation/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-148
+ask-prophet/runs/ask-prophet-0705dbe8-20261130-094030-ac5b89/reports/report-v1.html
+  s_de002bbf2197a6::t_bb095de8c449d2 1-116
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-68
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/derived/dedup/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-81a6c604-20261130-112125-3bfa32/reports/metrics-v1.csv
+  s_de002bbf2197a6::t_bb095de8c449d2 1-9
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-100115-fe7d9a/inputs/prompt.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-101
+ask-prophet/runs/ask-prophet-085b062a-20261130-104523-66958f/inputs/diff.patch
+  s_de002bbf2197a6::t_bb095de8c449d2 1-103
+ask-prophet/runs/ask-prophet-704d3ae0-20261130-102046-641f09/state.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-56
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091224-d24802/inputs/context.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-69
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/events.jsonl
+  s_de002bbf2197a6::t_bb095de8c449d2 1-53
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091058-dfc370/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-876bfda8-20261130-091845-5898b2/run.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-63
+ask-prophet/runs/ask-prophet-151da72d-20261130-132021-f89997/inputs/manifest.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-70
+ask-prophet/gold/ask-prophet-151da72d-20261130-132021-f89997/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/gold/ask-prophet-876bfda8-20261130-091845-5898b2/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/inputs/context.md
+  s_de002bbf2197a6::t_bb095de8c449d2 1-73
+ask-prophet/runs/ask-prophet-5798ef47-20261130-133456-3f1df1/reports/metrics-v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-143
+ask-prophet/gold/ask-prophet-704d3ae0-20261130-100115-fe7d9a/v1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-19
+ask-prophet/runs/ask-prophet-0922149c-20261130-132006-ff0a16/reviews/codex/attempt-1.json
+  s_de002bbf2197a6::t_bb095de8c449d2 1-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "a2b9cae79a0403ff6bd6eef52851da994a49eb76",
+  "prompts": {},
+  "sessions": {
+    "s_de002bbf2197a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "630ce045-4703-44d0-8095-5c7318fc5fa2",
+        "model": "deepseek/deepseek-flash"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
