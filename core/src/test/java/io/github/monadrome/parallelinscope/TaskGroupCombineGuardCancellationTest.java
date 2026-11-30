@@ -3,8 +3,6 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
-import java.util.EnumSet;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,13 +36,26 @@ import org.junit.jupiter.api.Test;
 class TaskGroupCombineGuardCancellationTest {
 
     /**
-     * Every outcome that is a correct answer here. The assertions below also pin the one actually
-     * observed, so this set is the weaker claim that survives a timing shift rather than a license for
-     * any of them: a run that started reporting a different member of the set would still be a change
-     * worth seeing, and the exact assertion is what would show it.
+     * Every scope termination that is a correct answer here. The assertions below also pin the one
+     * actually observed, so this predicate is the weaker claim that survives a timing shift rather
+     * than a license for any of them: a run that started reporting a different answer would still
+     * be a change worth seeing, and the exact assertion is what would show it.
      */
-    private static final Set<TaskOutcome> LEGITIMATE = EnumSet.of(
-            TaskOutcome.SUBMISSION_FAILURE, TaskOutcome.TIMEOUT, TaskOutcome.FAIL_FAST, TaskOutcome.GROUP_CANCELLED);
+    private static boolean legitimate(ScopeTermination scope) {
+        if (scope.kind() == ScopeTermination.Kind.FAILED) {
+            return com.google.common.base.Verify.verifyNotNull(scope.failureCause())
+                    .submissionRejected();
+        }
+        if (scope.kind() == ScopeTermination.Kind.CANCELLED) {
+            CancellationReason.Kind kind = com.google.common.base.Verify.verifyNotNull(scope.cancellationReason())
+                    .kind();
+            return kind == CancellationReason.Kind.DEADLINE_EXCEEDED
+                    || kind == CancellationReason.Kind.ABORTED_BY_FAIL_FAST
+                    || kind == CancellationReason.Kind.CANCELLED_BY_CALLER
+                    || kind == CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE;
+        }
+        return false;
+    }
 
     private static ThreadPoolExecutor saturatingPool(String threadName) {
         return new ThreadPoolExecutor(
@@ -52,7 +63,7 @@ class TaskGroupCombineGuardCancellationTest {
                 2,
                 0,
                 TimeUnit.SECONDS,
-                new SmartBlockingQueue<>(100),
+                new SubmissionAwareBlockingQueue<>(100),
                 r -> new Thread(r, threadName),
                 new ThreadPoolExecutor.CallerRunsPolicy());
     }
@@ -84,13 +95,13 @@ class TaskGroupCombineGuardCancellationTest {
             }
             AtomicBoolean executionRan = new AtomicBoolean();
             try {
-                TaskGroup<?, String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
+                TaskGroup<String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
                         .par(
                                 TaskKey.<String>named("a"),
                                 runtime.par(ParId.of("m")),
                                 TaskOptions.inheritTimeout(),
                                 () -> "a")
-                        .combine(
+                        .combineValues(
                                 TaskKey.<String>named("sum"),
                                 runtime.par(ParId.of("c")),
                                 TaskOptions.inheritTimeout().rejectEnqueue(true),
@@ -100,10 +111,10 @@ class TaskGroupCombineGuardCancellationTest {
                                 })
                         .submitAll();
 
-                TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+                TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
-                assertThat(result.outcome()).isIn(LEGITIMATE);
-                assertThat(result.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+                assertThat(legitimate(result.termination())).isTrue();
+                TerminationAssertions.assertScopeFailed(result.termination(), FailureCause.Kind.SUBMISSION_REJECTED);
                 assertThat(executionRan).isFalse();
                 // A stranded slot here would mean the guard's path skipped the exit publish that its
                 // phase claim made it responsible for.
@@ -150,7 +161,7 @@ class TaskGroupCombineGuardCancellationTest {
             CountDownLatch memberGate = new CountDownLatch(1);
             AtomicBoolean executionRan = new AtomicBoolean();
             try {
-                TaskGroup<?, String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
+                TaskGroup<String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
                         .par(
                                 TaskKey.<String>named("a"),
                                 runtime.par(ParId.of("m")),
@@ -161,7 +172,7 @@ class TaskGroupCombineGuardCancellationTest {
                                     memberGate.await(20, TimeUnit.SECONDS);
                                     return "a";
                                 })
-                        .combine(
+                        .combineValues(
                                 TaskKey.<String>named("sum"),
                                 runtime.par(ParId.of("c")),
                                 TaskOptions.inheritTimeout().rejectEnqueue(true),
@@ -173,10 +184,11 @@ class TaskGroupCombineGuardCancellationTest {
                 group.cancel();
                 memberGate.countDown();
 
-                TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+                TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
-                assertThat(result.outcome()).isIn(LEGITIMATE);
-                assertThat(result.outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
+                assertThat(legitimate(result.termination())).isTrue();
+                TerminationAssertions.assertScopeCancelled(
+                        result.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
                 assertThat(executionRan).isFalse();
                 assertThat(group.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
             } finally {

@@ -34,21 +34,23 @@ class TaskGroupValuesFutureTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
-        try (TaskGroup<Tuple2<String, Integer>, Void> group = global.groupDraft("page", TIMEOUT)
+        try (TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                 .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> "alice")
                 .par(TaskKey.<Integer>named("count"), global.par(ParId.of("worker")), () -> 41)
                 .submitAll()) {
-            GroupValues<Tuple2<String, Integer>> values = group.valuesFuture().get(2, TimeUnit.SECONDS);
+            GroupValues values = group.valuesFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(values.size()).isEqualTo(2);
-            assertThat(values.typedValues()).isEqualTo(Tuple2.of("alice", 41));
             assertThat(values.valueAt(0)).isEqualTo("alice");
             assertThat(values.valueOf("count")).isEqualTo(41);
-            // The values view names its slots in declaration order when printed, which is what a
-            // caller logging a group result sees.
-            assertThat(values).hasToString("GroupValues[user, count]");
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            assertThatThrownBy(() -> values.valueAt(values.size()))
+                    .isInstanceOf(IndexOutOfBoundsException.class)
+                    .hasMessageContaining("out of bounds for a group");
+            // The values view prints only the member count; member names and values stay readable
+            // through the accessors.
+            assertThat(values).hasToString("GroupValues[size=2]");
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
             // The documented ordering invariant: a done completion future implies a done values
             // future, so a reader of both never sees a converged group with pending values.
             assertThat(group.valuesFuture().isDone()).isTrue();
@@ -64,19 +66,24 @@ class TaskGroupValuesFutureTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         IllegalStateException boom = new IllegalStateException("boom");
-        try (TaskGroup<String, Void> group = global.groupDraft("page", TIMEOUT)
+        try (TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                 .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                     throw boom;
                 })
                 .submitAll()) {
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertScopeFailed(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
 
             // Settled, not stranded: the failure reaches the caller as a cause, never as a hang.
             assertThat(group.valuesFuture().isDone()).isTrue();
             assertThatThrownBy(() -> group.valuesFuture().get(2, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCause(boom);
+            // The view renders its own Guava-style envelope; the failure renders as its type only.
+            assertThat(group.valuesFuture().toString())
+                    .startsWith("ReadOnlyView@")
+                    .contains("status=FAILURE, cause=[java.lang.IllegalStateException]")
+                    .doesNotContain("boom");
         } finally {
             global.close();
             executor.shutdownNow();
@@ -89,7 +96,7 @@ class TaskGroupValuesFutureTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch secondSettled = new CountDownLatch(1);
-        TaskGroup<Tuple2<String, Integer>, Void> group = global.groupDraft("page", TIMEOUT)
+        TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                 .par(TaskKey.<String>named("first"), global.par(ParId.of("worker")), () -> {
                     // Two workers, so this one blocks while the member declared after it finishes.
                     if (!secondSettled.await(10, TimeUnit.SECONDS)) {
@@ -107,11 +114,12 @@ class TaskGroupValuesFutureTest {
             assertThat(group.futureOf(KEY_SECOND_INTEGER).get(5, TimeUnit.SECONDS))
                     .isEqualTo(42);
             secondSettled.countDown();
-            GroupValues<Tuple2<String, Integer>> values = group.valuesFuture().get(5, TimeUnit.SECONDS);
+            GroupValues values = group.valuesFuture().get(5, TimeUnit.SECONDS);
 
             assertThat(values.valueAt(0)).isEqualTo("declared-first");
             assertThat(values.valueOf("second")).isEqualTo(42);
-            assertThat(values.typedValues()).isEqualTo(Tuple2.of("declared-first", 42));
+            assertThat(values.valueAt(0)).isEqualTo("declared-first");
+            assertThat(values.valueAt(1)).isEqualTo(42);
         } finally {
             secondSettled.countDown();
             group.close();
@@ -126,14 +134,14 @@ class TaskGroupValuesFutureTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         IllegalStateException boom = new IllegalStateException("combine boom");
-        try (TaskGroup<String, String> group = global.groupDraft("page", TIMEOUT)
+        try (TaskGroup<String> group = global.groupDraft("page", TIMEOUT)
                 .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> "alice")
-                .combine(TaskKey.<String>named("assemble"), global.par(ParId.of("worker")), values -> {
+                .combineValues(TaskKey.<String>named("assemble"), global.par(ParId.of("worker")), values -> {
                     throw boom;
                 })
                 .submitAll()) {
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("assemble");
 
             // The terminal is not a member, so this is the case that proves the recorded failure is
@@ -157,7 +165,7 @@ class TaskGroupValuesFutureTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<String, Void> group = global.groupDraft("page", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         started.countDown();
                         release.await(10, TimeUnit.SECONDS);
@@ -185,15 +193,16 @@ class TaskGroupValuesFutureTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<String, Void> group = global.groupDraft("page", Duration.ofMillis(150))
+            TaskGroup<Void> group = global.groupDraft("page", Duration.ofMillis(150))
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         release.await(10, TimeUnit.SECONDS);
                         return "late";
                     })
                     .submitAll();
 
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
             // A deadline is a cancellation, not a failure: there is no throwable to hand back.
             assertThat(group.valuesFuture().isCancelled()).isTrue();
         } finally {
@@ -208,13 +217,13 @@ class TaskGroupValuesFutureTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
-        try (TaskGroup<Void, Void> group = global.groupDraft("empty", TIMEOUT).submitAll()) {
-            GroupValues<Void> values = group.valuesFuture().get(2, TimeUnit.SECONDS);
+        try (TaskGroup<Void> group = global.groupDraft("empty", TIMEOUT).submitAll()) {
+            GroupValues values = group.valuesFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(values.size()).isZero();
-            assertThat(values.typedValues()).isNull();
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            assertThat(values.size()).isZero();
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
         } finally {
             global.close();
             executor.shutdownNow();
@@ -229,7 +238,7 @@ class TaskGroupValuesFutureTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<String, Void> group = global.groupDraft("page", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         started.countDown();
                         release.await(10, TimeUnit.SECONDS);
@@ -249,8 +258,7 @@ class TaskGroupValuesFutureTest {
             assertThat(group.valuesFuture().cancel(true)).isFalse();
             release.countDown();
 
-            assertThat(group.valuesFuture().get(2, TimeUnit.SECONDS).typedValues())
-                    .isEqualTo("value");
+            assertThat(group.valuesFuture().get(2, TimeUnit.SECONDS).valueAt(0)).isEqualTo("value");
         } finally {
             release.countDown();
             global.close();
@@ -266,7 +274,7 @@ class TaskGroupValuesFutureTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<String, Void> group = global.groupDraft("page", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         started.countDown();
                         release.await(10, TimeUnit.SECONDS);
@@ -287,10 +295,9 @@ class TaskGroupValuesFutureTest {
 
             // The value is published before the listeners run, so both facts must hold: the values
             // are readable, and convergence still publishes the completion future.
-            assertThat(group.valuesFuture().get(2, TimeUnit.SECONDS).typedValues())
-                    .isEqualTo("value");
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            assertThat(group.valuesFuture().get(2, TimeUnit.SECONDS).valueAt(0)).isEqualTo("value");
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
         } finally {
             release.countDown();
             global.close();
