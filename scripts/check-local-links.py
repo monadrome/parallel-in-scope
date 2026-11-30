@@ -5,6 +5,8 @@ A link with a fragment into a Markdown file must also name an anchor in that fil
 GitHub or MkDocs resolves it: a heading slug, an HTML `id`/`name`, or (MkDocs only) an
 attr_list `{#id}`, which replaces that heading's MkDocs slug. Anchors are the union of
 both renderers, so a fragment that only one of them resolves still passes.
+Emphasis is approximated: rare forms such as a delimiter beside a code span may slug
+differently than GitHub.
 """
 
 from __future__ import annotations
@@ -58,7 +60,7 @@ def plain_heading(text: str) -> str:
 
     text = CODE_SPAN_RE.sub(hold, text)
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"</?[A-Za-z][^<>\0]*>", "", text)
     previous = None
     while previous != text:
         previous = text
