@@ -14,41 +14,39 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A batch is a fan-out over homogeneous input: its identity is shared by all elements, and its
  * concurrency limit controls the sliding window. Timeout and enqueue rejection form the execution
- * policy; an optional {@link TaskType} declaration is diagnostic only and never changes execution.
- * {@link #cancelOn(ListenableFuture)} adds an optional caller-owned cancellation input for
- * the whole scope.
+ * policy. {@link #cancelOn(ListenableFuture)} adds an optional caller-owned cancellation input for
+ * the whole scope, and {@link #joinPolicy(JoinPolicy)} chooses whether one failed element ends the
+ * batch or every element runs to completion.
  *
  * <p>The timeout is a forced explicit choice between {@link #inheritTimeout(String)} and {@link
  * #timeout(String, Duration)}; inheriting requires an enclosing scoped task at map time. Every
  * wither returns a new instance.
- *
- * @since 0.3.0
  */
 @CheckReturnValue
 public final class BatchOptions {
     private final String name;
     private final int parallelism;
     private final @Nullable Duration timeout;
-    private final TaskType taskType;
     private final boolean rejectEnqueue;
     private final @Nullable Duration closeGrace;
     private final @Nullable ListenableFuture<?> cancellationSignal;
+    private final JoinPolicy joinPolicy;
 
     private BatchOptions(
             String name,
             int parallelism,
             @Nullable Duration timeout,
-            TaskType taskType,
             boolean rejectEnqueue,
             @Nullable Duration closeGrace,
-            @Nullable ListenableFuture<?> cancellationSignal) {
+            @Nullable ListenableFuture<?> cancellationSignal,
+            JoinPolicy joinPolicy) {
         this.name = Validation.requireName(name, "name");
         this.parallelism = parallelism;
         this.timeout = timeout;
-        this.taskType = taskType;
         this.rejectEnqueue = rejectEnqueue;
         this.closeGrace = closeGrace;
         this.cancellationSignal = cancellationSignal;
+        this.joinPolicy = joinPolicy;
     }
 
     /**
@@ -59,7 +57,7 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code name} is blank
      */
     public static BatchOptions inheritTimeout(String name) {
-        return new BatchOptions(name, Integer.MAX_VALUE, null, TaskType.UNKNOWN, false, null, null);
+        return new BatchOptions(name, Integer.MAX_VALUE, null, false, null, null, JoinPolicy.FAIL_FAST);
     }
 
     /**
@@ -79,10 +77,10 @@ public final class BatchOptions {
                 name,
                 Integer.MAX_VALUE,
                 Validation.requirePositive(timeout, "timeout"),
-                TaskType.UNKNOWN,
                 false,
                 null,
-                null);
+                null,
+                JoinPolicy.FAIL_FAST);
     }
 
     /**
@@ -95,41 +93,21 @@ public final class BatchOptions {
                 name,
                 Validation.requirePositive(parallelism, "parallelism"),
                 timeout,
-                taskType,
                 rejectEnqueue,
                 closeGrace,
-                cancellationSignal);
-    }
-
-    /**
-     * Returns a copy of these options with the given diagnostic task type for every element.
-     *
-     * <p>The declaration describes the element executions; nested batches and the terminal combine of
-     * {@link Par#mapAndCombine} do not inherit it. It never changes admission, enqueueing,
-     * rejection, or any element's outcome; see {@link TaskType}.
-     *
-     * @throws NullPointerException if {@code taskType} is null
-     */
-    public BatchOptions taskType(TaskType taskType) {
-        return new BatchOptions(
-                name,
-                parallelism,
-                timeout,
-                checkNotNull(taskType, "taskType cannot be null"),
-                rejectEnqueue,
-                closeGrace,
-                cancellationSignal);
+                cancellationSignal,
+                joinPolicy);
     }
 
     /**
      * Returns a copy of these options with the given enqueue-rejection policy.
      *
      * <p>The policy is honored only when the registered executor's queue is a {@link
-     * SmartBlockingQueue}; with any other queue, enqueue rejection is never triggered and this flag
+     * SubmissionAwareBlockingQueue}; with any other queue, enqueue rejection is never triggered and this flag
      * is inert.
      */
     public BatchOptions rejectEnqueue(boolean rejectEnqueue) {
-        return new BatchOptions(name, parallelism, timeout, taskType, rejectEnqueue, closeGrace, cancellationSignal);
+        return new BatchOptions(name, parallelism, timeout, rejectEnqueue, closeGrace, cancellationSignal, joinPolicy);
     }
 
     /**
@@ -151,10 +129,10 @@ public final class BatchOptions {
                 name,
                 parallelism,
                 timeout,
-                taskType,
                 rejectEnqueue,
                 Validation.requireNonNegative(closeGrace, "closeGrace"),
-                cancellationSignal);
+                cancellationSignal,
+                joinPolicy);
     }
 
     /**
@@ -173,10 +151,32 @@ public final class BatchOptions {
                 name,
                 parallelism,
                 timeout,
-                taskType,
                 rejectEnqueue,
                 closeGrace,
-                checkNotNull(signal, "signal cannot be null"));
+                checkNotNull(signal, "signal cannot be null"),
+                joinPolicy);
+    }
+
+    /**
+     * Returns a copy with the given join policy; the default is {@link JoinPolicy#FAIL_FAST}.
+     *
+     * <p>Under {@link JoinPolicy#AWAIT_ALL} a failed element ends only itself: the other elements,
+     * including those the sliding window has not submitted yet, run to completion, and the result
+     * holds every element's own outcome. The batch deadline and {@link #cancelOn(ListenableFuture)}
+     * still cancel every unfinished element. The batch termination is the first failure in input
+     * order, which {@link TaskBatchResult#orThrow()} throws.
+     *
+     * @throws NullPointerException if {@code joinPolicy} is null
+     */
+    public BatchOptions joinPolicy(JoinPolicy joinPolicy) {
+        return new BatchOptions(
+                name,
+                parallelism,
+                timeout,
+                rejectEnqueue,
+                closeGrace,
+                cancellationSignal,
+                checkNotNull(joinPolicy, "joinPolicy cannot be null"));
     }
 
     /** The batch name; every element of the batch shares it. */
@@ -199,16 +199,8 @@ public final class BatchOptions {
     }
 
     /**
-     * Returns the diagnostic task type declared for every element; {@link TaskType#UNKNOWN} by
-     * default.
-     */
-    public TaskType taskType() {
-        return taskType;
-    }
-
-    /**
      * Returns whether enqueue refusal is requested; it has effect only with a {@link
-     * SmartBlockingQueue}.
+     * SubmissionAwareBlockingQueue}.
      */
     public boolean rejectEnqueue() {
         return rejectEnqueue;
@@ -222,6 +214,11 @@ public final class BatchOptions {
         return Optional.ofNullable(closeGrace);
     }
 
+    /** The join policy; {@link JoinPolicy#FAIL_FAST} unless set. */
+    public JoinPolicy joinPolicy() {
+        return joinPolicy;
+    }
+
     CancellationToken.@Nullable RequestCancellationLink admitCancellation(CancellationToken token) {
         if (cancellationSignal == null) {
             return null;
@@ -231,6 +228,6 @@ public final class BatchOptions {
 
     /** Adapts these options to the kernel carrier of this batch. */
     UnitSpec spec() {
-        return new UnitSpec(name, parallelism, timeout, taskType, rejectEnqueue);
+        return new UnitSpec(name, parallelism, timeout, rejectEnqueue);
     }
 }
