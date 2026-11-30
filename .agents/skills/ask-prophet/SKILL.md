@@ -83,6 +83,8 @@ perl -e '
   if ($pid == 0) { setpgrp(0, 0); exec @ARGV; exit 127 }
   my %num = (HUP => 1, INT => 2, TERM => 15);
   my $stop = sub {
+    alarm 0;
+    $SIG{$_} = "IGNORE" for qw(HUP INT TERM ALRM);
     kill "TERM", -$pid;
     select undef, undef, undef, 2;
     kill "KILL", -$pid;
@@ -90,14 +92,25 @@ perl -e '
     exit shift;
   };
   for my $sig (keys %num) {
-    $SIG{$sig} = sub { $stop->(128 + $num{$sig}) };
+    next if ($SIG{$sig} // "") eq "IGNORE";
+    $SIG{$sig} = sub {
+      print STDERR "watchdog: SIG$sig, killed the process group\n";
+      $stop->(128 + $num{$sig});
+    };
   }
   $SIG{ALRM} = sub {
     print STDERR "watchdog: timed out, killed the process group\n";
     $stop->(124);
   };
   alarm $timeout;
-  waitpid($pid, 0);
+  my $parent = getppid();
+  while (waitpid($pid, 1) == 0) {
+    if (getppid() != $parent) {
+      print STDERR "watchdog: parent exited, killed the process group\n";
+      $stop->(137);
+    }
+    select undef, undef, undef, 1;
+  }
   exit(($? & 127) ? 128 + ($? & 127) : ($? >> 8));
 ' 1800 \
   zsh -ic "unsetopt monitor; kiro-cli chat --model '$MODEL' --effort '$EFFORT' --no-interactive --trust-tools=fs_read,grep,glob --output-format stream-json < '$PWD/$PROMPT'" \
@@ -109,13 +122,16 @@ process group, and `unsetopt monitor` keeps kiro in that group rather than a job
 own; the perl watchdog itself stays in the caller's group. That layout lets the watchdog signal
 kiro's whole group: the kiro process is a grandchild of the wrapper shell, and killing the
 wrapper alone would leave it running and spending credits. The alarm fires at 1800 seconds
-(macOS ships no `timeout`), writes `watchdog: timed out` to the log, and exits 124. The same
-group kill runs when the watchdog receives HUP, INT, or TERM, so a harness that cuts the
-command off still stops the kiro process instead of leaving it spending credits, and the step
-exits 128+signal; a kiro process killed by a signal exits that way too, never as success. A run
-can last many minutes, so start the command in the background when the harness caps foreground
-execution. The prompt path is absolute, so kiro's own working directory is irrelevant. Read
-tools only; the prophet analyzes, it does not change the repository.
+(macOS ships no `timeout`), writes `watchdog: timed out` to the log, and exits 124. HUP, INT,
+and TERM reaching the watchdog start the same group kill, log `watchdog: SIG<name>`, and exit
+128+signal; a signal the watchdog inherited as ignored stays ignored, so `nohup` keeps working.
+SIGKILL cannot be caught, so the watchdog also watches its parent and stops the child when it
+is reparented; only a SIGKILL delivered together with the parent's death can still leave kiro
+running. A kiro process killed by a signal exits as 128+signal, never as success. A run can
+last many minutes, so start the command in the background when the harness caps foreground
+execution, then wait for a `runFinished` line in the raw file before step 4. The prompt path is
+absolute, so kiro's own working directory is irrelevant. Read tools only; the prophet analyzes,
+it does not change the repository.
 
 **Done:** the command exits and the raw file holds a `runFinished` event.
 
