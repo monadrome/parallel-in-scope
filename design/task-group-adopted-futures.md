@@ -100,10 +100,10 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   before it settles the mirror (the start time is the connection), so the frozen observation
   carries the source's settle time; it MUST NOT directly copy an already-completed source
   (`setFuture`'s shortcut does not wait for the source's earlier listeners to run).
-- A3 Attribution: source success is `SUCCESS`; failure is `USER_FAILURE` with the original
-  cause kept, and failures caused by cancellation are attributed by token; cancellation by a
-  party outside the group is direct member cancellation — the member reads `MEMBER_CANCELLED`
-  and the whole group cascades per the existing rules. Attribution MUST read the token at
+- A3 Attribution: source success is `SUCCESS`; failure is `FAILED` with `USER_CODE_FAILURE` and
+  the original cause kept, and failures caused by cancellation are attributed by token;
+  cancellation by a party outside the group is direct member cancellation — the member reads
+  `CANCELLED_BY_CALLER` and the whole group cascades per the existing rules. Attribution MUST read the token at
   convergence and MUST NOT guess the group-level reason from `isCancelled()` after the fact.
 
 **Result and resource boundaries**
@@ -149,8 +149,8 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
 - A7 Adopted members undergo no admission diagnostics (there is no library-executed
   execution). Adoption MUST NOT wrap, submit, cancel (other than the source), or reorder tasks
   on the producer pool; when the source is queued on the waiter's own pool, the wait graph
-  shows the self-loop, and the group ends as `TIMEOUT` per its deadline and cancels the
-  source.
+  shows the self-loop, and the group ends `CANCELLED` with `DEADLINE_EXCEEDED` per its
+  deadline and cancels the source.
 
 ## 3. Rejected alternatives
 
@@ -178,7 +178,7 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   external resources' lifetimes and stacks onto ClosingFuture's or the caller's ownership. The
   current boundary and the reasons for withdrawing `proposal:P0031` are in
   [decision-log.md](decision-log.md).
-- **Withholding values in frozen results**: the member outcome stays `SUCCESS`; replacing the
+- **Withholding values in frozen results**: the member termination stays `SUCCESS`; replacing the
   value with null would fabricate the result; whether the resource has been released by an
   external mechanism is a separate fact.
 - **Inferring closing behavior from `T extends AutoCloseable`**: implicit behavior cannot

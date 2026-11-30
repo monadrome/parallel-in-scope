@@ -27,7 +27,7 @@ submission-preparation boundary.
 
 Executor rejection is knowable only at actual submission, so it belongs to the member's run
 result after submission, not to declaration validation. A member rejected by the target executor
-does not run the user callable; that member terminates as `SUBMISSION_FAILURE` and triggers the
+does not run the user callable; that member terminates `FAILED` with `SUBMISSION_REJECTED` and triggers the
 Group's fail-fast (the same rejection on the batch side fail-fasts the whole batch); the library
 itself has no inline fallback path â€” if the executor's own rejection policy executes inline on
 the submitting thread (such as `CallerRunsPolicy`), that is the executor's contract and still
@@ -38,7 +38,7 @@ This rule also covers any failure thrown by the target executor's `execute()` â€
 erasure (the catch scope is in the [extension contract L7](extension-and-wrapping.md)): it is a
 member submission result and must terminate the member result with `SubmissionException`; it
 must not escape from `runAll()` after the Group has crossed the admission boundary. `runAll()`
-still returns `TaskGroupResult` normally, and the caller observes `SUBMISSION_FAILURE` and its
+still returns `TaskGroupResult` normally, and the caller observes `SUBMISSION_REJECTED` and its
 original cause through the member result container. Options provide no switch to turn member
 handoff failures into synchronous throws, because even though a Group's member submissions are
 currently initiated by the calling thread, the unified convergence contract must stay consistent
@@ -184,7 +184,7 @@ sliding window on top of it; Group uses no sliding window.
 
 Ordinary Par.map MUST reject a null mapping function before preparation, empty-input return, or
 executor submission, expressed as a NullPointerException carrying the parameter name for a
-caller violation; it MUST NOT be wrapped into USER_FAILURE. Validation checks options first,
+caller violation; it MUST NOT be wrapped into a `USER_CODE_FAILURE`. Validation checks options first,
 then the function, and only then enters runtime admission and inherited-timeout validation,
 consistent with mapAndCombine's non-null argument handling. Null elements still mean an empty
 batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic directions are in

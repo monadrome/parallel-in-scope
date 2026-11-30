@@ -59,7 +59,7 @@ Direct corollaries:
   join" produces no new problem — once the group is fully admitted, the combine is submitted
   and goes terminal as usual;
 - a combine must not enter execution when the pool's rejection handler borrows the submitting
-  thread; it records `SUBMISSION_FAILURE`. An explicit direct executor is allowed to inline per
+  thread; it records `FAILED` with `SUBMISSION_REJECTED`. An explicit direct executor is allowed to inline per
   the contract the registrant chose; a normal unsaturated pool is not rejected by policy name;
 - the combine's structural parent is the same as members' (the outer scoped task at the
   submission site, or null); the last-completing member MUST NOT be treated as the structural
@@ -102,7 +102,7 @@ AccountPage page = result.terminalValueOrThrow();
 ```
 
 `Combiner` must declare `throws Exception`: member tasks are `Callable`s (checked exceptions
-converge as-is into `USER_FAILURE`), and the combine sits alongside members on the same
+converge as-is into `FAILED` with `USER_CODE_FAILURE`), and the combine sits alongside members on the same
 declaration chain, so checked-exception handling must be symmetric; no JDK functional interface
 is "single-argument and throws checked" — that is the sole reason for adding this interface.
 Note that Batch's (`Par.map`) user function is a JDK `Function` that throws no checked
@@ -128,9 +128,9 @@ Key points:
   members;
 - `combineOptions` is `TaskOptions`, the same single-task option type members use: execution
   behavior uses timeout/rejectEnqueue, consistent with members; a rejection records
-  `SUBMISSION_FAILURE`, and if the target pool's rejection handler would execute inline
+  `SUBMISSION_REJECTED`, and if the target pool's rejection handler would execute inline
   (`CallerRunsPolicy` when saturated), the execution likewise does not run and records
-  `SUBMISSION_FAILURE` (the inline guard, §13). `rejectEnqueue` remains effective for combines:
+  `SUBMISSION_REJECTED` (the inline guard, §13). `rejectEnqueue` remains effective for combines:
   the default `rejectEnqueue=false` lets `SubmissionAwareBlockingQueue` enqueue normally, with
   the combine waiting in the queue for a worker; only an explicit refusal request hands its
   fate to the rejection handler.
@@ -204,23 +204,24 @@ Two thread roles are therefore distinguished:
    `TaskExecutionContext.current()`, TTL replay, and observation-snapshot publication behave
    identically to members.
 
-## 7. Results and outcomes
+## 7. Results and terminations
 
 The internal terminal future keeps ordinary Guava semantics, consistent with member futures:
 success returns `R`, failure throws `ExecutionException`, cancellation appears as cancelled;
 the public side reads through `terminalResult()`/`terminalValueOrThrow()`. `runAll()` returns
-`TaskGroupResult` normally, and a Group outcome is result data, not exception-encoded.
+`TaskGroupResult` normally, and a Group's scope termination is result data, not exception-encoded.
 
-| Situation | combine | terminal result | Group outcome |
+| Situation | combine | terminal result | Group scope termination |
 |---|---|---|---|
 | All succeed | Executes and succeeds | Success returning `R` | `SUCCESS` |
-| Member non-success | Does not execute | Cancelled with group-token attribution (`FAIL_FAST`/`TIMEOUT`/`GROUP_CANCELLED`) | The member's group-level outcome |
-| combine user failure | Executes | Failure (original exception) | `USER_FAILURE` |
-| combine rejected | Submitted but rejected (no inline) | Failure | `SUBMISSION_FAILURE` |
-| combine's pool would run it inline (`CallerRunsPolicy` saturated) | Blocked after entering `run()`; execution does not run | Failure | `SUBMISSION_FAILURE` |
-| combine's own deadline expires first | Escalates `groupToken.timeoutCancel()` | Cancelled | `TIMEOUT` |
-| group deadline expires first | Does not execute or is interrupted | Cancelled | `TIMEOUT` |
-| group cancellation (ancestor cancellation/direct-cancel cascade) | Does not execute or is interrupted | Cancelled | `GROUP_CANCELLED` |
+| Member non-success | Does not execute | `CANCELLED` with group-token attribution (`ABORTED_BY_FAIL_FAST`, `DEADLINE_EXCEEDED`, or `CANCELLED_BY_PARENT_SCOPE`) | Decided by the members: `FAILED` for a recorded failure, `CANCELLED_BY_MEMBER` for a direct member cancellation, otherwise the group token's reason |
+| combine user failure | Executes | `FAILED` (`USER_CODE_FAILURE`, original exception) | `FAILED` (`USER_CODE_FAILURE`) |
+| combine rejected | Submitted but rejected (no inline) | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
+| combine's pool would run it inline (`CallerRunsPolicy` saturated) | Blocked after entering `run()`; execution does not run | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
+| combine's own deadline expires first | Escalates `groupToken.timeoutCancel()` | `CANCELLED` (`DEADLINE_EXCEEDED`) | `CANCELLED` (`DEADLINE_EXCEEDED`) |
+| group deadline expires first | Does not execute or is interrupted | `CANCELLED` (`DEADLINE_EXCEEDED`) | `CANCELLED` (`DEADLINE_EXCEEDED`) |
+| ancestor cancellation | Does not execute or is interrupted | `CANCELLED` (`CANCELLED_BY_PARENT_SCOPE`, or `DEADLINE_EXCEEDED` when the ancestor timed out) | `CANCELLED` with the same reason |
+| caller cancellation (`cancelOn`) | Does not execute or is interrupted | `CANCELLED` (`CANCELLED_BY_PARENT_SCOPE`) | `CANCELLED` (`CANCELLED_BY_CALLER`) |
 
 `TaskGroupResult.terminal()` returns `@Nullable TaskExitObservation<?>`: null when there is no
 combine; registered means carrying a snapshot, and a before-execution cancellation has zero
@@ -244,12 +245,13 @@ member to avoid disguising a combine failure as a member failure.
   `inheritTimeout()` resolves to the group deadline; the same bind-skip policy as members
   applies (skip the separate bind when the resolved deadlineNanos equals the group's);
 - when the combine's own deadline expires first, the member rule applies: the timeout listener
-  on the token calls `groupToken.timeoutCancel()`, fixing the Group as `TIMEOUT`;
+  on the token calls `groupToken.timeoutCancel()`, so the group token commits `TIMEOUT` and the
+  Group reads `DEADLINE_EXCEEDED`;
 - the group deadline counts from the submission-preparation boundary and covers both the
   fan-out wait and the combine run — the combine does not regain a whole fresh group timeout;
 - attribution goes through the same package-private `TokenOutcomes` mapping table, with no new
-  mapping; the combine's failure, direct cancellation, or timeout fixes the Group at the
-  corresponding outcome, and members are already terminal with no siblings to roll back;
+  mapping; the combine's failure, direct cancellation, or timeout gives the Group the
+  corresponding scope termination (`FAILED`, `CANCELLED_BY_MEMBER`, or `DEADLINE_EXCEEDED`), and members are already terminal with no siblings to roll back;
 - the combine is always the last task to complete, and its failure names the Group: the scope
   termination is derived at convergence with the first failed task first
   ([task-termination-and-scope.md](task-termination-and-scope.md#scope-termination)), so convergence needs no
@@ -339,7 +341,7 @@ nodes, design a workflow/DAG API separately.
 
 When all members succeed, the combine executes exactly once, its callable runs on the
 specified executor's thread, and even when rejected it does not inline onto the convergence
-callback thread (rejection records `SUBMISSION_FAILURE`). The library itself has no inline
+callback thread (rejection records `SUBMISSION_REJECTED`). The library itself has no inline
 fallback path (`runOnCallerThread` was deleted); the remaining gap is a user pool's `RejectedExecutionHandler` running the execution
 synchronously inside `execute()` **without throwing at all** — this is caught by
 `forbidInlineExecution()` checking thread identity inside `run()` (enabled only for
