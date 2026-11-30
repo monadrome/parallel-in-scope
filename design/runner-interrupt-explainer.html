@@ -1,70 +1,508 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>取消中断为什么会落到下一个任务</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runner interrupt delivery explainer</title>
 <style>
-:root{color-scheme:light;--ink:#20262b;--muted:#59636c;--line:#dce2e5;--red:#b42d49;--green:#13765c;--blue:#246baa;--paper:#f5f8fa}
-*{box-sizing:border-box}body{margin:0;background:white;color:var(--ink);font:16px/1.7 system-ui,-apple-system,"PingFang SC",sans-serif;letter-spacing:0}main{max-width:1060px;margin:auto;padding:38px 26px 64px}h1{font-size:30px;line-height:1.35;margin:8px 0 14px}h2{font-size:21px;margin:30px 0 12px}p{margin:10px 0}small,.muted{color:var(--muted)}code,pre,.state{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}code{font-size:.9em}header{border-bottom:1px solid var(--line);padding-bottom:22px}.controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:24px 0 16px}.modes{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}button{font:inherit;cursor:pointer;border:0;background:var(--paper);color:var(--ink);padding:9px 16px}button[aria-pressed=true]{background:var(--ink);color:white}button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:3px}.icon{font-size:22px;min-width:44px;padding:3px 10px;border:1px solid var(--line);border-radius:4px}.stepcount{font-variant-numeric:tabular-nums;min-width:65px}.scene{border:1px solid var(--line);border-radius:6px;overflow:hidden}.lane{display:grid;grid-template-columns:135px 1fr;min-height:102px;border-bottom:1px solid var(--line)}.lane:last-child{border:0}.label{background:var(--paper);padding:18px 16px;font-weight:600;font-size:14px}.track{padding:16px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.event{padding:6px 12px;border-left:4px solid var(--blue);background:#edf4fa;font-size:14px}.event.bad{border-color:var(--red);background:#fbeef1}.event.good{border-color:var(--green);background:#eaf5f0}.state{font-size:13px;color:var(--muted)}.explanation{min-height:110px;margin-top:14px;padding:16px 20px;background:var(--paper);border-left:4px solid var(--blue)}.explanation.bad{border-color:var(--red)}.explanation.good{border-color:var(--green)}.explanation strong{display:block;margin-bottom:4px}input[type=range]{width:100%;accent-color:var(--blue);margin:16px 0}.columns{display:grid;grid-template-columns:1fr 1fr;gap:26px}pre{background:var(--paper);border:1px solid var(--line);padding:18px;overflow:auto;font-size:13px;line-height:1.7;border-radius:5px}ul{padding-left:23px}li{margin:8px 0}.evidence{display:grid;grid-template-columns:1fr 1fr;gap:18px}.result{border-top:3px solid var(--red);padding:12px 0}.result.safe{border-color:var(--green)}footer{border-top:1px solid var(--line);margin-top:30px;padding-top:16px;color:var(--muted);font-size:13px}a{color:var(--blue)}@media(max-width:620px){main{padding:22px 16px 40px}h1{font-size:25px}.columns,.evidence{grid-template-columns:1fr}.lane{grid-template-columns:94px 1fr}.label{padding:16px 10px}.track{padding:12px}.explanation{min-height:155px}button{padding:8px 12px}}
+  :root {
+    --bg: #ffffff; --fg: #1d2330; --muted: #5b6577; --panel: #f4f6fa; --border: #d5dbe5;
+    --accent: #2f6fd6; --hl: #fff2b3; --bad: #c62f2f; --bad-bg: #fde8e8; --good: #1f8a4c;
+    --good-bg: #e3f6ea; --code-bg: #f7f8fb; --absent: #9aa3b2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171d; --fg: #e2e6ee; --muted: #9aa4b5; --panel: #1d2129; --border: #343b47;
+      --accent: #7aa7ff; --hl: #4a4220; --bad: #ff7b7b; --bad-bg: #3a1f22; --good: #6fd69a;
+      --good-bg: #1c3326; --code-bg: #1a1e25; --absent: #5d6574;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size: 1.8rem; margin: 0 0 12px; }
+  h2 { font-size: 1.3rem; margin: 40px 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  h3 { font-size: 1.05rem; margin: 20px 0 6px; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86rem; }
+  p code, li code, td code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 3px; }
+  .note { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+    border-radius: 6px; padding: 10px 14px; margin: 12px 0 20px; }
+  .note p { margin: 4px 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  button, select { font: inherit; font-size: 0.95rem; color: var(--fg); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  button:hover:not(:disabled), select:hover { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .counter { color: var(--muted); font-size: 0.9rem; }
+  .stepper { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .stepper { grid-template-columns: 1fr; } }
+  .lanes { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .lanes table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .lanes th { background: var(--panel); text-align: left; padding: 8px 10px; font-size: 0.9rem;
+    border-bottom: 1px solid var(--border); }
+  .lanes th:first-child, .lanes td:first-child { width: 2.4em; text-align: right; color: var(--muted); }
+  .lanes td { vertical-align: top; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+  .lanes tr.future td { opacity: 0.28; }
+  .lanes tr.current td { background: var(--hl); }
+  .lanes tr.bad.current td, .lanes tr.bad.past td.act { color: var(--bad); }
+  .lanes tr.good.current td.act, .lanes tr.good.past td.act { color: var(--good); }
+  .lanes td.act { font-weight: 500; }
+  .lanes td .ln { font-family: ui-monospace, Menlo, monospace; font-size: 0.78rem; color: var(--muted); margin-left: 4px; }
+  .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .state { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; background: var(--panel); }
+  .state table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+  .state td { padding: 2px 6px; }
+  .state td:first-child { font-family: ui-monospace, Menlo, monospace; color: var(--muted); }
+  .state td.changed { background: var(--hl); font-weight: 600; }
+  .verdict { margin-top: 6px; padding: 6px 10px; border-radius: 6px; font-size: 0.9rem; }
+  .verdict.bad { background: var(--bad-bg); color: var(--bad); }
+  .verdict.good { background: var(--good-bg); color: var(--good); }
+  .verdict.neutral { background: var(--code-bg); color: var(--muted); }
+  pre.code { margin: 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 0; overflow-x: auto; line-height: 1.45; }
+  pre.code .cap { display: block; padding: 0 12px 4px; color: var(--muted); font-style: italic; }
+  pre.code span.l { display: block; padding: 0 12px; white-space: pre; border-left: 3px solid transparent; }
+  pre.code span.l.on { background: var(--hl); border-left-color: var(--accent); }
+  pre.code span.l.absent { color: var(--absent); text-decoration: line-through; }
+  .legend { color: var(--muted); font-size: 0.85rem; margin: 4px 0 0; }
+  .scenario-intro { margin: 4px 0 12px; color: var(--muted); }
+  table.levels { border-collapse: collapse; width: 100%; font-size: 0.92rem; margin: 8px 0; }
+  table.levels th, table.levels td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+  table.levels th { background: var(--panel); }
+  ol.proof li, ul.tight li { margin: 4px 0; }
+  svg text { fill: var(--fg); font: 13px system-ui, sans-serif; }
+  svg .muted { fill: var(--muted); }
+  svg .box { fill: var(--panel); stroke: var(--border); }
+  svg .boxA { fill: var(--good-bg); stroke: var(--good); }
+  svg .boxB { fill: var(--bad-bg); stroke: var(--bad); }
+  svg .arrow { stroke: var(--bad); stroke-width: 2; fill: none; }
+  svg .arrowhead { fill: var(--bad); }
+  svg .axis { stroke: var(--border); stroke-width: 1.5; }
 </style>
+</head>
+<body>
 <main>
-<header><small>parallel-in-scope / runner 退出协议</small><h1>中断的是线程，取消的是任务</h1><p>A 保存下来的 worker 引用仍然指向同一条线程。但等中断真正投递时，这条线程可能已经开始执行 B。</p></header>
-<div class="controls"><div class="modes" aria-label="协议选择"><button id="old" aria-pressed="true">现有竞态</button><button id="fixed" aria-pressed="false">握手修复</button></div><button class="icon" id="back" title="上一步" aria-label="上一步">←</button><button class="icon" id="next" title="下一步" aria-label="下一步">→</button><span class="stepcount" id="count"></span></div>
-<div class="scene" aria-live="polite"><div class="lane"><div class="label">取消线程</div><div class="track" id="cancel"></div></div><div class="lane"><div class="label">同一 worker</div><div class="track" id="worker"></div></div><div class="lane"><div class="label">共享状态</div><div class="track state" id="state"></div></div></div>
-<input type="range" id="scrub" min="0" max="5" value="0" aria-label="时序步骤">
-<div class="explanation" id="explain" aria-live="polite"></div>
-<h2>根因：清空引用并不撤回已经读到的引用</h2>
-<p><code>runner = null</code> 只影响后续读取。取消线程已经保存的局部变量 <code>executing</code> 不会随之变成 null。<code>volatile</code> 保证可见性，却没有把“读取 → 投递”变成一个不可分割的操作。</p>
-<p>worker 在 A 与 B 之间清一次中断标志也无效：中断可以在清理之后才到达。再检查一次 runner 也无效：检查之后仍可暂停。</p>
-<h2>推荐协议：投递先登记，退出等交接</h2>
-<div class="columns"><div><p>取消侧必须在读取 runner <strong>之前</strong>登记；退出侧必须在等待 <strong>之前</strong>撤销 runner，并在等待结束后才恢复线程标志。</p><pre>// 共享字段
-volatile Thread runner;
-volatile boolean delivering;
+<h1>Runner interrupt delivery explainer</h1>
 
-// interruptTask()
-delivering = true;
-try {
-    Thread t = runner;
-    if (t != null) t.interrupt();
-} finally {
-    delivering = false;
-}</pre></div><div><p>这是最小协议示意，沿用 FutureTask 的在途投递等待思路。它不改变取消归因，也不需要增加公开 API。</p><pre>// run() 的退出路径
-runner = null;
-while (delivering) {
-    Thread.yield();
-}
+<div class="note">
+  <p><strong>Agent-facing teaching page.</strong> It walks through the runner exit and
+  cancel-interrupt delivery handshake in <code>ExecutionPhaseHintFuture</code>. It is not a
+  contract. The normative MUST / MUST NOT items live in the
+  <a href="interruption-contract.md">interruption contract</a> §2.4 (borrowed-thread isolation is
+  §2.3), and the protocol and proof live in
+  <a href="runner-interrupt-delivery.md">runner interrupt delivery</a>. Internal names on this
+  page match the source; if the source changes, the source wins.</p>
+</div>
 
-// 然后完成其余清理，恢复入口标志
-restoreEntryInterruptState();
+<h2 id="failure">1. The failure</h2>
+<p>Two tasks, A and B, go to the same single-worker executor. A has a deadline. The deadline
+fires while A is running, so the cancelling thread wins <code>cancel(true)</code> on A's future and
+enters <code>interruptTask()</code>. It reads A's runner (the worker thread) and is then paused by
+the scheduler before it calls <code>interrupt()</code>. Meanwhile A's body returns, the worker
+leaves <code>run()</code>, and the executor hands the same worker thread to B. When the
+cancelling thread resumes, it interrupts the worker, and B receives A's cancellation interrupt.</p>
+<svg viewBox="0 0 760 170" width="100%" role="img" aria-labelledby="failure-svg-title">
+  <title id="failure-svg-title">Timeline: the worker runs A, then B; A's late interrupt lands inside B</title>
+  <text x="10" y="40">worker</text>
+  <line class="axis" x1="110" y1="45" x2="740" y2="45"/>
+  <rect class="boxA" x="120" y="25" width="250" height="40" rx="5"/>
+  <text x="135" y="50">task A (deadline)</text>
+  <rect class="boxB" x="400" y="25" width="320" height="40" rx="5"/>
+  <text x="415" y="50">task B (never cancelled)</text>
+  <text x="10" y="130">canceller</text>
+  <line class="axis" x1="110" y1="125" x2="740" y2="125"/>
+  <rect class="box" x="300" y="110" width="250" height="30" rx="5"/>
+  <text x="310" y="130">read runner … paused … interrupt()</text>
+  <path class="arrow" d="M 545 110 L 545 70"/>
+  <polygon class="arrowhead" points="539,72 551,72 545,62"/>
+  <text class="muted" x="300" y="160">Without the handshake, the delivery lands after the thread handoff.</text>
+</svg>
+<p>User code never calls the internal single-task path that reproduces this (<code>Par.submit</code>
+is package-private). Public users reach the same executor-handoff shape through
+<code>Par.map</code> elements or group members that share a worker. The fix changed no API and
+needs no migration.</p>
 
-// 最后返回执行器，worker 才可运行 B</pre><small>示意省略了 @Nullable、现有 phase 通知与上下文恢复。restoreEntryInterruptState() 是说明用名称。</small></div></div>
-<h2>为什么这能覆盖两种竞争顺序？</h2>
-<ul><li><strong>取消先拿到 worker：</strong>登记投递 → 读到 worker → 退出侧清空 runner → 退出侧看到投递中，等待 → 投递结束 → 恢复标志 → B。中断无法迟到到 B。</li><li><strong>退出先完成撤销：</strong>退出侧清空 runner → 检查时没有在途投递 → 取消侧才登记 → 取消侧读到 null。它没有可中断的旧 runner。</li></ul>
-<p>关键是两个 volatile 字段上的读写顺序。不能把“投递中”移到读取 runner 之后，也不能把退出等待移到清空 runner 之前。</p>
-<h2>本次实测</h2><div class="evidence"><div class="result"><strong>当前工作树源码 · Java 8</strong><p><code>reused before delivery = true<br>B interrupted = true</code></p></div><div class="result safe"><strong>/tmp 最小握手副本 · Java 8</strong><p><code>reused before delivery = false<br>B interrupted = false</code></p></div></div>
-<p class="muted">探针重写 Thread.interrupt()，在实际投递前用闩锁暂停取消线程，让 A 正常退出，并模拟线程池任务间清标志。它控制的是合法的暂停窗口，而非随机等待。此处结果来自真实 Java 探针；上方时间线是协议演示。</p>
-<h2>正式落地时的边界</h2><ul><li>这个布尔标志依赖 AbstractFuture 对一次成功 cancel(true) 只调用一次 interruptTask()；若以后支持多个独立投递者，必须改用能协调多投递者的协议。</li><li>投递结束必须在 finally 中发布，包括 interrupt() 抛异常时。等待不能被取消中断提前打断。</li><li>只等待中断投递完成，不等待 A 的任务代码配合取消。自定义 interrupt() 若永久阻塞，安全退出也会被阻塞；不能用超时放行来重新引入越界。</li><li>应补充取消早于 runner 发布、cancel(false)、inline、入口标志恢复、投递异常和正常完成竞争的测试。当前 Java 8 探针不是完整回归验收；本轮未独立复核 JDK 25。</li></ul>
-<footer>握手协议已落实到工作树源码。验证与评审记录：<a href="runner-interrupt-delivery.md">runner-interrupt-delivery.md</a> · 源码：<a href="../src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java">ExecutionPhaseHintFuture.java</a> · 契约：<a href="interruption-contract.md">interruption-contract.md</a></footer>
+<h2 id="stepper">2. Interleaving stepper</h2>
+<div class="controls">
+  <label for="scenario">Scenario</label>
+  <select id="scenario">
+    <option value="old">old protocol (bug)</option>
+    <option value="cancelFirst">handshake: cancel reads runner first</option>
+    <option value="workerFirst">handshake: worker clears runner first</option>
+    <option value="beforePublish">cancel before runner published</option>
+    <option value="self">self-cancellation</option>
+    <option value="throws">Thread.interrupt() throws</option>
+  </select>
+  <button type="button" id="back">Back</button>
+  <button type="button" id="next">Next</button>
+  <button type="button" id="reset">Reset</button>
+  <span class="counter" id="counter" aria-live="polite"></span>
+</div>
+<p class="scenario-intro" id="intro"></p>
+<div class="stepper">
+  <div class="lanes">
+    <table>
+      <thead><tr><th>#</th><th>cancelling thread</th><th>worker thread</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="side">
+    <div class="state">
+      <table>
+        <tbody>
+          <tr><td>A.runner</td><td id="s-runner"></td></tr>
+          <tr><td>A.interruptDeliveryInProgress</td><td id="s-prog"></td></tr>
+          <tr><td>A.cancellationInterruptDelivered</td><td id="s-deliv"></td></tr>
+          <tr><td>worker interrupt flag</td><td id="s-flag"></td></tr>
+          <tr><td>worker is running</td><td id="s-task"></td></tr>
+        </tbody>
+      </table>
+      <div class="verdict neutral" id="verdict"></div>
+    </div>
+    <pre class="code" id="code-interrupt"><span class="cap">ExecutionPhaseHintFuture.interruptTask() (cancelling thread)</span><span class="l" data-line="t0">@Override</span><span class="l" data-line="t0b">protected void interruptTask() {</span><span class="l" data-line="t1">    interruptDeliveryInProgress = true;</span><span class="l" data-line="t2">    try {</span><span class="l" data-line="t3">        Thread executing = runner;</span><span class="l" data-line="t4">        if (executing != null) {</span><span class="l" data-line="t5">            cancellationInterruptDelivered = true;</span><span class="l" data-line="t6">            executing.interrupt();</span><span class="l" data-line="t7">        }</span><span class="l" data-line="t8">    } finally {</span><span class="l" data-line="t9">        interruptDeliveryInProgress = false;</span><span class="l" data-line="t10">    }</span><span class="l" data-line="t11">}</span></pre>
+    <pre class="code" id="code-run"><span class="cap">ExecutionPhaseHintFuture.run() (worker thread), unrelated lines elided</span><span class="l" data-line="r0">public void run() {</span><span class="l" data-line="r1">    if (!phase.compareAndSet(ExecutionPhase.SUBMITTED, ExecutionPhase.RUNNING)) {</span><span class="l" data-line="r2">        return;</span><span class="l" data-line="r3">    }</span><span class="l" data-line="r4">    boolean interruptedOnEntry = Thread.interrupted();</span><span class="l" data-line="r5">    // ... borrowed SubmissionScope saved and cleared</span><span class="l" data-line="r6">    runner = Thread.currentThread();</span><span class="l" data-line="r7">    boolean skipped = !claimExecution();</span><span class="l" data-line="r8">    Callable&lt;V&gt; taskCode = callable;</span><span class="l" data-line="r9">    boolean cancelled = isCancelled();</span><span class="l" data-line="r10">    // ... inline guard</span><span class="l" data-line="r11">    try {</span><span class="l" data-line="r12">        // ... inline violation branch</span><span class="l" data-line="r13">        } else if (!skipped &amp;&amp; !cancelled &amp;&amp; taskCode != null) {</span><span class="l" data-line="r14">            set(taskCode.call());</span><span class="l" data-line="r15">        }</span><span class="l" data-line="r16">    } catch (Throwable failure) {</span><span class="l" data-line="r17">        if (!setException(failure) &amp;&amp; isCancelled()) {</span><span class="l" data-line="r18">            // ... LOGGER.log(lateFailureLevel(failure), failure, ...)</span><span class="l" data-line="r19">        }</span><span class="l" data-line="r20">    } finally {</span><span class="l" data-line="r21">        releaseCallable();</span><span class="l" data-line="r22">        releaseExecution();</span><span class="l" data-line="r23">        runner = null;</span><span class="l" data-line="r24">        while (interruptDeliveryInProgress) {</span><span class="l" data-line="r25">            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));</span><span class="l" data-line="r26">        }</span><span class="l" data-line="r27">        try {</span><span class="l" data-line="r28">            SubmissionScope.restore(borrowedScope);</span><span class="l" data-line="r29">            if (interruptedOnEntry) {</span><span class="l" data-line="r30">                Thread.currentThread().interrupt();</span><span class="l" data-line="r31">            } else {</span><span class="l" data-line="r32">                Thread.interrupted();</span><span class="l" data-line="r33">            }</span><span class="l" data-line="r34">        } finally {</span><span class="l" data-line="r35">            phase.set(ExecutionPhase.TERMINAL);</span><span class="l" data-line="r36">        }</span><span class="l" data-line="r37">    }</span><span class="l" data-line="r38">}</span></pre>
+    <p class="legend" id="legend"></p>
+  </div>
+</div>
+<noscript><p>The stepper needs JavaScript. The scenarios are described in prose in the sections below.</p></noscript>
+
+<h2 id="proof">3. Why the handshake is correct</h2>
+<p>The phase machine (<code>phase</code>) only reports execution hints; it is not an interrupt
+delivery lock. Delivery uses its own volatile flag, <code>interruptDeliveryInProgress</code>. Guava's
+<code>AbstractFuture</code> calls <code>interruptTask()</code> only for the single winning
+<code>cancel(true)</code>, so each future has at most one delivery writer.</p>
+<p>All four accesses involved are volatile: the canceller's write
+<code>interruptDeliveryInProgress = true</code> (W1) and its read of <code>runner</code> (R1); the
+worker's write <code>runner = null</code> (W2) and its read of <code>interruptDeliveryInProgress</code>
+in the exit loop (R2). Volatile accesses have a total synchronization order consistent with each
+thread's program order, so W1 precedes R1 and W2 precedes R2 in that order. Two cases cover every
+interleaving:</p>
+<ol class="proof">
+  <li><strong>R1 sees a non-null runner.</strong> Then R1 precedes W2 (otherwise R1 would see
+  null). The chain is W1 &rarr; R1 &rarr; W2 &rarr; R2, so R2 sees the flag set, or sees the later
+  <code>false</code> written in <code>finally</code> after the interrupt returned. Either way the
+  worker leaves the loop only after delivery has finished, while it is still inside A's
+  <code>run()</code>.</li>
+  <li><strong>R1 sees <code>null</code>.</strong> The canceller delivers nothing, whatever the
+  worker's loop read. In particular, if R2 sees no delivery because registration has not started,
+  R2 precedes W1; the chain is W2 &rarr; R2 &rarr; W1 &rarr; R1, so R1 must see <code>null</code>.</li>
+</ol>
+<p>Neither ordering permits an interrupt after the thread handoff. Each future has its own
+<code>runner</code> field, so a canceller of A that arrives late reads A's <code>null</code>, never
+B's runner. The remaining edges:</p>
+<ul class="tight">
+  <li>Cancellation before runner publication reads <code>null</code>; <code>run()</code> reads
+  <code>isCancelled()</code> after publishing the runner and skips the body.</li>
+  <li>Self-cancellation finishes delivery on the runner thread before that thread reaches the exit
+  wait.</li>
+  <li>A throwing <code>Thread.interrupt()</code> still releases the flag in <code>finally</code>.</li>
+  <li>The wait does not clear the interrupt flag, and it ends before borrowed-thread restoration
+  (§5 below).</li>
+</ul>
+<p>The handshake waits only for delivery to finish. It does not wait for user code to respond to
+the cancellation, and the end of task-code observation is not the same event as the thread
+handoff.</p>
+
+<h2 id="log-level">4. Late-failure log level</h2>
+<p>When the body throws after the future has already settled as cancelled,
+<code>setException(failure)</code> returns <code>false</code> and <code>run()</code> logs the failure
+at <code>lateFailureLevel(failure)</code>. The same handshake supplies the evidence for that choice:
+<code>cancellationInterruptDelivered</code> is written only by <code>interruptTask()</code>, only
+after it read a non-null runner, and before it calls <code>interrupt()</code>. An interrupt
+synchronizes-with the interrupted thread's detection of it (JLS 17.4.4), so a runner that throws
+<code>InterruptedException</code> because of this delivery reads <code>true</code>. A cancellation
+that reads a null runner writes nothing.</p>
+<table class="levels">
+  <thead><tr><th>Late failure</th><th>Level</th></tr></thead>
+  <tbody>
+    <tr><td>Any failure with suppressed exceptions</td><td><code>Level.WARNING</code></td></tr>
+    <tr><td><code>CheckpointCancellation</code> (constructed only by <code>Checkpoints</code> after it reads a committed token)</td><td><code>Level.FINE</code></td></tr>
+    <tr><td><code>InterruptedException</code> on this run, with <code>cancellationInterruptDelivered</code> set and the thread's interrupt flag clear</td><td><code>Level.FINE</code></td></tr>
+    <tr><td>Everything else, including a wrapped cancellation exception and an <code>InterruptedException</code> without this run's delivery</td><td><code>Level.WARNING</code></td></tr>
+  </tbody>
+</table>
+<p>A future runs at most once, so the marker describes that one run and can never be read by a
+later task on the same thread. The marker only selects the log level; it never changes results
+or attribution. The user-facing rule is in the
+<a href="synchronous-scope-exit.md">synchronous exit contract</a> §4.</p>
+
+<h2 id="borrowed">5. Borrowed-thread entry restore</h2>
+<p>The direct executor, <code>CallerRunsPolicy</code>, and custom rejection handlers can run the
+future on a borrowed thread (the caller or a completion-callback thread). <code>run()</code>
+isolates the task boundary per
+<a href="../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md">ADR 0007</a>:</p>
+<ul class="tight">
+  <li>On entry, <code>boolean interruptedOnEntry = Thread.interrupted();</code> saves and clears
+  the flag.</li>
+  <li>After the body has exited and after the delivery wait, the <code>finally</code> block restores
+  the entry state: it re-sets the flag when <code>interruptedOnEntry</code> is true and clears it
+  otherwise. When the entry state was false, this also clears external interruptions that arrived
+  during the run.</li>
+  <li>The restore happens after the wait, so a delivery that was in flight cannot leave A's
+  cancellation flag on the thread that is handed back.</li>
+</ul>
+<p>This is the library's one accepted lossy exception to the general interruption rule
+(§1.1 and §2.3 of the <a href="interruption-contract.md">interruption contract</a>). Restoring the
+entry state is not the same as saving an observed interruption, and it lives only in
+<code>run()</code>, never at submission sites. User-visible limits are in the
+<a href="../docs/en/user-guide.md">user guide</a> (section "Interruption and cleanup").</p>
+
+<h2 id="constraints">6. Design constraints</h2>
+<ul class="tight">
+  <li><strong>Spin with <code>LockSupport.parkNanos</code>.</strong> The exit wait parks for 1 ms per
+  iteration, the way <code>FutureTask</code> spins with <code>Thread.yield</code> on a pending
+  interrupt. It uses Java 8 APIs only.</li>
+  <li><strong>No monitor across <code>Thread.interrupt()</code>.</strong> <code>interrupt()</code> is
+  overridable, so the handshake holds no lock while calling it.</li>
+  <li><strong>A never-returning custom interrupt blocks handoff.</strong> If a custom thread's
+  <code>interrupt()</code> never returns, the worker stays in the exit wait. A timeout cannot
+  release it safely, because releasing early would allow exactly the late delivery the handshake
+  forbids.</li>
+  <li><strong>Delivery failure belongs to the canceller.</strong> A <code>SecurityException</code>
+  from <code>interrupt()</code> happens on the cancelling thread; it is not an
+  <code>InterruptedException</code> in the worker. Releasing the flag in <code>finally</code> does
+  not by itself prove that listeners, attribution, and runtime accounting still ran; the contract
+  requires failure paths to check those separately.</li>
+  <li>Execution exit publication stays independent of thread handoff.</li>
+</ul>
 </main>
+
 <script>
-const sequences={old:[
- ['A 尚在执行','任务 A 执行中','runner = worker','同一线程，不同任务','此时中断 worker 可以唤醒 A。',''],
- ['读取 executing = runner，然后暂停','任务 A 执行中','runner = worker；executing = worker','危险窗口打开','取消线程保留了线程引用，但 interrupt() 还没有投递。',''],
- ['仍然暂停','A 退出：runner = null，恢复标志','runner = null；executing = worker','引用已经脱离任务生命周期','清空 runner 不会清空取消线程局部变量里的 executing。',''],
- ['仍然暂停','worker 开始执行无关任务 B','runner = null；executing = worker','线程已经复用','任务间清理已完成，B 正在同一条线程上运行。','bad'],
- ['恢复执行：executing.interrupt()','B 收到 A 的取消中断','runner = null；worker 的中断标志置位','中断越过了任务边界','interrupt() 只认识线程，不认识 A。它命中了当前占用 worker 的 B。','bad'],
- ['cancel(true) 返回','B 的阻塞可能抛 InterruptedException','A 已取消；B 被误伤','错误已经发生','这是迟到投递，不是 B 继承了 A 留下的脏标志。','bad']
-],fixed:[
- ['A 尚在执行','任务 A 执行中','runner = worker；delivering = false','同样的起点','修复仍允许取消线程与任务退出并发。',''],
- ['delivering = true；读取 runner，然后暂停','任务 A 执行中','runner = worker；delivering = true','先登记，再读取','只要取消线程可能保存 worker，退出侧就能观察到投递正在进行。',''],
- ['仍然暂停','A 退出：runner = null；等待投递','runner = null；delivering = true','worker 暂不能交给 B','A 的任务体已退出，但 run() 尚未返回执行器。','good'],
- ['恢复执行：executing.interrupt()','仍在 A 的退出边界内','runner = null；delivering = true','中断被限制在 A 的窗口内','线程还没有执行 B，因此这次中断不会误伤 B。','good'],
- ['finally：delivering = false','等待结束，恢复入口中断标志','runner = null；delivering = false','完成安全交接','投递结束后再清理标志，才能阻止迟到中断越界。','good'],
- ['cancel(true) 返回','worker 开始执行 B','runner = null；delivering = false','B 不受 A 的取消影响','运行线程可以复用；A 的中断投递已经结束。','good']
-]};
-let mode='old',step=0;
-const el=id=>document.getElementById(id);
-function render(){const [c,w,s,title,body,tone]=sequences[mode][step];for(const [id,value] of [['cancel',c],['worker',w]]){el(id).replaceChildren();const span=document.createElement('span');span.className='event '+tone;span.textContent=value;el(id).append(span)}el('state').textContent=s;el('explain').className='explanation '+tone;el('explain').replaceChildren();const strong=document.createElement('strong');strong.textContent=title;el('explain').append(strong,document.createTextNode(body));el('count').textContent=(step+1)+' / 6';el('scrub').value=step;el('back').disabled=step===0;el('next').disabled=step===5;el('old').setAttribute('aria-pressed',mode==='old');el('fixed').setAttribute('aria-pressed',mode==='fixed')}
-el('old').onclick=()=>{mode='old';render()};el('fixed').onclick=()=>{mode='fixed';render()};el('back').onclick=()=>{step=Math.max(0,step-1);render()};el('next').onclick=()=>{step=Math.min(5,step+1);render()};el('scrub').oninput=e=>{step=Number(e.target.value);render()};render();
+(function () {
+  "use strict";
+  var HANDSHAKE_LINES = ["t1", "t2", "t5", "t8", "t9", "t10", "r24", "r25", "r26"];
+
+  // st: runner, prog, deliv, flag, task. Values carry over from the previous step when omitted.
+  var SCENARIOS = {
+    old: {
+      intro: "Teaching model of the failure: the grey lines are the handshake statements. Without them, a delivery that read the runner can land after the thread handoff.",
+      absent: HANDSHAKE_LINES,
+      init: { runner: "null", prog: "n/a", deliv: "n/a", flag: "false", task: "nothing" },
+      steps: [
+        { who: "worker", line: "r4", text: "A.run(): saves and clears the entry flag.", st: { task: "A" } },
+        { who: "worker", line: "r6", text: "Publishes A.runner = worker.", st: { runner: "worker" } },
+        { who: "worker", line: "r14", text: "A's body runs." },
+        { who: "cancel", line: "t3", text: "A's deadline fires; cancel(true) wins and enters interruptTask(). Reads runner = worker.", st: {} },
+        { who: "cancel", line: "t3", text: "Preempted before calling interrupt()." },
+        { who: "worker", line: "r14", text: "A's body returns; set() loses because the future is already cancelled." },
+        { who: "worker", line: "r23", text: "runner = null. No delivery wait.", st: { runner: "null" } },
+        { who: "worker", line: "r32", text: "Restores the entry state (clears the flag) and returns." },
+        { who: "worker", line: "r6", text: "The executor starts B on the same thread. B.run() publishes B's runner.", st: { task: "B" } },
+        { who: "cancel", line: "t6", text: "Resumes: executing.interrupt() hits the worker while it runs B.", st: { flag: "true" }, verdict: "bad" },
+        { who: "worker", line: "r14", text: "B's blocking call throws InterruptedException: B fails from A's cancellation.", verdict: "bad" }
+      ],
+      done: { kind: "bad", text: "B received A's cancellation interrupt. Clearing the runner or the flag between tasks cannot prevent this." }
+    },
+    cancelFirst: {
+      intro: "The canceller registers delivery and reads the non-null runner before the worker withdraws it. The worker waits inside A's run() until delivery ends.",
+      absent: [],
+      init: { runner: "null", prog: "false", deliv: "false", flag: "false", task: "nothing" },
+      steps: [
+        { who: "worker", line: "r4", text: "A.run(): saves and clears the entry flag.", st: { task: "A" } },
+        { who: "worker", line: "r6", text: "Publishes A.runner = worker.", st: { runner: "worker" } },
+        { who: "worker", line: "r14", text: "A's body runs." },
+        { who: "cancel", line: "t1", text: "Deadline: cancel(true) wins. Publishes delivery in progress.", st: { prog: "true" } },
+        { who: "cancel", line: "t3", text: "Reads runner = worker." },
+        { who: "cancel", line: "t5", text: "Records the delivery for the log level, then is preempted.", st: { deliv: "true" } },
+        { who: "worker", line: "r14", text: "A's body returns; set() loses to the cancellation." },
+        { who: "worker", line: "r23", text: "Withdraws the runner.", st: { runner: "null" } },
+        { who: "worker", line: "r25", text: "Sees interruptDeliveryInProgress = true and parks, still inside A's run()." },
+        { who: "cancel", line: "t6", text: "executing.interrupt(): the flag lands while the worker is still in A.", st: { flag: "true" } },
+        { who: "cancel", line: "t9", text: "finally: delivery finished.", st: { prog: "false" } },
+        { who: "worker", line: "r32", text: "Leaves the wait and restores the entry state: clears A's leftover flag.", st: { flag: "false" } },
+        { who: "worker", line: "r35", text: "Phase TERMINAL; returns. The executor starts B with a clear flag.", st: { task: "B" }, verdict: "good" }
+      ],
+      done: { kind: "good", text: "The delivery landed inside A's run(), and restoration removed it before the handoff." }
+    },
+    workerFirst: {
+      intro: "The cancel wins while A runs, but the canceller is paused before interruptTask() registers. The worker exits first; the later runner read sees null.",
+      absent: [],
+      init: { runner: "null", prog: "false", deliv: "false", flag: "false", task: "nothing" },
+      steps: [
+        { who: "worker", line: "r6", text: "A.run() publishes A.runner = worker.", st: { runner: "worker", task: "A" } },
+        { who: "worker", line: "r14", text: "A's body runs." },
+        { who: "cancel", line: "t0b", text: "Deadline: cancel(true) wins on A's future, then is preempted before the first statement of interruptTask()." },
+        { who: "worker", line: "r14", text: "A's body returns; set() loses to the cancellation." },
+        { who: "worker", line: "r23", text: "Withdraws the runner.", st: { runner: "null" } },
+        { who: "worker", line: "r24", text: "Reads interruptDeliveryInProgress = false: nothing registered, no wait." },
+        { who: "worker", line: "r35", text: "Restores the entry state and returns; the executor starts B. B has its own future and its own runner field.", st: { task: "B" } },
+        { who: "cancel", line: "t1", text: "Resumes: publishes delivery in progress on A.", st: { prog: "true" } },
+        { who: "cancel", line: "t3", text: "Reads A.runner = null, because the worker's withdrawal came first in the synchronization order." },
+        { who: "cancel", line: "t4", text: "executing == null: no interrupt, and cancellationInterruptDelivered stays false." },
+        { who: "cancel", line: "t9", text: "finally: delivery finished.", st: { prog: "false" }, verdict: "good" }
+      ],
+      done: { kind: "good", text: "B is untouched. If the canceller had registered before the worker's loop read, the worker would wait briefly; the runner read would still see null." }
+    },
+    beforePublish: {
+      intro: "The worker has entered run() but has not published the runner yet. The cancel reads null and delivers nothing; run() then sees the cancellation and skips the body.",
+      absent: [],
+      init: { runner: "null", prog: "false", deliv: "false", flag: "false", task: "nothing" },
+      steps: [
+        { who: "worker", line: "r1", text: "A.run(): phase SUBMITTED to RUNNING succeeds.", st: { task: "A" } },
+        { who: "worker", line: "r4", text: "Saves and clears the entry flag; preempted before publishing the runner." },
+        { who: "cancel", line: "t1", text: "cancel(true) wins; publishes delivery in progress.", st: { prog: "true" } },
+        { who: "cancel", line: "t3", text: "Reads runner = null." },
+        { who: "cancel", line: "t4", text: "No interrupt; the marker is not written." },
+        { who: "cancel", line: "t9", text: "finally: delivery finished.", st: { prog: "false" } },
+        { who: "worker", line: "r6", text: "Publishes A.runner = worker.", st: { runner: "worker" } },
+        { who: "worker", line: "r9", text: "isCancelled() is true: the cancellation preceded the runner read, which preceded this publication." },
+        { who: "worker", line: "r13", text: "The body is not called." },
+        { who: "worker", line: "r23", text: "Withdraws the runner; the wait loop sees false.", st: { runner: "null" } },
+        { who: "worker", line: "r35", text: "Restores the entry state and returns.", st: { task: "next task" }, verdict: "good" }
+      ],
+      done: { kind: "good", text: "Nothing was delivered and the body never ran. A cancellation before run() starts moves the phase to CANCELLED_BEFORE_RUN, and run() returns at its first line." }
+    },
+    self: {
+      intro: "Task code cancels its own future on the runner thread. Delivery completes on that thread before it can reach the exit wait.",
+      absent: [],
+      init: { runner: "null", prog: "false", deliv: "false", flag: "false", task: "nothing" },
+      steps: [
+        { who: "worker", line: "r6", text: "A.run() publishes A.runner = worker.", st: { runner: "worker", task: "A" } },
+        { who: "worker", line: "r14", text: "A's body causes cancel(true) of its own future on this thread." },
+        { who: "worker", line: "t1", text: "interruptTask() on the runner itself: delivery in progress.", st: { prog: "true" } },
+        { who: "worker", line: "t5", text: "Reads runner = this thread; records the delivery.", st: { deliv: "true" } },
+        { who: "worker", line: "t6", text: "Interrupts itself.", st: { flag: "true" } },
+        { who: "worker", line: "t9", text: "finally: delivery finished, before control returns to the body.", st: { prog: "false" } },
+        { who: "worker", line: "r17", text: "A's next blocking call throws InterruptedException (which clears the flag); setException loses to the cancellation.", st: { flag: "false" } },
+        { who: "worker", line: "r18", text: "lateFailureLevel: InterruptedException, delivery recorded, flag clear: Level.FINE." },
+        { who: "worker", line: "r23", text: "Withdraws the runner; the wait loop sees false at once.", st: { runner: "null" } },
+        { who: "worker", line: "r35", text: "Restores the entry state and returns.", st: { task: "next task" }, verdict: "good" }
+      ],
+      done: { kind: "good", text: "Self-cancellation never needs the wait; the late InterruptedException is logged at FINE." }
+    },
+    throws: {
+      intro: "Thread.interrupt() throws on the cancelling thread (for example a SecurityException from a Java 8 access check or a custom thread). The flag is still released.",
+      absent: [],
+      init: { runner: "null", prog: "false", deliv: "false", flag: "false", task: "nothing" },
+      steps: [
+        { who: "worker", line: "r6", text: "A.run() publishes A.runner = worker.", st: { runner: "worker", task: "A" } },
+        { who: "worker", line: "r14", text: "A's body runs." },
+        { who: "cancel", line: "t1", text: "cancel(true) wins; publishes delivery in progress.", st: { prog: "true" } },
+        { who: "cancel", line: "t5", text: "Reads runner = worker; records the delivery.", st: { deliv: "true" } },
+        { who: "cancel", line: "t6", text: "executing.interrupt() throws on this thread. The worker is not interrupted." },
+        { who: "cancel", line: "t9", text: "finally: delivery finished, then the exception propagates to the canceller.", st: { prog: "false" } },
+        { who: "worker", line: "r14", text: "A's body continues uninterrupted and returns; set() loses to the cancellation." },
+        { who: "worker", line: "r24", text: "Withdraws the runner; the wait loop sees false and does not hang.", st: { runner: "null" } },
+        { who: "worker", line: "r35", text: "Restores the entry state and returns; B starts with a clear flag.", st: { task: "B" }, verdict: "good" }
+      ],
+      done: { kind: "neutral", text: "Handoff stays safe. The delivery failure is the canceller's exception, not an InterruptedException in A; completion notification must be checked separately." }
+    }
+  };
+
+  var select = document.getElementById("scenario");
+  var rows = document.getElementById("rows");
+  var counter = document.getElementById("counter");
+  var intro = document.getElementById("intro");
+  var verdict = document.getElementById("verdict");
+  var legend = document.getElementById("legend");
+  var backBtn = document.getElementById("back");
+  var nextBtn = document.getElementById("next");
+  var lines = Array.prototype.slice.call(document.querySelectorAll("pre.code span.l"));
+  var KEYS = ["runner", "prog", "deliv", "flag", "task"];
+  var index = 0; // number of steps applied
+
+  function scenario() { return SCENARIOS[select.value]; }
+
+  function stateAt(sc, count) {
+    var st = {}, k, i;
+    for (k in sc.init) { st[k] = sc.init[k]; }
+    var changed = {};
+    for (i = 0; i < count; i++) {
+      changed = {};
+      var delta = sc.steps[i].st || {};
+      for (k in delta) {
+        if (st[k] !== delta[k]) { changed[k] = true; }
+        st[k] = delta[k];
+      }
+    }
+    return { st: st, changed: changed };
+  }
+
+  function buildRows() {
+    var sc = scenario();
+    rows.textContent = "";
+    sc.steps.forEach(function (step, i) {
+      var tr = document.createElement("tr");
+      var num = document.createElement("td");
+      num.textContent = String(i + 1);
+      var c = document.createElement("td");
+      var w = document.createElement("td");
+      var act = step.who === "cancel" ? c : w;
+      act.className = "act";
+      act.textContent = step.text;
+      var ln = document.createElement("span");
+      ln.className = "ln";
+      ln.textContent = "[" + step.line + "]";
+      act.appendChild(ln);
+      tr.appendChild(num);
+      tr.appendChild(c);
+      tr.appendChild(w);
+      if (step.verdict) { tr.classList.add(step.verdict); }
+      rows.appendChild(tr);
+    });
+    lines.forEach(function (el) {
+      var id = el.getAttribute("data-line");
+      el.classList.toggle("absent", sc.absent.indexOf(id) >= 0);
+    });
+    legend.textContent = sc.absent.length
+      ? "Struck-out lines: handshake statements removed in this teaching model."
+      : "Highlighted line: the statement the current step executes. Tags like [t3] and [r23] name lines in the panels above.";
+    intro.textContent = sc.intro;
+  }
+
+  function render() {
+    var sc = scenario();
+    var total = sc.steps.length;
+    Array.prototype.forEach.call(rows.children, function (tr, i) {
+      tr.classList.toggle("past", i < index - 1);
+      tr.classList.toggle("current", i === index - 1);
+      tr.classList.toggle("future", i >= index);
+    });
+    var current = index > 0 ? sc.steps[index - 1] : null;
+    lines.forEach(function (el) {
+      el.classList.toggle("on", current !== null && el.getAttribute("data-line") === current.line);
+    });
+    var s = stateAt(sc, index);
+    KEYS.forEach(function (k) {
+      var cell = document.getElementById("s-" + k);
+      cell.textContent = s.st[k];
+      cell.classList.toggle("changed", !!s.changed[k] && index > 0);
+    });
+    var kind = "neutral", text = "Press Next to step through the interleaving.";
+    if (index === total) {
+      kind = sc.done.kind; text = sc.done.text;
+    } else if (current && current.verdict) {
+      kind = current.verdict; text = current.verdict === "bad" ? "Wrong task interrupted." : "Safe handoff.";
+    } else if (current) {
+      text = "Step " + index + " of " + total + ".";
+    }
+    verdict.className = "verdict " + kind;
+    verdict.textContent = text;
+    counter.textContent = "step " + index + " / " + total;
+    backBtn.disabled = index === 0;
+    nextBtn.disabled = index === total;
+  }
+
+  select.addEventListener("change", function () { index = 0; buildRows(); render(); });
+  nextBtn.addEventListener("click", function () {
+    if (index < scenario().steps.length) { index++; render(); }
+  });
+  backBtn.addEventListener("click", function () {
+    if (index > 0) { index--; render(); }
+  });
+  document.getElementById("reset").addEventListener("click", function () { index = 0; render(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "SELECT" || e.target.tagName === "INPUT")) { return; }
+    if (e.key === "ArrowRight") { nextBtn.click(); }
+    else if (e.key === "ArrowLeft") { backBtn.click(); }
+  });
+
+  buildRows();
+  render();
+})();
 </script>
+</body>
 </html>

@@ -1,5 +1,9 @@
 # Runner interrupt delivery
 
+> This document is the implementation basis of the runner exit and cancel-interrupt delivery
+> handshake: the failure it removes, the protocol, and the volatile-ordering proof. The normative
+> MUST/MUST NOT items live in the [interruption contract](interruption-contract.md#cancel-interrupt-delivery).
+
 ## Failure and user behavior
 
 This record reproduces the failure through the internal single-task submission path
@@ -19,7 +23,8 @@ only for the single winning `cancel(true)`, so there is only one delivery writer
 The cancelling thread publishes delivery in progress before reading runner and clears
 the flag in finally after calling interrupt. The executing thread clears runner before
 waiting out delivery, then restores its entry interrupt state and returns to its owner.
-The normative MUST/MUST NOT requirements live in the interruption contract's "取消中断投递不越界" section.
+The normative MUST/MUST NOT requirements live in the interruption contract's "cancel-interrupt
+delivery stays within bounds" section.
 
 Volatile accesses have a total synchronization order. If cancellation reads a non-null
 runner, its flag publication precedes that read and the runner's withdrawal. The exiting
@@ -38,64 +43,10 @@ volatile `cancellationInterruptDelivered` flag. Interrupt synchronizes-with the 
 (JLS 17.4.4), so a runner that throws `InterruptedException` because of this delivery reads the
 flag; a cancellation that reads a null runner writes nothing. A future runs at most once, so the
 flag cannot reach a later task on the same thread. The flag only selects the log level; the rule is
-in the synchronous-exit contract, section 4, and the MUST items in the interruption contract.
+in the [synchronous-exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup) and the MUST items in the interruption contract.
 
-Use Thread.yield like FutureTask's pending-interrupt wait, with Java 8 APIs only. Do not
+Wait with a short `LockSupport.parkNanos` spin, as FutureTask spins with `Thread.yield` on a
+pending interrupt, using Java 8 APIs only. Do not
 hold a monitor across the overridable Thread.interrupt method. A custom interrupt that
 never returns also prevents safe thread handoff; a timeout cannot safely release it.
 Execution exit publication remains independent of thread handoff.
-
-## Verification and review
-
-- Before the fix, the JDK 25 targeted regression failed: the worker entered the next task
-  while delivery was paused. The prior Java 8 standalone probe also observed B interrupted.
-- New regressions cover paused delivery and interrupt throwing SecurityException.
-- Final JDK 25 `mvn -o test`: 775 tests, zero failures or errors; Spotless applied.
-  The final working-tree source also passes the standalone Java 8 delayed-delivery probe.
-- Reverse verification: temporarily removing the exit wait makes the next-task regression fail;
-  moving completion publication out of finally makes the throwing-delivery regression fail with
-  the runner still alive. Both safeguards restored before final verification. The self-cancel
-  test is an additional compatibility guard, not a claim of newly fixed self-cancel behavior.
-- An initial full-suite run overlapped PIT test compilation and suffered missing test-class
-  errors. Discarded that result and reran the suite serially after PIT, producing the green result
-  above. No production change was made in response to the contaminated run.
-
-### Independent adversarial review
-
-A separate GPT-6 Astra reviewer, with a 15-minute budget and no editing permission, reviewed
-interleavings, contract versus implementation, test quality, Java 8, generics, inline execution,
-self-cancellation and throwing delivery. The review seat remains open as an audit trail.
-
-- Retained: the original negative 200ms observation could pass unfixed code if the worker was
-  not scheduled. Added a callable-release cleanup-progress gate before that observation and
-  reverse-verified failure without the wait. This strengthens scheduling evidence; it does not
-  claim a scheduler fairness guarantee.
-- Retained: a missing-finally mutation could strand a non-daemon spinner. Made test threads
-  daemon threads while retaining bounded joins and explicit exit assertions.
-- Retained: add explicit self-cancel and interrupted-entry coverage. Added a test proving clean
-  execution entry and restoration of the borrowed thread's original true flag after self-cancel.
-- Final review maps each delivery-section MUST/MUST NOT to implementation and finds no blocking
-  defects. No findings were rejected; optional suggestions above were implemented.
-
-### PIT classification
-
-Final run scoped mutation to ExecutionPhaseHintFuture and selected root-package tests:
-56 mutations, 41 killed, 10 survived, 5 no coverage; source line coverage 133/133.
-The new exit-wait conditional is killed. Configured PIT mutators do not mutate volatile field
-write ordering or remove finally assignments; the reverse checks cover those safeguards.
-
-Every survivor and uncovered mutation is classified below, with independent reviewer input:
-
-| Mutated behavior | Count | Disposition |
-| --- | ---: | --- |
-| Terminal phase OR condition | 4 survived, 2 uncovered | Observationally equivalent: terminal notification and observer release still happen; no reader distinguishes the remaining non-SUBMITTED states for admission. These are not coverage gaps. |
-| Cached/live cancellation OR condition | 2 survived, 2 uncovered | Existing phase-reporting test gaps, including spurious cancel phases on execution failure and exceptional delivery before afterDone; uncovered entries are duplicated exceptional-finally bytecode. No handshake mutation survived. |
-| claimExecution always returns true | 1 survived | Equivalent under production slot ownership: claimRunning still executes; a failed claim observes SKIPPED, published only after callable was cleared, so the subsequent callable read still prevents execution execution. |
-| Failed submission claim reports success | 1 survived | Existing lost-claim return-value coverage gap. |
-| Error-log supplier returns empty text | 1 survived | Existing diagnostic content coverage gap, not equivalent logging. |
-| Error logging classification negated | 1 survived | Existing diagnostic severity/classification coverage gap. |
-| Entry-flag restoration conditional, exceptional-finally copy | 1 uncovered | Existing exceptional cleanup branch coverage gap; ordinary restoration is covered by the added compatibility test. |
-
-The seven equivalent mutations and eight pre-existing mutation gaps are recorded rather than silently
-included in the fix's coverage claim. The first run selecting only the future's unit test was
-superseded by this wider test selection; mutation scope stayed on the touched class.

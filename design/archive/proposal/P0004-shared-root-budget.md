@@ -1,5 +1,12 @@
 # 共享 root 预算
 
+> Archived 2026-11-17. Reason: dormant — untouched since 2026-11-07, with no
+> in-flight work or decision expected in the current development line. Direction
+> remains open; re-entry is a maintainer decision: move back to
+> design/proposal/ and restore the route row in one commit. Content and
+> links are as of the archive date and are not maintained.
+
+
 ## 蒸馏摘要
 
 - 核心出发点：不同同步动态范围中的 root 调用共用端到端预算，减少人工折算剩余时间。
@@ -10,20 +17,21 @@
 
 ## 目标与论证
 
-依据：[MultiTaskContext](../../src/main/java/io/github/monadrome/parallelinscope/MultiTaskContext.java)、
+依据：[MultiTaskContext](../../core/src/main/java/io/github/monadrome/parallelinscope/MultiTaskContext.java)、
 [第一性原理](../first-principles.md)。嵌套调用已有 min deadline；缺口在多个独立 root。
 
 当前最稳妥的结构化写法是放进一个外层成员，然后让顺序步骤继承预算：
 
 ```java
+TaskKey<List<Report>> pipeline = TaskKey.named("pipeline");
 runtime.group("request", totalTimeout)
-        .par(TaskKey.<List<Report>>named("pipeline"), coordinatorPar, () -> {
+        .par(pipeline, coordinatorPar, () -> {
             List<Value> values = ioPar.map(ids, this::fetch,
                     BatchOptions.inheritTimeout("fetch")).valuesOrThrow();
             return reportPar.map(values, this::render,
                     BatchOptions.inheritTimeout("render")).valuesOrThrow();
         })
-        .runAll().valuesOrThrow().typedValues();
+        .runAll().valuesOrThrow().valueOf(pipeline);
 ```
 
 这是可行替代。`coordinatorPar` 可以注册 Guava 的 direct executor service，在调用线程执行
