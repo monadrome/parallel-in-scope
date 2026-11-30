@@ -213,30 +213,37 @@ final class CancellationToken {
             ScheduledExecutorService timer,
             JoinPolicy joinPolicy) {
         boolean failFast = checkNotNull(joinPolicy, "joinPolicy cannot be null") == JoinPolicy.FAIL_FAST;
-        return bindOutcome(futures, submitCanceller, timer, allFutures -> {
-            // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
-            ListenableFuture<?> outcome = failFast ? Futures.allAsList(futures) : Futures.successfulAsList(futures);
-            Futures.addCallback(
-                    outcome,
-                    new FutureCallback<Object>() {
-                        @Override
-                        public void onSuccess(@Nullable Object result) {
-                            transitionTo(COMPLETED);
-                        }
+        return bindOutcome(futures, submitCanceller, timer, allFutures -> joinOutcome(futures, allFutures, failFast));
+    }
 
-                        @Override
-                        public void onFailure(Throwable failure) {
-                            /* An await-all aggregate never fails; it is only ever cancelled through the
-                             * futureToken bridge, after another transition already committed. */
-                            if (failFast) {
-                                transitionTo(FAIL_FAST);
-                                cancelBoundWork(allFutures);
-                            }
+    /**
+     * Builds the join-policy business outcome over {@code futures} and connects its commit: {@code
+     * COMPLETED} on success, and under fail-fast {@code FAIL_FAST} plus cancellation on failure.
+     */
+    private <T> ListenableFuture<?> joinOutcome(
+            List<? extends ListenableFuture<T>> futures, ListenableFuture<?> allFutures, boolean failFast) {
+        // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
+        ListenableFuture<?> businessOutcome = failFast ? Futures.allAsList(futures) : Futures.successfulAsList(futures);
+        Futures.addCallback(
+                businessOutcome,
+                new FutureCallback<Object>() {
+                    @Override
+                    public void onSuccess(@Nullable Object result) {
+                        transitionTo(COMPLETED);
+                    }
+
+                    @Override
+                    public void onFailure(Throwable failure) {
+                        /* An await-all aggregate never fails; it is only ever cancelled through the
+                         * futureToken bridge, after another transition already committed. */
+                        if (failFast) {
+                            transitionTo(FAIL_FAST);
+                            cancelBoundWork(allFutures);
                         }
-                    },
-                    directExecutor());
-            return outcome;
-        });
+                    }
+                },
+                directExecutor());
+        return businessOutcome;
     }
 
     /**
