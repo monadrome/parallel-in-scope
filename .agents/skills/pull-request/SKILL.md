@@ -126,6 +126,8 @@ once; if that also fails, post the draft and say in your report that the pass di
   [Comments](#comments), naming what changed since the last review: a body edit notifies no one.
 - Read the posted body back with `gh pr view <n> --json title,body,isDraft` and compare it with
   the file.
+- Run the [pr-brief skill](../pr-brief/SKILL.md) on the posted PR and show its brief to the
+  maintainer. Repeat it after every refresh in step 6.
 
 ## 6. Refresh
 
@@ -134,7 +136,7 @@ When the development line moved, follow PR rebase in Delivery And CI in
 pushed, and its new head's CI watched; any other branch is reported as behind. After new commits, a gate result, a pushed rebase, or a review round, update
 the goal if the scope moved, the
 commit map, the verification table, the evidence SHAs, and the open asks; then post, comment if
-reviewed, and read back. Before `gh pr ready <n>` or asking for merge, reread the whole body
+reviewed, read back, and run the [pr-brief skill](../pr-brief/SKILL.md) again. Before `gh pr ready <n>` or asking for merge, reread the whole body
 against the final range so it still describes what the PR does.
 
 ## Comments
