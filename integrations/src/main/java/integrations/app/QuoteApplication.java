@@ -61,14 +61,14 @@ public final class QuoteApplication {
 
     private static void print(String label, TaskBatchResult<Quote> batch, CircuitBreaker breaker) {
         System.out.println("== " + label + " (breaker " + breaker.getState() + ")");
-        System.out.println("   " + batch.outcomeCounts());
+        System.out.println("   " + batch.terminationKindCounts());
         for (ImmediateResult<Quote> result : batch.results()) {
             System.out.println("   "
                     + result.fold(
                             String::valueOf,
-                            userFailure -> "failed: " + userFailure.getMessage(),
-                            submissionFailure -> "submission failed: " + submissionFailure.getMessage(),
-                            (outcome, detail) -> outcome.name()));
+                            cause -> (cause.submissionRejected() ? "submission failed: " : "failed: ")
+                                    + cause.cause().getMessage(),
+                            reason -> reason.kind().name()));
         }
     }
 

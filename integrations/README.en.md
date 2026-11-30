@@ -65,7 +65,8 @@ A `SocketTimeoutException` stays a downstream failure.
 - Resilience4j 1.7 waits between attempts with `Thread.sleep`. An interrupt there comes out as an
   **undeclared `InterruptedException` with the interrupt flag cleared**. `call` restores the flag and
   translates it to `CancellationException`, keeping the original as the cause. A deadline during the
-  backoff therefore ends the element as `TIMEOUT` within the deadline, not after the backoff.
+  backoff therefore ends the element `CANCELLED` with reason `DEADLINE_EXCEEDED` within the
+  deadline, not after the backoff.
 - An open breaker returns the fallback, so that element succeeds with a degraded value. Other
   failures fail the element after retries and trigger the batch's fail-fast as usual.
 

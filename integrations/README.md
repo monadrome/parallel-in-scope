@@ -55,7 +55,7 @@ fail-fast、截止时间、`cancelOn` 会中断运行中的任务体，任务体
 - 每次尝试先调用 `Checkpoints.checkpoint()`：退避期间请求被非中断式取消后，不会再发起下一次尝试。
 - Resilience4j 1.7 用 `Thread.sleep` 做重试退避，退避被中断时会**以未声明的 `InterruptedException` 抛出，且中断标志已被清除**。
   `call` 恢复中断标志，并把它转换为以原异常为 cause 的 `CancellationException`。因此退避期间到达截止时间，
-  元素会在截止时间内以 `TIMEOUT` 结束，而不是等退避结束。
+  元素会在截止时间内以 `CANCELLED`（`DEADLINE_EXCEEDED`）结束，而不是等退避结束。
 - 熔断器打开时返回降级值，该元素以降级值成功。其他失败在重试耗尽后照常让元素失败，并触发批次的 fail-fast。
 
 ## Sentinel：`integrations.sentinel.SentinelGuard`
