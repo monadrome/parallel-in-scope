@@ -1,0 +1,89 @@
+package io.github.monadrome.parallelinscope;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.google.common.util.concurrent.SettableFuture;
+import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/**
+ * The freeze of a {@link Par#raceK} batch waits for the race decision.
+ *
+ * <p>Interleaving: the settling thread publishes an element's settle pin, which releases the
+ * freezing thread, and only then runs the race listener registered on that pin, which commits the
+ * token. A gate registered on the pin ahead of the race holds the settling thread between those
+ * two steps while the freezing thread proceeds. The freeze must not read the token until the race
+ * has completed.
+ */
+@Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class BatchRaceFreezeOrderTest {
+
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+
+    @AfterEach
+    void cleanUp() {
+        timer.shutdownNow();
+    }
+
+    @Test
+    void theFreezeWaitsForTheRaceToCommitTheToken() throws Exception {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<String> element = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, Collections.singletonList(element));
+        CountDownLatch gateEntered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ((Task<String>) batch.results().get(0))
+                .terminationFuture()
+                .addListener(
+                        () -> {
+                            gateEntered.countDown();
+                            SettleSignallingExecutor.await(release);
+                        },
+                        Runnable::run);
+        QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer);
+
+        Thread settler = new Thread(() -> element.set("reply"), "settler");
+        settler.start();
+        SettleSignallingExecutor.await(gateEntered);
+        AtomicReference<@Nullable BatchRaceResult<String>> frozen = new AtomicReference<>();
+        AtomicReference<@Nullable Throwable> freezeFailure = new AtomicReference<>();
+        Thread freezer = new Thread(
+                () -> {
+                    try {
+                        frozen.set(batch.finishRace(race));
+                    } catch (Throwable failure) {
+                        freezeFailure.set(failure);
+                    }
+                },
+                "freezer");
+        freezer.start();
+        awaitParkedOrFinished(freezer);
+        release.countDown();
+        settler.join(TimeUnit.SECONDS.toMillis(10));
+        freezer.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertThat(freezeFailure.get()).isNull();
+        BatchRaceResult<String> result = frozen.get();
+        assertThat(result).isNotNull();
+        TerminationAssertions.assertScopeSucceeded(result.termination());
+        assertThat(result.winnerIndices()).containsExactly(0);
+    }
+
+    /** Returns once the thread has finished or parked; the pin it first waits on is already set. */
+    private static void awaitParkedOrFinished(Thread thread) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread.getState() != Thread.State.TERMINATED
+                && thread.getState() != Thread.State.WAITING
+                && System.nanoTime() < deadline) {
+            Thread.sleep(1);
+        }
+    }
+}
