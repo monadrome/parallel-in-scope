@@ -55,6 +55,8 @@ sections, one to three lines each, and write `none` rather than dropping one:
   lacks, with where it is defined. Start from the description's `New` section and check it
   against the diff. A missing, incomplete, or unsupported item is a description mismatch: report
   it first and send the PR back through the pull-request refresh, which owns the description.
+  A runner-rendered PR (`auto/issue-*`) has no `New` section by design; derive New from the
+  diff and report no mismatch.
 - **Read first**: up to three paths in order, then what to skip and how to recognize it.
 - **Reader impact**: what existing readers, callers, or agents see differently afterward, what
   they lose, and what could confuse them.
