@@ -175,6 +175,8 @@ class ParMapAndCombineTest {
                     .isEqualTo(2);
             TerminationAssertions.assertUserFailure(result.terminalResult().termination());
             assertThat(result.terminalResult().failure()).isSameAs(combineFailure);
+            TerminationAssertions.assertScopeFailed(result.termination(), FailureCause.Kind.USER_CODE_FAILURE);
+            assertThat(result.termination().failure()).isSameAs(combineFailure);
             assertThatThrownBy(result::terminalValueOrThrow)
                     .isInstanceOf(java.util.concurrent.CompletionException.class)
                     .hasCauseReference(combineFailure);
