@@ -173,7 +173,7 @@ attributed `DEADLINE_EXCEEDED` through `originState()`. An unbound member can al
 `PROPAGATED_CANCELLED`. A nested batch's own timeout appears to the outer layer only as a member
 result — whoever owns the deadline that fired reports `DEADLINE_EXCEEDED`.
 
-### 8.4.1 The token → reason attribution mapping (single implementation)
+### 8.4.1 The token → reason attribution mapping (single implementation) <a id="outcome-attribution-mapping"></a>
 
 The "read the token to attribute the cancellation" mapping above is implemented exactly once, in
 the root package's package-private `TokenOutcomes.cancellationReason(token, source,
