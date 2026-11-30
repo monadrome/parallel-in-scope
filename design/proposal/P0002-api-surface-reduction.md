@@ -121,16 +121,6 @@ wholesale consolidation.
     and historical records — kept as-is; `migration-v0.2.md` is a historical comparison table —
     untouched.
 
-## N3 (weak candidate, optional): `TaskGroupResult.valuesResult()`
+## N3: `TaskGroupResult.valuesResult()`
 
-Mentioned only in migration documentation and 3 tests (`SynchronousExecutionTest`). The
-non-throwing failure-inspection path is already covered by `outcome()` + `results()` +
-`resultOf(String)`; `valuesOrThrow()` is the documented main path.
-
-- **Before:** `ImmediateResult<GroupValues<V>> vr = result.valuesResult();`
-- **After:** `if (result.termination() == TaskTermination.SUCCESS) { GroupValues<V> v = result.valuesOrThrow(); }`
-  or go per member through `results()`.
-- **Failure mode removed:** two paths coexisting with `valuesOrThrow()`, requiring readers to
-  compare their semantic difference (`ImmediateResult` wrapping vs. direct throw).
-- **Note:** if deletion is decided, `TaskGroupResult`'s other accessors are **untouched**
-  (retention reasons in the decision-log entry); this item is independently severable.
+Split into [P0042](P0042-group-values-result-reduction.md); this proposal no longer carries it.
