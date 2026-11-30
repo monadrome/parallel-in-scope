@@ -6,7 +6,6 @@
 > Applications on `0.2.x`
 > should continue on to [Migrating to v0.3](migration-v0.3.md).
 
-
 Version `0.2.0` replaces the mutable configuration-and-resolver API with an immutable execution topology. This is a source-breaking migration.
 
 The publishing identity also moves because the GitHub account was renamed `huatalk` → `monadrome`: `io.github.huatalk:parallel-in-scope` becomes `io.github.monadrome:parallel-in-scope`, and the root Java package `io.github.huatalk.parallelinscope` becomes `io.github.monadrome.parallelinscope`. Update dependency coordinates, imports, `package` declarations, and service-loading names. `0.1.0` stays published under the old coordinates on Maven Central.
@@ -279,7 +278,7 @@ close time, so a close triggered by an expired deadline returns right after canc
 that ignores interruption can hold `close()` at most until the deadline.
 `closeGrace(Duration.ZERO)` makes `close()`
 cancel-only; an interrupted wait restores the interrupt flag and returns; a grace elapsed with
-bodies still running remains visible through the frozen `unexitedExecutions()` map. Callers that only
+bodies still running is logged at WARN level with the outstanding task names. Callers that only
 want to issue the cancellation request must use `cancel()` instead of relying on `close()` being
 non-blocking.
 
