@@ -1,0 +1,19 @@
+CONTRIBUTING.md
+  s_86c2de38cb2b0b::t_5d0d7e7c78eb1b 88-95,101-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "3941eb4a030f0ec54f5ec8bd2394b599b8ac257c",
+  "prompts": {},
+  "sessions": {
+    "s_86c2de38cb2b0b": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_bc41b129-31e2-428b-a816-a6142a9db6d6",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
