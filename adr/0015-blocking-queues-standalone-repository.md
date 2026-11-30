@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-15
 - Decision scope: the source ownership and version cadence of `io.github.monadrome:blocking-queues`
-- Stability: beta
+- Stability: stable
 - Category: non-core
 - Supersedes: the same-repository reactor and version-synchronization parts of
   [ADR 0013](0013-standalone-blocking-queues-artifact.md)

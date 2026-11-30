@@ -36,7 +36,7 @@ by default. Check `git status --short design/` for uncommitted analysis inputs.
 | [batch-terminal-combine.md](batch-terminal-combine.md) | `Par.mapAndCombine` combine invariants; read when changing the batch combine's lifecycle or attribution |
 | [batch-settle-attribution.md](batch-settle-attribution.md) | Batch elements attributed when they settle; read when changing how batch outcomes freeze |
 | [task-group-adopted-futures.md](task-group-adopted-futures.md) | Group members adopting external futures; read when changing `adopt` ownership, cancellation, or values |
-| [task-termination-and-scope.md](task-termination-and-scope.md) | `[beta]` Task and scope termination model, the single primary termination of a Batch or Group; read when changing termination, claims, or primary-termination selection |
+| [task-termination-and-scope.md](task-termination-and-scope.md) | Task and scope termination model, the single primary termination of a Batch or Group; read when changing termination, claims, or primary-termination selection |
 
 Related decisions (load only when the task touches the corresponding decision background or boundary):
 
@@ -55,7 +55,7 @@ Related decisions (load only when the task touches the corresponding decision ba
 | Document | Summary |
 |---|---|
 | [task-graph.md](task-graph.md) | Runtime executor wait graph; read when changing wait recording, cycle detection, or its reports |
-| [task-identity.md](task-identity.md) | `[beta]` Unit and group-run identities (`TaskId`); read when minting or comparing task identities |
+| [task-identity.md](task-identity.md) | Unit and group-run identities (`TaskId`); read when minting or comparing task identities |
 
 Related decisions:
 

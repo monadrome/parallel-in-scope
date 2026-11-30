@@ -5,7 +5,7 @@
 - Decision scope: whether tasks and entries carry a workload declaration (`TaskType`), the
   submission-time comparison of the two declarations, and the runtime low-CPU screen; which of
   their enqueue-refusal and log-delivery rules remain
-- Stability: beta
+- Stability: stable
 - Category: core
 - Supersedes: [ADR 0008](0008-tasktype-as-workload-fit-diagnostic.md) and
   [ADR 0010](0010-always-on-workload-fit-screening.md); the `TaskType` declaration in

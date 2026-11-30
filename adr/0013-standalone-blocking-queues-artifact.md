@@ -4,7 +4,7 @@
 - Date: 2026-11-07
 - Decision scope: the artifact and package boundary of `DrainingBlockingQueue` and
   `ResizableBlockingQueue`
-- Stability: beta
+- Stability: stable
 - Category: non-core
 - Supersedes: ADR 0006 (queues published in the same artifact as core, retired; its conclusions and
   rejection reasons are in the [decision-log](../design/decision-log.md))

@@ -1,8 +1,5 @@
 # Task Termination and Scope Reason Contract
 
-> Stability: beta — the behavior this contract constrains exists only on the `0.5.0-SNAPSHOT`
-> development line, not in stable `0.4.1`.
-
 > This document is the current contract for `TaskTermination`, Batch/Group scope termination,
 > the execution claim, and live task state. It separates logical termination, execution exit,
 > and post-exit observation into three layers; a termination describes the outcome only and
