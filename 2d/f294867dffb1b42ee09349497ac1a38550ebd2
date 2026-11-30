@@ -1,0 +1,19 @@
+.agents/skills/pr-brief/SKILL.md
+  s_eea40e05f78453::t_b80e29a26de777 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "2df294867dffb1b42ee09349497ac1a38550ebd2",
+  "prompts": {},
+  "sessions": {
+    "s_eea40e05f78453": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_f076f7b3-f9be-4d93-91a1-462fe1f3f467",
+        "model": "claude-sonnet-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
