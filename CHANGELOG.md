@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 
 - Add a per-scope `JoinPolicy`: `BatchOptions.joinPolicy(JoinPolicy)` and
