@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Check that relative Markdown links point to files or directories in the repo.
 
-A link with a fragment into a Markdown file must also name an anchor in that file: a
-heading slug (GitHub or MkDocs style), an attr_list `{#id}`, or an HTML `id`/`name`.
+A link with a fragment into a Markdown file must also name an anchor in that file, as
+GitHub or MkDocs resolves it: a heading slug, an HTML `id`/`name`, or (MkDocs only) an
+attr_list `{#id}`, which replaces that heading's MkDocs slug.
 """
 
 from __future__ import annotations
@@ -39,9 +40,25 @@ ATTR_ID_RE = re.compile(r"\{[^}]*#([^\s}]+)[^}]*\}")
 HTML_ID_RE = re.compile(r"<[a-zA-Z][^>]*\s(?:id|name)=[\"']([^\"']+)[\"']")
 
 
+CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1")
+
+
+def without_code_spans(text: str) -> str:
+    return CODE_SPAN_RE.sub("", text)
+
+
 def plain_heading(text: str) -> str:
-    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    return re.sub(r"[`*_~]|<[^>]+>", "", text).strip()
+    """Return a heading's rendered text: code spans verbatim, markup and tags dropped."""
+    parts = []
+    for index, piece in enumerate(CODE_SPAN_RE.split(text)):
+        if index % 3 == 2:
+            parts.append(piece)
+        elif index % 3 == 0:
+            piece = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", piece)
+            piece = re.sub(r"<[^>]+>", "", piece)
+            piece = re.sub(r"(?<!\w)([*_~]+)(\S(?:.*?\S)?)\1(?!\w)", r"\2", piece)
+            parts.append(piece)
+    return "".join(parts).strip()
 
 
 def github_slug(text: str) -> str:
@@ -53,10 +70,21 @@ def mkdocs_slug(text: str) -> str:
     return re.sub(r"[-\s]+", "-", re.sub(r"[^\w\s-]", "", value).strip().lower())
 
 
+def mkdocs_unique(slug: str, used: set[str]) -> str:
+    """Number a slug as Python-Markdown's toc does: `x`, `x_1`, `x_2`; an empty slug starts at `_1`."""
+    while slug in used or not slug:
+        numbered = re.match(r"^(.*)_([0-9]+)$", slug)
+        slug = f"{numbered.group(1)}_{int(numbered.group(2)) + 1}" if numbered else f"{slug}_1"
+    used.add(slug)
+    return slug
+
+
 @lru_cache(maxsize=None)
 def anchors(path: Path) -> frozenset[str]:
+    """Return the fragments GitHub or MkDocs resolve in a Markdown file."""
     found: set[str] = set()
-    seen: dict[str, int] = {}
+    github_seen: dict[str, int] = {}
+    mkdocs_used: set[str] = set()
     fence = None
     for line in path.read_text(encoding="utf-8").splitlines():
         marker = FENCE_RE.match(line)
@@ -69,22 +97,24 @@ def anchors(path: Path) -> frozenset[str]:
             continue
         if fence is not None:
             continue
-        found.update(HTML_ID_RE.findall(line))
+        found.update(HTML_ID_RE.findall(without_code_spans(line)))
         heading = HEADING_RE.match(line)
         if heading:
-            found.update(heading_ids(heading.group(1), seen))
+            found.update(heading_ids(heading.group(1), github_seen, mkdocs_used))
     return frozenset(found)
 
 
-def heading_ids(text: str, seen: dict[str, int]) -> set[str]:
-    """Return a heading's explicit ids and slugs, numbering repeats GitHub- and MkDocs-style."""
-    ids = set(ATTR_ID_RE.findall(text))
-    bare = ATTR_ID_RE.sub("", text)
-    for slug in {github_slug(text), github_slug(bare), mkdocs_slug(bare)}:
-        count = seen.get(slug, 0)
-        seen[slug] = count + 1
-        ids.update({slug} if count == 0 else {f"{slug}-{count}", f"{slug}_{count}"})
-    return ids
+def heading_ids(text: str, github_seen: dict[str, int], mkdocs_used: set[str]) -> set[str]:
+    """Return the ids GitHub and MkDocs give one heading, numbering repeats per renderer."""
+    slug = github_slug(text)
+    count = github_seen.get(slug, 0)
+    github_seen[slug] = count + 1
+    ids = {slug if count == 0 else f"{slug}-{count}"}
+    explicit = ATTR_ID_RE.findall(without_code_spans(text))
+    if explicit:
+        mkdocs_used.update(explicit)
+        return ids | set(explicit)
+    return ids | {mkdocs_unique(mkdocs_slug(text), mkdocs_used)}
 
 
 def missing_anchor(path: Path, fragment: str) -> bool:
@@ -98,15 +128,16 @@ def markdown_files(path: Path):
         yield from path.rglob("*.md")
 
 
-def target_exists(source: Path, path: Path, raw_path: str) -> bool:
+def resolve_target(source: Path, path: Path, raw_path: str) -> Path | None:
+    """Return the file a link reaches, or None; English pages may reach Chinese-only pages."""
     if path.exists():
-        return True
+        return path
 
     # English pages may link to a Chinese-only page by its generated site route.
     try:
         source_path = source.relative_to(ROOT / "docs" / "en").with_suffix("")
     except ValueError:
-        return False
+        return None
 
     # English is the default locale, so its generated pages live at the site root.
     page_route = source_path.parent if source.stem == "index" else source_path
@@ -114,7 +145,10 @@ def target_exists(source: Path, path: Path, raw_path: str) -> bool:
     if site_path.parts[:1] == ("zh",):
         site_path = PurePosixPath(*site_path.parts[1:])
     localized_path = ROOT / "docs" / "zh" / Path(*site_path.parts)
-    return localized_path.with_suffix(".md").exists() or (localized_path / "index.md").exists()
+    for candidate in (localized_path.with_suffix(".md"), localized_path / "index.md"):
+        if candidate.exists():
+            return candidate
+    return None
 
 
 ARCHIVE_ROOT = ROOT / "design" / "archive"
@@ -146,9 +180,10 @@ def main() -> int:
                         f"{source.relative_to(ROOT)}: live document links into the design"
                         f" archive: {raw_target}")
                     continue
-                if not target_exists(source, path, parsed.path):
+                resolved = resolve_target(source, path, parsed.path)
+                if resolved is None:
                     errors.append(f"{source.relative_to(ROOT)}: missing target: {raw_target}")
-                elif missing_anchor(path, parsed.fragment):
+                elif missing_anchor(resolved, parsed.fragment):
                     errors.append(f"{source.relative_to(ROOT)}: missing anchor: {raw_target}")
 
     if errors:

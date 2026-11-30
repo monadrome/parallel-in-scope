@@ -63,18 +63,45 @@ class LocalLinksTest(GateCase):
         self.write("design/other.md", "\n".join([
             "# Other",
             "## 7.3 `bind` before *handoff*",
+            '## 4.1 Typed keys <a id="typed-keys"></a>',
             "## Freeze {#submission-freeze}",
             '<a id="legacy-anchor"></a>',
+            "## `TaskKey<T>` and task_id",
             "## Repeat",
             "## Repeat",
+            "## 取消语义",
             "## 取消语义",
         ]) + "\n")
         self.write("design/contract.md", "# Contract\n" + " ".join(
             f"[x](other.md#{anchor})" for anchor in (
-                "73-bind-before-handoff", "submission-freeze", "freeze", "legacy-anchor",
-                "repeat", "repeat-1", "取消语义")) + "\n")
+                "73-bind-before-handoff", "typed-keys", "41-typed-keys", "submission-freeze",
+                "freeze-submission-freeze", "legacy-anchor", "taskkeyt-and-task_id", "repeat",
+                "repeat-1", "repeat_1", "取消语义", "取消语义-1", "_1", "_2")) + "\n")
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_explicit_id_replaces_the_bare_slug(self):
+        self.write("design/other.md", "# Other\n## Freeze {#submission-freeze}\n")
+        self.write("design/contract.md", "# Contract\nSee [bare](other.md#freeze).\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing anchor: other.md#freeze", result.stdout)
+
+    def test_html_ids_inside_code_spans_are_not_anchors(self):
+        self.write("design/other.md", '# Other\nWrite `<a id="example"></a>` before a heading.\n')
+        self.write("design/contract.md", "# Contract\nSee [example](other.md#example).\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing anchor: other.md#example", result.stdout)
+
+    def test_fragment_into_a_chinese_only_page_is_checked(self):
+        self.write("docs/zh/guide.md", "# 指南\n## 取消\n")
+        self.write("docs/en/index.md",
+                   "# Home\n[ok](guide/#取消) [gone](guide/#missing)\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing anchor: guide/#missing", result.stdout)
+        self.assertNotIn("guide/#取消", result.stdout)
 
     def test_headings_inside_code_fences_are_not_anchors(self):
         self.write("design/other.md", "# Other\n```text\n## Fenced\n```\n")
