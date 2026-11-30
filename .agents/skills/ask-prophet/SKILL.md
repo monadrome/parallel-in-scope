@@ -76,17 +76,35 @@ MODEL='<model id printed by step 2>'
 EFFORT='<medium unless the user names a level>'
 PROMPT=tmp/ask-prophet/<timestamp>-<slug>.prompt.md
 RAW=tmp/ask-prophet/<timestamp>-<slug>.raw.jsonl
-perl -e 'setpgrp(0, 0); $SIG{ALRM} = sub { kill "TERM", -$$; exit 124 }; alarm shift; system @ARGV; exit($? >> 8)' 1800 \
+perl -e '
+  my $timeout = shift @ARGV;
+  my $pid = fork;
+  die "fork: $!" unless defined $pid;
+  if ($pid == 0) { setpgrp(0, 0); exec @ARGV; exit 127 }
+  $SIG{ALRM} = sub {
+    kill "TERM", -$pid;
+    select undef, undef, undef, 2;
+    kill "KILL", -$pid;
+    print STDERR "watchdog: timed out, killed the process group\n";
+    waitpid($pid, 0);
+    exit 124;
+  };
+  alarm $timeout;
+  waitpid($pid, 0);
+  exit(($? & 127) ? 128 + ($? & 127) : ($? >> 8));
+' 1800 \
   zsh -ic "unsetopt monitor; kiro-cli chat --model '$MODEL' --effort '$EFFORT' --no-interactive --trust-tools=fs_read,grep,glob --output-format stream-json < '$PWD/$PROMPT'" \
   > "$RAW" 2> "${RAW%.raw.jsonl}.log"
 ```
 
-The login shell supplies the proxy the kiro binary needs. The perl watchdog puts itself in a new
-process group and, when the 1800-second alarm fires (macOS ships no `timeout`), kills that whole
-group; the kiro process is a grandchild of the wrapper shell, and killing the wrapper alone
-would leave it running and spending credits. `unsetopt monitor` keeps the login shell's
-children in the same group. The prompt path is absolute, so kiro's own working directory is
-irrelevant. Read tools only; the prophet analyzes, it does not change the repository.
+The login shell supplies the proxy the kiro binary needs. The perl watchdog forks the login
+shell into its own process group, so when the 1800-second alarm fires (macOS ships no
+`timeout`) it can signal that whole group: the kiro process is a grandchild of the wrapper
+shell, and killing the wrapper alone would leave it running and spending credits. A timeout
+writes `watchdog: timed out` to the log and exits 124; a kiro process killed by a signal exits
+as 128+signal, never as success. `unsetopt monitor` keeps the login shell's children in the
+watchdog's group. The prompt path is absolute, so kiro's own working directory is irrelevant.
+Read tools only; the prophet analyzes, it does not change the repository.
 
 **Done:** the command exits and the raw file holds a `runFinished` event.
 
@@ -102,12 +120,17 @@ python3 - "$RAW" "tmp/ask-prophet/<timestamp>-<slug>.answer.md" "$MODEL" "$EFFOR
 import json, sys
 raw, out, model, requested = sys.argv[1:5]
 final = status = stop = truncated = served = credits = None
+chunks = []
 for line in open(raw, encoding="utf-8", errors="ignore"):
     try:
         event = json.loads(line)
     except ValueError:
         continue
     data = event.get("data") or {}
+    if event.get("type") == "sessionUpdate":
+        update = data.get("update") or {}
+        if update.get("sessionUpdate") == "agent_message_chunk":
+            chunks.append((update.get("content") or {}).get("text") or "")
     if event.get("type") == "runFinished":
         final = data.get("finalText")
         status = data.get("status")
@@ -121,10 +144,12 @@ for line in open(raw, encoding="utf-8", errors="ignore"):
         served = reasoning["effort"]
 if status != "success":
     raise SystemExit(f"no successful runFinished (status {status}); inspect {raw}")
-if not final:
-    raise SystemExit(f"no answer in runFinished; inspect {raw}")
 if truncated:
-    raise SystemExit(f"reply truncated (stopReason {stop}); inspect {raw}")
+    final = "".join(chunks)
+if not final:
+    raise SystemExit(f"no answer in the stream; inspect {raw}")
+if stop != "end_turn":
+    raise SystemExit(f"reply did not end normally (stopReason {stop}); inspect {raw}")
 if credits is None:
     credits = "unknown"
 with open(out, "w", encoding="utf-8") as handle:
@@ -137,13 +162,14 @@ PY
 
 The answer file holds the prophet's reply verbatim; the raw file stays beside it as the record.
 `credits` sums every credit meter, so a run with several model requests records its full spend;
-`unknown` marks a stream that carried no credit meter. `stop_reason` records how the reply
-ended.
+`unknown` marks a stream that carried no credit meter. A normal reply ends with
+`stopReason: end_turn`. When kiro caps the convenience `finalText` and flags
+`finalTextTruncated`, the reply is reassembled from the streamed `agent_message_chunk` updates
+instead, so a completed run is never discarded.
 
-**Done:** the answer file exists, its served effort equals the requested level, and its reply is
-non-empty. A failed, truncated, or timed-out run is reported with the log path, never as an
-empty or partial answer, and a run whose status is not `success` is reported rather than
-presented as an answer.
+**Done:** the answer file exists, its served effort equals the requested level, its reply is
+non-empty, and its `stop_reason` is `end_turn`. A failed, timed-out, truncated-beyond-recovery,
+or abnormally stopped run is reported with the log path, never presented as an answer.
 
 ### 5. Report
 
