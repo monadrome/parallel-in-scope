@@ -5,17 +5,6 @@ than struck through; the changelog and Git history keep the record. Open
 design questions live in `design/proposal/`, not here. Entries cite the
 retired inventory ids once for traceability.
 
-## Before the v0.5.0 release
-
-- At the release merge, replace `blob/dev/v0.5.0/` with `blob/main/` in the
-  source links found by `grep -rn "blob/dev/v0.5.0" docs/`: the demo and
-  integrations links in `docs/en/index.md` and `docs/zh/index.md`, and the
-  CHANGELOG link at the top of `docs/en/user-guide.md` and
-  `docs/zh/user-guide.md`. All are live navigation to GitHub-only content;
-  none are dated notes, so no per-link judgment is needed. Flipping earlier 404s the integrations
-  links (no `integrations/` tree on `main` yet) and points the demo links
-  at pre-v0.5.0 content (was O-18).
-
 ## Maintenance and verification (no release target)
 
 Each entry is a verification or maintenance task, not an open design question;

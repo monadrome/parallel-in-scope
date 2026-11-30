@@ -7,8 +7,7 @@
 [![License](https://img.shields.io/github/license/monadrome/parallel-in-scope)](LICENSE)
 [![Interactive demo](https://img.shields.io/badge/interactive--demo-live-blueviolet)](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 
-> Latest stable release: `0.4.1`.
-> Items marked *(0.5.0)* arrive with the upcoming `0.5.0` release.
+> Latest stable release: `0.5.0`.
 > Upgrading? The [changelog](CHANGELOG.md) lists each breaking change with its migration action;
 > from `0.3.x`, read the [v0.4 migration guide](docs/en/migration-v0.4.md) first.
 
@@ -30,7 +29,7 @@ Add the dependency from Maven Central:
 <dependency>
     <groupId>io.github.monadrome</groupId>
     <artifactId>parallel-in-scope</artifactId>
-    <version>0.4.1</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 
@@ -83,14 +82,14 @@ It prints `SUCCESS:[1, 4, 9, 16]`. Keep these rules in mind for every batch:
   `BatchOptions.inheritTimeout(name)`. A batch cannot run unbounded by omission, and an explicit
   timeout is capped by any enclosing deadline.
 - **A batch fails fast by default.** The first failure cancels the rest of the batch, including
-  elements not yet submitted. *(0.5.0)* `BatchOptions.joinPolicy(JoinPolicy.AWAIT_ALL)` lets
+  elements not yet submitted. `BatchOptions.joinPolicy(JoinPolicy.AWAIT_ALL)` lets
   every element finish instead.
 - **Parallelism has no cap by default.** Without `.parallelism(n)` the whole batch is submitted at
   once. Set it to bound the sliding window; zero or negative values are rejected.
 - **Checked exceptions must be wrapped.** `Par.map` takes a `java.util.function.Function`, so wrap
   a checked exception, for example an `IOException` in an `UncheckedIOException`.
 
-*(0.5.0)* Each element's `ImmediateResult.termination()` returns a `TaskTermination` whose kind is
+Each element's `ImmediateResult.termination()` returns a `TaskTermination` whose kind is
 `SUCCESS`, `FAILED`, or `CANCELLED`. A failure carries a `FailureCause` and a cancellation a
 `CancellationReason`, so you can tell user-code failures from rejected submissions and deadlines
 from fail-fast aborts. Before releasing resources the tasks share, check
@@ -115,7 +114,7 @@ Profile value = profile.terminalValueOrThrow();
 ```
 
 `runAll()` runs the group once and returns frozen results; there is no handle to close. By default
-the first member failure cancels its siblings, and a member timeout cancels the group. *(0.5.0)*
+the first member failure cancels its siblings, and a member timeout cancels the group.
 Call `.joinPolicy(JoinPolicy.AWAIT_ALL)` right after `group(...)` to let every member finish.
 
 ## Core Capabilities
@@ -123,12 +122,12 @@ Call `.joinPolicy(JoinPolicy.AWAIT_ALL)` right after `group(...)` to let every m
 - Batch execution for homogeneous inputs with `Par.map(...)`
 - Structured task groups for heterogeneous work, dependencies, and final aggregation
 - Fail-fast cancellation within a batch or task group
-- *(0.5.0)* Per-scope join policy: `JoinPolicy.FAIL_FAST` (default) or `JoinPolicy.AWAIT_ALL`
-- *(0.5.0)* Typed terminations: `TaskTermination` with `FailureCause` or `CancellationReason`
+- Per-scope join policy: `JoinPolicy.FAIL_FAST` (default) or `JoinPolicy.AWAIT_ALL`
+- Typed terminations: `TaskTermination` with `FailureCause` or `CancellationReason`
 - Explicit cancellation, deadlines, request signals, and parent-to-child cancellation propagation
 - Sliding-window submission with bounded concurrency
 - Cross-thread context propagation via Alibaba `TransmittableThreadLocal` (TTL)
-- *(0.5.0)* `ContextExecutors` for running Future listeners and callbacks inline with the right TTL
+- `ContextExecutors` for running Future listeners and callbacks inline with the right TTL
   context
 - Frozen task observations: `completions()` / group `members()` and `terminal()` results
 - Thread-pool waiting-graph and deadlock diagnostics, with cycle detection across executors
@@ -139,11 +138,11 @@ Call `.joinPolicy(JoinPolicy.AWAIT_ALL)` right after `group(...)` to let every m
 | Entry | Contents |
 |---|---|
 | [Online documentation](https://monadrome.github.io/parallel-in-scope/) | Published documentation site |
-| [5-minute quickstart](https://github.com/monadrome/parallel-in-scope/blob/v0.4.1/docs/en/quickstart.md) | First batch in a new Maven project |
-| [User guide](https://github.com/monadrome/parallel-in-scope/blob/v0.4.1/docs/en/user-guide.md) | Configuration, public API, runtime behavior, and advanced features |
+| [5-minute quickstart](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/en/quickstart.md) | First batch in a new Maven project |
+| [User guide](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/en/user-guide.md) | Configuration, public API, runtime behavior, and advanced features |
 | [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) | Single-page interactive walkthrough of the core features |
-| [Demo project](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/demo) | Runnable examples and the article catalog |
-| [Integration samples](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/integrations) | Standalone Resilience4j, Sentinel, and Spring examples |
+| [Demo project](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/demo) | Runnable examples and the article catalog |
+| [Integration samples](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/integrations) | Standalone Resilience4j, Sentinel, and Spring examples |
 | [Changelog](CHANGELOG.md) | Release history and migration actions for breaking changes |
 
 ## Contributing

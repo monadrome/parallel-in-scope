@@ -1,4 +1,4 @@
-<!-- docs-version: 0.5.0-SNAPSHOT -->
+<!-- docs-version: 0.5.0 -->
 
 # 5 分钟快速上手
 
@@ -8,7 +8,7 @@
 <dependency>
   <groupId>io.github.monadrome</groupId>
   <artifactId>parallel-in-scope</artifactId>
-  <version>0.5.0-SNAPSHOT</version>
+  <version>0.5.0</version>
 </dependency>
 ```
 
