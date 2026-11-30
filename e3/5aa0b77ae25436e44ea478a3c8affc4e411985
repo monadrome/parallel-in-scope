@@ -1,0 +1,19 @@
+scripts/check-local-links.py
+  s_32bc27a39c8e8d::t_cb1581243591b2 74-75,79-90,123-140,148-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "e35aa0b77ae25436e44ea478a3c8affc4e411985",
+  "prompts": {},
+  "sessions": {
+    "s_32bc27a39c8e8d": {
+      "agent_id": {
+        "tool": "kiro-cli",
+        "id": "0223420e-16de-4d0d-aa2c-edba4bc72351",
+        "model": "claude-haiku-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
