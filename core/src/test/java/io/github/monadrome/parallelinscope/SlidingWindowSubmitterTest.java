@@ -63,7 +63,7 @@ class SlidingWindowSubmitterTest {
                 };
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(worker);
         try {
-            MultiTaskContext batch = context(2, 1, TaskType.BLOCKING);
+            MultiTaskContext batch = context(2, 1);
             SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, batch);
 
             assertThat(submitAllWithViews(executor, futures(() -> 1, () -> 2)).results())
@@ -82,8 +82,7 @@ class SlidingWindowSubmitterTest {
     void emptyBatchCompletesWithoutSubmitting() {
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(0, 1, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(0, 1));
             assertThat(submitAllWithViews(executor, Collections.emptyList()).results())
                     .isEmpty();
         } finally {
@@ -95,8 +94,7 @@ class SlidingWindowSubmitterTest {
     void submitsEveryTaskWhenWindowIsLarge() throws Exception {
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(3));
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 3, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 3));
             assertThat(submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3))
                             .results())
                     .extracting(f -> f.get(1, TimeUnit.SECONDS))
@@ -111,8 +109,7 @@ class SlidingWindowSubmitterTest {
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
         CountDownLatch release = new CountDownLatch(1);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 1, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 1));
             TaskBatch<Integer> batch = submitAllWithViews(
                     executor,
                     futures(
@@ -142,8 +139,7 @@ class SlidingWindowSubmitterTest {
         ListeningExecutorService rejected = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
         rejected.shutdownNow();
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(rejected, context(3, 2, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(rejected, context(3, 2));
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3));
             assertThat(batch.results()).hasSize(3);
             for (ListenableFuture<Integer> result : batch.results()) {
@@ -158,8 +154,7 @@ class SlidingWindowSubmitterTest {
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
         CountDownLatch release = new CountDownLatch(1);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 1, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 1));
             TaskBatch<Integer> batch = submitAllWithViews(
                     executor,
                     futures(
@@ -183,7 +178,7 @@ class SlidingWindowSubmitterTest {
     void honorsBatchParallelism() throws Exception {
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(3));
         try {
-            MultiTaskContext context = context(3, 1, TaskType.BLOCKING);
+            MultiTaskContext context = context(3, 1);
             AtomicInteger active = new AtomicInteger();
             AtomicInteger maximum = new AtomicInteger();
             CountDownLatch release = new CountDownLatch(1);
@@ -209,8 +204,7 @@ class SlidingWindowSubmitterTest {
     void batchElementRunsOnTheSubmittingThreadWhenTheExecutorIsDirect() throws Exception {
         ListeningExecutorService direct = MoreExecutors.listeningDecorator(MoreExecutors.newDirectExecutorService());
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(direct, context(1, 1, TaskType.COMPUTE));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(direct, context(1, 1));
             assertThat(submitAllWithViews(executor, futures(() -> 7))
                             .results()
                             .get(0)
@@ -225,8 +219,7 @@ class SlidingWindowSubmitterTest {
     void directExecutionPublishesCompletionForSlidingWindow() throws Exception {
         ListeningExecutorService direct = MoreExecutors.listeningDecorator(MoreExecutors.newDirectExecutorService());
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(direct, context(2, 1, TaskType.COMPUTE));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(direct, context(2, 1));
 
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2));
 
@@ -243,8 +236,7 @@ class SlidingWindowSubmitterTest {
     void failedDirectExecutionStillAdvancesSlidingWindow() throws Exception {
         ListeningExecutorService direct = MoreExecutors.listeningDecorator(MoreExecutors.newDirectExecutorService());
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(direct, context(2, 1, TaskType.COMPUTE));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(direct, context(2, 1));
 
             TaskBatch<Integer> batch = submitAllWithViews(
                     executor,
@@ -265,16 +257,15 @@ class SlidingWindowSubmitterTest {
     }
 
     /**
-     * The default for every task type: a rejected element fails and its execution never runs.
+     * The default: a rejected element fails and its execution never runs.
      */
     @Test
-    void rejectedCpuElementFailsWithoutRunningItsExecutionByDefault() throws Exception {
+    void rejectedElementFailsWithoutRunningItsExecutionByDefault() throws Exception {
         ListeningExecutorService rejected = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
         rejected.shutdownNow();
         AtomicBoolean executionRan = new AtomicBoolean();
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(rejected, context(1, 1, TaskType.COMPUTE));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(rejected, context(1, 1));
 
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> {
                 executionRan.set(true);
@@ -284,7 +275,7 @@ class SlidingWindowSubmitterTest {
             assertThatThrownBy(() -> batch.results().get(0).get(1, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(SubmissionException.class);
-            assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(batch.results().get(0).termination());
             assertThat(executionRan).isFalse();
         } finally {
         }
@@ -330,8 +321,7 @@ class SlidingWindowSubmitterTest {
         };
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(firstThenReject);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(2, 1, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(2, 1));
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2));
 
             assertThat(batch.results().get(0).get(1, TimeUnit.SECONDS)).isEqualTo(1);
@@ -339,7 +329,7 @@ class SlidingWindowSubmitterTest {
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(SubmissionException.class)
                     .hasRootCauseInstanceOf(RejectedExecutionException.class);
-            assertThat(batch.results().get(1).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(batch.results().get(1).termination());
             assertThatThrownBy(() -> batch.submitCanceller().get(1, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(RejectedExecutionException.class);
@@ -362,8 +352,7 @@ class SlidingWindowSubmitterTest {
             command.run();
         }));
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 3, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 3));
             List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 1, () -> 2, () -> 3);
             tasks.forEach(task -> task.cancel(true));
 
@@ -388,8 +377,7 @@ class SlidingWindowSubmitterTest {
             command.run();
         }));
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(2, 2, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(2, 2));
             List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 1, () -> 2);
             tasks.get(0).cancel(true);
 
@@ -447,15 +435,15 @@ class SlidingWindowSubmitterTest {
         };
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(brokenAtHandoff);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 2, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 2));
 
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3));
 
             assertThat(batch.results()).hasSize(3);
             for (int i = 0; i < 3; i++) {
                 int index = i;
-                assertThat(batch.results().get(index).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+                TerminationAssertions.assertSubmissionFailure(
+                        batch.results().get(index).termination());
                 assertThatThrownBy(() -> batch.results().get(index).get(1, TimeUnit.SECONDS))
                         .isInstanceOf(ExecutionException.class)
                         .hasCauseInstanceOf(SubmissionException.class)
@@ -485,15 +473,15 @@ class SlidingWindowSubmitterTest {
         Handler handler = boomOnHandoffError(brokenHandler, captured);
         submitterLogger.addHandler(handler);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 2, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 2));
 
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3));
 
             assertThat(batch.results()).hasSize(3);
             for (int i = 0; i < 3; i++) {
                 int index = i;
-                assertThat(batch.results().get(index).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+                TerminationAssertions.assertSubmissionFailure(
+                        batch.results().get(index).termination());
                 assertThatThrownBy(() -> batch.results().get(index).get(1, TimeUnit.SECONDS))
                         .isInstanceOf(ExecutionException.class)
                         .hasCauseInstanceOf(SubmissionException.class)
@@ -551,8 +539,7 @@ class SlidingWindowSubmitterTest {
         };
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(firstThenError);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(2, 1, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(2, 1));
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2));
 
             assertThat(batch.results().get(0).get(1, TimeUnit.SECONDS)).isEqualTo(1);
@@ -560,7 +547,7 @@ class SlidingWindowSubmitterTest {
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(SubmissionException.class)
                     .hasRootCauseInstanceOf(AssertionError.class);
-            assertThat(batch.results().get(1).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(batch.results().get(1).termination());
             assertThatThrownBy(() -> batch.submitCanceller().get(1, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(AssertionError.class);
@@ -621,8 +608,7 @@ class SlidingWindowSubmitterTest {
         Handler handler = boomOnHandoffError(brokenHandler, captured);
         submitterLogger.addHandler(handler);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(2, 1, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(2, 1));
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2));
 
             assertThat(batch.results().get(0).get(1, TimeUnit.SECONDS)).isEqualTo(1);
@@ -630,7 +616,7 @@ class SlidingWindowSubmitterTest {
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(SubmissionException.class)
                     .hasRootCauseInstanceOf(AssertionError.class);
-            assertThat(batch.results().get(1).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(batch.results().get(1).termination());
             assertThatThrownBy(() -> batch.submitCanceller().get(1, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(AssertionError.class);
@@ -656,8 +642,7 @@ class SlidingWindowSubmitterTest {
             throw new AssertionError("handoff broken");
         }));
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 2, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 2));
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3));
 
             assertThatThrownBy(batch::valuesOrThrow)
@@ -665,7 +650,7 @@ class SlidingWindowSubmitterTest {
                     .hasCauseInstanceOf(SubmissionException.class)
                     .hasRootCauseInstanceOf(AssertionError.class);
             TaskBatch.BatchReport report = batch.report();
-            assertThat(report.stateCounts()).containsEntry(TaskOutcome.SUBMISSION_FAILURE, 3);
+            assertThat(report.terminationCounts()).containsEntry(TaskTermination.Kind.FAILED, 3);
             assertThat(report.firstException())
                     .isInstanceOf(SubmissionException.class)
                     .hasCauseInstanceOf(AssertionError.class);
@@ -687,8 +672,7 @@ class SlidingWindowSubmitterTest {
             else throw new AssertionError("handoff broken");
         }));
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(2, 1, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(2, 1));
             List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 1, () -> 2);
             TaskBatch<Integer> batch = submitAllWithViews(executor, tasks);
 
@@ -715,15 +699,14 @@ class SlidingWindowSubmitterTest {
             throw new AssertionError("handoff broken");
         }));
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 2, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 2));
             List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 1, () -> 2, () -> 3);
             TaskBatch<Integer> batch = submitAllWithViews(executor, tasks);
 
             assertThat(batch.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
             assertThat(tasks).allMatch(ExecutionPhaseHintFuture::callableReleased);
             batch.close();
-            assertThat(batch.report().stateCounts()).containsEntry(TaskOutcome.SUBMISSION_FAILURE, 3);
+            assertThat(batch.report().terminationCounts()).containsEntry(TaskTermination.Kind.FAILED, 3);
         } finally {
             workers.shutdownNow();
         }
@@ -741,8 +724,7 @@ class SlidingWindowSubmitterTest {
             sneakyThrow(new IOException("sneaky handoff"));
         }));
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(2, 2, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(2, 2));
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2));
 
             assertThatThrownBy(batch::valuesOrThrow)
@@ -760,7 +742,7 @@ class SlidingWindowSubmitterTest {
      * races the cancellation callback (abandoning the elements still unsubmitted). The claimed
      * element must stay consistent: once handed to the executor it can only be cancelled through
      * its own future, so its callable runs and the caller sees the real result — never
-     * SUBMISSION_FAILURE for a task that ran. Only genuinely unsubmitted elements are abandoned.
+     * SUBMISSION_REJECTED for a task that ran. Only genuinely unsubmitted elements are abandoned.
      */
     @Test
     void cancelDuringHandoffKeepsClaimedElementConsistent() throws Exception {
@@ -818,8 +800,7 @@ class SlidingWindowSubmitterTest {
         };
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(blocking);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(3, 1, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 1));
             TaskBatch<Integer> batch = submitAllWithViews(
                     executor,
                     futures(
@@ -839,9 +820,9 @@ class SlidingWindowSubmitterTest {
 
             // The claimed element ran and its caller sees the real result, not a submission failure.
             assertThat(batch.results().get(1).get(2, TimeUnit.SECONDS)).isEqualTo(2);
-            assertThat(batch.results().get(1).outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertSuccess(batch.results().get(1).termination());
             // The unclaimed element was abandoned without ever entering user code.
-            assertThat(batch.results().get(2).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(batch.results().get(2).termination());
             assertThat(ranValues.get()).isEqualTo(2);
         } finally {
             workers.shutdownNow();
@@ -867,8 +848,7 @@ class SlidingWindowSubmitterTest {
             for (int round = 0; round < 100; round++) {
                 AtomicInteger ran0 = new AtomicInteger();
                 AtomicInteger ran1 = new AtomicInteger();
-                SlidingWindowSubmitter<Integer> executor =
-                        new SlidingWindowSubmitter<>(workers, context(2, 1, TaskType.BLOCKING));
+                SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(2, 1));
                 TaskBatch<Integer> batch = submitAllWithViews(
                         executor,
                         futures(
@@ -908,10 +888,12 @@ class SlidingWindowSubmitterTest {
 
                 // The invariant: an execution that entered user code is reported as a real success,
                 // never as an abandoned element; an abandoned element never entered user code.
-                assertThat(batch.results().get(0).outcome() == TaskOutcome.SUCCESS)
+                TaskTermination<?> termination0 = batch.results().get(0).termination();
+                TaskTermination<?> termination1 = batch.results().get(1).termination();
+                assertThat(termination0 != null && termination0.kind() == TaskTermination.Kind.SUCCESS)
                         .as("round %s element 0", round)
                         .isEqualTo(ran0.get() == 1);
-                assertThat(batch.results().get(1).outcome() == TaskOutcome.SUCCESS)
+                assertThat(termination1 != null && termination1.kind() == TaskTermination.Kind.SUCCESS)
                         .as("round %s element 1", round)
                         .isEqualTo(ran1.get() == 1);
             }
@@ -930,8 +912,7 @@ class SlidingWindowSubmitterTest {
         CountDownLatch workerStarted = new CountDownLatch(1);
         CountDownLatch releaseWorker = new CountDownLatch(1);
         try {
-            SlidingWindowSubmitter<Integer> executor =
-                    new SlidingWindowSubmitter<>(workers, context(2, 2, TaskType.BLOCKING));
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(2, 2));
             List<ExecutionPhaseHintFuture<Integer>> tasks = futures(
                     () -> {
                         workerStarted.countDown();
@@ -1030,11 +1011,10 @@ class SlidingWindowSubmitterTest {
         throw (T) failure;
     }
 
-    private static MultiTaskContext context(int tasks, int parallelism, TaskType type) {
+    private static MultiTaskContext context(int tasks, int parallelism) {
         return MultiTaskContext.resolve(MultiTaskContext.resolution(
                 BatchOptions.timeout("batch", Duration.ofSeconds(30))
                         .parallelism(parallelism)
-                        .taskType(type)
                         .spec(),
                 tasks));
     }

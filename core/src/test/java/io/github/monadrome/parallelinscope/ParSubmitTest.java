@@ -51,8 +51,8 @@ class ParSubmitTest {
 
             assertThat(task.get(2, TimeUnit.SECONDS)).isEqualTo("done");
             assertThat(task.taskName()).isEqualTo("single");
-            assertThat(task.outcome()).isEqualTo(TaskOutcome.SUCCESS);
-            TaskCompletion<String> completion = task.completionFuture().get(2, TimeUnit.SECONDS);
+            TerminationAssertions.assertSuccess(task.termination());
+            TaskExitObservation<String> completion = task.completionFuture().get(2, TimeUnit.SECONDS);
             assertThat(completion.taskName()).isEqualTo("single");
             assertThat(completion.result()).isEqualTo("done");
         } finally {
@@ -90,7 +90,7 @@ class ParSubmitTest {
                     .isInstanceOf(SubmissionException.class)
                     .cause()
                     .isInstanceOf(RejectedExecutionException.class);
-            assertThat(task.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(task.termination());
             assertThat(ran).isFalse();
         } finally {
             global.close();
@@ -98,8 +98,8 @@ class ParSubmitTest {
     }
 
     /**
-     * The default: a rejected task fails without entering user code, for every task type. No task
-     * type or rejection handling is declared, so this is what an unconfigured task does.
+     * The default: a rejected task fails without entering user code. No rejection handling is
+     * declared, so this is what an unconfigured task does.
      */
     @Test
     void submitFailsWithoutRunningItsExecutionWhenRejectedByDefault() throws Exception {
@@ -121,7 +121,7 @@ class ParSubmitTest {
             assertThatThrownBy(() -> task.get(2, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(SubmissionException.class);
-            assertThat(task.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(task.termination());
             assertThat(executionRan.get()).isFalse();
         } finally {
             global.close();
@@ -159,11 +159,11 @@ class ParSubmitTest {
                                     Checkpoints.checkpoint();
                                 }
                             },
-                            TaskOptions.timeout(Duration.ofMillis(50)).taskType(TaskType.BLOCKING));
+                            TaskOptions.timeout(Duration.ofMillis(50)));
 
             assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(() -> task.get(2, TimeUnit.SECONDS)).isInstanceOf(CancellationException.class);
-            assertThat(task.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertCancelled(task.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             global.close();
             executor.shutdownNow();
@@ -212,7 +212,8 @@ class ParSubmitTest {
     @Test
     void inertRejectEnqueueIsReportedOncePerParAndNeverForAQueueThatHonorsIt() throws Exception {
         ExecutorService plain = Executors.newFixedThreadPool(2);
-        ThreadPoolExecutor smart = new ThreadPoolExecutor(1, 2, 0L, TimeUnit.MILLISECONDS, new SmartBlockingQueue<>(4));
+        ThreadPoolExecutor smart =
+                new ThreadPoolExecutor(1, 2, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue<>(4));
         ParRuntime global = ParRuntime.builder()
                 // Two Par names on one physical pool: the diagnostic is per Par, not per executor.
                 .register(ParId.of("plain"), plain)
@@ -269,7 +270,7 @@ class ParSubmitTest {
                     .get(2, TimeUnit.SECONDS);
             assertThat(records).hasSize(2);
 
-            // A SmartBlockingQueue reads the flag, so the caller is not warned about an inert one.
+            // A SubmissionAwareBlockingQueue reads the flag, so the caller is not warned about an inert one.
             global.par(ParId.of("smart"))
                     .submit("quiet", () -> "e", TaskOptions.timeout(Duration.ofSeconds(30)))
                     .get(2, TimeUnit.SECONDS);
@@ -284,7 +285,7 @@ class ParSubmitTest {
 
     /**
      * A single submit whose executor handoff throws an {@code Error} still returns its future: the
-     * task never reached a worker, so the future terminates as {@code SUBMISSION_FAILURE} with the
+     * task never reached a worker, so the future terminates as {@code SUBMISSION_REJECTED} with the
      * original {@code Error} behind the {@code SubmissionException}, and {@code submit} itself does
      * not rethrow.
      */
@@ -330,7 +331,7 @@ class ParSubmitTest {
             TaskFuture<Integer> task = global.par(ParId.of("broken"))
                     .submit("single", () -> 1, TaskOptions.timeout(Duration.ofSeconds(30)));
 
-            assertThat(task.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(task.termination());
             assertThat(task.failure()).isInstanceOf(SubmissionException.class).hasCauseInstanceOf(AssertionError.class);
             assertThatThrownBy(() -> task.get(2, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)

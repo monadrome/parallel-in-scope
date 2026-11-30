@@ -61,8 +61,7 @@ class TaskGroupConvergenceTest {
             for (int round = 0; round < ROUNDS; round++) {
                 CountDownLatch ready = new CountDownLatch(MEMBERS);
                 CountDownLatch fire = new CountDownLatch(1);
-                TaskGroup<Tuple2<Tuple2<Tuple2<Integer, Integer>, Integer>, Integer>, Void> group = global.groupDraft(
-                                "first-failure-" + round, TIMEOUT)
+                TaskGroup<Void> group = global.groupDraft("first-failure-" + round, TIMEOUT)
                         .par(
                                 TaskKey.<Integer>named("m0"),
                                 global.par(ParId.of("worker")),
@@ -83,14 +82,20 @@ class TaskGroupConvergenceTest {
                 assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
                 fire.countDown();
 
-                TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+                TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
                 String named = result.failedTaskName();
-                assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+                TerminationAssertions.assertScopeFailed(result.termination());
                 assertThat(named).isIn("m1", "m3");
-                assertThat(Objects.requireNonNull(result.members().get(named)).outcome())
-                        .isEqualTo(TaskOutcome.USER_FAILURE);
-                // Once fixed, the failing task name is never rewritten.
-                assertThat(result.failedTaskName()).isEqualTo(named);
+                TerminationAssertions.assertUserFailure(
+                        Objects.requireNonNull(result.members().get(named)).termination());
+                // The name is the first failed member in declaration order, whichever settled first,
+                // and the scope termination names the same member.
+                boolean firstFailed = Objects.requireNonNull(result.members().get("m1"))
+                                .termination()
+                                .kind()
+                        == TaskTermination.Kind.FAILED;
+                assertThat(named).isEqualTo(firstFailed ? "m1" : "m3");
+                assertThat(result.termination().failedTask()).isEqualTo(named);
             }
         } finally {
             aggregateFuture.setLevel(previousLevel);
@@ -108,8 +113,7 @@ class TaskGroupConvergenceTest {
             for (int round = 0; round < ROUNDS; round++) {
                 CountDownLatch started = new CountDownLatch(MEMBERS);
                 CountDownLatch release = new CountDownLatch(1);
-                TaskGroup<Tuple2<Tuple2<Tuple2<Integer, Integer>, Integer>, Integer>, Void> group = global.groupDraft(
-                                "visibility-" + round, TIMEOUT)
+                TaskGroup<Void> group = global.groupDraft("visibility-" + round, TIMEOUT)
                         .par(
                                 TaskKey.<Integer>named("m0"),
                                 global.par(ParId.of("worker")),
@@ -130,17 +134,72 @@ class TaskGroupConvergenceTest {
                 assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
                 release.countDown();
 
-                TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
-                assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+                TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
+                TerminationAssertions.assertScopeSucceeded(result.termination());
                 assertThat(result.members()).hasSize(MEMBERS);
-                for (TaskCompletion<?> member : result.members().values()) {
-                    assertThat(member.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+                for (TaskExitObservation<?> member : result.members().values()) {
+                    TerminationAssertions.assertSuccess(member.termination());
                     assertThat(member.submitTimeNanos()).isGreaterThan(0L);
                     assertThat(member.startTimeNanos()).isGreaterThan(0L);
                     assertThat(member.endTimeNanos()).isGreaterThan(member.startTimeNanos());
                 }
             }
         } finally {
+            global.close();
+            executor.shutdownNow();
+        }
+    }
+
+    /**
+     * The group token commits FAIL_FAST before its cascade cancel fires, so a sibling cancelled by
+     * the cascade reads the committed fail-fast instead of an uncommitted token. Reversing that
+     * order (the cancel-commit-before-cancel race claim) misattributes the siblings to a direct
+     * caller cancellation; this probe fails on that reordering. The siblings never return on their
+     * own: their futures only complete through the cascade cancel, which makes the attribution
+     * window deterministic.
+     */
+    @Test
+    void cascadeCancelledSiblingsReadTheCommittedFailFast() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(3);
+        ParRuntime global =
+                ParRuntime.builder().register(ParId.of("worker"), executor).build();
+        CountDownLatch ready = new CountDownLatch(3);
+        CountDownLatch fire = new CountDownLatch(1);
+        CountDownLatch hold = new CountDownLatch(1);
+        try {
+            TaskGroup<Void> group = global.groupDraft("fail-fast-attribution", TIMEOUT)
+                    .par(TaskKey.<Integer>named("trigger"), global.par(ParId.of("worker")), () -> {
+                        ready.countDown();
+                        fire.await(30, TimeUnit.SECONDS);
+                        throw new IllegalStateException("boom-trigger");
+                    })
+                    .par(TaskKey.<Integer>named("sibling-a"), global.par(ParId.of("worker")), () -> {
+                        ready.countDown();
+                        hold.await(30, TimeUnit.SECONDS);
+                        return 2;
+                    })
+                    .par(TaskKey.<Integer>named("sibling-b"), global.par(ParId.of("worker")), () -> {
+                        ready.countDown();
+                        hold.await(30, TimeUnit.SECONDS);
+                        return 3;
+                    })
+                    .submitAll();
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            fire.countDown();
+
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
+            assertThat(result.failedTaskName()).isEqualTo("trigger");
+            TerminationAssertions.assertScopeFailed(result.termination());
+            TerminationAssertions.assertUserFailure(
+                    Objects.requireNonNull(result.members().get("trigger")).termination());
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("sibling-a")).termination(),
+                    CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("sibling-b")).termination(),
+                    CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
+        } finally {
+            hold.countDown();
             global.close();
             executor.shutdownNow();
         }
@@ -160,7 +219,7 @@ class TaskGroupConvergenceTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch hold = new CountDownLatch(1);
         try {
-            TaskGroup<Tuple2<Integer, Integer>, Void> group = global.groupDraft("callback-error", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("callback-error", TIMEOUT)
                     .par(KEY_CANCELLED_INTEGER, global.par(ParId.of("worker")), () -> {
                         hold.await();
                         return 1;
@@ -188,12 +247,15 @@ class TaskGroupConvergenceTest {
             assertThatThrownBy(() -> group.futureOf(KEY_CANCELLED_INTEGER).cancel(true))
                     .isInstanceOf(AssertionError.class);
 
-            TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
-            assertThat(Objects.requireNonNull(result.members().get("cancelled")).outcome())
-                    .isEqualTo(TaskOutcome.MEMBER_CANCELLED);
-            assertThat(Objects.requireNonNull(result.members().get("sibling")).outcome())
-                    .isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
+            TerminationAssertions.assertScopeCancelled(
+                    result.termination(), CancellationReason.Kind.CANCELLED_BY_MEMBER);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("cancelled")).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_CALLER);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("sibling")).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
         } finally {
             hold.countDown();
             global.close();

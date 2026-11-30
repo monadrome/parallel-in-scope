@@ -34,13 +34,13 @@ class TaskGroupCascadeAndLoudFailureTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         IllegalStateException boom = new IllegalStateException("boom");
         try {
-            TaskGroupResult<String, Void> result = global.group("page", TIMEOUT)
+            TaskGroupResult<Void> result = global.group("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         throw boom;
                     })
                     .runAll();
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThatThrownBy(result::orThrow).isSameAs(boom);
         } finally {
             global.close();
@@ -55,7 +55,7 @@ class TaskGroupCascadeAndLoudFailureTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         Exception checked = new Exception("checked");
         try {
-            TaskGroupResult<String, Void> result = global.group("page", TIMEOUT)
+            TaskGroupResult<Void> result = global.group("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         throw checked;
                     })
@@ -77,7 +77,7 @@ class TaskGroupCascadeAndLoudFailureTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         AssertionError fatal = new AssertionError("fatal");
         try {
-            TaskGroupResult<String, Void> result = global.group("page", TIMEOUT)
+            TaskGroupResult<Void> result = global.group("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         throw fatal;
                     })
@@ -97,14 +97,14 @@ class TaskGroupCascadeAndLoudFailureTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroupResult<String, Void> result = global.group("page", Duration.ofMillis(100))
+            TaskGroupResult<Void> result = global.group("page", Duration.ofMillis(100))
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         release.await(10, TimeUnit.SECONDS);
                         return "late";
                     })
                     .runAll();
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             assertThatThrownBy(result::orThrow)
                     .isInstanceOf(java.util.concurrent.CancellationException.class)
                     .hasMessageContaining("page");
@@ -129,7 +129,7 @@ class TaskGroupCascadeAndLoudFailureTest {
                         throw boom;
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(5, TimeUnit.SECONDS);
             assertThatThrownBy(unchecked::orThrow).isSameAs(boom);
 
@@ -138,7 +138,7 @@ class TaskGroupCascadeAndLoudFailureTest {
                         throw fatal;
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(5, TimeUnit.SECONDS);
             assertThatThrownBy(errored::orThrow).isSameAs(fatal);
 
@@ -147,7 +147,7 @@ class TaskGroupCascadeAndLoudFailureTest {
                         throw checked;
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(5, TimeUnit.SECONDS);
             assertThatThrownBy(wrapped::orThrow)
                     .isInstanceOf(java.util.concurrent.CompletionException.class)
@@ -171,10 +171,11 @@ class TaskGroupCascadeAndLoudFailureTest {
                         return "late";
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(5, TimeUnit.SECONDS);
 
-            assertThat(timedOut.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(
+                    timedOut.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             assertThatThrownBy(timedOut::orThrow)
                     .isInstanceOf(java.util.concurrent.CancellationException.class)
                     .hasMessageContaining("page");
@@ -193,7 +194,7 @@ class TaskGroupCascadeAndLoudFailureTest {
         CountDownLatch bothStarted = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<Tuple2<Integer, Integer>, Void> group = global.groupDraft("cascade", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("cascade", TIMEOUT)
                     .par(TaskKey.<Integer>named("first"), global.par(ParId.of("worker")), () -> {
                         bothStarted.countDown();
                         release.await(10, TimeUnit.SECONDS);
@@ -215,8 +216,8 @@ class TaskGroupCascadeAndLoudFailureTest {
                 assertThat(group.futureOf("second").isDone()).isTrue();
                 assertThat(group.futureOf("second").isCancelled()).isTrue();
             });
-            TaskGroupReport report = group.completionFuture().get(5, TimeUnit.SECONDS);
-            assertThat(report.outcome()).isNotEqualTo(TaskOutcome.SUCCESS);
+            TaskGroupReport report = group.convergenceFuture().get(5, TimeUnit.SECONDS);
+            assertThat(report.termination().kind()).isNotEqualTo(ScopeTermination.Kind.SUCCESS);
         } finally {
             release.countDown();
             global.close();
@@ -249,7 +250,7 @@ class TaskGroupCascadeAndLoudFailureTest {
         };
         kernelLogger.addHandler(capture);
         try {
-            TaskGroup<String, Void> group = global.groupDraft("page", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         started.countDown();
                         release.await(10, TimeUnit.SECONDS);
@@ -267,8 +268,8 @@ class TaskGroupCascadeAndLoudFailureTest {
 
             // Convergence survives the broken listener, and the publication failure leaves a
             // severe diagnostic naming the group.
-            assertThat(group.completionFuture().get(5, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(5, TimeUnit.SECONDS).termination());
             assertThat(severe)
                     .anySatisfy(record -> assertThat(record.getMessage()).contains("page"));
         } finally {

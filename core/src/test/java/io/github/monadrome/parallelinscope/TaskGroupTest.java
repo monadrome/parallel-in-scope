@@ -63,7 +63,7 @@ class TaskGroupTest {
                 .build();
         try {
             AtomicInteger executions = new AtomicInteger();
-            TaskGroup<Tuple2<String, Integer>, Void> group = global.groupDraft("page", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                     .par(KEY_TEXT_STRING, global.par(ParId.of("first")), () -> "value-" + executions.incrementAndGet())
                     .par(KEY_NUMBER_INTEGER, global.par(ParId.of("second")), () -> 40 + executions.incrementAndGet())
                     .submitAll();
@@ -71,10 +71,10 @@ class TaskGroupTest {
             assertThat(group.futureOf(KEY_TEXT_STRING).get(2, TimeUnit.SECONDS)).startsWith("value-");
             assertThat(group.futureOf(KEY_NUMBER_INTEGER).get(2, TimeUnit.SECONDS))
                     .isBetween(41, 42);
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(executions).hasValue(2);
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(result.termination());
             assertThat(result.members().keySet()).containsExactly("text", "number");
             assertThat(group.members().keySet()).containsExactly("text", "number");
             assertThat(group.findMember("text")).contains(group.futureOf(KEY_TEXT_STRING));
@@ -99,7 +99,7 @@ class TaskGroupTest {
         ParRuntime other =
                 ParRuntime.builder().register(ParId.of("p"), executor).build();
         String name = "foreign";
-        try (TaskGroup<String, Void> foreign = other.groupDraft("other", TIMEOUT)
+        try (TaskGroup<Void> foreign = other.groupDraft("other", TIMEOUT)
                 .par(TaskKey.<String>named(name), other.par(ParId.of("p")), () -> "value")
                 .submitAll()) {
             assertThat(foreign.members().keySet()).containsExactly(name);
@@ -116,7 +116,7 @@ class TaskGroupTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
-            TaskGroup<String, Void> group = global.groupDraft("page", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", TIMEOUT)
                     .par(KEY_USER_STRING, global.par(ParId.of("worker")), () -> {
                         MultiTaskContext context = Objects.requireNonNull(TaskExecutionContext.current())
                                 .multiTaskContext();
@@ -127,7 +127,7 @@ class TaskGroupTest {
                     })
                     .submitAll();
             assertThat(group.futureOf(KEY_USER_STRING).get(2, TimeUnit.SECONDS)).isEqualTo("alice");
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(group.futureOf(KEY_USER_STRING)
                             .completionFuture()
@@ -151,7 +151,7 @@ class TaskGroupTest {
         try {
             AtomicInteger calls = new AtomicInteger();
             ttl.set("configure");
-            GroupDraft.Step<String> declaration = global.groupDraft("ttl", TIMEOUT)
+            GroupDraft.Step declaration = global.groupDraft("ttl", TIMEOUT)
                     .par(KEY_MEMBER_STRING, global.par(ParId.of("worker")), () -> {
                         calls.incrementAndGet();
                         return ttl.get();
@@ -159,7 +159,7 @@ class TaskGroupTest {
 
             assertThat(calls).hasValue(0);
             ttl.set("submit");
-            TaskGroup<String, Void> group = declaration.submitAll();
+            TaskGroup<Void> group = declaration.submitAll();
 
             assertThat(group.futureOf(KEY_MEMBER_STRING).get(2, TimeUnit.SECONDS))
                     .isEqualTo("submit");
@@ -189,15 +189,16 @@ class TaskGroupTest {
                         throw new IllegalStateException("boom");
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("failure");
-            assertThat(Objects.requireNonNull(result.members().get("failure")).outcome())
-                    .isEqualTo(TaskOutcome.USER_FAILURE);
-            assertThat(Objects.requireNonNull(result.members().get("slow")).outcome())
-                    .isEqualTo(TaskOutcome.FAIL_FAST);
+            TerminationAssertions.assertUserFailure(
+                    Objects.requireNonNull(result.members().get("failure")).termination());
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("slow")).termination(),
+                    CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         } finally {
             global.close();
             executor.shutdownNow();
@@ -206,7 +207,7 @@ class TaskGroupTest {
 
     /**
      * The group outcome must not depend on completion order: a failure that completes last (so the
-     * group token is still RUNNING when the group converges) reads the same USER_FAILURE as one
+     * group token is still RUNNING when the group converges) reads the same user failure as one
      * that completes first.
      */
     @Test
@@ -222,15 +223,15 @@ class TaskGroupTest {
                         throw new IllegalStateException("boom-late");
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("slow-boom");
-            assertThat(Objects.requireNonNull(result.members().get("fast")).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
-            assertThat(Objects.requireNonNull(result.members().get("slow-boom")).outcome())
-                    .isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertSuccess(
+                    Objects.requireNonNull(result.members().get("fast")).termination());
+            TerminationAssertions.assertUserFailure(
+                    Objects.requireNonNull(result.members().get("slow-boom")).termination());
         } finally {
             global.close();
             executor.shutdownNow();
@@ -244,19 +245,19 @@ class TaskGroupTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("reject"), rejecting).build();
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("lone-rejection", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("lone-rejection", TIMEOUT)
                     .par(
                             TaskKey.<Integer>named("rejected"),
                             global.par(ParId.of("reject")),
-                            TaskOptions.timeout(TIMEOUT).taskType(TaskType.BLOCKING),
+                            TaskOptions.timeout(TIMEOUT),
                             () -> 1)
                     .submitAll();
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("rejected");
-            assertThat(Objects.requireNonNull(result.members().get("rejected")).outcome())
-                    .isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(
+                    Objects.requireNonNull(result.members().get("rejected")).termination());
             // The rejected execution never ran and its holder was released with the rejection.
             assertThat(group.callableReleased("rejected")).isTrue();
         } finally {
@@ -276,18 +277,18 @@ class TaskGroupTest {
                 ParRuntime.builder().register(ParId.of("direct"), direct).build();
         Thread submitter = Thread.currentThread();
         try {
-            TaskGroup<Thread, Void> group = global.groupDraft("inline-member", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("inline-member", TIMEOUT)
                     .par(
                             KEY_INLINE_THREAD,
                             global.par(ParId.of("direct")),
-                            TaskOptions.timeout(Duration.ofSeconds(30)).taskType(TaskType.COMPUTE),
+                            TaskOptions.timeout(Duration.ofSeconds(30)),
                             Thread::currentThread)
                     .submitAll();
 
             assertThat(group.futureOf(KEY_INLINE_THREAD).get(2, TimeUnit.SECONDS))
                     .isSameAs(submitter);
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
         } finally {
             global.close();
             direct.shutdownNow();
@@ -308,18 +309,18 @@ class TaskGroupTest {
                     .par(
                             TaskKey.<Integer>named("rejected"),
                             global.par(ParId.of("reject")),
-                            TaskOptions.timeout(Duration.ofSeconds(30)).taskType(TaskType.COMPUTE),
+                            TaskOptions.timeout(Duration.ofSeconds(30)),
                             () -> {
                                 executionRan.set(true);
                                 return 1;
                             })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
-            assertThat(Objects.requireNonNull(result.members().get("rejected")).outcome())
-                    .isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
+            TerminationAssertions.assertSubmissionFailure(
+                    Objects.requireNonNull(result.members().get("rejected")).termination());
             assertThat(executionRan.get()).isFalse();
         } finally {
             global.close();
@@ -343,15 +344,16 @@ class TaskGroupTest {
                 .register(ParId.of("healthy"), healthy)
                 .build();
         try {
-            TaskGroup<Tuple2<Integer, Integer>, Void> group = global.groupDraft("handoff-error", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("handoff-error", TIMEOUT)
                     .par(KEY_FAILED_INTEGER, global.par(ParId.of("broken")), () -> 1)
                     .par(KEY_FINE_INTEGER, global.par(ParId.of("healthy")), () -> 2)
                     .submitAll();
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("failed");
-            assertThat(group.futureOf(KEY_FAILED_INTEGER).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(
+                    group.futureOf(KEY_FAILED_INTEGER).termination());
             assertThat(group.futureOf(KEY_FAILED_INTEGER).failure())
                     .isInstanceOf(SubmissionException.class)
                     .hasCauseInstanceOf(AssertionError.class);
@@ -389,17 +391,17 @@ class TaskGroupTest {
         Handler handler = boomOnHandoffError(brokenHandler, captured);
         kernelLogger.addHandler(handler);
         try {
-            TaskGroupResult<Integer, Void> result = global.group("handoff-logging", TIMEOUT)
+            TaskGroupResult<Void> result = global.group("handoff-logging", TIMEOUT)
                     .par(KEY_FAILED_INTEGER, global.par(ParId.of("broken")), () -> 1)
                     .runAll();
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("failed");
-            assertThat(result.resultAt(0).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(result.resultAt(0).termination());
             assertThat(result.resultAt(0).failure())
                     .isInstanceOf(SubmissionException.class)
                     .hasCauseInstanceOf(AssertionError.class);
-            assertThat(result.outcomeCounts()).containsEntry(TaskOutcome.SUBMISSION_FAILURE, 1);
+            assertThat(result.terminationKindCounts()).containsEntry(TaskTermination.Kind.FAILED, 1);
             assertThat(global.inFlight()).isZero();
             assertThat(captured).anySatisfy(record -> {
                 assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
@@ -452,13 +454,14 @@ class TaskGroupTest {
             TaskGroupReport result = global.groupDraft("expired", Duration.ofNanos(1))
                     .par(KEY_MEMBER_INTEGER, global.par(ParId.of("worker")), calls::incrementAndGet)
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
             assertThat(calls).hasValue(0);
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(result.members().get("member")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("member")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             global.close();
             direct.shutdownNow();
@@ -481,11 +484,12 @@ class TaskGroupTest {
                                 return 1;
                             })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
-            assertThat(first.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(first.members().get("slow")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(first.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(first.members().get("slow")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
 
             TaskGroupReport second = global.groupDraft("member-timeout", TIMEOUT)
                     .par(
@@ -497,11 +501,12 @@ class TaskGroupTest {
                                 return 1;
                             })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
-            assertThat(second.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(second.members().get("slow")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(second.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(second.members().get("slow")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             global.close();
             executor.shutdownNow();
@@ -515,7 +520,7 @@ class TaskGroupTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<Tuple2<Integer, Integer>, Void> group = global.groupDraft("member-cancel", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("member-cancel", TIMEOUT)
                     .par(KEY_CANCELLED_INTEGER, global.par(ParId.of("worker")), () -> {
                         release.await();
                         return 1;
@@ -527,12 +532,15 @@ class TaskGroupTest {
                     .submitAll();
             group.futureOf(KEY_CANCELLED_INTEGER).cancel(true);
 
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
-            assertThat(Objects.requireNonNull(result.members().get("cancelled")).outcome())
-                    .isEqualTo(TaskOutcome.MEMBER_CANCELLED);
-            assertThat(Objects.requireNonNull(result.members().get("sibling")).outcome())
-                    .isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
+            TerminationAssertions.assertScopeCancelled(
+                    result.termination(), CancellationReason.Kind.CANCELLED_BY_MEMBER);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("cancelled")).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_CALLER);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("sibling")).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
         } finally {
             release.countDown();
             global.close();
@@ -560,14 +568,16 @@ class TaskGroupTest {
                         return 2;
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(result.members().get("slow")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(result.members().get("sibling")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("slow")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("sibling")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             global.close();
             executor.shutdownNow();
@@ -600,14 +610,16 @@ class TaskGroupTest {
                                 return 2;
                             })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(result.members().get("tight")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(result.members().get("shared")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("tight")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("shared")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             global.close();
             executor.shutdownNow();
@@ -629,7 +641,7 @@ class TaskGroupTest {
         try {
             // The member inherits the group deadline, so its token is never bound; propagation to
             // the nested batch rides the token constructor listener chain alone.
-            TaskGroup<Integer, Void> group = global.groupDraft("nested-propagation", Duration.ofMillis(50))
+            TaskGroup<Void> group = global.groupDraft("nested-propagation", Duration.ofMillis(50))
                     .par(KEY_MEMBER_INTEGER, global.par(ParId.of("outer")), () -> {
                         memberToken.set(Objects.requireNonNull(TaskExecutionContext.current())
                                 .multiTaskContext()
@@ -659,15 +671,15 @@ class TaskGroupTest {
                     })
                     .submitAll();
             assertThat(nestedRunning.await(2, TimeUnit.SECONDS)).isTrue();
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             // Two timers share the group deadline: the group token's own and the nested batch's
             // (both inherit the same instant). If the group timer wins, the group converges as
             // TIMEOUT; if the nested timer wins, the member surfaces the nested cancellation as a
             // failure while the group token is still RUNNING, and the group adopts the recorded
-            // member failure as USER_FAILURE. Either way the deadline reached every level
+            // member failure as a user failure. Either way the deadline reached every level
             // (asserted below).
-            assertThat(result.outcome()).isIn(TaskOutcome.TIMEOUT, TaskOutcome.USER_FAILURE);
+            assertThat(result.termination().kind()).isIn(ScopeTermination.Kind.CANCELLED, ScopeTermination.Kind.FAILED);
             // The member token is never bound, so only constructor-listener propagation from the
             // group token can move it; await the cascade, which runs after the group converges.
             Awaitility.await()
@@ -694,7 +706,7 @@ class TaskGroupTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch started = new CountDownLatch(2);
         try {
-            TaskGroup<Tuple2<String, String>, Void> group = global.groupDraft("cancel", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("cancel", TIMEOUT)
                     .par(TaskKey.<String>named("one"), global.par(ParId.of("worker")), () -> {
                         started.countDown();
                         Thread.sleep(10_000);
@@ -710,12 +722,13 @@ class TaskGroupTest {
 
             group.cancel();
             group.cancel();
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertScopeCancelled(
+                    result.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
             assertThat(result.members().values())
-                    .extracting(TaskCompletion::outcome)
-                    .containsOnly(TaskOutcome.GROUP_CANCELLED);
+                    .allSatisfy(observed -> TerminationAssertions.assertCancelled(
+                            observed.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE));
         } finally {
             global.close();
             executor.shutdownNow();
@@ -730,7 +743,7 @@ class TaskGroupTest {
         try {
             Thread submitThread = Thread.currentThread();
             AtomicReference<Thread> firstThread = new AtomicReference<>();
-            TaskGroup<Tuple2<Integer, Integer>, Void> group = global.groupDraft("inline", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("inline", TIMEOUT)
                     .par(KEY_FIRST_INTEGER, global.par(ParId.of("direct")), () -> {
                         firstThread.set(Thread.currentThread());
                         return 1;
@@ -742,7 +755,8 @@ class TaskGroupTest {
             assertThat(group.members().keySet()).containsExactly("first", "second");
             assertThat(group.futureOf(KEY_FIRST_INTEGER).get()).isEqualTo(1);
             assertThat(group.futureOf(KEY_SECOND_INTEGER).get()).isEqualTo(2);
-            assertThat(group.completionFuture().get().outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get().termination());
         } finally {
             global.close();
             direct.shutdownNow();
@@ -763,18 +777,19 @@ class TaskGroupTest {
                     .par(
                             TaskKey.<Integer>named("rejected"),
                             global.par(ParId.of("reject")),
-                            TaskOptions.timeout(TIMEOUT).taskType(TaskType.BLOCKING),
+                            TaskOptions.timeout(TIMEOUT),
                             () -> 1)
                     .par(TaskKey.<Integer>named("later"), global.par(ParId.of("normal")), calls::incrementAndGet)
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
-            assertThat(Objects.requireNonNull(result.members().get("rejected")).outcome())
-                    .isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
-            assertThat(Objects.requireNonNull(result.members().get("later")).outcome())
-                    .isEqualTo(TaskOutcome.FAIL_FAST);
+            TerminationAssertions.assertScopeFailed(result.termination());
+            TerminationAssertions.assertSubmissionFailure(
+                    Objects.requireNonNull(result.members().get("rejected")).termination());
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("later")).termination(),
+                    CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
             assertThat(calls).hasValue(0);
             assertThat(SubmissionScope.current()).isNull();
         } finally {
@@ -794,11 +809,11 @@ class TaskGroupTest {
         try {
             // Group completion observation is the caller's own Guava callback registration; the
             // framework installs no listener and no current context.
-            TaskGroup<Integer, Void> group = global.groupDraft("callback", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("callback", TIMEOUT)
                     .par(KEY_ONE_INTEGER, global.par(ParId.of("direct")), () -> 1)
                     .submitAll();
             Futures.addCallback(
-                    group.completionFuture(),
+                    group.convergenceFuture(),
                     new FutureCallback<TaskGroupReport>() {
                         @Override
                         public void onSuccess(@Nullable TaskGroupReport result) {
@@ -811,7 +826,7 @@ class TaskGroupTest {
                     },
                     MoreExecutors.directExecutor());
 
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(observed.get()).isSameAs(result);
             assertThat(current.get()).isNull();
@@ -832,7 +847,7 @@ class TaskGroupTest {
                 ParRuntime.builder().register(ParId.of("worker"), otherExecutor).build();
         try {
             GroupDraft.Start start = global.groupDraft("declaration", TIMEOUT);
-            GroupDraft.Step<Integer> step = start.par(KEY_ONE_INTEGER, global.par(ParId.of("worker")), () -> 1);
+            GroupDraft.Step step = start.par(KEY_ONE_INTEGER, global.par(ParId.of("worker")), () -> 1);
             assertThatThrownBy(() -> step.par(KEY_ONE_INTEGER, global.par(ParId.of("worker")), () -> 2))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> step.par(TaskKey.<Integer>named(" "), global.par(ParId.of("worker")), () -> 2))
@@ -845,7 +860,7 @@ class TaskGroupTest {
             assertThatThrownBy(() -> step.par(TaskKey.<Integer>named("two"), foreign.par(ParId.of("worker")), () -> 2))
                     .isInstanceOf(IllegalArgumentException.class);
 
-            TaskGroup<Integer, Void> first = step.submitAll();
+            TaskGroup<Void> first = step.submitAll();
             // One-shot: the consumed chain cannot be extended or submitted again, and a saved
             // earlier stage is not a second draft.
             assertThatThrownBy(() -> step.par(TaskKey.<Integer>named("late"), global.par(ParId.of("worker")), () -> 3))
@@ -858,15 +873,15 @@ class TaskGroupTest {
 
             // Every run declares its own members: the same shape submitted twice yields two
             // distinct groups with distinct futures.
-            TaskGroup<Integer, Void> second = global.groupDraft("declaration", TIMEOUT)
+            TaskGroup<Void> second = global.groupDraft("declaration", TIMEOUT)
                     .par(KEY_ONE_INTEGER, global.par(ParId.of("worker")), () -> 2)
                     .submitAll();
             assertThat(first.groupId()).isNotEqualTo(second.groupId());
             assertThat(first.futureOf(KEY_ONE_INTEGER)).isNotSameAs(second.futureOf(KEY_ONE_INTEGER));
-            assertThat(first.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
-            assertThat(second.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    first.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
+            TerminationAssertions.assertScopeSucceeded(
+                    second.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
             assertThat(second.futureOf(KEY_ONE_INTEGER).get(2, TimeUnit.SECONDS))
                     .isEqualTo(2);
         } finally {
@@ -883,10 +898,10 @@ class TaskGroupTest {
                 .register(ParId.of("p"), Executors.newSingleThreadExecutor())
                 .build();
         try {
-            TaskGroup<String, Void> first = global.groupDraft("first", TIMEOUT)
+            TaskGroup<Void> first = global.groupDraft("first", TIMEOUT)
                     .par(KEY_USER_STRING, global.par(ParId.of("p")), () -> "first-user")
                     .submitAll();
-            TaskGroup<String, Void> second = global.groupDraft("second", TIMEOUT)
+            TaskGroup<Void> second = global.groupDraft("second", TIMEOUT)
                     .par(KEY_USER_STRING, global.par(ParId.of("p")), () -> "second-user")
                     .submitAll();
 
@@ -909,7 +924,7 @@ class TaskGroupTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("direct"), direct).build();
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("typed", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("typed", TIMEOUT)
                     .par(KEY_MEMBER_INTEGER, global.par(ParId.of("direct")), () -> 1)
                     .submitAll();
 
@@ -933,8 +948,9 @@ class TaskGroupTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
-            TaskGroup<Void, Void> group = global.groupDraft("empty", TIMEOUT).submitAll();
-            assertThat(group.completionFuture().get().outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TaskGroup<Void> group = global.groupDraft("empty", TIMEOUT).submitAll();
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get().termination());
 
             global.close();
             assertThatThrownBy(() -> global.groupDraft("closed", TIMEOUT).submitAll())
@@ -951,7 +967,7 @@ class TaskGroupTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("direct"), direct).build();
         try {
-            TaskGroup<Long, Void> group = global.groupDraft("inherit-member", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("inherit-member", TIMEOUT)
                     .par(
                             KEY_MEMBER_LONG,
                             global.par(ParId.of("direct")),
@@ -959,7 +975,7 @@ class TaskGroupTest {
                                     .multiTaskContext()
                                     .deadlineNanos())
                     .submitAll();
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(group.futureOf(KEY_MEMBER_LONG).get(2, TimeUnit.SECONDS)).isEqualTo(result.deadlineNanos());
         } finally {
@@ -978,7 +994,6 @@ class TaskGroupTest {
         TaskOptions options = TaskOptions.inheritTimeout();
 
         assertThat(options.timeout()).isEmpty();
-        assertThat(options.taskType()).isEqualTo(TaskType.UNKNOWN);
         assertThat(options.rejectEnqueue()).isFalse();
     }
 
@@ -994,12 +1009,13 @@ class TaskGroupTest {
                         return 1L;
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(result.members().get("slow")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("slow")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
             assertThat(Objects.requireNonNull(result.members().get("slow")).startTimeNanos())
                     .isPositive();
         } finally {
@@ -1014,7 +1030,7 @@ class TaskGroupTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("direct"), direct).build();
         try {
-            TaskGroup<Long, Void> group = global.groupDraft("tight-member", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("tight-member", TIMEOUT)
                     .par(
                             KEY_MEMBER_LONG,
                             global.par(ParId.of("direct")),
@@ -1023,7 +1039,7 @@ class TaskGroupTest {
                                     .multiTaskContext()
                                     .deadlineNanos())
                     .submitAll();
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(group.futureOf(KEY_MEMBER_LONG).get(2, TimeUnit.SECONDS)).isLessThan(result.deadlineNanos());
         } finally {
@@ -1041,7 +1057,7 @@ class TaskGroupTest {
                 .register(ParId.of("inner"), inner)
                 .build();
         try {
-            TaskGroup<long[], Void> group = global.groupDraft("nested-batch", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("nested-batch", TIMEOUT)
                     .par(KEY_MEMBER_LONG__, global.par(ParId.of("outer")), () -> {
                         long memberDeadline = Objects.requireNonNull(TaskExecutionContext.current())
                                 .multiTaskContext()
@@ -1066,7 +1082,8 @@ class TaskGroupTest {
 
             assertThat(deadlines[1]).isEqualTo(deadlines[0]);
             assertThat(deadlines[0])
-                    .isEqualTo(group.completionFuture().get(2, TimeUnit.SECONDS).deadlineNanos());
+                    .isEqualTo(
+                            group.convergenceFuture().get(2, TimeUnit.SECONDS).deadlineNanos());
         } finally {
             global.close();
             outer.shutdownNow();
@@ -1103,7 +1120,7 @@ class TaskGroupTest {
                                                     global.par(ParId.of("inner")),
                                                     () -> 1)
                                             .submitAll()
-                                            .completionFuture()
+                                            .convergenceFuture()
                                             .get(2, TimeUnit.SECONDS);
                                     assertThat(result.deadlineNanos()).isEqualTo(outerDeadline);
                                     return result.deadlineNanos();
@@ -1136,7 +1153,7 @@ class TaskGroupTest {
                             ignored -> {
                                 MultiTaskContext expectedParent = Objects.requireNonNull(TaskExecutionContext.current())
                                         .multiTaskContext();
-                                TaskGroup<MultiTaskContext, Void> group = global.groupDraft("nested", TIMEOUT)
+                                TaskGroup<Void> group = global.groupDraft("nested", TIMEOUT)
                                         .par(
                                                 KEY_CHILD_MULTITASKCONTEXT,
                                                 global.par(ParId.of("inner")),
@@ -1170,7 +1187,7 @@ class TaskGroupTest {
                 .register(ParId.of("outer"), outer)
                 .register(ParId.of("inner"), inner)
                 .build();
-        AtomicReference<TaskGroup<Integer, Void>> nestedGroup = new AtomicReference<>();
+        AtomicReference<TaskGroup<Void>> nestedGroup = new AtomicReference<>();
         try {
             TaskBatch<Object> result = global.par(ParId.of("outer"))
                     .submitBatch(
@@ -1196,13 +1213,15 @@ class TaskGroupTest {
             Awaitility.await()
                     .atMost(2, TimeUnit.SECONDS)
                     .until(() -> Objects.requireNonNull(nestedGroup.get()) != null);
-            TaskGroupReport nested =
-                    Objects.requireNonNull(nestedGroup.get()).completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport nested = Objects.requireNonNull(nestedGroup.get())
+                    .convergenceFuture()
+                    .get(2, TimeUnit.SECONDS);
 
             assertThat(result.results().get(0)).isCancelled();
-            assertThat(nested.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(Objects.requireNonNull(nested.members().get("child")).outcome())
-                    .isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(nested.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(nested.members().get("child")).termination(),
+                    CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             global.close();
             outer.shutdownNow();
@@ -1216,8 +1235,8 @@ class TaskGroupTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
-            TaskGroup<Void, Void> group = global.groupDraft("named", TIMEOUT).submitAll();
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroup<Void> group = global.groupDraft("named", TIMEOUT).submitAll();
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(group.groupName()).isEqualTo("named");
             assertThat(result.groupName()).isEqualTo("named");
@@ -1236,12 +1255,13 @@ class TaskGroupTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch started = new CountDownLatch(1);
         try {
-            TaskGroup<Void, Void> completed = global.groupDraft("done", TIMEOUT).submitAll();
-            completed.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroup<Void> completed = global.groupDraft("done", TIMEOUT).submitAll();
+            completed.convergenceFuture().get(2, TimeUnit.SECONDS);
             completed.close(); // must not disturb the recorded result
-            assertThat(completed.completionFuture().get().outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    completed.convergenceFuture().get().termination());
 
-            TaskGroup<Integer, Void> unfinished = global.groupDraft("close-cancel", TIMEOUT)
+            TaskGroup<Void> unfinished = global.groupDraft("close-cancel", TIMEOUT)
                     .par(TaskKey.<Integer>named("slow"), global.par(ParId.of("worker")), () -> {
                         started.countDown();
                         Thread.sleep(10_000);
@@ -1250,10 +1270,12 @@ class TaskGroupTest {
                     .submitAll();
             assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
             unfinished.close();
-            TaskGroupReport result = unfinished.completionFuture().get(2, TimeUnit.SECONDS);
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
-            assertThat(Objects.requireNonNull(result.members().get("slow")).outcome())
-                    .isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TaskGroupReport result = unfinished.convergenceFuture().get(2, TimeUnit.SECONDS);
+            TerminationAssertions.assertScopeCancelled(
+                    result.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("slow")).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
         } finally {
             global.close();
             executor.shutdownNow();
@@ -1270,7 +1292,7 @@ class TaskGroupTest {
                 .build();
         try {
             AtomicReference<CancellationToken> outerToken = new AtomicReference<>();
-            AtomicReference<TaskGroup<Integer, Void>> publishedGroup = new AtomicReference<>();
+            AtomicReference<TaskGroup<Void>> publishedGroup = new AtomicReference<>();
             AtomicReference<String> observedReason = new AtomicReference<>();
             CountDownLatch groupBuilt = new CountDownLatch(1);
             TaskBatch<String> outerBatch = global.par(ParId.of("outer"))
@@ -1280,7 +1302,7 @@ class TaskGroupTest {
                                 outerToken.set(Objects.requireNonNull(TaskExecutionContext.current())
                                         .multiTaskContext()
                                         .cancellationToken());
-                                TaskGroup<Integer, Void> group = global.groupDraft("outer-cancel", TIMEOUT)
+                                TaskGroup<Void> group = global.groupDraft("outer-cancel", TIMEOUT)
                                         .par(TaskKey.<Integer>named("slow"), global.par(ParId.of("inner")), () -> {
                                             Thread.sleep(10_000);
                                             return 1;
@@ -1292,9 +1314,12 @@ class TaskGroupTest {
                                 // outer batch token is still RUNNING when the test cancels it.
                                 while (true) {
                                     try {
-                                        String reason = group.completionFuture()
-                                                .get()
-                                                .outcome()
+                                        String reason = com.google.common.base.Verify.verifyNotNull(
+                                                        group.convergenceFuture()
+                                                                .get()
+                                                                .termination()
+                                                                .cancellationReason())
+                                                .kind()
                                                 .name();
                                         // Record what the running task observed instead of
                                         // asserting on the outer future: the cancel cascade
@@ -1314,17 +1339,19 @@ class TaskGroupTest {
                             BatchOptions.timeout("outer", TIMEOUT));
             assertThat(groupBuilt.await(2, TimeUnit.SECONDS)).isTrue();
             Objects.requireNonNull(outerToken.get()).cancel();
-            TaskGroup<Integer, Void> group = Objects.requireNonNull(publishedGroup.get());
+            TaskGroup<Void> group = Objects.requireNonNull(publishedGroup.get());
 
-            TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
-            assertThat(Objects.requireNonNull(result.members().get("slow")).outcome())
-                    .isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
+            TerminationAssertions.assertScopeCancelled(
+                    result.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(result.members().get("slow")).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
             Awaitility.await()
                     .atMost(2, TimeUnit.SECONDS)
                     .until(() -> observedReason.get() != null
                             && outerBatch.results().get(0).isDone());
-            assertThat(observedReason.get()).isEqualTo("GROUP_CANCELLED");
+            assertThat(observedReason.get()).isEqualTo("CANCELLED_BY_PARENT_SCOPE");
         } finally {
             global.close();
             outer.shutdownNow();
@@ -1340,7 +1367,7 @@ class TaskGroupTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("admitted", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("admitted", TIMEOUT)
                     .par(TaskKey.<Integer>named("slow"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
                         release.await(10, TimeUnit.SECONDS);
@@ -1350,8 +1377,8 @@ class TaskGroupTest {
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
             global.close();
             release.countDown();
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
         } finally {
             release.countDown();
             global.close();
@@ -1371,13 +1398,13 @@ class TaskGroupTest {
                         throw boom;
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThatThrownBy(result::orThrow).isSameAs(boom);
-            assertThat(result.reportString()).contains("outcome=USER_FAILURE", "failedTask=text");
-            assertThat(result.outcomeCounts()).containsEntry(TaskOutcome.USER_FAILURE, 1);
+            assertThat(result.reportString()).contains("termination=FAILED", "failedTask=text");
+            assertThat(result.terminationKindCounts()).containsEntry(TaskTermination.Kind.FAILED, 1);
         } finally {
             global.close();
             executor.shutdownNow();
@@ -1393,10 +1420,10 @@ class TaskGroupTest {
             TaskGroupReport success = global.groupDraft("ok-page", TIMEOUT)
                     .par(KEY_TEXT_STRING, global.par(ParId.of("worker")), () -> "value")
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
             assertThat(success.orThrow()).isSameAs(success);
-            assertThat(success.reportString()).contains("SUCCESS:1", "outcome=SUCCESS");
+            assertThat(success.reportString()).contains("SUCCESS:1", "termination=SUCCESS");
 
             TaskGroupReport cancelled = global.groupDraft("cancelled-page", TIMEOUT)
                     .par(KEY_TEXT_STRING, global.par(ParId.of("worker")), () -> {
@@ -1408,7 +1435,7 @@ class TaskGroupTest {
                         return "unreached";
                     })
                     .submitAll()
-                    .completionFuture()
+                    .convergenceFuture()
                     .get(2, TimeUnit.SECONDS);
             assertThatThrownBy(cancelled::orThrow).isInstanceOf(CancellationException.class);
         } finally {

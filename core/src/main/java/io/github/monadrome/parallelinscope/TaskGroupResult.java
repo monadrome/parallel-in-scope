@@ -27,38 +27,36 @@ import org.jspecify.annotations.Nullable;
  * Nested calls must separately confirm exit before releasing resources their executions share. Missing
  * final observations are omitted, never filled with provisional end times.
  *
- * @param <V> single member value or left-nested Tuple2 of member values
  * @param <R> terminal combine value, or Void when no combine was declared
- * @since 0.3.0
  */
-public final class TaskGroupResult<V, R> {
+public final class TaskGroupResult<R> {
     private final TaskGroupReport report;
     private final ImmutableList<String> names;
 
     private final Map<String, ImmediateResult<?>> results;
     private final Map<TaskKey<?>, ImmediateResult<?>> keyedResults;
-    private final Map<String, TaskCompletion<?>> members;
-    private final ImmediateResult<GroupValues<V>> values;
+    private final Map<String, TaskExitObservation<?>> members;
+    private final ImmediateResult<GroupValues> values;
     private final @Nullable ImmediateResult<R> terminalResult;
-    private final @Nullable TaskCompletion<?> terminal;
+    private final @Nullable TaskExitObservation<?> terminal;
     private final Map<String, Integer> unexitedExecutions;
 
     TaskGroupResult(
             TaskGroupReport report,
             ImmutableList<String> names,
-            Map<String, ImmediateResult<?>> results,
-            Map<TaskKey<?>, ImmediateResult<?>> keyedResults,
-            Map<String, TaskCompletion<?>> members,
-            ImmediateResult<GroupValues<V>> values,
+            ImmutableMap<String, ImmediateResult<?>> results,
+            ImmutableMap<TaskKey<?>, ImmediateResult<?>> keyedResults,
+            ImmutableMap<String, TaskExitObservation<?>> members,
+            ImmediateResult<GroupValues> values,
             @Nullable ImmediateResult<R> terminalResult,
-            @Nullable TaskCompletion<?> terminal,
+            @Nullable TaskExitObservation<?> terminal,
             Map<String, Integer> unexitedExecutions) {
         this.report = report;
         this.names = names;
 
-        this.results = ImmutableMap.copyOf(results);
-        this.keyedResults = ImmutableMap.copyOf(keyedResults);
-        this.members = ImmutableMap.copyOf(members);
+        this.results = results;
+        this.keyedResults = keyedResults;
+        this.members = members;
         this.values = values;
         this.terminalResult = terminalResult;
         this.terminal = terminal;
@@ -71,7 +69,7 @@ public final class TaskGroupResult<V, R> {
      * own completion summary, and it is never equal to any member's {@code unitId}: a group run is
      * not a task unit and the two identity spaces do not convert.
      */
-    public TaskId<TaskGroupRun> groupId() {
+    public TaskId.GroupRun groupId() {
         return report.groupId();
     }
 
@@ -107,15 +105,9 @@ public final class TaskGroupResult<V, R> {
         return report.deadlineNanos();
     }
 
-    /**
-     * How the group as a whole ended. A group with a recorded failure — of a member or of the
-     * combine — reports that task's own outcome ({@code USER_FAILURE} or {@code
-     * SUBMISSION_FAILURE}) whatever order the tasks completed in; otherwise {@code SUCCESS} or a
-     * cancellation outcome ({@code TIMEOUT}, {@code GROUP_CANCELLED}, {@code MEMBER_CANCELLED}).
-     * See {@link TaskOutcome}.
-     */
-    public TaskOutcome outcome() {
-        return report.outcome();
+    /** Returns the shared three-state logical termination of this group scope. */
+    public ScopeTermination termination() {
+        return report.termination();
     }
 
     /**
@@ -150,7 +142,6 @@ public final class TaskGroupResult<V, R> {
         if (member != null) {
             return Optional.of(member);
         }
-        // A failed name absent from the member results is the terminal combine.
         return Optional.of(Verify.verifyNotNull(terminalResult, "a recorded failed task is a member or the combine"));
     }
 
@@ -160,12 +151,12 @@ public final class TaskGroupResult<V, R> {
     }
 
     /** Available final member observations; an absent entry was not confirmed before return. */
-    public Map<String, TaskCompletion<?>> members() {
+    public Map<String, TaskExitObservation<?>> members() {
         return members;
     }
 
     /** Final combine observation, or null if absent or not published before return. */
-    public @Nullable TaskCompletion<?> terminal() {
+    public @Nullable TaskExitObservation<?> terminal() {
         return terminal;
     }
 
@@ -193,7 +184,7 @@ public final class TaskGroupResult<V, R> {
     }
 
     /** All member values on group success; failure includes failure of the declared combine. */
-    public ImmediateResult<GroupValues<V>> valuesResult() {
+    public ImmediateResult<GroupValues> valuesResult() {
         return values;
     }
 
@@ -245,7 +236,7 @@ public final class TaskGroupResult<V, R> {
      * @throws CompletionException wrapping the recorded failure when it is checked
      * @throws CancellationException when the group did not succeed and no task recorded a failure
      */
-    public GroupValues<V> valuesOrThrow() {
+    public GroupValues valuesOrThrow() {
         orThrow();
         try {
             return Verify.verifyNotNull(values.valueOrThrow());
@@ -284,8 +275,8 @@ public final class TaskGroupResult<V, R> {
      * @throws CancellationException when no task recorded a failure
      */
     @CanIgnoreReturnValue
-    public TaskGroupResult<V, R> orThrow() {
-        if (outcome() == TaskOutcome.SUCCESS) {
+    public TaskGroupResult<R> orThrow() {
+        if (termination().successful()) {
             return this;
         }
         Throwable failure = report.recordedFailure();
@@ -295,30 +286,31 @@ public final class TaskGroupResult<V, R> {
         }
         Throwable cancellation = values.failure();
         if (cancellation instanceof CancellationException) throw (CancellationException) cancellation;
-        throw new CancellationException("task group '" + groupName() + "' ended with " + outcome());
+        throw new CancellationException(
+                "task group '" + groupName() + "' ended with " + termination().diagnosticName());
     }
 
-    /** Counts every member and declared combine, including tasks without final observations. */
-    public Map<TaskOutcome, Integer> outcomeCounts() {
-        EnumMap<TaskOutcome, Integer> counts = new EnumMap<>(TaskOutcome.class);
+    /** Counts task-level termination branches for members and the optional combine. */
+    public Map<TaskTermination.Kind, Integer> terminationKindCounts() {
+        EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
         for (ImmediateResult<?> result : results.values()) {
-            counts.merge(result.outcome(), 1, Integer::sum);
+            counts.merge(result.termination().kind(), 1, Integer::sum);
         }
         if (terminalResult != null) {
-            counts.merge(terminalResult.outcome(), 1, Integer::sum);
+            counts.merge(terminalResult.termination().kind(), 1, Integer::sum);
         }
         return Maps.immutableEnumMap(counts);
     }
 
     /**
-     * A one-line summary for logs: the {@link #outcomeCounts()}, the group outcome, and the failed
-     * task's name when one was recorded, as in {@code SUCCESS:1,USER_FAILURE:1 |
-     * outcome=USER_FAILURE, failedTask=load}. The format is diagnostic, not a parsing contract.
+     * A one-line summary for logs: the {@link #terminationKindCounts()}, the scope termination,
+     * and the failed task's name when one was recorded, as in {@code SUCCESS:1,FAILED:1 |
+     * termination=FAILED, failedTask=load}. The format is diagnostic, not a parsing contract.
      */
     public String reportString() {
         StringBuilder text =
-                new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(outcomeCounts()));
-        text.append(" | outcome=").append(outcome());
+                new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(terminationKindCounts()));
+        text.append(" | termination=").append(termination().kind());
         if (failedTaskName() != null) text.append(", failedTask=").append(failedTaskName());
         return text.toString();
     }
