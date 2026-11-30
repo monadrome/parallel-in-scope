@@ -624,7 +624,7 @@ if (reason != null &amp;&amp; reason.kind() == CancellationReason.Kind.DEADLINE_
 
 <section class="feat" id="f15" data-feature="F15">
   <h3><span class="fid">F15</span>作用域终止：<code>ScopeTermination</code></h3>
-  <p>批次、组和 <code>mapAndCombine</code> 的结果都有 <code>termination()</code>（别名 <code>scopeTermination()</code>），记录作用域唯一的主结果。它在作用域结束时由冻结结果推导，与成员完成的先后无关：已记录的失败优先于任何取消。<code>FAILED</code> 携带主 <code>FailureCause</code>，<code>failure()</code> 返回原异常，记录了任务身份时 <code>failedTask()</code> 给出失败任务名；<code>CANCELLED</code> 携带主 <code>CancellationReason</code>。<code>failedTaskResult()</code>、组的 <code>failedTaskName()</code> 和 <code>orThrow()</code> 使用同一个选择，因此总指向同一个失败。</p>
+  <p>批次、组和 <code>mapAndCombine</code> 的结果都有 <code>termination()</code>，记录作用域唯一的主结果。它在作用域结束时由冻结结果推导，与成员完成的先后无关：已记录的失败优先于任何取消。<code>FAILED</code> 携带主 <code>FailureCause</code>，<code>failure()</code> 返回原异常，记录了任务身份时 <code>failedTask()</code> 给出失败任务名；<code>CANCELLED</code> 携带主 <code>CancellationReason</code>。<code>failedTaskResult()</code>、组的 <code>failedTaskName()</code> 和 <code>orThrow()</code> 使用同一个选择，因此总指向同一个失败。</p>
   <div class="flow" role="img" aria-label="作用域终止的选择顺序">
     <div class="q">有已记录的失败吗？</div><div class="yes">是 →</div><div class="a fail"><code>FAILED</code>：批次取输入顺序上的第一个失败；组取声明顺序上的第一个（先成员，后 combine）</div>
     <div class="no">否 ↓</div><div class="gap"></div>

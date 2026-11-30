@@ -123,11 +123,11 @@ cooperative interruption into arbitrary I/O having stopped.
 | Par.map | Synchronous TaskBatchResult<T> |
 | Each group stage.runAll | Synchronous TaskGroupResult<R>, keeping the one-shot, creating-thread, and stage guards |
 | Batch.results | Input-ordered List<ImmediateResult<T>> |
-| Batch.termination / scopeTermination | ScopeTermination three-state snapshot and a single primary cause |
+| Batch.termination | ScopeTermination three-state snapshot and a single primary cause |
 | Group.results / resultOf / resultAt | Untyped terminal containers by name/position |
 | Group.resultOf(TaskKey) | Immediate member or terminal container read by the original declaration key's object identity; rules in the [group declaration contract](group-one-shot-api-refactor-codex.md#typed-declaration-keys) |
 | Group.valuesResult | ImmediateResult<GroupValues>; a combine failure also fails the aggregate |
-| Group.termination / scopeTermination | ScopeTermination three-state snapshot, retaining the failed task, member results, and source identity |
+| Group.termination | ScopeTermination three-state snapshot, retaining the failed task, member results, and source identity |
 | Group.terminalResult | @Nullable ImmediateResult<R>; null only means no combine |
 | valuesOrThrow / terminalValueOrThrow / orThrow | Immediate reads: no waiting, no flag consumption |
 | executionExitConfirmed / unexitedExecutions | At-return direct-execution exit state: shallowly immutable, no polling |

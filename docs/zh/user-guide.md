@@ -372,8 +372,8 @@ scope 及其资源生命周期之外。
 
 ### 作用域终止 {#scope-termination}
 
-批次或组的结果还通过 `termination()` 暴露一个作用域级 `ScopeTermination`（`scopeTermination()`
-是同一值的别名）。它记录作用域唯一的主结果，而不是成员细节：`SUCCESS` 没有负载；`FAILED`
+批次或组的结果还通过 `termination()` 暴露一个作用域级 `ScopeTermination`。
+它记录作用域唯一的主结果，而不是成员细节：`SUCCESS` 没有负载；`FAILED`
 携带主 `FailureCause`，`failure()` 按原对象返回原始异常；记录路径提供时，`failedTask()` 给出
 失败任务名；`CANCELLED` 携带主 `CancellationReason`。每个访问器只在自己的分支上非 null，
 `failedTask()` 在失败未记录任务身份时同样为 null，`successful()` 只判断 `SUCCESS`。

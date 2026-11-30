@@ -215,9 +215,8 @@ failed task name and the primary termination in two separate first-writer slots 
 different members. The same run could thus report two different primary failures, and the
 reported one depended on scheduling.
 
-`TaskBatchResult.termination()`, `TaskGroupResult.termination()`, and `scopeTermination()`
-return this frozen projection. An empty scope has only `SUCCESS`, with no failure or cancellation
-payload.
+`TaskBatchResult.termination()` and `TaskGroupResult.termination()` return this frozen
+projection. An empty scope has only `SUCCESS`, with no failure or cancellation payload.
 
 ## 5. Cancellation and source identity
 

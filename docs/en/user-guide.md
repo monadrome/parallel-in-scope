@@ -421,13 +421,12 @@ handlers are required, and `fold` returns the selected handler's result. `succes
 
 ### Scope termination {#scope-termination}
 
-A Batch or Group result also exposes one scope-level `ScopeTermination` through `termination()`
-(the `scopeTermination()` alias names the same value). It records the scope's single primary
-outcome, not the member details: `SUCCESS` carries no payload; `FAILED` carries the primary
-`FailureCause`, the original throwable through `failure()`, and, when the recording path supplies
-one, the failed task name through `failedTask()`; `CANCELLED` carries the primary
-`CancellationReason`. Each accessor returns null outside its branch, `failedTask()` is also null
-when a failure records no task identity, and `successful()` tests `SUCCESS` alone.
+A Batch or Group result also exposes one scope-level `ScopeTermination` through `termination()`. It
+records the scope's single primary outcome, not the member details: `SUCCESS` carries no payload;
+`FAILED` carries the primary `FailureCause`, the original throwable through `failure()`, and, when
+the recording path supplies one, the failed task name through `failedTask()`; `CANCELLED` carries
+the primary `CancellationReason`. Each accessor returns null outside its branch, `failedTask()` is
+also null when a failure records no task identity, and `successful()` tests `SUCCESS` alone.
 
 Member outcomes stay on the member results. The scope termination is derived from the frozen
 results when the scope ends, never from the order in which members settled: a recorded failure

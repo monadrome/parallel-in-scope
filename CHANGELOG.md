@@ -138,6 +138,9 @@
 - Rename `SmartBlockingQueue` to `SubmissionAwareBlockingQueue` and `VariableLinkedBlockingQueue` to `ResizableBlockingQueue`. The queue admission, dynamic-capacity, and `DrainingBlockingQueue` contracts are unchanged. `DrainingBlockingQueue` and `ResizableBlockingQueue` now ship from `io.github.monadrome:blocking-queues` in `io.github.monadrome.queues`; add the `io.github.monadrome:blocking-queues:0.1.0` dependency when using either standalone queue and update imports. `SubmissionAwareBlockingQueue` remains in `parallel-in-scope`.
 - Replace recursive TaskGroup `Tuple2` member values with keyed `GroupValues`; `TaskGroupResult<V,R>` becomes `TaskGroupResult<R>`, and `typedValues()` plus tuple-input combines are removed. Read members with `GroupValues.valueOf(TaskKey)` for compile-time type safety, or `valueAt(int)`/`valueOf(String)` for dynamic access; terminal combines use `combineValues`. The declaration stages lose the member-value type parameter: `GroupStep<V>` becomes `GroupStep` and `CombinedGroupStep<V,R>` becomes `CombinedGroupStep<R>`, so drop the first type argument from any variable or parameter declared with either type.
 - Replace the `TaskId<K>` phantom kind tags with a closed `TaskId` hierarchy: `TaskId<TaskUnit>` becomes `TaskId.Unit`, `TaskId<TaskGroupRun>` becomes `TaskId.GroupRun`, and the `TaskUnit` and `TaskGroupRun` marker interfaces are removed. The runtime class now carries the identity kind; factory calls, equality semantics (kind plus label), and the `unit-7` / `group-3` rendering are unchanged.
+- Remove the `scopeTermination()` alias from `TaskBatchResult`, `TaskGroupResult`, and
+  `BatchCombinedResult`. It appeared only in 0.5.0 snapshots, never in 0.4.1, and returned the
+  same value as `termination()`. Migration: call `termination()`.
 
 ### Changed
 

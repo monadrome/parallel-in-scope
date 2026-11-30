@@ -420,7 +420,7 @@ class RequestCancellationTest {
 
         TerminationAssertions.assertCancelled(
                 result.batchResult().results().get(0).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
-        assertThat(Verify.verifyNotNull(result.scopeTermination().cancellationReason())
+        assertThat(Verify.verifyNotNull(result.termination().cancellationReason())
                         .kind())
                 .isEqualTo(CancellationReason.Kind.CANCELLED_BY_CALLER);
         TerminationAssertions.assertCancelled(

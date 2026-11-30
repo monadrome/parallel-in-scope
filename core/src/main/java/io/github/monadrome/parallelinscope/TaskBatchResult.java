@@ -82,11 +82,6 @@ public final class TaskBatchResult<T> {
         return termination;
     }
 
-    /** Alias that makes the scope-level meaning explicit at call sites. */
-    public ScopeTermination scopeTermination() {
-        return termination;
-    }
-
     /**
      * Final observations in input order; null means execution exit or observation publication was not
      * confirmed before returning. Missing entries remain missing in this frozen snapshot.
