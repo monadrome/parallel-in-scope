@@ -137,6 +137,23 @@ class LocalLinksTest(GateCase):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_directory_route_accepts_an_anchor_from_either_index_or_readme(self):
+        self.write("design/guide/index.md", "# Guide\n## From Index\n")
+        self.write("design/guide/README.md", "# Guide\n## From Readme\n")
+        self.write("design/contract.md",
+                   "# Contract\n[a](guide/#from-index) [b](guide/#from-readme) [c](guide/#nope)\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing anchor: guide/#nope", result.stdout)
+        self.assertNotIn("guide/#from-", result.stdout)
+
+    def test_entities_without_a_semicolon_stay_literal(self):
+        self.write("design/other.md", "# Other\n## Fish &copy Chips\n")
+        self.write("design/contract.md", "# Contract\n[x](other.md#fish--chips)\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing anchor: other.md#fish--chips", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
