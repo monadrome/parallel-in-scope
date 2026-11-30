@@ -54,10 +54,12 @@ Documentation must stay readable and correct without the Git object database:
   sentence, write that sentence at the pointer instead of a jump to it.
 - Point into another document's section with a Markdown link to a stable anchor,
   such as `interruption-contract.md#cancel-interrupt-delivery`.
-  Give the target heading an explicit `{#id}` named for its subject, keep the id
-  when the heading is renamed or renumbered, and leave section numbers (`§2.4`)
-  to pointers within one document. `scripts/check-local-links.py` fails a
-  fragment that names no heading slug, `{#id}`, or HTML `id` in its target.
+  End the target heading with an explicit `<a id="subject"></a>` named for its
+  subject; GitHub and MkDocs both resolve it, while `{#id}` works only on the
+  MkDocs site. Keep the id when the heading is renamed or renumbered, and leave
+  section numbers (`§2.4`) to pointers within one document.
+  `scripts/check-local-links.py` fails a fragment that names no heading slug or
+  HTML `id` in its target.
 - `scripts/check-doc-refs.py` enforces these rules on live documents. Until the
   maintainer rewrites them, `todo.md` (scratch), analysis inputs
   under `design/analysis/`, the changelog, and the dated records under
