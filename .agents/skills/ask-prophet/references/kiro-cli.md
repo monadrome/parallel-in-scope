@@ -74,8 +74,9 @@ support additional fields". The error does not mention the network.
 
 When `HTTPS_PROXY` is unset, the runner asks the login shell for the variables
 (`zsh -ic 'kiro_proxy_env env'`) and adopts them, so the documented command stays a plain
-`python3` call whose signals and parent are its own. It stops early only when that lookup also
-fails, and adds a proxy hint to any "is not available" error.
+`python3` call whose signals and parent are its own. The lookup runs in its own session with
+stdin closed, so a backgrounded runner is not stopped by job control. It stops early only when
+that lookup also fails, and adds a proxy hint to any "is not available" error.
 
 ## Processes and interruption
 
@@ -86,12 +87,13 @@ and then exited on its own.
 
 The runner starts kiro-cli in its own session (`start_new_session=True`), and on timeout, idle
 timeout, SIGINT, SIGTERM, or SIGHUP it sends SIGTERM to the whole group, waits up to 10 seconds
-for every member to exit, then SIGKILLs the group. A signal the runner inherited as ignored
-stays ignored, so `nohup` keeps working. It also stops the group when the process that launched
-it disappears; launching the runner with a bare shell `&` from a shell that then exits therefore
-stops the run by design, and background runs use the harness's own background execution. The
-runner cannot stop kiro-cli if the runner itself is killed with SIGKILL, stopped, or already
-orphaned before its first instruction.
+for every member to exit, then SIGKILLs the group. A signal the runner inherited as ignored stays
+ignored, so `nohup` keeps working. It requires a supervising process: a runner that starts with
+no parent (for example `nohup ... &` from a shell that exits before the interpreter starts)
+refuses to start, and one whose launcher disappears stops the group, so a killed session does
+not leave a paid run going. Background runs therefore use the harness's background execution,
+whose supervisor stays alive. The runner cannot stop kiro-cli if the runner itself is killed with
+SIGKILL or stopped.
 
 ## Verification
 
@@ -99,7 +101,7 @@ orphaned before its first instruction.
 |---|---|
 | Verdict question ("Should we ... Which option is better?") | exit 2, two `LINT:` matches, no model call |
 | `--effort extreme` | argparse rejects it |
-| `HTTPS_PROXY` unset | stops before calling kiro-cli |
+| `HTTPS_PROXY` unset and the `kiro_proxy_env` lookup fails | stops before calling kiro-cli |
 | Haiku, low, reads `pom.xml` | `ok`, served model and effort confirmed, 0.011 credits, 14 s, answer without narration |
 | Haiku, SIGTERM to the runner after 12 s | `failed` ("interrupted by SIGTERM", "empty answer"), answer file written, no orphan worker |
 | Haiku, `--timeout 14` | `failed` ("timeout after 14s"), no orphan worker |
@@ -108,6 +110,8 @@ orphaned before its first instruction.
 | Haiku, low, reads `pom.xml` with `HTTPS_PROXY` unset, resolved through `kiro_proxy_env` | `ok`, served model and effort confirmed, 0.0721 credits, 38 s |
 | Fake kiro-cli: no metering, no `stopReason`, exit 3 | `partial`; problems list the missing stop reason, the exit code, the missing meter, and the unconfirmed model; answer kept, credits `null` |
 | Fake kiro-cli: SIGHUP inherited as ignored, HUP sent mid-run | run completes; the inherited ignore is respected |
+| Fake kiro-cli, runner started with no supervising process | refuses to start; no kiro-cli run |
+| Fake kiro-cli, backgrounded on a pty with `HTTPS_PROXY` unset | completes; the proxy lookup is not stopped by job control |
 
 ## Risks
 

@@ -67,8 +67,9 @@ the login shell's `kiro_proxy_env` variables and stops early only if that fails 
   28 minutes in total or 15 minutes without an event (`--timeout`, `--idle-timeout`).
 - When your shell tool cannot wait that long, use the tool's background execution and read the
   log when the process exits. Do not launch the runner with a bare shell `&` from a shell that
-  then exits: a runner that loses the process that launched it stops the run, so a killed
-  session never leaves a paid run going.
+  then exits: a runner that starts without a supervising process refuses to start, and one that
+  loses the process that launched it stops the run, so a killed session never leaves a paid run
+  going.
 
 The script prints one JSON line: `answer_file`, `status`, `problems`, served model and effort,
 `credits`, and duration. Exit 0 means `status: ok`.

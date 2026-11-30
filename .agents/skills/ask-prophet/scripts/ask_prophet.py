@@ -234,7 +234,8 @@ def resolve_proxy() -> None:
         return
     try:
         out = subprocess.run(
-            ["zsh", "-ic", "kiro_proxy_env env"], capture_output=True, text=True, timeout=30
+            ["zsh", "-ic", "kiro_proxy_env env"], capture_output=True, text=True, timeout=30,
+            stdin=subprocess.DEVNULL, start_new_session=True,
         )
     except (OSError, subprocess.SubprocessError):
         return
@@ -248,6 +249,11 @@ def resolve_proxy() -> None:
 
 def main() -> int:
     parent = os.getppid()
+    if parent == 1:
+        sys.exit(
+            "ERROR: the runner has no supervising process to watch; the caller exited before the "
+            "runner started. Run it from a live shell, or use the harness's background execution."
+        )
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--question-file", required=True, type=Path, help="Markdown file holding the question")
     ap.add_argument("--effort", default="medium", choices=EFFORTS)
@@ -331,9 +337,12 @@ def main() -> int:
         def on_signal(signum, _frame) -> None:
             raise KeyboardInterrupt(signal.Signals(signum).name)
 
-        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            if signal.getsignal(sig) != signal.SIG_IGN:
-                signal.signal(sig, on_signal)
+        handled_signals = [
+            sig for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+            if signal.getsignal(sig) != signal.SIG_IGN
+        ]
+        for sig in handled_signals:
+            signal.signal(sig, on_signal)
 
         lines: queue.Queue = queue.Queue()
         reader = threading.Thread(target=lambda: [lines.put(l) for l in child.stdout] + [lines.put(None)], daemon=True)
@@ -366,7 +375,7 @@ def main() -> int:
         except KeyboardInterrupt as exc:
             stop_group(f"interrupted by {exc.args[0] if exc.args else 'SIGINT'}")
         finally:
-            for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            for sig in handled_signals:
                 signal.signal(sig, signal.SIG_DFL)
             if not wait_group(child, KILL_GRACE_SECONDS):
                 stop_group("process group still alive after its last event")
