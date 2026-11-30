@@ -71,20 +71,23 @@ def anchors(path: Path) -> frozenset[str]:
             continue
         found.update(HTML_ID_RE.findall(line))
         heading = HEADING_RE.match(line)
-        if not heading:
-            continue
-        text = heading.group(1)
-        found.update(ATTR_ID_RE.findall(text))
-        for slug in {github_slug(text), github_slug(ATTR_ID_RE.sub("", text)),
-                     mkdocs_slug(ATTR_ID_RE.sub("", text))}:
-            count = seen.get(slug, 0)
-            seen[slug] = count + 1
-            found.add(slug if count == 0 else f"{slug}-{count}")
-            found.add(f"{slug}_{count}" if count else slug)
+        if heading:
+            found.update(heading_ids(heading.group(1), seen))
     return frozenset(found)
 
 
-def fragment_error(path: Path, fragment: str) -> bool:
+def heading_ids(text: str, seen: dict[str, int]) -> set[str]:
+    """Return a heading's explicit ids and slugs, numbering repeats GitHub- and MkDocs-style."""
+    ids = set(ATTR_ID_RE.findall(text))
+    bare = ATTR_ID_RE.sub("", text)
+    for slug in {github_slug(text), github_slug(bare), mkdocs_slug(bare)}:
+        count = seen.get(slug, 0)
+        seen[slug] = count + 1
+        ids.update({slug} if count == 0 else {f"{slug}-{count}", f"{slug}_{count}"})
+    return ids
+
+
+def missing_anchor(path: Path, fragment: str) -> bool:
     return bool(fragment) and path.suffix == ".md" and path.is_file() and fragment not in anchors(path)
 
 
@@ -129,7 +132,7 @@ def main() -> int:
                 if parsed.scheme or parsed.netloc:
                     continue
                 if target.startswith("#"):
-                    if fragment_error(source, parsed.fragment):
+                    if missing_anchor(source, parsed.fragment):
                         errors.append(f"{source.relative_to(ROOT)}: missing anchor: {raw_target}")
                     continue
                 path = (source.parent / parsed.path).resolve()
@@ -145,7 +148,7 @@ def main() -> int:
                     continue
                 if not target_exists(source, path, parsed.path):
                     errors.append(f"{source.relative_to(ROOT)}: missing target: {raw_target}")
-                elif fragment_error(path, parsed.fragment):
+                elif missing_anchor(path, parsed.fragment):
                     errors.append(f"{source.relative_to(ROOT)}: missing anchor: {raw_target}")
 
     if errors:
