@@ -58,8 +58,8 @@ Documentation must stay readable and correct without the Git object database:
   subject; GitHub and MkDocs both resolve it, while `{#id}` works only on the
   MkDocs site. Keep the id when the heading is renamed or renumbered, and leave
   section numbers (`§2.4`) to pointers within one document.
-  `scripts/check-local-links.py` fails a fragment that names no heading slug or
-  HTML `id` in its target.
+  `scripts/check-local-links.py` fails a fragment that names no heading slug,
+  HTML `id`, or MkDocs `{#id}` in its target.
 - `scripts/check-doc-refs.py` enforces these rules on live documents. Until the
   maintainer rewrites them, `todo.md` (scratch), analysis inputs
   under `design/analysis/`, the changelog, and the dated records under
