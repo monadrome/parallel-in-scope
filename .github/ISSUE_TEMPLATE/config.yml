@@ -4,6 +4,9 @@ contact_links:
   - name: User guide (batches, task groups, cancellation, reporting)
     url: https://github.com/monadrome/parallel-in-scope/blob/main/docs/en/user-guide.md
     about: The contract a caller needs before filing a behavior report.
+  - name: Upgrading to 0.5.0
+    url: https://github.com/monadrome/parallel-in-scope/blob/main/CHANGELOG.md
+    about: Breaking changes from 0.4.x with their migration actions — check here before reporting a compile break.
   - name: Migrating to 0.4.0
     url: https://github.com/monadrome/parallel-in-scope/blob/main/docs/en/migration-v0.4.md
     about: Renames and contract changes from 0.3.x — check here before reporting a compile break.
