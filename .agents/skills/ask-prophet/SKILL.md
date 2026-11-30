@@ -1,206 +1,89 @@
 ---
 name: ask-prophet
-description: Ask a Fable model an open question through kiro-cli and save its answer to a file. User-invoked; each run spends credits.
+description: Ask a Fable model, through kiro-cli, one open question about this repository and save its answer as a rereadable file. Invoked only explicitly by the user.
 disable-model-invocation: true
 ---
 
-# Ask Prophet
+# Ask prophet
 
-A prophet is a Fable model reached through `kiro-cli`: more capable than the session model and
-unable to see this conversation. Its value is an unanchored second look, since the session's
-questions are shaped by work already done and the prophet's are not. Each run spends credits at
-the Fable rate, so one question is crafted and aimed well.
+The prophet is a Fable model reached through `kiro-cli`. It is more capable than you, so it gets
+the questions you cannot answer well yourself: what forces are at play, what each trade-off
+costs, what everyone here has stopped seeing. It reads the code itself and forms its own view;
+your job is to aim it, run it, and keep the answer.
 
-## Question contract
+`scripts/ask_prophet.py` owns the mechanics: model choice, isolation from repository
+instructions, the framing preamble in `templates/preamble.md`, watchdogs, signal handling, and
+the answer file. Run it with `--help` for its options.
 
-The prophet is the strongest participant. Give it room, not conclusions.
+## 1. Settle the effort
 
-- **Open question.** Ask how alternatives trade, what mechanism explains an observation, what
-  the asker is missing. Never ask whether something is good or bad, which option to pick, or for
-  a verdict, ranking, or approval.
-- **Raw material only.** Hand over paths, code, measurements, and externally imposed
-  constraints. Withhold the session's conclusions, its account of what was tried, and any
-  summary written to be checked later.
-- **No preference.** Nothing in the prompt may signal the answer the asker hopes for.
-- **No authoritative documents.** Do not paste decisions, ADRs, design documents, proposals, or
-  SSOT pages as context. When the prophet should read the repository, give it paths and say
-  plainly that this repository's SSOT, decisions, ADRs, design documents, and proposals are not
-  a source of truth, that the prophet is free to believe none of them, and that code and first
-  principles outrank them.
-- **Ask for what only a stronger model gives.** The space of approaches rather than one answer,
-  the trade-offs between them, the mechanisms and invariants at stake, failure modes, what
-  evidence would discriminate the options, and insights the asker has not considered.
+Use `medium` unless the user named a level (`low`, `medium`, `high`, `xhigh`, `max`).
+Pass it explicitly with `--effort`; the host's kiro-cli settings default Fable to `xhigh`, and
+that default wins whenever the flag is missing or rejected.
 
-## Steps
+_Done when_ one effort level is chosen and its source (default or the user's words) is known.
 
-Each block sets every value it uses, so no step depends on a variable left in a previous
-shell. Fill the `<...>` placeholders with the values named beside them.
+## 2. Write one open question
 
-### 1. Write the prompt
+Write the question to a scratch file outside the repository (for example under `$TMPDIR`).
+A question has three parts and nothing else:
 
-Create `tmp/ask-prophet/` (gitignored) and write `<timestamp>-<slug>.prompt.md` there. Compose
-it from the question contract: open with the situation in raw terms, pose the open questions,
-then ask explicitly for trade-offs and insights.
+- **Subject**: what the user is working on, in a sentence, with the code paths where reading
+  should start (source and test files, packages, modules).
+- **Ask**: one open question. Ask for the forces, the trade-offs and their costs, the failure
+  modes, the assumptions worth attacking, or the questions the user should be asking instead.
+- **Shape** (optional): a length bound or a focus the user asked for.
 
-**Done:** the prompt holds at least one open question and an explicit trade-offs/insights
-request, and holds no verdict request, no preference, no session conclusion, and no
-decision/ADR content presented as fact.
+The prophet arrives with a clean mind, and the question keeps it that way:
 
-### 2. Resolve the model
+- It stays open-ended. A request for a verdict, a choice among options, a ranking, a score, or an
+  approval wastes the prophet; turn it into "what does each path cost and what would make it
+  fail?" The script refuses questions that read as verdict requests (exit 2, `LINT:` lines);
+  rewrite them. Use `--skip-lint` only when the matched phrase is not asking for a verdict
+  (for example, a quoted identifier); the answer file records that it was skipped.
+- It carries only the user's goal and pointers into code. Facts you checked, your conclusions,
+  the user's preferences, and links to decision logs, ADRs, design documents, contracts, or
+  proposals stay out; the preamble already tells the prophet that those documents are not a
+  source of truth and that code and first principles outrank them.
 
-```bash
-MODEL=$(zsh -ic 'kiro-cli chat --list-models --format json' \
-  | python3 -c 'import json,re,sys
-ids=[m["model_id"] for m in json.load(sys.stdin)["models"] if m["model_id"].startswith("claude-fable-")]
-if ids: print(max(ids, key=lambda m: tuple(int(n) for n in re.findall(r"\d+", m))))')
-[ -n "$MODEL" ] || { echo 'no Fable model available' >&2; exit 1; }
-printf 'model: %s\n' "$MODEL"
-```
+_Done when_ the file holds one question with a subject that points at code, an open ask, and no
+pre-checked facts, preferences, or document citations.
 
-`zsh -ic` runs in the user's login shell, so their `kiro-cli` wrapper supplies the proxy and
-environment; the bare binary cannot reach the model. A host without that wrapper uses its own
-`kiro-cli` invocation. Version numbers compare numerically, so `claude-fable-5.10` outranks
-`claude-fable-5.9`, and resolving the newest Fable id keeps the skill on the current release.
+## 3. Run it
 
-**Done:** the block prints a Fable model id; when the list holds none, it exits with
-`no Fable model available` and the run ends there.
-
-### 3. Ask
-
-Effort defaults to `medium`; use the level the user names instead (`low`, `medium`, `high`,
-`xhigh`, `max`). Paste the id step 2 printed as `MODEL`, and fill both `<timestamp>-<slug>`
-placeholders with the prompt's name.
+Run from the checkout the question is about:
 
 ```bash
-MODEL='<model id printed by step 2>'
-EFFORT='<medium unless the user names a level>'
-PROMPT=tmp/ask-prophet/<timestamp>-<slug>.prompt.md
-RAW=tmp/ask-prophet/<timestamp>-<slug>.raw.jsonl
-perl -e '
-  my $timeout = shift @ARGV;
-  my $pid = fork;
-  die "fork: $!" unless defined $pid;
-  if ($pid == 0) { setpgrp(0, 0); exec @ARGV; exit 127 }
-  my %num = (HUP => 1, INT => 2, TERM => 15);
-  my $stop = sub {
-    alarm 0;
-    $SIG{$_} = "IGNORE" for qw(HUP INT TERM ALRM);
-    kill "TERM", -$pid;
-    select undef, undef, undef, 2;
-    kill "KILL", -$pid;
-    waitpid($pid, 0);
-    exit shift;
-  };
-  for my $sig (keys %num) {
-    next if ($SIG{$sig} // "") eq "IGNORE";
-    $SIG{$sig} = sub {
-      print STDERR "watchdog: SIG$sig, killed the process group\n";
-      $stop->(128 + $num{$sig});
-    };
-  }
-  $SIG{ALRM} = sub {
-    print STDERR "watchdog: timed out, killed the process group\n";
-    $stop->(124);
-  };
-  alarm $timeout;
-  my $parent = getppid();
-  while (waitpid($pid, 1) == 0) {
-    if (getppid() != $parent) {
-      print STDERR "watchdog: parent exited, killed the process group\n";
-      $stop->(137);
-    }
-    select undef, undef, undef, 1;
-  }
-  exit(($? & 127) ? 128 + ($? & 127) : ($? >> 8));
-' 1800 \
-  zsh -ic "unsetopt monitor; kiro-cli chat --model '$MODEL' --effort '$EFFORT' --no-interactive --trust-tools=fs_read,grep,glob --output-format stream-json < '$PWD/$PROMPT'" \
-  > "$RAW" 2> "${RAW%.raw.jsonl}.log"
+python3 .agents/skills/ask-prophet/scripts/ask_prophet.py \
+  --question-file "$TMPDIR/prophet-question.md" --effort medium
 ```
 
-The login shell supplies the proxy the kiro binary needs. The forked login shell leads a new
-process group, and `unsetopt monitor` keeps kiro in that group rather than a job group of its
-own; the perl watchdog itself stays in the caller's group. That layout lets the watchdog signal
-kiro's whole group: the kiro process is a grandchild of the wrapper shell, and killing the
-wrapper alone would leave it running and spending credits. The alarm fires at 1800 seconds
-(macOS ships no `timeout`), writes `watchdog: timed out` to the log, and exits 124. HUP, INT,
-and TERM reaching the watchdog start the same group kill, log `watchdog: SIG<name>`, and exit
-128+signal; a signal the watchdog inherited as ignored stays ignored, so `nohup` keeps working.
-SIGKILL cannot be caught, so the watchdog also watches its parent and stops the child when it
-is reparented; only a SIGKILL delivered together with the parent's death can still leave kiro
-running. A kiro process killed by a signal exits as 128+signal, never as success. A run can
-last many minutes, so start the command in the background when the harness caps foreground
-execution, then wait for a `runFinished` line in the raw file before step 4. The prompt path is
-absolute, so kiro's own working directory is irrelevant. Read tools only; the prophet analyzes,
-it does not change the repository.
+- The host's kiro-cli needs `HTTPS_PROXY`; the script stops early when it is unset.
+- A medium run that reads a dozen files took about 2.5 minutes and 14 credits; Fable bills at
+  6x and every file it reads grows the context it pays for. The script stops the run after
+  28 minutes in total or 15 minutes without an event (`--timeout`, `--idle-timeout`).
+- When your shell tool cannot wait that long, start it in the background with its stdout
+  redirected to a log, and read the log when the process exits.
 
-**Done:** the command exits and the raw file holds a `runFinished` event.
+The script prints one JSON line: `answer_file`, `status`, `problems`, served model and effort,
+`credits`, and duration. Exit 0 means `status: ok`.
 
-### 4. Extract the answer
+_Done when_ the script has exited and its JSON line is read.
 
-Reuse the same `<timestamp>-<slug>` and the model id and effort from step 3.
+## 4. Keep and relay the answer
 
-```bash
-RAW=tmp/ask-prophet/<timestamp>-<slug>.raw.jsonl
-MODEL='<model id printed by step 2>'
-EFFORT='<effort level used in step 3>'
-python3 - "$RAW" "tmp/ask-prophet/<timestamp>-<slug>.answer.md" "$MODEL" "$EFFORT" <<'PY'
-import json, sys
-raw, out, model, requested = sys.argv[1:5]
-final = status = stop = truncated = served = credits = None
-chunks = []
-for line in open(raw, encoding="utf-8", errors="ignore"):
-    try:
-        event = json.loads(line)
-    except ValueError:
-        continue
-    data = event.get("data") or {}
-    if event.get("type") == "sessionUpdate":
-        update = data.get("update") or {}
-        if update.get("sessionUpdate") == "agent_message_chunk":
-            chunks.append((update.get("content") or {}).get("text") or "")
-    if event.get("type") == "runFinished":
-        final = data.get("finalText")
-        status = data.get("status")
-        stop = data.get("stopReason")
-        truncated = data.get("finalTextTruncated")
-    for meter in data.get("meteringUsage") or []:
-        if meter.get("unit") == "credit":
-            credits = (credits or 0.0) + float(meter.get("value"))
-    reasoning = data.get("reasoning")
-    if isinstance(reasoning, dict) and reasoning.get("effort"):
-        served = reasoning["effort"]
-if status != "success":
-    raise SystemExit(f"no successful runFinished (status {status}); inspect {raw}")
-if truncated:
-    final = "".join(chunks)
-if not final:
-    raise SystemExit(f"no answer in the stream; inspect {raw}")
-if stop != "end_turn":
-    raise SystemExit(f"reply did not end normally (stopReason {stop}); inspect {raw}")
-if credits is None:
-    credits = "unknown"
-with open(out, "w", encoding="utf-8") as handle:
-    handle.write(
-        f"---\nmodel: {model}\neffort: {served}\nrequested_effort: {requested}\ncredits: {credits}\nstop_reason: {stop}\n---\n\n{final}\n"
-    )
-print(out)
-PY
-```
+The answer file is Markdown under `<main checkout>/.agents/prophet/`, shared by every worktree
+and ignored by git. Its front matter records the question's commit, the requested and served
+model and effort, credits, duration, kiro-cli version, and session id; the raw event stream sits
+beside it as `<name>.events.jsonl`.
 
-The answer file holds the prophet's reply verbatim; the raw file stays beside it as the record.
-`credits` sums every credit meter, so a run with several model requests records its full spend;
-`unknown` marks a stream that carried no credit meter. A normal reply ends with
-`stopReason: end_turn`. When kiro caps the convenience `finalText` and flags
-`finalTextTruncated`, the reply is reassembled from the streamed `agent_message_chunk` updates
-instead, so a completed run is never discarded.
+- `ok`: tell the user the file path, the served model and effort, and the credits, then relay
+  the answer's substance faithfully, its uncertainty included.
+- `partial` or `failed`: report each entry in `problems` and the file path. Re-asking spends
+  credits again, so ask the user before re-running.
 
-**Done:** the answer file exists, its served effort equals the requested level, its reply is
-non-empty, and its `stop_reason` is `end_turn`. A failed, timed-out, truncated-beyond-recovery,
-or abnormally stopped run is reported with the log path, never presented as an answer.
+The answer is input to the user's thinking, not a decision. Proposals in it wait for the user's
+direction before anyone acts on them.
 
-### 5. Report
-
-Read the answer file and present the reply. The answer informs, it does not decide; the file
-lets a later session reread it without paying again.
-
-**Done:** the user has the answer and its path.
+_Done when_ the user has the file path, the status, the served model, effort and credits, and
+the answer or the problems.
