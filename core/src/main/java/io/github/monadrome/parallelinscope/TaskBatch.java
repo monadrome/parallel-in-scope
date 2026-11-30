@@ -154,6 +154,56 @@ final class TaskBatch<T> implements AutoCloseable {
         return BatchCombinedResult.of(frozen, terminalResult, terminalObservation);
     }
 
+    /**
+     * The {@link #finish()} of a {@link Par#raceK} batch: the same waits, then the race's own scope
+     * termination instead of the all-success rule.
+     */
+    @SuppressWarnings("EmptyCatch")
+    BatchRaceResult<T> finishRace(QuorumRace race) {
+        awaitElementsAndSubmission();
+        /* An element's settle pin wakes this thread before the race listener on that pin has run,
+         * so the token may still be RUNNING here. The race completes only after its deciding
+         * thread ran the token commit, and every element has settled, so this wait is short. */
+        try {
+            Uninterruptibles.getUninterruptibly(race);
+        } catch (ExecutionException | CancellationException decided) {
+        }
+        long start = System.nanoTime();
+        long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token);
+        awaitBarriers(budget, start);
+        TaskBatchResult<T> elements = freezeResults();
+        return new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices());
+    }
+
+    /**
+     * Derives a race's scope termination from its token, which committed exactly one decision: a
+     * won race reads {@code SUCCESS}; an unwinnable race reads the deciding miss's own frozen
+     * termination; anything else is the cancellation that stopped the race first.
+     */
+    private ScopeTermination deriveRaceTermination(TaskBatchResult<T> elements, QuorumRace race) {
+        CancellationToken raceToken = Verify.verifyNotNull(token, "a race batch carries its token");
+        String batchName = elements.batchName();
+        switch (raceToken.state()) {
+            case QUORUM_REACHED:
+                return ScopeTermination.succeeded();
+            case FAIL_FAST:
+                TaskTermination<T> deciding =
+                        elements.results().get(race.decidingMiss()).termination();
+                if (deciding.kind() == TaskTermination.Kind.FAILED) {
+                    return ScopeTermination.failed(Verify.verifyNotNull(deciding.failureCause()), null);
+                }
+                return ScopeTermination.cancelled(Verify.verifyNotNull(deciding.cancellationReason()));
+            default:
+                if (raceToken.cancelledByCaller()) {
+                    return ScopeTermination.cancelled(CancellationReason.cancelledByCaller(batchName));
+                }
+                return ScopeTermination.cancelled(Verify.verifyNotNull(
+                        TokenOutcomes.cancellationReason(raceToken, batchName, null),
+                        "race token %s committed no cancellation",
+                        raceToken.state()));
+        }
+    }
+
     /** Waits out every element's settle attribution and the submission loop, uninterruptibly. */
     private void awaitElementsAndSubmission() {
         for (TaskFuture<T> result : results) {

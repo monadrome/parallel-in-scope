@@ -226,6 +226,7 @@ The stable categories of task-level reasons are:
 | `DEADLINE_EXCEEDED` | The effective deadline expired |
 | `ABORTED_BY_FAIL_FAST` | A cascade triggered by a sibling failure |
 | `CANCELLED_BY_MEMBER` | A scope cancellation caused by direct member cancellation |
+| `QUORUM_REACHED` | A `Par.raceK` race already accepted its `k` winners; the race scope itself is `SUCCESS` ([batch race](batch-race.md)) |
 
 Sources map to categories by who requested the cancellation: a caller-owned `cancelOn` source
 and an explicit group cancel record `CANCELLED_BY_CALLER`; a member adopting an

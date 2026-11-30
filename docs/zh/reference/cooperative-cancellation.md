@@ -190,6 +190,7 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 | 父作用域取消 | `CANCELLED_BY_PARENT_SCOPE` | 嵌套场景下，外层作用域取消，自动传播到内层（外层取消源于超时时为 `DEADLINE_EXCEEDED`） |
 | 外部取消来源 `cancelOn` | `CANCELLED_BY_CALLER` | 调用方持有的 `ListenableFuture` 以成功、失败或取消任一方式完成时，取消整个批次或组；来源先赢在 scope 上记 `CANCELLED_BY_CALLER`，与其他取消来源一样中断正在运行的任务代码 |
 | 成员被直接取消 | `CANCELLED_BY_MEMBER` | 组成员被直接取消，例如接管了一个已取消的 future；该成员读作 `CANCELLED_BY_CALLER`，组以 `CANCELLED_BY_MEMBER` 指名它 |
+| 竞速已决出 | `QUORUM_REACHED` | `Par.raceK` 已凑够 k 个成功，未完成的候选被取消并中断，竞速本身仍是成功 |
 
 在取消来源之间，先提交者决定作用域的归因；已记录的成员失败仍优先于任何取消，作用域为 `FAILED`。
 所有触发源通过同一个内部取消检查体现，checkpoint 只需判断是否应该停止。
