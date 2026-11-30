@@ -98,6 +98,6 @@ fixes can continue in later sessions:
   approval. Report this as `PASS WITH ACCEPTED EXCEPTIONS`; unresolved,
   environment-related, or incomplete timeouts remain `inconclusive`.
 
-Historical examples and results already live in
-`design/group-one-shot-api-refactor-codex.md` section 9; consult them when
+Lessons on tests that bite live in the missing-scenario disposition of
+[PIT](../../../../verification/pit.md#dispositions-and-completion); consult them when
 investigating review or test blind spots.
