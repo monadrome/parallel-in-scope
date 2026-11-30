@@ -1,0 +1,19 @@
+design/proposal/P0042-group-values-result-reduction.md
+  s_bcb182eab9fd92::t_3b5860e0306994 1-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "e429bb30d064284c635d9e5a405f3b3781973824",
+  "prompts": {},
+  "sessions": {
+    "s_bcb182eab9fd92": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_05c2014b-012c-40e3-8e49-ce9ed3941f3d",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
