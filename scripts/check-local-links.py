@@ -3,7 +3,8 @@
 
 A link with a fragment into a Markdown file must also name an anchor in that file, as
 GitHub or MkDocs resolves it: a heading slug, an HTML `id`/`name`, or (MkDocs only) an
-attr_list `{#id}`, which replaces that heading's MkDocs slug.
+attr_list `{#id}`, which replaces that heading's MkDocs slug. Anchors are the union of
+both renderers, so a fragment that only one of them resolves still passes.
 """
 
 from __future__ import annotations
@@ -49,16 +50,20 @@ def without_code_spans(text: str) -> str:
 
 def plain_heading(text: str) -> str:
     """Return a heading's rendered text: code spans verbatim, markup and tags dropped."""
-    parts = []
-    for index, piece in enumerate(CODE_SPAN_RE.split(text)):
-        if index % 3 == 2:
-            parts.append(piece)
-        elif index % 3 == 0:
-            piece = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", piece)
-            piece = re.sub(r"<[^>]+>", "", piece)
-            piece = re.sub(r"(?<!\w)([*_~]+)(\S(?:.*?\S)?)\1(?!\w)", r"\2", piece)
-            parts.append(piece)
-    return "".join(parts).strip()
+    spans: list[str] = []
+
+    def hold(match: re.Match[str]) -> str:
+        spans.append(match.group(2))
+        return f"\0{len(spans) - 1}\0"
+
+    text = CODE_SPAN_RE.sub(hold, text)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    previous = None
+    while previous != text:
+        previous = text
+        text = re.sub(r"(?<!\w)([*_~]+)(\S(?:.*?\S)?)\1(?!\w)", r"\2", text)
+    return re.sub(r"\0(\d+)\0", lambda match: spans[int(match.group(1))], text).strip()
 
 
 def github_slug(text: str) -> str:

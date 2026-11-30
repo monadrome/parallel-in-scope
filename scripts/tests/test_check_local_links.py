@@ -67,6 +67,8 @@ class LocalLinksTest(GateCase):
             "## Freeze {#submission-freeze}",
             '<a id="legacy-anchor"></a>',
             "## `TaskKey<T>` and task_id",
+            "## [`ParRuntime`](contract.md) and **`close()`**",
+            "## ***Bold*** and **_mixed_** marks",
             "## Repeat",
             "## Repeat",
             "## 取消语义",
@@ -76,7 +78,7 @@ class LocalLinksTest(GateCase):
             f"[x](other.md#{anchor})" for anchor in (
                 "73-bind-before-handoff", "typed-keys", "41-typed-keys", "submission-freeze",
                 "freeze-submission-freeze", "legacy-anchor", "taskkeyt-and-task_id", "repeat",
-                "repeat-1", "repeat_1", "取消语义", "取消语义-1", "_1", "_2")) + "\n")
+                "repeat-1", "repeat_1", "parruntime-and-close", "bold-and-mixed-marks", "取消语义", "取消语义-1", "_1", "_2")) + "\n")
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout)
 
