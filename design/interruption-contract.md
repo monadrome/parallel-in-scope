@@ -226,7 +226,7 @@ original exception into the future as the report of an execution failure; it doe
 mechanically restoring the worker flag for every task exception. Cancellation attribution still
 follows the committed token state: with a framework cancellation committed, attribute per the
 token; without one, a self-thrown `InterruptedException` or `CancellationException` stays
-`USER_FAILURE`. Exception types only help recognize cancellation shapes; they do not prove
+`FAILED` with `USER_CODE_FAILURE`. Exception types only help recognize cancellation shapes; they do not prove
 source — see [cancellation and attribution](task-group-cancellation.md) and
 [batch settle attribution](batch-settle-attribution.md).
 
@@ -248,17 +248,17 @@ Checkpoint cancellation confirmations are marked by source and attributed by tok
   `rawCheckpoint` observing the flag) MUST restore the flag first, then read the current token
   and apply the same deadline backstop: committed states carry the marker; uncommitted states
   MUST keep an unmarked `LeanCancellationException` (whose cause is the original interruption),
-  and attribution stays `USER_FAILURE`.
+  and attribution stays `FAILED` with `USER_CODE_FAILURE`.
 - The marker is only used for late-failure logging ([synchronous exit contract](synchronous-scope-exit.md)
   §4) and MUST NOT participate in attribution; attribution conclusions come only from the token,
   and the exception type only decides whether this failure is handed to the token for
   attribution ([cancellation and attribution](task-group-cancellation.md#outcome-attribution-mapping)). No new
   `TaskTermination` is added: whether the confirmation arrives before or after settlement
   depends on a race with the cascade, and a new name would split one cancellation into two
-  outcomes; the execution-exit fact is already expressed by `executionExitConfirmed()`.
+  terminations; the execution-exit fact is already expressed by `executionExitConfirmed()`.
 - The public surface offers no entry that maps user exception types to cancellation (the removed
   `checkRunnable` / `checkSupplier`: with no committed token the result was still
-  `USER_FAILURE`, so the cancellation the method names promised did not hold), nor a
+  `FAILED` with `USER_CODE_FAILURE`, so the cancellation the method names promised did not hold), nor a
   name-checking `checkpoint(String, boolean)` or the duplicate `sleep(long)`.
 
 Historical source: `proposal:P0034`.
@@ -474,7 +474,7 @@ Three real defects; only root causes and sources are recorded — process and me
 not archived.
 
 1. **Reading completed futures with `get()` (violating P4)**: a calling thread carrying the
-   interrupt flag would read a success as `USER_FAILURE` and make a read-only public API
+   interrupt flag would read a success as a `USER_CODE_FAILURE` and make a read-only public API
    (`Task.failure()`) throw. Fix: always `Futures.getDone` (the rule in §5.3 follows from this).
 2. **Missing interruption hygiene on the inline path (violating §2.3)**: the flag the task code
    restored per P1 leaked onto the borrowed thread; when the borrowed thread was the library's

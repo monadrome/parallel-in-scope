@@ -77,8 +77,8 @@ The order below is the seam between the contracts; no change may disturb it:
    blocking adapter and throws a cancellation confirmation carrying the library-origin marker.
    The marker only decides the log level of late failures; it plays no part in attribution
    ([interruption contract](interruption-contract.md#task-code-rules)).
-6. **Settlement and attribution**: when the task future goes terminal, the outcome is read from
-   the token; once frozen it does not change with later cascades
+6. **Settlement and attribution**: when the task future goes terminal, the cancellation reason is read
+   from the token; once frozen it does not change with later cascades
    ([settle attribution](batch-settle-attribution.md)). Every task has exactly one public
    attribution ([group cancellation](task-group-cancellation.md#outcome-attribution-mapping)).
 7. **Synchronous exit**: `map` / `runAll` wait uninterruptibly for all results to settle, then

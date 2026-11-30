@@ -174,7 +174,7 @@ point is needed (first-principles criterion 2).**
 
 The library's construction guarantees user executions sit inside the context and lifecycle
 layers (§2's call stack): code inside the execution automatically gets I1/I2, and exceptions it
-throws are attributed `USER_FAILURE`, timed, and included in observation snapshots.
+throws are attributed `FAILED` with `USER_CODE_FAILURE`, timed, and included in observation snapshots.
 Self-wrapping needs no extension point from the library.
 
 ### 5.1 Rules <a id="self-wrapping-rules"></a>
@@ -252,7 +252,7 @@ for (TaskExitObservation<T> event : batch.completions()) {
     if (event == null) {                 // final publication unconfirmed; missing entries omitted
         continue;
     }
-    metrics.timer("par.task", "par", par.id().value(), "outcome", event.termination().name())
+    metrics.timer("par.task", "par", par.id().value(), "termination", event.termination().kind().name())
            .record(event.executionTime());
 }
 ```
@@ -352,7 +352,7 @@ wrappers at registration and probes executor capabilities on the unwrapped objec
 - **Discarding-policy guards cannot be bypassed by TTL wrapping**: the L8 registration check
   reads the unwrapped object too, so a `DiscardPolicy` / `DiscardOldestPolicy` pool wrapped in
   TTL is still refused. Without this, tasks would be accepted and silently discarded, task code
-  would never execute, and the framework would surface only TIMEOUT at the deadline — exactly
+  would never execute, and the framework would surface only a `DEADLINE_EXCEEDED` cancellation at the deadline — exactly
   the failure shape L8 exists to block.
 - **TTL-agent short-circuit**: with the TTL agent loaded, `getTtlExecutorService` returns the
   original object directly — no wrapper, no double capture, no warning.
@@ -377,10 +377,10 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 | L2 | **Ordering and encapsulation**: `Context( ScopedCallable( user ) )`, with user code fixed innermost by construction; public API accepts only `Callable`/`Function` — no "prepared objects"; prepared objects' types and construction entries are package-private (anti-bypass, P7) |
 | L3 | **Single wrapping**: each task passes through the library's context layer and lifecycle layer exactly once each |
 | L4 | **Not configurable**: no option disables or replaces context wrapping |
-| L5 | **Attribution unchanged**: exceptions thrown by user executions (including self-wrapping) attribute `USER_FAILURE`; no new `TaskTermination` vocabulary |
+| L5 | **Attribution unchanged**: exceptions thrown by user executions (including self-wrapping) attribute `FAILED` with `USER_CODE_FAILURE`; no new `TaskTermination` vocabulary |
 | L6 | **Independent snapshots**: each `prepare` captures its context snapshot independently, never reused across tasks (P6) |
 | L7 | **`execute()` only**: submissions to user executors MUST call `execute(Runnable)` and MUST NOT call `submit()` (P8); when rejected, the future MUST be terminated (inline fallback or `SubmissionException`) — never returning a never-completing object. **Any** failure thrown by a submission call — including an `Error` thrown directly in breach of contract — MUST likewise terminate that prepared future with `SubmissionException`: no worker holds it, and after the throw no other path can complete it. "Any failure" covers `Throwable` literally: `execute(Runnable)` declares no checked exceptions, but an executor can smuggle one through generic erasure, so every catch point uniformly catches `Throwable` (initial window and sliding-window refill in `SlidingWindowSubmitter`, single submissions and group members in the shared kernel `ExecutionPhaseHintFuture.submitPrepared`, with the original throwable always kept as cause). A handoff `Error` is diagnosed once at SEVERE at the catch point that records it, the message carrying batch/member identity and phase; the batch path does not go through `submitPrepared`, so the same failure is never recorded twice. Ordinary rejections are control flow and are not logged |
-| L8 | **Refuse discarding rejection policies at registration**: when a registered `ThreadPoolExecutor` uses `DiscardPolicy` / `DiscardOldestPolicy`, `ParRuntime.Builder.build()` MUST fail with `IllegalArgumentException`, naming the Par id, the pool class, and the policy class in the message. These two policies "accept then discard": they neither execute nor throw `RejectedExecutionException`, while the submission kernel treats only the latter as a terminal signal, so `Par.map` and TaskGroup would wait forever (P10/L7). `AbortPolicy` (rejection becomes `SUBMISSION_FAILURE`) and `CallerRunsPolicy` (tasks execute inline) are unaffected. The guard reads the supplied object — TTL-unwrapped, so a wrapped pool cannot slip past — once at registration: handlers installed after `build()`, custom discarding handlers, and wrappers the library cannot see through are all outside its coverage — those shapes remain constrained only by U2 |
+| L8 | **Refuse discarding rejection policies at registration**: when a registered `ThreadPoolExecutor` uses `DiscardPolicy` / `DiscardOldestPolicy`, `ParRuntime.Builder.build()` MUST fail with `IllegalArgumentException`, naming the Par id, the pool class, and the policy class in the message. These two policies "accept then discard": they neither execute nor throw `RejectedExecutionException`, while the submission kernel treats only the latter as a terminal signal, so `Par.map` and TaskGroup would wait forever (P10/L7). `AbortPolicy` (rejection becomes `FAILED` with `SUBMISSION_REJECTED`) and `CallerRunsPolicy` (tasks execute inline) are unaffected. The guard reads the supplied object — TTL-unwrapped, so a wrapped pool cannot slip past — once at registration: handlers installed after `build()`, custom discarding handlers, and wrappers the library cannot see through are all outside its coverage — those shapes remain constrained only by U2 |
 
 ### 7.2 User-side constraints
 
@@ -401,7 +401,7 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 | INV-4 | Independent snapshots: each prepare captures independently, never reused across tasks | Concurrent submissions with different context values |
 | INV-5 | Closed propagation set: only registered `TransmittableThreadLocal`s propagate | Registered/unregistered control tests |
 | INV-6 | Unique prepared-future identity: what is submitted to the executor is the instance prepare produced; the view returned to the caller wraps that instance from creation, identical inside and outside the window — no placeholders, no `bind` bridge | Spy executor reference-equality assertions |
-| INV-7 | Attribution unchanged: execution exceptions → `USER_FAILURE`, no new vocabulary | Exceptional executions → batch/group outcome assertions |
+| INV-7 | Attribution unchanged: execution exceptions → `FAILED` with `USER_CODE_FAILURE`, no new vocabulary | Exceptional executions → batch/group termination assertions |
 | INV-8 | Cancellation/deadline/fail-fast semantics independent of whether the user self-wraps | Cancellation/fail-fast/timeout tests with self-wrapping |
 | INV-9 | Inline path ordered identically to the normal path | Rejection-fallback tests |
 | INV-10 | The library only calls `execute()`, and rejections must terminate futures | Spy executor + rejecting executor |

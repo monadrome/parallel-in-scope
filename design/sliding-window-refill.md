@@ -36,7 +36,7 @@ wins.
 - MUST maintain the window cap: at any moment the batch's in-flight element count does not
   exceed `parallelism`.
 - MUST apply the same shared adjudication as the initial window when a refill handoff fails
-  (all subsequent elements `SUBMISSION_FAILURE` with the original cause kept).
+  (all subsequent elements `FAILED` with `SUBMISSION_REJECTED` and the original cause kept).
 
 ## MUST NOT
 
@@ -60,7 +60,7 @@ thread may sit waiting for a batch's refills.
 A regression gates the cancellation point after the claimed element's `execute()` has returned
 (handoff complete, execution not yet running) and requires: when cancellation lands inside the
 refill window, claimed elements execute as usual and present their real results externally,
-while unclaimed elements are abandoned as `SUBMISSION_FAILURE`; a repeated submit-and-cancel
+while unclaimed elements are abandoned as `FAILED` with `SUBMISSION_REJECTED`; a repeated submit-and-cancel
 hammer over many rounds never reports a ran task as unsubmitted. The TOCTOU window between the
 `settled` check and `execute()` is outside that gating, but behavior in the window follows the
 same semantics (claimed elements run as usual).

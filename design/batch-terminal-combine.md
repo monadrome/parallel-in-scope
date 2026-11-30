@@ -61,4 +61,4 @@ the batch combine's mechanism invariants.
 - MUST: `terminalValueOrThrow()`/`orThrow()` check element failures first, then the combine
   itself (the rules are in [synchronous-scope-exit.md](synchronous-scope-exit.md#public-results) aggregate
   reads). With an element failure the combine was merely cascade-cancelled, and reading only
-  the combine would report the business root cause as a FAIL_FAST cancellation.
+  the combine would report the business root cause as an `ABORTED_BY_FAIL_FAST` cancellation.

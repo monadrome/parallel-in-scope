@@ -95,10 +95,10 @@ calling thread's interrupt flag. See the [synchronous exit](synchronous-scope-ex
   arbitrarily.
 
 Raw types or unchecked casts can break the generic constraints; that is the caller's
-responsibility. The framework MUST NOT convert such violations into USER_FAILURE through
+responsibility. The framework MUST NOT convert such violations into a `USER_CODE_FAILURE` through
 additional raw-class checks; a JVM-inserted ClassCastException may still occur at later use
 sites. A ClassCastException thrown by the user execution itself is, like any other exception,
-USER_FAILURE. Same-name keys not colliding does not mean duplicate diagnostic names are
+`FAILED` with `USER_CODE_FAILURE`. Same-name keys not colliding does not mean duplicate diagnostic names are
 allowed: identity addressing and in-group name uniqueness are independent constraints.
 
 ### 4.2 Draft lifecycle
