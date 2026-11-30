@@ -52,23 +52,23 @@ pre-checked facts, preferences, or document citations.
 
 ## 3. Run it
 
-Run from the checkout the question is about. On this host the kiro-cli binary needs the proxy
-and the login shell defines `kiro_proxy_env`, so wrap the call to export it; the script stops
-early when `HTTPS_PROXY` is unset. Substitute the question file's absolute path:
+Run from the checkout the question is about:
 
 ```bash
-zsh -ic 'kiro_proxy_env python3 .agents/skills/ask-prophet/scripts/ask_prophet.py \
-  --question-file "<absolute path of the question file>" --effort medium'
+python3 .agents/skills/ask-prophet/scripts/ask_prophet.py \
+  --question-file "<absolute path of the question file>" --effort medium
 ```
 
-When the calling shell already exports `HTTPS_PROXY` (for example when this skill runs inside
-another kiro-cli session), call the script with plain `python3` instead.
+On this host the kiro-cli binary needs the proxy; when `HTTPS_PROXY` is unset, the script adopts
+the login shell's `kiro_proxy_env` variables and stops early only if that fails too.
 
 - A medium run that reads a dozen files took about 2.5 minutes and 14 credits; Fable bills at
   6x and every file it reads grows the context it pays for. The script stops the run after
   28 minutes in total or 15 minutes without an event (`--timeout`, `--idle-timeout`).
-- When your shell tool cannot wait that long, start it in the background with its stdout
-  redirected to a log, and read the log when the process exits.
+- When your shell tool cannot wait that long, use the tool's background execution and read the
+  log when the process exits. Do not launch the runner with a bare shell `&` from a shell that
+  then exits: a runner that loses the process that launched it stops the run, so a killed
+  session never leaves a paid run going.
 
 The script prints one JSON line: `answer_file`, `status`, `problems`, served model and effort,
 `credits`, and duration. Exit 0 means `status: ok`.

@@ -70,8 +70,12 @@ On this host the kiro-cli binary cannot reach the backend without
 `HTTPS_PROXY=http://127.0.0.1:8118`; the login shell defines `kiro_proxy_env` to export the
 proxy variables for one command. With them unset, kiro-cli exits 1 with `runError` "The model
 'claude-haiku-5.5' is not available" and stderr "failed to set effort 'low': model does not
-support additional fields". The error does not mention the network. The runner refuses to start
-without `HTTPS_PROXY` and adds a proxy hint to any "is not available" error.
+support additional fields". The error does not mention the network.
+
+When `HTTPS_PROXY` is unset, the runner asks the login shell for the variables
+(`zsh -ic 'kiro_proxy_env env'`) and adopts them, so the documented command stays a plain
+`python3` call whose signals and parent are its own. It stops early only when that lookup also
+fails, and adds a proxy hint to any "is not available" error.
 
 ## Processes and interruption
 
@@ -82,10 +86,12 @@ and then exited on its own.
 
 The runner starts kiro-cli in its own session (`start_new_session=True`), and on timeout, idle
 timeout, SIGINT, SIGTERM, or SIGHUP it sends SIGTERM to the whole group, waits up to 10 seconds
-for every member to exit, then SIGKILLs the group. It also stops the group when its own parent
-disappears, so a killed session does not leave a paid run going; only a SIGKILL delivered to
-the runner itself, or a runner already orphaned before its first instruction, can leave kiro-cli
-running.
+for every member to exit, then SIGKILLs the group. A signal the runner inherited as ignored
+stays ignored, so `nohup` keeps working. It also stops the group when the process that launched
+it disappears; launching the runner with a bare shell `&` from a shell that then exits therefore
+stops the run by design, and background runs use the harness's own background execution. The
+runner cannot stop kiro-cli if the runner itself is killed with SIGKILL, stopped, or already
+orphaned before its first instruction.
 
 ## Verification
 
@@ -99,7 +105,9 @@ running.
 | Haiku, `--timeout 14` | `failed` ("timeout after 14s"), no orphan worker |
 | Haiku, parent shell killed after 3 s | `failed` ("stopped: parent process exited"), no orphan worker, 1.3 s |
 | Fable, medium, open question about cancellation versus TTL snapshots in `core/` | `ok`, `claude-fable-5.1` at `medium`, 11 tool calls, 141 s, 14.09 credits |
-| Haiku, low, reads `pom.xml` through the login-shell proxy wrapper | `ok`, served model and effort confirmed, 0.0806 credits, 36 s |
+| Haiku, low, reads `pom.xml` with `HTTPS_PROXY` unset, resolved through `kiro_proxy_env` | `ok`, served model and effort confirmed, 0.0721 credits, 38 s |
+| Fake kiro-cli: no metering, no `stopReason`, exit 3 | `partial`; problems list the missing stop reason, the exit code, the missing meter, and the unconfirmed model; answer kept, credits `null` |
+| Fake kiro-cli: SIGHUP inherited as ignored, HUP sent mid-run | run completes; the inherited ignore is respected |
 
 ## Risks
 

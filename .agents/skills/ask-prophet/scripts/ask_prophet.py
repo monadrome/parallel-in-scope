@@ -120,6 +120,7 @@ class Run:
         self.engine: str | None = None
         self.effort_seen: str | None = None
         self.credits = 0.0
+        self.metering_seen = False
         self.turn_ms: int | None = None
         self.status = "no-result"
         self.stop_reason: str | None = None
@@ -139,7 +140,9 @@ class Run:
             if effort:
                 self.effort_seen = effort
             for item in data.get("meteringUsage") or []:
-                self.credits += float(item.get("value") or 0)
+                if item.get("value") is not None:
+                    self.metering_seen = True
+                    self.credits += float(item.get("value") or 0)
             if data.get("turnDurationMs") is not None:
                 self.turn_ms = data["turnDurationMs"]
         elif kind == "sessionUpdate":
@@ -225,6 +228,24 @@ def last_assistant_text(session_id: str | None) -> str | None:
     return text
 
 
+def resolve_proxy() -> None:
+    """Adopt the login shell's kiro proxy variables when the caller has none."""
+    if os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"):
+        return
+    try:
+        out = subprocess.run(
+            ["zsh", "-ic", "kiro_proxy_env env"], capture_output=True, text=True, timeout=30
+        )
+    except (OSError, subprocess.SubprocessError):
+        return
+    if out.returncode != 0:
+        return
+    for line in out.stdout.splitlines():
+        name, sep, value = line.partition("=")
+        if sep and value and name.lower() in ("http_proxy", "https_proxy", "no_proxy"):
+            os.environ[name] = value
+
+
 def main() -> int:
     parent = os.getppid()
     ap = argparse.ArgumentParser(description=__doc__)
@@ -249,10 +270,12 @@ def main() -> int:
         print("Rewrite it as an open question about trade-offs, forces, or insights.")
         return 2
 
+    resolve_proxy()
     if not (os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")):
         sys.exit(
-            "ERROR: HTTPS_PROXY is not set. On this host kiro-cli needs the proxy; without it the "
-            "backend answers 'The model ... is not available'."
+            "ERROR: HTTPS_PROXY is not set and the login shell's kiro_proxy_env did not supply it. "
+            "On this host kiro-cli needs the proxy; without it the backend answers "
+            "'The model ... is not available'."
         )
     if shutil.which("kiro-cli") is None:
         sys.exit("ERROR: kiro-cli is not on PATH")
@@ -272,6 +295,8 @@ def main() -> int:
     stderr_path = Path(f"{stem}.stderr.log")
 
     prompt = PREAMBLE.read_text(encoding="utf-8").format(repo=repo, commit=commit, question=question)
+    if os.getppid() != parent:
+        sys.exit("ERROR: the parent process exited before the run started")
 
     workspace = Path(tempfile.mkdtemp(prefix="ask-prophet-"))
     (workspace / ".kiro" / "agents").mkdir(parents=True)
@@ -307,7 +332,8 @@ def main() -> int:
             raise KeyboardInterrupt(signal.Signals(signum).name)
 
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            signal.signal(sig, on_signal)
+            if signal.getsignal(sig) != signal.SIG_IGN:
+                signal.signal(sig, on_signal)
 
         lines: queue.Queue = queue.Queue()
         reader = threading.Thread(target=lambda: [lines.put(l) for l in child.stdout] + [lines.put(None)], daemon=True)
@@ -352,7 +378,7 @@ def main() -> int:
     record = session_record(run.session_id)
     served_models = record.get("models") or []
     served_effort = record.get("effort") or run.effort_seen
-    credits = record.get("credits") if record.get("credits") else run.credits
+    credits = record.get("credits") if record.get("credits") else (run.credits if run.metering_seen else None)
 
     # finalText joins every assistant message, including narration before tool calls
     # ("Let me read X"). The last assistant message is the answer itself.
@@ -371,10 +397,18 @@ def main() -> int:
         problems.append(f"run status {run.status!r}")
     if run.stop_reason not in (None, "end_turn"):
         problems.append(f"stop reason {run.stop_reason!r}")
+    elif run.status == "success" and run.stop_reason != "end_turn":
+        problems.append("stop reason missing")
+    if run.status == "success" and not stop_cause and exit_code not in (0, None):
+        problems.append(f"kiro-cli exit code {exit_code}")
     if "failed to set effort" in stderr_text:
         problems.append("kiro-cli could not set the requested effort (it falls back silently)")
     if served_effort and served_effort != args.effort:
         problems.append(f"served effort {served_effort!r} differs from requested {args.effort!r}")
+    if not served_effort:
+        problems.append("served effort not confirmed from the kiro-cli session record")
+    if credits is None:
+        problems.append("no credit metering reported")
     if served_models and served_models != [model]:
         problems.append(f"served model(s) {served_models} differ from requested {model!r}")
     if not served_models:
@@ -399,7 +433,7 @@ def main() -> int:
         "model_served": served_models,
         "effort_requested": args.effort,
         "effort_served": served_effort,
-        "credits": round(credits, 4),
+        "credits": round(credits, 4) if credits is not None else None,
         "rate_multiplier": rate,
         "tool_calls": run.tool_calls,
         "engine": run.engine,
