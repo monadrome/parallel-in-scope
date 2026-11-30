@@ -1,0 +1,19 @@
+BACKLOG.md
+  s_94117788eecc3a::t_4d26e06228963a 35-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "8043edfe0477fe8f2031b7f09cfb2c50a773a43e",
+  "prompts": {},
+  "sessions": {
+    "s_94117788eecc3a": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_62a394ed-efe2-4856-b3ca-e919a7549d71",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
