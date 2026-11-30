@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/run/v1",
+  "runId": "ask-prophet-81a6c604-20261130-112125-3bfa32",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-30T11:21:25.544Z",
+  "tool": {
+    "name": "llm-review-bench",
+    "version": "0.1.0"
+  },
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/ask-prophet",
+    "name": "ask-prophet"
+  },
+  "commits": {
+    "base": "085b062a05fe7d8d02fcade414fda2f6ba09e19a",
+    "head": "81a6c604cd8bae60f41ada5aacbde8b24ed6b3a2",
+    "fixCommit": null
+  },
+  "config": {
+    "systems": [
+      {
+        "agent": "kiro",
+        "version": "kiro-cli 3.7.1",
+        "provider": "kiro",
+        "model": "claude-fable-5.1",
+        "revision": null,
+        "effort": null,
+        "command": "/tmp/askprophet_review/kiro-wrap.sh",
+        "extraArgs": [],
+        "fixture": null
+      }
+    ],
+    "budget": 20,
+    "concurrency": 3,
+    "timeouts": {
+      "totalSeconds": 2700,
+      "reviewSeconds": 2400,
+      "adjudicationSeconds": 300,
+      "cleanupSeconds": 60,
+      "killGraceSeconds": 10
+    },
+    "maxOutputBytes": 8388608
+  },
+  "paths": {
+    "inputsDir": "inputs",
+    "snapshotDir": "snapshot",
+    "reviewsDir": "reviews",
+    "logsDir": "logs",
+    "derivedDir": "derived",
+    "reportsDir": "reports"
+  },
+  "hashes": {
+    "contextSha256": "befb0144d21f44f7b53e74994d3748534fef09dd91d7abd29b382f1d8b6ce623",
+    "contextJsonSha256": "1e6e1571027f779b88b6bc5e6d7dee9e3feb1d594aca6054fbbbddcf7b8966c4",
+    "diffSha256": "d3d9434690a4195474a35171d00ba30d40e0821c1152e0da2570279d054ac626",
+    "caseManifestSha256": "8ae128b220f4c5a626cbe00558ae748c9a6f5f0d53b277c49b8b774c491ec7f9",
+    "promptSha256": "ce0c7ca5cd71151c176960ee6149776b9480d765d8fd783a081529b019ec2957"
+  },
+  "promptPath": "inputs/prompt.md"
+}

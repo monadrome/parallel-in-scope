@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "ask-prophet-40f34b70-20261130-092841-a5b857",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-30T09:28:41.790Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/ask-prophet",
+    "name": "ask-prophet",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "876bfda8aad601f755f8c12624a0754b7a946ac3",
+    "head": "40f34b70e83c470059209ba44da7c9b417e6ff29",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "876bfda8aad601f755f8c12624a0754b7a946ac3",
+    "to": "40f34b70e83c470059209ba44da7c9b417e6ff29",
+    "label": "876bfda8..40f34b70"
+  },
+  "objective": {
+    "subject": "fix: harden the ask-prophet skill after independent review",
+    "body": "MUST: each step block sets every variable it uses, so no step depends on\na variable left in a previous shell.\nMUST: the model resolver parses version numbers numerically, refuses an\nempty model list, and the extractor rejects a non-success run status and\nrecords a missing credit meter as unknown.\nMUST NOT: present a run whose status is not success as a prophet answer,\nor record an uncaptured cost as a captured one."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "f12fc42696aaf665baeb12bd8224210409013a7c227a7ca6bdf745c402b0978f",
+    "bytes": 4817,
+    "files": [
+      {
+        "path": ".agents/skills/ask-prophet/SKILL.md",
+        "status": "M",
+        "additions": 33,
+        "deletions": 9
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "5289f41b65e37d0cb6784b98a7ca2c6a91c0338eef9fa0156952973667651749",
+    "bytes": 2499,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "40f34b70e83c470059209ba44da7c9b417e6ff29",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

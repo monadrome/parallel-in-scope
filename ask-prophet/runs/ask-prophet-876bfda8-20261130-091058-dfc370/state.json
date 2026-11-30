@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "ask-prophet-876bfda8-20261130-091058-dfc370",
+  "status": "failed",
+  "createdAt": "2026-11-30T09:10:59.709Z",
+  "updatedAt": "2026-11-30T09:11:39.954Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-11-30T09:10:59.751Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "failed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "failed",
+            "startedAt": "2026-11-30T09:10:59.761Z",
+            "endedAt": "2026-11-30T09:11:39.697Z",
+            "durationMs": 39361,
+            "exitCode": 1,
+            "timedOut": false,
+            "error": "reviewer exited with code 1",
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-11-30T09:11:39.711Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-11-30T09:11:39.803Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-11-30T09:11:39.858Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-11-30T09:11:39.930Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-11-30T09:10:59.709Z",
+      "error": null
+    }
+  },
+  "eventSeq": 17
+}

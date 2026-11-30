@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "llm-review-bench/gold/v1",
+  "runId": "ask-prophet-81a6c604-20261130-112125-3bfa32",
+  "version": 1,
+  "createdAt": "2026-11-30T11:34:50.590Z",
+  "status": "open-world",
+  "case": {
+    "fixCommit": null,
+    "base": "085b062a05fe7d8d02fcade414fda2f6ba09e19a",
+    "head": "81a6c604cd8bae60f41ada5aacbde8b24ed6b3a2"
+  },
+  "provenance": {
+    "source": "live",
+    "confirmedBy": null,
+    "note": "live review has no gold labels"
+  },
+  "labels": [],
+  "excludedFixScope": []
+}

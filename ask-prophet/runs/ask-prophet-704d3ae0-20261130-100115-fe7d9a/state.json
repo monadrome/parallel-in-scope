@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "ask-prophet-704d3ae0-20261130-100115-fe7d9a",
+  "status": "failed",
+  "createdAt": "2026-11-30T10:01:16.130Z",
+  "updatedAt": "2026-11-30T10:20:31.416Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-11-30T10:01:16.161Z",
+      "error": null
+    },
+    "reviews": {
+      "kiro": {
+        "agent": "kiro",
+        "status": "timed_out",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "timed_out",
+            "startedAt": "2026-11-30T10:01:16.169Z",
+            "endedAt": "2026-11-30T10:20:31.212Z",
+            "durationMs": 1154857,
+            "exitCode": null,
+            "timedOut": true,
+            "error": "review exceeded the hard timeout of 1140s; process group was terminated",
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-11-30T10:20:31.221Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-11-30T10:20:31.290Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-11-30T10:20:31.339Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-11-30T10:20:31.395Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-11-30T10:01:16.130Z",
+      "error": null
+    }
+  },
+  "eventSeq": 91
+}

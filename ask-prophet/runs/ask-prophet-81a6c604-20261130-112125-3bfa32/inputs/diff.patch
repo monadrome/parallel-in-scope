@@ -1,0 +1,55 @@
+diff --git a/.agents/skills/ask-prophet/SKILL.md b/.agents/skills/ask-prophet/SKILL.md
+index 4fa555a6..736a5f2a 100644
+--- a/.agents/skills/ask-prophet/SKILL.md
++++ b/.agents/skills/ask-prophet/SKILL.md
+@@ -81,13 +81,20 @@ perl -e '
+   my $pid = fork;
+   die "fork: $!" unless defined $pid;
+   if ($pid == 0) { setpgrp(0, 0); exec @ARGV; exit 127 }
+-  $SIG{ALRM} = sub {
++  my %num = (HUP => 1, INT => 2, TERM => 15);
++  my $stop = sub {
+     kill "TERM", -$pid;
+     select undef, undef, undef, 2;
+     kill "KILL", -$pid;
+-    print STDERR "watchdog: timed out, killed the process group\n";
+     waitpid($pid, 0);
+-    exit 124;
++    exit shift;
++  };
++  for my $sig (keys %num) {
++    $SIG{$sig} = sub { $stop->(128 + $num{$sig}) };
++  }
++  $SIG{ALRM} = sub {
++    print STDERR "watchdog: timed out, killed the process group\n";
++    $stop->(124);
+   };
+   alarm $timeout;
+   waitpid($pid, 0);
+@@ -97,14 +104,18 @@ perl -e '
+   > "$RAW" 2> "${RAW%.raw.jsonl}.log"
+ ```
+ 
+-The login shell supplies the proxy the kiro binary needs. The perl watchdog forks the login
+-shell into its own process group, so when the 1800-second alarm fires (macOS ships no
+-`timeout`) it can signal that whole group: the kiro process is a grandchild of the wrapper
+-shell, and killing the wrapper alone would leave it running and spending credits. A timeout
+-writes `watchdog: timed out` to the log and exits 124; a kiro process killed by a signal exits
+-as 128+signal, never as success. `unsetopt monitor` keeps the login shell's children in the
+-watchdog's group. The prompt path is absolute, so kiro's own working directory is irrelevant.
+-Read tools only; the prophet analyzes, it does not change the repository.
++The login shell supplies the proxy the kiro binary needs. The forked login shell leads a new
++process group, and `unsetopt monitor` keeps kiro in that group rather than a job group of its
++own; the perl watchdog itself stays in the caller's group. That layout lets the watchdog signal
++kiro's whole group: the kiro process is a grandchild of the wrapper shell, and killing the
++wrapper alone would leave it running and spending credits. The alarm fires at 1800 seconds
++(macOS ships no `timeout`), writes `watchdog: timed out` to the log, and exits 124. The same
++group kill runs when the watchdog receives HUP, INT, or TERM, so a harness that cuts the
++command off still stops the kiro process instead of leaving it spending credits, and the step
++exits 128+signal; a kiro process killed by a signal exits that way too, never as success. A run
++can last many minutes, so start the command in the background when the harness caps foreground
++execution. The prompt path is absolute, so kiro's own working directory is irrelevant. Read
++tools only; the prophet analyzes, it does not change the repository.
+ 
+ **Done:** the command exits and the raw file holds a `runFinished` event.
+ 

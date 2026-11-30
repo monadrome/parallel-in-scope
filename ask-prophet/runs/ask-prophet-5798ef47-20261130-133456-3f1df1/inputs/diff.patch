@@ -1,0 +1,203 @@
+diff --git a/.agents/skills/ask-prophet/SKILL.md b/.agents/skills/ask-prophet/SKILL.md
+index 69829a00..6cc47c54 100644
+--- a/.agents/skills/ask-prophet/SKILL.md
++++ b/.agents/skills/ask-prophet/SKILL.md
+@@ -52,23 +52,23 @@ pre-checked facts, preferences, or document citations.
+ 
+ ## 3. Run it
+ 
+-Run from the checkout the question is about. On this host the kiro-cli binary needs the proxy
+-and the login shell defines `kiro_proxy_env`, so wrap the call to export it; the script stops
+-early when `HTTPS_PROXY` is unset. Substitute the question file's absolute path:
++Run from the checkout the question is about:
+ 
+ ```bash
+-zsh -ic 'kiro_proxy_env python3 .agents/skills/ask-prophet/scripts/ask_prophet.py \
+-  --question-file "<absolute path of the question file>" --effort medium'
++python3 .agents/skills/ask-prophet/scripts/ask_prophet.py \
++  --question-file "<absolute path of the question file>" --effort medium
+ ```
+ 
+-When the calling shell already exports `HTTPS_PROXY` (for example when this skill runs inside
+-another kiro-cli session), call the script with plain `python3` instead.
++On this host the kiro-cli binary needs the proxy; when `HTTPS_PROXY` is unset, the script adopts
++the login shell's `kiro_proxy_env` variables and stops early only if that fails too.
+ 
+ - A medium run that reads a dozen files took about 2.5 minutes and 14 credits; Fable bills at
+   6x and every file it reads grows the context it pays for. The script stops the run after
+   28 minutes in total or 15 minutes without an event (`--timeout`, `--idle-timeout`).
+-- When your shell tool cannot wait that long, start it in the background with its stdout
+-  redirected to a log, and read the log when the process exits.
++- When your shell tool cannot wait that long, use the tool's background execution and read the
++  log when the process exits. Do not launch the runner with a bare shell `&` from a shell that
++  then exits: a runner that loses the process that launched it stops the run, so a killed
++  session never leaves a paid run going.
+ 
+ The script prints one JSON line: `answer_file`, `status`, `problems`, served model and effort,
+ `credits`, and duration. Exit 0 means `status: ok`.
+diff --git a/.agents/skills/ask-prophet/references/kiro-cli.md b/.agents/skills/ask-prophet/references/kiro-cli.md
+index 16cd7673..fef4705e 100644
+--- a/.agents/skills/ask-prophet/references/kiro-cli.md
++++ b/.agents/skills/ask-prophet/references/kiro-cli.md
+@@ -70,8 +70,12 @@ On this host the kiro-cli binary cannot reach the backend without
+ `HTTPS_PROXY=http://127.0.0.1:8118`; the login shell defines `kiro_proxy_env` to export the
+ proxy variables for one command. With them unset, kiro-cli exits 1 with `runError` "The model
+ 'claude-haiku-5.5' is not available" and stderr "failed to set effort 'low': model does not
+-support additional fields". The error does not mention the network. The runner refuses to start
+-without `HTTPS_PROXY` and adds a proxy hint to any "is not available" error.
++support additional fields". The error does not mention the network.
++
++When `HTTPS_PROXY` is unset, the runner asks the login shell for the variables
++(`zsh -ic 'kiro_proxy_env env'`) and adopts them, so the documented command stays a plain
++`python3` call whose signals and parent are its own. It stops early only when that lookup also
++fails, and adds a proxy hint to any "is not available" error.
+ 
+ ## Processes and interruption
+ 
+@@ -82,10 +86,12 @@ and then exited on its own.
+ 
+ The runner starts kiro-cli in its own session (`start_new_session=True`), and on timeout, idle
+ timeout, SIGINT, SIGTERM, or SIGHUP it sends SIGTERM to the whole group, waits up to 10 seconds
+-for every member to exit, then SIGKILLs the group. It also stops the group when its own parent
+-disappears, so a killed session does not leave a paid run going; only a SIGKILL delivered to
+-the runner itself, or a runner already orphaned before its first instruction, can leave kiro-cli
+-running.
++for every member to exit, then SIGKILLs the group. A signal the runner inherited as ignored
++stays ignored, so `nohup` keeps working. It also stops the group when the process that launched
++it disappears; launching the runner with a bare shell `&` from a shell that then exits therefore
++stops the run by design, and background runs use the harness's own background execution. The
++runner cannot stop kiro-cli if the runner itself is killed with SIGKILL, stopped, or already
++orphaned before its first instruction.
+ 
+ ## Verification
+ 
+@@ -99,7 +105,9 @@ running.
+ | Haiku, `--timeout 14` | `failed` ("timeout after 14s"), no orphan worker |
+ | Haiku, parent shell killed after 3 s | `failed` ("stopped: parent process exited"), no orphan worker, 1.3 s |
+ | Fable, medium, open question about cancellation versus TTL snapshots in `core/` | `ok`, `claude-fable-5.1` at `medium`, 11 tool calls, 141 s, 14.09 credits |
+-| Haiku, low, reads `pom.xml` through the login-shell proxy wrapper | `ok`, served model and effort confirmed, 0.0806 credits, 36 s |
++| Haiku, low, reads `pom.xml` with `HTTPS_PROXY` unset, resolved through `kiro_proxy_env` | `ok`, served model and effort confirmed, 0.0721 credits, 38 s |
++| Fake kiro-cli: no metering, no `stopReason`, exit 3 | `partial`; problems list the missing stop reason, the exit code, the missing meter, and the unconfirmed model; answer kept, credits `null` |
++| Fake kiro-cli: SIGHUP inherited as ignored, HUP sent mid-run | run completes; the inherited ignore is respected |
+ 
+ ## Risks
+ 
+diff --git a/.agents/skills/ask-prophet/scripts/ask_prophet.py b/.agents/skills/ask-prophet/scripts/ask_prophet.py
+index 5a72f335..15b31a2b 100755
+--- a/.agents/skills/ask-prophet/scripts/ask_prophet.py
++++ b/.agents/skills/ask-prophet/scripts/ask_prophet.py
+@@ -120,6 +120,7 @@ class Run:
+         self.engine: str | None = None
+         self.effort_seen: str | None = None
+         self.credits = 0.0
++        self.metering_seen = False
+         self.turn_ms: int | None = None
+         self.status = "no-result"
+         self.stop_reason: str | None = None
+@@ -139,7 +140,9 @@ class Run:
+             if effort:
+                 self.effort_seen = effort
+             for item in data.get("meteringUsage") or []:
+-                self.credits += float(item.get("value") or 0)
++                if item.get("value") is not None:
++                    self.metering_seen = True
++                    self.credits += float(item.get("value") or 0)
+             if data.get("turnDurationMs") is not None:
+                 self.turn_ms = data["turnDurationMs"]
+         elif kind == "sessionUpdate":
+@@ -225,6 +228,24 @@ def last_assistant_text(session_id: str | None) -> str | None:
+     return text
+ 
+ 
++def resolve_proxy() -> None:
++    """Adopt the login shell's kiro proxy variables when the caller has none."""
++    if os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"):
++        return
++    try:
++        out = subprocess.run(
++            ["zsh", "-ic", "kiro_proxy_env env"], capture_output=True, text=True, timeout=30
++        )
++    except (OSError, subprocess.SubprocessError):
++        return
++    if out.returncode != 0:
++        return
++    for line in out.stdout.splitlines():
++        name, sep, value = line.partition("=")
++        if sep and value and name.lower() in ("http_proxy", "https_proxy", "no_proxy"):
++            os.environ[name] = value
++
++
+ def main() -> int:
+     parent = os.getppid()
+     ap = argparse.ArgumentParser(description=__doc__)
+@@ -249,10 +270,12 @@ def main() -> int:
+         print("Rewrite it as an open question about trade-offs, forces, or insights.")
+         return 2
+ 
++    resolve_proxy()
+     if not (os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")):
+         sys.exit(
+-            "ERROR: HTTPS_PROXY is not set. On this host kiro-cli needs the proxy; without it the "
+-            "backend answers 'The model ... is not available'."
++            "ERROR: HTTPS_PROXY is not set and the login shell's kiro_proxy_env did not supply it. "
++            "On this host kiro-cli needs the proxy; without it the backend answers "
++            "'The model ... is not available'."
+         )
+     if shutil.which("kiro-cli") is None:
+         sys.exit("ERROR: kiro-cli is not on PATH")
+@@ -272,6 +295,8 @@ def main() -> int:
+     stderr_path = Path(f"{stem}.stderr.log")
+ 
+     prompt = PREAMBLE.read_text(encoding="utf-8").format(repo=repo, commit=commit, question=question)
++    if os.getppid() != parent:
++        sys.exit("ERROR: the parent process exited before the run started")
+ 
+     workspace = Path(tempfile.mkdtemp(prefix="ask-prophet-"))
+     (workspace / ".kiro" / "agents").mkdir(parents=True)
+@@ -307,7 +332,8 @@ def main() -> int:
+             raise KeyboardInterrupt(signal.Signals(signum).name)
+ 
+         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+-            signal.signal(sig, on_signal)
++            if signal.getsignal(sig) != signal.SIG_IGN:
++                signal.signal(sig, on_signal)
+ 
+         lines: queue.Queue = queue.Queue()
+         reader = threading.Thread(target=lambda: [lines.put(l) for l in child.stdout] + [lines.put(None)], daemon=True)
+@@ -352,7 +378,7 @@ def main() -> int:
+     record = session_record(run.session_id)
+     served_models = record.get("models") or []
+     served_effort = record.get("effort") or run.effort_seen
+-    credits = record.get("credits") if record.get("credits") else run.credits
++    credits = record.get("credits") if record.get("credits") else (run.credits if run.metering_seen else None)
+ 
+     # finalText joins every assistant message, including narration before tool calls
+     # ("Let me read X"). The last assistant message is the answer itself.
+@@ -371,10 +397,18 @@ def main() -> int:
+         problems.append(f"run status {run.status!r}")
+     if run.stop_reason not in (None, "end_turn"):
+         problems.append(f"stop reason {run.stop_reason!r}")
++    elif run.status == "success" and run.stop_reason != "end_turn":
++        problems.append("stop reason missing")
++    if run.status == "success" and not stop_cause and exit_code not in (0, None):
++        problems.append(f"kiro-cli exit code {exit_code}")
+     if "failed to set effort" in stderr_text:
+         problems.append("kiro-cli could not set the requested effort (it falls back silently)")
+     if served_effort and served_effort != args.effort:
+         problems.append(f"served effort {served_effort!r} differs from requested {args.effort!r}")
++    if not served_effort:
++        problems.append("served effort not confirmed from the kiro-cli session record")
++    if credits is None:
++        problems.append("no credit metering reported")
+     if served_models and served_models != [model]:
+         problems.append(f"served model(s) {served_models} differ from requested {model!r}")
+     if not served_models:
+@@ -399,7 +433,7 @@ def main() -> int:
+         "model_served": served_models,
+         "effort_requested": args.effort,
+         "effort_served": served_effort,
+-        "credits": round(credits, 4),
++        "credits": round(credits, 4) if credits is not None else None,
+         "rate_multiplier": rate,
+         "tool_calls": run.tool_calls,
+         "engine": run.engine,

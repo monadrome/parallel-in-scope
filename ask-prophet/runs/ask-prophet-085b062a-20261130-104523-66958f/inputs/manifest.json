@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "ask-prophet-085b062a-20261130-104523-66958f",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-30T10:45:24.387Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/ask-prophet",
+    "name": "ask-prophet",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "704d3ae0d1d42aad2634a503380b6d1a548143ef",
+    "head": "085b062a05fe7d8d02fcade414fda2f6ba09e19a",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "704d3ae0d1d42aad2634a503380b6d1a548143ef",
+    "to": "085b062a05fe7d8d02fcade414fda2f6ba09e19a",
+    "label": "704d3ae0..085b062a"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "ceeced22eeb4bafb53df0ba275ae6c0155e98fcb8ba0979c3168fb97fd66e846",
+    "bytes": 5321,
+    "files": [
+      {
+        "path": ".agents/skills/ask-prophet/SKILL.md",
+        "status": "M",
+        "additions": 43,
+        "deletions": 17
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "7543149d1c161098492f3a98da3601a9da0e147912b98c8df235cf44cee925d7",
+    "bytes": 2511,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "03c0448a1aa297e99e73ca45879f3479521a64219f0786bdaaaff5cbe3661854",
+    "bytes": 2010
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "085b062a05fe7d8d02fcade414fda2f6ba09e19a",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

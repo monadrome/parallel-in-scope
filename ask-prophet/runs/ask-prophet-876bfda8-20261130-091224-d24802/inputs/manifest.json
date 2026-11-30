@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "ask-prophet-876bfda8-20261130-091224-d24802",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-30T09:12:26.282Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/ask-prophet",
+    "name": "ask-prophet",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "4da4604dfe3fd492bd564d1a696cd653b5abcfdd",
+    "head": "876bfda8aad601f755f8c12624a0754b7a946ac3",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "4da4604dfe3fd492bd564d1a696cd653b5abcfdd",
+    "to": "876bfda8aad601f755f8c12624a0754b7a946ac3",
+    "label": "4da4604d..876bfda8"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "59ab7ef9407c9fa25145329498c5f45f6ce667a566cec15f06098d194ccb4c00",
+    "bytes": 6491,
+    "files": [
+      {
+        "path": ".agents/skills/ask-prophet/SKILL.md",
+        "status": "A",
+        "additions": 120,
+        "deletions": 0
+      },
+      {
+        "path": ".agents/skills/ask-prophet/agents/openai.yaml",
+        "status": "A",
+        "additions": 6,
+        "deletions": 0
+      },
+      {
+        "path": ".worktreeinclude.yaml",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "79d1da99152f80edf67e4efdef9f3031902e678873fc74688a10c71c96e634ab",
+    "bytes": 2908,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "9fb3c045edd46be10354c08373ef61413f0c0d7f0c24fbd6c2315a3e077dcfb1",
+    "bytes": 2593
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "876bfda8aad601f755f8c12624a0754b7a946ac3",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

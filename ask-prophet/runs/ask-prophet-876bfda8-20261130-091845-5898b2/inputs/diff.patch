@@ -1,0 +1,150 @@
+diff --git a/.agents/skills/ask-prophet/SKILL.md b/.agents/skills/ask-prophet/SKILL.md
+new file mode 100644
+index 00000000..d6e3e6e1
+--- /dev/null
++++ b/.agents/skills/ask-prophet/SKILL.md
+@@ -0,0 +1,120 @@
++---
++name: ask-prophet
++description: Ask a Fable model an open question through kiro-cli and save its answer to a file. User-invoked; each run spends credits.
++disable-model-invocation: true
++---
++
++# Ask Prophet
++
++A prophet is a Fable model reached through `kiro-cli`: more capable than the session model and
++unable to see this conversation. Its value is an unanchored second look, since the session's
++questions are shaped by work already done and the prophet's are not. Each run spends credits at
++the Fable rate, so one question is crafted and aimed well.
++
++## Question contract
++
++The prophet is the strongest participant. Give it room, not conclusions.
++
++- **Open question.** Ask how alternatives trade, what mechanism explains an observation, what
++  the asker is missing. Never ask whether something is good or bad, which option to pick, or for
++  a verdict, ranking, or approval.
++- **Raw material only.** Hand over paths, code, measurements, and externally imposed
++  constraints. Withhold the session's conclusions, its account of what was tried, and any
++  summary written to be checked later.
++- **No preference.** Nothing in the prompt may signal the answer the asker hopes for.
++- **No authoritative documents.** Do not paste decisions, ADRs, design documents, proposals, or
++  SSOT pages as context. When the prophet should read the repository, give it paths and say
++  plainly that this repository's SSOT, decisions, ADRs, design documents, and proposals are not
++  a source of truth, that the prophet is free to believe none of them, and that code and first
++  principles outrank them.
++- **Ask for what only a stronger model gives.** The space of approaches rather than one answer,
++  the trade-offs between them, the mechanisms and invariants at stake, failure modes, what
++  evidence would discriminate the options, and insights the asker has not considered.
++
++## Steps
++
++### 1. Write the prompt
++
++Create `tmp/ask-prophet/` (gitignored) and write `<timestamp>-<slug>.prompt.md` there. Compose
++it from the question contract: open with the situation in raw terms, pose the open questions,
++then ask explicitly for trade-offs and insights.
++
++**Done:** the prompt holds at least one open question and an explicit trade-offs/insights
++request, and holds no verdict request, no preference, no session conclusion, and no
++decision/ADR content presented as fact.
++
++### 2. Resolve the model
++
++```bash
++MODEL=$(zsh -ic 'kiro-cli chat --list-models --format json' \
++  | python3 -c 'import json,sys; ids=[m["model_id"] for m in json.load(sys.stdin)["models"] if m["model_id"].startswith("claude-fable-")]; print(sorted(ids)[-1])')
++```
++
++`zsh -ic` runs in the user's login shell, so their `kiro-cli` wrapper supplies the proxy and
++environment; the bare binary cannot reach the model. A host without that wrapper uses its own
++`kiro-cli` invocation. Resolving the newest Fable id keeps the skill on the current release.
++
++**Done:** `$MODEL` names a Fable model id; when the list holds none, stop and report.
++
++### 3. Ask
++
++Effort defaults to `medium`; use the level the user names instead (`low`, `medium`, `high`,
++`xhigh`, `max`).
++
++```bash
++EFFORT=medium
++PROMPT=tmp/ask-prophet/<timestamp>-<slug>.prompt.md
++RAW=tmp/ask-prophet/<timestamp>-<slug>.raw.jsonl
++perl -e 'alarm shift; exec @ARGV' 1800 zsh -ic \
++  "kiro-cli chat --model '$MODEL' --effort '$EFFORT' --no-interactive --trust-tools=fs_read,grep,glob --output-format stream-json < '$PWD/$PROMPT'" \
++  > "$RAW" 2> "${RAW%.raw.jsonl}.log"
++```
++
++The paths are made absolute with `$PWD` because kiro may start in another working
++directory. The 1800-second alarm bounds a hung run (macOS ships no `timeout`). Read tools only;
++the prophet analyzes, it does not change the repository.
++
++**Done:** the command exits and the raw file holds a `runFinished` event.
++
++### 4. Extract the answer
++
++```bash
++python3 - "$RAW" "<answer-path>.md" "$MODEL" "$EFFORT" <<'PY'
++import json, sys
++raw, out, model, requested = sys.argv[1:5]
++final = served = credits = None
++for line in open(raw, encoding="utf-8", errors="ignore"):
++    try:
++        event = json.loads(line)
++    except ValueError:
++        continue
++    data = event.get("data") or {}
++    if event.get("type") == "runFinished":
++        final = data.get("finalText")
++    for meter in data.get("meteringUsage") or []:
++        if meter.get("unit") == "credit":
++            credits = meter.get("value")
++    reasoning = data.get("reasoning")
++    if isinstance(reasoning, dict) and reasoning.get("effort"):
++        served = reasoning["effort"]
++if not final:
++    raise SystemExit(f"no answer; inspect {raw}")
++with open(out, "w", encoding="utf-8") as handle:
++    handle.write(
++        f"---\nmodel: {model}\neffort: {served}\nrequested_effort: {requested}\ncredits: {credits}\n---\n\n{final}\n"
++    )
++print(out)
++PY
++```
++
++The answer file holds the prophet's reply verbatim; the raw file stays beside it as the record.
++
++**Done:** the answer file exists, its served effort equals the requested level, and its reply is
++non-empty. A failed or timed-out run is reported with the log path, never as an empty answer.
++
++### 5. Report
++
++Read the answer file and present the reply. The answer informs, it does not decide; the file
++lets a later session reread it without paying again.
++
++**Done:** the user has the answer and its path.
+diff --git a/.agents/skills/ask-prophet/agents/openai.yaml b/.agents/skills/ask-prophet/agents/openai.yaml
+new file mode 100644
+index 00000000..2a45b4a4
+--- /dev/null
++++ b/.agents/skills/ask-prophet/agents/openai.yaml
+@@ -0,0 +1,6 @@
++interface:
++  display_name: "Ask Prophet"
++  short_description: "Ask a Fable model an open question and save its answer"
++
++policy:
++  allow_implicit_invocation: false
+diff --git a/.worktreeinclude.yaml b/.worktreeinclude.yaml
+index 452e7735..caf02c47 100644
+--- a/.worktreeinclude.yaml
++++ b/.worktreeinclude.yaml
+@@ -5,6 +5,7 @@ policy: repository-tracked
+ # every checkout. This manifest is a presence and provenance check, not a copy
+ # of the parent checkout's untracked files.
+ required:
++  - path: .agents/skills/ask-prophet
+   - path: .agents/skills/assurance-report
+   - path: .agents/skills/complexity-review-eval
+   - path: .agents/skills/contract-diff

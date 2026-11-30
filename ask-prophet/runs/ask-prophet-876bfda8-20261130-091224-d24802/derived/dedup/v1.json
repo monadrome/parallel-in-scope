@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "ask-prophet-876bfda8-20261130-091224-d24802",
+  "version": 1,
+  "createdAt": "2026-11-30T09:12:40.626Z",
+  "method": "identity",
+  "note": "each finding is its own cluster; semantic deduplication requires explicit clusters input",
+  "clusters": []
+}

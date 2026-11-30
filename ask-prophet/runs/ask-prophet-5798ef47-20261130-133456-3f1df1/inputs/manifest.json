@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "ask-prophet-5798ef47-20261130-133456-3f1df1",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-11-30T13:34:56.966Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/ask-prophet",
+    "name": "ask-prophet",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "151da72dfd8c34b440f76bbbf8dbce2678e59a07",
+    "head": "5798ef47abd51c33f7aedb73cf29ae1b5c2be973",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "151da72dfd8c34b440f76bbbf8dbce2678e59a07",
+    "to": "5798ef47abd51c33f7aedb73cf29ae1b5c2be973",
+    "label": "151da72d..5798ef47"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "c438f57f14fc15e7216f71e5477b00145a0992d95972753a03de8aa9e40a76b3",
+    "bytes": 11229,
+    "files": [
+      {
+        "path": ".agents/skills/ask-prophet/SKILL.md",
+        "status": "M",
+        "additions": 9,
+        "deletions": 9
+      },
+      {
+        "path": ".agents/skills/ask-prophet/references/kiro-cli.md",
+        "status": "M",
+        "additions": 15,
+        "deletions": 7
+      },
+      {
+        "path": ".agents/skills/ask-prophet/scripts/ask_prophet.py",
+        "status": "M",
+        "additions": 40,
+        "deletions": 6
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "6d2f27ed250a0e39977e8f85c359a26260eed077fbea0480cdc227ce0de2bbf3",
+    "bytes": 3115,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "47cd39db7e6e61cdfc3e9d25aa16978e41260fd721ba73ce59158753deb9dadc",
+    "bytes": 2804
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "5798ef47abd51c33f7aedb73cf29ae1b5c2be973",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}
