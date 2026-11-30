@@ -223,7 +223,8 @@ stages sharing the original `onFailure`.
   an explicit executor overload.
 - When a Result entry's handler throws, whether to return an `ImmediateResult` failure snapshot
   or keep the synchronous API's direct-throw semantics.
-- The deprecation period of the old `fold`, and whether to remove it in `0.5.0`.
+- The deprecation period of the current three-handler `ImmediateResult.fold` after `FuturePath`
+  lands: `0.5.0` ships without `FuturePath`, so the earliest removal is a later release.
 - Whether the staged interfaces are public top-level types or nested interfaces of
   `FuturePath` to reduce public package surface.
 
