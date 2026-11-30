@@ -64,7 +64,7 @@
         <awaitility.version>4.4.0</awaitility.version>
         <jspecify.version>1.0.1</jspecify.version>
         <errorprone.version>2.53.0</errorprone.version>
-        <nullaway.version>0.14.2</nullaway.version>
+        <nullaway.version>0.14.4</nullaway.version>
         <spotbugs.version>4.10.5.0</spotbugs.version>
         <!-- PIT-style override: an inline <threshold> would shadow this user property. -->
         <spotbugs.threshold>High</spotbugs.threshold>
