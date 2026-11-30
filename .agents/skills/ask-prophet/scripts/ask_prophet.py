@@ -4,6 +4,8 @@
 The run is isolated: kiro-cli starts in a fresh temporary directory holding a
 read-only agent with no resources, so no AGENTS.md, steering, README, or skill
 list reaches the model. The model reads the repository only through its tools.
+If the runner's own parent disappears, the runner stops the model run, so a
+killed session does not leave a paid run going.
 """
 
 from __future__ import annotations
@@ -224,6 +226,7 @@ def last_assistant_text(session_id: str | None) -> str | None:
 
 
 def main() -> int:
+    parent = os.getppid()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--question-file", required=True, type=Path, help="Markdown file holding the question")
     ap.add_argument("--effort", default="medium", choices=EFFORTS)
@@ -312,6 +315,9 @@ def main() -> int:
         last_event = time.monotonic()
         try:
             while True:
+                if os.getppid() != parent:
+                    stop_group("parent process exited")
+                    break
                 if time.monotonic() - t0 > args.timeout:
                     stop_group(f"timeout after {args.timeout}s")
                     break
