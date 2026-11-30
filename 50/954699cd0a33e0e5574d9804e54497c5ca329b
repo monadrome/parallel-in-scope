@@ -1,0 +1,20 @@
+.agents/skills/ask-prophet/SKILL.md
+  s_de002bbf2197a6::t_4eaa8b479a7a3a 79-80,84-89
+  s_de002bbf2197a6::t_c833f59d4aaa9c 104,114-115,118,126-127,132,139-141,144-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "50954699cd0a33e0e5574d9804e54497c5ca329b",
+  "prompts": {},
+  "sessions": {
+    "s_de002bbf2197a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "630ce045-4703-44d0-8095-5c7318fc5fa2",
+        "model": "deepseek/deepseek-flash"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
