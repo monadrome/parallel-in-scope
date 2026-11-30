@@ -377,7 +377,7 @@ wait for asynchronous close. Reopen only with a concrete use case that cannot be
 
 The 2026-10 refresh of the public-surface inventory evaluated each item below for removal and
 kept it. Do not re-propose a removal without overturning the stated reason. Open reduction
-candidates that remain undecided live in the active proposal, not here.
+candidates that remain undecided live in in-flight proposals, not here.
 
 - `Tuple2.of`: users writing unit tests for the public `Combiner` SPI must be able to construct
   `Tuple2` inputs; the factory is half of the SPI's testability.
@@ -403,6 +403,10 @@ candidates that remain undecided live in the active proposal, not here.
 - `ParId.value()`: the value type's only explicit accessor.
 - `LeanCancellationException`: the observable exception type crossing user lambdas; half of the
   dual-exception policy.
+- `TaskGroupResult.valuesResult()` (evaluated 2026-11-30 from `proposal:P0042`, maintainer
+  decision): the non-throwing data branch keeps the stored cause and adapts to Guava through
+  `ImmediateResult.asFuture()`; `termination()` plus `valuesOrThrow()` offers neither without a
+  try/catch, so the single-path benefit does not pay for the lost capability.
 
 Later removals (2026-11-29 note): several items above left the public surface after this
 evaluation through their own decisions, so the "do not re-propose a removal" rule no longer
@@ -761,7 +765,7 @@ Historical observations are not current defect evidence, and a carried item is n
 
 | Input | Where its conclusions went |
 |---|---|
-| Core concept, source-only, and contract-informed audits (2026-10-04, 2026-10-06) | Runner interrupt handoff, refill thread, terminal submission, negative clocks, and log recovery are fixed in the current contracts. Public API counter-evidence went to `proposal:P0002` (its token consolidation landed in the cancellation model; its open `valuesResult` candidate is [P0042](proposal/P0042-group-values-result-reduction.md)); executor lifecycle and wrapper identity to [BACKLOG.md](../BACKLOG.md) (from `P0021`); internal protocol candidates to `P0006` (archived); documentation items to [BACKLOG.md](../BACKLOG.md) (from `P0022`) |
+| Core concept, source-only, and contract-informed audits (2026-10-04, 2026-10-06) | Runner interrupt handoff, refill thread, terminal submission, negative clocks, and log recovery are fixed in the current contracts. Public API counter-evidence went to `proposal:P0002` (its token consolidation landed in the cancellation model; its `valuesResult` candidate, split out as `proposal:P0042`, was rejected: see "API surface reduction: retained after evaluation"); executor lifecycle and wrapper identity to [BACKLOG.md](../BACKLOG.md) (from `P0021`); internal protocol candidates to `P0006` (archived); documentation items to [BACKLOG.md](../BACKLOG.md) (from `P0022`) |
 | Core enhancement and design opportunity reviews (2026-10-06, 2026-10-08) | Request cancellation landed as `cancelOn`; shared budget is `P0004` (archived), subtree confirmation `P0005` (archived), drain diagnostics `P0008` (archived), named terminal input `P0009` (archived) |
 | Documentation, doc-value, and decision-brief audits (2026-10-08, 2026-10-09) | Concrete defects fixed (see the proposal defect audit row below); remaining maintenance in [BACKLOG.md](../BACKLOG.md) (from `P0022`). Reduction verdicts from an audit do not decide for the maintainer |
 | Proposal defect audit, `P0001`-`P0019` (2026-10, formerly `confirmed-proposal-defects.md`) | Only reachable failures or contradictions of active contracts were fixed. Landed: interrupted-caller failure reads (`P0014`, [interruption-contract.md](interruption-contract.md#state-query-methods)); the TIMEOUT listener registered before the redundant-bind skip (`P0015`, [task-group-cancellation.md](task-group-cancellation.md)); null-mapper rejection before admission (`P0010`, [task-group-submission.md](task-group-submission.md#batch-call-arguments)); recipe, IO-teaching, and test-name fixes (`P0011`, [extension-and-wrapping.md](extension-and-wrapping.md#self-wrapping-rules) and the naming convention); obsolete pointers and caller-responsibility Javadoc (`P0012`, [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)); the snapshot summary distinguishing gate from deploy (`P0018`, Current Development Line in operations); `P0016` (report-listener error diagnostics) landed in the request-level task graph and its rule ended with that mechanism when `proposal:P0026` replaced it (the executor wait graph announces off the admission thread and keeps no report listeners), and `P0019` as `ImmediateResult.fold`/`successful()`. `P0003` was already fixed in the baseline. The other proposals were deferred as new capabilities or for lack of a measured failure; their entries are above, with remaining directions in [BACKLOG.md](../BACKLOG.md) (from `P0021`-`P0023`, `P0027`, `P0029`, `P0030`) |
