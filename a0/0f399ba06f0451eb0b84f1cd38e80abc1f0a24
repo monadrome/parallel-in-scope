@@ -1,0 +1,19 @@
+core/src/test/java/io/github/monadrome/parallelinscope/ParMapAndCombineTest.java
+  s_cf07a6229b8e42::t_e9b8b5c32c781f 178-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "a00f399ba06f0451eb0b84f1cd38e80abc1f0a24",
+  "prompts": {},
+  "sessions": {
+    "s_cf07a6229b8e42": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_1c72fdab-b144-4959-b599-1dfe049c35a4",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
