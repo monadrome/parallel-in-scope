@@ -404,6 +404,17 @@ candidates that remain undecided live in the active proposal, not here.
 - `LeanCancellationException`: the observable exception type crossing user lambdas; half of the
   dual-exception policy.
 
+Later removals (2026-11-29 note): several items above left the public surface after this
+evaluation through their own decisions, so the "do not re-propose a removal" rule no longer
+covers them. `Tuple2` (and with it the `Tuple2.of` testability reason) was replaced by keyed
+`GroupValues` ("TaskGroup member values use keyed snapshots" below). `GroupValues.typeAt`/`typeOf`
+were removed with the typed-key declarations in 0.4.0 (the one-shot TaskGroup contract,
+[group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md) §2). The purge
+runtime knobs and `purgePolicy()` were removed with automatic purge in 0.3.0 (Queues section
+below). The standalone queue classes stay public but ship from the `blocking-queues` artifact,
+not from core (Queues section below; `SubmissionAwareBlockingQueue` stays in core). The other
+retained items still stand.
+
 ### Process-wide installation slot removed (2026-11-28, maintainer decision)
 
 `ParRuntime.installGlobal(ParRuntime)` and `ParRuntime.global()` were removed. They stored one
