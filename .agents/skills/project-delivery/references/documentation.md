@@ -130,9 +130,10 @@ When writing, changing, or deleting documents in this directory:
    document citing it must follow, forming chained edits. When a source is needed, name the
    date, the proposal number, or the mechanism.
    A document of static content (principles, rules, rationale, rejected alternatives) keeps
-   volatile data out: test names, source locations, counts and tallies, versions, and model or
-   reviewer names live in code, commit messages, or the delivery ledger, so a routine code or
-   test change never forces a document edit.
+   volatile data out: test names, counts and tallies, dependency versions, and model or
+   reviewer names live in code, commit messages, or the delivery ledger, so a routine
+   code or test change never forces a document edit. Dates, proposal numbers, and releases
+   remain the way to name a source.
 2. **Single source of truth**: a fact is written fully in exactly one place; every other place
    may only point, never restate (positive example: P1–P4's full text lives in
    [interruption-contract.md](../../../../design/interruption-contract.md); core/AGENTS.md keeps only the
