@@ -16,13 +16,15 @@ Needs you.
 ## 1. Gather without reading code
 
 ```bash
-gh pr view <n> --json number,url,title,body,isDraft,baseRefName,baseRefOid,headRefName,headRefOid,additions,deletions,changedFiles,files,commits,reviewDecision,reviewRequests,latestReviews,comments,statusCheckRollup,updatedAt
+gh pr view <n> --json number,url,title,body,isDraft,baseRefName,baseRefOid,headRefName,headRefOid,additions,deletions,changedFiles,files,commits,reviewDecision,reviewRequests,latestReviews,comments,statusCheckRollup,mergeStateStatus,updatedAt
+gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved}}}}}' -f o=<owner> -f r=<repo> -F n=<n> --jq '[.data.repository.pullRequest.reviewThreads.nodes[]|select(.isResolved|not)]|length'
 git fetch -q origin pull/<n>/head:refs/pr-brief/<n>   # read files with git show refs/pr-brief/<n>:<path>
 ```
 
 `<base>` is `baseRefOid` and `<head>` is `headRefOid`. Read the description, each commit's
 `messageHeadline` and `messageBody` (contract MUST lines live there), the file list with
-sizes, check results, the review decision, requested reviewers, and comments. Classify the PR
+sizes, check results, the review decision, `mergeStateStatus`, requested reviewers, the count
+of unresolved review threads, and comments. Classify the PR
 as a whole: apply every root `AGENTS.md` task route its paths match, report the strictest,
 and mark protected paths (Protected infrastructure in
 [verification-integrity](../../../verification/verification-integrity.md)).
