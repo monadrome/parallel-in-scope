@@ -1,0 +1,19 @@
+.agents/skills/pr-brief/SKILL.md
+  s_5755ea884c228e::t_2c9b4cc8280cdf 58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "4da4604dfe3fd492bd564d1a696cd653b5abcfdd",
+  "prompts": {},
+  "sessions": {
+    "s_5755ea884c228e": {
+      "agent_id": {
+        "tool": "kiro-cli",
+        "id": "f4b9c302-222c-4de7-a168-58aa51c80037",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
