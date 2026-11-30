@@ -1,0 +1,21 @@
+README.md
+  s_86c2de38cb2b0b::t_8a401dfedcf512 10-13,25,37-39,78-101,117-119,126-127,131-132,141-144,146-147
+README.zh-CN.md
+  s_86c2de38cb2b0b::t_79de65511712f1 10-12,23,35-37,59,76,78-86,88-90,92-93,109-110,117-118,122,131-134,136-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "b371cebb1807344543614ffcdefd6b98f2d8f71e",
+  "prompts": {},
+  "sessions": {
+    "s_86c2de38cb2b0b": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_bc41b129-31e2-428b-a816-a6142a9db6d6",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
