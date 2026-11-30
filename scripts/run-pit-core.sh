@@ -80,7 +80,7 @@ if [[ -z "$out_dir" ]]; then
 fi
 
 package="io.github.monadrome.parallelinscope"
-pitest_version="1.30.1"
+pitest_version="1.30.2"
 mutators="CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS"
 pit_reports_dir="$repo_root/core/target/pit-reports"
 monitor_interval_seconds=5
