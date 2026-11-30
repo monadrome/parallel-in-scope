@@ -1,0 +1,19 @@
+integrations/README.en.md
+  s_5464bfa3107a6b::t_abe3ce478b30e5 68-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "7bba06862a5c432763f7f7a0c57bee558806ffe4",
+  "prompts": {},
+  "sessions": {
+    "s_5464bfa3107a6b": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_b6a7f63a-aedd-4651-8893-f60d902c0d02",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
