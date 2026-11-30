@@ -24,7 +24,15 @@ settles.
 | Exit | Wait for results to settle, then bounded wait for execution exit | `ExecutionExitTracker`, synchronous freeze | [synchronous exit](synchronous-scope-exit.md#interruption-and-bounded-cleanup) |
 
 The token is a package-private kernel type; the public surface is only the `TaskTermination`
-attribution vocabulary ([cancellation propagation](cancellation-propagation.md#token-kernel-type)).
+attribution vocabulary ([cancellation propagation](cancellation-propagation.md#token-kernel-type)). No public
+API returns or accepts a token, so a public token would be an illusory API (a user-built token
+cancels nothing the library runs), a second attribution vocabulary beside `TaskTermination`, and
+an undeliverable promise (a public parent-child constructor whose attachment points are all
+package-private). Cancellation needs go through deadlines, `cancelOn`, and `ParRuntime.close()`.
+Rejected: keeping the token public as a standalone utility for application-built parent-child
+cooperation trees. The use is real but unrelated to library work: `Checkpoints` reads only the
+kernel-installed token, so such a tree never reaches an execution the library runs. Historical
+source: `proposal:P0002`.
 
 ## 2. Cancellation sources
 
