@@ -380,7 +380,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
       运行前保存并清除入口中断状态，执行退出后恢复。代价是内联执行期间到达的外部中断会丢失。</li>
     <li><strong>池线程复用</strong>：取消方在投递中断时登记，执行方返回前等待投递结束，
       因此取消中断不会落到之后复用同一线程的任务上。规则见
-      <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/design/interruption-contract.md">中断契约</a>。</li>
+      <a href="https://github.com/monadrome/parallel-in-scope/blob/main/design/interruption-contract.md">中断契约</a>。</li>
   </ul>
 </section>
 
