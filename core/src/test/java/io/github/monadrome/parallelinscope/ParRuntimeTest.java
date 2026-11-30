@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
@@ -23,7 +24,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.ResourceLock;
 
 class ParRuntimeTest {
     @Test
@@ -268,7 +268,7 @@ class ParRuntimeTest {
                                 global.close();
                                 return value + 1;
                             },
-                            BatchOptions.timeout("cpu", Duration.ofSeconds(30)).taskType(TaskType.COMPUTE));
+                            BatchOptions.timeout("cpu", Duration.ofSeconds(30)));
 
             assertThat(result.results().get(0).get(2, TimeUnit.SECONDS)).isEqualTo(2);
             assertThat(global.closed()).isTrue();
@@ -280,7 +280,7 @@ class ParRuntimeTest {
 
     @SuppressWarnings("NullAway")
     @Test
-    void validatesPoliciesNamesAndStaticGlobalInstallation() {
+    void rejectsBlankParIdsAndNullExecutors() {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
             ParRuntime.Builder builder = ParRuntime.builder().register(ParId.of("io"), executor);
@@ -291,66 +291,6 @@ class ParRuntimeTest {
                     .isInstanceOf(NullPointerException.class);
         } finally {
             executor.shutdownNow();
-        }
-    }
-
-    @SuppressWarnings("NullAway")
-    @Test
-    void registrationDeclaresAnOptionalTaskTypePerEntry() {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        try (ParRuntime runtime = ParRuntime.builder()
-                .register(ParId.of("plain"), executor)
-                .register(ParId.of("cpu"), executor, TaskType.COMPUTE)
-                .register(ParId.of("io"), executor, TaskType.BLOCKING)
-                .build()) {
-            assertThat(runtime.par(ParId.of("plain")).taskType()).isEqualTo(TaskType.UNKNOWN);
-            assertThat(runtime.par(ParId.of("cpu")).taskType()).isEqualTo(TaskType.COMPUTE);
-            assertThat(runtime.par(ParId.of("io")).taskType()).isEqualTo(TaskType.BLOCKING);
-            assertThatThrownBy(() -> ParRuntime.builder().register(ParId.of("cpu"), executor, null))
-                    .isInstanceOf(NullPointerException.class)
-                    .hasMessage("taskType cannot be null");
-            assertThatThrownBy(() -> ParRuntime.builder()
-                            .register(ParId.of("cpu"), executor, TaskType.COMPUTE)
-                            .register(ParId.of("cpu"), executor))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("duplicate Par id 'cpu'");
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    @ResourceLock(ParRuntimeGlobalSlotTest.GLOBAL_SLOT_LOCK)
-    void installsAndReturnsTheProcessGlobalOnlyOnce() {
-        ParRuntime installed = ParRuntime.builder().build();
-        try {
-            ParRuntime.installGlobal(installed);
-
-            assertThat(ParRuntime.global()).isSameAs(installed);
-            ParRuntime rejected = ParRuntime.builder().build();
-            try {
-                assertThatThrownBy(() -> ParRuntime.installGlobal(rejected)).isInstanceOf(IllegalStateException.class);
-            } finally {
-                rejected.close();
-            }
-        } finally {
-            installed.close();
-        }
-    }
-
-    @Test
-    @ResourceLock(ParRuntimeGlobalSlotTest.GLOBAL_SLOT_LOCK)
-    void closingTheInstalledInstanceReleasesTheGlobalSlot() {
-        ParRuntime first = ParRuntime.builder().build();
-        ParRuntime.installGlobal(first);
-        first.close();
-
-        ParRuntime second = ParRuntime.builder().build();
-        try {
-            ParRuntime.installGlobal(second);
-            assertThat(ParRuntime.global()).isSameAs(second);
-        } finally {
-            second.close();
         }
     }
 
@@ -590,6 +530,36 @@ class ParRuntimeTest {
         } finally {
             global.close();
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void quiescenceRetiresTheTimeoutActionThreads() throws Exception {
+        // Quiescence includes the framework services having shut down: a thread that ran a timeout
+        // action exits with its pool instead of idling out the pool's keep-alive after the runtime
+        // reports quiescent, and the pool then refuses new actions.
+        ParRuntime global = ParRuntime.builder().build();
+        AtomicReference<Thread> actionThread = new AtomicReference<>();
+        CountDownLatch ran = new CountDownLatch(1);
+        try {
+            global.releases().execute(() -> {
+                actionThread.set(Thread.currentThread());
+                ran.countDown();
+            });
+            assertThat(ran.await(5, TimeUnit.SECONDS)).isTrue();
+
+            global.close();
+            assertThat(global.awaitQuiescence(Duration.ofSeconds(5))).isTrue();
+
+            Thread thread = Objects.requireNonNull(actionThread.get());
+            thread.join(TimeUnit.SECONDS.toMillis(5));
+            assertThat(thread.isAlive())
+                    .as("the timeout-action thread outlived quiescence")
+                    .isFalse();
+            assertThatThrownBy(() -> global.releases().execute(() -> {}))
+                    .isInstanceOf(RejectedExecutionException.class);
+        } finally {
+            global.close();
         }
     }
 
@@ -902,26 +872,11 @@ class ParRuntimeTest {
             }
             // The token commits TIMEOUT before cancelling the element futures, so once every
             // future is cancelled the attribution is already stable.
-            assertThat(result.report().stateCounts())
-                    .containsOnlyKeys(TaskOutcome.TIMEOUT)
-                    .containsEntry(TaskOutcome.TIMEOUT, 2);
+            assertThat(result.report().terminationCounts())
+                    .containsOnlyKeys(TaskTermination.Kind.CANCELLED)
+                    .containsEntry(TaskTermination.Kind.CANCELLED, 2);
         } finally {
             global.close();
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    void installingAClosedRuntimeIsRejected() {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        ParRuntime runtime =
-                ParRuntime.builder().register(ParId.of("late"), executor).build();
-        try {
-            runtime.close();
-            assertThatThrownBy(() -> ParRuntime.installGlobal(runtime))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("ParRuntime is closed");
-        } finally {
             executor.shutdownNow();
         }
     }
