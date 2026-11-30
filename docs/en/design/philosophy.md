@@ -8,7 +8,7 @@ The library targets three recurring Java 8 problems: cancellation that cannot re
 
 ## The central API: `Par.map`
 
-`Par.map` gives a batch a clear scope, executor, task type, parallelism, timeout, and result report. The scope makes failure and cancellation ownership visible. It also gives the implementation one place to enforce fail-fast behavior, sliding-window submission, and parent-child cancellation.
+`Par.map` gives a batch a clear scope, executor, parallelism, timeout, and result report. The scope makes failure and cancellation ownership visible. It also gives the implementation one place to enforce fail-fast behavior, sliding-window submission, and parent-child cancellation.
 
 ## Prepare, bind, then submit
 
@@ -20,17 +20,17 @@ frozen values and failures.
 
 ## Two cancellation exceptions
 
-Normal cancellation is a control-flow event, so `LeanCancellationException` avoids collecting a stack trace. Callers that request diagnostic stack traces receive the standard `CancellationException`; no redundant framework subtype is needed.
+Normal cancellation is a control-flow event, so `LeanCancellationException` avoids collecting a stack trace. The library raises `LeanCancellationException`; code that throws its own `CancellationException` keeps its stack trace, so no redundant framework subtype is needed.
 
 ## Sliding-window scheduling
 
-Submitting every item at once can flood a queue and make nested calls deadlock. `SlidingWindowSubmitter` keeps only a bounded window of work in flight. Only an explicit `rejectEnqueue` makes `SmartBlockingQueue` refuse a task; `TaskType` is a diagnostic declaration that never selects an executor or changes scheduling, so queue policy does not change the structured scope.
+Submitting every item at once can flood a queue and make nested calls deadlock. `SlidingWindowSubmitter` keeps only a bounded window of work in flight. Only an explicit `rejectEnqueue` makes `SubmissionAwareBlockingQueue` refuse a task, and no task label selects an executor or changes scheduling, so queue policy does not change the structured scope.
 
 ## Explicit execution context and deadlock visibility
 
 `TaskExecutionContext` is installed only while a scoped task executes; its batch context defines
 the current task's cancellation and nesting ownership. A separate internal submission scope exists
-only while work is handed to an executor, so `SmartBlockingQueue` can apply batch enqueue policy
+only while work is handed to an executor, so `SubmissionAwareBlockingQueue` can apply batch enqueue policy
 before a task starts. Neither context is relayed through arbitrary user executor submissions.
 Every `ParRuntime` records which of its executors synchronously wait for which, always on, so the
 library can report pool wait cycles — including ones formed by separate requests — that a thread
@@ -39,7 +39,7 @@ replacement for lock analysis.
 
 ## Deliberate boundaries
 
-The project does not add configurable failure policies, a built-in retry engine, a Spring Boot starter, or a second fluent-composition API. Those features increase surface area and overlap with mature libraries. Callers can compose the batch API with Guava or `CompletableFuture` at their application boundary.
+The project does not add open-ended failure policies beyond its two join policies (fail-fast by default, await-all), a built-in retry engine, a Spring Boot starter, or a second fluent-composition API. Those features increase surface area and overlap with mature libraries. Callers can compose the batch API with Guava or `CompletableFuture` at their application boundary.
 
 ## Closing principle
 

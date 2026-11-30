@@ -1,13 +1,13 @@
 # 协作式取消（Cooperative Cancellation）
 
 
-## 为什么需要"协作式"取消？
+## 为什么需要“协作式”取消？
 
 Java 的 `Thread.interrupt()` 只能中断**阻塞操作**（如 `Thread.sleep()`、`Object.wait()`、`BlockingQueue.take()` 等）。对于正在执行纯计算的 CPU 密集型代码，interrupt 信号不会产生任何效果——线程会一直运行直到计算结束。
 
-parallel-in-scope 采用**协作式取消**模型：框架负责发出取消信号（通过库内部取消 token 的状态变更），但**任务代码需要主动检查这个信号**。这个检查动作称为 **checkpoint**。
+parallel-in-scope 采用**协作式取消**模型：框架发出取消信号，任务代码在指定位置检查这个信号。这个检查动作称为 **checkpoint**。
 
-> 类比：协作式取消就像公路上的收费站——车辆（任务）在经过收费站（checkpoint）时才会被拦截。如果一段公路上没有收费站，车辆就会一路畅行不受控制。
+如果任务一直执行纯计算，不经过 checkpoint，框架就无法让它提前结束。
 
 ## 框架自动做了什么
 
@@ -28,7 +28,7 @@ parallel-in-scope 在以下位置**自动插入**了 checkpoint 和取消响应�
 `Par.map` 等待所有结果确定并尝试有界清理，返回冻结的 `ImmediateResult` 数据。
 `unexitedExecutions()` 报告尚未确认退出的直接任务代码；取消终态不代表任务代码已经停止。
 
-这意味着：
+取消到来时，行为如下：
 - **尚未开始的任务**会被自动跳过（预执行 checkpoint 拦截）。
 - **正在运行的任务**收到中断请求；这不保证阻塞 I/O 会停止。
 - **正在排队等待提交的任务**不会被提交。
@@ -54,7 +54,7 @@ global.par(ParId.of("myExecutor")).map(dataList, item -> {
 }, options);
 ```
 
-关键规则：
+使用 checkpoint 时记住两点：
 - **使用无参 `Checkpoints.checkpoint()`**：无条件检查当前 scope，不需要任务名，也不会因改名而失效。
 
 两种 checkpoint 在**任务作用域之外**的行为不同：
@@ -174,26 +174,28 @@ logger 上记录 `task '<name>' failed after cancellation` 并附原异常。级
 | 其他：用户自建的 `CancellationException` / `LeanCancellationException`、包装后的异常、非内核引起的 `InterruptedException`、任何业务失败 | `WARNING` |
 
 带 suppressed 的迟到异常（典型是 try-with-resources 中 `close()` 失败）一律 `WARNING`，并附带
-suppressed。日志级别不改变结果：取消次数读 `outcomeCounts()` 或 `TaskOutcome`，不要数告警条数。
+suppressed。日志级别不改变结果：取消次数读 `terminationKindCounts()` 或 `TaskTermination`，不要数告警条数。
 
 scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型的 `LeanCancellationException`，cause 为
-`InterruptedException`，任务结果为 `USER_FAILURE`：单凭中断无法知道是谁发出的。
+`InterruptedException`，任务结果为 FAILED(USER_CODE_FAILURE)：单凭中断无法知道是谁发出的。
 
 ## 取消的触发源
 
 了解取消可能从何而来，有助于理解为什么需要 checkpoint：
 
-| 触发源 | Token 状态 | 说明 |
+| 触发源 | `CancellationReason.Kind` | 说明 |
 |---|---|---|
-| 兄弟任务失败 | `FAIL_FAST` | 同一批次中某个任务抛异常，其余任务被取消 |
-| 超时 | `TIMEOUT` | 超过 `BatchOptions` 指定的超时时间 |
-| 父作用域取消 | `PROPAGATED_CANCELLED` | 嵌套场景下，外层作用域取消，自动传播到内层 |
-| 外部取消来源 `cancelOn` | `CANCELLED` | 调用方持有的 `ListenableFuture` 以成功、失败或取消任一方式完成时，取消整个批次或组；归因 first-wins，来源先赢记 `GROUP_CANCELLED`，与其他取消来源一样中断正在运行的任务代码 |
+| 兄弟任务失败 | `ABORTED_BY_FAIL_FAST` | 默认 `JoinPolicy.FAIL_FAST` 下，某个任务失败后其余未完成的兄弟任务被取消，作用域报告该失败；`AWAIT_ALL` 下失败不取消任何兄弟任务 |
+| 超时 | `DEADLINE_EXCEEDED` | 超过 `BatchOptions` 指定的超时时间 |
+| 父作用域取消 | `CANCELLED_BY_PARENT_SCOPE` | 嵌套场景下，外层作用域取消，自动传播到内层（外层取消源于超时时为 `DEADLINE_EXCEEDED`） |
+| 外部取消来源 `cancelOn` | `CANCELLED_BY_CALLER` | 调用方持有的 `ListenableFuture` 以成功、失败或取消任一方式完成时，取消整个批次或组；来源先赢在 scope 上记 `CANCELLED_BY_CALLER`，与其他取消来源一样中断正在运行的任务代码 |
+| 成员被直接取消 | `CANCELLED_BY_MEMBER` | 组成员被直接取消，例如接管了一个已取消的 future；该成员读作 `CANCELLED_BY_CALLER`，组以 `CANCELLED_BY_MEMBER` 指名它 |
 
-所有触发源通过内部 token 状态检查体现，checkpoint 只需判断是否应该停止。
+在取消来源之间，先提交者决定作用域的归因；已记录的成员失败仍优先于任何取消，作用域为 `FAILED`。
+所有触发源通过同一个内部取消检查体现，checkpoint 只需判断是否应该停止。
 外部取消输入声明在批次的 `BatchOptions` 或组的 `GroupStart` 上（组须在首个成员前声明），任务代码内无需轮询应用标志，
 详见[请求完成时取消执行](../user-guide.md#request-cancellation)。
-任务代码也可以抛出取消异常。`ImmediateResult.outcome()` 呈现冻结的任务归因，
+任务代码也可以抛出取消异常。`ImmediateResult.termination()` 呈现冻结的任务归因，
 见[即时结果](../user-guide.md#task-future-attribution)。
 中断等待 `map` / `runAll` 的调用线程不会取消执行；等待结束恢复中断标志。
 结果不暴露执行所属的 token 或运行中的 future，`asFuture().cancel(...)` 始终返回 false。
@@ -210,8 +212,8 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 ```
 
 当 B 失败时：
-1. 外层 token 转为 `FAIL_FAST`。
-2. A 和 C 的子 token 通过父子链自动转为 `PROPAGATED_CANCELLED`。
+1. 默认 `JoinPolicy.FAIL_FAST` 下，外层批次取消 A 和 C：它们以 `CANCELLED`（`ABORTED_BY_FAIL_FAST`）结束，外层批次报告 B 的失败。
+2. 取消通过父子链到达 A 和 C 内层的 `Par.map`，其元素以 `CANCELLED`（`CANCELLED_BY_PARENT_SCOPE`）结束。
 3. A 和 C 的内层任务在下一次 checkpoint 或可中断阻塞操作时响应取消；普通 I/O 仍依赖客户端。
 
 你不需要手动编排这个传播——前提是内层任务中有足够的 checkpoint。

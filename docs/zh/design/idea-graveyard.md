@@ -13,30 +13,38 @@
 
 **请求：** 提供 `failFast(false)` 或 `FailurePolicy.CONTINUE` 选项，让某些子任务失败后其余任务继续执行。
 
-**为什么不做：**
+**现状（0.5.0 起）：** 每个批次或组在准入时声明一个 `JoinPolicy`，只有两个取值：默认的
+`FAIL_FAST`，以及 `AWAIT_ALL`（全部成员落定时才决定作用域结局，失败或被直接取消的成员只结束它自己）。
+用法见[使用指南](../user-guide.md#join-policy)。下面列出的其余形式仍然不做。
 
-我们曾经实现过 `failFast` 开关，后来**主动删除**了它。
+**曾经的拒绝与这次的不同：** 我们曾经实现过 `failFast` 开关，后来主动删除了它，理由有三条。
+`AWAIT_ALL` 是在逐条回答这些理由之后才加入的：
 
-fail-fast 是结构化并发的核心语义：一个 scope 内的任务要么全部成功，要么在第一个失败时取消剩余任务。允许"忽略失败继续跑"会引入多种复杂性：
+1. **结果模型爆炸。** `AWAIT_ALL` 不新增任何结果状态。每个成员本来就有自己的 `TaskTermination`，
+   fail-fast 下失败的批次也已经是"1 个 FAILED + 若干 SUCCESS + 其余 ABORTED_BY_FAIL_FAST"；作用域终止
+   仍是 SUCCESS / FAILED / CANCELLED 三态，有一个失败就是 `FAILED`，`orThrow()` 的门槛不变。
+2. **取消语义模糊。** 变化的只是"何时决定结局"，不是取消本身。deadline、`cancelOn` 和外层作用域
+   在两种策略下以同样方式取消并中断；`bind()` 只按策略选择用哪个聚合来判定结局，
+   之后的提交、级联、中断、归因、冻结都是同一条路径。
+3. **隐藏了真正的问题。** 失败仍是 `FAILED` 并保留 `FailureCause`，作用域仍报告第一个失败，
+   `orThrow()` 仍抛出它；默认仍是 fail-fast。
 
-1. **结果模型爆炸。** 调用方需要区分"成功的结果"和"失败的占位符"，`TaskBatchResult` 的类型签名和使用方式都会复杂化。
-2. **取消语义模糊。** 如果允许部分失败继续，那么 `CancellationToken` 的级联逻辑、`allAsList` 的语义都需要分裂成两条路径。
-3. **隐藏了真正的问题。** 如果一个批次中有任务失败，通常意味着整个批次的结果已经不完整，继续执行只是在浪费资源。
+在任务函数里 catch 业务异常、返回包装类型的做法依然可用，但它要求每个调用点都写包装类型、
+在降级前调用 `Checkpoints.checkpoint()`，降级的元素算作成功，失败计数要业务自己维护；
+宽泛的 `catch (Exception e)` 还会把 deadline 或 `cancelOn` 投递的取消当成下游失败、清掉中断标志。
+当每个元素都是独立的工作单元时，`AWAIT_ALL` 让框架记录失败，而不是让业务把失败伪装成成功。
 
-**替代方案：** 在你的任务函数内部 catch 异常，返回一个包装类型（如 `Either<Error, T>` 或 `Optional<T>`），这样每个任务永远不会"失败"——框架看到的全是成功：
+**仍然不做的：**
 
-```java
-par.map("io-pool", urls, url -> {
-    try {
-        return Optional.of(httpClient.fetch(url));
-    } catch (Exception e) {
-        log.warn("fetch failed: {}", url, e);
-        return Optional.empty();
-    }
-}, options);
-```
-
-这比框架内置失败策略更清晰，因为只有业务代码知道哪些异常可以忽略、怎样降级。
+- **`IGNORE`、`COLLECT` 或 `PARTIAL` 作用域状态。** 部分结果已经由 `results()` 中每个成员的
+  `TaskTermination` 表达，第三种作用域状态只会重复它并削弱 `orThrow()`。
+- **开放的取消策略接口或用户谓词。** 它要么暴露包私有的 token，要么公开镜像其状态机，还会让用户代码
+  跑在收敛线程上。`AWAIT_ALL` 加 `cancelOn(signal)` 已能表达"按我的规则取消"，归因为
+  `CANCELLED_BY_CALLER`。
+- **"先到 k 个成功"作为第三种策略。** 它返回 k 个赢家而不是按输入对齐的结果，属于单独的入口
+  （提案 P0040）。
+- **成员级 optional 标记与运行时级默认策略。** 前者与 `GroupValues` 中 null 即成功冲突，可降级的
+  成员自己返回降级值；后者会悄悄改变所有现有 `map` 调用点的含义。
 
 ---
 
@@ -80,7 +88,7 @@ ListenableFuture<Report> report = Futures.transform(allPrices, this::buildReport
 | 退避策略？ | 固定间隔？指数退避？抖动？ |
 | 幂等性？ | 重试一个 HTTP POST 安全吗？ |
 | 重试时是否占用并发窗口？ | 占用则降低吞吐，不占用则可能超出并发限制 |
-| 重试的结果算成功还是另一种状态？ | 影响批次结果 `outcomeCounts()` 的统计语义 |
+| 重试的结果算成功还是另一种状态？ | 影响批次结果 `terminationKindCounts()` 的统计语义 |
 
 把这些策略内置到框架中，要么做得太简单（覆盖不了实际场景），要么做得太复杂（变成了 Resilience4j）。无论哪种，都偏离了 parallel-in-scope 的定位。
 
@@ -102,7 +110,7 @@ par.map("io-pool", urls, url -> {
 
 **为什么不做：**
 
-`ParOptions` 曾经有一个 `priority` 字段（已移除），原本设想用于 `SmartBlockingQueue` 的**批次间调度**（多个 `map` 调用竞争同一个线程池时，高优先级批次的任务先出队），但从未实际使用，因此被清理掉了。
+`ParOptions` 曾经有一个 `priority` 字段（已移除），原本设想用于 `SubmissionAwareBlockingQueue` 的**批次间调度**（多个 `map` 调用竞争同一个线程池时，高优先级批次的任务先出队），但从未实际使用，因此被清理掉了。
 
 批次内优先级不实现的原因：
 
@@ -122,7 +130,7 @@ par.map("io-pool", urls, url -> {
 
 1. **依赖独立性。** parallel-in-scope 的核心价值之一是**不依赖应用框架**（运行时依赖仅为 Guava 和 TTL）。引入 Spring 依赖意味着一个 `spring-boot-starter` 模块需要 Spring Boot 2.x/3.x 兼容矩阵、autoconfiguration、条件装配——维护成本远高于核心功能。
 2. **注册机制已经够简单。** `ParConfig.builder().executor("name", executor)` 可在构建配置时完成注册。在 Spring 项目中，写一个 `@Configuration` 类即可，不需要框架级集成。
-3. **注解魔法的危害。** `@Parallel` 注解看起来很酷，但它隐藏了关键的并发参数（并行度、超时、任务类型），让开发者在不理解底层行为的情况下使用并发工具——这与 parallel-in-scope "显式优于隐式"的设计哲学相悖。
+3. **注解魔法的危害。** `@Parallel` 注解看起来很酷，但它隐藏了关键的并发参数（并行度、超时、执行器），让开发者在不理解底层行为的情况下使用并发工具——这与 parallel-in-scope "显式优于隐式"的设计哲学相悖。
 
 **替代方案：** 在 Spring 项目中手动配置（约 10 行代码）：
 
@@ -201,14 +209,16 @@ par.map("io-pool", items, this::process, options);
 
 **为什么不做：**
 
-TaskGroup 已按名称、声明类型和左嵌套 Tuple2 支持独立异构 Callable；各成员有自己的最终观测。
+TaskGroup 已按名称、声明类型和 `GroupValues` key 快照支持独立异构 Callable；各成员有自己的最终观测。
 被拒绝的是无类型 invokeAll 重载族与任意依赖图，不是异构组本身。独立任务使用现有组，
 全成功后的单一末端汇合使用可选 combine：
 
 ```java
-TaskGroupResult<Tuple2<User, Order>, Void> result = runtime.group("load", Duration.ofSeconds(3))
-        .par(TaskKey.<User>named("user"), ioPar, () -> fetchUser(id))
-        .par(TaskKey.<Order>named("order"), ioPar, () -> fetchOrder(id))
+TaskKey<User> user = TaskKey.named("user");
+TaskKey<Order> order = TaskKey.named("order");
+TaskGroupResult<Void> result = runtime.group("load", Duration.ofSeconds(3))
+        .par(user, ioPar, () -> fetchUser(id))
+        .par(order, ioPar, () -> fetchOrder(id))
         .runAll();
 ```
 
@@ -290,6 +300,81 @@ TaskBatchResult<Report> reports = par.map(shards, this::rebuild,
 嵌套调用用 `inheritTimeout(...)` 继承外层预算。`ChronoUnit.FOREVER` 这类天文数字也会被接受并解析为有限 deadline，但执行永远不退出时，取消后的清理等待也近乎无限；需要「取消后不等」就显式写 `closeGrace(Duration.ZERO)`。
 
 **重开条件：** 出现「任何有限上界都有害，而不只是不便」的具体用例，并同时给出无 deadline 作用域的活性方案。
+
+---
+
+## 任务进度上报（Progress Reporting）
+
+**请求：** 提供任务/批次级进度 API——已处理计数、百分比、事件流或心跳，让调用方能实时看到批次跑到哪了。
+
+**为什么不做：**
+
+1. **与同步作用域模型不匹配。** `map`/`runAll` 在调用线程上同步执行到完成或失败，公开面没有运行句柄；调用方拿到结果的唯一时刻是作用域返回，此时已是终态。活进度流只对"另一个线程旁观运行中的批次"有意义，而异步旁观正是结构化并发刻意消除的交互形态。
+2. **真实需求已被观测分层覆盖。** 终态观测（`TaskExitObservation`/`TaskGroupResult`）随作用域出口冻结返回；"是不是卡住了"由执行器等待图和监控体系的执行器指标承担；取消的推进由检查点取消确认表达。进度流会成为又一套观测机制，拖着订阅、回放、背压、观察者 executor 一整套新契约。
+3. **进度是业务语义。** "已处理 42/100 个 SKU"里 total 与计数的含义只有业务代码知道；框架内的通用计数器表达不了"跳过的算不算""重试的算不算第二遍"。库的唯一用户扩展点就是任务代码本身——在任务体内向自己的监控发布计数，语义最准确。
+4. **契约成本与收益不成比例。** 对 12+ 系统的一手调研（2026-11-12）表明，一个诚实的进度 API 必须区分最新快照、事件流、活性证据三层，并定义观察者线程模型、缓冲/合并策略与重试 attempt 语义。为一个自助包装即可满足的需求引入这套表面，违背项目的减法哲学。
+
+**替代方案：**
+
+```java
+AtomicLong done = new AtomicLong();
+par.map("io-pool", urls, url -> {
+    try {
+        return httpClient.fetch(url);
+    } finally {
+        metrics.gauge("fetch.done", done.incrementAndGet());
+    }
+}, options);
+```
+
+诊断"批次是不是卡住了"用执行器等待报告和池的执行器指标；成员级终态用组返回的 `TaskExitObservation`。
+
+**状态：** 该方向已由用户**明确否决并关闭**（2026-11-15），不是"暂缓"。调研结论与否决理由的归档见 `design/decision-log.md`；后续不再重开。
+
+---
+
+## 自动清理已取消任务（Automatic Purge）
+
+**请求：** 任务取消后，由库自动从用户 executor 队列里清除已取消的 Future。
+
+**为什么不做：** 已取消的 Future 在 worker 消费前会一直留在 `ThreadPoolExecutor` 队列里，但让库来清扫，就要在取消这条延迟敏感路径上挂一套每池维护协议——合并延迟、准入阈值和顺序保证的成本超过它清除的过期引用。该能力曾实现过，于 0.3.0 移除：队列清理归 executor 所有者。
+
+**替代方案：** 应用在自己的维护边界调用 `ThreadPoolExecutor.purge()`；取消路径保持常数时间。
+
+**状态：** 0.3.0 移除。事件合并 purge 的设计保留在 `dev/experimental` 分支，若未来恢复自动 purge，从该设计起步。
+
+---
+
+## 任务负载声明与阻塞检测（`TaskType`）
+
+**请求：** 让任务和条目声明负载类型（`COMPUTE`/`BLOCKING`），由库比对两侧声明，或用线程 CPU 时间筛查计算池里的阻塞任务。
+
+**为什么不做：** 0.4 提供过这套能力，0.5.0 将其删除（ADR 0016）。
+
+1. **比对只能抓到接线错误。** 只有作者明知任务会阻塞、标了 `BLOCKING`、却把它交给计算池时才会告警。常见的事故是作者不知道任务会阻塞（藏在深处的 JDBC、同步日志、后来加的 RPC），这类任务不会有声明。
+2. **CPU 时间筛查只是启发式。** GC、safepoint、CPU 配额限流都会让 CPU 时间与执行时间之比失真，阈值没有经过真实负载校准，被筛查的每次执行还要额外读线程 CPU 时间和墙钟时间。
+3. **改成拦截更糟。** 等待嵌套批次也算 `BLOCKING`，如实声明的计算任务会被拒绝；类型要到提交时才知道，标错一次就是一次失败的生产请求。
+
+**替代方案：**
+
+- 防接线错误：给每个池的 `Par` 包一层应用自己的类型（例如 `IoPar`、`CpuPar`），需要 IO 池的服务只接收 `IoPar`，接错池直接编译失败。
+- 防"不知道会阻塞"：在测试或预发环境运行 BlockHound 这类阻塞调用检测工具，把计算池线程标记为不允许阻塞。
+
+**重开条件：** 出现一种在支持的 JVM 上开销低到可以常开、且不需要按环境校准就可靠的阻塞信号。
+
+---
+
+## 线程池饥饿采样（Starvation Observation）
+
+**请求：** 由库定期采样注册池的计数器，在 worker 全忙、队列积压且完成数不前进时报告 `POTENTIAL_STARVATION`。
+
+**为什么不做：** 0.4 提供过 `ParRuntime.openThreadPoolStarvationObservation(Duration)`，0.5.0 将其删除。
+
+1. **它看的是库不运行的工作。** 目标是直接 `pool.execute(...)` 的任务；经由 `Par`、`TaskGroup`、`TaskBatch` 准入的工作已有精确的执行器等待图。
+2. **监控体系已经做得更好。** Micrometer 的 `ExecutorServiceMetrics`、JMX 或 APM agent 持续导出同样的计数器并能告警；该 scope 只在关闭时发布报告，请求卡住时无法告警。
+3. **正确使用成本高。** 需要独立的控制线程、跨越多个采样间隔的窗口，还要处理采样失败和提前关闭得到的 `NO_ISSUE`；忘记关闭会让 runtime 在 `close()` 后继续保留服务。
+
+**替代方案：** 在监控体系里观察注册池的池大小、活跃数、队列深度和完成任务数；经由本库准入的工作继续用 `executorWaitReport()` 查看等待环。
 
 ---
 

@@ -1,9 +1,9 @@
 # parallel-in-scope 文档
 
-> 此目录跟随 `0.4.1` 发布线。稳定版 `0.4.1` 请使用
-> [线上稳定文档](https://monadrome.github.io/parallel-in-scope/zh/)。
+> 此目录对应 `0.5.0` 版本，
+> [线上稳定文档](https://monadrome.github.io/parallel-in-scope/zh/)发布同一版本。
 
-这里汇总使用指南、API 参考、设计文档和示例。首次使用从 5 分钟快速上手开始，再通过完整使用指南了解受支持的工作流。
+这里列出使用指南、API 参考、设计文档和示例。第一次使用可以先看 5 分钟快速上手；需要查契约和边界时，再看完整使用指南。
 
 ## 使用指南
 
@@ -14,10 +14,10 @@
 | [v0.4 迁移指南](migration-v0.4.md) | 从 `0.3.x` 迁移：类型化 `TaskKey`、聚合结果读取与运行时诊断 |
 | [v0.3 迁移指南](migration-v0.3.md) | 从 `0.2.x` 迁移：任务组一次性链式 API 与运行期契约变化 |
 | [v0.2 迁移指南](migration-v0.2.md) | 从 `0.1.x` 迁移到 `0.2` API |
-| [批量调用入门示例（详细）](https://github.com/monadrome/parallel-in-scope/blob/v0.4.1/demo/docs/zh-CN/articles/QUICK-START-5-minutes.md) | 在 Demo 中查看依赖、超时、并发度和结果读取示例 |
-| [批量调用最佳实践](https://github.com/monadrome/parallel-in-scope/blob/v0.4.1/demo/docs/zh-CN/articles/BATCH-best-practices.md) | HTTP、数据库和混合 IO 场景 |
-| [Demo 文档索引](https://github.com/monadrome/parallel-in-scope/blob/v0.4.1/demo/docs/zh-CN/README.md) | 示例：问题复现、解决方案和可执行测试 |
-| [集成示例](https://github.com/monadrome/parallel-in-scope/blob/v0.4.1/integrations/README.md) | Resilience4j、Sentinel、Spring 独立示例工程 |
+| [批量调用入门示例（详细）](https://github.com/monadrome/parallel-in-scope/blob/main/demo/docs/zh-CN/articles/QUICK-START-5-minutes.md) | 在 Demo 中查看依赖、超时、并发度和结果读取示例 |
+| [批量调用最佳实践](https://github.com/monadrome/parallel-in-scope/blob/main/demo/docs/zh-CN/articles/BATCH-best-practices.md) | HTTP、数据库和混合 IO 场景 |
+| [Demo 文档索引](https://github.com/monadrome/parallel-in-scope/blob/main/demo/docs/zh-CN/README.md) | v0.5 示例：问题复现、解决方案和可执行测试 |
+| [集成示例](https://github.com/monadrome/parallel-in-scope/blob/main/integrations/README.md) | v0.5 的 Resilience4j、Sentinel、Spring 独立示例工程 |
 
 ## API 与契约参考
 
@@ -25,6 +25,8 @@
 |---|---|
 | [协作式取消](reference/cooperative-cancellation.md) | checkpoint、异常与取消传播 |
 | [Nullability Annotations](reference/nullability-annotations.md) | 空值注解规则和依赖约定 |
+| [执行器注册](reference/executor-registration.md) | Executor 契约、拒绝策略、可见性与饥饿易感池 |
+| [诊断与观测](reference/diagnostics.md) | 执行器等待报告与完成观测 |
 
 ## 实现原理与设计决策
 
@@ -33,7 +35,7 @@
 | [并发库的减法哲学](design/philosophy.md) | 核心取舍与边界 |
 | [Idea Graveyard](design/idea-graveyard.md) | 明确不提供的能力及替代方案 |
 | [架构与数据链路](visuals/parallel-in-scope-architecture.html) | 执行、取消、调度和检测链路 |
-| [使用入口](visuals/parallel-in-scope-user-guide.html) | 主要使用路径与快速入口 |
+| [可视化使用指南](visuals/parallel-in-scope-user-guide.html) | 主要使用路径与快速入口 |
 
 ## 测试与案例
 

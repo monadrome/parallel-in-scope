@@ -2,6 +2,7 @@ site_name: parallel-in-scope
 site_description: A structured-concurrency toolkit for Java 8+ with cooperative cancellation, fail-fast execution, context propagation, deadlock detection, and sliding-window scheduling
 site_url: https://monadrome.github.io/parallel-in-scope/
 docs_dir: ../docs
+exclude_docs: AGENTS.md
 
 repo_name: monadrome/parallel-in-scope
 repo_url: https://github.com/monadrome/parallel-in-scope
@@ -13,7 +14,7 @@ nav:
   - Documentation: index.md
   - 5-minute quickstart: quickstart.md
   - Full user guide: user-guide.md
-  - Interactive demo (Chinese UI): https://monadrome.github.io/parallel-in-scope/interactive-demo.html
+  - Interactive demo: https://monadrome.github.io/parallel-in-scope/interactive-demo.html
   - Migration:
       - From 0.3.x to 0.4: migration-v0.4.md
       - From 0.2.x to 0.3: migration-v0.3.md
@@ -21,6 +22,8 @@ nav:
   - API & Contracts:
       - Cooperative cancellation: reference/cooperative-cancellation.md
       - Nullability annotations: reference/nullability-annotations.md
+      - Executor registration: reference/executor-registration.md
+      - Diagnostics: reference/diagnostics.md
   - Implementation & Design:
       - Design philosophy: design/philosophy.md
       - Idea Graveyard: design/idea-graveyard.md
@@ -161,6 +164,9 @@ plugins:
             - API 与契约:
                 - 协作式取消: reference/cooperative-cancellation.md
                 - 空值注解: reference/nullability-annotations.md
+                - 有界准入调度: reference/bounded-admission-scheduling.md
+                - 执行器注册: reference/executor-registration.md
+                - 诊断与观测: reference/diagnostics.md
             - 实现与设计:
                 - 设计哲学: design/philosophy.md
                 - Idea Graveyard: design/idea-graveyard.md

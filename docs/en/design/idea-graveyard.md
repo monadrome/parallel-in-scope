@@ -8,7 +8,23 @@ This page records features we seriously considered but ultimately decided not to
 
 ## Configurable failure policies
 
-The library uses fail-fast cancellation as its batch contract. Adding `IGNORE`, `COLLECT`, and other policies would multiply result states and make cancellation ownership unclear. Applications that need partial success can catch errors inside the task function and return an explicit domain result.
+Since 0.5.0 each batch or group declares one `JoinPolicy` at admission: `FAIL_FAST` (the default)
+or `AWAIT_ALL`, under which the scope's outcome is decided only when every member has settled and
+a failed or directly cancelled member ends only itself (see the [user guide](../user-guide.md#join-policy)).
+An earlier `failFast` switch was removed because it multiplied result states, split cancellation
+into two paths, and hid real failures. `AWAIT_ALL` answers each point: it adds no result or scope
+state (per-member `TaskTermination` already carries partial outcomes, and a scope with a failure
+is `FAILED`), the deadline, `cancelOn`, and enclosing scopes cancel exactly as under
+fail-fast, and a failure stays `FAILED`, names the scope, and is thrown by `orThrow()`. Catching
+degradable business exceptions inside the task function and returning a domain result still
+works; call `Checkpoints.checkpoint()` before degrading, because a broad `catch (Exception e)`
+also catches the cancellation a deadline or `cancelOn` delivers, and degraded elements count as
+successes. Still rejected: `IGNORE`/`COLLECT` policies or a `PARTIAL` scope state (duplicates
+per-member results and weakens `orThrow()`), an open cancellation-strategy interface or user
+predicate (would expose the package-private token and run user code on the convergence thread;
+`AWAIT_ALL` plus `cancelOn` expresses custom triggers), first-k-successes as a third policy (a
+different result shape with its own entry point), a per-member optional flag, and a runtime-wide
+default policy (would silently change every existing `map` call site).
 
 ## Fluent task orchestration
 
@@ -44,7 +60,7 @@ The API deliberately models a finite batch. Streaming, backpressure, and reactiv
 ## Heterogeneous task composition
 
 Typed TaskGroup already coordinates heterogeneous Callables using names, declared types, and a
-left-nested Tuple2 result: `runtime.group(...).par(...).par(...).runAll()`. What remains rejected is
+keyed `GroupValues` snapshot: `runtime.group(...).par(...).par(...).runAll()`. What remains rejected is
 an untyped `invokeAll` overload family or a general dependency graph. Use the existing group for
 independent typed tasks and its optional terminal combine for a single all-successful join.
 
@@ -54,7 +70,7 @@ Automatically changing parallelism makes latency and resource behavior difficult
 
 ## A library-defined throwing mapper
 
-`Par.map` takes the standard `java.util.function.Function`, whose `apply` cannot declare checked exceptions, so a task execution that does IO must wrap what it throws. A library-defined `ThrowingFunction` — or a `map` overload taking one — was considered and rejected. The kernel already runs every task execution as a `Callable` and attributes cancellation, deadlines, and `USER_FAILURE` identically under either signature, so the change buys no structured-concurrency guarantee; it only widens the public surface with a second functional interface and costs a breaking, binary-incompatible signature change plus a migration for `Function`-typed call sites. Wrapping stays caller policy: catch and rethrow unchecked, return an explicit domain result, or move that work to a group member, which takes a `Callable`; a single-member group covers unary work. The direction is closed by explicit user decision, not deferred; the conclusion and the rejection reason for each alternative signature are recorded in `design/decision-log.md`.
+`Par.map` takes the standard `java.util.function.Function`, whose `apply` cannot declare checked exceptions, so a task execution that does IO must wrap what it throws. A library-defined `ThrowingFunction` — or a `map` overload taking one — was considered and rejected. The kernel already runs every task execution as a `Callable` and attributes cancellation, deadlines, and user-code failure identically under either signature, so the change buys no structured-concurrency guarantee; it only widens the public surface with a second functional interface and costs a breaking, binary-incompatible signature change plus a migration for `Function`-typed call sites. Wrapping stays caller policy: catch and rethrow unchecked, return an explicit domain result, or move that work to a group member, which takes a `Callable`; a single-member group covers unary work. The direction is closed by explicit user decision, not deferred; the conclusion and the rejection reason for each alternative signature are recorded in `design/decision-log.md`.
 
 ## A per-submission caller-thread fallback (`runOnCallerThread`)
 
@@ -63,6 +79,22 @@ Automatically changing parallelism makes latency and resource behavior difficult
 ## An unbounded timeout factory (`unbounded()`)
 
 A third choice next to `timeout(...)` and `inheritTimeout(...)` — `BatchOptions.unbounded(name)`, `TaskOptions.unbounded()`, or a group entry without a budget — was considered and rejected. The deadline is the only source of liveness for a synchronous scope: `map` and `runAll` wait uninterruptibly, caller interruption does not cancel the execution, and the public API exposes no running handle, so in a top-level scope without a deadline one execution that ignores interruption hangs the calling thread with no way out. The two-choice rule is deliberate: omitting a timeout does not compile, and `unbounded()` would remove no mistake, only give "no limit" a sanctioned name. Long-running work states a generous operational bound instead — `BatchOptions.timeout("nightly-rebuild", Duration.ofHours(6))` — which doubles as production protection and costs one timer per scope, removed when the scope settles; nested calls use `inheritTimeout(...)`. Astronomical values such as `ChronoUnit.FOREVER` are accepted and resolve to a finite deadline, but when an execution never exits the cleanup wait after cancellation is then practically unbounded as well; set `closeGrace(Duration.ZERO)` to cancel without waiting. The direction reopens only for a concrete case where every finite bound is harmful rather than inconvenient, together with a liveness design for a scope without a deadline.
+
+## Task progress reporting
+
+A task/batch progress API — live counts, percentages, an event stream, or heartbeats — is not added. `map`/`runAll` execute synchronously on the calling thread and the public surface exposes no running handle, so the only observation point is scope exit, which already returns frozen terminal observations (`TaskExitObservation`, `TaskGroupResult`). A live progress stream would serve only a thread watching from outside the scope, the interaction shape structured concurrency removes by design, and it would become another observability mechanism beside the executor wait graph and frozen results, with its own subscription, replay, backpressure, and observer-executor contract. Progress is also business semantics: only the task code knows what the total and each increment mean, so publishing counters from inside the task function to your own metrics backend is both the supported extension point and the more accurate model. A primary-source survey of progress mechanisms across twelve systems (2026-11-12) confirmed the contract surface this would require; the direction is closed by explicit user decision (2026-11-15) and recorded in `design/decision-log.md`.
+
+## Automatic cancelled-task purge
+
+The library once purged cancelled tasks from user executor queues automatically; the feature was removed in 0.3.0. A cancelled `Future` can stay referenced in a `ThreadPoolExecutor` queue until a worker consumes it, but making the library clean that up required a per-executor maintenance protocol on the latency-sensitive cancellation path — coalescing delays, admission thresholds, and ordering guarantees that cost more than the stale references they removed. Queue cleanup belongs to the executor's owner: call `ThreadPoolExecutor.purge()` at your own maintenance boundary. The event-coalesced purge design is preserved on the `dev/experimental` branch should automatic purge ever return.
+
+## Workload declarations and blocking detection (`TaskType`)
+
+Version 0.4 let tasks and entries declare a `TaskType` (`COMPUTE`, `BLOCKING`, `UNKNOWN`), logged a warning when the two declarations disagreed, and timed executions on `COMPUTE` entries with thread CPU time to flag blocking work. All of it was removed for 0.5.0. The comparison only caught a task whose author knew it blocked and still wired it to the wrong pool, while the common incident is blocking the author does not know about, which carries no declaration. The CPU-time screen was a heuristic that GC, safepoints, and CPU-quota throttling skew, with uncalibrated thresholds and a timing cost inside every screened execution. Enforcing the declaration instead would refuse honest declarations, since a compute task that waits for a nested batch is `BLOCKING`, and would turn a wrong label into a failed request. To keep a pool-purpose check, give each pool's `Par` its own application type so that wiring the wrong pool fails to compile; to find blocking calls on compute threads, run a blocking-call detector such as BlockHound in tests or staging. Reopen only with a blocking signal that is cheap enough to leave on and reliable without per-environment calibration (ADR 0016).
+
+## Thread-pool starvation sampling
+
+Version 0.4 offered `ParRuntime.openThreadPoolStarvationObservation(Duration)`, a closeable scope that sampled registered `ThreadPoolExecutor` counters and reported `POTENTIAL_STARVATION` when every worker stayed busy with work queued and no task completed. It was removed for 0.5.0. Its target was work submitted directly to a pool, which the library does not run; executor metrics (Micrometer's `ExecutorServiceMetrics`, JMX, or an APM agent) export the same counters continuously and can alert while a request is still stuck, whereas the scope reported only at close. Using it correctly needed a separate control thread and a window of several sampling intervals, and an unclosed scope kept the runtime's services alive after `close()`. Watch pool size, active count, queue depth, and completed task count in your metrics stack instead; for work admitted through the library, `executorWaitReport()` still reports waits-for cycles.
 
 ## What will not be added
 

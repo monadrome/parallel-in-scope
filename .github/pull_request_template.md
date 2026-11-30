@@ -14,11 +14,18 @@ same code with the change applied, and the failure mode the change removes.
 When no issue is linked, this description is the only record of the decision —
 make it self-contained. -->
 
+## New
+
+<!-- Each feature, concept, convention, or workflow this PR adds that the base
+branch lacks, one line each: what it is, where it is defined, and who it
+affects (maintainers, contributors, agents, or library users). Write `None` when
+nothing is new. Reviewers read this before the diff. -->
+
 ## Related issue
 
 <!--
 `Closes #NN` when this PR completes the issue, `Refs #NN` when it is one step
-of it. Issues are opt-in (see AGENTS.md, "Issue Tracking"): maintainer-driven
+of it. Issues are opt-in (see AGENTS.md on the dev/v0.5.0 branch, "Issue Tracking"): maintainer-driven
 work may omit this, but then the Summary above must stand alone as the record.
 -->
 
@@ -42,17 +49,16 @@ dispositions with evidence. If PIT is skipped, give the applicability reason. --
 
 <!--
 The 0.x line accepts breaking changes with a documented rationale. If this PR
-renames or alters a public API or a documented contract, update both migration
-guides of the release line in the same PR: docs/en/migration-v<major>.<minor>.md
-and docs/zh/migration-v<major>.<minor>.md, with <major>.<minor> from the pom.xml
-version (docs/en/migration-v0.3.md and docs/zh/migration-v0.3.md on 0.3.0).
+renames or alters a public API or a documented contract, add a self-contained
+entry to the Unreleased section of CHANGELOG.md in the same PR: what breaks and
+what to do instead. The project maintains no separate migration guides.
 
 CI checks the signatures: the build job's "Check public API changes against the
 merge base" step fails when a public or protected member of a public type is
-removed or its signature changes and this PR does not change both guides.
+removed or its signature changes and this PR does not update CHANGELOG.md.
 Additions pass and are listed in the job summary. Behavior and contract changes
-are invisible to that check and still need the notes.
+are invisible to that check and still need the entry.
 -->
 
 - [ ] No breaking changes
-- [ ] Breaking changes, rationale in the summary; migration notes updated
+- [ ] Breaking changes, rationale in the summary; changelog entry updated

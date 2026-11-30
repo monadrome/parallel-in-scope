@@ -3,7 +3,7 @@
 Thanks for your interest in contributing! Bug reports, documentation fixes,
 tests, small bug fixes, and design proposals are all welcome. This file is the
 short entry point for human contributors; the detailed engineering conventions
-live in [AGENTS.md](AGENTS.md), which this document links to rather than
+live in [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md), which this document links to rather than
 repeats.
 
 ## Before you write code: file an issue first
@@ -11,7 +11,7 @@ repeats.
 For external contributors, most changes start with an issue — not as ceremony,
 but because the issue is where the direction is agreed before anyone invests in
 a pull request. (Maintainer-driven work may skip this step; see
-[AGENTS.md — Issue Tracking](AGENTS.md#issue-tracking). Contributions arriving
+[AGENTS.md — Issue Tracking](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md#issue-tracking). Contributions arriving
 as pull requests still follow the rules below.)
 
 **An issue is required first for:**
@@ -84,19 +84,28 @@ maintainer team is triaged for a maintainer, never handed to an agent as is.
 
 ## Set up and verify locally
 
-The library targets Java 8 (`src/main/java` must stay on Java 8 APIs); tests
-compile at release 11. Build with JDK 25 and Maven — Error Prone/NullAway run
-at compile time, and the enforcer rejects older build JDKs.
+The library targets Java 8 (`core/src/main/java` must stay on Java 8 APIs); tests
+compile at release 11. Build with JDK 25 (LTS) and Maven 3.9.x. Error Prone and
+NullAway run at compile time, and the enforcer rejects older build JDKs such as
+JDK 21; the published artifact is still Java 8 bytecode.
+
+The root POM is the build aggregator. The published artifact
+(`io.github.monadrome:parallel-in-scope`) is the `core/` module. `demo/` is an
+independent example project that is not published; it builds against the
+library installed in your local Maven repository.
 
 ```bash
 mvn test                               # all tests
 mvn test -Dtest='ClassName#methodName' # targeted test while iterating
 mvn spotless:apply                     # format Java sources before committing
+mvn clean verify                       # full build with all checks
+mvn install -DskipTests -Dmaven.javadoc.skip=true  # install the library locally
+mvn -f demo/pom.xml test               # build and test the demo against it
 ```
 
 For a code change, finish with a green `mvn test`. Documentation-only changes
 do not need Java tests — see
-[AGENTS.md — Verification And Completion](AGENTS.md#verification-and-completion).
+[AGENTS.md — Verification And Completion](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md#verification-and-completion).
 For executable production changes (including refactors), mutation-relevant test
 or helper changes, and toolchain or build/PIT configuration changes, follow
 [PIT verification](verification/pit.md) for applicability, scope, commands, and
@@ -111,12 +120,13 @@ result dispositions.
 - Commit messages follow Conventional Commits with a lowercase summary, e.g.
   `feat: add batch deadline option`, `fix: drain queue before close`,
   `docs: clarify cancellation contract` (see
-  [AGENTS.md — Verification And Completion](AGENTS.md#verification-and-completion)).
+  [AGENTS.md — Verification And Completion](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md#verification-and-completion)).
 - Link the pull request to its issue: `Closes #NN` when the PR completes the
   issue, `Refs #NN` when it is one step of it. Changes that don't require an
   issue (list above) may omit the link.
-- The pull request template asks for what changed and why, the verification you
-  ran, and any breaking changes — keep it short, but fill it in.
+- The pull request template asks for what changed and why, what is new (a
+  feature, concept, convention, or workflow the base lacks, or `None`), the
+  verification you ran, and any breaking changes — keep it short, but fill it in.
 - A PR may be opened early to discuss direction, but it is merged only when
   the applicable verification above is green.
 
@@ -124,22 +134,20 @@ result dispositions.
 
 The library is in `0.x`: breaking changes are acceptable when they carry a
 documented rationale. If your change renames or alters a public API or a
-documented contract, update both migration guides of the current release line
-in the same pull request: `docs/en/migration-v<major>.<minor>.md` and
-`docs/zh/migration-v<major>.<minor>.md`, where `<major>.<minor>` comes from the
-`pom.xml` version (for example, the `0.4.0` release uses
-[docs/en/migration-v0.4.md](docs/en/migration-v0.4.md) and
-[docs/zh/migration-v0.4.md](docs/zh/migration-v0.4.md)). State the rationale
-in the PR description.
+documented contract, add a self-contained entry to the `Unreleased` section of
+[CHANGELOG.md](CHANGELOG.md) in the same pull request: what breaks and what to
+do instead. The project maintains no separate migration guides; guides
+published for released versions are frozen records. State the rationale in the
+PR description.
 
 CI enforces the signature half of this rule. On every pull request the `build`
 job compiles the merge base and runs `scripts/check-api-surface.py`, which
-compares the public and protected members of public types, nested types and the
-`queue` package included, between the merge base and the head. A removed member
-or a changed signature fails the job unless the pull request changes both
-guides; additions never fail. The job summary lists every addition, removal,
-and changed signature. Behavior and contract changes leave no trace in the
-signatures, so they still need migration notes without a reminder from CI.
+compares the public and protected members of public types, nested types
+included, between the merge base and the head. A removed member or a changed
+signature fails the job unless the pull request updates `CHANGELOG.md`;
+additions never fail. The job summary lists every addition, removal, and
+changed signature. Behavior and contract changes leave no trace in the
+signatures, so they still need a changelog entry without a reminder from CI.
 `PublicApiSurfaceTest` still pins the set of public types at test time; the CI
 check covers their members.
 
@@ -148,7 +156,7 @@ check covers their members.
 Direction discussions happen either in a design proposal issue (form above) or
 in a tracked proposal under `design/proposal/` — the maintainer chooses the
 venue. Drafts enter the repository and the proposal route table immediately;
-the [proposal lifecycle](design/proposal-lifecycle.md) defines distillation and
+the [proposal lifecycle](design/proposal-lifecycle.md) defines the abstract and
 removal when the implementation lands. Whether in an issue or a PR, a proposal
 that touches public API or a documented contract must state specifically: the best code a user can write
 today, the same code with the change applied, and the failure mode the change

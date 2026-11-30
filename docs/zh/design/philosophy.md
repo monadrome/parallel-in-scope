@@ -77,13 +77,13 @@ par.map("shared-pool", orders, order -> {
 
 > 这三个问题不是"高级话题"，是每个用线程池的 Java 开发者都可能踩的坑。但 JDK 没有给你开箱即用的方案，CompletableFuture 也没有。
 
-面对这些痛点，parallel-in-scope 的核心设计可以用三句话概括：
+面对这些问题，parallel-in-scope 主要做三件事：
 
-> **一个 scope，要么全成功，要么第一个失败时停止。** ——Fail-fast 是唯一语义。
+> **一个 scope 只有一个决定结局的时刻。** 默认 fail-fast：第一个失败时停止；`AWAIT_ALL` 在全部成员落定时决定。
 >
-> **取消不只是中断线程，还要告诉它为什么。** ——双异常策略。
+> **取消不只是中断线程，还要告诉它为什么。** 这由双异常策略完成。
 >
-> **上下文传播应该是透明的，业务代码不该知道自己在被并行执行。** ——两 Map 接力。
+> **上下文传播应该是透明的，业务代码不需要知道自己运行在哪个工作线程。**
 
 下面逐一展开。
 
@@ -91,7 +91,7 @@ par.map("shared-pool", orders, order -> {
 
 ## 二、一把刀：Par.map
 
-如果并发编程的痛苦来自"选择太多"，那解法就是**减少选择**。
+并发 API 的选择越多，调用方越容易把生命周期管理拆散。这里把常见路径收进一个入口：
 
 ```java
 TaskBatchResult<String> result = par.map(
@@ -134,7 +134,7 @@ List<Future<String>> results = pool.invokeAll(callables); // 阻塞到全部完�
 
 打个比方：`invokeAll` 就像一家餐厅把所有预约的客人全塞进大堂——100 个人同时挤进去，谁也坐不下。滑动窗口则是翻台制：大堂只有 10 个桌子（parallelism=10），客人走一桌才进一桌。大堂永远满座，但永远不会拥挤。
 
-> **翻台制，不是排队制。** 完成一个补一个，线程池永远满载但不溢出。好的 API 不是让你"可以"做某事，而是让你"只能"做正确的事。
+> **翻台制，不是排队制。** 完成一个补一个，窗口保持在设定大小。
 
 ---
 
@@ -186,77 +186,58 @@ for (Item item : items) {
 
 对比 `Thread.interrupt()`：中断标志是一个 boolean，你不知道是谁取消的、为什么取消。
 
-库内部的取消 token 记录第一个胜出的取消原因，对外统一表达为 `TaskOutcome`（以下列出取消相关的值）：
+库内部的取消 token 记录第一个胜出的取消原因，对外统一表达为 `TaskTermination` 的
+`CancellationReason`（以下列出取消原因的类别）：
 
-| `TaskOutcome` | 含义 |
+| `CancellationReason.Kind` | 含义 |
 |---|---|
-| `FAIL_FAST` | 某个兄弟任务失败，触发 fail-fast |
-| `TIMEOUT` | 批次或组的 deadline 到期 |
-| `GROUP_CANCELLED` | 所在批次或组被取消，包括父任务取消的级联传播 |
-| `MEMBER_CANCELLED` | 单个组成员自身被取消 |
+| `ABORTED_BY_FAIL_FAST` | 某个兄弟任务失败，触发 fail-fast |
+| `DEADLINE_EXCEEDED` | 批次或组的 deadline 到期 |
+| `CANCELLED_BY_PARENT_SCOPE` | 所在批次或组被取消，包括父任务取消的级联传播 |
+| `CANCELLED_BY_CALLER` | 调用方直接取消该任务或其所属作用域 |
+| `CANCELLED_BY_MEMBER` | 单个组成员自身被取消，导致其所属作用域停止 |
 
 token 本身是包私有的内核类型：用户既拿不到也不需要它，限时用 `BatchOptions.timeout` / `TaskOptions.timeout`，
 在任务代码内观察取消与剩余预算用 `Checkpoints.checkpoint()` / `Checkpoints.remaining()`。
 
-> 好的并发框架不仅要告诉你"任务被取消了"，还要告诉你"为什么被取消"。
+> 并发框架需要同时报告任务被取消以及取消原因。
 
 ---
 
-## 五、SmartBlockingQueue：CPU 密集型任务的"反队列"策略
+## 五、SubmissionAwareBlockingQueue：显式控制入队
 
-> 2026-10-30 注记：本节记录 0.2/0.3 的设计。0.4 起 `TaskType` 不再影响入队（[ADR 0008](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/adr/0008-tasktype-as-workload-fit-diagnostic.md)）：`SmartBlockingQueue` 只在 `rejectEnqueue` 时拒绝入队，`TaskType` 改为发现"阻塞任务进了计算池"的诊断声明，取值为 `COMPUTE`/`BLOCKING`/`UNKNOWN`。下文的 `CPU_BOUND`/`IO_BOUND` 与 `offer()` 代码是当时的实现。
+解决了取消和超时之后，还需要控制有界线程池的排队行为。提交所有任务会淹没队列，也会让嵌套调用更容易形成线程池死锁；滑动窗口负责限制同时提交的任务数，而队列适配器负责把一次提交是否允许入队交给调用方明确决定。
 
-解决了取消和超时之后，还有两个横切关注点需要处理：任务怎么排队（CPU 任务和 IO 任务的策略不同），以及上下文怎么跨线程传播。先说排队。
-
-**传统做法的问题：** 任务来了就入队，一视同仁。但想象一个场景：线程池有 10 个线程，队列容量 100。提交了 50 个 CPU 密集型任务，全部入队。接下来提交 20 个 IO 密集型任务——排在 CPU 任务后面。IO 任务本应很快完成（只是等网络响应），CPU 任务要算很久。结果 IO 任务被堵住，延迟飙升。
-
-CPU 任务排队只增加延迟，不增加吞吐。
-
-parallel-in-scope 的做法：CPU 密集型任务不进入 `SmartBlockingQueue`，后续行为由线程池的拒绝策略决定。
+`SubmissionAwareBlockingQueue` 只在提交单元设置 `rejectEnqueue(true)` 时拒绝入队。没有任何任务标签能改变入队、拒绝或调度；需要让队列拒绝任务时，必须显式打开 `rejectEnqueue`：
 
 ```java
-// CPU 密集型
-BatchOptions cpuOpts = BatchOptions.timeout("compute", Duration.ofSeconds(30))
-    .parallelism(Runtime.getRuntime().availableProcessors())
-    .taskType(TaskType.CPU_BOUND);
-
-// IO 密集型
-BatchOptions ioOpts = BatchOptions.timeout("fetchRemote", Duration.ofSeconds(5))
-    .parallelism(20)
-    .taskType(TaskType.IO_BOUND);
+BatchOptions options = BatchOptions.timeout("fetchRemote", Duration.ofSeconds(5))
+        .parallelism(20)
+        .rejectEnqueue(true);
 ```
 
-`SmartBlockingQueue` 继承 Guava 的 `ForwardingBlockingQueue`，覆写 `offer()` 方法。核心逻辑：
+队列的 `offer()` 在提交作用域发现 `rejectEnqueue` 后返回 `false`，之后由 `ThreadPoolExecutor` 的线程增长和拒绝策略决定任务如何处理。`CallerRunsPolicy` 可能让任务在调用 `execute()` 的线程上同步执行；队列本身不选择执行线程。
 
 ```java
 @Override
-public boolean offer(E e) {
+public boolean offer(E element) {
     MultiTaskContext unit = SubmissionScope.current();
-    // CPU 密集型任务：拒绝入队；后续行为由 executor 的拒绝策略决定
-    if (unit != null && unit.taskType() == TaskType.CPU_BOUND) {
-        return false;
-    }
-    // 显式拒绝入队的场景
     if (unit != null && unit.rejectEnqueue()) {
         return false;
     }
-    return delegate.offer(e);  // 组合模式，委托给内部队列
+    return delegate.offer(element);
 }
 ```
 
-`offer()` 返回 `false` 会触发 `ThreadPoolExecutor` 的 `RejectedExecutionHandler`（通常配置为 `CallerRunsPolicy`），让调用方线程同步执行该任务。
+因此，入队策略只有一个来源：`rejectEnqueue` 控制准入，执行位置不会因为一个任务标签而隐式改变。
 
-`SmartBlockingQueue` 的策略是：CPU 任务不入队；其他任务是否入队还取决于 `rejectEnqueue`。返回 `false` 后的实际行为由线程池配置的拒绝策略决定，使用 `CallerRunsPolicy` 时才会在调用方线程执行。
-
-> **CPU 任务排队只增加延迟，不增加吞吐。** 不让计算密集型任务进入 `SmartBlockingQueue`，后续行为由线程池的拒绝策略决定。
-
-> 并发控制不是"限制同时执行的任务数"，而是"让正确的任务在正确的时间执行"。
+> 并发控制还要决定哪些任务进入线程池，以及何时进入。
 
 ---
 
 ## 六、上下文边界：只表达实际执行与实际提交
 
-任务执行时，`TaskExecutionContext.current()` 是当前任务的唯一来源；取消、deadline 和嵌套批次关系都从它的 `multiTaskContext()` 读取。任务尚未开始时没有“当前任务”，线程池只需要知道正在提交哪个批次，内部 `SubmissionScope` 因而只在提交调用的短窗口中存在，用于让 `SmartBlockingQueue` 读取入队策略。
+任务执行时，`TaskExecutionContext.current()` 是当前任务的唯一来源；取消、deadline 和嵌套批次关系都从它的 `multiTaskContext()` 读取。任务尚未开始时没有“当前任务”，线程池只需要知道正在提交哪个批次，内部 `SubmissionScope` 因而只在提交调用的短窗口中存在，用于让 `SubmissionAwareBlockingQueue` 读取入队策略。
 
 这两个作用域都不通过任意用户线程池提交传播。结构化的子任务必须由 `Par.map()` 创建，避免任意 `Runnable` 被误认为取消树或任务图中的子节点。
 
@@ -296,7 +277,7 @@ for (ExecutorWaitReport.Component cycle : global.executorWaitReport().cyclicComp
 
 报告列出有环的强连通分量与一个具体的环，而不是枚举所有环；它是「曾经观测到的结构性风险」，不证明线程此刻已经死锁。
 
-> 死锁检测不应该是事后分析工具，应该是运行时守护。问题在发生的瞬间就被发现。
+> 死锁检测放在运行时，才能在等待图形成环时及时记录。
 
 ---
 
@@ -312,24 +293,11 @@ for (ExecutorWaitReport.Component cycle : global.executorWaitReport().cyclicComp
 
 **请求：** 提供 `failFast(false)` 选项，让某些子任务失败后其余任务继续执行。
 
-**为什么拒绝：** 我们曾经实现过 `failFast` 开关，后来主动删除了它。
-
-fail-fast 是结构化并发的核心语义。允许"忽略失败继续跑"会引入连锁问题：结果模型爆炸（调用方需要区分"成功的结果"和"失败的占位符"）、取消语义模糊（`CancellationToken` 的级联逻辑需要分裂成两条路径）、隐藏真正的问题（继续执行只是在浪费资源）。
-
-**替代方案：** 在任务函数内部 catch 异常，返回 `Optional<T>`：
-
-```java
-par.map("io-pool", urls, url -> {
-    try {
-        return Optional.of(httpClient.fetch(url));
-    } catch (Exception e) {
-        log.warn("fetch failed: {}", url, e);
-        return Optional.empty();
-    }
-}, options);
-```
-
-只有业务代码知道哪些异常可以忽略、怎样降级。框架不该替你做这个决定。
+**现在的回答：** 我们曾经实现过 `failFast` 开关，后来主动删除了它：它让结果模型膨胀、取消语义分裂、
+失败被掩盖。0.5.0 重新提供的不是开关，而是一个按作用域声明的 `JoinPolicy`：默认 `FAIL_FAST`，
+或 `AWAIT_ALL`（全部成员落定时才决定结局）。它不新增结果状态，deadline、`cancelOn` 和外层作用域
+照样取消，失败仍是 `FAILED` 并由 `orThrow()` 抛出。开放的策略接口、`IGNORE`/`COLLECT`
+这类形式仍然不做，理由见 [Idea Graveyard](idea-graveyard.md)。
 
 ### 内置重试（Retry）
 
@@ -345,7 +313,7 @@ par.map("io-pool", urls, url -> {
 
 **请求：** 提供 `parallel-in-scope-spring-boot-starter`，通过 `@Parallel` 注解声明并行任务。
 
-**为什么拒绝：** `@Parallel` 注解看起来很酷，但它隐藏了关键的并发参数（并行度、超时、任务类型），让开发者在不理解底层行为的情况下使用并发工具。
+**为什么拒绝：** `@Parallel` 注解看起来很酷，但它隐藏了关键的并发参数（并行度、超时、执行器），让开发者在不理解底层行为的情况下使用并发工具。
 
 这是真正的危险所在。一个 `@Parallel` 注解意味着开发者不需要思考"这个任务是 CPU 密集还是 IO 密集"、"并行度设多少合理"、"超时多久合适"——这些恰恰是并发编程中最需要思考的问题。注解的便利性会制造一种虚假的安全感：你以为框架帮你处理好了一切，实际上你只是把问题藏起来了。
 
@@ -359,7 +327,7 @@ par.map("io-pool", urls, url -> {
 
 `ListenableFuture` 的 `addListener(Runnable, Executor)` 强制指定回调执行的线程池，第二个参数是必填的。API 设计层面就不会犯这个错。
 
-> 每个被拒绝的特性都有一个"看起来很合理"的请求。但框架的职责不是满足所有请求，而是维护一致的语义模型。看完前面几章的机制设计，你应该能理解为什么这些"不做"的决定是必要的。
+> 每个被拒绝的特性都曾经有过看似合理的请求。框架需要维护一套一致的语义模型，所以不会把所有请求都加入 API。
 
 ---
 
@@ -368,10 +336,10 @@ par.map("io-pool", urls, url -> {
 全文的设计取舍，可以浓缩为五条原则：
 
 1. **潜龙勿用。** 并发会引入大量复杂度，只在真正需要时才引入。
-2. **一个 scope，要么全成功，要么第一个失败时停止。** Fail-fast 是唯一语义。
+2. **一个 scope 只有一个决定结局的时刻。** 默认 fail-fast：第一个失败时停止；`AWAIT_ALL` 在全部成员落定时决定，取消与归因走同一条路径。
 3. **提交是提交，绑定是绑定。** 不要在上菜之前开酒。
 4. **取消不只是中断线程，还要告诉它为什么。** 双异常策略。
-5. **CPU 任务排队只增加延迟，不增加吞吐。** 不让它进入 `SmartBlockingQueue`，后续行为由线程池拒绝策略决定。
+5. **入队策略必须显式。** 只有 `rejectEnqueue(true)` 会让 `SubmissionAwareBlockingQueue` 拒绝入队，没有任务标签能隐式改变调度。
 
 这些不是最佳实践，是设计约束。一旦在某条上让步，整个设计就会像多米诺骨牌一样坍塌。
 
@@ -381,13 +349,13 @@ parallel-in-scope 有一些已知的局限，它们是刻意的设计选择：
 - 不支持异构任务组合——`map(list, function)` 假设同构输入，异构任务用 Guava 原生 API 更合适
 - 不支持链式编排——它是批量执行器，不是异步编排框架，编排交给 Guava 或 CF
 
-这些局限不是"还没做"，是"决定不做"。每个"不做"都维护了语义的一致性：fail-fast 是唯一语义、滑动窗口需要预知总量、同构假设支撑了类型安全和监控模型。
+这些局限是有意保留的：结局只按两种 join 策略决定，滑动窗口需要预知总量，同构输入让类型安全和监控模型保持简单。
 
 回到开头那个线程池死锁的问题。修完之后我问自己：这些并发代码里，有多少行是在解决"选工具"的问题，而不是在解决业务问题？
 
 答案是：太多了。
 
-> 最好的并发框架不是让你能做更多事的框架，而是让你把精力花在业务上，而不是花在跟并发原语搏斗上。
+> 并发框架应该把生命周期管理收在边界内，让业务代码少处理线程、future 和取消原语。
 
 潜龙勿用——但如果用了，就用对。
 
