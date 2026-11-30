@@ -1,0 +1,23 @@
+.agents/skills/prepare-for-release/references/release-tree.md
+  s_ea5ad039b23354::t_d18269af09a730 1-43
+.agents/skills/prepare-for-release/SKILL.md
+  s_ea5ad039b23354::t_a11d332fd24beb 1-197
+.agents/skills/prepare-for-release/references/verification.md
+  s_ea5ad039b23354::t_a9113a45587f14 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "c755e60bb6f745a704e35d329814442c0431dd50",
+  "prompts": {},
+  "sessions": {
+    "s_ea5ad039b23354": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_d8710879-3133-4705-8ee0-9fe9cc43edc3",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
