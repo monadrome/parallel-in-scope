@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.google.common.util.concurrent.ForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -13,7 +15,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +25,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +60,7 @@ class TaskFutureTest {
             assertThat(batch.results()).allSatisfy(future -> assertThat(future).isNotNull());
             TaskFuture<String> pending = batch.results().get(2);
             assertThat(pending.taskName()).isEqualTo("orders");
-            assertThat(pending.outcome()).isEqualTo(TaskOutcome.RUNNING);
+            TerminationAssertions.assertPending(pending.termination());
             assertThat(pending.deadlineNanos()).isNotEqualTo(Long.MAX_VALUE);
 
             block.countDown();
@@ -83,19 +85,17 @@ class TaskFutureTest {
                     .submitBatch(
                             Arrays.asList("first", "second"),
                             item -> item,
-                            BatchOptions.timeout("rejected", SCOPE_TIMEOUT)
-                                    .parallelism(2)
-                                    .taskType(TaskType.BLOCKING));
+                            BatchOptions.timeout("rejected", SCOPE_TIMEOUT).parallelism(2));
 
             assertThat(batch.results()).allSatisfy(future -> assertThat(future).isNotNull());
             for (TaskFuture<String> element : batch.results()) {
                 assertThat(element.taskName()).isEqualTo("rejected");
-                assertThat(element.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+                TerminationAssertions.assertSubmissionFailure(element.termination());
                 assertThat(element.failure()).isInstanceOf(SubmissionException.class);
             }
-            assertThat(batch.report().stateCounts())
-                    .containsOnlyKeys(TaskOutcome.SUBMISSION_FAILURE)
-                    .containsEntry(TaskOutcome.SUBMISSION_FAILURE, 2);
+            assertThat(batch.report().terminationCounts())
+                    .containsOnlyKeys(TaskTermination.Kind.FAILED)
+                    .containsEntry(TaskTermination.Kind.FAILED, 2);
         } finally {
             global.close();
         }
@@ -107,12 +107,12 @@ class TaskFutureTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), pool).build();
         try {
-            TaskGroup<Tuple2<String, Integer>, String> group = global.groupDraft("page", SCOPE_TIMEOUT)
+            TaskKey<Integer> orders = TaskKey.named("orders");
+            TaskGroup<String> group = global.groupDraft("page", SCOPE_TIMEOUT)
                     .par(KEY_USER_STRING, global.par(ParId.of("worker")), memberOptions(), () -> "alice")
-                    .par(TaskKey.<Integer>named("orders"), global.par(ParId.of("worker")), memberOptions(), () -> 7)
+                    .par(orders, global.par(ParId.of("worker")), memberOptions(), () -> 7)
                     .combine(TaskKey.<String>named("assemble"), global.par(ParId.of("worker")), values -> {
-                        Tuple2<String, Integer> members = Objects.requireNonNull(values);
-                        return members.first() + ":" + members.second();
+                        return values.valueOf(KEY_USER_STRING) + ":" + values.valueOf(orders);
                     })
                     .submitAll();
 
@@ -124,9 +124,9 @@ class TaskFutureTest {
             assertThat(group.findMember("user")).contains(userFuture);
             assertThat(group.members().values())
                     .allSatisfy(future -> assertThat(future).isNotNull());
-            assertThat(group.completionFuture()).isInstanceOf(TaskFuture.class);
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            assertThat(group.convergenceFuture()).isInstanceOf(TaskFuture.class);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
         } finally {
             global.close();
             pool.shutdownNow();
@@ -169,7 +169,7 @@ class TaskFutureTest {
 
             TaskFuture<String> element = batch.results().get(0);
             assertThat(element.get(2, TimeUnit.SECONDS)).isEqualTo("done");
-            assertThat(element.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertSuccess(element.termination());
             assertThat(element.failure()).isNull();
         } finally {
             global.close();
@@ -194,7 +194,7 @@ class TaskFutureTest {
 
             TaskFuture<String> element = batch.results().get(0);
             await().atMost(2, TimeUnit.SECONDS).until(element::isDone);
-            assertThat(element.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertUserFailure(element.termination());
             assertThat(element.failure()).isSameAs(boom);
             assertThatThrownBy(element::get)
                     .isInstanceOf(ExecutionException.class)
@@ -213,7 +213,7 @@ class TaskFutureTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch block = new CountDownLatch(1);
         try {
-            TaskGroup<String, Void> group = global.groupDraft("page", SCOPE_TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", SCOPE_TIMEOUT)
                     .par(
                             KEY_SLOW_STRING,
                             global.par(ParId.of("worker")),
@@ -224,19 +224,20 @@ class TaskFutureTest {
             assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
 
             assertThat(member.cancel(true)).isTrue();
-            TaskGroupReport snapshot = group.completionFuture().get(2, TimeUnit.SECONDS);
+            TaskGroupReport snapshot = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             // The member snapshot records the reason before the group cancels itself for the other
             // members, so it keeps the initiating member distinct from the fall-out.
-            assertThat(Objects.requireNonNull(snapshot.members().get("slow")).outcome())
-                    .isEqualTo(TaskOutcome.MEMBER_CANCELLED);
-            // The group-level outcome is the post-hoc view: the group token was cancelled to protect
-            // the remaining members, so the group reads GROUP_CANCELLED.
-            assertThat(snapshot.outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
-            // A future reads the token chain only. The member token is wired to the group token, so
-            // once the group's own cancel lands it reports the group's cancellation too — the
-            // transient MEMBER_CANCELLED a caller may see right after its own cancel() is not stable.
-            await().atMost(2, TimeUnit.SECONDS).until(() -> member.outcome() == TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(snapshot.members().get("slow")).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_CALLER);
+            // The group-level scope termination is the post-hoc view: the member's direct
+            // cancellation ended the group, so the scope records the member as its primary cause.
+            TerminationAssertions.assertScopeCancelled(
+                    snapshot.termination(), CancellationReason.Kind.CANCELLED_BY_MEMBER);
+            // The member view's termination is frozen at settle: it keeps the direct-cancellation
+            // attribution even after the group's own cancel lands on the token chain.
+            TerminationAssertions.assertCancelled(member.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
         } finally {
             block.countDown();
             global.close();
@@ -252,7 +253,7 @@ class TaskFutureTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch block = new CountDownLatch(1);
         try {
-            TaskGroup<Tuple2<String, String>, Void> group = global.groupDraft("page", SCOPE_TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", SCOPE_TIMEOUT)
                     .par(
                             TaskKey.<String>named("first"),
                             global.par(ParId.of("worker")),
@@ -266,11 +267,14 @@ class TaskFutureTest {
                     .submitAll();
 
             group.cancel();
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertScopeCancelled(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_CALLER);
 
-            assertThat(group.findMember("first").get().outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
-            assertThat(group.findMember("second").get().outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertCancelled(
+                    group.findMember("first").get().termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+            TerminationAssertions.assertCancelled(
+                    group.findMember("second").get().termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
         } finally {
             block.countDown();
             global.close();
@@ -293,8 +297,9 @@ class TaskFutureTest {
 
             await().atMost(2, TimeUnit.SECONDS)
                     .until(() -> batch.results().get(1).isDone());
-            assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
-            assertThat(batch.results().get(1).outcome()).isEqualTo(TaskOutcome.FAIL_FAST);
+            TerminationAssertions.assertUserFailure(batch.results().get(0).termination());
+            TerminationAssertions.assertCancelled(
+                    batch.results().get(1).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         } finally {
             block.countDown();
             global.close();
@@ -318,7 +323,7 @@ class TaskFutureTest {
             await().atMost(2, TimeUnit.SECONDS)
                     .until(() -> batch.results().get(0).isDone());
             TaskFuture<String> element = batch.results().get(0);
-            assertThat(element.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertCancelled(element.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             assertThat(element.remaining()).isEqualTo(Duration.ZERO);
             assertThat(element.failure()).isNull();
         } finally {
@@ -338,7 +343,7 @@ class TaskFutureTest {
                 .build();
         AtomicReference<CancellationToken> outerToken = new AtomicReference<>();
         AtomicReference<TaskFuture<String>> innerMember = new AtomicReference<>();
-        AtomicReference<TaskGroup<?, ?>> innerGroup = new AtomicReference<>();
+        AtomicReference<TaskGroup<?>> innerGroup = new AtomicReference<>();
         CountDownLatch memberStarted = new CountDownLatch(1);
         CountDownLatch block = new CountDownLatch(1);
         try {
@@ -349,7 +354,7 @@ class TaskFutureTest {
                                 outerToken.set(Objects.requireNonNull(TaskExecutionContext.current())
                                         .multiTaskContext()
                                         .cancellationToken());
-                                TaskGroup<String, Void> group = global.groupDraft("inner", SCOPE_TIMEOUT)
+                                TaskGroup<Void> group = global.groupDraft("inner", SCOPE_TIMEOUT)
                                         .par(
                                                 KEY_SLOW_STRING,
                                                 global.par(ParId.of("inner")),
@@ -358,7 +363,7 @@ class TaskFutureTest {
                                         .submitAll();
                                 innerGroup.set(group);
                                 innerMember.set(group.futureOf(KEY_SLOW_STRING));
-                                return awaitQuietly(group.completionFuture()) == null ? "cancelled" : "done";
+                                return awaitQuietly(group.convergenceFuture()) == null ? "cancelled" : "done";
                             },
                             BatchOptions.timeout("outer", SCOPE_TIMEOUT));
 
@@ -367,11 +372,13 @@ class TaskFutureTest {
 
             await().atMost(2, TimeUnit.SECONDS)
                     .until(() -> Objects.requireNonNull(innerGroup.get())
-                            .completionFuture()
+                            .convergenceFuture()
                             .isDone());
             // The member token only learned about the cancellation by propagation, so the reported
             // cause is the originating state at the root of the chain, not the propagation link.
-            assertThat(Objects.requireNonNull(innerMember.get()).outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(innerMember.get()).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
         } finally {
             block.countDown();
             global.close();
@@ -407,7 +414,8 @@ class TaskFutureTest {
 
             await().atMost(2, TimeUnit.SECONDS)
                     .until(() -> batch.results().get(0).isDone());
-            assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertCancelled(
+                    batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             block.countDown();
             global.close();
@@ -432,8 +440,9 @@ class TaskFutureTest {
             assertThat(batch.results().get(0).get(2, TimeUnit.SECONDS)).isEqualTo("fast");
             await().atMost(2, TimeUnit.SECONDS)
                     .until(() -> batch.results().get(1).isDone());
-            assertThat(batch.results().get(1).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertCancelled(
+                    batch.results().get(1).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertSuccess(batch.results().get(0).termination());
         } finally {
             block.countDown();
             global.close();
@@ -455,22 +464,23 @@ class TaskFutureTest {
                             BatchOptions.timeout("orders", Duration.ofMillis(50)));
             TaskFuture<String> element = batch.results().get(0);
 
-            Optional<TaskOutcome> terminal = Optional.empty();
+            TaskTermination<String> terminal = null;
             boolean regressed = false;
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
             while (System.nanoTime() < deadline) {
-                TaskOutcome observed = element.outcome();
-                if (observed == TaskOutcome.RUNNING) {
-                    regressed = terminal.isPresent();
+                TaskTermination<String> observed = element.termination();
+                if (observed == null) {
+                    regressed = terminal != null;
                 } else {
-                    terminal = Optional.of(observed);
+                    terminal = observed;
                     if (element.isDone()) break;
                 }
             }
 
             assertThat(regressed).isFalse();
             assertThat(element.isDone()).isTrue();
-            assertThat(element.outcome()).isEqualTo(terminal.get()).isEqualTo(TaskOutcome.TIMEOUT);
+            assertThat(element.termination()).isNotNull();
+            TerminationAssertions.assertCancelled(element.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             block.countDown();
             global.close();
@@ -484,20 +494,85 @@ class TaskFutureTest {
     }
 
     @Test
+    void aPlainDelegateHasNoExecutionState() {
+        SettableFuture<String> delegate = SettableFuture.create();
+        Task<String> view = ordersTask(delegate);
+        assertThat(view.executionState()).isNull();
+        delegate.set("ok");
+        assertThat(view.executionState()).isNull();
+    }
+
+    @Test
+    void executionStateReadsTheRecordWithoutConsultingTheFuture() {
+        SettableFuture<String> delegate = SettableFuture.create();
+        ExecutionRecord record = PreparedStates.trackedSlot("orders");
+        Task<String> view = recordedOrdersTask(delegate, record);
+
+        assertThat(view.executionState()).isEqualTo(ExecutionState.UNCLAIMED);
+        assertThat(record.claim()).isTrue();
+        assertThat(view.executionState()).isEqualTo(ExecutionState.CLAIMED);
+        // Settling the result does not move the execution line.
+        delegate.set("ok");
+        assertThat(view.termination()).isNotNull();
+        assertThat(view.executionState()).isEqualTo(ExecutionState.CLAIMED);
+        record.exited();
+        assertThat(view.executionState()).isEqualTo(ExecutionState.EXITED);
+
+        ExecutionRecord skipped = PreparedStates.trackedSlot("orders");
+        Task<String> skippedView = recordedOrdersTask(SettableFuture.<String>create(), skipped);
+        skipped.skipped();
+        assertThat(skippedView.executionState()).isEqualTo(ExecutionState.SKIPPED);
+    }
+
+    @Test
+    void viewsWithoutADirectExecutionHaveNoExecutionState() throws Exception {
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        ParRuntime runtime = ParRuntime.builder().build();
+        try {
+            ExecutionRecord record = PreparedStates.trackedSlot("orders");
+            Task<String> prepared = recordedOrdersTask(SettableFuture.<String>create(), record);
+            assertThat(prepared.executionState()).isEqualTo(ExecutionState.UNCLAIMED);
+
+            assertThat(prepared.transform(value -> value, MoreExecutors.directExecutor())
+                            .executionState())
+                    .isNull();
+            assertThat(prepared.catching(RuntimeException.class, failure -> "x", MoreExecutors.directExecutor())
+                            .executionState())
+                    .isNull();
+            assertThat(prepared.withTimeout(Duration.ofSeconds(30), scheduler).executionState())
+                    .isNull();
+
+            TaskGroup<Void> group = runtime.groupDraft("summary", Duration.ofSeconds(5))
+                    .adopt(TaskKey.<String>named("first"), Futures.immediateFuture("first"))
+                    .submitAll();
+            TaskFuture<TaskGroupReport> summary = group.convergenceFuture();
+            summary.get(5, TimeUnit.SECONDS);
+            assertThat(summary.executionState()).isNull();
+        } finally {
+            runtime.close();
+            scheduler.shutdownNow();
+        }
+    }
+
+    @Test
     void unsubmittedElementDeliversListenersRegisteredBeforeItRuns() {
         ExecutionPhaseHintFuture<String> prepared = preparedFuture(() -> "done");
-        Task<String> element = Task.of("orders", new CancellationToken(), prepared);
+        Task<String> element = ordersTask(prepared);
         AtomicReference<String> observed = new AtomicReference<>();
 
         // The view is the element's final handle from creation on, so a listener registered before
         // anything is submitted fires with the executed outcome — no bind step swaps the delegate.
-        element.addListener(() -> observed.set(element.outcome().name()), Runnable::run);
-        assertThat(element.outcome()).isEqualTo(TaskOutcome.RUNNING);
+        element.addListener(
+                () -> observed.set(com.google.common.base.Verify.verifyNotNull(element.termination())
+                        .kind()
+                        .name()),
+                Runnable::run);
+        TerminationAssertions.assertPending(element.termination());
 
         prepared.run();
 
         assertThat(observed.get()).isEqualTo("SUCCESS");
-        assertThat(element.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+        TerminationAssertions.assertSuccess(element.termination());
     }
 
     @Test
@@ -507,7 +582,7 @@ class TaskFutureTest {
             executionRan.set(true);
             return "done";
         });
-        Task<String> element = Task.of("orders", new CancellationToken(), prepared);
+        Task<String> element = ordersTask(prepared);
 
         assertThat(element.cancel(true)).isTrue();
         // Cancelling the view forwards to the prepared future: the executor may still invoke it, and
@@ -516,15 +591,15 @@ class TaskFutureTest {
         prepared.run();
 
         assertThat(executionRan).isFalse();
-        assertThat(element.outcome()).isEqualTo(TaskOutcome.MEMBER_CANCELLED);
+        TerminationAssertions.assertCancelled(element.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
     }
 
     @Test
     void submissionFailureAndCancellationAttributeTheirOwnCause() {
         ExecutionPhaseHintFuture<String> rejected = preparedFuture(() -> "unreachable");
         ExecutionPhaseHintFuture<String> cancelled = preparedFuture(() -> "unreachable");
-        Task<String> rejectedView = Task.of("orders", new CancellationToken(), rejected);
-        Task<String> cancelledView = Task.of("orders", new CancellationToken(), cancelled);
+        Task<String> rejectedView = ordersTask(rejected);
+        Task<String> cancelledView = ordersTask(cancelled);
 
         assertThat(rejected.claimSubmissionFailure(new InterruptedException("submitter interrupted")))
                 .isTrue();
@@ -532,18 +607,18 @@ class TaskFutureTest {
         cancelled.skipExecution();
         cancelled.cancel(true);
 
-        assertThat(rejectedView.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+        TerminationAssertions.assertSubmissionFailure(rejectedView.termination());
         assertThat(rejectedView.failure())
                 .isInstanceOf(SubmissionException.class)
                 .hasCauseInstanceOf(InterruptedException.class);
         assertThat(cancelledView.isCancelled()).isTrue();
-        assertThat(cancelledView.outcome()).isEqualTo(TaskOutcome.MEMBER_CANCELLED);
+        TerminationAssertions.assertCancelled(cancelledView.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
     }
 
     @Test
     void aClaimedSubmissionFailureOutranksACascadeCancellationThatRacesIt() {
         ExecutionPhaseHintFuture<String> prepared = preparedFuture(() -> "unreachable");
-        Task<String> element = Task.of("orders", new CancellationToken(), prepared);
+        Task<String> element = ordersTask(prepared);
 
         // The batch claims every element on a handoff failure, then settles them. A fail-fast
         // cascade fired by an earlier settle can cancel this element in between; its recorded
@@ -553,7 +628,7 @@ class TaskFutureTest {
                 .isTrue();
         prepared.cancel(true);
 
-        assertThat(element.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+        TerminationAssertions.assertSubmissionFailure(element.termination());
         assertThat(element.failure())
                 .isInstanceOf(SubmissionException.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
@@ -647,7 +722,7 @@ class TaskFutureTest {
                 ParRuntime.builder().register(ParId.of("worker"), pool).build();
         CountDownLatch block = new CountDownLatch(1);
         try {
-            TaskGroup<Tuple2<String, String>, Void> group = global.groupDraft("page", SCOPE_TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("page", SCOPE_TIMEOUT)
                     .par(
                             KEY_INHERITED_STRING,
                             global.par(ParId.of("worker")),
@@ -662,11 +737,11 @@ class TaskFutureTest {
 
             TaskFuture<String> inheritedFuture = group.futureOf(KEY_INHERITED_STRING);
             TaskFuture<String> tighterFuture = group.futureOf(KEY_TIGHTER_STRING);
-            long groupDeadline = group.completionFuture().deadlineNanos();
+            long groupDeadline = group.convergenceFuture().deadlineNanos();
 
             assertThat(inheritedFuture.deadlineNanos()).isEqualTo(groupDeadline);
             assertThat(tighterFuture.deadlineNanos()).isLessThan(groupDeadline);
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).deadlineNanos())
+            assertThat(group.convergenceFuture().get(2, TimeUnit.SECONDS).deadlineNanos())
                     .isEqualTo(groupDeadline);
 
             Duration before = inheritedFuture.remaining();
@@ -698,7 +773,7 @@ class TaskFutureTest {
             assertThat(transformed.deadlineNanos()).isEqualTo(origin.deadlineNanos());
             assertThat(transformed.toString()).doesNotContain("placeholder=");
             assertThat(transformed.get(2, TimeUnit.SECONDS)).isEqualTo(5);
-            assertThat(transformed.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertSuccess(transformed.termination());
             assertThat(recovered.get(2, TimeUnit.SECONDS)).isEqualTo("fallback");
             assertThatThrownBy(() -> bounded.get(2, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
@@ -710,23 +785,189 @@ class TaskFutureTest {
 
     @Test
     void toStringDescribesTheTaskForDiagnostics() {
-        Task<String> succeeded = Task.of("orders", new CancellationToken(), Futures.immediateFuture("done"));
+        Task<String> succeeded = ordersTask(Futures.immediateFuture("done"));
         Task<String> timed = Task.of(
                 "orders",
                 new CancellationToken(null, System.nanoTime() + TimeUnit.SECONDS.toNanos(30)),
                 SettableFuture.<String>create());
+        Task<String> failed = Task.of(
+                "orders", new CancellationToken(), Futures.immediateFailedFuture(new IllegalStateException("boom")));
+        Task<String> cancelled = ordersTask(SettableFuture.<String>create());
+        cancelled.cancel(false);
 
-        assertThat(succeeded.toString()).isEqualTo("Task[name=orders, state=SUCCESS, remaining=unbounded]");
-        assertThat(timed.toString()).contains("name=orders", "state=RUNNING", "remaining=PT");
+        assertThat(succeeded.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(succeeded))
+                        + "[status=SUCCESS, result=[String@"
+                        + Integer.toHexString(System.identityHashCode("done")) + "], task='orders']");
+        // A plain delegate has no execution line, and no branch renders the clock-dependent budget.
+        assertThat(timed.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(timed))
+                        + "[status=PENDING, task='orders']")
+                .doesNotContain("remaining");
+        assertThat(failed.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(failed))
+                        + "[status=FAILURE, cause=[java.lang.IllegalStateException], task='orders']");
+        assertThat(cancelled.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(cancelled))
+                        + "[status=CANCELLED, task='orders']");
     }
 
     @Test
-    void outcomeReadsSuccessEvenWhenTheCallingThreadIsInterrupted() {
-        Task<String> succeeded = Task.of("orders", new CancellationToken(), Futures.immediateFuture("done"));
+    void toStringRendersASelfReferentialResultWithoutRecursing() {
+        SettableFuture<Object> delegate = SettableFuture.create();
+        Task<Object> task = Task.of("self", new CancellationToken(), delegate);
+
+        delegate.set(task);
+
+        assertThat(task.toString()).contains("status=SUCCESS, result=[this future], task='self'");
+    }
+
+    @Test
+    void toStringRedactsTheFailureMessage() {
+        Task<String> secretBearing = Task.of(
+                "orders",
+                new CancellationToken(),
+                Futures.immediateFailedFuture(new IllegalStateException("credentials=hunter2")));
+
+        assertThat(secretBearing.toString())
+                .contains("status=FAILURE, cause=[java.lang.IllegalStateException]")
+                .doesNotContain("hunter2");
+    }
+
+    @Test
+    void toStringDegradesToUnknownWhenReadingTheOutcomeThrows() {
+        // Wrapping the failure in an ExecutionException renders its cause (JDK behavior), so a
+        // cause whose toString throws cannot reach the FAILURE branch; Guava's UNKNOWN branch keeps
+        // the diagnostic itself from throwing.
+        Task<String> unrenderable = ordersTask(Futures.immediateFailedFuture(new RuntimeException("boom") {
+            @Override
+            public String toString() {
+                throw new AssertionError("the cause's toString may throw");
+            }
+        }));
+
+        assertThat(unrenderable.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(unrenderable))
+                        + "[status=UNKNOWN, cause=[class java.lang.AssertionError thrown from get()], task='orders']");
+    }
+
+    @Test
+    void toStringRendersTheExecutionLineBesideEachStatusBranch() {
+        ExecutionRecord pendingRecord = PreparedStates.trackedSlot("orders");
+        Task<String> pending = recordedOrdersTask(SettableFuture.<String>create(), pendingRecord);
+        ExecutionRecord settledRecord = PreparedStates.trackedSlot("orders");
+        assertThat(settledRecord.claim()).isTrue();
+        Task<String> settled = recordedOrdersTask(Futures.immediateFuture("done"), settledRecord);
+        ExecutionRecord cancelledRecord = PreparedStates.trackedSlot("orders");
+        Task<String> cancelled = recordedOrdersTask(SettableFuture.<String>create(), cancelledRecord);
+        cancelled.cancel(false);
+        cancelledRecord.skipped();
+
+        assertThat(pending.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(pending))
+                        + "[status=PENDING, execution=UNCLAIMED, task='orders']");
+        // The result settled while the user code still holds the claim: both lines show it.
+        assertThat(settled.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(settled))
+                        + "[status=SUCCESS, result=[String@"
+                        + Integer.toHexString(System.identityHashCode("done"))
+                        + "], execution=CLAIMED, task='orders']");
+        assertThat(cancelled.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(cancelled))
+                        + "[status=CANCELLED, execution=SKIPPED, task='orders']");
+    }
+
+    @Test
+    void toStringRedoesTheTerminalBranchWhenCompletionLandsDuringRendering() {
+        SettableFuture<String> sink = SettableFuture.create();
+        ExecutionRecord record = PreparedStates.trackedSlot("orders");
+        assertThat(record.claim()).isTrue();
+        AtomicInteger isDoneReads = new AtomicInteger();
+        ListenableFuture<String> settlingMidRender = new ForwardingListenableFuture<String>() {
+            @Override
+            protected ListenableFuture<String> delegate() {
+                return sink;
+            }
+
+            @Override
+            public boolean isDone() {
+                // The second read is the pending branch's recheck, taken after the execution state
+                // read CLAIMED: the execution exits and the result settles inside that window.
+                // Without Guava's truncate-and-redo the envelope renders the contradictory
+                // status=PENDING; without the re-read it renders the stale execution=CLAIMED.
+                if (isDoneReads.incrementAndGet() == 2) {
+                    record.exited();
+                    sink.set("done");
+                }
+                return super.isDone();
+            }
+        };
+        Task<String> task = recordedOrdersTask(settlingMidRender, record);
+
+        assertThat(task.toString())
+                .isEqualTo("Task@" + Integer.toHexString(System.identityHashCode(task))
+                        + "[status=SUCCESS, result=[String@"
+                        + Integer.toHexString(System.identityHashCode("done"))
+                        + "], execution=EXITED, task='orders']");
+    }
+
+    @Test
+    void completionFutureRendersItsOwnReadOnlyEnvelope() {
+        Task<String> pending = ordersTask(SettableFuture.<String>create());
+        ListenableFuture<TaskExitObservation<String>> pendingView = pending.completionFuture();
+        assertThat(pendingView.toString())
+                .isEqualTo("ReadOnlyView@" + Integer.toHexString(System.identityHashCode(pendingView))
+                        + "[status=PENDING]");
+        assertThat(pendingView.cancel(true)).isFalse();
+
+        Task<String> settled = ordersTask(Futures.immediateFuture("done"));
+        ListenableFuture<TaskExitObservation<String>> settledView = settled.completionFuture();
+        assertThat(settledView.toString())
+                .isEqualTo("ReadOnlyView@" + Integer.toHexString(System.identityHashCode(settledView))
+                        + "[status=SUCCESS, result=[TaskExitObservation@"
+                        + Integer.toHexString(System.identityHashCode(Futures.getUnchecked(settledView))) + "]]");
+    }
+
+    @Test
+    void toStringRendersCancelledWhenOnlyTheOutcomeReadSeesTheCancellation() {
+        SettableFuture<String> cancelled = SettableFuture.create();
+        cancelled.cancel(false);
+        ListenableFuture<String> cancellationVisibleOnlyToGet = new ForwardingListenableFuture<String>() {
+            @Override
+            protected ListenableFuture<String> delegate() {
+                return cancelled;
+            }
+
+            @Override
+            public boolean isCancelled() {
+                // The shape of a cancellation landing after the envelope's isCancelled() check:
+                // the read-only checks report a plain done future and only the outcome read meets
+                // the CancellationException. The terminal branch renders CANCELLED, not UNKNOWN.
+                return false;
+            }
+        };
+
+        assertThat(ordersTask(cancellationVisibleOnlyToGet).toString()).contains("status=CANCELLED");
+    }
+
+    @Test
+    void readOnlyViewRendersCancelledWhenItsSinkIsCancelled() {
+        SettableFuture<String> sink = SettableFuture.create();
+        ListenableFuture<String> view = TaskObservation.readOnly(sink);
+
+        sink.cancel(false);
+
+        assertThat(view.toString())
+                .isEqualTo("ReadOnlyView@" + Integer.toHexString(System.identityHashCode(view)) + "[status=CANCELLED]");
+    }
+
+    @Test
+    void terminationReadsSuccessEvenWhenTheCallingThreadIsInterrupted() {
+        Task<String> succeeded = ordersTask(Futures.immediateFuture("done"));
 
         Thread.currentThread().interrupt();
         try {
-            assertThat(succeeded.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertSuccess(succeeded.termination());
             assertThat(succeeded.failure()).isNull();
         } finally {
             Thread.interrupted();
@@ -756,6 +997,21 @@ class TaskFutureTest {
 
     private static String boom() {
         throw new IllegalStateException("boom");
+    }
+
+    /**
+     * A task view named {@code orders} whose observation waits on {@code record}, as a prepared
+     * task's view does, over a delegate the test settles directly.
+     */
+    private static Task<String> recordedOrdersTask(ListenableFuture<String> delegate, ExecutionRecord record) {
+        TaskExecutionContext context =
+                new TaskExecutionContext(PreparedStates.windowUnit("orders", 1, 1), 0, System.nanoTime(), record);
+        return Task.of("orders", new CancellationToken(), delegate, TaskObservation.forTask(context, delegate));
+    }
+
+    /** A task view named {@code orders} with a fresh unbounded token over {@code delegate}. */
+    private static Task<String> ordersTask(ListenableFuture<String> delegate) {
+        return Task.of("orders", new CancellationToken(), delegate);
     }
 
     private static <T> T awaitQuietly(ListenableFuture<T> future) {

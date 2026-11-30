@@ -15,13 +15,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Shared execution exit signal for one submission — a task group or a batch.
  *
- * <p>Every prepared task registers a {@link TaskExecutionState} slot before any task is submitted; the
+ * <p>Every prepared task registers an {@link ExecutionRecord} slot before any task is submitted; the
  * {@code executionExit} future starts with an outstanding count of the total task count and completes
  * only when every task execution has exited or has been atomically determined to never enter its execution.
  * Waiting on the signal therefore cannot be defeated by tasks that start late: a {@code true}
@@ -29,28 +28,12 @@ import org.jspecify.annotations.Nullable;
  * waiting thread (via {@link SettableFuture}).
  */
 final class ExecutionExitTracker {
-    /*
-     * The signal is a future rather than a bare latch so it composes with the rest of the library:
-     * the owning ParRuntime aggregates the signals of every admitted submission without dedicating
-     * a thread per wait, and a timed wait distinguishes "all executions exited" from "budget elapsed"
-     * instead of merging them.
-     *
-     * The tracker also carries the identity units needed by the self-await guard: the units of the
-     * group's members (and terminal combine) or of the batch. Registration happens on the single
-     * submitting thread before submission; the slot list and identity set are never mutated
-     * afterward, and publication to other threads rides the task-submission handoff.
-     */
 
     private final AtomicInteger outstanding;
     private final SettableFuture<@Nullable Void> executionExit = SettableFuture.create();
     private final Set<MultiTaskContext> identityUnits = Sets.newIdentityHashSet();
-    private final List<TaskExecutionState> slots;
+    private final List<ExecutionRecord> slots;
 
-    /*
-     * The unit of the most recent registration. Batch submissions register the same unit once per
-     * task, and only the first identity-set insert carries information; registration is confined to
-     * the single submitting thread, so a plain field suffices.
-     */
     private @Nullable MultiTaskContext lastRegisteredUnit;
 
     private ExecutionExitTracker(int taskCount) {
@@ -63,29 +46,31 @@ final class ExecutionExitTracker {
 
     /** Creates a tracker whose outstanding count starts at {@code taskCount}. */
     static ExecutionExitTracker create(int taskCount) {
-        return new ExecutionExitTracker(Validation.requireNonNegative(taskCount, "taskCount"));
+        return taskCount == 0
+                ? empty()
+                : new ExecutionExitTracker(Validation.requireNonNegative(taskCount, "taskCount"));
     }
 
-    /** Creates a tracker for an empty submission: the signal is already complete. */
+    /** Returns the shared, already-complete tracker for empty submissions; it must not register or release executions. */
     static ExecutionExitTracker empty() {
-        return new ExecutionExitTracker(0);
+        return EmptyHolder.INSTANCE.value;
     }
 
     /**
      * Registers one prepared task and records its unit for the self-await guard. Must be called
      * exactly once per task counted at creation, before any task is submitted.
      */
-    TaskExecutionState register(MultiTaskContext unit) {
+    ExecutionRecord register(MultiTaskContext unit) {
         if (lastRegisteredUnit != unit) {
             identityUnits.add(unit);
             lastRegisteredUnit = unit;
         }
-        TaskExecutionState slot = new TaskExecutionState(this, unit.name());
+        ExecutionRecord slot = new ExecutionRecord(this, unit.name());
         slots.add(slot);
         return slot;
     }
 
-    /** Releases one slot; called by {@link TaskExecutionState} on the winning terminal transition. */
+    /** Releases one slot; called by {@link ExecutionRecord} on the winning terminal transition. */
     void release() {
         if (outstanding.decrementAndGet() == 0) {
             complete(executionExit);
@@ -109,12 +94,11 @@ final class ExecutionExitTracker {
 
     /**
      * Counts the executions that have neither exited nor been determined to never enter, keyed by task
-     * name. Used to make a close-grace timeout visible: the outstanding members are named in the
-     * warning instead of the wait failing silently.
+     * name. The owning result exposes this snapshot when a cleanup budget elapses.
      */
     Map<String, Integer> unexitedExecutionSummary() {
         Map<String, Integer> counts = new LinkedHashMap<>();
-        for (TaskExecutionState slot : slots) {
+        for (ExecutionRecord slot : slots) {
             if (slot.isOutstanding()) {
                 counts.merge(slot.name(), 1, Integer::sum);
             }
@@ -187,15 +171,13 @@ final class ExecutionExitTracker {
     /**
      * Shared close sequence for {@code TaskGroup} and {@code TaskBatch} (the {@code Par.map}
      * convergence path): reject self-awaits, run the scope's cancellation entry, then wait up to
-     * the close grace for task executions to exit. A grace elapsed with executions still running is
-     * reported with the outstanding task names — a leaked execution is data, not silence.
+     * the close grace for task executions to exit. A grace that elapses leaves the outstanding
+     * execution state available through the owning scope's exit query.
      *
      * @param cancel the scope's idempotent cancellation entry
      * @param graceNanos the close grace in nanoseconds; non-positive means cancel without waiting
-     * @param scopeLabel identifies the scope in the elapsed-grace warning
      */
-    static void cancelAndAwaitExecutionExit(
-            Runnable cancel, ExecutionExitTracker tracker, long graceNanos, String scopeLabel, Logger logger) {
+    static void cancelAndAwaitExecutionExit(Runnable cancel, ExecutionExitTracker tracker, long graceNanos) {
         tracker.checkNotSelfAwait();
         cancel.run();
         if (graceNanos <= 0 || tracker.isDone()) {
@@ -204,19 +186,11 @@ final class ExecutionExitTracker {
         if (Thread.currentThread().isInterrupted()) {
             return;
         }
-        boolean exited;
         try {
-            exited = tracker.awaitBounded(graceNanos);
+            tracker.awaitBounded(graceNanos);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             return;
-        }
-        if (!exited) {
-            logger.warning(scopeLabel
-                    + " closed with task executions still running after its close grace: "
-                    + tracker.unexitedExecutionSummary()
-                    + ". Confirm execution exit with awaitExecutionExit before releasing resources the"
-                    + " executions use.");
         }
     }
 
@@ -233,13 +207,6 @@ final class ExecutionExitTracker {
      *     budget is astronomical.
      */
     static long closeGraceBudgetNanos(@Nullable Duration configured, @Nullable CancellationToken token) {
-        /*
-         * The deadline lives in the token's clock domain, so the relative budget is derived from
-         * the token's own clock — never from System.nanoTime(), which a manual deadline clock must
-         * not be subtracted from. The derived budget is then spent as a real-time bounded wait:
-         * cleanup waits measure the actual passage of time, which no virtual clock may fabricate.
-         */
-
         if (configured != null) {
             return Deadlines.saturatedNanos(configured);
         }
@@ -267,14 +234,6 @@ final class ExecutionExitTracker {
     static boolean awaitSettled(
             ListenableFuture<?> future, long budgetNanos, long startNanos, @Nullable String cannotFail)
             throws InterruptedException {
-        /*
-         * awaitExecutionExit needs this twice over: execution exit and future settlement ride the same
-         * signals, but a future's get() waiters can wake before its listeners have run, so a caller
-         * that must see the published observation has to wait out that window too. The budget is
-         * the caller's total, measured from startNanos, so successive calls consume one shared
-         * allowance rather than each getting the full timeout.
-         */
-
         if (future.isDone()) {
             return true;
         }
@@ -289,7 +248,6 @@ final class ExecutionExitTracker {
             if (cannotFail != null) {
                 throw new AssertionError(cannotFail + " cannot fail", settled);
             }
-            // A terminal future is all this wait needs; the outcome is the report's business.
             return true;
         } catch (TimeoutException elapsed) {
             return false;
@@ -303,7 +261,6 @@ final class ExecutionExitTracker {
         } catch (TimeoutException elapsed) {
             return false;
         } catch (ExecutionException | CancellationException impossible) {
-            // The signal only ever completes normally; it cannot fail or be cancelled.
             throw new AssertionError("execution-exit signal cannot fail", impossible);
         }
     }
@@ -331,12 +288,10 @@ final class ExecutionExitTracker {
         }
     }
 
-    static void warnUnfinished(String label, Map<String, Integer> unfinished, Logger logger) {
-        if (unfinished.isEmpty()) return;
-        try {
-            logger.warning(label + " returned with task executions still running: " + unfinished);
-        } catch (Throwable ignored) {
-            // A user-installed log handler must not change a completed execution's result.
-        }
+    @SuppressWarnings("ImmutableEnumChecker")
+    private enum EmptyHolder {
+        INSTANCE;
+
+        private final ExecutionExitTracker value = new ExecutionExitTracker(0);
     }
 }

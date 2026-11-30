@@ -20,7 +20,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntFunction;
 import java.util.logging.Level;
@@ -36,30 +35,21 @@ import org.jspecify.annotations.Nullable;
  * Edges only accumulate, so the graph is bounded by the square of the registered executors.
  */
 final class ExecutorWaitGraph {
-    /*
-     * All state is one immutable State behind an AtomicReference. A known wait costs one volatile
-     * read and a table lookup. New waits of one admission are installed together by a
-     * compare-and-set retry loop; the thread whose installation succeeds compares the cyclic
-     * components of the state it installed with those of the state it replaced, so every newly
-     * formed component is announced by exactly the installation that formed it. Announcements are
-     * handed to the runtime's own executor: the admitting thread never calls a logging handler,
-     * which may block or re-enter. See design/task-graph.md.
-     */
 
     private static final Logger LOGGER = Logger.getLogger(ExecutorWaitGraph.class.getName());
 
     private final ImmutableSetMultimap<ExecutorIdentity, ParId> aliases;
     private final ImmutableMap<ExecutorIdentity, Integer> registrationOrder;
-    private final Executor announcements;
+    private final Announcements announcements;
     private final AtomicReference<State> state;
 
     /**
      * Creates an empty graph over the runtime's registrations.
      *
      * @param aliases every id each registered executor is registered under, in registration order
-     * @param announcements the runtime-owned executor that delivers cycle warnings
+     * @param announcements the runtime's delivery for cycle warnings
      */
-    ExecutorWaitGraph(ImmutableSetMultimap<ExecutorIdentity, ParId> aliases, Executor announcements) {
+    ExecutorWaitGraph(ImmutableSetMultimap<ExecutorIdentity, ParId> aliases, Announcements announcements) {
         this.aliases = checkNotNull(aliases, "aliases cannot be null");
         this.announcements = checkNotNull(announcements, "announcements cannot be null");
         ImmutableMap.Builder<ExecutorIdentity, Integer> order = ImmutableMap.builder();
@@ -147,7 +137,7 @@ final class ExecutorWaitGraph {
                 missing.add(new Wait(from, to, waiter + " -> " + target));
             }
         } catch (RuntimeException failure) {
-            announce(() -> LOGGER.log(Level.WARNING, "Reading executor wait units failed", failure));
+            announcements.deliver(() -> LOGGER.log(Level.WARNING, "Reading executor wait units failed", failure));
             return;
         }
         if (missing != null) {
@@ -172,7 +162,7 @@ final class ExecutorWaitGraph {
         try {
             install(missing);
         } catch (RuntimeException failure) {
-            announce(() -> LOGGER.log(Level.WARNING, "Recording an executor wait failed", failure));
+            announcements.deliver(() -> LOGGER.log(Level.WARNING, "Recording an executor wait failed", failure));
         }
     }
 
@@ -202,7 +192,7 @@ final class ExecutorWaitGraph {
     /** Announces exactly those components formed by the successful installation. */
     private void announceNewComponents(State previous, State installed) {
         for (ExecutorWaitReport.Component component : installed.componentsAbsentFrom(previous)) {
-            announce(() -> LOGGER.warning(warning(component)));
+            announcements.deliver(() -> LOGGER.warning(warning(component)));
         }
     }
 
@@ -213,10 +203,6 @@ final class ExecutorWaitGraph {
                 + " behind itself. This is a wait structure the ParRuntime has observed at some point,"
                 + " not proof that the waits overlap or that threads are deadlocked now; see"
                 + " ParRuntime.executorWaitReport().";
-    }
-
-    private void announce(Runnable message) {
-        Announcements.deliver(announcements, message);
     }
 
     private ExecutorWaitReport.Component component(

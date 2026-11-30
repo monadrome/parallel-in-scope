@@ -2,8 +2,6 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
-import static com.google.common.base.Preconditions.checkState;
-import static com.google.common.base.Verify.verifyNotNull;
 
 import com.alibaba.ttl.TtlUnwrap;
 import com.google.common.annotations.VisibleForTesting;
@@ -19,7 +17,6 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.errorprone.annotations.CheckReturnValue;
 import com.google.errorprone.annotations.MustBeClosed;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +38,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -52,20 +48,16 @@ import org.jspecify.annotations.Nullable;
  * <p>Registration is a composition-root operation: after {@link Builder#build()}, the names,
  * policies, and executor bindings cannot change. This is an application-scoped resource, normally
  * created at the composition root and closed during application or container shutdown. It owns its
- * deadline timer, starvation observation scheduler, and the threads that run timeout actions;
+ * deadline timer and the threads that run timeout actions;
  * registered executors are borrowed and are never shut down by this object.
  *
- * <p>{@link #close()} immediately rejects new batch and group executions and observation scopes.
+ * <p>{@link #close()} immediately rejects new batch and group executions.
  * Runs admitted before closing retain their submission, timeout, and cancellation processing while
  * the framework-owned services drain; {@code close()} itself does not wait for those runs to
  * finish.
- *
- * @since 0.3.0
  */
 public final class ParRuntime implements AutoCloseable {
-    private static final Duration MINIMUM_SAMPLING_INTERVAL = Duration.ofMillis(10);
     private static final Logger LOGGER = Logger.getLogger(ParRuntime.class.getName());
-    private static final AtomicReference<@Nullable ParRuntime> INSTALLED = new AtomicReference<>();
     private final Map<ParId, Par> pars;
     private final Map<ParId, ExecutorRuntime> runtimes;
     private final Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
@@ -74,19 +66,10 @@ public final class ParRuntime implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger activeAdmissions = new AtomicInteger();
     private final AtomicInteger activeBatches = new AtomicInteger();
-    private final AtomicInteger activeObservations = new AtomicInteger();
     private final AtomicBoolean servicesShutdown = new AtomicBoolean();
     private final Monitor quiescenceMonitor = new Monitor();
     private final Set<ListenableFuture<@Nullable Void>> liveExecutionSignals = Sets.newConcurrentHashSet();
-    private final TaskTypeMismatches taskTypeMismatches = new TaskTypeMismatches();
-    private final WorkloadClock workloadClock;
 
-    /*
-     * Satisfied once shutdown has completed and no tracked task execution remains in flight. A waiter on
-     * this guard is re-evaluated whenever a thread occupies and releases the monitor, so each state
-     * change that can satisfy it is followed by an enter/leave pair rather than a hand-built
-     * wait/notify protocol.
-     */
     private final Monitor.Guard quiescent = new Monitor.Guard(quiescenceMonitor) {
         @Override
         public boolean isSatisfied() {
@@ -94,32 +77,18 @@ public final class ParRuntime implements AutoCloseable {
         }
     };
 
-    /*
-     * The root clock domain for tokens this runtime creates without a cancellation parent.
-     * Package-private and defaulted to the system clock; tests inject a manual clock together with
-     * a manual timeoutScheduler so deadline detection becomes deterministic. A unit with a
-     * cancellation parent inherits that parent's clock instead, so nested runtimes share the
-     * ancestor's domain (see MultiTaskContext).
-     */
     private final Ticker ticker;
 
     private final ScheduledExecutorService timerService;
-    private final ScheduledExecutorService starvationScheduler;
     private final ExecutorService timeoutActionPool;
 
-    /** The runtime-owned executor that delivers diagnostic log messages; see {@link Announcements}. */
-    private final Executor announcements;
+    /** The delivery shared by every diagnostic log message of this runtime. */
+    private final Announcements announcements;
 
-    /*
-     * Deadline scheduler handed to every CancellationToken.bind. Immutable and stateless over its
-     * two services, so one instance serves every bind: a group allocated one per member plus one
-     * for itself when this was built per call.
-     */
     private final ScheduledExecutorService timeoutScheduler;
 
     private ParRuntime(Builder builder) {
         this.ticker = builder.ticker == null ? Ticker.systemTicker() : builder.ticker;
-        this.workloadClock = builder.workloadClock == null ? SystemWorkloadClock.INSTANCE : builder.workloadClock;
         ThreadFactory factory = new ThreadFactoryBuilder()
                 .setNameFormat("ParRuntime-services-%d")
                 .setDaemon(true)
@@ -127,92 +96,70 @@ public final class ParRuntime implements AutoCloseable {
         ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, factory);
         timer.setRemoveOnCancelPolicy(true);
         this.timerService = timer;
-        ThreadFactory starvationFactory = new ThreadFactoryBuilder()
-                .setNameFormat("ParRuntime-starvation-%d")
-                .setDaemon(true)
-                .build();
-        ScheduledThreadPoolExecutor starvation = new ScheduledThreadPoolExecutor(1, starvationFactory);
-        starvation.setRemoveOnCancelPolicy(true);
-        this.starvationScheduler = starvation;
         this.timeoutActionPool = Executors.newCachedThreadPool(factory);
         this.timeoutScheduler = builder.timeoutScheduler != null
                 ? builder.timeoutScheduler
                 : new DispatchingScheduledExecutorService(timerService, timeoutActionPool);
         this.defaultId = builder.defaultId;
-        Map<ParId, Par> builtPars = new LinkedHashMap<>();
-        Map<ParId, ExecutorRuntime> builtRuntimes = new LinkedHashMap<>();
+        Announcements announcements =
+                new Announcements(builder.announcements != null ? builder.announcements : timeoutActionPool);
+        this.announcements = announcements;
+        ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
+        ImmutableMap.Builder<ParId, ExecutorRuntime> builtRuntimes =
+                ImmutableMap.builderWithExpectedSize(builder.executors.size());
         Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
         ImmutableSetMultimap.Builder<ExecutorIdentity, ParId> aliases = ImmutableSetMultimap.builder();
         for (Map.Entry<ParId, ExecutorService> entry : builder.executors.entrySet()) {
             ExecutorIdentity identity = new ExecutorIdentity(entry.getValue());
-            ExecutorRuntime runtime =
-                    identityRuntimes.computeIfAbsent(identity, ignored -> runtimeFor(entry.getKey(), entry.getValue()));
+            ExecutorRuntime runtime = identityRuntimes.computeIfAbsent(
+                    identity, ignored -> runtimeFor(entry.getKey(), entry.getValue(), announcements));
             aliases.put(identity, entry.getKey());
             builtRuntimes.put(entry.getKey(), runtime);
-            TaskType taskType = verifyNotNull(builder.taskTypes.get(entry.getKey()), "task type of %s", entry.getKey());
-            builtPars.put(entry.getKey(), Par.forRuntime(this, entry.getKey(), runtime, taskType));
+            builtPars.put(entry.getKey(), Par.forRuntime(this, entry.getKey(), runtime));
         }
-        this.runtimes = ImmutableMap.copyOf(builtRuntimes);
+        this.runtimes = builtRuntimes.build();
         this.runtimesByIdentity = ImmutableMap.copyOf(identityRuntimes);
-        this.pars = ImmutableMap.copyOf(builtPars);
-        this.announcements = builder.announcements != null ? builder.announcements : timeoutActionPool;
+        this.pars = builtPars.build();
         this.executorWaits = new ExecutorWaitGraph(aliases.build(), announcements);
     }
 
     /**
      * Inspects {@code executor} and creates its runtime. The caller's identity registry invokes this
      * factory only for the first alias, so its warnings and rejection checks run once per identity.
+     * Warnings go through the guarded delivery in {@link Announcements}, like every other log
+     * station: a logging handler that throws must not alter what {@code build()} observes.
      *
      * @throws IllegalArgumentException if the physical executor silently discards rejected tasks
      */
-    private static ExecutorRuntime runtimeFor(ParId id, ExecutorService executor) {
-        // A TTL wrapper hides the physical pool, so every structural fact below is read
-        // through it. Without this the wrapper is indistinguishable from a foreign
-        // executor: blocking-risk detection silently downgrades, and the
-        // discarding-policy guard below never runs at all.
+    private static ExecutorRuntime runtimeFor(ParId id, ExecutorService executor, Announcements announcements) {
         ExecutorService introspectable = TtlUnwrap.unwrap(executor);
         if (!(introspectable instanceof ThreadPoolExecutor)) {
-            // Detection that silently downgrades is worse than a diagnostic: a decorated
-            // or foreign executor hides the physical pool from deadlock-risk
-            // classification, so say so once at the composition root.
-            LOGGER.warning("Par '" + id + "' is registered with "
+            announcements.deliver(() -> LOGGER.warning("Par '" + id + "' is registered with "
                     + executor.getClass().getName()
                     + ", which this library cannot see through:"
                     + " blocking-risk detection is disabled for it. If this executor only"
                     + " decorates a physical ThreadPoolExecutor, register that pool itself"
                     + " instead of the wrapper to keep it. An executor that starts a fresh"
                     + " thread per task, such as Executors.newVirtualThreadPerTaskExecutor(),"
-                    + " cannot be starved by a child queued on the same pool, so this feature does not apply to it.");
+                    + " cannot be starved by a child queued on the same pool, so this feature does not apply to it."));
         } else {
-            // A discarding policy never reports rejection: DiscardPolicy drops the new
-            // task outright, and DiscardOldestPolicy drops the oldest queued task to make
-            // room for it. Either way the framework would keep waiting on a future whose
-            // execution may never run. Refuse to register such a pool at all.
             RejectedExecutionHandler policy = ((ThreadPoolExecutor) introspectable).getRejectedExecutionHandler();
             if (policy instanceof ThreadPoolExecutor.DiscardPolicy
                     || policy instanceof ThreadPoolExecutor.DiscardOldestPolicy) {
-                // CallerRunsPolicy is legitimate and not refused, but only AbortPolicy is
-                // named: rejection as a thrown exception is the more direct contract, and
-                // running the execution on the submitting thread carries consequences a caller
-                // has to opt into knowingly — see ADR-0007.
                 throw new IllegalArgumentException("Par '" + id + "' is registered with "
                         + introspectable.getClass().getName() + " using "
                         + policy.getClass().getName()
                         + ", which discards rejected tasks silently: submission of an"
                         + " overflowing task would never complete and the batch would hang. Register a"
                         + " pool with AbortPolicy instead, which fails such a submission as"
-                        + " SUBMISSION_FAILURE.");
+                        + " SUBMISSION_REJECTED.");
             }
         }
         if (TtlUnwrap.isWrapper(executor)) {
-            // The facts above survive because they are read through the wrapper. What a
-            // wrapper still costs is a second TTL capture: the executor boundary adds one
-            // on top of the one prepare already performs. That boundary is the caller's
-            // executor, so it is named rather than unwrapped.
-            LOGGER.warning("Par '" + id + "' is registered with the TTL wrapper "
+            announcements.deliver(() -> LOGGER.warning("Par '" + id + "' is registered with the TTL wrapper "
                     + executor.getClass().getName()
                     + "; register the physical pool instead. TTL capture then happens twice"
-                    + " for every task: once at the executor boundary and once at prepare.");
+                    + " for every task: once at the executor boundary and once at prepare."));
         }
         return new ExecutorRuntime(executor);
     }
@@ -220,47 +167,6 @@ public final class ParRuntime implements AutoCloseable {
     /** Returns a mutable builder for a runtime topology. */
     public static Builder builder() {
         return new Builder();
-    }
-
-    /**
-     * Installs the process-wide convenience instance, replacing none.
-     *
-     * <p>This does not transfer ownership of supplied executors. Applications should normally pass
-     * individual {@code Par} instances to their components rather than use {@link #global()} as a
-     * service locator. Installation is symmetric with the instance lifecycle: {@link #close()} of
-     * the installed instance uninstalls it, so a restarted container context may install again.
-     * Only a live instance can be installed: installing a closed instance fails with {@link
-     * IllegalStateException} without occupying the slot, and an install that races {@code close()}
-     * of the same instance undoes itself, so the slot never retains an instance that has shut down.
-     *
-     * @throws NullPointerException if {@code runtime} is null
-     * @throws IllegalStateException if another instance is currently installed, or if the given
-     *     runtime is closed or closes while being installed
-     */
-    public static void installGlobal(ParRuntime runtime) {
-        Objects.requireNonNull(runtime, "runtime cannot be null");
-        checkState(!runtime.closed.get(), "ParRuntime is closed");
-        if (!INSTALLED.compareAndSet(null, runtime)) {
-            throw new IllegalStateException("ParRuntime is already installed");
-        }
-        if (runtime.closed.get()) {
-            // close() won the race between the liveness check and the slot claim; its own
-            // compareAndSet only uninstalls from close()'s first-run branch, so undo the install
-            // here — the slot must not retain a shut-down instance.
-            INSTALLED.compareAndSet(runtime, null);
-            throw new IllegalStateException("ParRuntime is closed");
-        }
-    }
-
-    /**
-     * Returns the installed process-wide runtime.
-     *
-     * @throws IllegalStateException if no runtime has been installed
-     */
-    public static ParRuntime global() {
-        ParRuntime value = INSTALLED.get();
-        if (value == null) throw new IllegalStateException("ParRuntime has not been installed");
-        return value;
     }
 
     /**
@@ -306,7 +212,6 @@ public final class ParRuntime implements AutoCloseable {
      * ExecutorWaitReport}.
      *
      * @return the current immutable snapshot
-     * @since 0.4.0
      */
     public ExecutorWaitReport executorWaitReport() {
         return executorWaits.report();
@@ -332,40 +237,6 @@ public final class ParRuntime implements AutoCloseable {
     @VisibleForTesting
     Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity() {
         return runtimesByIdentity;
-    }
-
-    /**
-     * Opens a runtime observation for direct work submitted to this topology's registered
-     * executors.
-     *
-     * <p>The scope samples each distinct physical executor at the requested interval and publishes
-     * a {@link ThreadPoolStarvationReport} when closed. Only visible {@link ThreadPoolExecutor}
-     * instances can produce saturation evidence; other registered executors are named in the report
-     * as insufficiently visible. The observation does not wrap, submit, cancel, or otherwise change
-     * user work.
-     *
-     * @param samplingInterval the interval between samples, at least 10 milliseconds
-     * @return the closeable observation scope
-     * @throws NullPointerException if {@code samplingInterval} is null
-     * @throws IllegalArgumentException if {@code samplingInterval} is less than 10 milliseconds
-     * @throws IllegalStateException if this runtime has begun shutdown
-     */
-    @MustBeClosed
-    public ThreadPoolStarvationObservationScope openThreadPoolStarvationObservation(Duration samplingInterval) {
-        checkNotNull(samplingInterval, "sampling interval cannot be null");
-        checkArgument(
-                samplingInterval.compareTo(MINIMUM_SAMPLING_INTERVAL) >= 0,
-                "sampling interval %s must be at least 10 ms",
-                samplingInterval);
-        return whileOpen(() -> {
-            activeObservations.incrementAndGet();
-            try {
-                return new ThreadPoolStarvationObservationScope(this, samplingInterval, runtimes);
-            } catch (RuntimeException | Error failure) {
-                activeObservations.decrementAndGet();
-                throw failure;
-            }
-        });
     }
 
     /**
@@ -441,13 +312,9 @@ public final class ParRuntime implements AutoCloseable {
      *     has no enclosing scoped task
      * @throws IllegalStateException if this {@code ParRuntime} has begun shutdown
      */
-    TaskGroup<?, ?> submitPreparedGroup(TaskGroupDefinition definition, TaskGroup.RunBindings payloads) {
-        // The whole startup — preparation, binds, and submission — is one admission against
-        // close(): the runtime's services stay alive for every bind, so a close racing startup
-        // cannot retire the deadline scheduler between the group bind and a tighter member bind.
-        // Batches already hold their admission through submission; groups now match them.
+    TaskGroup<?> submitPreparedGroup(TaskGroupDefinition definition, TaskGroup.RunBindings payloads) {
         return whileOpen(() -> {
-            TaskGroup<?, ?> group = TaskGroup.prepare(this, definition, payloads);
+            TaskGroup<?> group = TaskGroup.prepare(this, definition, payloads);
             group.start(this, definition);
             group.submitPrepared();
             return group;
@@ -457,7 +324,7 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns whether shutdown has begun.
      *
-     * <p>A {@code true} result means new executions and observation scopes are rejected.
+     * <p>A {@code true} result means new executions are rejected.
      */
     public boolean closed() {
         return closed.get();
@@ -468,19 +335,12 @@ public final class ParRuntime implements AutoCloseable {
      *
      * <p>This method is idempotent and never shuts down a registered executor. It coordinates with
      * executions already being set up, so each either completes setup and returns its result or is
-     * rejected before any task is submitted. Services drain runs admitted before shutdown; open
-     * starvation observations retain the diagnostic services until their scopes close. This method
-     * does not wait for task executions or observation reports to finish.
+     * rejected before any task is submitted. Services drain runs admitted before shutdown. This
+     * method does not wait for task executions to finish.
      */
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            INSTALLED.compareAndSet(this, null);
-            int observations = activeObservations.get();
-            if (observations > 0) {
-                LOGGER.warning("ParRuntime.close() is retaining framework services for " + observations
-                        + " open starvation observations; close them to release the services");
-            }
             shutdownServicesWhenAdmissionsComplete();
         }
     }
@@ -488,9 +348,8 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Waits until this topology is closed and fully drained: no admission is setting up an
      * execution, no admitted run retains incomplete futures, every admitted task execution has exited,
-     * no open starvation observation retains the diagnostic services, and the framework-owned
-     * services have shut down. Call {@link #close()} first; without it this method simply waits out
-     * the timeout.
+     * and the framework-owned services have shut down. Call {@link #close()} first; without it this
+     * method simply waits out the timeout.
      *
      * <p>Task-execution exit is tracked separately from future completion: a task cancelled while
      * running completes its future immediately but may still be executing user code that ignores
@@ -513,8 +372,6 @@ public final class ParRuntime implements AutoCloseable {
             throw new InterruptedException();
         }
         if (remainingNanos <= 0) {
-            // An elapsed budget still gets one state check; enterWhen would skip it whenever the
-            // monitor is momentarily held by a signaller.
             quiescenceMonitor.enter();
             try {
                 return quiescent.isSatisfied();
@@ -525,53 +382,25 @@ public final class ParRuntime implements AutoCloseable {
         if (!quiescenceMonitor.enterWhen(quiescent, remainingNanos, TimeUnit.NANOSECONDS)) {
             return false;
         }
-        // enterWhen returns still holding the monitor; release it before reporting quiescence.
         quiescenceMonitor.leave();
         return true;
     }
 
     /**
-     * Returns the current always-on workload-fit screening of library-admitted executions.
-     *
-     * <p>Executions are measured when either their entry or unit declares {@link TaskType#COMPUTE}.
-     * Only a compute entry can acquire an entry issue and a {@code WARNING}; a compute unit can
-     * independently acquire declaration drift and an {@code INFO}. Counts are cumulative, so two
-     * reports bound an interval. Library-admitted executions are measured even when their executor
-     * runs them inline; work submitted directly to an executor outside library admission is not
-     * measured. See {@link WorkloadFitReport} for verdicts, calibration, and limitations.
-     *
-     * @return the current immutable report
-     * @since 0.4.0
-     */
-    public WorkloadFitReport workloadFitReport() {
-        List<WorkloadFitReport.ParMeasurement> measurements = new ArrayList<>();
-        for (Par par : pars.values()) {
-            WorkloadFitReport.ParMeasurement measurement = par.workload().measurement(par);
-            if (measurement != null) {
-                measurements.add(measurement);
-            }
-        }
-        return new WorkloadFitReport(measurements);
-    }
-
-    /**
-     * Returns the in-flight work this topology still tracks: admissions setting up an execution,
-     * undrained runs, and open starvation observations. Open observations retain framework services
-     * and therefore participate in {@link #awaitQuiescence(Duration)}.
+     * Returns the in-flight work this topology still tracks: admissions setting up an execution and
+     * undrained runs.
      */
     public int inFlight() {
-        return activeAdmissions.get() + activeBatches.get() + activeObservations.get();
+        return activeAdmissions.get() + activeBatches.get();
     }
 
     /**
      * Samples a diagnostic snapshot of the shutdown/drain state: whether shutdown has begun, how
      * many admissions are setting up work, how many admitted runs still retain incomplete futures,
-     * how many starvation observations are open, and how many admitted runs still have a direct
-     * execution whose exit has not been confirmed (one count per run, regardless of the number of its
-     * outstanding executions). Open observations retain framework services after runtime close until
-     * their reports publish.
+     * and how many admitted runs still have a direct execution whose exit has not been confirmed (one
+     * count per run, regardless of the number of its outstanding executions).
      *
-     * <p>The five readings are independent samples of concurrent counters: the snapshot is a
+     * <p>The four readings are independent samples of concurrent counters: the snapshot is a
      * diagnostic for explaining why {@link #awaitQuiescence(Duration)} has not completed, not a
      * linearizable state — it must not drive control flow, and it never replaces the quiescence
      * guarantee.
@@ -580,11 +409,7 @@ public final class ParRuntime implements AutoCloseable {
      */
     public ParRuntimeSnapshot snapshot() {
         return new ParRuntimeSnapshot(
-                closed.get(),
-                activeAdmissions.get(),
-                activeBatches.get(),
-                activeObservations.get(),
-                liveExecutionSignals.size());
+                closed.get(), activeAdmissions.get(), activeBatches.get(), liveExecutionSignals.size());
     }
 
     /**
@@ -626,30 +451,41 @@ public final class ParRuntime implements AutoCloseable {
         if (closed.get()
                 && activeAdmissions.get() == 0
                 && activeBatches.get() == 0
-                && activeObservations.get() == 0
                 && servicesShutdown.compareAndSet(false, true)) {
             timerService.shutdown();
-            starvationScheduler.shutdown();
             timeoutActionPool.shutdown();
-            // Monitor re-evaluates its guards when a thread leaves, waking awaitQuiescence.
             quiescenceMonitor.enter();
             quiescenceMonitor.leave();
         }
     }
 
     /**
-     * Keeps a submitted batch's futures from being dropped until every one reaches a terminal
-     * state. Callers that already hold a completion aggregate — such as the one returned by {@link
-     * CancellationToken#bind} over the same futures — pass it to {@link
-     * #retainUntilComplete(ListenableFuture)} instead of building a second aggregate here.
+     * Registers one admission's lifecycle: keeps its futures referenced until every one reaches a
+     * terminal state, then tracks its execution exit; see {@link #trackAdmission(ListenableFuture,
+     * ExecutionExitTracker)}. An empty {@code results} retains nothing. Callers that already hold a
+     * completion aggregate, such as the one returned by {@link CancellationToken#bind} over the same
+     * futures, pass it to that overload instead of building a second aggregate here.
      */
-    void retainUntilComplete(List<? extends ListenableFuture<?>> results) {
-        if (results.isEmpty()) return;
-        retainUntilComplete(Futures.successfulAsList(results));
+    void trackAdmission(List<? extends ListenableFuture<?>> results, ExecutionExitTracker executionExit) {
+        if (!results.isEmpty()) {
+            retainUntilComplete(Futures.successfulAsList(results));
+        }
+        trackExecutions(executionExit);
+    }
+
+    /**
+     * Registers one admission's lifecycle: keeps {@code completion} referenced until it reaches a
+     * terminal state, so service shutdown waits for it, then tracks {@code executionExit}, so
+     * {@link #awaitQuiescence} waits for every execution to exit. Must be called inside {@link
+     * #whileOpen}; see {@link #trackExecutions}.
+     */
+    void trackAdmission(ListenableFuture<?> completion, ExecutionExitTracker executionExit) {
+        retainUntilComplete(completion);
+        trackExecutions(executionExit);
     }
 
     /** Keeps a completion aggregate referenced until it reaches a terminal state. */
-    void retainUntilComplete(ListenableFuture<?> completion) {
+    private void retainUntilComplete(ListenableFuture<?> completion) {
         activeBatches.incrementAndGet();
         completion.addListener(
                 () -> {
@@ -667,13 +503,10 @@ public final class ParRuntime implements AutoCloseable {
      * empty set is stable.
      */
     @SuppressWarnings("CollectionUndefinedEquality")
-    void trackExecutions(ExecutionExitTracker tracker) {
+    private void trackExecutions(ExecutionExitTracker tracker) {
         ListenableFuture<@Nullable Void> signal = tracker.executionExit();
         if (signal.isDone()) return;
         liveExecutionSignals.add(signal);
-        // directExecutor: the listener runs inside the signal's completion, so a completed
-        // signal is always removed before the completing thread returns — the quiescence check
-        // never sees a stale entry.
         signal.addListener(
                 () -> {
                     liveExecutionSignals.remove(signal);
@@ -688,33 +521,17 @@ public final class ParRuntime implements AutoCloseable {
         return timeoutScheduler;
     }
 
-    ScheduledFuture<?> scheduleStarvationSampling(Runnable action, long intervalNanos) {
-        return starvationScheduler.scheduleWithFixedDelay(action, intervalNanos, intervalNanos, TimeUnit.NANOSECONDS);
-    }
-
-    void starvationObservationClosed() {
-        activeObservations.decrementAndGet();
-        shutdownServicesWhenAdmissionsComplete();
-    }
-
     /** The root clock domain for tokens this runtime creates; see the field documentation. */
     Ticker ticker() {
         return ticker;
     }
 
-    /** The once-per-pair memory of submission-time task-type mismatches. */
-    TaskTypeMismatches taskTypeMismatches() {
-        return taskTypeMismatches;
-    }
-
-    /** The clocks behind always-on workload-fit screening. */
-    WorkloadClock workloadClock() {
-        return workloadClock;
-    }
-
-    /** Delivers a diagnostic log message off the calling thread; never throws or blocks the caller. */
+    /**
+     * Delivers a diagnostic log message through this runtime's {@link Announcements}; never throws,
+     * whatever the message or delivery executor does.
+     */
     void announce(Runnable message) {
-        Announcements.deliver(announcements, message);
+        announcements.deliver(message);
     }
 
     private static final class DispatchingScheduledExecutorService extends AbstractExecutorService
@@ -784,22 +601,20 @@ public final class ParRuntime implements AutoCloseable {
      * Mutable composition-root builder for an immutable {@link ParRuntime}. Register every logical
      * entry and optionally its default before calling {@link #build()}; registered executors remain
      * owned by the application.
-     *
-     * @since 0.3.0
      */
     public static final class Builder {
         private final Map<ParId, ExecutorService> executors = new LinkedHashMap<>();
-        private final Map<ParId, TaskType> taskTypes = new LinkedHashMap<>();
         private @Nullable ParId defaultId;
         private @Nullable Ticker ticker;
         private @Nullable ScheduledExecutorService timeoutScheduler;
-        private @Nullable WorkloadClock workloadClock;
         private @Nullable Executor announcements;
 
         /**
-         * Registers a logical entry with one exact executor object and no declared {@link
-         * TaskType}; equivalent to {@link #register(ParId, ExecutorService, TaskType)} with {@link
-         * TaskType#UNKNOWN}.
+         * Registers a logical entry with one exact executor object.
+         *
+         * <p>The id is only a build-time lookup and diagnostic label; it is validated once by
+         * {@link ParId#of(String)}. Executor sharing is instead detected by object identity, so two
+         * ids may intentionally use the same physical pool.
          *
          * @param id the logical entry id
          * @param executor the executor used by the entry
@@ -808,37 +623,10 @@ public final class ParRuntime implements AutoCloseable {
          * @throws IllegalArgumentException if {@code id} is already registered
          */
         public Builder register(ParId id, ExecutorService executor) {
-            return register(id, executor, TaskType.UNKNOWN);
-        }
-
-        /**
-         * Registers a logical entry with one exact executor object and the work it is meant to
-         * carry.
-         *
-         * <p>The id is only a build-time lookup and diagnostic label; it is validated once by
-         * {@link ParId#of(String)}. Executor sharing is instead detected by object identity, so two
-         * ids may intentionally use the same physical pool; each entry keeps its own task type.
-         *
-         * <p>The task type is diagnostic only. Submission compares it with each unit's declared
-         * type and logs a mismatch once per entry and unit name, and the runtime screens the
-         * entry's executions for low CPU use when it is {@link TaskType#COMPUTE}, reported by {@link
-         * ParRuntime#workloadFitReport()}. It never changes how the executor is used.
-         *
-         * @param id the logical entry id
-         * @param executor the executor used by the entry
-         * @param taskType the work the entry is meant to carry, or {@link TaskType#UNKNOWN}
-         * @return this builder
-         * @throws NullPointerException if {@code id}, {@code executor}, or {@code taskType} is null
-         * @throws IllegalArgumentException if {@code id} is already registered
-         * @since 0.4.0
-         */
-        public Builder register(ParId id, ExecutorService executor, TaskType taskType) {
             checkNotNull(id, "id cannot be null");
             checkArgument(!executors.containsKey(id), "duplicate Par id '%s'", id);
             checkNotNull(executor, "executor cannot be null");
-            checkNotNull(taskType, "taskType cannot be null");
             executors.put(id, executor);
-            taskTypes.put(id, taskType);
             return this;
         }
 
@@ -866,13 +654,6 @@ public final class ParRuntime implements AutoCloseable {
         @VisibleForTesting
         Builder timeoutScheduler(ScheduledExecutorService scheduler) {
             this.timeoutScheduler = Objects.requireNonNull(scheduler, "scheduler cannot be null");
-            return this;
-        }
-
-        /** Test seam: the workload-fit clocks. Package-private; not a supported public SPI. */
-        @VisibleForTesting
-        Builder workloadClock(WorkloadClock clock) {
-            this.workloadClock = checkNotNull(clock, "clock cannot be null");
             return this;
         }
 

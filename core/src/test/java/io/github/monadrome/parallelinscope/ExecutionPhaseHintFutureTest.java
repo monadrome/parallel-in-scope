@@ -10,6 +10,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.Uninterruptibles;
+import java.time.Duration;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -363,6 +364,58 @@ public class ExecutionPhaseHintFutureTest {
         }
     }
 
+    /* The claim/cancel race window: run() has claimed the phase (SUBMITTED -> RUNNING) and is
+     * parked inside claimExecution() when the cancellation commits. afterDone() must win the
+     * execution slot through skipExecutionIfPending() — marking it SKIPPED and releasing the
+     * callable — before the runner's claim resumes, so the resumed claim loses, user code never
+     * runs, and the reference is already gone while the runner is still parked. The gate stubs
+     * only the claim's timing; the claim itself and every skip/release step run for real. */
+    @SuppressWarnings({"DoNotMock", "ForOverride"})
+    @Test
+    public void aCancellationLandingBetweenThePhaseClaimAndTheExecutionClaimSkipsUserCodeAndReleasesTheCallable()
+            throws Exception {
+        CountDownLatch claimEntered = new CountDownLatch(1);
+        CountDownLatch claimRelease = new CountDownLatch(1);
+        AtomicInteger userCodeCalls = new AtomicInteger();
+        ExecutionRecord slot = PreparedStates.trackedSlot("claim-race");
+        ExecutionRecord gated = spy(slot);
+        doAnswer(invocation -> {
+                    claimEntered.countDown();
+                    awaitUninterruptibly(claimRelease);
+                    return invocation.callRealMethod();
+                })
+                .when(gated)
+                .claim();
+        ExecutionPhaseHintFuture<Void> future = ExecutionPhaseHintFuture.create(
+                () -> {
+                    userCodeCalls.incrementAndGet();
+                    return null;
+                },
+                gated);
+        Thread runner = new Thread(future::run);
+        runner.setDaemon(true);
+        try {
+            runner.start();
+            assertThat(claimEntered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(future.phase()).isEqualTo(ExecutionPhase.RUNNING);
+            assertThat(future.cancel(true)).isTrue();
+            assertThat(future.phase()).isEqualTo(ExecutionPhase.CANCEL_REQUESTED_RUNNING);
+            // The cancellation won the slot while the runner is still parked in the claim.
+            assertThat(slot.state()).isEqualTo(ExecutionState.SKIPPED);
+            assertThat(future.callableReleased()).isTrue();
+        } finally {
+            claimRelease.countDown();
+            runner.join(5000);
+        }
+        assertThat(runner.isAlive()).isFalse();
+        assertThat(userCodeCalls).hasValue(0);
+        assertThat(future.isCancelled()).isTrue();
+        assertThat(future.callableReleased()).isTrue();
+        assertThat(future.phase()).isEqualTo(ExecutionPhase.TERMINAL);
+        assertThat(slot.state()).isEqualTo(ExecutionState.SKIPPED);
+        assertThat(slot.isOutstanding()).isFalse();
+    }
+
     // Delay the real cleanup method; no Future result or cancellation behavior is stubbed.
     @SuppressWarnings({"DoNotMock", "ForOverride"})
     @Test
@@ -483,5 +536,22 @@ public class ExecutionPhaseHintFutureTest {
                 .isInstanceOf(RejectedExecutionException.class)
                 .hasMessage("rejected");
         assertThat(completions.poll()).isNull();
+    }
+
+    /** A pending rendering names the task and its phase hint through Guava's pendingToString hook. */
+    @Test
+    public void aPendingRenderingNamesTheTaskAndPhaseHint() {
+        ExecutionPhaseHintFuture<Integer> untracked = ExecutionPhaseHintFuture.create(() -> 1);
+        assertThat(untracked.toString())
+                .contains(ExecutionPhaseHintFuture.class.getName() + "@")
+                .contains("status=PENDING", "task='<untracked>'", "phase=SUBMITTED");
+        assertThat(untracked.cancel(false)).isTrue();
+
+        MultiTaskContext unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                BatchOptions.timeout("orders", Duration.ofSeconds(30)).spec(), 1));
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
+        ExecutionPhaseHintFuture<Integer> named = ExecutionPhaseHintFuture.create(() -> 1, tracker.register(unit));
+        assertThat(named.toString()).contains("status=PENDING", "task='orders'", "phase=SUBMITTED");
+        assertThat(named.cancel(false)).isTrue();
     }
 }

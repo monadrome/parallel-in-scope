@@ -7,9 +7,6 @@ import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -17,10 +14,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.logging.Handler;
-import java.util.logging.Level;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -60,7 +53,7 @@ class TaskGroupExecutionExitTest {
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch closeReturned = new CountDownLatch(1);
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("close-waits", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("close-waits", TIMEOUT)
                     .par(TaskKey.<Integer>named("blocked"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
                         awaitIgnoringInterrupt(release);
@@ -77,8 +70,9 @@ class TaskGroupExecutionExitTest {
 
             // The cancel lands and the future converges while the execution is still parked: close must
             // keep waiting for the execution to exit rather than returning with the future.
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertScopeCancelled(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_CALLER);
             assertThat(closeReturned.await(200, TimeUnit.MILLISECONDS)).isFalse();
             assertThat(group.awaitExecutionExit(Duration.ZERO)).isFalse();
 
@@ -103,7 +97,7 @@ class TaskGroupExecutionExitTest {
         CountDownLatch executionExited = new CountDownLatch(1);
         try {
             // No closeGrace configured: the wait budget is the remaining deadline at close time.
-            TaskGroup<Integer, Void> group = global.groupDraft("derived", Duration.ofMillis(300))
+            TaskGroup<Void> group = global.groupDraft("derived", Duration.ofMillis(300))
                     .par(
                             TaskKey.<Integer>named("ignoring"),
                             global.par(ParId.of("worker")),
@@ -150,7 +144,7 @@ class TaskGroupExecutionExitTest {
         try {
             // Duration.ofSeconds(Long.MAX_VALUE) overflows toNanos(); close() must saturate the
             // grace and keep waiting for the execution to exit instead of failing or skipping the wait.
-            TaskGroup<Integer, Void> group = global.groupDraft("astronomic-grace", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("astronomic-grace", TIMEOUT)
                     .closeGrace(Duration.ofSeconds(Long.MAX_VALUE))
                     .par(TaskKey.<Integer>named("ignoring"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
@@ -190,7 +184,7 @@ class TaskGroupExecutionExitTest {
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch executionExited = new CountDownLatch(1);
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("exhausted", Duration.ofMillis(300))
+            TaskGroup<Void> group = global.groupDraft("exhausted", Duration.ofMillis(300))
                     .closeGrace(Duration.ofMillis(400))
                     .par(
                             TaskKey.<Integer>named("ignoring"),
@@ -239,7 +233,7 @@ class TaskGroupExecutionExitTest {
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch executionExited = new CountDownLatch(1);
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("zero-grace", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("zero-grace", TIMEOUT)
                     .closeGrace(Duration.ZERO)
                     .par(TaskKey.<Integer>named("ignoring"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
@@ -259,8 +253,9 @@ class TaskGroupExecutionExitTest {
             // No wait at all: cancellation took effect, the execution is still parked, and close
             // returned far below any grace.
             assertThat(closeElapsedMillis).isLessThan(1000);
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertScopeCancelled(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_CALLER);
             assertThat(executionExited.getCount()).isEqualTo(1);
             assertThat(group.awaitExecutionExit(Duration.ZERO)).isFalse();
 
@@ -274,29 +269,14 @@ class TaskGroupExecutionExitTest {
     }
 
     @Test
-    void closeGraceElapseLogsTheOutstandingMemberNames() throws Exception {
+    void closeGraceElapseLeavesExecutionUnconfirmed() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Logger groupLogger = Logger.getLogger(TaskGroup.class.getName());
-        List<LogRecord> records = Collections.synchronizedList(new ArrayList<>());
-        Handler capture = new Handler() {
-            @Override
-            public void publish(LogRecord record) {
-                records.add(record);
-            }
-
-            @Override
-            public void flush() {}
-
-            @Override
-            public void close() {}
-        };
-        groupLogger.addHandler(capture);
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("warn-visible", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("close-grace", TIMEOUT)
                     .closeGrace(Duration.ofMillis(200))
                     .par(TaskKey.<Integer>named("blocked"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
@@ -308,17 +288,12 @@ class TaskGroupExecutionExitTest {
 
             group.close();
 
-            // The grace elapsed with the execution still running: the leak is visible data, naming the
-            // group and the outstanding member.
-            assertThat(records).anySatisfy(record -> {
-                assertThat(record.getLevel()).isEqualTo(Level.WARNING);
-                assertThat(record.getMessage()).contains("warn-visible").contains("blocked");
-            });
+            // The grace elapsed with the execution still running; the exit query remains authoritative.
+            assertThat(group.awaitExecutionExit(Duration.ZERO)).isFalse();
 
             release.countDown();
             assertThat(group.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
         } finally {
-            groupLogger.removeHandler(capture);
             release.countDown();
             global.close();
             executor.shutdownNow();
@@ -333,7 +308,7 @@ class TaskGroupExecutionExitTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("interrupted-entry", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("interrupted-entry", TIMEOUT)
                     .par(TaskKey.<Integer>named("blocked"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
                         awaitIgnoringInterrupt(release);
@@ -350,8 +325,9 @@ class TaskGroupExecutionExitTest {
             } finally {
                 Thread.interrupted();
             }
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertScopeCancelled(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_CALLER);
 
             release.countDown();
             assertThat(group.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
@@ -371,7 +347,7 @@ class TaskGroupExecutionExitTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("await-contract", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("await-contract", TIMEOUT)
                     .par(TaskKey.<Integer>named("blocked"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
                         release.await(10, TimeUnit.SECONDS);
@@ -423,7 +399,7 @@ class TaskGroupExecutionExitTest {
         CountDownLatch waiting = new CountDownLatch(1);
         AtomicReference<Throwable> outcome = new AtomicReference<>();
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("mid-wait", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("mid-wait", TIMEOUT)
                     .par(TaskKey.<Integer>named("blocked"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
                         awaitIgnoringInterrupt(release);
@@ -458,12 +434,12 @@ class TaskGroupExecutionExitTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
-        AtomicReference<TaskGroup<Integer, ?>> groupRef = new AtomicReference<>();
+        AtomicReference<TaskGroup<?>> groupRef = new AtomicReference<>();
         CountDownLatch groupReady = new CountDownLatch(1);
         AtomicReference<Throwable> awaitFailure = new AtomicReference<>();
         AtomicReference<Throwable> closeFailure = new AtomicReference<>();
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("self-await", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("self-await", TIMEOUT)
                     .par(TaskKey.<Integer>named("self"), global.par(ParId.of("worker")), () -> {
                         groupReady.await(5, TimeUnit.SECONDS);
                         try {
@@ -482,8 +458,8 @@ class TaskGroupExecutionExitTest {
             groupRef.set(group);
             groupReady.countDown();
 
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
             assertThat(awaitFailure.get()).isInstanceOf(IllegalStateException.class);
             assertThat(closeFailure.get()).isInstanceOf(IllegalStateException.class);
         } finally {
@@ -500,10 +476,10 @@ class TaskGroupExecutionExitTest {
                 .register(ParId.of("worker"), executor)
                 .register(ParId.of("direct"), direct)
                 .build();
-        AtomicReference<TaskGroup<String, ?>> groupRef = new AtomicReference<>();
+        AtomicReference<TaskGroup<?>> groupRef = new AtomicReference<>();
         CountDownLatch groupReady = new CountDownLatch(1);
         try {
-            TaskGroup<String, Void> group = global.groupDraft("nested-guard", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("nested-guard", TIMEOUT)
                     .par(KEY_OUTER_STRING, global.par(ParId.of("worker")), () -> {
                         groupReady.await(5, TimeUnit.SECONDS);
                         // The inner task's executor is a direct executor service, so it runs inline
@@ -545,15 +521,15 @@ class TaskGroupExecutionExitTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("observation", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("observation", TIMEOUT)
                     .par(KEY_QUICK_INTEGER, global.par(ParId.of("worker")), () -> 1)
                     .submitAll();
 
             Futures.addCallback(
                     group.futureOf(KEY_QUICK_INTEGER).completionFuture(),
-                    new FutureCallback<TaskCompletion<Integer>>() {
+                    new FutureCallback<TaskExitObservation<Integer>>() {
                         @Override
-                        public void onSuccess(@Nullable TaskCompletion<Integer> completion) {
+                        public void onSuccess(@Nullable TaskExitObservation<Integer> completion) {
                             callbackEntered.countDown();
                             awaitIgnoringInterrupt(callbackRelease);
                         }
@@ -570,8 +546,8 @@ class TaskGroupExecutionExitTest {
             assertThat(group.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
 
             callbackRelease.countDown();
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
         } finally {
             callbackRelease.countDown();
             callbackExecutor.shutdownNow();
@@ -589,13 +565,13 @@ class TaskGroupExecutionExitTest {
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger combineRuns = new AtomicInteger();
         try {
-            TaskGroup<Integer, String> group = global.groupDraft("combine-cancel", TIMEOUT)
+            TaskGroup<String> group = global.groupDraft("combine-cancel", TIMEOUT)
                     .par(TaskKey.<Integer>named("blocked"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
                         release.await(10, TimeUnit.SECONDS);
                         return 1;
                     })
-                    .combine(TaskKey.<String>named("assemble"), global.par(ParId.of("worker")), values -> {
+                    .combineValues(TaskKey.<String>named("assemble"), global.par(ParId.of("worker")), values -> {
                         combineRuns.incrementAndGet();
                         return "combined";
                     })
@@ -621,13 +597,14 @@ class TaskGroupExecutionExitTest {
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
-            TaskGroup<Integer, String> group = global.groupDraft("combine-ok", TIMEOUT)
+            TaskGroup<String> group = global.groupDraft("combine-ok", TIMEOUT)
                     .par(TaskKey.<Integer>named("value"), global.par(ParId.of("worker")), () -> 40)
-                    .combine(TaskKey.<String>named("assemble"), global.par(ParId.of("worker")), values -> "combined")
+                    .combineValues(
+                            TaskKey.<String>named("assemble"), global.par(ParId.of("worker")), values -> "combined")
                     .submitAll();
 
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
             assertThat(group.awaitExecutionExit(Duration.ZERO)).isTrue();
             // The future's own holder release sits in run()'s finally, just after completion:
             // await the probe instead of racing it.
@@ -641,17 +618,38 @@ class TaskGroupExecutionExitTest {
         }
     }
 
+    /**
+     * A group without a combine registers exactly one execution-exit slot per member: with every
+     * member settled, a zero-budget check already confirms exit rather than waiting on a slot that
+     * no execution would ever release.
+     */
+    @Test
+    void groupWithoutCombineConfirmsExitOnceEveryMemberSettled() throws Exception {
+        ParRuntime global = ParRuntime.builder().build();
+        try {
+            TaskGroup<Void> group = global.groupDraft("no-combine", TIMEOUT)
+                    .adopt(TaskKey.<String>named("adopted"), Futures.immediateFuture("done"))
+                    .submitAll();
+
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
+            assertThat(group.awaitExecutionExit(Duration.ZERO)).isTrue();
+        } finally {
+            global.close();
+        }
+    }
+
     @Test
     void emptyGroupReportsImmediateExecutionExit() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
-            TaskGroup<Void, Void> group = global.groupDraft("empty", TIMEOUT).submitAll();
+            TaskGroup<Void> group = global.groupDraft("empty", TIMEOUT).submitAll();
             assertThat(group.awaitExecutionExit(Duration.ZERO)).isTrue();
             group.close();
-            assertThat(group.completionFuture().get(2, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
         } finally {
             global.close();
             executor.shutdownNow();
@@ -667,7 +665,7 @@ class TaskGroupExecutionExitTest {
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger trueResults = new AtomicInteger();
         try {
-            TaskGroup<Integer, Void> group = global.groupDraft("multi-waiter", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("multi-waiter", TIMEOUT)
                     .par(TaskKey.<Integer>named("blocked"), global.par(ParId.of("worker")), () -> {
                         entered.countDown();
                         release.await(10, TimeUnit.SECONDS);
@@ -711,7 +709,7 @@ class TaskGroupExecutionExitTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         int[] writes = new int[2];
         try {
-            TaskGroup<Tuple2<Integer, Integer>, Void> group = global.groupDraft("visibility", TIMEOUT)
+            TaskGroup<Void> group = global.groupDraft("visibility", TIMEOUT)
                     .par(TaskKey.<Integer>named("first"), global.par(ParId.of("worker")), () -> {
                         writes[0] = 1;
                         return 1;

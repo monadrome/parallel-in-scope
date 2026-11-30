@@ -11,23 +11,16 @@ import org.jspecify.annotations.Nullable;
 /**
  * Executes a task with its scoped context, cancellation checkpoint, timing, and final observation.
  *
- * <p>The previous {@link TaskExecutionContext} is restored on exit. Execution exit is published only
- * after the user task code's {@code finally} has completed and its captured execution reference has been
- * released. Workload diagnostics must not replace the execution's own value or failure.
+ * <p>{@link #call()} installs the task's {@link TaskExecutionContext} first, then marks the start,
+ * runs the entry checkpoint and the user task code, and marks the end; it then clears the current
+ * task and restores the previous one, so a nested inline execution observes outer, task, outer.
+ * Execution exit is published only after the user task code's {@code finally} has completed and its
+ * captured execution reference has been released.
  *
  * @param <V> return value type
- * @author Eric Lin (linqinghua4 at gmail dot com)
  */
 final class ScopedCallable<V> implements Callable<V> {
 
-    /*
-     * The user task code (plus any decorator chain), held in a one-way releasable slot. call()'s finally
-     * clears it after the user task code's own finally has exited, so neither this wrapper nor anything
-     * retaining it (for example the TTL wrapper) keeps the user closure reachable once the execution has
-     * ended. Written by the worker thread only; read by the worker and by test probes, hence the
-     * volatile slot. Plain volatile reads and writes are enough: the slot only ever moves from set
-     * to cleared, so it needs no CAS.
-     */
     private volatile @Nullable Callable<V> delegate;
 
     private final Ticker ticker;
@@ -47,45 +40,18 @@ final class ScopedCallable<V> implements Callable<V> {
         try {
             taskContext.markStarted(ticker.read());
             Checkpoints.checkpoint();
-            // the delegate is released only after call() returns (releaseDelegate in finally)
-            return callTimed(checkNotNull(delegate));
+            return checkNotNull(delegate).call();
         } finally {
-            // delegate.call() has returned, so the user task code's finally has exited: release the
-            // one-way holder before publishing execution exit, and a waiter that observes EXITED never
-            // sees this wrapper still referencing the user closure.
             releaseDelegate();
             taskContext.markEnded(ticker.read());
-            // Publish execution exit after the user task code's finally: the end time marked above is then
-            // final before the observation barrier can publish. The outer future finally retries
-            // this as a fallback; the shared atomic state releases the slot exactly once.
-            TaskExecutionState executionState = taskContext.executionState();
-            if (executionState != null) {
-                executionState.exited();
+            ExecutionRecord record = taskContext.executionRecord();
+            if (record != null) {
+                record.exited();
             }
-            // Observation futures read the completed task explicitly and never inherit an implicit
-            // current-task identity, even when this callable ran inline inside another task.
             TaskExecutionContext.restore(null);
-            // The restore above already left the slot removed, so re-restoring a null previous
-            // task would just be a second ThreadLocalMap.remove on the common top-level path.
-            // A non-null previous task still restores the enclosing task.
+            // restore(null) already removed the slot, so a null previous task needs no second remove.
             if (previousTask != null) {
                 TaskExecutionContext.restore(previousTask);
-            }
-        }
-    }
-
-    /**
-     * Runs the execution inside its workload-fit timing, if it is screened. The timing ends before
-     * {@link #call()}'s cleanup begins and never throws, so the caller sees the execution's own result
-     * or exception.
-     */
-    private V callTimed(Callable<V> taskCode) throws Exception {
-        WorkloadFit.Timing timing = WorkloadFit.start(taskContext.multiTaskContext());
-        try {
-            return taskCode.call();
-        } finally {
-            if (timing != null) {
-                timing.stop();
             }
         }
     }
@@ -104,6 +70,11 @@ final class ScopedCallable<V> implements Callable<V> {
         return delegate == null;
     }
 
+    /**
+     * Returns a diagnostic string; the user task code renders as its class and identity hash,
+     * since its own {@code toString} may be expensive, buggy, or leak data, and as "released"
+     * once execution exit has permanently cleared the reference.
+     */
     @Override
     public String toString() {
         Callable<V> taskCode = delegate;
@@ -112,7 +83,7 @@ final class ScopedCallable<V> implements Callable<V> {
                 + taskContext.multiTaskContext().name()
                 + '\''
                 + ", delegate="
-                + (taskCode == null ? "released" : taskCode)
+                + (taskCode == null ? "released" : ResultObjects.render(taskCode, this))
                 + ", taskIndex="
                 + taskContext.taskIndex()
                 + ", submitTime="

@@ -18,51 +18,49 @@ import org.jspecify.annotations.Nullable;
  * Per-task observation sink backing {@link TaskFuture#completionFuture()}.
  *
  * <p>The sink is a {@link SettableFuture} that is set exactly once with the task's final immutable
- * {@link TaskCompletion} snapshot. Publication waits out the window in which the task future is
+ * {@link TaskExitObservation} snapshot. Publication waits out the window in which the task future is
  * already terminal but the user task code's {@code finally} has not run yet: an instrumented task
- * publishes only after its future has settled <em>and</em> its {@link TaskExecutionState} slot reached
+ * publishes only after its future has settled <em>and</em> its {@link ExecutionRecord} slot reached
  * {@code EXITED} or {@code SKIPPED}, so the recorded end time is always final. A submission-failure
  * snapshot may be published before the task future settles, so a cancellation cascade cannot
  * replace the recorded handoff failure with a cancellation.
  *
  * <p>User task failure, cancellation, and rejection all complete the observation future
- * <em>successfully</em> with the real outcome data; a publication failure is an implementation
+ * <em>successfully</em> with the real termination data; a publication failure is an implementation
  * defect and must never leave the sink pending. Callers receive a fixed read-only view whose {@code
  * cancel(...)} returns {@code false} and propagates nowhere.
  *
  * @param <T> the task result type
  */
 final class TaskObservation<T> {
-    /*
-     * The two barrier signals arrive on arbitrary threads (the worker, a cancelling thread, or a
-     * rejecting submitter); an atomic countdown publishes on whichever signal arrives last, and the
-     * happens-before edges of the countdown make the other signal's writes — the final end time,
-     * the terminal future state — visible to the publishing thread.
-     */
 
     private static final Logger LOGGER = Logger.getLogger(TaskObservation.class.getName());
 
-    private final SettableFuture<TaskCompletion<T>> sink = SettableFuture.create();
-    private final ListenableFuture<TaskCompletion<T>> view;
-    private final Supplier<TaskCompletion<T>> settledSnapshot;
+    private final SettableFuture<TaskExitObservation<T>> sink = SettableFuture.create();
+    private final ListenableFuture<TaskExitObservation<T>> view;
+    private final Supplier<TaskExitObservation<T>> settledSnapshot;
     private final AtomicInteger pendingSignals;
+
+    /** The execution record this observation waits on; null on the shapes with no direct execution. */
+    private final @Nullable ExecutionRecord executionRecord;
 
     /** Identity for {@link #publishSkipped}; null on the shapes no unit backs. */
     private final @Nullable String taskName;
 
-    private final @Nullable TaskId<TaskUnit> unitId;
+    private final TaskId.@Nullable Unit unitId;
     private final int taskIndex;
     private final long submitTimeNanos;
 
     private TaskObservation(
-            Supplier<TaskCompletion<T>> settledSnapshot,
-            int pendingSignals,
+            Supplier<TaskExitObservation<T>> settledSnapshot,
+            @Nullable ExecutionRecord executionRecord,
             @Nullable String taskName,
-            @Nullable TaskId<TaskUnit> unitId,
+            TaskId.@Nullable Unit unitId,
             int taskIndex,
             long submitTimeNanos) {
         this.settledSnapshot = settledSnapshot;
-        this.pendingSignals = new AtomicInteger(pendingSignals);
+        this.executionRecord = executionRecord;
+        this.pendingSignals = new AtomicInteger(executionRecord == null ? 1 : 2);
         this.taskName = taskName;
         this.unitId = unitId;
         this.taskIndex = taskIndex;
@@ -78,15 +76,15 @@ final class TaskObservation<T> {
     static <T> TaskObservation<T> forTask(TaskExecutionContext context, ListenableFuture<T> settle) {
         TaskObservation<T> observation = new TaskObservation<>(
                 () -> settledSnapshot(context, settle),
-                context.executionState() == null ? 1 : 2,
+                context.executionRecord(),
                 context.multiTaskContext().name(),
                 context.multiTaskContext().unitId(),
                 context.taskIndex(),
                 context.submitTimeNanos());
         settle.addListener(observation::signal, directExecutor());
-        TaskExecutionState taskCode = context.executionState();
-        if (taskCode != null) {
-            taskCode.terminal().addListener(observation::signal, directExecutor());
+        ExecutionRecord record = observation.executionRecord;
+        if (record != null) {
+            record.terminal().addListener(observation::signal, directExecutor());
         }
         return observation;
     }
@@ -98,7 +96,7 @@ final class TaskObservation<T> {
      */
     static <T> TaskObservation<T> unattributed(String taskName, CancellationToken token, ListenableFuture<T> settle) {
         TaskObservation<T> observation = new TaskObservation<>(
-                () -> settledSnapshot(taskName, null, 0, 0, 0, 0, token, settle), 1, taskName, null, 0, 0);
+                () -> settledSnapshot(taskName, null, 0, 0, 0, 0, token, settle), null, taskName, null, 0, 0);
         settle.addListener(observation::signal, directExecutor());
         return observation;
     }
@@ -108,8 +106,8 @@ final class TaskObservation<T> {
      * {@code settle} terminates. This shape carries no per-task identity and cannot be published
      * through {@link #publishSkipped}.
      */
-    static <T> TaskObservation<T> of(Supplier<TaskCompletion<T>> snapshot, ListenableFuture<?> settle) {
-        TaskObservation<T> observation = new TaskObservation<>(snapshot, 1, null, null, 0, 0);
+    static <T> TaskObservation<T> of(Supplier<TaskExitObservation<T>> snapshot, ListenableFuture<?> settle) {
+        TaskObservation<T> observation = new TaskObservation<>(snapshot, null, null, null, 0, 0);
         settle.addListener(observation::signal, directExecutor());
         return observation;
     }
@@ -118,14 +116,24 @@ final class TaskObservation<T> {
      * Publishes the final snapshot of a task prevented from starting. Start and end times are zero.
      * First writer wins: a concurrent publication keeps whichever snapshot was published first.
      */
-    void publishSkipped(TaskOutcome outcome, @Nullable Throwable failure) {
+    void publishSkipped(TaskTermination<T> termination, @Nullable Throwable failure) {
         Verify.verify(unitId != null, "an observation with no unit cannot publish a skipped snapshot");
-        publish(TaskCompletion.snapshot(
-                Verify.verifyNotNull(taskName), unitId, taskIndex, submitTimeNanos, 0, 0, outcome, null, failure));
+        publish(TaskExitObservation.snapshot(
+                Verify.verifyNotNull(taskName), unitId, taskIndex, submitTimeNanos, 0, 0, termination, null, failure));
+    }
+
+    /**
+     * The execution record of the task this observation belongs to, or {@code null} when the view
+     * has no direct execution: a derived view, the group completion summary, or a test-created task
+     * outside any tracked submission. Prepared tasks and adopted members both carry one.
+     */
+    @Nullable
+    ExecutionRecord executionRecord() {
+        return executionRecord;
     }
 
     /** The read-only observation view handed to callers; {@code cancel(...)} returns {@code false}. */
-    ListenableFuture<TaskCompletion<T>> view() {
+    ListenableFuture<TaskExitObservation<T>> view() {
         return view;
     }
 
@@ -135,15 +143,8 @@ final class TaskObservation<T> {
      * the task's listener fan-out.
      */
     private void signal() {
-        /*
-         * The settle listener precedes the batch attribution pin and the token's fail-fast bind.
-         * Guava stops listener fan-out on Error, so a snapshot-construction failure escaping here
-         * could leave the attribution pin pending and freeze waiting forever. Build the snapshot
-         * inside the guard and end the observation exceptionally on failure.
-         */
-
         if (pendingSignals.decrementAndGet() == 0) {
-            TaskCompletion<T> snapshot;
+            TaskExitObservation<T> snapshot;
             try {
                 snapshot = settledSnapshot.get();
             } catch (Throwable snapshotFailure) {
@@ -177,17 +178,7 @@ final class TaskObservation<T> {
      * Publishes the finalized snapshot without letting a caller's listener escape into the path
      * that runs this.
      */
-    private void publish(TaskCompletion<T> snapshot) {
-        /*
-         * The sink is caller-reachable through TaskFuture.completionFuture(), and a listener
-         * registered with a direct executor runs inline here, on whichever thread completed the
-         * task. Guava's listener fan-out catches RuntimeException but not Error, and this method is
-         * itself a listener on the task future — registered before the framework's own completion
-         * listener — so an Error escaping a caller's listener would abort the rest of the fan-out
-         * and the task would never be counted by its group. The snapshot is committed before Guava
-         * runs any listener, so swallowing here cannot lose it.
-         */
-
+    private void publish(TaskExitObservation<T> snapshot) {
         try {
             sink.set(snapshot);
         } catch (Throwable failure) {
@@ -200,34 +191,77 @@ final class TaskObservation<T> {
         try {
             LOGGER.log(Level.SEVERE, "an observation listener failed", failure);
         } catch (Throwable ignored) {
-            // Deliberately swallowed: the publication above matters more than the diagnostic.
         }
     }
 
     /** Wraps a sink in a fixed view that never propagates cancellation to it. */
     static <V> ListenableFuture<V> readOnly(ListenableFuture<V> sink) {
-        return new ForwardingListenableFuture<V>() {
-            @Override
-            protected ListenableFuture<V> delegate() {
-                return sink;
-            }
+        return new ReadOnlyView<>(sink);
+    }
 
-            @Override
-            public boolean cancel(boolean mayInterruptIfRunning) {
-                return false;
+    /**
+     * A fixed read-only view over a sink future: {@code cancel(...)} returns {@code false} and
+     * propagates nowhere. The view owns its diagnostic identity, so rendering it names the view
+     * and its own status rather than the sink it forwards to.
+     */
+    private static final class ReadOnlyView<V> extends ForwardingListenableFuture<V> {
+        private final ListenableFuture<V> sink;
+
+        private ReadOnlyView(ListenableFuture<V> sink) {
+            this.sink = sink;
+        }
+
+        @Override
+        protected ListenableFuture<V> delegate() {
+            return sink;
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            return false;
+        }
+
+        /**
+         * Returns a diagnostic string in Guava's future envelope: {@code
+         * ReadOnlyView@identityHash[status=...]}. A successful result renders as {@code
+         * SimpleClassName@identityHash} and a failure as its type only, never through user
+         * rendering code or messages. The format is for logs and debuggers, not for parsing.
+         */
+        @Override
+        public String toString() {
+            return "ReadOnlyView@" + Integer.toHexString(System.identityHashCode(this)) + "[status=" + statusBranch()
+                    + ']';
+        }
+
+        /**
+         * The status branch of the envelope, mirroring Guava's {@code AbstractFuture}: {@code
+         * CANCELLED}, {@code PENDING}, {@code SUCCESS} with the value's identity, or {@code
+         * FAILURE} with the cause's type. The branch reads nothing after the done check, so the
+         * pending text cannot contradict a later completion; the outcome read degrades to {@code
+         * UNKNOWN} rather than throwing out of a diagnostic.
+         */
+        private String statusBranch() {
+            if (isCancelled()) {
+                return "CANCELLED";
             }
-        };
+            if (!isDone()) {
+                return "PENDING";
+            }
+            return ResultObjects.doneBranch(sink, this);
+        }
     }
 
     /**
      * Builds the final snapshot of a settled task from its execution context: identity, timings,
-     * outcome, and — on success — result read straight from the terminal future. Cancellation is
-     * attributed through the token chain, never guessed from {@code isCancelled()} alone; the
+     * termination, and — on success — result read straight from the terminal future. Cancellation
+     * is attributed through the token chain, never guessed from {@code isCancelled()} alone; the
      * token's committed state is read only after the future is terminal. A batch or group result
-     * replaces this outcome with the frozen attribution through {@code TaskCompletion.withResult};
-     * only package-private observation futures (a task's own and the batch aggregate) publish it unchanged.
+     * replaces this termination with the frozen attribution through {@code
+     * TaskExitObservation.withResult}; only package-private observation futures (a task's own and
+     * the batch aggregate) publish it unchanged.
      */
-    private static <T> TaskCompletion<T> settledSnapshot(TaskExecutionContext context, ListenableFuture<T> settle) {
+    private static <T> TaskExitObservation<T> settledSnapshot(
+            TaskExecutionContext context, ListenableFuture<T> settle) {
         MultiTaskContext unit = context.multiTaskContext();
         return settledSnapshot(
                 unit.name(),
@@ -240,52 +274,50 @@ final class TaskObservation<T> {
                 settle);
     }
 
-    private static <T> TaskCompletion<T> settledSnapshot(
+    private static <T> TaskExitObservation<T> settledSnapshot(
             String taskName,
-            @Nullable TaskId<TaskUnit> unitId,
+            TaskId.@Nullable Unit unitId,
             int taskIndex,
             long submitTimeNanos,
             long startTimeNanos,
             long endTimeNanos,
             CancellationToken token,
             ListenableFuture<T> settle) {
+        TaskTermination<T> termination = Task.settleTermination(taskName, token, settle);
         if (settle.isCancelled()) {
-            return TaskCompletion.snapshot(
+            return TaskExitObservation.snapshot(
                     taskName,
                     unitId,
                     taskIndex,
                     submitTimeNanos,
                     startTimeNanos,
                     endTimeNanos,
-                    TokenOutcomes.forCancelled(token, TaskOutcome.MEMBER_CANCELLED),
+                    termination,
                     null,
                     null);
         }
         try {
-            // The future is terminal here, so read it with Futures.getDone: unlike get(), it never
-            // throws InterruptedException on a thread that happens to carry the interrupt flag.
-            return TaskCompletion.snapshot(
+            return TaskExitObservation.snapshot(
                     taskName,
                     unitId,
                     taskIndex,
                     submitTimeNanos,
                     startTimeNanos,
                     endTimeNanos,
-                    TaskOutcome.SUCCESS,
+                    termination,
                     Futures.getDone(settle),
                     null);
         } catch (ExecutionException failure) {
-            Throwable cause = failure.getCause();
-            return TaskCompletion.snapshot(
+            return TaskExitObservation.snapshot(
                     taskName,
                     unitId,
                     taskIndex,
                     submitTimeNanos,
                     startTimeNanos,
                     endTimeNanos,
-                    Task.classifyFailure(token, cause),
+                    termination,
                     null,
-                    cause);
+                    failure.getCause());
         }
     }
 }
