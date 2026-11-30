@@ -8,10 +8,11 @@ retired inventory ids once for traceability.
 ## Before the v0.5.0 release
 
 - At the release merge, replace `blob/dev/v0.5.0/` with `blob/main/` in the
-  7 source links of `docs/en/index.md` and `docs/zh/index.md` (find them
-  with `grep -rn "blob/dev/v0.5.0" docs/`). All are live navigation to
-  GitHub-only demo and integrations content; none are dated notes, so no
-  per-link judgment is needed. Flipping earlier 404s the integrations
+  source links found by `grep -rn "blob/dev/v0.5.0" docs/`: the demo and
+  integrations links in `docs/en/index.md` and `docs/zh/index.md`, and the
+  CHANGELOG link at the top of `docs/en/user-guide.md` and
+  `docs/zh/user-guide.md`. All are live navigation to GitHub-only content;
+  none are dated notes, so no per-link judgment is needed. Flipping earlier 404s the integrations
   links (no `integrations/` tree on `main` yet) and points the demo links
   at pre-v0.5.0 content (was O-18).
 
@@ -42,9 +43,9 @@ entries harvested from reclassified proposals cite the retired proposal id.
   unchecked (group) exception reads with concrete consuming code; do not add
   a throwing-callback family to unify the surface (was P0022).
 - Teach in the user guide that an empty batch `failedTaskResult()` for a pure
-  timeout does not mean all tasks succeeded, and that `FAIL_FAST` covers both
-  ran-then-cancelled and never-submitted elements, so the outcome alone cannot
-  reconstruct execution history (was P0022).
+  timeout does not mean all tasks succeeded, and that `ABORTED_BY_FAIL_FAST`
+  covers both ran-then-cancelled and never-submitted elements, so the
+  termination alone cannot reconstruct execution history (was P0022).
 - Verify CHANGELOG entries for 0.3 development items misplaced in the 0.2
   section against their introducing commits, de-duplicate, and re-home them;
   published wording typos stay (was P0022).
@@ -53,9 +54,9 @@ entries harvested from reclassified proposals cite the retired proposal id.
 - Co-source compilable documentation examples with the demo/consumer where a
   narrow sample shows real value, instead of a full-surface API cache
   (was P0022).
-- Re-check user-guide wording that names the removed executor tags and the
-  package-private `SubmissionException`; user docs must not present
-  package-private types as user-facing API (was P0022).
+- Re-check user-guide wording that names the package-private
+  `SubmissionException`; user docs must not present package-private types as
+  user-facing API (was P0022).
 - Handle the zh philosophy int-code narrative, the frontmatter and duplicate
   graveyard overlap, and the docs bilingual length differences by content
   value (was P0022).
@@ -78,8 +79,6 @@ entries harvested from reclassified proposals cite the retired proposal id.
   member-value double-fold elimination, or derived projections for frequent
   graph queries. No caching or index without current-version measurements;
   linear lookup in small groups is not a proven regression (was P0027).
-- Re-check `GroupDraftContractTest` narration, banners, and stale
-  `IO_BOUND`/`rejectEnqueue` rationale against the current context (was P0029).
 - Review ownership of the `CancellationTokenTest` wait helper and the
   convergence/`CheckpointsOutcome` helper documentation (was P0029).
 - Rule on `TaskFutureTest` placeholder negative assertions against the real
@@ -92,8 +91,6 @@ entries harvested from reclassified proposals cite the retired proposal id.
   production delegation call paths (was P0030).
 - Package-level `CheckReturnValue` needs fresh real-hit evidence over the
   current class/interface-level rules (was P0030).
-- Argue the `fullyLock` narrow-suppression refactor separately from the
-  wrong-lock protocol fix (was P0030).
 - Decide the annotation use for `submissionExecutorIsAdapter` and
   `TaskExecutionContext` timing queries, and the ignore policy for
   `awaitQuiescence`/`awaitExecutionExit` boolean results (was P0030).
