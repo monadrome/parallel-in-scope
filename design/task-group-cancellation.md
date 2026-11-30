@@ -15,7 +15,7 @@ longer task reasons, and a task's cancellation reason is expressed only by `Canc
 deadline, or request entry; a recorded member failure outranks every cancellation in the scope
 termination, even one that committed first.
 
-### 8.1 Token structure {#token-structure}
+### 8.1 Token structure <a id="token-structure"></a>
 
 No public `GroupCancellationToken` is added, and there is no public group run handle or
 member-direct-cancel entry: a group's execution-cancellation sources are explicit deadlines,
@@ -43,7 +43,7 @@ When a member deadline expires before the group deadline, the timeout listener o
 token must escalate the timeout into `groupToken.timeoutCancel()`, so the group converges to
 `TIMEOUT` instead of fail-fast `FAILED`.
 
-### 8.2 Direct member cancellation {#direct-member-cancellation}
+### 8.2 Direct member cancellation <a id="direct-member-cancellation"></a>
 
 A member future (or member token) is cancelled directly (a package-private entry; no member
 handle exists on the public surface):
@@ -79,7 +79,7 @@ Siblings cancelled by propagation are recorded `FAIL_FAST`; they must not show u
 "cancelled". Under `JoinPolicy.AWAIT_ALL` a member failure cancels nothing; the group converges
 when every member has settled.
 
-### 8.4 Deadline {#group-deadline}
+### 8.4 Deadline <a id="group-deadline"></a>
 
 The logical deadline is computed at a uniform start on the submission-preparation boundary; time
 spent in the chained declaration phase does not count against the group timeout:
@@ -170,7 +170,7 @@ a checkpoint, so it must not be assumed to reach only PROPAGATED_CANCELLED. A ne
 timeout appears to the outer layer only as a member failure — whoever owns the deadline that
 fired reports TIMEOUT.
 
-### 8.4.1 The token → outcome attribution mapping (single implementation) {#outcome-attribution-mapping}
+### 8.4.1 The token → outcome attribution mapping (single implementation) <a id="outcome-attribution-mapping"></a>
 
 The "read the token to attribute the outcome" mapping above is implemented exactly once, in the
 root package's package-private `TokenOutcomes.forCancelled(token, whenUncommitted)`, shared by
@@ -226,7 +226,7 @@ rerouted to the shared mapping and attributed by token (with `whenUncommitted` f
 committed on the token is still `USER_FAILURE`). `TaskGroup.memberCompleted` and the batch
 settle classification both perform this rerouting.
 
-### 8.5 close and execution exit {#close-and-execution-exit}
+### 8.5 close and execution exit <a id="close-and-execution-exit"></a>
 
 `close()` (package-private; `runAll()`'s synchronous cleanup reuses the same budget rule through
 `finish()`) adopts "cancel + independent close-grace wait" semantics:

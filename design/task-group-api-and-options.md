@@ -69,7 +69,7 @@ The declaration chain (`GroupStart`/`GroupStep`/`CombinedGroupStep`), the value 
 [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md); this section
 constrains only option types and result types.
 
-### 3.2 Options: one type per scope {#scope-options}
+### 3.2 Options: one type per scope <a id="scope-options"></a>
 
 Options appear in exactly two kinds of positions: **scopes** (Batch, Group) and **single task
 executions** (member, combine). The three roles' field sets are mutually distinct, so each has

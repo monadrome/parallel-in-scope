@@ -104,7 +104,7 @@ only on Guava, `ExecutorIdentity`, `ParId`, and `TaskNode` — never on the kern
 `MultiTaskContext` creates and holds its own `TaskNode` at resolution; nodes never reference it
 back. The graph holds no tokens, futures, or structural-parent chains.
 
-## 4. Admission points {#admission-points}
+## 4. Admission points <a id="admission-points"></a>
 
 | Admission | Waiter | Awaited |
 |---|---|---|

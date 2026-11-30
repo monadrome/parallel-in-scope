@@ -180,7 +180,7 @@ This kernel serves both `Par.map()` and Group, avoiding two sets of
 cancellation/phase/TTL/ScopedCallable implementations. Batch keeps `SlidingWindowSubmitter`'s
 sliding window on top of it; Group uses no sliding window.
 
-### 7.4 Batch call arguments {#batch-call-arguments}
+### 7.4 Batch call arguments <a id="batch-call-arguments"></a>
 
 Ordinary Par.map MUST reject a null mapping function before preparation, empty-input return, or
 executor submission, expressed as a NullPointerException carrying the parameter name for a
