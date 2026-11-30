@@ -1,27 +1,1123 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>parallel-in-scope 使用入口</title>
-  <style>
-    body { max-width: 760px; margin: 48px auto; padding: 0 24px; color: #1b242b; font: 16px/1.65 system-ui, sans-serif; }
-    h1 { margin-bottom: 8px; }
-    code { background: #edf2f5; padding: 2px 5px; }
-    a { color: #006b73; }
-    pre { overflow: auto; background: #102128; color: #eef6f4; padding: 18px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>parallel-in-scope 可视化使用指南</title>
+<style>
+:root {
+  --bg: #f7f8fa; --fg: #1d2330; --muted: #5b6475; --card: #ffffff; --border: #dde1e8;
+  --accent: #2f5fd0; --accent-soft: #e6edfb; --code-bg: #f1f3f7; --code-fg: #1d2330;
+  --ok: #1f8a4c; --ok-soft: #e3f4ea; --fail: #c23a3a; --fail-soft: #fbe6e6;
+  --cancel: #b26b00; --cancel-soft: #fdf0dc; --wait: #6b7280; --wait-soft: #eceef2;
+  --run: #2f5fd0; --run-soft: #e6edfb;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b; --fg: #e3e7ee; --muted: #9aa3b2; --card: #1a1e26; --border: #2c323d;
+    --accent: #7aa2ff; --accent-soft: #1f2a44; --code-bg: #0f1217; --code-fg: #dfe5ef;
+    --ok: #5cc98a; --ok-soft: #173326; --fail: #f07878; --fail-soft: #3a1b1d;
+    --cancel: #f0b357; --cancel-soft: #3a2a12; --wait: #9aa3b2; --wait-soft: #252a33;
+    --run: #7aa2ff; --run-soft: #1f2a44;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+}
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+:not(pre) > code { background: var(--code-bg); padding: 0 .3em; border-radius: 4px; font-size: .9em; }
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); max-width: 1280px; margin: 0 auto; }
+.toc {
+  position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto;
+  padding: 20px 14px 40px 20px; border-right: 1px solid var(--border); font-size: 13.5px;
+}
+.toc .brand { font-weight: 700; font-size: 15px; display: block; margin-bottom: 12px; color: var(--fg); text-decoration: none; }
+.toc h2 { font-size: 12px; text-transform: none; letter-spacing: .04em; color: var(--muted); margin: 16px 0 4px; }
+.toc ul { list-style: none; margin: 0; padding: 0; }
+.toc li a { display: block; padding: 2px 8px; border-radius: 6px; color: var(--fg); text-decoration: none; }
+.toc li a:hover { background: var(--accent-soft); }
+.toc li a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.toc .fid { color: var(--muted); font-size: 11.5px; margin-right: 4px; }
+main { padding: 28px 40px 80px; min-width: 0; }
+header.hero h1 { font-size: 28px; margin: 0 0 6px; line-height: 1.3; }
+header.hero p { margin: 6px 0; color: var(--muted); }
+.coords { display: inline-block; margin-top: 4px; }
+.entry-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 18px 0 8px; }
+.entry-grid a {
+  display: block; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--card); text-decoration: none; color: var(--fg);
+}
+.entry-grid a:hover { border-color: var(--accent); }
+.entry-grid strong { display: block; font-size: 14px; }
+.entry-grid span { color: var(--muted); font-size: 12.5px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 14px; }
+h2.group {
+  font-size: 21px; margin: 44px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--border);
+}
+section.feat {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px 22px; margin: 16px 0; scroll-margin-top: 12px;
+}
+section.feat h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.4; }
+section.feat h3 .fid {
+  font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft);
+  border-radius: 999px; padding: 1px 8px; margin-right: 8px; vertical-align: 2px;
+}
+section.feat p { margin: 8px 0; }
+section.feat ul.facts { margin: 8px 0; padding-left: 1.3em; }
+section.feat ul.facts li { margin: 3px 0; }
+.more { font-size: 13.5px; color: var(--muted); }
+.code { position: relative; margin: 12px 0; }
+.code pre {
+  margin: 0; padding: 14px 16px; background: var(--code-bg); color: var(--code-fg);
+  border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; font-size: 13px; line-height: 1.55;
+}
+.code .copy {
+  position: absolute; top: 6px; right: 6px; font-size: 12px; padding: 2px 10px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--muted);
+}
+.code .copy:hover { color: var(--accent); border-color: var(--accent); }
+.cm { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14px; }
+th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); font-weight: 600; }
+figure { margin: 12px 0; }
+figure svg { width: 100%; height: auto; display: block; max-width: 720px; }
+figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+svg text { fill: var(--fg); font-size: 12.5px; }
+svg .t-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+svg .t-muted { fill: var(--muted); }
+svg .t-fail { fill: var(--fail); }
+svg .box { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+svg .box-accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .box-fail { fill: var(--fail-soft); stroke: var(--fail); stroke-width: 1.5; }
+svg .edge { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+svg .edge-fail { stroke: var(--fail); stroke-width: 2; fill: none; }
+svg .ah { fill: var(--muted); }
+svg .ah-fail { fill: var(--fail); }
+svg .bar { fill: var(--run-soft); stroke: var(--run); stroke-width: 1.2; }
+svg .bar-short { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.2; }
+svg .bar-cut { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 4 3; }
+svg .axis { stroke: var(--muted); stroke-width: 1; }
+svg .deadline { stroke: var(--fail); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.tablist { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.tablist [role="tab"] {
+  font: inherit; font-size: 13px; padding: 4px 12px; cursor: pointer; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--card); color: var(--fg);
+}
+.tablist [role="tab"][aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tabpanel { border: 1px dashed var(--border); border-radius: 10px; padding: 12px 14px; }
+.tabpanel p { margin: 8px 0 0; font-size: 14px; }
+ol.cells { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+ol.cells li {
+  width: 92px; padding: 6px 4px; border-radius: 8px; text-align: center; font-size: 13px;
+  border: 1.5px solid var(--wait); background: var(--wait-soft); line-height: 1.35;
+}
+ol.cells li small { display: block; font-size: 10.5px; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+ol.cells li.s-ok { border-color: var(--ok); background: var(--ok-soft); }
+ol.cells li.s-run { border-color: var(--run); background: var(--run-soft); }
+ol.cells li.s-fail { border-color: var(--fail); background: var(--fail-soft); }
+ol.cells li.s-cancel { border-color: var(--cancel); background: var(--cancel-soft); }
+ol.cells li.in-window { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1.5px solid; }
+.legend .l-ok { border-color: var(--ok); background: var(--ok-soft); }
+.legend .l-run { border-color: var(--run); background: var(--run-soft); }
+.legend .l-wait { border-color: var(--wait); background: var(--wait-soft); }
+.legend .l-fail { border-color: var(--fail); background: var(--fail-soft); }
+.legend .l-cancel { border-color: var(--cancel); background: var(--cancel-soft); }
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1.25fr); gap: 0; margin: 12px 0; font-size: 14px; }
+.flow .q, .flow .a { border-radius: 8px; padding: 8px 12px; border: 1.5px solid var(--border); background: var(--card); }
+.flow .q { background: var(--code-bg); }
+.flow .a.fail { border-color: var(--fail); background: var(--fail-soft); }
+.flow .a.cancel { border-color: var(--cancel); background: var(--cancel-soft); }
+.flow .a.ok { border-color: var(--ok); background: var(--ok-soft); }
+.flow .yes { align-self: center; text-align: center; color: var(--muted); font-size: 12.5px; }
+.flow .no { grid-column: 1; text-align: center; color: var(--muted); font-size: 12.5px; padding: 2px 0; }
+.flow .gap { grid-column: 2 / 4; }
+.steps { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 12px 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li {
+  flex: 1 1 180px; border: 1.5px solid var(--accent); background: var(--accent-soft); border-radius: 10px;
+  padding: 10px 12px; font-size: 13.5px; position: relative; counter-increment: step;
+}
+.steps li::before {
+  content: counter(step); display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center;
+  border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 12px; margin-right: 6px;
+}
+.steps li strong { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.tree { font-size: 13.5px; margin: 10px 0; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 10px; }
+.tree ul { list-style: none; margin: 4px 0 0 18px; padding: 0; border-left: 1.5px solid var(--border); }
+.tree li { padding: 2px 0 2px 12px; }
+.tag { display: inline-block; font-size: 11.5px; padding: 0 6px; border-radius: 4px; margin-left: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.fail { background: var(--fail-soft); color: var(--fail); }
+.tag.cancel { background: var(--cancel-soft); color: var(--cancel); }
+.note { border-left: 3px solid var(--cancel); background: var(--cancel-soft); padding: 8px 12px; border-radius: 0 8px 8px 0; font-size: 14px; margin: 10px 0; }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13.5px; color: var(--muted); }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .toc { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 14px 16px; }
+  .toc .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 16px; }
+  main { padding: 20px 16px 60px; }
+  .flow { grid-template-columns: 1fr; }
+  .flow .yes { text-align: left; padding: 2px 0 2px 12px; }
+  .flow .yes::after { content: " ↓"; }
+  .flow .no, .flow .gap { grid-column: 1; }
+}
+</style>
 </head>
 <body>
-  <h1>使用入口</h1>
-  <p>旧交互式页面使用了已移除的 <code>ParConfig</code> 和 <code>ParOptions</code>。当前 API 先构建 <code>ParRuntime</code>，用 <code>ParId</code> 注册执行器，再从其中取得已绑定执行器的 <code>Par</code>；任务组以一次性链式声明，成员用 <code>TaskKey&lt;T&gt;</code> 类型化 key 标识。</p>
-  <pre>ParRuntime global = ParRuntime.builder()
-    .register(ParId.of("io"), executor)
-    .build();
+<div class="layout">
+<nav class="toc" aria-label="目录">
+  <a class="brand" href="#top">parallel-in-scope 使用入口</a>
+  <div class="groups">
+  <div>
+    <h2>上手</h2>
+    <ul>
+      <li><a href="#f01"><span class="fid">F01·F02</span>运行时与 Par 拓扑</a></li>
+      <li><a href="#f03"><span class="fid">F03</span>执行器注册规则</a></li>
+      <li><a href="#f32"><span class="fid">F32</span>空值安全 API</a></li>
+    </ul>
+  </div>
+  <div>
+    <h2>批次</h2>
+    <ul>
+      <li><a href="#f04"><span class="fid">F04</span>Par.map</a></li>
+      <li><a href="#f05"><span class="fid">F05</span>滑动窗口</a></li>
+      <li><a href="#f06"><span class="fid">F06</span>JoinPolicy</a></li>
+      <li><a href="#f07"><span class="fid">F07</span>mapAndCombine</a></li>
+    </ul>
+  </div>
+  <div>
+    <h2>任务组</h2>
+    <ul>
+      <li><a href="#f08"><span class="fid">F08</span>一次性任务组</a></li>
+      <li><a href="#f09"><span class="fid">F09</span>类型化 key</a></li>
+      <li><a href="#f10"><span class="fid">F10</span>终端 combine</a></li>
+      <li><a href="#f11"><span class="fid">F11</span>TaskOptions</a></li>
+      <li><a href="#f12"><span class="fid">F12</span>收养 future</a></li>
+    </ul>
+  </div>
+  <div>
+    <h2>结果与终止</h2>
+    <ul>
+      <li><a href="#f13"><span class="fid">F13</span>ImmediateResult</a></li>
+      <li><a href="#f14"><span class="fid">F14</span>终止词汇</a></li>
+      <li><a href="#f15"><span class="fid">F15</span>作用域终止</a></li>
+      <li><a href="#f16"><span class="fid">F16</span>聚合读取与抛出规则</a></li>
+      <li><a href="#f23"><span class="fid">F23</span>退出观测</a></li>
+      <li><a href="#f28"><span class="fid">F28</span>Guava / CompletableFuture</a></li>
+    </ul>
+  </div>
+  <div>
+    <h2>取消、超时与中断</h2>
+    <ul>
+      <li><a href="#f17"><span class="fid">F17</span>deadline 与继承</a></li>
+      <li><a href="#f18"><span class="fid">F18</span>cancelOn 请求取消</a></li>
+      <li><a href="#f19"><span class="fid">F19</span>嵌套作用域</a></li>
+      <li><a href="#f20"><span class="fid">F20</span>Checkpoints</a></li>
+      <li><a href="#f21"><span class="fid">F21</span>调用线程中断</a></li>
+      <li><a href="#f22"><span class="fid">F22</span>执行退出与清理</a></li>
+    </ul>
+  </div>
+  <div>
+    <h2>诊断与运维</h2>
+    <ul>
+      <li><a href="#f24"><span class="fid">F24</span>生命周期与停机</a></li>
+      <li><a href="#f25"><span class="fid">F25</span>执行器等待报告</a></li>
+      <li><a href="#f26"><span class="fid">F26</span>入队准入</a></li>
+      <li><a href="#f29"><span class="fid">F29</span>运行规则与集成</a></li>
+    </ul>
+  </div>
+  <div>
+    <h2>集成与测试</h2>
+    <ul>
+      <li><a href="#f27"><span class="fid">F27</span>上下文传播</a></li>
+      <li><a href="#f31"><span class="fid">F31</span>测试你的代码</a></li>
+    </ul>
+  </div>
+  <div>
+    <h2>0.5.0 变化</h2>
+    <ul>
+      <li><a href="#f30"><span class="fid">F30</span>本版变化一览</a></li>
+    </ul>
+  </div>
+  </div>
+</nav>
 
-BatchOptions options = BatchOptions.timeout("fetch", Duration.ofSeconds(3)).parallelism(8);
+<main id="top">
+<header class="hero">
+  <h1>parallel-in-scope 可视化使用指南</h1>
+  <p>把一个有限列表或一组固定的异构调用放进同一个作用域：同步等待、统一 deadline、统一取消，返回冻结的结果。每一节对应一项核心能力，配图、可复制的 Java 片段和对应文档链接。</p>
+  <p>依赖坐标 <code class="coords">io.github.monadrome:parallel-in-scope</code>，版本与添加方式见<a href="../quickstart/">快速上手</a>。</p>
+  <div class="entry-grid">
+    <a href="#f04"><strong>并行处理一个列表</strong><span>Par.map、滑动窗口、汇总</span></a>
+    <a href="#f08"><strong>合并几项不同的调用</strong><span>group(...).par(...).runAll()</span></a>
+    <a href="#f12"><strong>纳入已在途的 future</strong><span>adopt，组接管取消</span></a>
+    <a href="#f13"><strong>读结果、区分失败与取消</strong><span>ImmediateResult 与 fold</span></a>
+    <a href="#f18"><strong>请求断开时停止工作</strong><span>cancelOn</span></a>
+    <a href="#f24"><strong>安全停机</strong><span>close → awaitQuiescence → shutdown</span></a>
+    <a href="#f25"><strong>发现线程池互相等待</strong><span>executorWaitReport</span></a>
+    <a href="#f31"><strong>测试超时路径</strong><span>注入 timeout，不注入时钟</span></a>
+  </div>
+  <ul class="links">
+    <li><a href="../user-guide/">使用指南（完整文本）</a></li>
+    <li><a href="parallel-in-scope-architecture.html">架构与数据链路</a></li>
+    <li><a href="https://monadrome.github.io/parallel-in-scope/interactive-demo.html">交互式演示（英文界面）</a></li>
+    <li><a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md">CHANGELOG</a></li>
+  </ul>
+</header>
 
-global.par(ParId.of("io")).map(items, client::fetch, options);</pre>
-  <p>请以 <a href="../user-guide/">完整使用指南</a> 为准；从 <code>0.3.x</code> 升级请查看 <a href="../migration-v0.4/">v0.4 迁移指南</a>，从 <code>0.2.x</code> 升级请查看 <a href="../migration-v0.3/">v0.3 迁移指南</a>，更早版本请查看 <a href="../migration-v0.2/">v0.2 迁移指南</a>。</p>
+<h2 class="group" id="g-start">上手</h2>
+
+<section class="feat" id="f01" data-feature="F01 F02">
+  <h3><span class="fid">F01 · F02</span>运行时与 Par 拓扑：<code>ParRuntime</code>、<code>Par</code>、<code>ParId</code></h3>
+  <p>在应用的 composition root 用 <code>ParRuntime.builder()</code> 注册执行器：每个 <code>ParId</code> 绑定一个执行器，<code>build()</code> 之后拓扑不可变。<code>par(id)</code> 取得该 id 的 <code>Par</code> 条目，未注册的 id 会失败；<code>find(id)</code> 返回 <code>Optional&lt;Par&gt;</code>，<code>pars()</code> 列出全部条目，<code>defaultPar()</code> 返回默认条目。执行器是借用的，库从不关闭它们。库也不保存进程级实例：把运行时放在你自己的字段里，或把组件需要的 <code>Par</code> 条目显式传进去。</p>
+  <p><code>ParId.of(value)</code> 只在构造时校验一次：非 null、非空白，按原样使用（不 trim，不做大小写规范化），按值相等，适合声明为常量。它是逻辑查找键，不是资源身份：两个 id 可以有意共享同一个执行器，在执行器等待报告里它们是同一个节点。</p>
+  <figure>
+    <svg viewBox="0 0 640 170" role="img" aria-label="三个 ParId 绑定到两个执行器，http 与 api 共享 httpExecutor">
+      <defs><marker id="ah-topo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+      <rect class="box-accent" x="10" y="15" width="150" height="36" rx="8"/><text class="t-mono" x="85" y="38" text-anchor="middle">ParId "database"</text>
+      <rect class="box-accent" x="10" y="65" width="150" height="36" rx="8"/><text class="t-mono" x="85" y="88" text-anchor="middle">ParId "http"</text>
+      <rect class="box-accent" x="10" y="115" width="150" height="36" rx="8"/><text class="t-mono" x="85" y="138" text-anchor="middle">ParId "api"</text>
+      <rect class="box" x="420" y="15" width="200" height="36" rx="8"/><text class="t-mono" x="520" y="38" text-anchor="middle">databaseExecutor</text>
+      <rect class="box" x="420" y="90" width="200" height="36" rx="8"/><text class="t-mono" x="520" y="113" text-anchor="middle">httpExecutor</text>
+      <line class="edge" x1="160" y1="33" x2="418" y2="33" marker-end="url(#ah-topo)"/>
+      <line class="edge" x1="160" y1="83" x2="418" y2="104" marker-end="url(#ah-topo)"/>
+      <line class="edge" x1="160" y1="133" x2="418" y2="113" marker-end="url(#ah-topo)"/>
+      <text class="t-muted" x="290" y="24" text-anchor="middle">register(id, executor)</text>
+      <text class="t-muted" x="520" y="150" text-anchor="middle">等待报告中记作 {http, api}</text>
+    </svg>
+    <figcaption>id 是查找键；物理池才是执行器。两个 id 指向同一个池时，单凭名称不会构成等待环。</figcaption>
+  </figure>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>static final ParId DATABASE = ParId.of("database");
+static final ParId HTTP = ParId.of("http");
+static final ParId API = ParId.of("api");
+
+ParRuntime runtime = ParRuntime.builder()
+        .register(DATABASE, databaseExecutor)
+        .register(HTTP, httpExecutor)
+        .register(API, httpExecutor)          <span class="cm">// 有意共享同一个执行器</span>
+        .defaultPar(HTTP)
+        .build();
+
+Par httpPar = runtime.par(HTTP);
+Par databasePar = runtime.par(DATABASE);
+Optional&lt;Par&gt; search = runtime.find(ParId.of("search"));  <span class="cm">// 未注册：Optional.empty()</span></code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#build-the-execution-topology">构建执行拓扑</a> · <a href="../quickstart/">快速上手</a></p>
+</section>
+
+<section class="feat" id="f03" data-feature="F03">
+  <h3><span class="fid">F03</span>执行器注册规则</h3>
+  <p>注册的执行器必须遵守 <code>Executor</code> 契约：交给 <code>execute()</code> 的任务恰好执行一次。因此 <code>build()</code> 拒绝直接注册、拒绝策略为 <code>DiscardPolicy</code> 或 <code>DiscardOldestPolicy</code> 的 <code>ThreadPoolExecutor</code>，这两种策略接受任务后静默丢弃，任务的 future 永远不会完成。库看不透的执行器（例如 Guava 的 <code>listeningDecorator(...)</code>、<code>Executors.newSingleThreadExecutor()</code> 返回的包装器）会被接受并告警一次，但对它的阻塞风险检测失效，所以请注册物理池本身。</p>
+  <table>
+    <thead><tr><th>注册的形态</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td><code>ThreadPoolExecutor</code> + <code>AbortPolicy</code></td><td>可用；拒绝记为 <code>SUBMISSION_REJECTED</code> 失败</td></tr>
+      <tr><td><code>ThreadPoolExecutor</code> + <code>CallerRunsPolicy</code></td><td>可用；被拒绝的任务在提交线程 inline 执行</td></tr>
+      <tr><td><code>ThreadPoolExecutor</code> + <code>DiscardPolicy</code> / <code>DiscardOldestPolicy</code></td><td><code>build()</code> 拒绝</td></tr>
+      <tr><td>装饰器、看不透的执行器</td><td>接受并告警一次；阻塞风险检测失效</td></tr>
+      <tr><td>有缓冲队列的池（如 <code>LinkedBlockingQueue</code>）</td><td>饥饿易感：worker 全忙时子任务排在已阻塞的 worker 后面</td></tr>
+      <tr><td>零容量交接队列（cached pool）</td><td>不饥饿易感：池会开新线程或显式拒绝</td></tr>
+    </tbody>
+  </table>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code><span class="cm">// 需要单线程池时显式构造物理池，而不是 Executors.newSingleThreadExecutor()</span>
+ExecutorService reportPool = new ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue&lt;&gt;());</code></pre></div>
+  <p class="more">详见：<a href="../reference/executor-registration/">执行器注册</a></p>
+</section>
+
+<section class="feat" id="f32" data-feature="F32">
+  <h3><span class="fid">F32</span>空值安全的公开 API（JSpecify）</h3>
+  <p>每个库包都由 <code>package-info.java</code> 声明 <code>@NullMarked</code>：参数、返回值和泛型实参默认非空，例外写成 <code>org.jspecify.annotations.Nullable</code>。库自身用 NullAway 在编译期强制；<code>jspecify</code> 以 compile scope 声明，所以下游的 NullAway、Kotlin、IntelliJ 能从签名里读到同样的信息。几条直接影响调用方的规则：mapper 或 combine 返回 null 是合法的成功值；输入中的 null 元素会被拒绝；null 输入集合得到成功的空结果。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code><span class="cm">// Par 的批次入口（签名节选）</span>
+public &lt;T, R&gt; TaskBatchResult&lt;R&gt; map(
+        @Nullable Collection&lt;T&gt; elements,
+        Function&lt;? super T, ? extends @Nullable R&gt; function,
+        BatchOptions options)
+
+<span class="cm">// TaskBatchResult：成功值允许为 null</span>
+List&lt;@Nullable T&gt; valuesOrThrow()
+
+<span class="cm">// Combiner：汇总可以返回 null，也可以抛受检异常</span>
+@Nullable R apply(V values) throws Exception;</code></pre></div>
+  <p class="more">详见：<a href="../reference/nullability-annotations/">Nullability Annotations</a></p>
+</section>
+
+<h2 class="group" id="g-batch">批次</h2>
+
+<section class="feat" id="f04" data-feature="F04">
+  <h3><span class="fid">F04</span>执行批次：<code>Par.map</code></h3>
+  <p><code>map</code> 在内部并行，调用线程同步等待到全部结果确定后返回：没有异步出口，结果对象也无需关闭。结果保持输入顺序；null 或空输入返回成功的空结果；非空输入先浅复制为不可变快照；null 元素在任何任务运行前被拒绝，mapper 返回 null 则是合法的成功值。映射函数是 JDK <code>Function</code>，受检异常要在函数内包装，例如包成 <code>UncheckedIOException</code>；需要 <code>Callable</code> 的单个任务改用单成员组。timeout 必须显式二选一：<code>BatchOptions.timeout(name, duration)</code> 或 <code>BatchOptions.inheritTimeout(name)</code>。null 的 <code>function</code> 即使输入为空也会在准入前被拒绝；运行时已关闭时入口抛 <code>IllegalStateException</code>。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskBatchResult&lt;Account&gt; batch = httpPar.map(
+        accountIds, this::fetchAccount,
+        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+List&lt;Account&gt; accounts = batch.valuesOrThrow();         <span class="cm">// 按输入顺序</span>
+ImmediateResult&lt;Account&gt; first = batch.results().get(0); <span class="cm">// 单个元素的冻结结果</span>
+
+<span class="cm">// mapper 是 Function：受检异常在函数内包装</span>
+TaskBatchResult&lt;String&gt; pages = httpPar.map(urls, url -&gt; {
+    try {
+        return fetch(url);
+    } catch (IOException failure) {
+        throw new UncheckedIOException(failure);
+    }
+}, BatchOptions.timeout("pages", Duration.ofSeconds(5)));</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a> · <a href="../quickstart/">快速上手</a></p>
+</section>
+
+<section class="feat" id="f05" data-feature="F05">
+  <h3><span class="fid">F05</span>滑动窗口：<code>parallelism(n)</code></h3>
+  <p><code>BatchOptions.parallelism(n)</code> 限制同时进入执行器的元素数，显式值必须为正，否则抛 <code>IllegalArgumentException</code>。缺省值是 <code>Integer.MAX_VALUE</code>，解析时被批次大小封顶，也就是整批一次提交。所有元素在开始提交之前就已准备好并绑定了取消与 deadline，窗口只决定每个已准备的任务何时进入执行器。取消到来时窗口停止提交，尚未提交的元素不会启动。下面以 8 个元素、<code>parallelism(3)</code> 为例逐步查看。</p>
+  <div class="tablist" role="tablist" aria-label="滑动窗口时刻">
+    <button type="button" role="tab" id="sw-t1" aria-controls="sw-p1" aria-selected="true">① 开始提交</button>
+    <button type="button" role="tab" id="sw-t2" aria-controls="sw-p2" aria-selected="false" tabindex="-1">② 补窗</button>
+    <button type="button" role="tab" id="sw-t3" aria-controls="sw-p3" aria-selected="false" tabindex="-1">③ 稳定推进</button>
+    <button type="button" role="tab" id="sw-t4" aria-controls="sw-p4" aria-selected="false" tabindex="-1">④ 失败后停止</button>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="sw-p1" aria-labelledby="sw-t1">
+    <ol class="cells">
+      <li class="s-run in-window">#0<small>运行中</small></li><li class="s-run in-window">#1<small>运行中</small></li><li class="s-run in-window">#2<small>运行中</small></li>
+      <li>#3<small>已准备</small></li><li>#4<small>已准备</small></li><li>#5<small>已准备</small></li><li>#6<small>已准备</small></li><li>#7<small>已准备</small></li>
+    </ol>
+    <p>8 个元素都已准备并绑定，窗口先把前 3 个交给执行器。</p>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="sw-p2" aria-labelledby="sw-t2" hidden>
+    <ol class="cells">
+      <li class="s-ok">#0<small>SUCCESS</small></li><li class="s-run in-window">#1<small>运行中</small></li><li class="s-run in-window">#2<small>运行中</small></li>
+      <li class="s-run in-window">#3<small>运行中</small></li><li>#4<small>已准备</small></li><li>#5<small>已准备</small></li><li>#6<small>已准备</small></li><li>#7<small>已准备</small></li>
+    </ol>
+    <p>#0 完成，窗口空出一格，立即提交 #3。</p>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="sw-p3" aria-labelledby="sw-t3" hidden>
+    <ol class="cells">
+      <li class="s-ok">#0<small>SUCCESS</small></li><li class="s-ok">#1<small>SUCCESS</small></li><li class="s-ok">#2<small>SUCCESS</small></li>
+      <li class="s-ok">#3<small>SUCCESS</small></li><li class="s-run in-window">#4<small>运行中</small></li><li class="s-run in-window">#5<small>运行中</small></li><li class="s-run in-window">#6<small>运行中</small></li><li>#7<small>已准备</small></li>
+    </ol>
+    <p>同时运行的元素始终不超过 3 个，结果仍按输入顺序存放。</p>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="sw-p4" aria-labelledby="sw-t4" hidden>
+    <ol class="cells">
+      <li class="s-ok">#0<small>SUCCESS</small></li><li class="s-ok">#1<small>SUCCESS</small></li><li class="s-ok">#2<small>SUCCESS</small></li>
+      <li class="s-ok">#3<small>SUCCESS</small></li><li class="s-cancel">#4<small>ABORTED_BY_FAIL_FAST</small></li><li class="s-fail">#5<small>FAILED</small></li><li class="s-cancel">#6<small>ABORTED_BY_FAIL_FAST</small></li><li class="s-cancel">#7<small>未提交即取消</small></li>
+    </ol>
+    <p>#5 失败（缺省 <code>FAIL_FAST</code>）：运行中的 #4、#6 收到取消中断，窗口停止提交，#7 不会启动。三者都读作 <code>CANCELLED</code>。</p>
+  </div>
+  <div class="legend"><span><i class="l-run"></i>运行中（窗口内）</span><span><i class="l-wait"></i>已准备、等待窗口</span><span><i class="l-ok"></i>SUCCESS</span><span><i class="l-fail"></i>FAILED</span><span><i class="l-cancel"></i>CANCELLED</span></div>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskBatchResult&lt;Score&gt; scores = cpuPar.map(
+        records, this::score,
+        BatchOptions.timeout("score", Duration.ofSeconds(5))
+                .parallelism(3));   <span class="cm">// 必须为正；缺省 Integer.MAX_VALUE，即整批一次提交</span></code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a> · <a href="../reference/cooperative-cancellation/">协作式取消：滑动窗口准备与终态</a></p>
+</section>
+
+<section class="feat" id="f06" data-feature="F06">
+  <h3><span class="fid">F06</span>汇合策略：<code>JoinPolicy.FAIL_FAST</code> 与 <code>JoinPolicy.AWAIT_ALL</code></h3>
+  <p>批次和组默认是 <code>FAIL_FAST</code>：首个失败或被直接取消的成员会取消所有未完成的兄弟，它们以 <code>CANCELLED</code> 结束，原因为 <code>ABORTED_BY_FAIL_FAST</code>。当每个元素是独立的工作单元（例如每个 SKU 一次报价），声明 <code>AWAIT_ALL</code>：一个失败只结束它自己，兄弟和滑动窗口继续运行。deadline、<code>cancelOn</code> 和外层作用域的取消在两种策略下都会取消全部未完成工作。<code>AWAIT_ALL</code> 下已声明的 combine 在所有成员落定且有成员未成功时以 <code>ABORTED_BY_FAIL_FAST</code> 取消。策略按作用域声明，不会被嵌套作用域继承；组在 <code>GroupStart</code> 上、首个成员之前用 <code>.joinPolicy(...)</code> 声明。比起在函数里 catch 后返回降级值，优先用 <code>AWAIT_ALL</code>：宽泛的 catch 也会吞掉 deadline 或 <code>cancelOn</code> 投递的取消，降级值还会算作成功。</p>
+  <div class="tablist" role="tablist" aria-label="汇合策略对比">
+    <button type="button" role="tab" id="jp-t1" aria-controls="jp-p1" aria-selected="true">FAIL_FAST（缺省）</button>
+    <button type="button" role="tab" id="jp-t2" aria-controls="jp-p2" aria-selected="false" tabindex="-1">AWAIT_ALL</button>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="jp-p1" aria-labelledby="jp-t1">
+    <ol class="cells">
+      <li class="s-ok">sku-0<small>SUCCESS</small></li><li class="s-ok">sku-1<small>SUCCESS</small></li><li class="s-fail">sku-2<small>FAILED</small></li>
+      <li class="s-cancel">sku-3<small>ABORTED_BY_FAIL_FAST</small></li><li class="s-cancel">sku-4<small>ABORTED_BY_FAIL_FAST</small></li><li class="s-cancel">sku-5<small>ABORTED_BY_FAIL_FAST</small></li>
+    </ol>
+    <p>sku-2 失败后，未完成的 sku-3～5 被取消。作用域终止为 <code>FAILED</code>，指向 sku-2。</p>
+  </div>
+  <div class="tabpanel" role="tabpanel" id="jp-p2" aria-labelledby="jp-t2" hidden>
+    <ol class="cells">
+      <li class="s-ok">sku-0<small>SUCCESS</small></li><li class="s-ok">sku-1<small>SUCCESS</small></li><li class="s-fail">sku-2<small>FAILED</small></li>
+      <li class="s-ok">sku-3<small>SUCCESS</small></li><li class="s-ok">sku-4<small>SUCCESS</small></li><li class="s-ok">sku-5<small>SUCCESS</small></li>
+    </ol>
+    <p>sku-2 只结束它自己，其余元素照常完成。作用域终止与 <code>orThrow()</code> 同样指向输入顺序上的第一个失败 sku-2。</p>
+  </div>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskBatchResult&lt;Quote&gt; quotes = quotePar.map(
+        skus, this::quote,
+        BatchOptions.timeout("quotes", Duration.ofSeconds(5))
+                .parallelism(8)
+                .joinPolicy(JoinPolicy.AWAIT_ALL));
+for (ImmediateResult&lt;Quote&gt; quote : quotes.results()) {
+    <span class="cm">// 每个 SKU 自己的 SUCCESS、FAILED 或 CANCELLED</span>
+}
+
+<span class="cm">// 组：在首个成员之前声明</span>
+TaskKey&lt;Boolean&gt; cacheKey = TaskKey.named("cache");
+TaskKey&lt;Boolean&gt; indexKey = TaskKey.named("index");
+TaskGroupResult&lt;Void&gt; stop = runtime.group("stop-subsystems", Duration.ofSeconds(10))
+        .joinPolicy(JoinPolicy.AWAIT_ALL)
+        .par(cacheKey, opsPar, () -&gt; stopCache())
+        .par(indexKey, opsPar, () -&gt; stopIndex())
+        .runAll();</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#join-policy">让每个元素都跑完</a> · <a href="../user-guide/#task-group">执行异构任务组</a></p>
+</section>
+
+<section class="feat" id="f07" data-feature="F07">
+  <h3><span class="fid">F07</span>批次终端汇总：<code>Par.mapAndCombine</code></h3>
+  <p><code>mapAndCombine</code> 运行一个有限批次，仅当全部元素成功后，在 <code>combinePar</code>（同一运行时的条目）上恰好执行一次汇总。汇总与批次共享 deadline、取消和准入：任一元素失败或 deadline 先到，汇总不会运行，它的 <code>terminalResult()</code> 记录 <code>ABORTED_BY_FAIL_FAST</code> 或 <code>DEADLINE_EXCEEDED</code>；汇总的提交被执行器拒绝则记为 <code>SUBMISSION_REJECTED</code>。汇总体是 <code>Combiner&lt;List&lt;@Nullable R&gt;, C&gt;</code>，按输入顺序接收元素值，可以抛受检异常。输入必须非空，否则抛 <code>IllegalArgumentException</code>。<code>terminalValueOrThrow()</code> 先检查元素：失败元素以自己的异常抛出，不会被报成汇总的 fail-fast 取消。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>BatchCombinedResult&lt;Price, Report&gt; run = ioPar.mapAndCombine(
+        ids, this::loadPrice,
+        BatchOptions.timeout("prices", Duration.ofSeconds(3)).parallelism(8),
+        cpuPar, this::buildReport);           <span class="cm">// Combiner&lt;List&lt;@Nullable Price&gt;, Report&gt;</span>
+Report report = run.terminalValueOrThrow();   <span class="cm">// 先检查元素，再检查汇总</span>
+TaskBatchResult&lt;Price&gt; elements = run.batchResult();
+ImmediateResult&lt;Report&gt; terminal = run.terminalResult();
+boolean exited = run.executionExitConfirmed(); <span class="cm">// 覆盖元素与汇总的任务代码</span></code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#batch-combine">批次终端汇总</a></p>
+</section>
+
+<h2 class="group" id="g-group">任务组</h2>
+
+<section class="feat" id="f08" data-feature="F08">
+  <h3><span class="fid">F08</span>一次性异构任务组：<code>group(...).par(...).runAll()</code></h3>
+  <p>一小组固定的、名称各异的操作用一条链式草稿声明并执行一次：<code>runtime.group(name, timeout)</code> 或在任务内用 <code>runtime.groupInheriting(name)</code> 开始，每个 <code>par(key, par, taskCode)</code> 同时写出类型化 key、<code>Par</code> 和本次运行的代码，<code>runAll()</code> 消耗草稿、执行并阻塞到所有成员终态后返回冻结结果。声明期单线程，不提交、不计算 deadline、不创建 timer 或 TTL 快照，timeout 从 <code>runAll()</code> 起算。只有创建草稿的线程可以执行它；旧阶段、重复执行、其他运行时的 <code>Par</code> 和重名都会被拒绝。成员代码是 <code>Callable</code>，可以抛受检异常；一个成员超时会取消整组。<code>groupInheriting</code> 在任务外调用会失败。任务组不是可动态增长的批次。</p>
+  <ol class="steps">
+    <li><strong>group(...)</strong><br>开始草稿；可在首个成员前声明 <code>closeGrace</code>、<code>cancelOn</code>、<code>joinPolicy</code></li>
+    <li><strong>par(...) / adopt(...)</strong><br>逐个声明成员；不提交任何东西</li>
+    <li><strong>combine...(...)</strong><br>可选：成员全部成功后的终端汇总</li>
+    <li><strong>runAll()</strong><br>执行一次，返回 <code>TaskGroupResult&lt;R&gt;</code></li>
+  </ol>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskKey&lt;User&gt; userKey = TaskKey.named("user");
+TaskKey&lt;Account&gt; accountKey = TaskKey.named("account");
+
+TaskGroupResult&lt;Void&gt; result = runtime
+        .group("profile", Duration.ofSeconds(3))
+        .closeGrace(Duration.ofSeconds(1))
+        .par(userKey, databasePar, () -&gt; loadUser(userId))
+        .par(accountKey, httpPar, () -&gt; loadAccount(userId))
+        .runAll();
+User user = result.resultOf(userKey).valueOrThrow(); <span class="cm">// valueOrThrow 声明 ExecutionException</span></code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#task-group">执行异构任务组</a> · <a href="../quickstart/">快速上手</a></p>
+</section>
+
+<section class="feat" id="f09" data-feature="F09">
+  <h3><span class="fid">F09</span>类型化 key 与按 key 读取：<code>TaskKey</code>、<code>GroupValues</code>、<code>TaskGroupResult</code></h3>
+  <p><code>TaskKey.named(name)</code> 把名称与类型声明一次，声明和读取共享同一个 <code>T</code>，类型不符的 lambda 或赋值无法编译。key 按对象身份区分：同名的新 key 读不到旧槽位，应复用原对象（常用 key 可存为 <code>static final</code>），同一个 key 可以跨多次运行复用。未知 key 抛 <code>IllegalArgumentException</code>。<code>resultOf(key)</code> 返回类型化的 <code>ImmediateResult&lt;T&gt;</code>；<code>resultOf(name)</code>、<code>resultAt(index)</code> 和 <code>results()</code> 是动态读取。<code>valuesOrThrow()</code> 返回按 key 读取的不可变快照 <code>GroupValues</code>，空组的 <code>size()</code> 为零。成员再多，结果类型也不会随成员数扩展。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>static final TaskKey&lt;User&gt; USER = TaskKey.named("user");
+static final TaskKey&lt;List&lt;Order&gt;&gt; ORDERS = TaskKey.named("orders"); <span class="cm">// 泛型结果</span>
+
+TaskGroupResult&lt;Void&gt; result = runtime.group("page", Duration.ofSeconds(2))
+        .par(USER, databasePar, () -&gt; loadUser(userId))
+        .par(ORDERS, httpPar, () -&gt; loadOrders(userId))
+        .runAll();
+
+ImmediateResult&lt;User&gt; user = result.resultOf(USER);   <span class="cm">// 无需强制转换</span>
+GroupValues values = result.valuesOrThrow();
+List&lt;Order&gt; orders = values.valueOf(ORDERS);
+ImmediateResult&lt;?&gt; byName = result.resultOf("orders"); <span class="cm">// 动态：ImmediateResult&lt;?&gt;</span>
+Object first = values.valueAt(0);                       <span class="cm">// 按声明位置，返回 Object</span></code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#task-group">执行异构任务组</a></p>
+</section>
+
+<section class="feat" id="f10" data-feature="F10">
+  <h3><span class="fid">F10</span>任务组终端汇总：<code>combine</code> / <code>combineValues</code></h3>
+  <p>在成员之后声明 <code>combine(key, par, combiner)</code> 或 <code>combineValues(key, par, combiner)</code>，两者都接收 <code>GroupValues</code>，通过 key 读取成员值；<code>combineValues</code> 只是把“按 key 读取”的意图写在调用点。汇总受成功门控：仅当全部成员成功后执行，有自己的执行与 TTL 快照。汇总体内 <code>values</code> 始终非 null，单个成员值可以为 null；汇总返回 null 也是成功。汇总不出现在 <code>GroupValues</code>、按名称结果或声明位置里。<code>ThreadPoolExecutor</code> 的拒绝处理器不能让汇总在提交线程 inline 运行。<code>terminalResult()</code> 为 null 只表示没有声明 combine；汇总失败也会让 <code>valuesOrThrow()</code> 失败，但单个成功成员的结果仍可读取。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskKey&lt;User&gt; userKey = TaskKey.named("user");
+TaskKey&lt;Account&gt; accountKey = TaskKey.named("account");
+TaskKey&lt;Order&gt; orderKey = TaskKey.named("order");
+TaskKey&lt;Profile&gt; profileKey = TaskKey.named("profile");
+
+TaskGroupResult&lt;Profile&gt; result = runtime
+        .group("profile", Duration.ofSeconds(3))
+        .par(userKey, databasePar, () -&gt; loadUser(userId))
+        .par(accountKey, httpPar, () -&gt; loadAccount(userId))
+        .par(orderKey, httpPar, () -&gt; loadOrder(userId))
+        .combineValues(profileKey, httpPar, values -&gt; new Profile(
+                values.valueOf(userKey),
+                values.valueOf(accountKey),
+                values.valueOf(orderKey)))
+        .runAll();
+Profile profile = result.terminalValueOrThrow();</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#task-group">执行异构任务组</a></p>
+</section>
+
+<section class="feat" id="f11" data-feature="F11">
+  <h3><span class="fid">F11</span>成员选项：<code>TaskOptions</code></h3>
+  <p>需要给单个成员或 combine 不同的预算时，用带 <code>TaskOptions</code> 的 <code>par</code> / <code>combine</code> 重载：<code>TaskOptions.timeout(duration)</code> 可以缩短该成员的 deadline，但始终被组的 deadline 封顶；<code>TaskOptions.inheritTimeout()</code> 沿用组的预算；<code>rejectEnqueue(boolean)</code> 见 <a href="#f26">F26</a>。成员超时同样取消整组。<code>TaskOptions</code> 刻意不提供成员级 <code>cancelOn</code>：请求取消属于整个作用域，在 <code>GroupStart</code> 上声明一次。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskGroupResult&lt;Void&gt; result = runtime.group("profile", Duration.ofSeconds(3))
+        .par(userKey, databasePar, TaskOptions.timeout(Duration.ofMillis(800)),
+                () -&gt; loadUser(userId))                    <span class="cm">// 不超过 800ms，也不超过组的 3s</span>
+        .par(accountKey, httpPar, TaskOptions.inheritTimeout().rejectEnqueue(true),
+                () -&gt; loadAccount(userId))
+        .runAll();</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#task-group">执行异构任务组</a> · <a href="../user-guide/#request-cancellation">请求完成时取消执行</a></p>
+</section>
+
+<section class="feat" id="f12" data-feature="F12">
+  <h3><span class="fid">F12</span>收养已在途的 future：<code>adopt</code></h3>
+  <p>已经在别处运行的工作（异步 HTTP/RPC 客户端、<code>ListeningExecutorService.submit</code>、<code>FluentFuture</code> 链）用 <code>adopt(key, future)</code> 加入组，与 <code>par</code> 成员共用组 deadline、fail-fast、<code>cancelOn</code>、类型化读取和冻结结果。收养成员不运行任何执行：不提交任务，也不回放 TTL。</p>
+  <ul class="facts">
+    <li>从 <code>runAll()</code> 起组拥有该 future，任何取消未完成成员的原因都以 <code>cancel(true)</code> 取消它。不要自己取消它：那算直接成员取消，在 fail-fast 下会取消整组。</li>
+    <li>future 成功记为 <code>SUCCESS</code>；失败记为 <code>FAILED</code>，<code>FailureCause</code> 保留它自己的异常。</li>
+    <li>周期调度的 future 不代表一次有限操作：静态类型为 <code>ListenableScheduledFuture</code> 的重载总是抛 <code>UnsupportedOperationException</code>；运行类型为 <code>RunnableScheduledFuture</code> 且 <code>isPeriodic()</code> 为 true 的 source 在修改草稿之前就被拒绝。</li>
+    <li>组从不关闭 source 产生的值。需要在成功、失败或取消时自动关闭的资源，登记到 <code>ClosingFuture</code> 管道，再收养 <code>finishToFuture()</code>。</li>
+    <li><code>adopt(key, producerPar, future)</code> 声明由哪个注册执行器完成该 future，等待会进入<a href="#f25">执行器等待报告</a>；在 io 池上收养由 io 池完成的 future 就是自环。</li>
+  </ul>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskKey&lt;Profile&gt; profileKey = TaskKey.named("profile");
+TaskKey&lt;Orders&gt; ordersKey = TaskKey.named("orders");
+TaskKey&lt;Page&gt; pageKey = TaskKey.named("page");
+
+TaskGroupResult&lt;Page&gt; result = runtime
+        .group("page", Duration.ofSeconds(2))
+        .adopt(profileKey, client.getProfile())          <span class="cm">// ListenableFuture&lt;Profile&gt;</span>
+        .adopt(ordersKey, ioPar, client.getOrders())     <span class="cm">// 声明生产者 Par</span>
+        .combineValues(pageKey, cpuPar, values -&gt; render(
+                values.valueOf(profileKey), values.valueOf(ordersKey)))
+        .runAll();</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#adopted-futures">收养已在途的 future</a></p>
+</section>
+
+<h2 class="group" id="g-result">结果与终止</h2>
+
+<section class="feat" id="f13" data-feature="F13">
+  <h3><span class="fid">F13</span>冻结的单任务结果：<code>ImmediateResult&lt;T&gt;</code></h3>
+  <p><code>ImmediateResult&lt;T&gt;</code> 是浅不可变的“值或异常”容器，不是 Future：读取从不阻塞，也不消费中断标志。<code>termination()</code> 给出三分支终止，<code>successful()</code> 只判断是否为 <code>SUCCESS</code>，<code>failure()</code>、<code>failureCause()</code>、<code>cancellationReason()</code> 只在对应分支非 null。<code>valueOrThrow()</code> 以 <code>ExecutionException</code> 包装原 cause（包括取消）。<code>fold</code> 必须提供三个处理器：成功值（可能为 null）、<code>FailureCause</code>、<code>CancellationReason</code>。fail-fast 被取消的兄弟读作 <code>CANCELLED</code>，不是 <code>FAILED</code>；取消分支存储的异常也不一定是 <code>CancellationException</code>。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>Price price = batch.results().get(i).fold(
+        value -&gt; value,                                  <span class="cm">// SUCCESS，值可能为 null</span>
+        failure -&gt; {                                     <span class="cm">// FAILED：FailureCause</span>
+            LOGGER.log(Level.WARNING, "price failed for " + sku, failure.cause());
+            return Price.UNKNOWN;
+        },
+        reason -&gt; Price.UNKNOWN);                        <span class="cm">// CANCELLED：CancellationReason</span></code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#task-future-attribution">即时结果</a></p>
+</section>
+
+<section class="feat" id="f14" data-feature="F14">
+  <h3><span class="fid">F14</span>类型化终止词汇：<code>TaskTermination</code>、<code>FailureCause</code>、<code>CancellationReason</code></h3>
+  <p>每个结果的 <code>termination()</code> 是 <code>TaskTermination&lt;T&gt;</code>，<code>kind()</code> 只有三个值。失败用 <code>FailureCause</code> 区分用户代码失败与提交拒绝，并保留原异常（<code>cause()</code>）；取消用 <code>CancellationReason</code> 说明来源。执行器 handoff 失败是 <code>SUBMISSION_REJECTED</code> 失败，保留原始 cause。终止值不说明任务代码是否运行过：把每个非成功都当作“可能已运行”，副作用由你自己追踪（如幂等键、对账），补偿前先确认执行已经退出（<a href="#f22">F22</a>）。</p>
+  <table>
+    <thead><tr><th>类型</th><th>kind</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="3"><code>TaskTermination.Kind</code></td><td><code>SUCCESS</code></td><td>成功，值允许为 null</td></tr>
+      <tr><td><code>FAILED</code></td><td>失败，携带 <code>FailureCause</code></td></tr>
+      <tr><td><code>CANCELLED</code></td><td>取消，携带 <code>CancellationReason</code></td></tr>
+      <tr><td rowspan="2"><code>FailureCause.Kind</code></td><td><code>USER_CODE_FAILURE</code></td><td>任务代码自己抛出的异常</td></tr>
+      <tr><td><code>SUBMISSION_REJECTED</code></td><td>执行器拒绝了 handoff</td></tr>
+      <tr><td rowspan="5"><code>CancellationReason.Kind</code></td><td><code>CANCELLED_BY_CALLER</code></td><td>调用方的取消来源先赢，例如 <code>cancelOn</code></td></tr>
+      <tr><td><code>CANCELLED_BY_PARENT_SCOPE</code></td><td>外层作用域被取消并传播到本作用域</td></tr>
+      <tr><td><code>DEADLINE_EXCEEDED</code></td><td>deadline 到期</td></tr>
+      <tr><td><code>ABORTED_BY_FAIL_FAST</code></td><td>兄弟失败触发 fail-fast；或 <code>AWAIT_ALL</code> 下 combine 因有成员未成功而取消</td></tr>
+      <tr><td><code>CANCELLED_BY_MEMBER</code></td><td>组内某个成员被直接取消，决定了组的终止</td></tr>
+    </tbody>
+  </table>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>ImmediateResult&lt;Price&gt; r = batch.results().get(i);
+if (r.termination().kind() == TaskTermination.Kind.FAILED
+        &amp;&amp; r.failureCause().kind() == FailureCause.Kind.SUBMISSION_REJECTED) {
+    retryLater(sku);                              <span class="cm">// 执行器拒绝，原 cause 仍在</span>
+}
+CancellationReason reason = r.cancellationReason(); <span class="cm">// 仅 CANCELLED 分支非 null</span>
+if (reason != null &amp;&amp; reason.kind() == CancellationReason.Kind.DEADLINE_EXCEEDED) {
+    metrics.increment("price.deadline");
+}</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#task-future-attribution">即时结果</a></p>
+</section>
+
+<section class="feat" id="f15" data-feature="F15">
+  <h3><span class="fid">F15</span>作用域终止：<code>ScopeTermination</code></h3>
+  <p>批次、组和 <code>mapAndCombine</code> 的结果都有 <code>termination()</code>（别名 <code>scopeTermination()</code>），记录作用域唯一的主结果。它在作用域结束时由冻结结果推导，与成员完成的先后无关：已记录的失败优先于任何取消。<code>FAILED</code> 携带主 <code>FailureCause</code>，<code>failure()</code> 返回原异常，记录了任务身份时 <code>failedTask()</code> 给出失败任务名；<code>CANCELLED</code> 携带主 <code>CancellationReason</code>。<code>failedTaskResult()</code>、组的 <code>failedTaskName()</code> 和 <code>orThrow()</code> 使用同一个选择，因此总指向同一个失败。</p>
+  <div class="flow" role="img" aria-label="作用域终止的选择顺序">
+    <div class="q">有已记录的失败吗？</div><div class="yes">是 →</div><div class="a fail"><code>FAILED</code>：批次取输入顺序上的第一个失败；组取声明顺序上的第一个（先成员，后 combine）</div>
+    <div class="no">否 ↓</div><div class="gap"></div>
+    <div class="q">组里有被直接取消的成员吗？</div><div class="yes">是 →</div><div class="a cancel"><code>CANCELLED</code>，原因 <code>CANCELLED_BY_MEMBER</code></div>
+    <div class="no">否 ↓</div><div class="gap"></div>
+    <div class="q">调用方取消，或已提交的 deadline、父级、fail-fast 取消？</div><div class="yes">是 →</div><div class="a cancel"><code>CANCELLED</code>，原因为 <code>CANCELLED_BY_CALLER</code>、<code>DEADLINE_EXCEEDED</code>、<code>CANCELLED_BY_PARENT_SCOPE</code> 或 <code>ABORTED_BY_FAIL_FAST</code></div>
+    <div class="no">否 ↓</div><div class="gap"></div>
+    <div class="a ok"><code>SUCCESS</code>，没有负载</div><div class="gap"></div>
+  </div>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>ScopeTermination termination = batch.termination();
+if (termination.kind() == ScopeTermination.Kind.FAILED) {
+    LOGGER.log(Level.WARNING, "批次失败于 " + termination.failedTask(), termination.failure());
+} else if (termination.kind() == ScopeTermination.Kind.CANCELLED) {
+    LOGGER.info("批次以 " + termination.cancellationReason().kind() + " 结束");
+}</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#scope-termination">作用域终止</a></p>
+</section>
+
+<section class="feat" id="f16" data-feature="F16">
+  <h3><span class="fid">F16</span>聚合读取与共用的抛出规则</h3>
+  <p>批次的 <code>valuesOrThrow()</code>、<code>orThrow()</code>，组的 <code>valuesOrThrow()</code>、<code>terminalValueOrThrow()</code>、<code>orThrow()</code>，以及 <code>BatchCombinedResult</code> 的同名方法都遵循同一条规则，而且都是非受检的，所以在执行内读取嵌套结果不需要 try/catch。按输入（或声明）顺序首个已记录的失败优先于取消。<code>terminationKindCounts()</code> 统计各终止类型，<code>reportString()</code> 给出可读摘要。注意：纯超时时 <code>failedTaskResult()</code> 为空，这不表示全部成功，要看 <code>termination()</code>。</p>
+  <table>
+    <thead><tr><th>作用域的主结果</th><th>聚合读取抛出</th></tr></thead>
+    <tbody>
+      <tr><td>非受检异常失败</td><td>原样抛出</td></tr>
+      <tr><td>受检异常失败</td><td>包装为 <code>CompletionException</code></td></tr>
+      <tr><td>纯取消（没有记录失败）</td><td><code>CancellationException</code></td></tr>
+      <tr><td>成功</td><td>返回值，成功值允许为 null</td></tr>
+    </tbody>
+  </table>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>Map&lt;TaskTermination.Kind, Integer&gt; counts = batch.terminationKindCounts();
+LOGGER.info(batch.reportString());
+if (!batch.termination().successful()) {
+    Optional&lt;ImmediateResult&lt;Price&gt;&gt; failed = batch.failedTaskResult(); <span class="cm">// 纯超时时为空</span>
+}
+List&lt;Price&gt; prices = batch.orThrow().valuesOrThrow();</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a> · <a href="../user-guide/#nested-reads">在执行内读取嵌套结果</a></p>
+</section>
+
+<section class="feat" id="f23" data-feature="F23">
+  <h3><span class="fid">F23</span>退出观测与遥测：<code>TaskExitObservation</code></h3>
+  <p>future 终态且确认执行退出后，库发布每个任务的最终快照 <code>TaskExitObservation&lt;T&gt;</code>：<code>taskName()</code>、<code>unitId()</code> / <code>groupId()</code>（<code>TaskId.Unit</code> / <code>TaskId.GroupRun</code>）、<code>taskIndex()</code>、submit/start/end 纳秒时间戳、<code>termination()</code>、<code>result()</code>、<code>failure()</code>、<code>enqueued()</code>，以及 <code>waitTime()</code>、<code>executionTime()</code>、<code>totalTime()</code>。批次读 <code>completions()</code>（输入顺序，元素为 null 表示返回前未确认发布），组读 <code>members()</code>（按成员名）和 <code>terminal()</code>（combine 的快照）。组结果还提供 <code>groupId()</code>、<code>groupName()</code>、<code>startTimeNanos()</code>、<code>endTimeNanos()</code>、<code>deadlineNanos()</code>。快照只冻结一次，调用返回后不会再变，指标在调用侧聚合上报即可。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskBatchResult&lt;Account&gt; batch = httpPar.map(accountIds, this::fetchAccount,
+        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+for (TaskExitObservation&lt;Account&gt; completion : batch.completions()) {
+    if (completion == null) continue;         <span class="cm">// 返回前未确认发布</span>
+    metrics.record(
+            completion.taskName(),
+            completion.successful() ? "ok" : "failed",
+            completion.termination(),
+            completion.waitTime(),
+            completion.executionTime());
+}</code></pre></div>
+  <p class="more">详见：<a href="../reference/diagnostics/#completion-snapshots">完成观测</a> · <a href="../user-guide/#integration-recipes">集成配方：指标回调</a></p>
+</section>
+
+<section class="feat" id="f28" data-feature="F28">
+  <h3><span class="fid">F28</span>与 Guava / <code>CompletableFuture</code> 互操作</h3>
+  <p><code>ImmediateResult.asFuture()</code> 返回只读的 <code>ListenableFuture</code>：它已经完成，<code>cancel(...)</code> 恒为 false，<code>isCancelled()</code> 为 false；没有记录失败的取消表现为失败，其 cause 是取消异常。可以用 <code>Futures.addCallback</code>、<code>Futures.transform</code> 组合，也可以经 listener 和 <code>Futures.getDone</code> 桥接到 <code>CompletableFuture</code>。<code>map</code> / <code>runAll</code> 是同步的，不存在运行中的库 future；其他库产出的 future 用 <a href="#f12"><code>adopt</code></a> 加入组。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>ListenableFuture&lt;Account&gt; account = batch.results().get(0).asFuture();
+Futures.addCallback(account, new FutureCallback&lt;Account&gt;() {
+    @Override public void onSuccess(Account value) { cache.put(value); }
+    @Override public void onFailure(Throwable failure) { log.warn("load failed", failure); }
+}, executor);
+
+CompletableFuture&lt;Account&gt; future = new CompletableFuture&lt;&gt;();
+account.addListener(() -&gt; {
+    try {
+        future.complete(Futures.getDone(account));
+    } catch (ExecutionException failure) {
+        future.completeExceptionally(failure.getCause());
+    }
+}, executor);</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#integration-recipes">集成配方：与 Guava / CompletableFuture 互操作</a></p>
+</section>
+
+<h2 class="group" id="g-cancel">取消、超时与中断</h2>
+
+<section class="feat" id="f17" data-feature="F17">
+  <h3><span class="fid">F17</span>deadline 与超时继承</h3>
+  <p>每个作用域的 timeout 都要显式给出：批次用 <code>BatchOptions.timeout(name, duration)</code> 或 <code>inheritTimeout(name)</code>，组用 <code>runtime.group(name, duration)</code> 或 <code>groupInheriting(name)</code>，成员用 <code>TaskOptions.timeout(duration)</code> 或 <code>inheritTimeout()</code>。每个 deadline 都被父级 deadline 封顶，生效的是两者中较早的那个。继承只能在库管理的任务内使用，任务外的批次继承抛 <code>IllegalArgumentException</code>。deadline 到期时未完成的工作以 <code>DEADLINE_EXCEEDED</code> 结束。deadline 是协作式的：它会中断 worker，但无法终止阻塞在 socket 读上的线程，所以执行内的每次 HTTP/DB 调用都要配 connect/read 超时。<code>Checkpoints.remaining()</code> 读取剩余预算：任务外为空，用尽时为 <code>Duration.ZERO</code>，没有 deadline 时为 <code>Duration.ofNanos(Long.MAX_VALUE)</code>。</p>
+  <figure>
+    <svg viewBox="0 0 640 220" role="img" aria-label="嵌套 deadline 取最小值的时间线">
+      <line class="deadline" x1="520" y1="8" x2="520" y2="190"/>
+      <text class="t-fail" x="526" y="16">外层 deadline</text>
+      <text x="20" y="24">外层批次 timeout("reports", 5s)</text>
+      <rect class="bar" x="20" y="30" width="500" height="14" rx="4"/>
+      <text x="120" y="68">嵌套批次 inheritTimeout("orders")，1s 时开始</text>
+      <rect class="bar" x="120" y="74" width="400" height="14" rx="4"/>
+      <text x="270" y="112">嵌套组 group("detail", 3s)，2.5s 时开始</text>
+      <rect class="bar" x="270" y="118" width="250" height="14" rx="4"/>
+      <rect class="bar-cut" x="520" y="118" width="50" height="14" rx="4"/>
+      <text x="270" y="156">成员 TaskOptions.timeout(500ms)</text>
+      <rect class="bar-short" x="270" y="162" width="50" height="14" rx="4"/>
+      <line class="axis" x1="20" y1="192" x2="570" y2="192"/>
+      <g class="t-muted">
+        <text x="20" y="208" text-anchor="middle">0s</text><text x="120" y="208" text-anchor="middle">1s</text>
+        <text x="220" y="208" text-anchor="middle">2s</text><text x="320" y="208" text-anchor="middle">3s</text>
+        <text x="420" y="208" text-anchor="middle">4s</text><text x="520" y="208" text-anchor="middle">5s</text>
+      </g>
+    </svg>
+    <figcaption>嵌套组自己的 3s 会到 5.5s，被外层 5s 截断（虚线部分不生效）；成员的 500ms 更短，所以按 3.0s 结束。</figcaption>
+  </figure>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>BatchOptions.timeout("reports", Duration.ofSeconds(5));  <span class="cm">// 顶层：显式 timeout</span>
+BatchOptions.inheritTimeout("orders");                   <span class="cm">// 嵌套：继承父级剩余预算</span>
+runtime.group("detail", Duration.ofSeconds(3));          <span class="cm">// 嵌套组：取 3s 与父级剩余的较小值</span>
+runtime.groupInheriting("detail");                       <span class="cm">// 只在库管理的任务内可用</span>
+TaskOptions.timeout(Duration.ofMillis(500));             <span class="cm">// 成员：可缩短，不能超过组</span>
+
+<span class="cm">// 把真实剩余预算交给下游客户端</span>
+.par(TaskKey.&lt;User&gt;named("user"), ioPar, () -&gt; {
+    Checkpoints.checkpoint();
+    Duration budget = Checkpoints.remaining().orElse(configuredClientTimeout);
+    <span class="cm">// 预算为零说明 deadline 已耗尽：不要把零传给“零表示无限等待”的客户端</span>
+    return fetchWithBudget(id, budget);
+})</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a> · <a href="../user-guide/#integration-recipes">集成配方：客户端超时</a> · <a href="../reference/cooperative-cancellation/">协作式取消</a></p>
+</section>
+
+<section class="feat" id="f18" data-feature="F18">
+  <h3><span class="fid">F18</span>请求完成时取消：<code>cancelOn</code></h3>
+  <p>用调用方持有的 <code>ListenableFuture&lt;?&gt;</code> 表示“请求已断开”等外部事件，通过 <code>BatchOptions.cancelOn(signal)</code> 或 <code>GroupStart.cancelOn(signal)</code>（首个成员之前）接入。来源以成功、失败或取消任一方式完成，都会取消整个作用域，包括 <code>mapAndCombine</code> 的终端汇总，并中断正在运行的执行。来源先赢时作用域记录 <code>CANCELLED_BY_CALLER</code>。库从不完成或反向取消来源。来源在全部准备完成后、绑定之前注册，因此已完成的来源能阻止 inline 执行进入用户代码。空批次和空组不注册来源，直接返回 <code>SUCCESS</code>。作用域正常结束时会切断与来源的连接；同一个来源可以跨多次执行复用。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>SettableFuture&lt;Void&gt; disconnect = SettableFuture.create();
+onClientDisconnect(() -&gt; disconnect.set(null));
+
+TaskBatchResult&lt;Price&gt; prices = par.map(
+        skus, this::fetchPrice,
+        BatchOptions.timeout("prices", Duration.ofSeconds(3)).cancelOn(disconnect));
+
+TaskGroupResult&lt;Void&gt; page = runtime.group("page", Duration.ofSeconds(3))
+        .cancelOn(disconnect)                 <span class="cm">// 必须在首个成员之前</span>
+        .par(TaskKey.&lt;Price&gt;named("price"), par, () -&gt; fetchPrice(sku))
+        .runAll();</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#request-cancellation">请求完成时取消执行</a></p>
+</section>
+
+<section class="feat" id="f19" data-feature="F19">
+  <h3><span class="fid">F19</span>嵌套作用域：取消传播与嵌套读取</h3>
+  <p>在执行内再调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，内层作用域通过执行上下文继承取消和最小 deadline。外层失败会取消内层，内层以 <code>CANCELLED_BY_PARENT_SCOPE</code> 结束，在下一个 checkpoint 或可中断阻塞处生效。嵌套调用返回时已经结束，结果是冻结数据，不需要 <code>asFuture().get()</code>。内层失败原样到达外层元素，内层的 <code>CancellationException</code> 也原样穿过，这是归因正确的前提，所以不要把 <code>CancellationException</code> 包装成业务异常（那会读作用户代码失败）。想保留部分结果而不让外层元素失败，就逐个读 <code>results()</code>。</p>
+  <div class="tree" aria-label="嵌套取消传播示意">
+    外层 <code>map(["A", "B", "C"])</code>
+    <ul>
+      <li>A → 内层 <code>map([1, 2, 3])</code><span class="tag cancel">CANCELLED_BY_PARENT_SCOPE</span></li>
+      <li>B → 抛出异常<span class="tag fail">FAILED</span>，触发外层 fail-fast</li>
+      <li>C → 内层 <code>map([4, 5, 6])</code><span class="tag cancel">CANCELLED_BY_PARENT_SCOPE</span></li>
+    </ul>
+  </div>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskBatchResult&lt;Report&gt; reports = cpuPar.map(customers, customer -&gt; {
+    List&lt;Order&gt; orders = dbPar.map(customer.orderIds(), this::loadOrder,
+                    BatchOptions.inheritTimeout("orders"))
+            .valuesOrThrow();                 <span class="cm">// 非受检，无需 try/catch</span>
+    return Report.of(customer, orders);
+}, BatchOptions.timeout("reports", Duration.ofSeconds(5)));</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#nested-reads">在执行内读取嵌套结果</a> · <a href="../reference/cooperative-cancellation/">协作式取消：嵌套作用域的取消传播</a></p>
+</section>
+
+<section class="feat" id="f20" data-feature="F20">
+  <h3><span class="fid">F20</span>协作式取消：<code>Checkpoints</code></h3>
+  <p>库在每次执行前自动检查一次取消；纯计算循环需要你自己插入 <code>Checkpoints.checkpoint()</code>，取消时它抛出不带堆栈的 <code>LeanCancellationException</code>（<code>CancellationException</code> 的子类）。<code>checkSleep</code> 替代 <code>Thread.sleep</code>；阻塞适配器 <code>checkAwait</code>、<code>checkJoin</code>、<code>checkGet</code>、<code>checkTake</code>、<code>checkPut</code>、<code>checkTryAcquire</code>、<code>checkTryLock</code>、<code>checkAwaitTermination</code> 把中断统一转换为取消异常。catch 块里不要吞掉取消：先调用 <code>Checkpoints.propagateCancellation(ex)</code>；<code>Function</code> 里遇到普通 <code>InterruptedException</code> 要恢复中断标志，再以原异常为 cause 转译。</p>
+  <table>
+    <thead><tr><th>Checkpoint</th><th>在任务作用域之外</th><th>取消时</th></tr></thead>
+    <tbody>
+      <tr><td><code>Checkpoints.checkpoint()</code></td><td>静默 no-op</td><td>抛 <code>LeanCancellationException</code></td></tr>
+      <tr><td><code>Checkpoints.rawCheckpoint()</code></td><td>可用，响应线程中断标志但不消费它</td><td>抛 <code>LeanCancellationException</code></td></tr>
+    </tbody>
+  </table>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>cpuPar.map(dataList, item -&gt; {
+    for (int i = 0; i &lt; 1_000_000; i++) {
+        if (i % 1000 == 0) {
+            Checkpoints.checkpoint();            <span class="cm">// 纯计算循环里定期检查</span>
+        }
+        heavyComputation(item, i);
+    }
+    return summarize(item);
+}, options);
+
+ioPar.map(items, item -&gt; {
+    try {
+        Checkpoints.checkSleep(Duration.ofMillis(200)); <span class="cm">// 代替 Thread.sleep</span>
+        return riskyOperation(item);
+    } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("interrupted while loading item", e);
+    } catch (IOException e) {
+        Checkpoints.propagateCancellation(e);          <span class="cm">// 取消直接越过 catch</span>
+        return defaultValue;
+    }
+}, options);</code></pre></div>
+  <p class="more">详见：<a href="../reference/cooperative-cancellation/">协作式取消</a></p>
+</section>
+
+<section class="feat" id="f21" data-feature="F21">
+  <h3><span class="fid">F21</span>调用线程中断与借用线程</h3>
+  <p><code>map</code>、<code>mapAndCombine</code>、<code>runAll</code> 不声明受检的 <code>InterruptedException</code>：它们的等待（包括有界清理）不因中断而退出，结束时恢复中断标志。中断调用线程不会取消执行；要让外部事件提前结束工作，把它接入 <a href="#f18"><code>cancelOn</code></a>。已经带着中断标志的调用方照常执行，如果这个中断表示“停止”，请在开始前自行检查。direct executor 或 <code>CallerRunsPolicy</code> 可能用调用线程 inline 执行任务，结束后恢复入口时的中断状态。取消中断不会泄漏给复用同一 worker 线程的后继任务。只有 <code>ParRuntime.awaitQuiescence(...)</code> 仍抛 <code>InterruptedException</code>。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>SettableFuture&lt;Void&gt; stop = SettableFuture.create();
+outerFuture.addListener(() -&gt; {
+    if (outerFuture.isCancelled()) {
+        stop.set(null);                       <span class="cm">// 把外部停止事件接入作用域</span>
+    }
+}, MoreExecutors.directExecutor());
+
+if (Thread.currentThread().isInterrupted()) {
+    return;                                   <span class="cm">// 中断在你的线程政策里表示停止时，先自行检查</span>
+}
+par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop));</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#request-cancellation">请求完成时取消执行</a> · <a href="../reference/cooperative-cancellation/">协作式取消</a></p>
+</section>
+
+<section class="feat" id="f22" data-feature="F22">
+  <h3><span class="fid">F22</span>执行退出、有界清理与资源安全</h3>
+  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。取消之后才抛出的迟到异常只记日志、不改变结果：读到取消的 <code>Checkpoints</code> 调用或被内核取消中断唤醒的 JDK 阻塞调用记 <code>FINE</code>，其他一律 <code>WARNING</code>。</p>
+  <table>
+    <thead><tr><th>事实</th><th>读取方式</th><th>回答的问题</th></tr></thead>
+    <tbody>
+      <tr><td>Future 完成</td><td>结果已返回</td><td>结果可以读了；不表示执行已退出</td></tr>
+      <tr><td>逻辑终止</td><td><code>ImmediateResult.termination()</code></td><td>成功、失败还是取消</td></tr>
+      <tr><td>执行退出</td><td><code>executionExitConfirmed()</code></td><td>直接任务代码已退出，或已确定不会启动</td></tr>
+      <tr><td>退出观测</td><td><code>TaskExitObservation</code></td><td>最终计时与遥测</td></tr>
+      <tr><td>运行时静止</td><td><code>ParRuntime.awaitQuiescence(...)</code></td><td>已关闭运行时的全部已接纳执行都已退出</td></tr>
+    </tbody>
+  </table>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskBatchResult&lt;Row&gt; rows = databasePar.map(ids, id -&gt; {
+    try (Reader reader = openReader(id)) {       <span class="cm">// 任务局部资源放在执行内</span>
+        return parse(reader);
+    } catch (IOException e) {
+        throw new UncheckedIOException(e);
+    }
+}, BatchOptions.timeout("rows", Duration.ofSeconds(2))
+        .closeGrace(Duration.ofSeconds(1)));     <span class="cm">// 超时后仍等待退出最多 1s</span>
+
+if (rows.executionExitConfirmed()) {
+    sharedConnection.close();                    <span class="cm">// 所有直接任务代码都已退出</span>
+} else {
+    LOGGER.warning("未确认退出: " + rows.unexitedExecutions()); <span class="cm">// 由应用继续持有并稍后清理</span>
+}</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#task-future-attribution">即时结果</a> · <a href="../reference/cooperative-cancellation/#logging-after-cancellation">取消之后的日志</a></p>
+</section>
+
+<h2 class="group" id="g-ops">诊断与运维</h2>
+
+<section class="feat" id="f24" data-feature="F24">
+  <h3><span class="fid">F24</span>运行时生命周期与停机</h3>
+  <p>一个 <code>ParRuntime</code> 应覆盖应用的整个生命周期。停机时三方按顺序收尾：运行时停止接纳新工作，运行时等待已接纳的执行退出，应用关闭自己的执行器。<code>close()</code> 幂等，拒绝新工作，绝不关闭已注册的执行器，也不等待在途执行。<code>awaitQuiescence(timeout)</code> 同时等待 future 排空和执行退出，但只在 <code>close()</code> 之后才有意义，否则只会等满超时并返回 false；非正的超时只做一次检查。它可被中断，而且中断检查先于状态答复。<code>inFlight()</code> 统计准入和未排空的批次，不是执行计数；<code>awaitQuiescence</code> 返回 false 时，用 <code>snapshot()</code> 采样 <code>closed()</code>、<code>activeAdmissions()</code>、<code>undrainedBatches()</code>、<code>unexitedExecutionSignals()</code> 记入日志，这四项分别读取、不可线性化，不要据此分支。</p>
+  <ol class="steps">
+    <li><strong>runtime.close()</strong><br>拒绝新工作；已准入运行排空后释放内部服务</li>
+    <li><strong>runtime.awaitQuiescence(30s)</strong><br>等待全部已接纳的任务代码退出；超时返回 false</li>
+    <li><strong>executor.shutdown()</strong><br>应用停止自己注册的线程池</li>
+  </ol>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>runtime.close();                                      <span class="cm">// 拒绝新工作</span>
+try {
+    if (!runtime.awaitQuiescence(Duration.ofSeconds(30))) {
+        LOGGER.warning("未静止: " + runtime.snapshot()); <span class="cm">// 诊断用，不要据此分支</span>
+    }
+} catch (InterruptedException interrupted) {
+    Thread.currentThread().interrupt();               <span class="cm">// 恢复标志；停机流程仍需走完</span>
+} finally {
+    httpExecutor.shutdownNow();                       <span class="cm">// 执行器归应用所有</span>
+    databaseExecutor.shutdown();
+}</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/">使用指南：应用停机</a> · <a href="../quickstart/">快速上手（try/finally 写法）</a></p>
+</section>
+
+<section class="feat" id="f25" data-feature="F25">
+  <h3><span class="fid">F25</span>执行器等待报告：发现死锁风险</h3>
+  <p>每个运行时都常开地记录注册的池之间“谁同步等待谁”：池 A 里的任务代码对池 B 调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，就记一条 A → B 的等待。记录的等待第一次成环（包括池等待自己）时，运行时在自有线程上打一条 JUL <code>WARNING</code>。<code>executorWaitReport().cyclicComponents()</code> 随时可读，每个分量给出 <code>members()</code> 和一个具体的 <code>cycle()</code>，执行器用其全部 <code>ParId</code> 的集合表示；<code>toString()</code> 只打印计数。报告在运行时整个生命周期内累积，是结构性风险信号，不是死锁证明。它看不到直接提交给池的任务、锁、未注册的执行器，以及没有声明生产者 <code>Par</code> 的收养 future。测试里让被测代码跑在专用运行时上再断言。</p>
+  <figure>
+    <svg viewBox="0 0 660 210" role="img" aria-label="执行器等待图：io 与 cpu 互相等待成环，report 自环，http 与 api 指向 io 不成环">
+      <defs>
+        <marker id="ah-wait" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
+        <marker id="ah-wait-fail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-fail"/></marker>
+      </defs>
+      <rect class="box-fail" x="30" y="20" width="130" height="40" rx="8"/><text class="t-mono" x="95" y="45" text-anchor="middle">{io}</text>
+      <rect class="box-fail" x="30" y="150" width="130" height="40" rx="8"/><text class="t-mono" x="95" y="175" text-anchor="middle">{cpu}</text>
+      <line class="edge-fail" x1="80" y1="62" x2="80" y2="147" marker-end="url(#ah-wait-fail)"/>
+      <line class="edge-fail" x1="110" y1="148" x2="110" y2="63" marker-end="url(#ah-wait-fail)"/>
+      <text class="t-mono t-fail" x="74" y="110" text-anchor="end">map</text>
+      <text class="t-mono t-fail" x="116" y="110">runAll</text>
+      <rect class="box" x="250" y="20" width="150" height="40" rx="8"/><text class="t-mono" x="325" y="45" text-anchor="middle">{http, api}</text>
+      <line class="edge" x1="248" y1="40" x2="163" y2="40" marker-end="url(#ah-wait)"/>
+      <text class="t-mono t-muted" x="205" y="32" text-anchor="middle">map</text>
+      <text class="t-muted" x="325" y="82" text-anchor="middle">只有出边，不成环</text>
+      <rect class="box-fail" x="470" y="150" width="130" height="40" rx="8"/><text class="t-mono" x="535" y="175" text-anchor="middle">{report}</text>
+      <path class="edge-fail" d="M600,160 C645,140 645,205 602,182" marker-end="url(#ah-wait-fail)"/>
+      <text class="t-fail" x="535" y="135" text-anchor="middle">自环：池等待自己</text>
+      <text class="t-fail" x="180" y="135">io ⇄ cpu：有环强连通分量</text>
+    </svg>
+    <figcaption>红色为 <code>cyclicComponents()</code> 会列出的部分。两个 id 共享同一个池时算一个节点，单凭名称不会成环。</figcaption>
+  </figure>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>ParRuntime runtime = ParRuntime.builder().register(ParId.of("io"), ioPool).build();
+service.handleRequest();
+assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></pre></div>
+  <p class="more">详见：<a href="../reference/diagnostics/#nested-observation">观测嵌套工作</a> · <a href="../reference/diagnostics/">诊断与观测</a></p>
+</section>
+
+<section class="feat" id="f26" data-feature="F26">
+  <h3><span class="fid">F26</span>入队准入：<code>SubmissionAwareBlockingQueue</code> 与 <code>rejectEnqueue</code></h3>
+  <p><code>rejectEnqueue</code> 是唯一改变入队准入的选项，批次用 <code>BatchOptions.rejectEnqueue(true)</code>，组成员用 <code>TaskOptions.rejectEnqueue(true)</code>，默认是 false。只有核心库里的 <code>SubmissionAwareBlockingQueue</code> 读取它；换成其他队列它不起作用，首次这样提交时运行时会告警一次。启用后 <code>offer</code> 被拒绝，池要么开新线程、要么走拒绝处理器，而不是把任务缓冲起来。空闲 worker 只从队列取任务，所以固定大小的池建满 worker 之后，每个被拒绝的任务都会走拒绝处理器。该队列的容量可用 <code>setCapacity(int)</code> 调整。通用的 <code>DrainingBlockingQueue</code> 与 <code>ResizableBlockingQueue</code> 位于独立构件 <code>io.github.monadrome:blocking-queues</code>。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>ThreadPoolExecutor cpuPool = new ThreadPoolExecutor(
+        4, 4, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue&lt;&gt;(64));
+
+ParRuntime runtime = ParRuntime.builder()
+        .register(ParId.of("cpu"), cpuPool)
+        .build();
+
+TaskBatchResult&lt;Score&gt; scores = runtime.par(ParId.of("cpu")).map(
+        records, this::score,
+        BatchOptions.timeout("score", Duration.ofSeconds(5)).rejectEnqueue(true));</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a></p>
+</section>
+
+<section class="feat" id="f29" data-feature="F29">
+  <h3><span class="fid">F29</span>运行规则与框架集成</h3>
+  <ul class="facts">
+    <li>一个 <code>ParRuntime</code> 覆盖应用生命周期，应用关闭时关闭它；注册执行器的所有权留在应用。</li>
+    <li>库不会 purge 执行器：被取消的任务可能留在物理队列里占用容量，由执行器所有者在维护流程中调用 <code>ThreadPoolExecutor.purge()</code>。</li>
+    <li>每批任务使用稳定的任务名，长 CPU 任务里设置 checkpoint；需要隔离的资源用不同的 <code>Par</code>，即使它们同为 IO。</li>
+    <li>Resilience4j、Sentinel 等容错或流控库：在任务代码内围绕一次下游调用获取许可；不要把取消计为下游故障；时间与并发限制交给批次或任务组。</li>
+    <li>Spring：注册物理 <code>ThreadPoolExecutor</code> Bean，在 lifecycle 的 stop 阶段关闭运行时、等待静止，然后再销毁线程池 Bean。</li>
+  </ul>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>ioThreadPool.purge(); <span class="cm">// 执行器所有者的维护流程；库从不 purge</span></code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#integration-recipes">集成配方</a> · <a href="../user-guide/">使用指南：运行规则</a></p>
+</section>
+
+<h2 class="group" id="g-integration">集成与测试</h2>
+
+<section class="feat" id="f27" data-feature="F27">
+  <h3><span class="fid">F27</span>上下文传播（TTL）与上下文执行器</h3>
+  <p>库的上下文传播基于 Alibaba TransmittableThreadLocal（TTL）：准备任务时捕获，在 worker 上回放并在结束后恢复；combine 有自己的快照。普通 <code>ThreadLocal</code>（例如 SLF4J 的 MDC）不会传播：把字段放在一个 TTL 里，在执行内桥接进 MDC。OpenTelemetry 则在调用线程捕获 <code>Context.current()</code>，在每个执行内设为当前上下文。对 Guava listener 这类直接回调，<code>ContextExecutors.directContextExecutor()</code> 在每次 <code>execute</code> 时捕获调用点的上下文；<code>ContextExecutors.registrationContextExecutor()</code> 在创建时捕获一次，适合“listener 属于注册者”的情况，每个请求上下文创建一个实例。捕获、回放、恢复（CRR）恢复的是绑定关系，不深拷贝绑定的值。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code><span class="cm">// 上下文属于每次 execute 的调用点</span>
+Executor activeContextExecutor = ContextExecutors.directContextExecutor();
+activeContextExecutor.execute(callback);
+
+<span class="cm">// 上下文属于注册动作：创建时捕获一次，每个请求一个实例</span>
+Executor listenerExecutor = ContextExecutors.registrationContextExecutor();
+future.addListener(listener, listenerExecutor);
+
+<span class="cm">// OpenTelemetry：捕获一次，在每个执行内设为当前</span>
+Context parent = Context.current();
+TaskBatchResult&lt;String&gt; batch = databasePar.map(ids, id -&gt; {
+    Span span = tracer.spanBuilder("load").setParent(parent).startSpan();
+    try (Scope ignored = parent.with(span).makeCurrent()) {
+        return load(id);
+    } finally {
+        span.end();
+    }
+}, BatchOptions.timeout("load", Duration.ofSeconds(3)));</code></pre></div>
+  <p class="more">详见：<a href="../user-guide/#integration-recipes">集成配方：MDC、直接回调、OpenTelemetry</a></p>
+</section>
+
+<section class="feat" id="f31" data-feature="F31">
+  <h3><span class="fid">F31</span>测试使用本库的代码</h3>
+  <p>库没有可注入的时钟，这是有意的设计。超时路径仍可以确定性地测试：把 <code>BatchOptions</code> 作为组件配置注入，测试传几十毫秒；桩用 <code>Checkpoints.checkAwait(new CountDownLatch(1))</code> 阻塞到被中断，不用 <code>Thread.sleep</code>；断言终止类型（<code>TaskTermination.Kind.CANCELLED</code>，需要归因时再断言 <code>CancellationReason.Kind.DEADLINE_EXCEEDED</code>）或回退值，不断言耗时。要断言 <code>executionExitConfirmed()</code> 时加上 <code>.closeGrace(Duration.ofSeconds(1))</code>。读取 <code>Checkpoints.remaining()</code> 的逻辑放在自己的小接口后面。只消费结果的代码不需要运行时，直接构造 <code>ImmediateResult</code>。线程池互等用专用运行时上的<a href="#f25">等待报告</a>断言。</p>
+  <div class="code"><button type="button" class="copy">复制</button><pre><code>@Test
+void fallsBackWhenTheClientHangs() throws ExecutionException {
+    PriceClient hanging = sku -&gt; {
+        Checkpoints.checkAwait(new CountDownLatch(1));   <span class="cm">// 响应取消中断</span>
+        throw new AssertionError("released");
+    };
+    PriceService service = new PriceService(
+            runtime.defaultPar(), hanging, BatchOptions.timeout("price", Duration.ofMillis(50)));
+
+    assertEquals(PriceService.UNKNOWN, service.price("sku-1"));
+}
+
+<span class="cm">// 剩余预算经自己的接口读取</span>
+interface Budget { Optional&lt;Duration&gt; remaining(); }
+Budget production = Checkpoints::remaining;
+Budget almostExpired = () -&gt; Optional.of(Duration.ofMillis(10));
+
+<span class="cm">// 只消费结果的代码：不需要运行时</span>
+ImmediateResult&lt;String&gt; timedOut = ImmediateResult.cancelled(
+        CancellationReason.deadlineExceeded(), new TimeoutException("stub"));
+ImmediateResult&lt;String&gt; ok = ImmediateResult.succeeded("42");
+ImmediateResult&lt;String&gt; failed = ImmediateResult.failed(
+        FailureCause.userCodeFailure(new IllegalStateException("boom")));</code></pre></div>
+  <p class="more">详见：<a href="../testing/testing-your-code/">测试使用本库的代码</a></p>
+</section>
+
+<h2 class="group" id="g-changes">0.5.0 变化</h2>
+
+<section class="feat" id="f30" data-feature="F30">
+  <h3><span class="fid">F30</span>本版变化一览（按当前名称）</h3>
+  <p>下表只用当前 API 名称描述变化。被移除的名称、破坏性变更和迁移步骤见 <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md">CHANGELOG</a>。</p>
+  <table>
+    <thead><tr><th>变化</th><th>本页</th></tr></thead>
+    <tbody>
+      <tr><td>新增 <code>JoinPolicy</code>：<code>AWAIT_ALL</code> 让每个元素或成员都跑完</td><td><a href="#f06">F06</a></td></tr>
+      <tr><td><code>adopt</code> 的 <code>ListenableScheduledFuture</code> 重载总是抛出；周期 <code>RunnableScheduledFuture</code> 在修改草稿前被拒绝</td><td><a href="#f12">F12</a></td></tr>
+      <tr><td>作用域终止由冻结结果推导，与完成先后无关</td><td><a href="#f15">F15</a></td></tr>
+      <tr><td>类型化终止是唯一的结果词汇；<code>fold</code> 为三个处理器</td><td><a href="#f13">F13</a> · <a href="#f14">F14</a></td></tr>
+      <tr><td><code>ScopeTermination</code> 直接提供 <code>failureCause()</code>、<code>cancellationReason()</code>、<code>failure()</code>、<code>failedTask()</code></td><td><a href="#f15">F15</a></td></tr>
+      <tr><td>完成观测类型命名为 <code>TaskExitObservation</code>；任务身份为封闭的 <code>TaskId.Unit</code> / <code>TaskId.GroupRun</code></td><td><a href="#f23">F23</a></td></tr>
+      <tr><td><code>directContextExecutor()</code> 在每次 <code>execute</code> 时捕获；<code>registrationContextExecutor()</code> 在创建时捕获</td><td><a href="#f27">F27</a></td></tr>
+      <tr><td>按 key 读取的 <code>GroupValues</code> 与 <code>TaskGroupResult&lt;R&gt;</code></td><td><a href="#f09">F09</a></td></tr>
+      <tr><td><code>SubmissionAwareBlockingQueue</code> 留在核心库，通用队列移到 <code>blocking-queues</code></td><td><a href="#f26">F26</a></td></tr>
+      <tr><td>不再有进程级运行时：由应用持有 <code>ParRuntime</code> 或显式传递 <code>Par</code></td><td><a href="#f01">F01</a></td></tr>
+    </tbody>
+  </table>
+  <p class="more">详见：<a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md">CHANGELOG</a> · <a href="../user-guide/">使用指南</a></p>
+</section>
+
+<footer>
+  <p>相关页面：<a href="../quickstart/">快速上手</a> · <a href="../user-guide/">使用指南</a> · <a href="parallel-in-scope-architecture.html">架构与数据链路</a> · <a href="https://monadrome.github.io/parallel-in-scope/interactive-demo.html">交互式演示（英文界面）</a> · <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md">CHANGELOG</a></p>
+  <p>本页的 API 名称与代码片段以库的公开 API 为准；行为契约以使用指南和参考文档为准。</p>
+</footer>
+</main>
+</div>
+<script>
+(function () {
+  "use strict";
+  // Tabs: click or arrow keys switch the panel of one tablist.
+  var lists = document.querySelectorAll('[role="tablist"]');
+  Array.prototype.forEach.call(lists, function (list) {
+    var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+    function select(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute("aria-selected", on ? "true" : "false");
+        t.tabIndex = on ? 0 : -1;
+        var panel = document.getElementById(t.getAttribute("aria-controls"));
+        if (panel) { panel.hidden = !on; }
+      });
+      if (focus) { tab.focus(); }
+    }
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener("click", function () { select(tab, false); });
+      tab.addEventListener("keydown", function (e) {
+        var next = -1;
+        if (e.key === "ArrowRight") { next = (i + 1) % tabs.length; }
+        else if (e.key === "ArrowLeft") { next = (i - 1 + tabs.length) % tabs.length; }
+        else if (e.key === "Home") { next = 0; }
+        else if (e.key === "End") { next = tabs.length - 1; }
+        if (next >= 0) { e.preventDefault(); select(tabs[next], true); }
+      });
+    });
+  });
+
+  // Copy buttons: Clipboard API when available, otherwise a silent textarea fallback.
+  function fallbackCopy(text) {
+    try {
+      var area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      var ok = document.execCommand && document.execCommand("copy");
+      document.body.removeChild(area);
+      return !!ok;
+    } catch (ignored) {
+      return false;
+    }
+  }
+  var buttons = document.querySelectorAll("button.copy");
+  Array.prototype.forEach.call(buttons, function (button) {
+    button.addEventListener("click", function () {
+      var code = button.parentNode.querySelector("code");
+      var text = code ? code.textContent : "";
+      function done(ok) {
+        button.textContent = ok ? "已复制" : "请手动选择复制";
+        window.setTimeout(function () { button.textContent = "复制"; }, 1500);
+      }
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+          return;
+        }
+      } catch (ignored) {
+        // fall through to the textarea fallback
+      }
+      done(fallbackCopy(text));
+    });
+  });
+
+  // Table of contents: highlight the section currently in view.
+  if ("IntersectionObserver" in window) {
+    var links = {};
+    Array.prototype.forEach.call(document.querySelectorAll(".toc li a"), function (a) {
+      links[a.getAttribute("href").slice(1)] = a;
+    });
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) { return; }
+        var link = links[entry.target.id];
+        if (!link) { return; }
+        Object.keys(links).forEach(function (k) { links[k].classList.remove("active"); });
+        link.classList.add("active");
+      });
+    }, { rootMargin: "0px 0px -70% 0px" });
+    Array.prototype.forEach.call(document.querySelectorAll("section.feat"), function (s) { observer.observe(s); });
+  }
+})();
+</script>
 </body>
 </html>
