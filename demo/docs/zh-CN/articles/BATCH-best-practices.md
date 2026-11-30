@@ -143,4 +143,4 @@ par.map( items, item -> {
 
 ---
 
-> 完整测试代码：[BatchBestPracticesTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/demo/src/test/java/demo/article/BatchBestPracticesTest.java)
+> 完整测试代码：[BatchBestPracticesTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/BatchBestPracticesTest.java)

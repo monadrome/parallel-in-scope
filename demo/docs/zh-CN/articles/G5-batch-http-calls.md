@@ -66,4 +66,4 @@ System.out.println(result.reportString());
 
 ---
 
-> 完整测试代码：[G5_BatchHttpCallsTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/demo/src/test/java/demo/article/G5_BatchHttpCallsTest.java)
+> 完整测试代码：[G5_BatchHttpCallsTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/G5_BatchHttpCallsTest.java)
