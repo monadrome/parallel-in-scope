@@ -69,6 +69,7 @@ when its trigger holds.
 | Goal | core | The outcome in one or two sentences; `Done when:` checkable bullets; `Out of scope:`. |
 | Decisions | a choice beyond the request itself | Who decided and when, the fact that drove it, each rejected alternative with its one-line reason, the link to the durable record. |
 | Summary | core | What changed and why, by intent rather than file. A public API or documented-contract change shows the best user code before, the same code after, and the failure mode removed. Name the approach's known limitations. |
+| New | core | Each feature, concept, convention, or workflow the PR adds that the base branch lacks, one line each: what it is, where it is defined, and who it affects (maintainers, contributors, agents, or library users). `None` when nothing is new. A reader learns the new things here before reading the diff. |
 | Contract changes | behavior or contract change | The MUST / MUST NOT list; otherwise one line saying no contract changes. |
 | Compatibility and risk | public API, behavior, build, or dependency change | Who is affected (released `0.4.x` users, snapshot users, contributors), the migration, and whether a revert is clean. |
 | Review guide | more than a few lines of logic | Reading order (the main change first), the spots to scrutinize (interleavings, ordering, replaced tests), what you are unsure about, the mechanical commits and how to read them (`git show -M` for a rename), and a commit map table when the range has more than three commits or more than one concern. |
@@ -82,7 +83,7 @@ The title is a Conventional Commit subject that stands alone in `git log --oneli
 the goal, uses `!` for a breaking change, and stays within 72 characters.
 
 Done when a reader who knows only the repository can state the goal, the decision and its
-reason, the risk, what to review first, and what is still needed from them.
+reason, what is new, the risk, what to review first, and what is still needed from them.
 
 ## 4. Readability pass
 
@@ -126,15 +127,17 @@ once; if that also fails, post the draft and say in your report that the pass di
   [Comments](#comments), naming what changed since the last review: a body edit notifies no one.
 - Read the posted body back with `gh pr view <n> --json title,body,isDraft` and compare it with
   the file.
+- Run the [pr-brief skill](../pr-brief/SKILL.md) on the posted PR and show its brief to the
+  maintainer. Repeat it after every refresh in step 6.
 
 ## 6. Refresh
 
 When the development line moved, follow PR rebase in Delivery And CI in
 [workflow](../project-delivery/references/workflow.md) first: an agent-owned branch is rebased,
 pushed, and its new head's CI watched; any other branch is reported as behind. After new commits, a gate result, a pushed rebase, or a review round, update
-the goal if the scope moved, the
+the goal if the scope moved, `New` (a rebase can make an item no longer new), the
 commit map, the verification table, the evidence SHAs, and the open asks; then post, comment if
-reviewed, and read back. Before `gh pr ready <n>` or asking for merge, reread the whole body
+reviewed, read back, and run the [pr-brief skill](../pr-brief/SKILL.md) again. Before `gh pr ready <n>` or asking for merge, reread the whole body
 against the final range so it still describes what the PR does.
 
 ## Comments

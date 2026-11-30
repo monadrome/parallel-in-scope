@@ -115,8 +115,9 @@ result dispositions.
 - Link the pull request to its issue: `Closes #NN` when the PR completes the
   issue, `Refs #NN` when it is one step of it. Changes that don't require an
   issue (list above) may omit the link.
-- The pull request template asks for what changed and why, the verification you
-  ran, and any breaking changes — keep it short, but fill it in.
+- The pull request template asks for what changed and why, what is new (a
+  feature, concept, convention, or workflow the base lacks, or `None`), the
+  verification you ran, and any breaking changes — keep it short, but fill it in.
 - A PR may be opened early to discuss direction, but it is merged only when
   the applicable verification above is green.
 

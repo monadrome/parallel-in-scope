@@ -14,6 +14,13 @@ same code with the change applied, and the failure mode the change removes.
 When no issue is linked, this description is the only record of the decision —
 make it self-contained. -->
 
+## New
+
+<!-- Each feature, concept, convention, or workflow this PR adds that the base
+branch lacks, one line each: what it is, where it is defined, and who it
+affects (maintainers, contributors, agents, or library users). Write `None` when
+nothing is new. Reviewers read this before the diff. -->
+
 ## Related issue
 
 <!--
