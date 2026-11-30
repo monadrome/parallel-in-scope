@@ -1,0 +1,25 @@
+.agents/skills/ask-prophet/agents/openai.yaml
+  s_de002bbf2197a6::t_1fe8581f200598 3-4
+.agents/skills/ask-prophet/SKILL.md
+  s_de002bbf2197a6::t_1fe8581f200598 3,7,9-12,14-16,18,20-22,24,26,28-29,31-35,37,39-47,49-50,52,54,57-58,61-66,68-69,71,73,75-78,80-83,85-86,88-89
+.agents/skills/ask-prophet/scripts/ask_prophet.py
+  s_de002bbf2197a6::t_1fe8581f200598 1-420
+.agents/skills/ask-prophet/templates/preamble.md
+  s_de002bbf2197a6::t_1fe8581f200598 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "0922149c3643ae1020c990d4e73bedb1fddded43",
+  "prompts": {},
+  "sessions": {
+    "s_de002bbf2197a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "630ce045-4703-44d0-8095-5c7318fc5fa2",
+        "model": "deepseek/deepseek-flash"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
