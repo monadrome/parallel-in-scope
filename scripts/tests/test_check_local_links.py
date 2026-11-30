@@ -113,6 +113,30 @@ class LocalLinksTest(GateCase):
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("missing anchor: other.md#fenced", result.stdout)
 
+    def test_directory_route_fragment_is_checked_against_its_index(self):
+        self.write("design/guide/index.md", "# Guide\n## Real\n")
+        self.write("design/contract.md",
+                   "# Contract\n[ok](guide/#real) [gone](guide/#missing)\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing anchor: guide/#missing", result.stdout)
+        self.assertNotIn("guide/#real", result.stdout)
+
+    def test_attr_list_id_counts_only_at_the_end_of_the_heading(self):
+        self.write("design/other.md", "# Other\n## Before {#fake} after\n## Real {#real-id}\n")
+        self.write("design/contract.md",
+                   "# Contract\n[ok](other.md#real-id) [fake](other.md#fake)\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("missing anchor: other.md#fake", result.stdout)
+        self.assertNotIn("other.md#real-id", result.stdout)
+
+    def test_html_entities_in_headings_are_decoded_before_slugging(self):
+        self.write("design/other.md", "# Other\n## Fish &amp; Chips\n")
+        self.write("design/contract.md", "# Contract\n[x](other.md#fish-chips)\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
