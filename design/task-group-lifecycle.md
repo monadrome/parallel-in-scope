@@ -191,8 +191,9 @@ is recorded. The rules are in [task-graph.md](task-graph.md).
 An outer token's cancellation propagates as the group token's `PROPAGATED_CANCELLED` through
 the parent listener wired at token construction — not through polling. Convergence attribution
 reads `originState()` (walking the parent chain to the first non-propagated terminal state):
-an outer timeout fixes the Group as `TIMEOUT`; any other outer cancellation fixes
-`GROUP_CANCELLED` (unchanged if a failure/timeout was already fixed first).
+an outer timeout attributes the Group's cancellation as `DEADLINE_EXCEEDED`; any other outer
+cancellation as `CANCELLED_BY_PARENT_SCOPE`. A recorded member failure still makes the scope
+termination `FAILED`, and a group token state committed first is not overwritten.
 
 ## 6. State machine and completion conditions
 
