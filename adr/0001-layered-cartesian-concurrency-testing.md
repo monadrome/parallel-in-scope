@@ -3,16 +3,20 @@
 - Status: Accepted
 - Date: 2026-07-26
 - Decision scope: Concurrency test architecture
+- Stability: stable
+- Category: non-core
 - Supersedes: None
 - Partially superseded by: [ADR 0008](0008-tasktype-as-workload-fit-diagnostic.md) (`TaskType` as a
-  declaration that never changes scheduling)
+  declaration that never changes scheduling); [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md) (no workload
+  declaration exists); [ADR 0015](0015-blocking-queues-standalone-repository.md) (queue tests
+  live in the standalone repository)
 
 > Note (2026-10-27): the mechanisms under test changed after this record while the decision
 > stands. Elements outside the initial window are no longer backed by placeholder Futures
 > ([ADR 0007](0007-bind-before-submit-and-borrowed-thread-isolation.md)); the states the old
 > `PLACEHOLDER` axis modeled — outside the window while earlier work is gated, and abandoned
 > before admission — are still required. Automatic purge left the main line
-> ([ADR 0003](0003-event-coalesced-purge-maintenance.md)), and with it the purger layer and its
+> (ADR 0003, retired), and with it the purger layer and its
 > threshold surface. The library's caller-thread fallback option was removed; inline execution
 > now comes from the user's executor, such as a `CallerRunsPolicy` or a direct executor service.
 
@@ -32,9 +36,8 @@ For example:
   physically present in an executor queue.
 - A completion event may advance the submission window even when the completed
   task failed, while cancellation may stop that window.
-- `TaskType` is a declaration about the work, not evidence of whether a task
-  actually performs CPU-bound, blocking, or long-running work, and it never
-  changes scheduling ([ADR 0008](0008-tasktype-as-workload-fit-diagnostic.md)).
+- The library has no workload declaration; workload behavior is only a test
+  axis ([ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md)).
 
 Tests organized only as isolated examples made these distinctions implicit.
 Adding more examples without a feature model would increase test count without
@@ -75,14 +78,14 @@ plane.
 
 | Layer | Models | Rule the layer fixes |
 |---|---|---|
-| L1 Workload behavior | immediate, failing, IO gate, bounded CPU, mixed, long cooperative, ignores interruption | workload behavior and `TaskType` are independent axes; naming a task `COMPUTE` is no evidence that its body is CPU-bound |
+| L1 Workload behavior | immediate, failing, IO gate, bounded CPU, mixed, long cooperative, ignores interruption | workload behavior is varied directly; there is no workload declaration to vary ([ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md)) |
 | L2 Executor topology | worker model, queue model, saturation, rejection, submitter | — |
 | L3 Admission phase | initial, queued, outside the window, later, rejected, inline, abandoned before admission | each value has a deterministic setup, never a timing guess |
 | L4 Task outcome | success, failure, cancelled before run, cancel requested while running, timeout, still running after cancel | — |
 | L5 Cancellation trigger | direct cancel, manual token cancel, timeout, fail-fast, parent cancel before or after child binding, shutdown and rejection | every case names its trigger and direction; child cancellation is never evidence of parent cancellation |
 | L6 Timeout boundary | before entry, during interruptible work, during non-cooperative work, racing completion, parent before or after child binding | invalid timeout configuration is an option-validation case, not a runtime timeout case |
 | L7 Propagation topology | none, parent to child, outer to nested call, failure to sibling, batch to admission, direct Future only | — |
-| L8 Queue condition race | operation × precondition × release × ordering | tested directly on `VariableLinkedBlockingQueue`, never multiplied through `Par` scenarios, so a failure names its condition; invariants are no lost signal, no capacity overshoot, FIFO, correct count, interruption contract, no mutation after a timed-out operation, eventual waiter completion |
+| L8 Queue condition race | operation × precondition × release × ordering | tested directly on the queue, never multiplied through `Par` scenarios; since [ADR 0015](0015-blocking-queues-standalone-repository.md) the standalone blocking-queues repository owns these tests, so a failure names its condition; invariants are no lost signal, no capacity overshoot, FIFO, correct count, interruption contract, no mutation after a timed-out operation, eventual waiter completion |
 | L9 Thread scheduling state | an uninvoked captured runnable, entry latch, entry plus release latch, interrupt flag plus exit latch, cancelled Future plus unreleased exit latch | deterministic substitutes stand in for scheduler state; `Thread.State` MAY show a waiter reached a blocking precondition but SHALL NOT be the sole oracle, because JVM thread states are transient |
 
 ### Compatibility predicates
@@ -213,3 +216,10 @@ stronger and faster tests.
 Condensed on 2026-10-27. Removed: the per-value tables of each layer, the L10 purger layer and the
 list of local Cartesian surfaces, the placeholder, caller-thread fallback, and purge compatibility
 predicates, the deep test report path, and the implementation mapping to individual test classes.
+
+On 2026-11-24, ADR 0016 removed `TaskType`. This record had said that `TaskType` is a declaration
+about the work rather than evidence of what a task does, that it never changes scheduling, and that
+it is an axis independent of workload behavior.
+
+On 2026-11-29 the L8 row was updated in place for ADR 0015. It had said queue condition races are
+tested directly on `VariableLinkedBlockingQueue` in this repository.
