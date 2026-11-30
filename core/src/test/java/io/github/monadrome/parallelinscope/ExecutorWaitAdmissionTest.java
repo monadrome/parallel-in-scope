@@ -107,7 +107,10 @@ class ExecutorWaitAdmissionTest {
         List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).cycle()).containsExactlyElementsOf(ids("io"));
-        assertThat(cycles.get(0).toString()).contains("outer[").contains("inner[");
+        assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1, witnesses=1]");
+        assertThat(cycles.get(0).witnesses())
+                .singleElement()
+                .satisfies(witness -> assertThat(witness).contains("outer[").contains("inner["));
     }
 
     @Test
@@ -190,7 +193,7 @@ class ExecutorWaitAdmissionTest {
                         ignored -> runtime.groupInheriting("group")
                                 .par(left, runtime.par(ParId.of("members")), () -> 1)
                                 .par(right, runtime.par(ParId.of("caller")), () -> 2)
-                                .combine(sum, runtime.par(ParId.of("combine")), values -> 3)
+                                .combineValues(sum, runtime.par(ParId.of("combine")), values -> 3)
                                 .runAll()
                                 .terminalValueOrThrow(),
                         BatchOptions.timeout("outer", TIMEOUT))
@@ -212,11 +215,11 @@ class ExecutorWaitAdmissionTest {
         ParRuntime runtime = runtime("io", buffering());
         TaskKey<Integer> only = TaskKey.named("only");
 
-        TaskGroupResult<Integer, Void> result = runtime.group("top", TIMEOUT)
+        TaskGroupResult<Void> result = runtime.group("top", TIMEOUT)
                 .par(only, runtime.par(ParId.of("io")), () -> 1)
                 .runAll();
 
-        assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+        TerminationAssertions.assertScopeSucceeded(result.termination());
         assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
     }
 
@@ -307,7 +310,10 @@ class ExecutorWaitAdmissionTest {
 
             assertThat(published.await(10, TimeUnit.SECONDS)).isTrue();
             assertThat(warningThread.get()).isNotNull().isNotEqualTo(admittingThread.get());
-            assertThat(message.get()).contains("Potential executor deadlock").contains("[io] -> [io]");
+            assertThat(message.get())
+                    .contains("Potential executor deadlock")
+                    .contains("Component[members=1, cycle=1, witnesses=1]")
+                    .doesNotContain("[io] -> [io]");
         } finally {
             release.countDown();
             logger.removeHandler(blocking);

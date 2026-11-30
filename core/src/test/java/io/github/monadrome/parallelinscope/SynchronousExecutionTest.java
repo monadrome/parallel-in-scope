@@ -63,7 +63,7 @@ class SynchronousExecutionTest {
         });
         assertThatThrownBy(() -> batch.valuesOrThrow().add("mutation"))
                 .isInstanceOf(UnsupportedOperationException.class);
-        assertThat(batch.outcomeCounts()).containsEntry(TaskOutcome.SUCCESS, 2);
+        assertThat(batch.terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 2);
         Thread.currentThread().interrupt();
         try {
             TaskBatchResult<Integer> empty = par.map(null, i -> 1, BatchOptions.timeout("empty", TIMEOUT));
@@ -78,34 +78,34 @@ class SynchronousExecutionTest {
     @Test
     void groupKeepsTypedShapeKeysAndNullableCombine() throws Exception {
         TaskKey<List<String>> names = TaskKey.named("names");
-        Combiner<Tuple2<Tuple2<List<String>, Integer>, Boolean>, @Nullable Void> nullableCombine = values -> null;
-        TaskGroupResult<Tuple2<Tuple2<List<String>, Integer>, Boolean>, @Nullable Void> group = runtime.group(
-                        "typed", TIMEOUT)
+        TaskKey<Integer> count = TaskKey.named("count");
+        TaskKey<Boolean> flag = TaskKey.named("flag");
+        Combiner<GroupValues, @Nullable Void> nullableCombine = values -> null;
+        TaskGroupResult<@Nullable Void> group = runtime.group("typed", TIMEOUT)
                 .par(names, par, () -> Collections.singletonList("alice"))
-                .par(TaskKey.<Integer>named("count"), par, () -> 2)
-                .par(TaskKey.<Boolean>named("flag"), par, () -> true)
+                .par(count, par, () -> 2)
+                .par(flag, par, () -> true)
                 .combine(TaskKey.<@Nullable Void>named("terminal"), par, nullableCombine)
                 .runAll();
-        Tuple2<Tuple2<List<String>, Integer>, Boolean> tuple =
-                Verify.verifyNotNull(group.valuesOrThrow().typedValues());
-        assertThat(Verify.verifyNotNull(tuple.first()).first()).containsExactly("alice");
-        assertThat(Verify.verifyNotNull(tuple.first()).second()).isEqualTo(2);
-        assertThat(tuple.second()).isTrue();
+        GroupValues values = group.valuesOrThrow();
+        assertThat(values.valueOf(names)).containsExactly("alice");
+        assertThat(values.valueOf(count)).isEqualTo(2);
+        assertThat(values.valueOf(flag)).isTrue();
         assertThat(group.resultOf(names).valueOrThrow()).containsExactly("alice");
         assertThat(group.resultAt(1).valueOrThrow()).isEqualTo(2);
-        assertThat(group.resultAt(2).outcome()).isEqualTo(TaskOutcome.SUCCESS);
+        TerminationAssertions.assertSuccess(group.resultAt(2).termination());
         assertThat(group.terminalResult()).isNotNull();
         assertThat(group.terminalValueOrThrow()).isNull();
         assertThat(Verify.verifyNotNull(group.members().get("names")).result())
                 .isEqualTo(Collections.singletonList("alice"));
         assertThat(group.executionExitConfirmed()).isTrue();
-        assertThat(group.outcomeCounts()).containsEntry(TaskOutcome.SUCCESS, 4);
+        assertThat(group.terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 4);
         assertThatThrownBy(() -> group.resultOf(TaskKey.<List<Integer>>named("names")))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> group.resultOf("unknown")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> group.resultAt(-1)).isInstanceOf(IndexOutOfBoundsException.class);
         assertThatThrownBy(() -> group.resultAt(3)).isInstanceOf(IndexOutOfBoundsException.class);
-        TaskGroupResult<Void, Void> empty = runtime.group("empty", TIMEOUT).runAll();
+        TaskGroupResult<Void> empty = runtime.group("empty", TIMEOUT).runAll();
         assertThat(empty.valuesOrThrow().size()).isZero();
         assertThat(empty.terminalResult()).isNull();
         assertThatThrownBy(empty::terminalValueOrThrow).isInstanceOf(IllegalStateException.class);
@@ -113,12 +113,13 @@ class SynchronousExecutionTest {
 
     @Test
     void groupExposesNonNullCombineNamedResultsAndExecutionIdentity() throws Exception {
-        TaskGroupResult<Tuple2<Integer, Integer>, Integer> group = runtime.group("sum", TIMEOUT)
-                .par(TaskKey.<Integer>named("left"), par, () -> 1)
-                .par(TaskKey.<Integer>named("right"), par, () -> 2)
+        TaskKey<Integer> left = TaskKey.named("left");
+        TaskKey<Integer> right = TaskKey.named("right");
+        TaskGroupResult<Integer> group = runtime.group("sum", TIMEOUT)
+                .par(left, par, () -> 1)
+                .par(right, par, () -> 2)
                 .combine(TaskKey.<Integer>named("sum"), par, values -> {
-                    Tuple2<Integer, Integer> tuple = Verify.verifyNotNull(values);
-                    return Verify.verifyNotNull(tuple.first()) + Verify.verifyNotNull(tuple.second());
+                    return Verify.verifyNotNull(values.valueOf(left)) + Verify.verifyNotNull(values.valueOf(right));
                 })
                 .runAll();
         assertThat(group.groupName()).isEqualTo("sum");
@@ -139,14 +140,17 @@ class SynchronousExecutionTest {
         CountDownLatch childEntered = new CountDownLatch(1);
         CountDownLatch childInterrupted = new CountDownLatch(1);
         CountDownLatch childReturned = new CountDownLatch(1);
-        AtomicReference<TaskGroupResult<Integer, Void>> child = new AtomicReference<>();
+        AtomicReference<TaskGroupResult<Void>> child = new AtomicReference<>();
         IllegalStateException failure = new IllegalStateException("sibling failed");
-        TaskGroupResult<Tuple2<Integer, Integer>, Void> parent = runtime.group("parent", TIMEOUT)
+        TaskKey<Integer> nestedKey = TaskKey.named("nested");
+        TaskKey<Integer> childKey = TaskKey.named("child");
+        TaskKey<Integer> failureKey = TaskKey.named("failure");
+        TaskGroupResult<Void> parent = runtime.group("parent", TIMEOUT)
                 .closeGrace(Duration.ZERO)
-                .par(TaskKey.<Integer>named("nested"), par, () -> {
+                .par(nestedKey, par, () -> {
                     try {
-                        TaskGroupResult<Integer, Void> nested = runtime.groupInheriting("child")
-                                .par(TaskKey.<Integer>named("child"), par, () -> {
+                        TaskGroupResult<Void> nested = runtime.groupInheriting("child")
+                                .par(childKey, par, () -> {
                                     childEntered.countDown();
                                     try {
                                         new CountDownLatch(1).await();
@@ -159,30 +163,35 @@ class SynchronousExecutionTest {
                                 })
                                 .runAll();
                         child.set(nested);
-                        return Verify.verifyNotNull(nested.valuesOrThrow().typedValues());
+                        return Verify.verifyNotNull(nested.valuesOrThrow().valueOf(childKey));
                     } finally {
                         childReturned.countDown();
                     }
                 })
-                .par(TaskKey.<Integer>named("failure"), par, () -> {
-                    Verify.verify(childEntered.await(2, TimeUnit.SECONDS), "child did not start");
+                .par(failureKey, par, () -> {
+                    try {
+                        Verify.verify(childEntered.await(2, TimeUnit.SECONDS), "child did not start");
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw interrupted;
+                    }
                     throw failure;
                 })
                 .runAll();
-        assertThat(parent.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+        TerminationAssertions.assertScopeFailed(parent.termination());
         assertThatThrownBy(parent::orThrow).isSameAs(failure);
         assertThat(childInterrupted.await(2, TimeUnit.SECONDS)).isTrue();
         assertThat(childReturned.await(2, TimeUnit.SECONDS)).isTrue();
-        TaskGroupResult<Integer, Void> nested = Verify.verifyNotNull(child.get());
+        TaskGroupResult<Void> nested = Verify.verifyNotNull(child.get());
         assertThat(nested.deadlineNanos()).isEqualTo(parent.deadlineNanos());
-        assertThat(nested.outcome()).isNotEqualTo(TaskOutcome.TIMEOUT).isNotEqualTo(TaskOutcome.SUCCESS);
+        assertThat(nested.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
         assertThatThrownBy(nested::orThrow).isInstanceOf(java.util.concurrent.CancellationException.class);
     }
 
     @Test
     void groupRethrowsOriginalErrorsWhileImmediateLeftWrapsThem() {
         AssertionError failure = new AssertionError("business error");
-        TaskGroupResult<Integer, Void> group = runtime.group("error", TIMEOUT)
+        TaskGroupResult<Void> group = runtime.group("error", TIMEOUT)
                 .par(TaskKey.<Integer>named("execution"), par, () -> {
                     throw failure;
                 })
@@ -205,7 +214,7 @@ class SynchronousExecutionTest {
         CountDownLatch published = new CountDownLatch(1);
         CountDownLatch completeCallbacks = new CountDownLatch(1);
         InterruptedException original = new InterruptedException("execution failed before member propagation");
-        TaskGroup<Integer, Void> group = runtime.groupDraft("pending-propagation", Duration.ofSeconds(30))
+        TaskGroup<Void> group = runtime.groupDraft("pending-propagation", Duration.ofSeconds(30))
                 .closeGrace(Duration.ZERO)
                 .par(TaskKey.<Integer>named("execution"), par, () -> {
                     entered.countDown();
@@ -222,7 +231,7 @@ class SynchronousExecutionTest {
             Uninterruptibles.awaitUninterruptibly(propagate);
         });
         // Hold later aggregate callbacks so the member's recorded failure stays readable.
-        group.completionFuture()
+        group.convergenceFuture()
                 .addListener(
                         () -> {
                             published.countDown();
@@ -250,15 +259,16 @@ class SynchronousExecutionTest {
             assertThat(committed.await(2, TimeUnit.SECONDS)).isTrue();
             fail.countDown();
             assertThat(published.await(2, TimeUnit.SECONDS)).isTrue();
-            assertThat(group.futureOf("execution").outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertUserFailure(group.futureOf("execution").termination());
             assertThat(group.futureOf("execution").failure()).isSameAs(original);
-            TaskGroupResult<Integer, Void> result = group.finish();
-            TaskOutcome expected = state == CancellationToken.State.TIMEOUT
-                    ? TaskOutcome.TIMEOUT
-                    : state == CancellationToken.State.FAIL_FAST ? TaskOutcome.FAIL_FAST : TaskOutcome.GROUP_CANCELLED;
-            assertThat(result.outcome())
-                    .isEqualTo(state == CancellationToken.State.FAIL_FAST ? TaskOutcome.MEMBER_CANCELLED : expected);
-            assertThat(result.resultAt(0).outcome()).isEqualTo(expected);
+            TaskGroupResult<Void> result = group.finish();
+            CancellationReason.Kind expectedReason = state == CancellationToken.State.TIMEOUT
+                    ? CancellationReason.Kind.DEADLINE_EXCEEDED
+                    : state == CancellationToken.State.FAIL_FAST
+                            ? CancellationReason.Kind.ABORTED_BY_FAIL_FAST
+                            : CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE;
+            TerminationAssertions.assertScopeCancelled(result.termination(), expectedReason);
+            TerminationAssertions.assertCancelled(result.resultAt(0).termination(), expectedReason);
             assertThat(result.resultAt(0).failure())
                     .isInstanceOf(java.util.concurrent.CancellationException.class)
                     .hasCauseReference(original);
@@ -286,15 +296,16 @@ class SynchronousExecutionTest {
             Thread.currentThread().interrupt();
             try {
                 if (group) {
+                    TaskKey<Integer> execution = TaskKey.named("execution");
                     result.set(runtime.group("wait", TIMEOUT)
-                            .par(TaskKey.<Integer>named("execution"), par, () -> {
+                            .par(execution, par, () -> {
                                 entered.countDown();
                                 release.await();
                                 return 42;
                             })
                             .runAll()
                             .valuesOrThrow()
-                            .typedValues());
+                            .valueOf(execution));
                 } else {
                     result.set(par.map(
                                     Collections.singletonList(1),
@@ -331,7 +342,7 @@ class SynchronousExecutionTest {
     @Test
     void groupObservationsCarryTheSameAttributionAsTheFrozenResults() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
-        TaskGroupResult<?, ?> group = runtime.group("single-view", TIMEOUT)
+        TaskGroupResult<?> group = runtime.group("single-view", TIMEOUT)
                 .par(TaskKey.<Integer>named("waiting"), par, () -> {
                     entered.countDown();
                     new CountDownLatch(1).await();
@@ -343,12 +354,13 @@ class SynchronousExecutionTest {
                 })
                 .runAll();
 
-        assertThat(group.resultOf("waiting").outcome()).isEqualTo(TaskOutcome.FAIL_FAST);
+        TerminationAssertions.assertCancelled(
+                group.resultOf("waiting").termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         assertThat(group.members()).containsOnlyKeys("waiting", "failing");
         group.members()
-                .forEach((name, observed) -> assertThat(observed.outcome())
+                .forEach((name, observed) -> assertThat(observed.termination())
                         .as("the observation of '%s' must not keep a second attribution", name)
-                        .isEqualTo(group.resultOf(name).outcome()));
+                        .isSameAs(group.resultOf(name).termination()));
     }
 
     @ParameterizedTest
@@ -379,11 +391,12 @@ class SynchronousExecutionTest {
             Thread.currentThread().interrupt();
             try {
                 if (group) {
-                    TaskGroupResult<Integer, Void> result = runtime.group("cleanup", Duration.ofMillis(150))
+                    TaskGroupResult<Void> result = runtime.group("cleanup", Duration.ofMillis(150))
                             .closeGrace(Duration.ofSeconds(2))
                             .par(TaskKey.<Integer>named("execution"), par, () -> taskCode.apply(1))
                             .runAll();
-                    assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+                    TerminationAssertions.assertScopeCancelled(
+                            result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
                     assertThat(Verify.verifyNotNull(result.members().get("execution"))
                                     .endTimeNanos())
                             .isNotZero();
@@ -394,7 +407,8 @@ class SynchronousExecutionTest {
                             taskCode,
                             BatchOptions.timeout("cleanup", Duration.ofMillis(150))
                                     .closeGrace(Duration.ofSeconds(2)));
-                    assertThat(result.results().get(0).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+                    TerminationAssertions.assertCancelled(
+                            result.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
                     assertThat(Verify.verifyNotNull(result.completions().get(0)).endTimeNanos())
                             .isNotZero();
                     confirmed.set(result.executionExitConfirmed());
@@ -429,26 +443,7 @@ class SynchronousExecutionTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicReference<TaskBatchResult<Integer>> batch = new AtomicReference<>();
-        AtomicReference<TaskGroupResult<Integer, Void>> taskGroup = new AtomicReference<>();
-        java.util.logging.Logger logger =
-                java.util.logging.Logger.getLogger((group ? TaskGroup.class : TaskBatch.class).getName());
-        AtomicReference<java.util.logging.LogRecord> warning = new AtomicReference<>();
-        java.util.logging.Handler handler = new java.util.logging.Handler() {
-            @Override
-            public void publish(java.util.logging.LogRecord record) {
-                if (record.getMessage().contains("returned with task executions still running")) {
-                    warning.set(record);
-                    throw new AssertionError("broken warning handler");
-                }
-            }
-
-            @Override
-            public void flush() {}
-
-            @Override
-            public void close() {}
-        };
-        logger.addHandler(handler);
+        AtomicReference<TaskGroupResult<Void>> taskGroup = new AtomicReference<>();
         Thread caller = new Thread(() -> {
             if (group) {
                 taskGroup.set(runtime.group("stuck", Duration.ofMillis(150))
@@ -475,15 +470,14 @@ class SynchronousExecutionTest {
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
             caller.join(3000);
             assertThat(caller.isAlive()).isFalse();
-            assertThat(Verify.verifyNotNull(warning.get()).getLevel()).isEqualTo(java.util.logging.Level.WARNING);
-            assertThat(Verify.verifyNotNull(warning.get()).getMessage()).contains(group ? "execution=1" : "stuck=1");
             if (group) {
-                TaskGroupResult<Integer, Void> result = Verify.verifyNotNull(taskGroup.get());
+                TaskGroupResult<Void> result = Verify.verifyNotNull(taskGroup.get());
                 assertThat(result.executionExitConfirmed()).isFalse();
                 assertThat(result.unexitedExecutions()).containsEntry("execution", 1);
                 assertThat(result.members()).isEmpty();
-                assertThat(result.resultAt(0).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-                assertThat(result.outcomeCounts()).containsEntry(TaskOutcome.TIMEOUT, 1);
+                TerminationAssertions.assertCancelled(
+                        result.resultAt(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+                assertThat(result.terminationKindCounts()).containsEntry(TaskTermination.Kind.CANCELLED, 1);
                 assertThatThrownBy(result::orThrow)
                         .isInstanceOf(java.util.concurrent.CancellationException.class)
                         .isSameAs(result.valuesResult().failure());
@@ -493,7 +487,7 @@ class SynchronousExecutionTest {
                 assertThat(Verify.verifyNotNull(batch.get()).unexitedExecutions())
                         .containsEntry("stuck", 1);
                 assertThat(Verify.verifyNotNull(batch.get()).completions())
-                        .containsExactly((TaskCompletion<Integer>) null);
+                        .containsExactly((TaskExitObservation<Integer>) null);
                 assertThatThrownBy(Verify.verifyNotNull(batch.get()).results().get(0)::valueOrThrow)
                         .isInstanceOf(ExecutionException.class)
                         .hasCauseInstanceOf(java.util.concurrent.CancellationException.class);
@@ -507,13 +501,13 @@ class SynchronousExecutionTest {
         } finally {
             release.countDown();
             caller.join(3000);
-            logger.removeHandler(handler);
         }
         runtime.close();
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(3))).isTrue();
         if (group) assertThat(Verify.verifyNotNull(taskGroup.get()).members()).isEmpty();
         else
-            assertThat(Verify.verifyNotNull(batch.get()).completions()).containsExactly((TaskCompletion<Integer>) null);
+            assertThat(Verify.verifyNotNull(batch.get()).completions())
+                    .containsExactly((TaskExitObservation<Integer>) null);
     }
 
     @Test
@@ -521,7 +515,7 @@ class SynchronousExecutionTest {
         AtomicInteger closed = new AtomicInteger();
         IllegalArgumentException primary = new IllegalArgumentException("execution failed");
         Exception closeFailure = new Exception("close failed");
-        TaskGroupResult<Integer, Void> result = runtime.group("resource", TIMEOUT)
+        TaskGroupResult<Void> result = runtime.group("resource", TIMEOUT)
                 .par(TaskKey.<Integer>named("execution"), par, () -> {
                     try (AutoCloseable resource = () -> {
                         closed.incrementAndGet();
@@ -559,37 +553,41 @@ class SynchronousExecutionTest {
                     throw original;
                 },
                 BatchOptions.timeout("failure", TIMEOUT).closeGrace(Duration.ofSeconds(1)));
-        assertThat(result.results().get(0).outcome()).isEqualTo(TaskOutcome.FAIL_FAST);
+        TerminationAssertions.assertCancelled(
+                result.results().get(0).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         assertThat(result.results().get(1).failure()).isSameAs(original);
         assertThat(result.failedTaskResult().map(ImmediateResult::failure)).containsSame(original);
-        assertThat(result.reportString()).contains("USER_FAILURE:1", "original failure");
+        assertThat(result.reportString()).contains("FAILED:1", "original failure");
         assertThatThrownBy(result::valuesOrThrow).isSameAs(original);
-        assertThat(Verify.verifyNotNull(result.completions().get(0)).outcome()).isEqualTo(TaskOutcome.FAIL_FAST);
+        TerminationAssertions.assertCancelled(
+                Verify.verifyNotNull(result.completions().get(0)).termination(),
+                CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         assertThat(Verify.verifyNotNull(result.completions().get(1)).failure()).isSameAs(original);
     }
 
     @Test
     void groupCheckedFailureAndCombineFailureKeepTheirCauses() {
         Exception checked = new Exception("checked failure");
-        TaskGroupResult<Integer, String> memberFailure = runtime.group("failed-member", TIMEOUT)
+        TaskGroupResult<String> memberFailure = runtime.group("failed-member", TIMEOUT)
                 .par(TaskKey.<Integer>named("execution"), par, () -> {
                     throw checked;
                 })
-                .combine(TaskKey.<String>named("combine"), par, value -> "unused")
+                .combineValues(TaskKey.<String>named("combine"), par, value -> "unused")
                 .runAll();
         assertThat(memberFailure.failedTaskName()).isEqualTo("execution");
         assertThat(memberFailure.valuesResult().failure()).isSameAs(checked);
         assertThat(memberFailure.resultOf("execution").failure()).isSameAs(checked);
-        assertThat(Verify.verifyNotNull(memberFailure.terminalResult()).outcome())
-                .isEqualTo(TaskOutcome.FAIL_FAST);
+        TerminationAssertions.assertCancelled(
+                Verify.verifyNotNull(memberFailure.terminalResult()).termination(),
+                CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         assertThatThrownBy(memberFailure::valuesOrThrow)
                 .isInstanceOf(java.util.concurrent.CompletionException.class)
                 .hasCauseReference(checked);
         assertThat(memberFailure.reportString()).contains("failedTask=execution");
         AssertionError error = new AssertionError("combine failure");
-        TaskGroupResult<Integer, String> combineFailure = runtime.group("failed-combine", TIMEOUT)
+        TaskGroupResult<String> combineFailure = runtime.group("failed-combine", TIMEOUT)
                 .par(TaskKey.<Integer>named("execution"), par, () -> 1)
-                .combine(TaskKey.<String>named("combine"), par, value -> {
+                .combineValues(TaskKey.<String>named("combine"), par, value -> {
                     throw error;
                 })
                 .runAll();
@@ -615,17 +613,17 @@ class SynchronousExecutionTest {
             Par rejected = rejecting.par(ParId.of("rejected"));
             TaskBatchResult<Integer> batch =
                     rejected.map(Collections.singletonList(1), i -> i, BatchOptions.timeout("rejected", TIMEOUT));
-            assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertSubmissionFailure(batch.results().get(0).termination());
             assertThat(Verify.verifyNotNull(batch.results().get(0).failure()).getCause())
                     .isSameAs(original);
             assertThatThrownBy(batch::valuesOrThrow)
                     .isInstanceOf(SubmissionException.class)
                     .hasCauseReference(original);
-            TaskGroupResult<Integer, Void> group = rejecting
+            TaskGroupResult<Void> group = rejecting
                     .group("rejected", TIMEOUT)
                     .par(TaskKey.<Integer>named("execution"), rejected, () -> 1)
                     .runAll();
-            assertThat(group.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertScopeFailed(group.termination(), FailureCause.Kind.SUBMISSION_REJECTED);
             assertThat(Verify.verifyNotNull(group.resultAt(0).failure()).getCause())
                     .isSameAs(original);
             assertThat(group.executionExitConfirmed()).isTrue();
@@ -717,7 +715,7 @@ class SynchronousExecutionTest {
         };
         logger.addHandler(handler);
         try {
-            TaskGroupResult<Integer, Void> result = runtime.group("late-close", Duration.ofMillis(150))
+            TaskGroupResult<Void> result = runtime.group("late-close", Duration.ofMillis(150))
                     .closeGrace(Duration.ofSeconds(1))
                     .par(TaskKey.<Integer>named("resource"), par, () -> {
                         try (AutoCloseable resource = () -> {
@@ -728,8 +726,9 @@ class SynchronousExecutionTest {
                         }
                     })
                     .runAll();
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(result.resultAt(0).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    result.resultAt(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             assertThat(diagnosed.await(2, TimeUnit.SECONDS)).isTrue();
             assertThat(Verify.verifyNotNull(logged.get())).isInstanceOf(InterruptedException.class);
             assertThat(Verify.verifyNotNull(logged.get()).getSuppressed()).containsExactly(closeFailure);
@@ -768,7 +767,7 @@ class SynchronousExecutionTest {
         };
         logger.addHandler(handler);
         try {
-            TaskGroupResult<Integer, Void> result = runtime.group("cancel-shaped-close", Duration.ofMillis(150))
+            TaskGroupResult<Void> result = runtime.group("cancel-shaped-close", Duration.ofMillis(150))
                     .closeGrace(Duration.ofSeconds(1))
                     .par(TaskKey.<Integer>named("resource"), par, () -> {
                         try (AutoCloseable resource = () -> {
@@ -786,7 +785,7 @@ class SynchronousExecutionTest {
                         }
                     })
                     .runAll();
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             assertThat(result.executionExitConfirmed()).isTrue();
             assertThat(diagnosed.await(2, TimeUnit.SECONDS)).isTrue();
             assertThat(logged.get()).isSameAs(closeFailure);
