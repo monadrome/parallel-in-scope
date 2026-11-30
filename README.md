@@ -2,9 +2,8 @@
 
 # parallel-in-scope
 
-[![CI](https://github.com/monadrome/parallel-in-scope/actions/workflows/ci.yml/badge.svg)](https://github.com/monadrome/parallel-in-scope/actions/workflows/ci.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.monadrome/parallel-in-scope.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.monadrome/parallel-in-scope)
-[![Java 8+](https://img.shields.io/badge/Java-8%2B-007396?logo=openjdk&logoColor=white)](https://github.com/monadrome/parallel-in-scope#compatibility-and-build)
+[![Java 8+](https://img.shields.io/badge/Java-8%2B-007396?logo=openjdk&logoColor=white)](#requirements)
 [![License](https://img.shields.io/github/license/monadrome/parallel-in-scope)](LICENSE)
 [![Interactive demo](https://img.shields.io/badge/interactive--demo-live-blueviolet)](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 
@@ -17,14 +16,9 @@ context propagation, bounded scheduling, and thread-pool deadlock diagnostics.
 
 ## Requirements
 
-| Use | Requirement |
-|---|---|
-| Runtime | Java 8 or newer |
-| Build | JDK 25 LTS (Error Prone/NullAway enforce this at compile time) |
-| Build tool | Maven 3.9.x |
-
-The published artifact remains Java 8 bytecode. A JDK 21 build is rejected by the enforcer; switch
-to JDK 25 before running Maven.
+- Java 8 or newer.
+- Guava and Alibaba TransmittableThreadLocal (TTL) are regular dependencies of the artifact, so
+  Maven or Gradle resolves them for you.
 
 ## Minimal Example
 
@@ -161,23 +155,13 @@ Staying on the stable `0.2.0` line? Its API is different (`GlobalPar` / `ParName
 | [v0.4 documentation source](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/docs/en) | Frozen source for the stable release |
 | [Demo project](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/demo) | Runnable examples and the article catalog |
 | [Integration samples](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/integrations) | 0.4.1 standalone Resilience4j, Sentinel, and Spring examples |
-| [Contributing](CONTRIBUTING.md) | Development and contribution workflow |
 | [Changelog](CHANGELOG.md) | Release history |
 | [Stable Chinese documentation](https://monadrome.github.io/parallel-in-scope/zh/) | Guide for the released `0.4.1` line |
 
-## Compatibility and Build
+## Contributing
 
-- Runtime: Java 8+
-- Build JDK: 25 (LTS) — Error Prone/NullAway run at compile time; the artifact still targets Java 8 bytecode
-- Build tool: Maven 3.x
-- Published artifact: the `core/` module (`io.github.monadrome:parallel-in-scope`); the root POM is the build aggregator
-- Examples: independent `demo/` project, not published
-
-```bash
-mvn clean verify
-mvn install -DskipTests -Dmaven.javadoc.skip=true
-mvn -f demo/pom.xml test
-```
+Bug reports, documentation fixes, and pull requests are welcome; start with
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

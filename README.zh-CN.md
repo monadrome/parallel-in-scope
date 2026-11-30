@@ -2,9 +2,8 @@
 
 # parallel-in-scope
 
-[![CI](https://github.com/monadrome/parallel-in-scope/actions/workflows/ci.yml/badge.svg)](https://github.com/monadrome/parallel-in-scope/actions/workflows/ci.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.monadrome/parallel-in-scope.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.monadrome/parallel-in-scope)
-[![Java 8+](https://img.shields.io/badge/Java-8%2B-007396?logo=openjdk&logoColor=white)](https://github.com/monadrome/parallel-in-scope#compatibility-and-build)
+[![Java 8+](https://img.shields.io/badge/Java-8%2B-007396?logo=openjdk&logoColor=white)](#环境要求)
 [![License](https://img.shields.io/github/license/monadrome/parallel-in-scope)](LICENSE)
 [![交互式演示](https://img.shields.io/badge/interactive--demo-live-blueviolet)](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 
@@ -16,13 +15,8 @@
 
 ## 环境要求
 
-| 用途 | 要求 |
-|---|---|
-| 运行 | Java 8 或更高版本 |
-| 构建 | JDK 25 LTS（编译期由 Error Prone/NullAway 强制检查） |
-| 构建工具 | Maven 3.9.x |
-
-发布构件仍是 Java 8 字节码。JDK 21 会被 enforcer 拒绝，运行 Maven 前请切换到 JDK 25。
+- Java 8 或更高版本。
+- Guava 和 Alibaba TransmittableThreadLocal（TTL）是本构件的常规依赖，由 Maven 或 Gradle 自动引入。
 
 ## 最小示例
 
@@ -143,19 +137,9 @@ Profile value = profile.terminalValueOrThrow();
 | [示例项目](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/demo) | 可运行示例与文章目录 |
 | [集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/integrations) | 0.4.1：Resilience4j、Sentinel、Spring 独立示例 |
 
-## 兼容性与构建
+## 参与贡献
 
-- 运行环境：Java 8+
-- 构建 JDK：25（LTS）——编译期运行 Error Prone/NullAway，产物仍为 Java 8 字节码
-- 构建工具：Maven 3.x
-- 发布构件：`core/` 模块（`io.github.monadrome:parallel-in-scope`）；根 POM 是构建聚合器
-- 示例：独立的 `demo/` 项目，不发布
-
-```bash
-mvn clean verify
-mvn install -DskipTests -Dmaven.javadoc.skip=true
-mvn -f demo/pom.xml test
-```
+欢迎提交问题报告、文档修正和 pull request，请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## License
 
