@@ -53,8 +53,8 @@ sections, one to three lines each, and write `none` rather than dropping one:
   the reason).
 - **New**: each feature, concept, convention, or workflow the PR adds that the base branch
   lacks, with where it is defined. Start from the description's `New` section and check it
-  against the diff; add what it missed and flag what it claims that the diff does not
-  contain. Anything already on the base is not new.
+  against the diff. A missing, incomplete, or unsupported item is a description mismatch: report
+  it first and send the PR back through the pull-request refresh, which owns the description.
 - **Read first**: up to three paths in order, then what to skip and how to recognize it.
 - **Reader impact**: what existing readers, callers, or agents see differently afterward, what
   they lose, and what could confuse them.

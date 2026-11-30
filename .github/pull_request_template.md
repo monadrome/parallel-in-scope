@@ -17,8 +17,8 @@ make it self-contained. -->
 ## New
 
 <!-- Each feature, concept, convention, or workflow this PR adds that the base
-branch lacks, one line each: what it is, where it is defined, and whom it
-changes (maintainers, contributors, agents, or library users). Write `None` when
+branch lacks, one line each: what it is, where it is defined, and who it
+affects (maintainers, contributors, agents, or library users). Write `None` when
 nothing is new. Reviewers read this before the diff. -->
 
 ## Related issue
