@@ -19,7 +19,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>8</maven.compiler.release>
         <parallel-in-scope.version>0.5.0-SNAPSHOT</parallel-in-scope.version>
-        <junit-jupiter.version>5.14.4</junit-jupiter.version>
+        <junit-jupiter.version>6.1.3</junit-jupiter.version>
         <assertj.version>3.27.7</assertj.version>
     </properties>
 
