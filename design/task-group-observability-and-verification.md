@@ -19,7 +19,6 @@ through `TaskGroupResult.members()`/`terminal()`:
 
 - success results and user exceptions (`result()`/`failure()`);
 - submit/start/end timing;
-- queue-wait classification (`enqueued()` derived from the wait duration);
 - flattened identity fields `taskName()`, `unitId()`, `taskIndex()` (taken from the owning
   `MultiTaskContext`);
 - `termination()`: the same frozen logical termination as `resultOf(name).termination()` — one
@@ -36,6 +35,15 @@ The Group correlates memberName with TaskExitObservation/results through the
 `TaskExecutionContext` identity saved in MemberState; no new current-group context is needed.
 TaskExitObservation exposes only flattened read-only fields and carries no groupId; a group
 snapshot's `taskName()` is the registered member name.
+
+Rejected alternatives for the `TaskExitObservation` timing fields, which batches share:
+
+- Leaving per-task timing to executor metrics: a batch element's `waitTime()` includes its wait for
+  a sliding-window slot, which no executor-level timer sees, and registering a timing wrapper in
+  place of the physical pool disables the library's blocking-risk detection for that pool.
+- A boolean queue classification: `enqueued()` was removed for 0.6.0. It was `waitTime()` compared
+  with a fixed threshold the library could change between releases, and it did not prove that the
+  task sat in an executor queue. Callers compare `waitTime()` with a threshold they own.
 
 ### 10.2 Group-level completion observation <a id="group-completion-observation"></a>
 

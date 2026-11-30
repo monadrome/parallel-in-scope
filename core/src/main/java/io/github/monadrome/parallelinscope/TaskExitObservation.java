@@ -22,9 +22,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class TaskExitObservation<T> {
 
-    /** Queue wait beyond this threshold classifies the task as enqueued. */
-    private static final long ENQUEUE_THRESHOLD_NANOS = 3_000_000L;
-
     private final String taskName;
     private final TaskId.@Nullable Unit unitId;
     private final TaskId.@Nullable GroupRun groupId;
@@ -257,20 +254,6 @@ public final class TaskExitObservation<T> {
      */
     public @Nullable Throwable failure() {
         return failure;
-    }
-
-    /**
-     * Returns whether measured queue wait exceeded three milliseconds.
-     *
-     * <p>This timing heuristic does not prove executor queue membership. The threshold is a
-     * diagnostic calibration value and may change between releases.
-     *
-     * @return {@code true} if the task started and its measured queue wait exceeded the threshold;
-     *     a task that never started — including one queued but never handed to a thread — reports
-     *     {@code false}, because no start reading exists to measure against the threshold
-     */
-    public boolean enqueued() {
-        return !neverStarted() && startTimeNanos - submitTimeNanos > ENQUEUE_THRESHOLD_NANOS;
     }
 
     /** Returns the execution duration, or zero if the task never started. */

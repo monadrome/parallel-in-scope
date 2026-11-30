@@ -1559,7 +1559,6 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
         ["`waitTime()`", r.ran ? durationText(wait) : "PT0S"],
         ["`executionTime()`", r.ran ? durationText(exec) : "PT0S"],
         ["`totalTime()`", r.ran ? durationText(wait + exec) : "PT0S"],
-        ["`enqueued()`", r.ran ? "true when the start lagged submission by more than a small threshold" : "false"],
         ["`termination()`", frag(pill(r.kind), r.reason ? " " + r.reason : r.cause ? " " + r.cause : "")]
       ]);
     }
