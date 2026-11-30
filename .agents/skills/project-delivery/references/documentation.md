@@ -129,12 +129,19 @@ When writing, changing, or deleting documents in this directory:
    "file:line", and never cite commit hashes: a hash goes stale on rebase or rewrite, and every
    document citing it must follow, forming chained edits. When a source is needed, name the
    date, the proposal number, or the mechanism.
+   A document of static content (principles, rules, rationale, rejected alternatives) keeps
+   volatile data out: test names, source locations, counts and tallies, versions, and model or
+   reviewer names live in code, commit messages, or the delivery ledger, so a routine code or
+   test change never forces a document edit.
 2. **Single source of truth**: a fact is written fully in exactly one place; every other place
    may only point, never restate (positive example: P1–P4's full text lives in
    [interruption-contract.md](../../../../design/interruption-contract.md); core/AGENTS.md keeps only the
    summary). A pointer must read on its own: when the target holds a single sentence, write that
    sentence at the pointer instead of building a one-line jump chain of "see somewhere, some
    line".
+   Use as few cross-document references as the reader needs: point straight at the final
+   owner, and leave navigation to the route tables rather than adding per-document "see also"
+   lists or "documented in X" location pointers.
 3. **Supersession rewrites in place** — no "superseded" annotations in live documents; the old
    shape keeps no full text, and the reasons for abandonment are written per principle 4.
 4. **Rejection records outvalue adoption records** — the reasons for an adoption can be inferred
