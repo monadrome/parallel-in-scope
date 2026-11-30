@@ -1,0 +1,442 @@
+integrations/README.md
+  ai_agent 1-94
+verification/pit-audit/2026-11-04/reports/initial-p0034.xml
+  ai_agent 1-166
+scripts/tests/test_check_doc_refs.py
+  s_afd4e372de42bd::t_6905f602265528 112
+verification/pit-audit/2026-11-04/README.md
+  ai_agent 1-158
+verification/pit-audit/2026-10-31/SHA256SUMS
+  ai_agent 1-14
+.github/workflows/gh-pages.yml
+  ai_agent 27,32,50,66
+verification/pit-audit/2026-10-31/reports/final-batch-E.xml
+  ai_agent 1-320
+integrations/src/test/java/integrations/resilience4j/ResilientCallTest.java
+  ai_agent 1-11,13-60,64-124,126-158,160-262
+integrations/src/main/java/integrations/app/PricingClient.java
+  ai_agent 1-13
+demo/docs/zh-CN/articles/A3-lean-vs-fat-exception.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 74
+  ai_agent 43
+.gitignore
+  ai_agent 26-28,30-32,37-41,51-52
+demo/src/main/java/demo/integration/BatchProcessingDemo.java
+  ai_agent 22,74-75
+pom.xml
+  s_e2c8cce2466ed4::t_a52ef162af4630 196
+  s_afd4e372de42bd::t_d29f6d7becf2a8 273
+  ai_agent 49,51-54,60-62,74-91,251
+todo.md
+  ai_agent 1-191
+docs/en/migration-v0.4.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 116
+verification/race-claims/README.md
+  s_b8d4cd8e170dbe::t_ca7ea00e3d1c2c 65
+  s_4730cd68820ed7::t_68cd4ad22cfc9d 74-76
+  ai_agent 1-62,66-72
+integrations/AGENTS.md
+  ai_agent 1-46,49-78
+docs/en/quickstart.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 5
+.github/ISSUE_TEMPLATE/bug_report.yml
+  s_8029e92a443aa7::t_40dfbe8ae29cad 22,29
+demo/pom.xml
+  ai_agent 36,59,67,73,86
+design/cancellation-model.md
+  s_137e4e93a1c0b7::t_7c013c4dbf14ea 73
+demo/docs/zh-CN/articles/E1-queue-flooding.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 87
+  ai_agent 59
+ledger/2026-11-06-multi-review-script-robustness.json
+  ai_agent 1-39
+verification/pit-audit/2026-10-31/scripts/rerun-final-batches.sh
+  ai_agent 1-10
+verification/spotbugs-exclude.xml
+  ai_agent 1-32
+verification/pit.md
+  s_afd4e372de42bd::t_672890ebe97f33 8
+  ai_agent 1-6,9-29,32,35-56,58-76,79-80,83,85-95,97-149
+  s_02c55561323c18::t_03c7db56c7a845 34
+  s_29f90af3a2c4db::t_3631623ba12c0a 57
+CHANGELOG.md
+  s_44e518d835c1aa::t_b573ea19e84354 5-10
+  s_8029e92a443aa7::t_40dfbe8ae29cad 11-12
+demo/docs/zh-CN/articles/C2-cached-vs-fixed-pool.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 90
+  ai_agent 42,48,50,64
+demo/docs/zh-CN/articles/A2-nested-cancel-propagation.md
+  ai_agent 47
+  s_8029e92a443aa7::t_40dfbe8ae29cad 76
+demo/src/test/java/demo/article/G2_BatchResultReportTest.java
+  ai_agent 6,52-53,87-88,112,122
+demo/docs/zh-CN/articles/G5-batch-http-calls.md
+  ai_agent 47
+  s_8029e92a443aa7::t_40dfbe8ae29cad 70
+integrations/src/main/java/integrations/app/Quote.java
+  ai_agent 1-59
+design/decision-log.md
+  s_6089cce8990783::t_6cfd703426dc56 13-14
+  s_8029e92a443aa7::t_7de500547b8d5d 67-68,483-490
+scripts/dependency-audit-exceptions.json
+  s_44e518d835c1aa::t_b573ea19e84354 19-24
+integrations/src/main/java/integrations/app/QuoteApplication.java
+  ai_agent 1-91
+ledger/2026-11-06-four-way-immediate-result-fold.json
+  ai_agent 1-56
+verification/java-conventions.md
+  ai_agent 1-11,16-100,102-138
+.github/workflows/codeql.yml
+  ai_agent 21,25
+integrations/src/main/java/integrations/resilience4j/ResilientCall.java
+  ai_agent 1-124
+verification/pit-audit/2026-10-31/reports/final-batch-A.xml
+  ai_agent 1-238
+integrations/pom.xml
+  ai_agent 1-126
+scripts/tests/test_check_race_claims.py
+  s_4730cd68820ed7::t_f84e82c14fafc8 98-99
+docs/zh/quickstart.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 5
+scripts/check-doc-refs.py
+  s_afd4e372de42bd::t_6905f602265528 89
+ledger/2026-11-05-process-ledger.json
+  ai_agent 1-123
+integrations/README.en.md
+  ai_agent 1-67,69-118
+.github/ISSUE_TEMPLATE/config.yml
+  s_8029e92a443aa7::t_40dfbe8ae29cad 7-9
+demo/src/test/java/demo/article/G5_BatchHttpCallsTest.java
+  ai_agent 7
+demo/src/test/java/demo/article/F1_CpuTaskQueuingTest.java
+  ai_agent 119
+verification/maven-central-consumer/src/test/java/verification/MavenCentralConsumerTest.java
+  ai_agent 3-4,14,19,36,45-93,95-101,109,124,133-170,173,185-188,201-203,222-224,281,314,354,388,420,423,425
+demo/docs/zh-CN/articles/B2-function-signature-bloat.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 75
+  ai_agent 50
+demo/src/test/java/demo/article/G3_CheckpointsCooperativeCancelTest.java
+  ai_agent 204
+verification/pit-audit/2026-11-04/reports/final-checkpoints.xml
+  ai_agent 1-90
+docs/en/testing/testing-your-code.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 6
+  s_300fc739e78067::t_f29587030143d5 95
+design/interruption-contract.md
+  s_137e4e93a1c0b7::t_ee3998dc08f2a1 162
+verification/delivery-ledger.md
+  ai_agent 1-2,4-12,16-21,25-36,38-96
+  s_c7971fb45429b8::t_bc161acf61028f 24
+integrations/src/test/java/integrations/sentinel/SentinelGuardTest.java
+  ai_agent 1-17,19-87,89-123,127-210
+.github/workflows/dependency-audit.yml
+  ai_agent 30,36
+demo/src/test/java/demo/article/QuickStartTest.java
+  ai_agent 48,55-56,63,74-75,84
+demo/src/main/java/demo/basic/BasicParDemo.java
+  ai_agent 69
+verification/pit-audit/2026-10-31/reports/final-batch-B.xml
+  ai_agent 1-269
+demo/docs/zh-CN/articles/G2-batch-result-report.md
+  ai_agent 55,57,68,85,100
+  s_8029e92a443aa7::t_40dfbe8ae29cad 117
+demo/docs/zh-CN/articles/C1-thread-pool-deadlock.md
+  ai_agent 29,46,51,59
+  s_8029e92a443aa7::t_40dfbe8ae29cad 71
+.github/workflows/greetings.yml
+  ai_agent 12
+demo/docs/zh-CN/README.md
+  ai_agent 9
+demo/docs/zh-CN/articles/I4-vs-completable-future.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 99
+  ai_agent 76
+demo/docs/zh-CN/articles/BATCH-best-practices.md
+  ai_agent 80,84-85
+  s_8029e92a443aa7::t_40dfbe8ae29cad 147
+demo/docs/zh-CN/articles/D2-late-bind-race-condition.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 67
+README.zh-CN.md
+  s_44e518d835c1aa::t_b573ea19e84354 138
+  s_44e518d835c1aa::t_e3a5c1a992c9e2 34
+  s_8029e92a443aa7::t_f99f8bf3926e1a 12,98-100,103-104
+verification/pit-audit/2026-10-31/scripts/rerun-final-batches-b-c.sh
+  ai_agent 1-11
+design/task-group-adopted-futures.md
+  s_137e4e93a1c0b7::t_1512e2d7543d27 39,79
+verification/maven-central-consumer/pom.xml
+  ai_agent 43,57,66
+verification/pit-audit/2026-10-31/reports/final-batch-C.xml
+  ai_agent 1-589
+verification/race-claims/claims.json
+  ai_agent 1-53,55-67,71-89,94-99,102-103,111-121
+  s_44e518d835c1aa::t_07dd9668c64f53 90,100,104-110
+  s_8029e92a443aa7::t_cd31e3e31e0cb1 91
+docs/zh/migration-v0.4.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 107
+docs/en/user-guide.md
+  s_44e518d835c1aa::t_b573ea19e84354 967
+  s_ba444ba790e5cc::t_3d5d6a715ff81c 620
+integrations/src/main/java/integrations/support/Cancellations.java
+  ai_agent 1-71
+scripts/test-verify-maven-central.sh
+  s_8029e92a443aa7::t_40dfbe8ae29cad 102
+verification/complexity-metrics.md
+  ai_agent 1-18
+.github/workflows/dependency-review.yml
+  ai_agent 15
+  s_44e518d835c1aa::t_be864d64239bb5 19-22
+verification/pit-audit/2026-10-31/README.md
+  ai_agent 1-140
+verification/pit-audit/2026-10-31/dispositions.md
+  ai_agent 1-309
+docs/zh/testing/testing-your-code.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 5
+  s_300fc739e78067::t_f29587030143d5 89
+verification/pit-audit/2026-10-31/reports/final-batch-D.xml
+  ai_agent 1-295
+demo/docs/zh-CN/articles/G1-completion-future-monitoring.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 84
+mkdocs/mkdocs.yml
+  ai_agent 14,18,28,154,158,168
+CONTRIBUTING.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 51
+verification/pit-audit/2026-11-04/dispositions.md
+  ai_agent 1-176
+demo/src/main/java/demo/basic/CancellationDemo.java
+  ai_agent 13,21,27,61-62,67,75
+demo/src/test/java/demo/article/A3_LeanVsFatExceptionTest.java
+  ai_agent 7
+demo/docs/zh-CN/articles/D1-get-timeout-task-still-running.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 74
+  ai_agent 41,53
+demo/src/test/java/demo/article/E1_QueueFloodingTest.java
+  ai_agent 114,122
+demo/docs/zh-CN/articles/H1-defensive-null-handling.md
+  ai_agent 59
+  s_8029e92a443aa7::t_40dfbe8ae29cad 83
+scripts/check-java-conventions.py
+  s_e2c8cce2466ed4::t_901a4f65dec5b8 441
+  s_e2c8cce2466ed4::t_062afdf5dff940 463-464
+.github/workflows/summary.yml
+  ai_agent 17,21,30
+demo/docs/zh-CN/articles/G4-named-executor-pool.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 90
+  ai_agent 50,53-55,58-59,63-64,69
+.github/pull_request_template.md
+  ai_agent 37-40
+verification/spotbugs.md
+  ai_agent 1-49
+demo/docs/zh-CN/articles/A1-cancel-true-ignored.md
+  ai_agent 44,49,54-55
+  s_8029e92a443aa7::t_40dfbe8ae29cad 64
+demo/docs/zh-CN/articles/B1-threadlocal-context-lost.md
+  ai_agent 45
+  s_8029e92a443aa7::t_40dfbe8ae29cad 69
+verification/lincheck.md
+  ai_agent 1-74
+integrations/src/main/java/integrations/sentinel/SentinelGuard.java
+  ai_agent 1-96
+ledger/2026-11-06-p0036-script-robustness.json
+  ai_agent 1-41
+ledger/2026-11-06-remove-resource-closer.json
+  ai_agent 1-237
+demo/docs/zh-CN/articles/I3-sliding-window-vs-semaphore.md
+  ai_agent 89
+  s_8029e92a443aa7::t_40dfbe8ae29cad 95
+docs/en/index.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 15
+demo/src/main/java/demo/advanced/DeadlockDetectionDemo.java
+  ai_agent 4,9,19-21,55-56,85,88,96,102,109,125-126
+ledger/2026-11-06-script-robustness-batch.json
+  ai_agent 1-44
+ledger/2026-11-06-p0036-gray-complexity-eval.json
+  ai_agent 1-43
+demo/docs/en/README.md
+  ai_agent 12
+design/llm-review-benchmark.md
+  s_137e4e93a1c0b7::t_0bd921239d649e 151,169,171,199
+docs/zh/user-guide.md
+  s_44e518d835c1aa::t_b573ea19e84354 852
+integrations/src/main/java/integrations/spring/ParallelInScopeConfiguration.java
+  ai_agent 1-104
+demo/docs/zh-CN/articles/G6-batch-db-query.md
+  ai_agent 52
+  s_8029e92a443aa7::t_40dfbe8ae29cad 93
+demo/docs/zh-CN/articles/E2-submitter-pool-offloading.md
+  s_8029e92a443aa7::t_40dfbe8ae29cad 69
+  ai_agent 37,40-41,51,57
+demo/README.md
+  ai_agent 12-13
+docs/zh/migration-v0.3.md
+  s_8029e92a443aa7::t_1c12733e097bea 6
+.github/workflows/snapshot.yml
+  ai_agent 4,9-12,14-21,27,30-31,48-51,54,59,73,84
+integrations/src/main/java/integrations/app/QuoteConfiguration.java
+  ai_agent 1-129
+integrations/src/main/java/integrations/app/QuoteService.java
+  ai_agent 1-125
+demo/docs/zh-CN/articles/QUICK-START-5-minutes.md
+  ai_agent 1,74,108,110,116
+  s_8029e92a443aa7::t_1c13e292b54746 20
+  s_44e518d835c1aa::t_b573ea19e84354 131
+  s_8029e92a443aa7::t_40dfbe8ae29cad 3,9,15,19
+.github/workflows/ci.yml
+  ai_agent 19-23,26,44-52,73,78,87-89,93-105,132,137,149,166,170-176
+design/proposal/P0037-future-path-staged-outcome-api.md
+  ai_agent 2-30,32,34,36-45,47-56,58,60-100,102,104-106,108-109,113,124-130,134-163
+docs/en/migration-v0.3.md
+  s_8029e92a443aa7::t_1c12733e097bea 7
+.github/workflows/release.yml
+  s_8029e92a443aa7::t_3bcb7b65205537 119-134
+  s_8029e92a443aa7::t_dc2b7165d50107 42-60,96,98,101-109,111-117
+  s_44e518d835c1aa::t_d10d20a8d9a7f7 15,110
+  ai_agent 37,74
+integrations/src/test/java/integrations/app/QuoteServiceTest.java
+  ai_agent 1-7,9-117,119-197
+integrations/src/main/java/integrations/sentinel/SentinelFlowRules.java
+  ai_agent 1-40
+README.md
+  s_44e518d835c1aa::t_e3a5c1a992c9e2 36
+  s_44e518d835c1aa::t_b573ea19e84354 157
+  s_8029e92a443aa7::t_b70fd5e37b4b52 117-119,122-123
+scripts/process-metrics.py
+  s_4fe370431dda23::t_68e29c947e4033 471
+integrations/src/main/java/integrations/app/InventoryClient.java
+  ai_agent 1-13
+demo/src/test/java/demo/article/A1_CancelTrueInvalidTest.java
+  ai_agent 8,89,96-97
+integrations/src/main/java/integrations/spring/ParRuntimeLifecycle.java
+  ai_agent 1-76
+verification/pit-audit/2026-10-31/inventory.md
+  ai_agent 1-101
+verification/pit-audit/2026-11-04/SHA256SUMS
+  ai_agent 1-4
+demo/docs/zh-CN/articles/F1-cpu-task-queuing.md
+  ai_agent 1,36-38,40-43,51-52,56-57,70,72
+  s_8029e92a443aa7::t_40dfbe8ae29cad 79
+demo/docs/zh-CN/articles/G3-checkpoints-cooperative-cancel.md
+  ai_agent 34,39,44,46,56,61,77
+  s_8029e92a443aa7::t_40dfbe8ae29cad 82
+mkdocs/requirements.txt
+  ai_agent 2-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "4a5369b0c6d9c4d14483f007386abd1c91cf2eec",
+  "prompts": {},
+  "sessions": {
+    "s_02c55561323c18": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_55b99381-13b3-461a-8c8e-f9fdb37e3ee4",
+        "model": "kimi-k3"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_137e4e93a1c0b7": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_cdf03130-babe-45a2-8af6-4cbcb386bf4f",
+        "model": "kimi-k3"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_29f90af3a2c4db": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a207b2-ba91-7c03-a92c-e14df241281f",
+        "model": "kimi-code/k3.1-pro"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_300fc739e78067": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d5a9-4125-7650-b52a-d6010a423a9d",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_44e518d835c1aa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1b5f4-3092-7953-9a4c-c21b448c3d3c",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_4730cd68820ed7": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_42934f9a-fcbd-41f9-ae4e-88b54c46f585",
+        "model": "kimi-k3"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_4fe370431dda23": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_7fe8a7cd-c52c-4a45-a23e-5347ca58de73",
+        "model": "kimi-k3"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_6089cce8990783": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_3bb6d5c5-3a63-4a90-8c8c-deb3cf8a2b56",
+        "model": "kimi-k3"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_8029e92a443aa7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1b4e2-cdf9-7fb2-9120-efe3c0e5e3fb",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_afd4e372de42bd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1d995-0a50-7b63-81d3-5f40bcdd1a3d",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_b8d4cd8e170dbe": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_2feb75ae-05de-4fb7-82d5-301564e15632",
+        "model": "kimi-k3"
+      },
+      "human_author": null
+    },
+    "s_ba444ba790e5cc": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_9bb0abae-4a7b-46db-8301-5a82a71118ea",
+        "model": "kimi-k3"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_c7971fb45429b8": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_8c751024-ded5-4ebb-ad1c-2717b931220e",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_e2c8cce2466ed4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1b925-0237-76a0-b6c1-3a2e7acb4886",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
