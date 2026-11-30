@@ -79,8 +79,9 @@ public final class QuickStart {
 
 Expected output is `SUCCESS:[1, 4, 9, 16]`. `map` is synchronous and blocks the calling thread;
 interrupting that caller does not cancel the batch. The timeout is a forced choice: use
-`timeout(...)` or `inheritTimeout(...)`. Batches fail fast: the first failure cancels remaining
-elements, including elements that have not been submitted yet.
+`timeout(...)` or `inheritTimeout(...)`. Batches fail fast by default: the first failure cancels
+remaining elements, including elements that have not been submitted yet;
+`BatchOptions.joinPolicy(JoinPolicy.AWAIT_ALL)` lets every element finish instead.
 
 `Par.map` accepts a `Function`, so checked exceptions must be wrapped, for example:
 
@@ -102,8 +103,8 @@ Three contracts shape that first call:
 - **The timeout is a forced choice.** A batch declares either `BatchOptions.timeout(name, duration)`
   or `BatchOptions.inheritTimeout(name)`; there is no third state, so a batch cannot run unbounded
   by omission, and an explicit timeout is capped by any enclosing deadline.
-- **A batch is fail-fast.** The first failure cancels the rest of the batch, including elements that
-  were never submitted. Read `ImmediateResult.termination()` for the per-element verdict (`SUCCESS`,
+- **A batch is fail-fast by default.** The first failure cancels the rest of the batch, including
+  elements that were never submitted; `JoinPolicy.AWAIT_ALL` lets every element finish. Read `ImmediateResult.termination()` for the per-element verdict (`SUCCESS`,
   `FAILED`, or `CANCELLED`) after the synchronous call returns; use its `FailureCause` or
   `CancellationReason` for attribution. Results need no close; check `executionExitConfirmed()`
   before releasing resources shared by direct executions, and confirm nested exits separately.
@@ -130,7 +131,8 @@ Profile value = profile.terminalValueOrThrow();
 ```
 
 `runAll()` consumes the declaration once and returns frozen results; there is no handle to close.
-The first member failure cancels its siblings, and a member timeout cancels the group. Batch
+By default the first member failure cancels its siblings (`GroupStart.joinPolicy(JoinPolicy.AWAIT_ALL)`
+lets every member finish), and a member timeout cancels the group. Batch
 aggregate reads are unchecked; group reads use the same frozen-result model. Breaking changes on
 the development line carry their migration actions in the [changelog](CHANGELOG.md).
 
@@ -142,13 +144,13 @@ Staying on the stable `0.2.0` line? Its API is different (`GlobalPar` / `ParName
 - Batch execution for homogeneous inputs with `Par.map(...)`
 - Structured task groups for heterogeneous work, dependencies, and final aggregation
 - Fail-fast cancellation within a batch or task group
+- Per-scope join policy: `JoinPolicy.FAIL_FAST` (default) or `JoinPolicy.AWAIT_ALL`
 - Explicit cancellation, deadlines, request signals, and parent-to-child cancellation propagation
 - Sliding-window submission with bounded concurrency
 - Cross-thread context propagation via Alibaba `TransmittableThreadLocal` (TTL)
 - Frozen task observations: `completions()` / group `members()` and `terminal()` results
-- Thread-pool waiting-graph and deadlock diagnostics
+- Thread-pool waiting-graph and deadlock diagnostics, with cycle detection across executors
 - Opt-in queue refusal with `rejectEnqueue` and `SubmissionAwareBlockingQueue`
-- Cycle detection across task and executor graphs
 
 ## Documentation
 
@@ -156,9 +158,7 @@ Staying on the stable `0.2.0` line? Its API is different (`GlobalPar` / `ParName
 |---|---|
 | [Online documentation](https://monadrome.github.io/parallel-in-scope/) | Published guide for the released line |
 | [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) | Single-file animated walkthrough of the four core semantics (Chinese UI) |
-| [Stable English documentation](https://monadrome.github.io/parallel-in-scope/) | Guide for the released `0.4.1` line |
 | [v0.4 documentation source](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/docs/en) | Frozen source for the stable release |
-| [0.4 documentation](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/docs/en) | Release guide for `0.4.1` |
 | [Demo project](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/demo) | Runnable examples and the article catalog |
 | [Integration samples](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/integrations) | 0.4.1 standalone Resilience4j, Sentinel, and Spring examples |
 | [Contributing](CONTRIBUTING.md) | Development and contribution workflow |
@@ -170,7 +170,7 @@ Staying on the stable `0.2.0` line? Its API is different (`GlobalPar` / `ParName
 - Runtime: Java 8+
 - Build JDK: 25 (LTS) — Error Prone/NullAway run at compile time; the artifact still targets Java 8 bytecode
 - Build tool: Maven 3.x
-- Published artifact: root `parallel-in-scope` project
+- Published artifact: the `core/` module (`io.github.monadrome:parallel-in-scope`); the root POM is the build aggregator
 - Examples: independent `demo/` project, not published
 
 ```bash

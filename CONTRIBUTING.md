@@ -84,7 +84,7 @@ maintainer team is triaged for a maintainer, never handed to an agent as is.
 
 ## Set up and verify locally
 
-The library targets Java 8 (`src/main/java` must stay on Java 8 APIs); tests
+The library targets Java 8 (`core/src/main/java` must stay on Java 8 APIs); tests
 compile at release 11. Build with JDK 25 and Maven — Error Prone/NullAway run
 at compile time, and the enforcer rejects older build JDKs.
 
