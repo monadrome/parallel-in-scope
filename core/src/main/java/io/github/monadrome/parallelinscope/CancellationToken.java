@@ -4,10 +4,10 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.CANCELLED;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.COMPLETED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.FAIL_FAST;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAGATED_CANCELLED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
-import static io.github.monadrome.parallelinscope.CancellationToken.State.SUCCESS;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
 
 import com.google.common.base.Ticker;
@@ -35,12 +35,12 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The token is the execution kernel's cancellation and attribution state. It is deliberately
  * package-private: no public member accepts or returns one, and the public attribution vocabulary
- * is {@link TaskOutcome}. A token may be linked to a parent so that cancellation propagates to
+ * is {@link TaskTermination} with {@link CancellationReason} and {@link FailureCause}. A token may
+ * be linked to a parent so that cancellation propagates to
  * child task groups, and a child never outlives its parent: the effective deadline is the minimum
  * of the requested deadline and the parent's. Before task submission, {@link #bind} connects the
- * token to prepared futures and enforces that deadline together with fail-fast cancellation.
- *
- * @author Eric Lin (linqinghua4 at gmail dot com)
+ * token to prepared futures and enforces that deadline together with the scope's {@link
+ * JoinPolicy}.
  */
 final class CancellationToken {
 
@@ -51,25 +51,10 @@ final class CancellationToken {
     private final @Nullable CancellationToken parent;
     private final long deadlineNanos;
     private final List<Consumer<State>> stateListeners = new CopyOnWriteArrayList<>();
-    private final @Nullable ParentLink parentLink;
+    private final @Nullable ParentCancellationLink parentCancellationLink;
     private volatile @Nullable RequestCancellationLink requestCancellationLink;
-
-    /*
-     * The monotonic clock of this token's deadline domain. A child always inherits its parent's
-     * clock, so one token tree shares one clock domain; only a root token takes an explicit clock,
-     * and the clock-less constructors always land on the system clock. Internal tests substitute a
-     * manual clock for a root token to make deadline detection deterministic; deadlineNanos is
-     * always read against this clock, never mixed with another domain.
-     */
+    private volatile boolean cancelledByCaller;
     private final Ticker ticker;
-
-    /*
-     * The deadline scheduler paired with this token's clock domain, inherited by every child like
-     * the clock itself. Only a root token receives it (from the owning ParRuntime's test seam); it
-     * is null for tokens created through the scheduler-less constructors, whose bind callers then
-     * supply the scheduler explicitly. The pairing is what lets a nested unit fire its deadline on
-     * the ancestor's controlled time instead of scheduling a virtual delay on a real scheduler.
-     */
     private final @Nullable ScheduledExecutorService timeoutScheduler;
 
     /**
@@ -122,20 +107,11 @@ final class CancellationToken {
         this.timeoutScheduler = parent == null ? timeoutScheduler : parent.timeoutScheduler;
         this.deadlineNanos = parent == null ? deadlineNanos : Math.min(deadlineNanos, parent.deadlineNanos());
         if (parent != null) {
-            // The listener reaches this token through a severable holder: once this token commits a
-            // terminal state, transitionTo clears the holder, so a still-running parent cannot keep
-            // this token — and the results carried by its futureToken — alive through the parent's
-            // pending listener list until the parent itself finishes.
-            ParentLink link = new ParentLink(parent, this);
-            // Assign before registering: the parent's future may already be terminal, in which case
-            // the listener runs inline and this token commits PROPAGATED_CANCELLED during
-            // addListener — before this constructor would otherwise have installed the holder.
-            // With the holder already visible, that synchronous terminal transition still severs
-            // it, so no unsevered link survives the construction window.
-            this.parentLink = link;
+            ParentCancellationLink link = new ParentCancellationLink(parent, this);
+            this.parentCancellationLink = link;
             parent.futureToken.addListener(link::parentFinished, directExecutor());
         } else {
-            this.parentLink = null;
+            this.parentCancellationLink = null;
         }
     }
 
@@ -192,20 +168,39 @@ final class CancellationToken {
     }
 
     /**
+     * Connects this token to submitted work under {@link JoinPolicy#FAIL_FAST} and arms its
+     * deadline; see {@link #bind(List, ListenableFuture, ScheduledExecutorService, JoinPolicy)}.
+     */
+    <T> ListenableFuture<?> bind(
+            List<? extends ListenableFuture<T>> futures,
+            ListenableFuture<?> submitCanceller,
+            ScheduledExecutorService timer) {
+        return bind(futures, submitCanceller, timer, JoinPolicy.FAIL_FAST);
+    }
+
+    /**
      * Connects this token to submitted work and arms its deadline.
      *
-     * <p>After binding, the token classifies itself: {@code SUCCESS} when every future succeeds,
-     * {@code TIMEOUT} when its deadline expires first, and {@code FAIL_FAST} when any future fails.
-     * Every cancelling transition cancels the futures and the submission canceller; cancelling an
-     * already-successful future is a no-op, so a late cancel never destroys a recorded result. An
-     * already-expired deadline commits {@code TIMEOUT} synchronously and cancels the futures before
-     * this method returns, so no submitted task can still enter user code on an expired deadline.
+     * <p>After binding, the token classifies itself. Under {@link JoinPolicy#FAIL_FAST} it commits
+     * {@code COMPLETED} when every future succeeds, {@code TIMEOUT} when its deadline expires first,
+     * and {@code FAIL_FAST} when any future fails or is cancelled. Under {@link
+     * JoinPolicy#AWAIT_ALL} a failed or cancelled future commits nothing: the token commits {@code
+     * COMPLETED} once every future has settled, whatever each settled as, unless its deadline, an
+     * explicit cancellation, or its parent committed first. Every cancelling transition cancels the
+     * futures and the submission canceller; cancelling an already-successful future is a no-op, so
+     * a late cancel never destroys a recorded result. An already-expired deadline commits {@code
+     * TIMEOUT} synchronously and cancels the futures before this method returns, so no submitted
+     * task can still enter user code on an expired deadline.
+     *
+     * <p>The classification callback is registered on the futures after every listener the caller
+     * registered before this call, so a caller's settle listeners observe a still-uncommitted token.
      *
      * @param <T> the task result type
      * @param futures the submitted task futures
      * @param submitCanceller the submission future to cancel with the tasks
      * @param timer fallback scheduler used to detect the deadline when this token's tree carries
      *     no domain scheduler of its own
+     * @param joinPolicy when a future's failure or cancellation decides this token
      * @return the aggregate that completes when every submitted future and the submission
      *     canceller are done, so callers tracking completion reuse it instead of building a
      *     second aggregate over the same futures
@@ -213,55 +208,30 @@ final class CancellationToken {
     <T> ListenableFuture<?> bind(
             List<? extends ListenableFuture<T>> futures,
             ListenableFuture<?> submitCanceller,
-            ScheduledExecutorService timer) {
-        // The token tree's own domain scheduler wins: a nested unit inherits the ancestor's clock,
-        // and only the scheduler paired with that clock fires under its time. The parameter is the
-        // fallback for tokens created without a runtime seam — and for a retired domain scheduler:
-        // the ancestor runtime may already be closed while one of its cancelled executions is still
-        // running and nests new work into another runtime. The delay stays meaningful there: an
-        // ancestor on the real clock retires with real-domain deadlines, and a retired manual clock
-        // can no longer advance, so falling back fires the deadline no later than the domain would.
+            ScheduledExecutorService timer,
+            JoinPolicy joinPolicy) {
+        // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
+        // clock can no longer advance, so the caller's timer fires no later than the domain would.
         ScheduledExecutorService deadlineTimer =
                 timeoutScheduler != null ? timeoutScheduler : Objects.requireNonNull(timer);
-        // A pending successfulAsList is the one cancellable handle that reaches both the task
-        // futures and the submission canceller: it stays pending until every input is done, so
-        // cancelling it still propagates after one task already failed or was cancelled.
         ListenableFuture<?> allFutures = Futures.successfulAsList(Futures.successfulAsList(futures), submitCanceller);
         if (Deadlines.remaining(deadlineNanos, ticker.read()) == 0L) {
-            // The deadline already expired: behave as if the timeout callback had already run.
-            // Scheduling a zero-delay timeout would leave the token RUNNING until the timer
-            // thread gets to it, and submitted tasks could enter user code in that window. The
-            // futures are cancelled even when the state was already committed (a pre-bind cancel):
-            // that is exactly the cancellation the committed state implies.
             transitionTo(TIMEOUT);
             cancelBoundWork(allFutures);
             futureToken.setException(new TimeoutException());
             return allFutures;
         }
-        // This bind installs the aggregate fail-fast callback and deadline timer. Checkpoints
-        // also detect elapsed deadlines on the token's clock when timer delivery is late.
-        ListenableFuture<?> businessOutcome = Futures.allAsList(futures);
-        // A token that is already terminal has no deadline left to enforce: no transition can ever
-        // succeed again, and the cancellation it implies reaches the futures through the
-        // futureToken/setFuture bridge below. Skipping the arming also keeps a terminal token's bind
-        // from touching a scheduler whose owning runtime may already be closed.
+        boolean failFast = checkNotNull(joinPolicy, "joinPolicy cannot be null") == JoinPolicy.FAIL_FAST;
+        // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
+        ListenableFuture<?> businessOutcome = failFast ? Futures.allAsList(futures) : Futures.successfulAsList(futures);
         if (deadlineNanos != Long.MAX_VALUE && state() == RUNNING) {
-            // Saturate the subtraction: the expired-deadline branch above guarantees a positive
-            // result, the enclosing if excludes the sentinel, and Deadlines.remaining normalizes
-            // the wrapped-negative case.
             Runnable timeoutAction = () -> {
-                // The cancel is unconditional: a committed state implies the cancellation
-                // even when this task loses the first-wins race, matching the
-                // expired-deadline branch.
                 transitionTo(TIMEOUT);
                 cancelBoundWork(allFutures);
             };
             long deadlineDelay = Deadlines.remaining(deadlineNanos, ticker.read());
             ScheduledFuture<?> timeoutHandle = scheduleDeadline(deadlineTimer, timer, timeoutAction, deadlineDelay);
             if (timeoutHandle != null) {
-                // A token that settles by any path completes futureToken; cancelling the scheduled
-                // task there keeps the shared timer from retaining this token and its futures until
-                // the deadline.
                 futureToken.addListener(() -> timeoutHandle.cancel(false), directExecutor());
             }
         }
@@ -270,19 +240,17 @@ final class CancellationToken {
                 new FutureCallback<Object>() {
                     @Override
                     public void onSuccess(@Nullable Object result) {
-                        transitionTo(SUCCESS);
+                        transitionTo(COMPLETED);
                     }
 
                     @Override
                     public void onFailure(Throwable failure) {
-                        // Commit the state before cancelling: a listener can still fix a cause (a
-                        // task group escalating a member timeout) before cascade cancellation makes
-                        // every path look like fail-fast. The cancel is unconditional: this
-                        // callback is the only path that reaches the submission canceller when the
-                        // transition itself lost the first-wins race (for example after an explicit
-                        // cancel committed CANCELLED first).
-                        transitionTo(FAIL_FAST);
-                        cancelBoundWork(allFutures);
+                        /* An await-all aggregate never fails; it is only ever cancelled through the
+                         * futureToken bridge, after another transition already committed. */
+                        if (failFast) {
+                            transitionTo(FAIL_FAST);
+                            cancelBoundWork(allFutures);
+                        }
                     }
                 },
                 directExecutor());
@@ -319,9 +287,6 @@ final class CancellationToken {
                 }
             }
             if (state() != RUNNING) {
-                // Cancellation raced the arming and retired the schedulers (a closed runtime whose
-                // fail-fast cascade reached this token mid-bind): the terminal state already
-                // implies the cancellation, and a terminal token has no deadline left to enforce.
                 return null;
             }
             throw domainRetired;
@@ -338,7 +303,7 @@ final class CancellationToken {
 
     RequestCancellationLink cancelOn(ListenableFuture<?> signal) {
         checkNotNull(signal, "signal cannot be null");
-        RequestCancellationLink link = new RequestCancellationLink(this::cancel);
+        RequestCancellationLink link = new RequestCancellationLink(this::cancelFromCaller);
         requestCancellationLink = link;
         if (state() != RUNNING) {
             link.sever();
@@ -384,6 +349,17 @@ final class CancellationToken {
         }
     }
 
+    /** Cancels this token from a caller-owned request source. */
+    void cancelFromCaller() {
+        cancelledByCaller = true;
+        cancel();
+    }
+
+    /** Returns whether this token's own cancellation was requested by its caller. */
+    boolean cancelledByCaller() {
+        return cancelledByCaller && state() == CANCELLED;
+    }
+
     /**
      * Cancels this token as a timeout without waiting for its own deadline to expire.
      *
@@ -401,11 +377,11 @@ final class CancellationToken {
      * Cancels this token as a fail-fast cancellation, committing {@code FAIL_FAST} before the
      * cascade runs.
      *
-     * <p>Intended for {@link TaskGroup}'s terminal combine: the combine is always the last task to
-     * complete, so its failure must commit the group state synchronously — convergence reading the
-     * token must not observe a still-{@code RUNNING} group and misattribute the terminal business
-     * failure as a cancellation. Member failures keep the established rule and do not use this
-     * path.
+     * <p>Intended for terminal combines under {@link JoinPolicy#AWAIT_ALL}: a group or batch whose
+     * members all settled with at least one non-success skips its combine through this path. Every
+     * member is already settled, so the cascade reaches only the never-submitted combine, which
+     * reads {@code ABORTED_BY_FAIL_FAST}. Member failures keep the bind's own rule and do not use
+     * this path.
      */
     void failFastCancel() {
         if (transitionTo(FAIL_FAST)) {
@@ -419,7 +395,6 @@ final class CancellationToken {
      * @return the current state
      */
     State state() {
-        // state only ever transitions between non-null enum constants
         return verifyNotNull(state.get());
     }
 
@@ -463,9 +438,9 @@ final class CancellationToken {
         if (!state.compareAndSet(RUNNING, terminal)) {
             return false;
         }
-        ParentLink link = parentLink;
+        ParentCancellationLink link = parentCancellationLink;
         if (link != null) {
-            link.sever();
+            link.releaseChild();
         }
         RequestCancellationLink cancellation = requestCancellationLink;
         if (cancellation != null) {
@@ -481,12 +456,9 @@ final class CancellationToken {
             try {
                 listener.accept(newState);
             } catch (Throwable failure) {
-                // Diagnostics must not escape: this runs inside transitionTo, and a throwing handler
-                // would otherwise skip the caller's aftermath (cancel's futureToken cascade).
                 try {
                     LOGGER.log(Level.WARNING, "CancellationToken state listener failed", failure);
                 } catch (Throwable ignored) {
-                    // A broken log handler is not allowed to alter cancellation behavior.
                 }
             }
         }
@@ -497,17 +469,17 @@ final class CancellationToken {
      *
      * <p>The parent's completion listener reaches the child only through this holder. {@link
      * #parentFinished()} runs when the parent's future completes; it propagates the cancellation
-     * only while the child is still running. {@link CancellationToken#transitionTo} severs the
-     * holder when the child commits any terminal state, so a completed child token — including the
-     * business results carried by its {@code futureToken} — stays collectable instead of being
-     * pinned by the parent's pending listener list for the parent's whole lifetime.
+     * only while the child is still running. {@link CancellationToken#transitionTo} releases this
+     * link's child reference when the child commits any terminal state, so a completed child token —
+     * including the business results carried by its {@code futureToken} — stays collectable instead
+     * of being pinned by the parent's pending listener list for the parent's whole lifetime.
      */
-    private static final class ParentLink {
+    private static final class ParentCancellationLink {
 
         private final CancellationToken parent;
         private @Nullable CancellationToken child;
 
-        ParentLink(CancellationToken parent, CancellationToken child) {
+        ParentCancellationLink(CancellationToken parent, CancellationToken child) {
             this.parent = parent;
             this.child = child;
         }
@@ -523,7 +495,7 @@ final class CancellationToken {
         }
 
         /** Drops the child reference; called exactly once by the child's own terminal transition. */
-        void sever() {
+        void releaseChild() {
             child = null;
         }
     }
@@ -533,8 +505,12 @@ final class CancellationToken {
 
         /** The task is running. */
         RUNNING,
-        /** The task completed successfully. */
-        SUCCESS,
+        /**
+         * Every bound future settled without a cancelling transition. Under {@link
+         * JoinPolicy#AWAIT_ALL} some of them may have failed or been cancelled; their own results
+         * record that.
+         */
+        COMPLETED,
         /** A sibling task failed, triggering fail-fast cancellation. */
         FAIL_FAST,
         /** The task timed out. */
@@ -546,7 +522,7 @@ final class CancellationToken {
 
         /** Returns whether this state requires interruption. */
         boolean shouldInterruptCurrentThread() {
-            return this != RUNNING && this != SUCCESS;
+            return this != RUNNING && this != COMPLETED;
         }
     }
 }

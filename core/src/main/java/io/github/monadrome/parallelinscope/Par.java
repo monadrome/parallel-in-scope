@@ -16,10 +16,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
@@ -27,20 +27,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * An execution entry bound to one executor in a {@link ParRuntime}.
  *
- * <p>Provides synchronous batch execution with bounded parallelism, deadlines, fail-fast
- * cancellation, and frozen results. Nested executions inherit cancellation and cannot extend an
+ * <p>Provides synchronous batch execution with bounded parallelism, deadlines, a per-batch {@link
+ * JoinPolicy} (fail-fast by default), and frozen results. Nested executions inherit cancellation and cannot extend an
  * enclosing deadline. New executions are rejected once the owning runtime begins shutdown.
- *
- * @author Eric Lin (linqinghua4 at gmail dot com)
- * @since 0.3.0
  */
 public final class Par {
-    /*
-     * Admission resolves the batch, prepares its task futures and views, and binds cancellation
-     * before any executor handoff. Submission may execute an execution inline, so binding first is
-     * required for deadline enforcement on that path. SlidingWindowSubmitter then limits handoffs
-     * to the resolved parallelism; TaskSubmissions supplies the shared task instrumentation.
-     */
 
     private static final Logger LOGGER = Logger.getLogger(Par.class.getName());
 
@@ -50,24 +41,20 @@ public final class Par {
     private final ParRuntime runtime;
     private final ExecutorRuntime executorRuntime;
     private final ParId id;
-    private final TaskType taskType;
-    private final WorkloadFit.Entry workload = new WorkloadFit.Entry();
 
     /**
-     * One-shot latch for the inert enqueue-refusal diagnostic; see {@link
-     * #warnIfEnqueueRefusalInert}.
+     * One-shot latch for the inert enqueue-refusal diagnostic; see {@link #diagnoseAdmission}.
      */
     private final AtomicBoolean enqueueRefusalWarningIssued = new AtomicBoolean();
 
-    private Par(ParRuntime runtime, ParId id, ExecutorRuntime executorRuntime, TaskType taskType) {
+    private Par(ParRuntime runtime, ParId id, ExecutorRuntime executorRuntime) {
         this.runtime = Objects.requireNonNull(runtime, "runtime cannot be null");
         this.executorRuntime = Objects.requireNonNull(executorRuntime, "executorRuntime cannot be null");
         this.id = Objects.requireNonNull(id, "id cannot be null");
-        this.taskType = checkNotNull(taskType, "taskType cannot be null");
     }
 
-    static Par forRuntime(ParRuntime runtime, ParId id, ExecutorRuntime executorRuntime, TaskType taskType) {
-        return new Par(runtime, id, executorRuntime, taskType);
+    static Par forRuntime(ParRuntime runtime, ParId id, ExecutorRuntime executorRuntime) {
+        return new Par(runtime, id, executorRuntime);
     }
 
     /** Returns the owning immutable ParRuntime. */
@@ -78,21 +65,6 @@ public final class Par {
     /** Returns the logical id this entry is registered under. */
     public ParId id() {
         return id;
-    }
-
-    /**
-     * Returns the work this entry was registered to carry; {@link TaskType#UNKNOWN} when the
-     * registration declared none. The declaration is diagnostic only; see {@link TaskType}.
-     *
-     * @since 0.4.0
-     */
-    public TaskType taskType() {
-        return taskType;
-    }
-
-    /** This entry's workload-fit totals; see {@link WorkloadFit}. */
-    WorkloadFit.Entry workload() {
-        return workload;
     }
 
     /**
@@ -150,7 +122,9 @@ public final class Par {
      * shares the batch's deadline and cancellation lifecycle and is submitted to {@code combinePar}
      * exactly once, only after every element succeeded. When any element fails, is cancelled, or
      * the deadline expires first, the combine never runs and its result is terminal: cancelled with
-     * the batch's attribution, or {@code SUBMISSION_FAILURE} when its own executor rejected it. The
+     * the batch's attribution, or failed with {@code SUBMISSION_REJECTED} when its own executor
+     * rejected it. Under {@link JoinPolicy#AWAIT_ALL} the combine is cancelled, with {@code
+     * ABORTED_BY_FAIL_FAST}, only once every element has settled. The
      * combiner receives the element values in input order; successful null elements appear as
      * null entries. One execution budget covers both the elements and the combine, and the call
      * returns only after their results settle and bounded cleanup has been attempted.
@@ -158,7 +132,7 @@ public final class Par {
      * <p>Everything {@link #map} documents about synchronous waiting, interruption, close grace,
      * and borrowed executors applies to this method as well; the combine is submitted from the
      * converging thread, so a {@code combinePar} backed by a saturating {@code CallerRunsPolicy}
-     * pool never runs the execution there — that handoff is recorded as {@code SUBMISSION_FAILURE}
+     * pool never runs the execution there — that handoff is recorded as {@code SUBMISSION_REJECTED}
      * instead. A direct executor retains its normal inline behavior; see {@link Combiner}.
      *
      * @param elements input elements; must contain at least one element — a combine over an empty
@@ -169,7 +143,7 @@ public final class Par {
      * @param combinePar the entry whose executor runs the terminal combine; must belong to the same
      *     {@link ParRuntime}
      * @param combiner the terminal combiner; it may throw any checked exception, recorded as
-     *     {@code USER_FAILURE} with the original cause
+     *     {@code USER_CODE_FAILURE} with the original cause
      * @return the frozen element results plus the terminal combine's result and observation
      * @throws NullPointerException if {@code options}, {@code function}, {@code combinePar}, or
      *     {@code combiner} is null, or the input contains a null element
@@ -243,29 +217,15 @@ public final class Par {
             BatchOptions options,
             Par combinePar,
             Combiner<List<@Nullable R>, C> combiner) {
-        /*
-         * The batch bind includes the still-pending terminal, so success cannot commit early and
-         * cancellation reaches a combine that has not been submitted. Both share one execution tracker.
-         * The combine has its own unit, structurally under the batch; its token is not bound
-         * because the batch bind supplies its deadline and cascade. It declares UNKNOWN task type
-         * and no enqueue refusal, so it needs no admission diagnostic.
-         *
-         * Wait edges follow synchronous waits, not structural parentage: the caller waits for the
-         * batch and the combine; the batch only feeds values into the combine. A combine on the
-         * batch's pool adds no self-loop unless that pool is also the waiting caller's pool.
-         */
-
         ImmutableList<T> list = snapshotInputs(elements, unit);
-        // The tracker covers the elements and the terminal combine alike, so the execution-exit barrier
-        // and the frozen execution exit diagnostics report on the whole run.
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + 1);
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
                 .mapToObj(index -> TaskSubmissions.prepare(
                         new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
                         callableMapper.apply(list.get(index))))
                 .collect(toImmutableList());
-        MultiTaskContext terminalUnit = MultiTaskContext.resolve(
-                MultiTaskContext.resolution(new UnitSpec(unit.name(), 1, null, TaskType.UNKNOWN, false), 1)
+        MultiTaskContext terminalUnit =
+                MultiTaskContext.resolve(MultiTaskContext.resolution(new UnitSpec(unit.name(), 1, null, false), 1)
                         .structuralParent(unit)
                         .cancellationParent(unit.cancellationToken())
                         .deadlineCeilingNanos(unit.deadlineNanos())
@@ -273,15 +233,12 @@ public final class Par {
         runtime.executorWaits().record(unit.structuralParentNode(), unit.node(), terminalUnit.node());
         TaskExecutionContext terminalContext =
                 new TaskExecutionContext(terminalUnit, 0, System.nanoTime(), executionExit.register(terminalUnit));
-        // The terminal execution reads the settled element futures at run time; the success gate below
-        // guarantees they all completed successfully before the combine is ever submitted. TTL
-        // capture happens here, on the admission thread, inside prepare.
         ExecutionPhaseHintFuture<C> terminalFuture =
                 TaskSubmissions.prepare(terminalContext, () -> combiner.apply(settledValues(tasks)));
         if (combinePar.executorRuntime().threadPoolBacked()) {
             terminalFuture.forbidInlineExecution();
         }
-        Task<C> terminalView = Task.attributedOnSettle(unit.name(), unit.cancellationToken(), terminalFuture);
+        Task<C> terminalView = Task.of(unit.name(), unit.cancellationToken(), terminalFuture);
         SlidingWindowSubmitter<R> submitter = new SlidingWindowSubmitter<>(
                 executorRuntime.submissionExecutor(),
                 unit,
@@ -289,39 +246,50 @@ public final class Par {
                 options.closeGrace().orElse(null));
         ImmutableList<Task<R>> views = submitter.viewsFor(tasks);
         SettableFuture<Object> submitCanceller = SettableFuture.create();
-        // Bind before submitting, with the still-pending terminal in the bound set: the token's
-        // SUCCESS then requires the combine too, and the fail-fast/deadline cascade cancels an
-        // unsubmitted combine before its execution can ever be entered.
         List<ListenableFuture<?>> bound = new ArrayList<>(views.size() + 1);
         bound.addAll(views);
         bound.add(terminalView);
         ListenableFuture<?> completion = bindAll(unit.cancellationToken(), options, bound, submitCanceller);
-        // Armed before submitAll: an inline executor can complete every element inside the initial
-        // window. Only an all-successful element aggregate triggers the combine; the callback's
-        // failure path leaves the combine to the cascade.
         AtomicBoolean terminalSubmitted = new AtomicBoolean();
-        Futures.addCallback(
-                Futures.allAsList(views),
-                new FutureCallback<List<R>>() {
-                    @Override
-                    public void onSuccess(@Nullable List<R> values) {
-                        if (terminalSubmitted.compareAndSet(false, true) && !terminalFuture.isDone()) {
-                            TaskSubmissions.submitScoped(
-                                    terminalFuture,
-                                    terminalUnit,
-                                    combinePar.executorRuntime().submissionExecutor());
+        Runnable submitTerminal = () -> {
+            if (terminalSubmitted.compareAndSet(false, true) && !terminalFuture.isDone()) {
+                TaskSubmissions.submitScoped(
+                        terminalFuture,
+                        terminalUnit,
+                        combinePar.executorRuntime().submissionExecutor());
+            }
+        };
+        if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
+            /* Nothing else settles the combine under await-all: once every element has settled, a
+             * non-success skips it by committing fail-fast on the batch token, which cancels the only
+             * future still bound to it. successfulAsList, unlike allAsList, does not log each
+             * additional element failure, which await-all makes ordinary. */
+            Futures.successfulAsList(views)
+                    .addListener(
+                            () -> {
+                                if (allSucceeded(views)) {
+                                    submitTerminal.run();
+                                } else {
+                                    unit.cancellationToken().failFastCancel();
+                                }
+                            },
+                            MoreExecutors.directExecutor());
+        } else {
+            // Under fail-fast the first non-success already cancelled the combine through the token.
+            Futures.addCallback(
+                    Futures.allAsList(views),
+                    new FutureCallback<List<R>>() {
+                        @Override
+                        public void onSuccess(@Nullable List<R> values) {
+                            submitTerminal.run();
                         }
-                    }
 
-                    @Override
-                    public void onFailure(Throwable failure) {
-                        // Element failure or cancellation: the token's cascade cancels the pending
-                        // combine; there is nothing to submit.
-                    }
-                },
-                MoreExecutors.directExecutor());
-        runtime.retainUntilComplete(completion);
-        runtime.trackExecutions(executionExit);
+                        @Override
+                        public void onFailure(Throwable failure) {}
+                    },
+                    MoreExecutors.directExecutor());
+        }
+        runtime.trackAdmission(completion, executionExit);
         TaskBatch<R> batch = submitter.submitAll(tasks, views);
         submitCanceller.setFuture(batch.submitCanceller());
         return batch.finishCombined(terminalView);
@@ -340,13 +308,25 @@ public final class Par {
             ListenableFuture<?> submitCanceller) {
         CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
         try {
-            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler());
+            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy());
         } catch (RuntimeException | Error failure) {
             if (cancellation != null) {
                 cancellation.sever();
             }
             throw failure;
         }
+    }
+
+    /** Whether every future is done and succeeded; callers pass only settled futures. */
+    private static boolean allSucceeded(List<? extends ListenableFuture<?>> futures) {
+        for (ListenableFuture<?> future : futures) {
+            try {
+                Futures.getDone(future);
+            } catch (ExecutionException | CancellationException notSuccessful) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Reads every element's successful value in input order; the success gate settled them all. */
@@ -356,8 +336,6 @@ public final class Par {
             try {
                 values.add(Futures.getDone(tasks.get(index)));
             } catch (ExecutionException impossible) {
-                // The combine runs only after every element succeeded; anything else is a broken
-                // kernel invariant, not user input.
                 throw new IllegalStateException("element " + index + " has not completed successfully", impossible);
             }
         }
@@ -405,12 +383,9 @@ public final class Par {
                 new TaskExecutionContext(unit, 0, System.nanoTime(), executionExit.register(unit));
         ExecutionPhaseHintFuture<T> future = TaskSubmissions.prepare(taskContext, task);
         Task<T> view = Task.of(unit.name(), unit.cancellationToken(), future);
-        // Bind before submitting: a deadline expiring during submission cancels the prepared
-        // future, whose phase claim then never lets it enter user code.
         ListenableFuture<?> completion = unit.cancellationToken()
                 .bind(Collections.singletonList(future), NO_SUBMISSION, runtime.timeoutScheduler());
-        runtime.retainUntilComplete(completion);
-        runtime.trackExecutions(executionExit);
+        runtime.trackAdmission(completion, executionExit);
         TaskSubmissions.submitScoped(future, unit, executorRuntime.submissionExecutor());
         return view;
     }
@@ -422,11 +397,6 @@ public final class Par {
         int taskCount = elements == null ? 0 : elements.size();
         MultiTaskContext parent =
                 MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
-        // An empty collection submits nothing, so it must not resolve a unit: resolving builds a
-        // child token whose constructor registers a cancellation listener on the parent, and a
-        // batch that never runs never completes that token -- so the listener node would stay
-        // reachable from the parent for the parent's whole lifetime, one per call.
-        // The deadline check above stays first so the documented @throws contract is unchanged.
         if (elements == null || elements.isEmpty()) return emptyBatchResult();
         MultiTaskContext unit = admitUnit(options.spec(), taskCount, parent);
         return executeGlobal(elements, item -> () -> function.apply(item), unit, options);
@@ -451,81 +421,31 @@ public final class Par {
                 executionExit,
                 options.closeGrace().orElse(null));
         ImmutableList<Task<R>> views = submitter.viewsFor(tasks);
-        // Bind before submitting; the temporary submission canceller is linked to the real one
-        // after submitAll so early cancellation still reaches the submission loop.
         SettableFuture<Object> submitCanceller = SettableFuture.create();
         ListenableFuture<?> completion = bindAll(unit.cancellationToken(), options, views, submitCanceller);
-        runtime.retainUntilComplete(completion);
-        runtime.trackExecutions(executionExit);
+        runtime.trackAdmission(completion, executionExit);
         TaskBatch<R> result = submitter.submitAll(tasks, views);
         submitCanceller.setFuture(result.submitCanceller());
         return result;
     }
 
     /**
-     * Logs what a unit's admission through this entry can say about the unit's options; never
-     * changes whether or how the unit is admitted, queued, or completed. Messages are delivered on
-     * a runtime-owned thread, so a logging handler that throws or blocks never reaches the caller.
+     * Reports once per Par that a unit admitted through this entry requested an enqueue refusal that
+     * cannot take effect here; never changes whether or how the unit is admitted, queued, or
+     * completed. The message is delivered on a runtime-owned thread, so a logging handler that throws
+     * or blocks never reaches the caller.
      */
     void diagnoseAdmission(MultiTaskContext unit) {
-        warnIfEnqueueRefusalInert(unit);
-        reportTaskTypeMismatch(unit);
-    }
-
-    /**
-     * Reports once per Par that a requested enqueue refusal cannot take effect here.
-     */
-    private void warnIfEnqueueRefusalInert(MultiTaskContext unit) {
-        /*
-         * Only SmartBlockingQueue.offer reads rejectEnqueue, so on any other queue the option is
-         * inert: nothing tells the caller that the protection they opted into is not running. The
-         * diagnostic belongs on the submission path rather than at registration because options are
-         * per task and per batch: registration cannot know whether the option will ever be used. It
-         * stays a warning: throwing would fail every caller that legitimately runs on a plain pool.
-         *
-         * The message claims only what the library knows. It cannot say what the executor will do
-         * with an element that cannot start immediately — an inline executor runs it, a bounded
-         * queue with an abort policy rejects it, a buffering queue holds it — so it reports the
-         * inert option and the fix, not the executor's behavior.
-         */
-
         if (!unit.rejectEnqueue() || executorRuntime.enqueueRefusalEffective()) {
             return;
         }
         if (enqueueRefusalWarningIssued.compareAndSet(false, true)) {
             String message = "Par '" + id + "' requested rejectEnqueue, but its executor "
                     + executorRuntime.introspectableExecutor().getClass().getName()
-                    + " does not use a SmartBlockingQueue, so enqueue refusal is inert there:"
+                    + " does not use a SubmissionAwareBlockingQueue, so enqueue refusal is inert there:"
                     + " what happens to an element that cannot start at once is left to the"
                     + " executor's own queue and rejection policy. Register a ThreadPoolExecutor"
-                    + " whose work queue is a SmartBlockingQueue to make the option effective.";
-            runtime.announce(() -> LOGGER.warning(message));
-        }
-    }
-
-    /**
-     * Reports, once per this entry and unit name, a unit whose declared {@link TaskType} disagrees
-     * with the entry's. {@link TaskType#UNKNOWN} on either side never disagrees. A blocking unit on
-     * an entry declared for computation is a {@code WARNING}, since it can hold one of few threads
-     * while it waits; the reverse is {@code INFO}. Either message states only that the declarations
-     * disagree, never that starvation, oversubscription, or misuse happened.
-     */
-    private void reportTaskTypeMismatch(MultiTaskContext unit) {
-        TaskType unitType = unit.taskType();
-        if (taskType == TaskType.UNKNOWN || unitType == TaskType.UNKNOWN || unitType == taskType) {
-            return;
-        }
-        TaskTypeMismatches.Outcome outcome = runtime.taskTypeMismatches().record(id, unit.name());
-        if (outcome == TaskTypeMismatches.Outcome.FIRST) {
-            Level level = taskType == TaskType.COMPUTE ? Level.WARNING : Level.INFO;
-            String message = "Par '" + id + "' is registered for TaskType." + taskType + ", but unit '" + unit.name()
-                    + "' declares TaskType." + unitType + ". The declarations disagree; check that the"
-                    + " unit is submitted through the intended Par. Logged once per Par and unit name.";
-            runtime.announce(() -> LOGGER.log(level, message));
-        } else if (outcome == TaskTypeMismatches.Outcome.OVERFLOW) {
-            String message = "The runtime's memory of TaskType mismatches is full at " + TaskTypeMismatches.CAPACITY
-                    + " Par and unit-name pairs; mismatches of further pairs, starting with unit '" + unit.name()
-                    + "' on Par '" + id + "', are not logged. Use fixed unit names rather than names built per call.";
+                    + " whose work queue is a SubmissionAwareBlockingQueue to make the option effective.";
             runtime.announce(() -> LOGGER.warning(message));
         }
     }

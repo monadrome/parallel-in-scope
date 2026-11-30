@@ -29,8 +29,6 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Tests for CancellationToken and cooperative cancellation.
- *
- * @author Eric Lin (linqinghua4 at gmail dot com)
  */
 public class CancellationTokenTest {
     private static final ScheduledExecutorService TIMER = Executors.newSingleThreadScheduledExecutor();
@@ -207,7 +205,7 @@ public class CancellationTokenTest {
     public void testStateInterruptionSemantics() {
         assertThat(CancellationToken.State.RUNNING.shouldInterruptCurrentThread())
                 .isFalse();
-        assertThat(CancellationToken.State.SUCCESS.shouldInterruptCurrentThread())
+        assertThat(CancellationToken.State.COMPLETED.shouldInterruptCurrentThread())
                 .isFalse();
         assertThat(CancellationToken.State.FAIL_FAST.shouldInterruptCurrentThread())
                 .isTrue();
@@ -269,7 +267,7 @@ public class CancellationTokenTest {
         assertThat(aggregate.isDone()).isFalse();
 
         pending.set("done");
-        await().untilAsserted(() -> assertThat(token.state()).isEqualTo(CancellationToken.State.SUCCESS));
+        await().untilAsserted(() -> assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED));
     }
 
     @Test
@@ -288,7 +286,7 @@ public class CancellationTokenTest {
         f3.set("c");
 
         Thread.sleep(50);
-        assertThat(token.state()).isEqualTo(CancellationToken.State.SUCCESS);
+        assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED);
         assertAggregateDone(aggregate);
     }
 
@@ -367,6 +365,25 @@ public class CancellationTokenTest {
     }
 
     @Test
+    public void failFastCallbackCancelsSiblingAndSubmissionSynchronously() {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<String> failed = SettableFuture.create();
+        SettableFuture<String> sibling = SettableFuture.create();
+        SettableFuture<Void> submission = SettableFuture.create();
+
+        token.bind(ImmutableList.of(failed, sibling), submission, TIMER);
+
+        // The binding callback uses directExecutor, so the cancellation cascade is complete when
+        // the triggering failure returns. Keeping this assertion synchronous makes a missing
+        // cascade fail promptly instead of being reported only as a PIT timeout.
+        failed.setException(new RuntimeException("boom"));
+
+        assertThat(token.state()).isEqualTo(CancellationToken.State.FAIL_FAST);
+        assertThat(sibling).isCancelled();
+        assertThat(submission).isCancelled();
+    }
+
+    @Test
     public void bindReturnsAggregateTrackingAllFuturesAndTheSubmitter() {
         CancellationToken token = CancellationToken.create();
 
@@ -406,13 +423,13 @@ public class CancellationTokenTest {
         ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
         task.set("done");
 
-        await().until(() -> token.state() == CancellationToken.State.SUCCESS);
+        await().until(() -> token.state() == CancellationToken.State.COMPLETED);
 
         token.cancel();
 
         assertThat(task.isDone()).isTrue();
         assertThat(task.get()).isEqualTo("done");
-        assertThat(token.state()).isEqualTo(CancellationToken.State.SUCCESS);
+        assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED);
         assertAggregateDone(aggregate);
     }
 
@@ -540,6 +557,47 @@ public class CancellationTokenTest {
         assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
         assertThat(work.cancelInterrupt).hasValue(true);
         assertAggregateDone(aggregate);
+    }
+
+    @Test
+    public void requestCancellationIsDistinguishedFromFrameworkCancellation() {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<Void> source = SettableFuture.create();
+
+        token.cancelOn(source);
+        source.set(null);
+
+        assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
+        assertThat(token.cancelledByCaller()).isTrue();
+
+        CancellationToken timeout = CancellationToken.create();
+        timeout.timeoutCancel();
+        assertThat(timeout.cancelledByCaller()).isFalse();
+
+        CancellationToken failFast = CancellationToken.create();
+        failFast.failFastCancel();
+        assertThat(failFast.cancelledByCaller()).isFalse();
+    }
+
+    @Test
+    public void directCancellationIsNotAttributedToCaller() {
+        CancellationToken token = CancellationToken.create();
+
+        token.cancel();
+
+        assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
+        assertThat(token.cancelledByCaller()).isFalse();
+    }
+
+    @Test
+    public void timeoutSchedulerReportsTheInjectedDomainScheduler() {
+        ManualClock clock = new ManualClock();
+        ScheduledExecutorService scheduler = clock.scheduler();
+        CancellationToken token =
+                new CancellationToken(null, clock.read() + TimeUnit.MINUTES.toNanos(1), clock.ticker(), scheduler);
+
+        assertThat(token.timeoutScheduler()).isSameAs(scheduler);
+        assertThat(CancellationToken.create().timeoutScheduler()).isNull();
     }
 
     @Test
@@ -720,18 +778,19 @@ public class CancellationTokenTest {
 
     @Test
     public void childCancelledBeforeParentKeepsItsOwnOutcome() {
-        // First-wins: a child that already committed SUCCESS is severed from the parent link, and a
-        // later parent cancel(false) neither rewrites its state nor cancels its recorded work.
+        // First-wins: a child that already committed SUCCESS has released its parent cancellation
+        // link's child reference, and a later parent cancel(false) neither rewrites its state nor
+        // cancels its recorded work.
         CancellationToken parent = CancellationToken.create();
         CancellationToken child = new CancellationToken(parent);
         InterruptRecordingFuture childWork = new InterruptRecordingFuture();
         ListenableFuture<?> aggregate = child.bind(ImmutableList.of(childWork), Futures.immediateVoidFuture(), TIMER);
         childWork.complete("done");
-        await().until(() -> child.state() == CancellationToken.State.SUCCESS);
+        await().until(() -> child.state() == CancellationToken.State.COMPLETED);
 
         parent.cancel();
 
-        assertThat(child.state()).isEqualTo(CancellationToken.State.SUCCESS);
+        assertThat(child.state()).isEqualTo(CancellationToken.State.COMPLETED);
         assertThat(childWork.isCancelled()).isFalse();
         assertThat(childWork.cancelInterrupt).hasValue(null);
         assertAggregateDone(aggregate);
@@ -808,6 +867,12 @@ public class CancellationTokenTest {
         AtomicBoolean taskStillPending = new AtomicBoolean();
         token.addStateListener(state -> {
             observed.set(state);
+            // A losing transition must not run its cancellation aftermath inside the winner's
+            // listener window. The ordering lets group listeners attribute the winner before any
+            // cascade reaches the bound work.
+            if (state == CancellationToken.State.CANCELLED) {
+                token.timeoutCancel();
+            }
             taskStillPending.set(!task.isDone());
         });
 
