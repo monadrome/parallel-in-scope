@@ -2,7 +2,7 @@
 
 > This document is the implementation basis of the runner exit and cancel-interrupt delivery
 > handshake: the failure it removes, the protocol, and the volatile-ordering proof. The normative
-> MUST/MUST NOT items live in the [interruption contract](interruption-contract.md) §2.4.
+> MUST/MUST NOT items live in the [interruption contract](interruption-contract.md#cancel-interrupt-delivery).
 
 ## Failure and user behavior
 
@@ -43,7 +43,7 @@ volatile `cancellationInterruptDelivered` flag. Interrupt synchronizes-with the 
 (JLS 17.4.4), so a runner that throws `InterruptedException` because of this delivery reads the
 flag; a cancellation that reads a null runner writes nothing. A future runs at most once, so the
 flag cannot reach a later task on the same thread. The flag only selects the log level; the rule is
-in the synchronous-exit contract, section 4, and the MUST items in the interruption contract.
+in the [synchronous-exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup) and the MUST items in the interruption contract.
 
 Wait with a short `LockSupport.parkNanos` spin, as FutureTask spins with `Thread.yield` on a
 pending interrupt, using Java 8 APIs only. Do not

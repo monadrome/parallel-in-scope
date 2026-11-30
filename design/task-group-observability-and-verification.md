@@ -37,7 +37,7 @@ The Group correlates memberName with TaskExitObservation/results through the
 TaskExitObservation exposes only flattened read-only fields and carries no groupId; a group
 snapshot's `taskName()` is the registered member name.
 
-### 10.2 Group-level completion observation
+### 10.2 Group-level completion observation {#group-completion-observation}
 
 The only public entry for group completion observation is `runAll()`'s synchronous return
 value: returning means every frozen member (including the terminal combine) is terminal and the
@@ -94,7 +94,7 @@ Rules:
 - recording and warning MUST NOT change the Group's submission, cancellation, deadline, or
   results; warnings do not run on the submitting thread.
 
-## 13. Concurrency invariants
+## 13. Concurrency invariants {#concurrency-invariants}
 
 The implementation must uphold, and tests must prove:
 

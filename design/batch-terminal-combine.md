@@ -20,14 +20,14 @@ the batch combine's mechanism invariants.
   combine does not run and goes terminal as cancelled (following batch attribution), and a
   submission rejection is FAILED(SUBMISSION_REJECTED). Under `JoinPolicy.AWAIT_ALL` the combine
   is cancelled only once every element has settled, by committing `FAIL_FAST` on the batch token
-  ([cancellation-propagation.md](cancellation-propagation.md) §1.1).
+  ([cancellation-propagation.md](cancellation-propagation.md#join-policy)).
 - MUST: the combiner is a `Combiner<List<@Nullable E>, C>`, receiving element success values in
   input order; successful null elements appear as null entries, and element-level nullability
   must be written on the signature (JSpecify-aware users check for null accordingly); checked
   exceptions record FAILED(USER_CODE_FAILURE) with the original cause kept.
 - MUST: the combine has its own MultiTaskContext (a structural child node of the batch unit, a
   cancellation child token). Executor waits are installed once by "who waits on whom"
-  ([task-graph.md](task-graph.md) §4): the caller waits on the batch, the caller waits on the
+  ([task-graph.md](task-graph.md#admission-points)): the caller waits on the batch, the caller waits on the
   combine; the batch feeding the combine is a data dependency and MUST NOT be recorded as a
   wait — the combine is submitted by the converging thread only after all elements are
   terminal, no element thread blocks waiting for it, and a same-pool combine recorded as a wait
@@ -55,10 +55,10 @@ the batch combine's mechanism invariants.
   FAILED(SUBMISSION_REJECTED), and user code does not run on the converging thread).
 - A `TimeoutException` from the combine's business code is FAILED(USER_CODE_FAILURE), not a
   framework deadline (bind classifies by event source, see
-  [cancellation-propagation.md](cancellation-propagation.md) §1).
+  [cancellation-propagation.md](cancellation-propagation.md#bind-protocol)).
 - A combine failure does not tamper with element results: element SUCCESS/failure attribution
   and observations are kept as-is.
 - MUST: `terminalValueOrThrow()`/`orThrow()` check element failures first, then the combine
-  itself (the rules are in [synchronous-scope-exit.md](synchronous-scope-exit.md) §3 aggregate
+  itself (the rules are in [synchronous-scope-exit.md](synchronous-scope-exit.md#public-results) aggregate
   reads). With an element failure the combine was merely cascade-cancelled, and reading only
   the combine would report the business root cause as a FAIL_FAST cancellation.

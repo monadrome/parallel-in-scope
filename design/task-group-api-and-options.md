@@ -69,7 +69,7 @@ The declaration chain (`GroupStart`/`GroupStep`/`CombinedGroupStep`), the value 
 [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md); this section
 constrains only option types and result types.
 
-### 3.2 Options: one type per scope
+### 3.2 Options: one type per scope {#scope-options}
 
 Options appear in exactly two kinds of positions: **scopes** (Batch, Group) and **single task
 executions** (member, combine). The three roles' field sets are mutually distinct, so each has
@@ -131,7 +131,7 @@ Request cancellation belongs only to Batch/Group scopes: `TaskOptions` MUST NOT 
 `cancelOn`, or the same request would form a second interruption policy and attribution surface
 at member level. `GroupStart`'s stage guard and creating-thread constraint apply to `cancelOn`
 equally; the declaration phase only stores the value — the admission protocol is in the
-[cancellation propagation contract](cancellation-propagation.md) §5.4. Historical source:
+[cancellation propagation contract](cancellation-propagation.md#explicit-request-cancellation-inputs). Historical source:
 `proposal:P0001`.
 
 Semantics are unchanged item by item (the split only changes the types carrying the values, not
@@ -167,7 +167,7 @@ any resolution result or execution behavior):
 **The kernel is agnostic to option types.** Unit resolution reads only the kernel carrier
 `UnitSpec`, never a public option type; each option type adapts itself into that carrier. Request sources do not enter `UnitSpec`; they are wired into the execution token
 separately at admission. The resolution entry and the three-parent decoupling semantics are in
-[Lifecycle and state machine §5](task-group-lifecycle.md).
+[lifecycle and state machine](task-group-lifecycle.md#decoupled-parents).
 
 #### 3.2.1 Admission diagnostics
 
@@ -225,7 +225,7 @@ and `cancellationReason()`; the kind is only `SUCCESS`, `FAILED`, or
 
 The full model is in the [task termination and scope reason contract](task-termination-and-scope.md).
 
-`TaskGroupResult<R>`'s accessor surface takes [synchronous exit contract §3](synchronous-scope-exit.md)
+`TaskGroupResult<R>`'s accessor surface takes [synchronous exit contract](synchronous-scope-exit.md#public-results)
 as its single source of truth.
 
 Member completion snapshots are unified as `TaskExitObservation`, shared by batch elements and
@@ -238,15 +238,15 @@ Requirements:
 - Maps output stably in declaration order and are unmodifiable;
 - non-success member results always carry a throwable, and success results may be null; the
   attribution, cancellation normalization, and group valuesResult recorded-failure-priority
-  rules are in [synchronous exit contract §3](synchronous-scope-exit.md) (not repeated here);
+  rules are in [synchronous exit contract](synchronous-scope-exit.md#public-results) (not repeated here);
 - results store `TaskTermination` and the scope primary cause; the cause MUST NOT be
   reverse-inferred from `Future.isCancelled()` alone;
 - member results carry only flattened read-only data and expose no engine plumbing such as
   `MultiTaskContext`; after the completion snapshot, the runtime `TaskExecutionContext` MUST
   NOT be installed as the current task again;
 - `runAll()` returns `TaskGroupResult` normally: a group's non-`SUCCESS` outcome is result
-  data, not expressed through exceptions (the aggregate-read exception rules are in synchronous
-  exit contract §3);
+  data, not expressed through exceptions (the aggregate-read exception rules are in [synchronous
+  exit contract](synchronous-scope-exit.md#public-results));
 - internal member futures keep ordinary Guava semantics: success returns the value, failure
   throws `ExecutionException`, cancellation appears as cancelled; the public side sees only the
   frozen `ImmediateResult` and the independent `TaskExitObservation` exit snapshots.

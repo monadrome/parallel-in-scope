@@ -104,7 +104,7 @@ only on Guava, `ExecutorIdentity`, `ParId`, and `TaskNode` — never on the kern
 `MultiTaskContext` creates and holds its own `TaskNode` at resolution; nodes never reference it
 back. The graph holds no tokens, futures, or structural-parent chains.
 
-## 4. Admission points
+## 4. Admission points {#admission-points}
 
 | Admission | Waiter | Awaited |
 |---|---|---|
@@ -165,4 +165,4 @@ conclusion, use a dedicated `ParRuntime` serving only that code (as in tests).
   Switched to CAS.
 - **Deleting token names that appear only as historical mechanism notes in the Chinese design
   philosophy and idea graveyard**: those sentences neither link to nor teach public usage and
-  do not violate cancellation contract §5.3. Rejected.
+  do not violate the [token kernel type rule](cancellation-propagation.md#token-kernel-type). Rejected.

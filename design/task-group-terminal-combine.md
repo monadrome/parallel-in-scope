@@ -73,7 +73,7 @@ attribution) and must not leave a pending future.
 ## 4. API
 
 The typed keys and the `GroupValues` input choice are in
-[group declaration contract §4.1](group-one-shot-api-refactor-codex.md#41-typed-declaration-keys).
+[group declaration contract](group-one-shot-api-refactor-codex.md#typed-declaration-keys).
 `combineValues` merely writes the by-key read intent into the method name; it shares the same
 prepared terminal with `combine`, and the preparation, join, cancellation, TTL, and rejection
 rules below are exactly the same.
@@ -136,7 +136,7 @@ Key points:
   fate to the rejection handler.
   Identity is the combine's declaration name. `TaskOptions` contains no name/listeners, so a
   combine cannot override the Group's name or cancellation policy through options (see
-  [API and options §3.2](task-group-api-and-options.md));
+  [API and options](task-group-api-and-options.md#scope-options));
 - a Group without a combine creates no fictitious terminal task and has no `Void` special path.
 
 ## 5. Member value-view contract
@@ -239,7 +239,7 @@ member to avoid disguising a combine failure as a member failure.
   framework with the same attribution as sibling members; under `JoinPolicy.AWAIT_ALL` it is
   terminated once every member has settled, by the member completion that settles the last
   member committing `FAIL_FAST` on the group token
-  ([cancellation-propagation.md](cancellation-propagation.md) §1.1);
+  ([cancellation-propagation.md](cancellation-propagation.md#join-policy));
 - the combine deadline is `min(combine requested deadline, group deadline)`;
   `inheritTimeout()` resolves to the group deadline; the same bind-skip policy as members
   applies (skip the separate bind when the resolved deadlineNanos equals the group's);
@@ -252,7 +252,7 @@ member to avoid disguising a combine failure as a member failure.
   corresponding outcome, and members are already terminal with no siblings to roll back;
 - the combine is always the last task to complete, and its failure names the Group: the scope
   termination is derived at convergence with the first failed task first
-  ([task-termination-and-scope.md](task-termination-and-scope.md) §4), so convergence needs no
+  ([task-termination-and-scope.md](task-termination-and-scope.md#scope-termination)), so convergence needs no
   synchronous token commit for it (the earlier `groupToken.failFastCancel()` on combine failure
   was removed on 2026-11-28 as unobservable once that derivation landed); member failures keep
   the existing attribution rules unchanged;
@@ -263,8 +263,8 @@ member to avoid disguising a combine failure as a member failure.
 
 - the combine produces a `TaskExitObservation` observation snapshot normally; a
   before-execution cancellation has zero start/end, consistent with members; the group result
-  is returned by `runAll()` only after the combine goes terminal (see the observability
-  contract §10.2);
+  is returned by `runAll()` only after the combine goes terminal (see the [observability
+  contract](task-group-observability-and-verification.md#group-completion-observation));
 - membership still produces no member-to-member relationships. The combine is a real all-to-one
   data dependency:
 
@@ -277,7 +277,7 @@ member C ──┘
 - members→combine is a data dependency, not a wait; it MUST NOT be recorded in the executor
   wait graph and does not participate in deadlock cycle detection — no thread blocks on it. The
   waiter of the combine is the caller, and the caller's waits on members and the combine are
-  installed as one set (see [task-graph.md](task-graph.md) §4). MUST NOT fabricate
+  installed as one set (see [task-graph.md](task-graph.md#admission-points)). MUST NOT fabricate
   single-parent edges or a fictitious group batch node.
 
 ## 10. Relationship to idea-graveyard

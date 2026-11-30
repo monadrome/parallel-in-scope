@@ -16,8 +16,7 @@
 
 ## Evaluation and re-review notes
 
-Criteria: sift item by item through the six questions of [first-principles.md](../first-principles.md)
-section 4; for reducing an **existing** API, ask the reverse — after deleting it, what is the
+Criteria: sift item by item through the six questions of [first-principles.md](../first-principles.md#evaluation-criteria); for reducing an **existing** API, ask the reverse — after deleting it, what is the
 best code the user can write for the same purpose? If the answer is equivalent or better than
 the status quo, and the API promises semantics it cannot deliver, it is a reduction candidate.
 0.x permits breaking changes, but requires concrete reasons and a migration path.

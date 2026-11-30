@@ -148,7 +148,7 @@ Must guarantee:
 - distinguishing direct user cancellation from Group-propagated cancellation, fail-fast, and
   timeout is not guessed after the fact from `isCancelled()`; attribution reads the
   member/group token states at convergence (see
-  [cancellation and attribution §8.4](task-group-cancellation.md#84-deadline));
+  [cancellation and attribution](task-group-cancellation.md#group-deadline));
 - after `cancel()` succeeds before a thread acquires execution rights, a later prepared
   submission must not enter the user callable;
 - when a prepared submission is rejected by the executor or its handoff throws an `Error`, the
@@ -180,7 +180,7 @@ This kernel serves both `Par.map()` and Group, avoiding two sets of
 cancellation/phase/TTL/ScopedCallable implementations. Batch keeps `SlidingWindowSubmitter`'s
 sliding window on top of it; Group uses no sliding window.
 
-### 7.4 Batch call arguments
+### 7.4 Batch call arguments {#batch-call-arguments}
 
 Ordinary Par.map MUST reject a null mapping function before preparation, empty-input return, or
 executor submission, expressed as a NullPointerException carrying the parameter name for a

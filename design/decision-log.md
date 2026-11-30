@@ -25,17 +25,17 @@ ADR named here, so this log does not repeat them.
 
 | Proposal | Current home of the rationale |
 |---|---|
-| `proposal:P0001` request cancellation input (`cancelOn`) | [cancellation-propagation.md](cancellation-propagation.md) §5.4 |
-| `proposal:P0025` internal cancellation token | [cancellation-propagation.md](cancellation-propagation.md) §5.3 |
+| `proposal:P0001` request cancellation input (`cancelOn`) | [cancellation-propagation.md](cancellation-propagation.md#explicit-request-cancellation-inputs) |
+| `proposal:P0025` internal cancellation token | [cancellation-propagation.md](cancellation-propagation.md#token-kernel-type) |
 | `proposal:P0025` `TaskType` as a workload-fit diagnostic (removed 2026-11-24) | [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md), [ADR 0010](../adr/0010-always-on-workload-fit-screening.md), [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) |
 | `proposal:P0026` runtime executor wait graph | [task-graph.md](task-graph.md) (rejected: request scope, static queries and policy switch, enumerating all cycles, aging by time, refusing on a cycle) |
 | `proposal:P0039` TaskId closed hierarchy | [task-identity.md](task-identity.md) (rejected: phantom tags + Kind enum, value-only single class, two independent top-level classes) |
 | `proposal:P0033` adopted future members | [task-group-adopted-futures.md](task-group-adopted-futures.md) |
-| `proposal:P0034` checkpoint cancellation acknowledgement | [interruption-contract.md](interruption-contract.md) §3, [synchronous-scope-exit.md](synchronous-scope-exit.md) §4 |
+| `proposal:P0034` checkpoint cancellation acknowledgement | [interruption-contract.md](interruption-contract.md#per-role-rules), [synchronous-scope-exit.md](synchronous-scope-exit.md#interruption-and-bounded-cleanup) |
 | `proposal:P0024`, `proposal:P0028` comment and Javadoc layers | [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); remaining work in [BACKLOG.md](../BACKLOG.md) (from `P0029` and `P0030`) |
 
 `proposal:P0035` (execution / execution exit naming) landed in
-[interruption-contract.md](interruption-contract.md) §1.2. Its rejected names are kept here because
+[interruption-contract.md](interruption-contract.md#three-owners). Its rejected names are kept here because
 the contract records only the chosen terms:
 
 - `task exit`: shorter, but supplies no noun for one run of task code.
@@ -65,7 +65,7 @@ There is no `BatchOptions.unbounded`, `TaskOptions.unbounded`, or group entry wi
 Reopen only with a concrete case where every finite bound is harmful rather than inconvenient,
 together with a liveness design for a scope without a deadline. The orthogonal saturation defect
 (an astronomically large timeout reaching the sentinel) was fixed separately: explicit timeouts
-clamp below the sentinel, see [synchronous-scope-exit.md](synchronous-scope-exit.md) §4. The
+clamp below the sentinel, see [synchronous-scope-exit.md](synchronous-scope-exit.md#interruption-and-bounded-cleanup). The
 supporting analysis was temporary input and its conclusion is recorded here; the draft is not
 retained in the release tree.
 
@@ -278,7 +278,7 @@ records the rejected alternatives they encoded.
 
 Aggregate reads use the group's unchecked convention: `orThrow()` is the single failure gate of
 `TaskBatchResult`, `BatchCombinedResult`, and `TaskGroupResult`; see
-[synchronous-scope-exit.md](synchronous-scope-exit.md) §3. The batch side's `ExecutionException` was
+[synchronous-scope-exit.md](synchronous-scope-exit.md#public-results). The batch side's `ExecutionException` was
 a leftover of `Futures.allAsList(results).get()`, and `mapAndCombine` reported a combine `FAIL_FAST`
 instead of the element's failure.
 
@@ -301,7 +301,7 @@ instead of the element's failure.
 ### Exhaustive result matching (2026-10-27)
 
 Narrowly adopted as `ImmediateResult.successful()` and three-way `fold` (`proposal:P0019`); see
-[synchronous-scope-exit.md](synchronous-scope-exit.md) §3.
+[synchronous-scope-exit.md](synchronous-scope-exit.md#public-results).
 
 - A parallel `TaskResult` snapshot type: `ImmediateResult` already is the immutable terminal snapshot.
 - `now` / `poll` / `await` factories over any `Future`: the public surface has no library-produced
@@ -699,7 +699,7 @@ contracts were condensed; the retained findings became rules in those contracts.
   rejected because `memberCompleted` commits the group cancellation before cascading, and the
   direct-cancellation and convergence tests required `GROUP_CANCELLED` for the group with
   `MEMBER_CANCELLED` on the initiating member. The current scope rule is in
-  [task-termination-and-scope.md](task-termination-and-scope.md) §4.
+  [task-termination-and-scope.md](task-termination-and-scope.md#scope-termination).
 - A fused single-pass batch read (`proposal:P0007`): rejected because it regressed medium
   batches and failed reads in local measurements; failure selection keeps one scan before
   collecting successful values. Remaining measurements are in [BACKLOG.md](../BACKLOG.md) (from
@@ -753,7 +753,7 @@ Historical observations are not current defect evidence, and a carried item is n
 | Core concept, source-only, and contract-informed audits (2026-10-04, 2026-10-06) | Runner interrupt handoff, refill thread, terminal submission, negative clocks, and log recovery are fixed in the current contracts. Public API counter-evidence went to [P0002](proposal/P0002-api-surface-reduction.md); executor lifecycle and wrapper identity to [BACKLOG.md](../BACKLOG.md) (from `P0021`); internal protocol candidates to `P0006` (archived); documentation items to [BACKLOG.md](../BACKLOG.md) (from `P0022`) |
 | Core enhancement and design opportunity reviews (2026-10-06, 2026-10-08) | Request cancellation landed as `cancelOn`; shared budget is `P0004` (archived), subtree confirmation `P0005` (archived), drain diagnostics `P0008` (archived), named terminal input `P0009` (archived) |
 | Documentation, doc-value, and decision-brief audits (2026-10-08, 2026-10-09) | Concrete defects fixed (see the proposal defect audit row below); remaining maintenance in [BACKLOG.md](../BACKLOG.md) (from `P0022`). Reduction verdicts from an audit do not decide for the maintainer |
-| Proposal defect audit, `P0001`-`P0019` (2026-10, formerly `confirmed-proposal-defects.md`) | Only reachable failures or contradictions of active contracts were fixed. Landed: interrupted-caller failure reads (`P0014`, [interruption-contract.md](interruption-contract.md) §3.4); the TIMEOUT listener registered before the redundant-bind skip (`P0015`, [task-group-cancellation.md](task-group-cancellation.md)); null-mapper rejection before admission (`P0010`, [task-group-submission.md](task-group-submission.md) §7.4); recipe, IO-teaching, and test-name fixes (`P0011`, [extension-and-wrapping.md](extension-and-wrapping.md) §5.1 and the naming convention); obsolete pointers and caller-responsibility Javadoc (`P0012`, [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)); the snapshot summary distinguishing gate from deploy (`P0018`, Current Development Line in operations); `P0016` (report-listener error diagnostics) landed in the request-level task graph and its rule ended with that mechanism when `proposal:P0026` replaced it (the executor wait graph announces off the admission thread and keeps no report listeners), and `P0019` as `ImmediateResult.fold`/`successful()`. `P0003` was already fixed in the baseline. The other proposals were deferred as new capabilities or for lack of a measured failure; their entries are above, with remaining directions in [BACKLOG.md](../BACKLOG.md) (from `P0021`-`P0023`, `P0027`, `P0029`, `P0030`) |
+| Proposal defect audit, `P0001`-`P0019` (2026-10, formerly `confirmed-proposal-defects.md`) | Only reachable failures or contradictions of active contracts were fixed. Landed: interrupted-caller failure reads (`P0014`, [interruption-contract.md](interruption-contract.md#state-query-methods)); the TIMEOUT listener registered before the redundant-bind skip (`P0015`, [task-group-cancellation.md](task-group-cancellation.md)); null-mapper rejection before admission (`P0010`, [task-group-submission.md](task-group-submission.md#batch-call-arguments)); recipe, IO-teaching, and test-name fixes (`P0011`, [extension-and-wrapping.md](extension-and-wrapping.md#self-wrapping-rules) and the naming convention); obsolete pointers and caller-responsibility Javadoc (`P0012`, [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)); the snapshot summary distinguishing gate from deploy (`P0018`, Current Development Line in operations); `P0016` (report-listener error diagnostics) landed in the request-level task graph and its rule ended with that mechanism when `proposal:P0026` replaced it (the executor wait graph announces off the admission thread and keeps no report listeners), and `P0019` as `ImmediateResult.fold`/`successful()`. `P0003` was already fixed in the baseline. The other proposals were deferred as new capabilities or for lack of a measured failure; their entries are above, with remaining directions in [BACKLOG.md](../BACKLOG.md) (from `P0021`-`P0023`, `P0027`, `P0029`, `P0030`) |
 | Comment and Javadoc audits (2026-10-09) | Gates rejected above; layering in [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); test remainder in [BACKLOG.md](../BACKLOG.md) (from `P0029`). Comment density and zero call sites are not evidence for deleting concurrency knowledge or public capability |
 | Task-graph snapshot and convergence-lock drafts (2026-10-27) | Both implemented. Rejected: inlining TTL capture-replay-restore into `ScopedCallable` (it would hand-write the TTL contract and lose the `TtlEnhanced` marker) and letting `Transmitter.registerThreadLocal` manage `TaskExecutionContext` / `SubmissionScope` (both deliberately do not cross threads; automatic replay would let an inner task inherit the outer context) |
 | Over-design analyses (2026-09-28, 2026-10-02) | Landed deletions include task-side cycle queries, the label-graph fallback, the resident refill thread, `ActionGate`, executor tags, and forwarding layers. Internal F6-F8 residue is in `P0006` (archived) |

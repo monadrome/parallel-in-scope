@@ -177,7 +177,7 @@ layers (§2's call stack): code inside the execution automatically gets I1/I2, a
 throws are attributed `USER_FAILURE`, timed, and included in observation snapshots.
 Self-wrapping needs no extension point from the library.
 
-### 5.1 Rules
+### 5.1 Rules {#self-wrapping-rules}
 
 | # | Rule |
 |---|---|

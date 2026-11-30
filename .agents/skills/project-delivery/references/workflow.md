@@ -107,7 +107,8 @@ evidence, then remove the worktree and delete its branch:
   has this checkout's `user.email` as its author email. A branch is agent-owned only while it
   passes. When it fails or is inconclusive, report that the branch is behind and leave its
   history alone.
-  Runner branches (`auto/issue-*`) follow `design/issue-automation.md` section 6. Before each
+  Runner branches (`auto/issue-*`) follow
+  [issue automation](../../../../design/issue-automation.md#execution-and-gates). Before each
   push to the branch, PR refresh, review hand-off, and CI watch:
   1. Fetch the development line and the PR branch, record the remote head SHA, and run the
      ownership check. Integrate any remote commit missing locally, then confirm the recorded

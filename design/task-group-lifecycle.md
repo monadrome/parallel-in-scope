@@ -56,7 +56,7 @@ completion future are kernel-internal and are not public control entries.
 The `first completion reason` accepts member failure, deadline, group cancel/close, outer
 cancellation, and direct member cancellation. A single directly cancelled member cascades into
 cancelling the whole group (see
-[cancellation and attribution §8.2](task-group-cancellation.md#82-direct-member-cancellation)).
+[cancellation and attribution](task-group-cancellation.md#direct-member-cancellation)).
 The Group object stays alive while member completion callbacks or the internal completion
 future still reference it; it belongs to no physical thread.
 
@@ -86,7 +86,7 @@ only come from the name assigned at declaration.
 
 A member is a single task with no fan-out: `TaskOptions` has no `parallelism`, and the kernel
 resolves with `requestedParallelism = 1`, so there is no field "configured with a concurrency
-cap that nobody reads" (see [API and options §3.2](task-group-api-and-options.md)).
+cap that nobody reads" (see [API and options](task-group-api-and-options.md#scope-options)).
 
 ### 4.5 TaskExecutionContext
 
@@ -127,7 +127,7 @@ the application already has at submission are captured and restored per TTL rule
 does not promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically. A
 queued task holds a TTL snapshot — that is TTL's own retention semantics.
 
-## 5. Structural parent, cancellation parent, and deadline ceiling must be decoupled
+## 5. Structural parent, cancellation parent, and deadline ceiling must be decoupled {#decoupled-parents}
 
 Resolution derives three things from an enclosing `MultiTaskContext`: the nested structural
 parent (also the waiter for executor waits), the cancellation token parent, and the deadline
@@ -212,7 +212,7 @@ Group:   RUNNING -----all members terminal--> CLOSED
 
 The completion reason is derived once at convergence from the frozen member and combine
 terminations and the group token; its priority rules are owned by
-[task-termination-and-scope.md](task-termination-and-scope.md) §4 (the first failure in
+[task-termination-and-scope.md](task-termination-and-scope.md#scope-termination) (the first failure in
 declaration order outranks every cancellation; then success, a direct member cancellation, the
 caller's cancellation, and the token's committed state).
 
@@ -220,7 +220,7 @@ Rules:
 
 - under `JoinPolicy.FAIL_FAST` a non-success member outcome cancels the other unfinished members;
   under `JoinPolicy.AWAIT_ALL` it ends only that member
-  ([cancellation-propagation.md](cancellation-propagation.md) §1.1);
+  ([cancellation-propagation.md](cancellation-propagation.md#join-policy));
 - `SUCCESS` can be fixed only when every frozen member succeeded;
 - under `JoinPolicy.FAIL_FAST` a single directly cancelled member cascades immediately: the group
   token is cancelled first, then the remaining unfinished members' tokens;
@@ -249,7 +249,7 @@ the claim leaves the record `CLAIMED` until execution exits; only a cancellation
 `ExecutionPhaseHintFuture.phase()` is diagnostic only and cannot substitute for this CAS.
 
 Distinguish the three terminations (close semantics in
-[cancellation and attribution §8.5](task-group-cancellation.md#85-close-and-execution-exit)):
+[cancellation and attribution](task-group-cancellation.md#close-and-execution-exit)):
 
 1. **Future completion**: the member future already has an immutable terminal state;
    `CLOSED`/convergence promises only up to this layer;
@@ -292,7 +292,7 @@ action threw an `Error`, the completion future can never complete.
 External calls such as cancelling futures and submitting the combine all execute after the
 small state update, preventing reentrancy and long occupancy; they rely on no mutual exclusion,
 and reentrancy safety is guaranteed by the idempotence of the atomic state (see
-`task-group-observability-and-verification.md` §13 invariant 13).
+invariant 13 of the [concurrency invariants](task-group-observability-and-verification.md#concurrency-invariants)).
 
 ## 12. ParRuntime shutdown and resource ownership
 
@@ -316,5 +316,5 @@ and reentrancy safety is guaranteed by the idempotence of the atomic state (see
   `awaitQuiescence(Duration)` waits for the topology to drain completely — no admission in
   progress, no incomplete futures, all admitted executions exited, and framework services
   closed — where execution exit is tracked independently of future terminality (see
-  [cancellation and attribution §8.5](task-group-cancellation.md#85-close-and-execution-exit));
+  [cancellation and attribution](task-group-cancellation.md#close-and-execution-exit));
 - the Group deadline uses the ParRuntime-owned scheduler.
