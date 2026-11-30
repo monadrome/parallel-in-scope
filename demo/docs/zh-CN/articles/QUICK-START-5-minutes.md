@@ -6,13 +6,13 @@
 
 ## 1. 添加依赖
 
-正式版使用 `0.4.1`，可直接从 Maven Central 获取：
+从 Maven Central 添加依赖：
 
 ```xml
 <dependency>
     <groupId>io.github.monadrome</groupId>
     <artifactId>parallel-in-scope</artifactId>
-    <version>0.4.1</version>
+    <version>0.5.0</version>
 </dependency>
 ```
 
@@ -97,7 +97,7 @@ TaskBatchResult<Integer> result = par.map(numbers, n -> n * n, options);
 
 // 方式一：快速概览——一行代码看全貌
 String report = result.reportString();
-// 输出示例："SUCCESS:3" 或 "SUCCESS:2,USER_FAILURE:1 | firstException=xxx"
+// 输出示例："SUCCESS:3" 或 "SUCCESS:2,FAILED:1 | firstException=xxx"
 
 // 方式二：逐个获取结果值
 for (ImmediateResult<Integer> element : result.results()) {
@@ -106,12 +106,12 @@ for (ImmediateResult<Integer> element : result.results()) {
 }
 
 // 方式三：结构化读取
-Map<TaskOutcome, Integer> counts = result.outcomeCounts();                  // {SUCCESS=3}
+Map<TaskTermination.Kind, Integer> counts = result.terminationKindCounts();             // {SUCCESS=3}
 Optional<ImmediateResult<Integer>> firstFailed = result.failedTaskResult(); // 全部成功时为空
 ```
 
 需要知道的一条契约：**批次默认快速失败**。任意元素失败会取消同批其余元素（包括尚未提交的元素），
-因此 `results()` 里可能出现从未执行的 `FAIL_FAST` 元素；逐元素的结论读 `ImmediateResult.outcome()`，
+因此 `results()` 里可能出现从未执行、以 `CANCELLED`（`ABORTED_BY_FAIL_FAST`）结束的元素；逐元素的结论读 `ImmediateResult.termination()`，
 逐项的 “全部成功才返回” 可以用 `result.valuesOrThrow()`。结果无需关闭。
 `executionExitConfirmed()` 只确认本批直接执行退出；清理预算耗尽时查看 `unexitedExecutions()`。
 嵌套调用的未退出任务需分别确认。任务内资源用 try-with-resources 关闭。
@@ -119,7 +119,7 @@ Optional<ImmediateResult<Integer>> firstFailed = result.failedTaskResult(); // �
 
 ## 下一步
 
-- **TaskType**：通过 `BatchOptions.timeout("name", …).taskType(TaskType.BLOCKING)`（或 `TaskType.COMPUTE`）声明任务类型，注册时也可以声明池的用途；它只用于诊断，从不改变入队或调度。需要 `SmartBlockingQueue` 拒绝入队时显式写 `rejectEnqueue(true)`
+- **rejectEnqueue**：需要 `SubmissionAwareBlockingQueue` 拒绝入队时显式写 `BatchOptions.timeout("name", …).rejectEnqueue(true)`；默认入队
 - **completions()**：消费可用终态快照；清理预算内尚未完成的项为 null（见 G1）
 - **asFuture()**：把 `ImmediateResult` 适配为已完成、不可取消的 `ListenableFuture`
 - **Checkpoints**：在长任务中插入无参的 `Checkpoints.checkpoint()`，实现细粒度的协作式取消
@@ -128,4 +128,4 @@ Optional<ImmediateResult<Integer>> firstFailed = result.failedTaskResult(); // �
 更多用法请参考项目 README 和 `demo/` 目录下的示例代码。
 
 ---
-> :file_folder: 完整测试代码：[QuickStartTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.1/demo/src/test/java/demo/article/QuickStartTest.java)
+> :file_folder: 完整测试代码：[QuickStartTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/QuickStartTest.java)

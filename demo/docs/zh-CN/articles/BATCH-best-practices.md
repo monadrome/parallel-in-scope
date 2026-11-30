@@ -14,8 +14,7 @@
 
 ```java
 BatchOptions opts = BatchOptions.timeout("mixed-io", java.time.Duration.ofMillis(5000))
-        .parallelism(6)
-        .taskType(TaskType.BLOCKING);   // 统一 5 秒超时
+        .parallelism(6);   // 统一 5 秒超时
 
 TaskBatchResult<Object> result = par.map( tasks, task -> {
     if (task instanceof HttpRequest) {
@@ -48,13 +47,13 @@ String report = result.reportString();
 
 ```java
 // 快速 HTTP 调用
-BatchOptions.timeout("http", java.time.Duration.ofMillis(3000)).taskType(TaskType.BLOCKING);
+BatchOptions.timeout("http", java.time.Duration.ofMillis(3000));
 
 // 数据库查询
-BatchOptions.timeout("db", java.time.Duration.ofMillis(30000)).taskType(TaskType.BLOCKING);
+BatchOptions.timeout("db", java.time.Duration.ofMillis(30000));
 
 // 文件处理
-BatchOptions.timeout("file", java.time.Duration.ofMillis(120000)).taskType(TaskType.BLOCKING);
+BatchOptions.timeout("file", java.time.Duration.ofMillis(120000));
 ```
 
 ### 2. 并行度要匹配资源
@@ -68,15 +67,15 @@ BatchOptions.timeout("file", java.time.Duration.ofMillis(120000)).taskType(TaskT
 | 缓存读取 | 10-20 | 缓存通常能扛更高并发 |
 | 文件 IO | 3-5 | 磁盘 IO 是瓶颈 |
 
-### 3. 用 reportString() / outcomeCounts() 快速判断
+### 3. 用 reportString() / terminationKindCounts() 快速判断
 
 ```java
 // 一行看全貌
 String report = result.reportString();
-// "SUCCESS:8,USER_FAILURE:1,FAIL_FAST:1 | firstException=..."
+// "SUCCESS:8,FAILED:1,CANCELLED:1 | firstException=..."
 
 // 结构化访问
-Map<TaskOutcome, Integer> counts = result.outcomeCounts();
+Map<TaskTermination.Kind, Integer> counts = result.terminationKindCounts();
 Optional<ImmediateResult<Integer>> firstFailed = result.failedTaskResult();
 ```
 
@@ -99,7 +98,7 @@ par.map( items, item -> {
 }, opts);
 ```
 
-让异常自然抛出，框架会自动记录到 `outcomeCounts()` / `failedTaskResult()` 里，fail-fast 也会正确触发。
+让异常自然抛出，框架会自动记录到 `terminationKindCounts()` / `failedTaskResult()` 里，fail-fast 也会正确触发。
 
 ---
 
@@ -144,4 +143,4 @@ par.map( items, item -> {
 
 ---
 
-> 完整测试代码：[BatchBestPracticesTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/demo/src/test/java/demo/article/BatchBestPracticesTest.java)
+> 完整测试代码：[BatchBestPracticesTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/BatchBestPracticesTest.java)

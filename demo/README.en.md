@@ -4,7 +4,7 @@
 
 An independent consumer project containing runnable examples for `parallel-in-scope`.
 
-> The demo tracks the `0.4.1` release and serves as an external-consumer reference.
+> The demo tracks the `0.5.0` release and serves as an external-consumer reference.
 
 ## Build and Run
 
@@ -39,7 +39,7 @@ The demo depends on the published library artifact and acts as an external consu
 demo -> io.github.monadrome:parallel-in-scope
 ```
 
-Examples use the `demo.*` namespace and access only public API types from the root package (`ParRuntime`, `Par`, `BatchOptions`, `TaskBatchResult`, `TaskGroupResult`, `ImmediateResult`, `GroupStart`, `GroupStep`, `GroupValues`, `Tuple2`) and the `queue` package. Execution is synchronous; existing Guava consumer examples explicitly adapt completed results with `asFuture()`. Cancellation, context, graph, and scheduling internals are package-private in the root package.
+Examples use the `demo.*` namespace and access only public API types from the root package (`ParRuntime`, `Par`, `BatchOptions`, `TaskBatchResult`, `TaskGroupResult`, `ImmediateResult`, `GroupStart`, `GroupStep`, `GroupValues`) and the `queue` package. Execution is synchronous; existing Guava consumer examples explicitly adapt completed results with `asFuture()`. Cancellation, context, graph, and scheduling internals are package-private in the root package.
 
 ## Documentation
 

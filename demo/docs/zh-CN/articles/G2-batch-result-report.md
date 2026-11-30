@@ -46,14 +46,14 @@ for (int i = 0; i < 10; i++) {
 ## 解决方法
 
 `TaskBatchResult` 封装了所有任务的终态 `ImmediateResult`，一行调用 `reportString()` 即可拿到状态概览。
-报告冻结在 `Par.map()` 返回时，包括 `SUCCESS`、`USER_FAILURE`、`FAIL_FAST`、`TIMEOUT` 等归因；读取不等待。
+报告冻结在 `Par.map()` 返回时，包括 `SUCCESS` / `FAILED` / `CANCELLED` 三类终止及 `USER_CODE_FAILURE`、`ABORTED_BY_FAIL_FAST`、`DEADLINE_EXCEEDED` 等原因归因；读取不等待。
 
 ```
 SUCCESS:6
 ```
 
 如果需要结构化数据，直接读结果本身（与 `TaskGroupResult` 同名）：
-- `outcomeCounts()` — 返回 `Map<TaskOutcome, Integer>`，按状态分组计数
+- `terminationKindCounts()` — 返回 `Map<TaskTermination.Kind, Integer>`，按状态分组计数
 - `failedTaskResult()` — 返回输入顺序第一个失败元素的 `ImmediateResult`（无失败时为空 `Optional`）
 
 还可以自定义格式拼接，比如用于日志或监控上报。
@@ -81,18 +81,18 @@ System.out.println(result.reportString());
 // 输出示例: SUCCESS:6
 
 // 结构化访问
-System.out.println("状态统计: " + result.outcomeCounts());
+System.out.println("状态统计: " + result.terminationKindCounts());
 System.out.println("首个失败: " + result.failedTaskResult());
 ```
 
 ### Fail-fast 场景
 
-如果任务函数抛出异常，`Par.map()` 会触发 fail-fast，取消尚未完成的 sibling。因此输入中有 4 个“理论上会失败”的任务，并不保证最终报告有 4 个 `USER_FAILURE`：其中一些任务可能在执行到抛异常之前就已经被取消。
+如果任务函数抛出异常，`Par.map()` 会触发 fail-fast，取消尚未完成的 sibling。因此输入中有 4 个“理论上会失败”的任务，并不保证最终报告有 4 个 `FAILED`：其中一些任务可能在执行到抛异常之前就已经被取消。
 
 这类场景应验证稳定不变量，而不是固定状态数量：
 
 ```java
-int total = result.outcomeCounts().values().stream()
+int total = result.terminationKindCounts().values().stream()
         .mapToInt(Integer::intValue)
         .sum();
 
@@ -100,7 +100,7 @@ assert total == items.size();
 assert result.failedTaskResult().isPresent();
 ```
 
-报告示例可能是 `USER_FAILURE:1,FAIL_FAST:5`，也可能包含已经完成的 `SUCCESS`；具体数量取决于任务完成与 fail-fast 取消之间的竞态。
+报告示例可能是 `FAILED:1,CANCELLED:5`，也可能包含已经完成的 `SUCCESS`；具体数量取决于任务完成与 fail-fast 取消之间的竞态。
 
 对比两种方式：
 
@@ -109,9 +109,9 @@ assert result.failedTaskResult().isPresent();
 | 代码量 | 20+ 行 | 1 行 |
 | 异常提取 | 手动 getCause() | 自动取第一个失败异常 |
 | 可读性 | 散落在业务逻辑中 | 统一格式，一目了然 |
-| 扩展性 | 每加一个维度多写一段 | `outcomeCounts()` / `failedTaskResult()` 直接给出结构化数据 |
+| 扩展性 | 每加一个维度多写一段 | `terminationKindCounts()` / `failedTaskResult()` 直接给出结构化数据 |
 | fail-fast 语义 | 通常没有统一取消协议 | 报告同时反映失败与取消 |
 
 ---
 
-> 📁 完整测试代码：[G2_BatchResultReportTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/demo/src/test/java/demo/article/G2_BatchResultReportTest.java)
+> 📁 完整测试代码：[G2_BatchResultReportTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/G2_BatchResultReportTest.java)

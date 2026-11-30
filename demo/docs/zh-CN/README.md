@@ -2,7 +2,7 @@
 
 # Demo 文章索引
 
-这些文章跟随 `0.4.1` 发布版，提供问题导向示例；公共契约以[完整使用指南](../../../docs/zh/user-guide.md)和[协作式取消说明](../../../docs/zh/reference/cooperative-cancellation.md)为准。
+这些文章跟随 `0.5.0` 版本，提供问题导向示例；公共契约以[完整使用指南](../../../docs/zh/user-guide.md)和[协作式取消说明](../../../docs/zh/reference/cooperative-cancellation.md)为准。
 
 ## 推荐起点
 
@@ -26,7 +26,7 @@
 
 ## 线程池与调度
 
-- [C1. 固定线程池嵌套死锁](articles/C1-thread-pool-deadlock.md)
+- [C1. 固定线程池嵌套等待风险](articles/C1-thread-pool-deadlock.md)
 - [C2. Cached 与 Fixed 线程池](articles/C2-cached-vs-fixed-pool.md)
 - [E1. 一次提交导致队列洪峰](articles/E1-queue-flooding.md)
 - [E2. 提交循环与业务线程隔离](articles/E2-submitter-pool-offloading.md)
