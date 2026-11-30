@@ -47,6 +47,7 @@ HTML_ID_RE = re.compile(r"<[a-zA-Z][^>]*\s(?:id|name)=[\"']([^\"']+)[\"']")
 
 
 CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1")
+UNTERMINATED_NUMERIC_RE = re.compile(r"&(#[0-9]+|#[xX][0-9a-fA-F]+)(?![0-9a-fA-F;])")
 ENTITY_RE = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
 
 
@@ -54,8 +55,12 @@ def without_code_spans(text: str) -> str:
     return CODE_SPAN_RE.sub("", text)
 
 
-def plain_heading(text: str) -> str:
-    """Return a heading's rendered text: code spans verbatim, markup and tags dropped."""
+def plain_heading(text: str, lenient_entities: bool = False) -> str:
+    """Return a heading's rendered text: code spans verbatim, markup and tags dropped.
+
+    GitHub decodes only terminated entities; MkDocs (Python-Markdown) also terminates a
+    numeric reference such as `&#169`, so the MkDocs slug passes `lenient_entities`.
+    """
     spans: list[str] = []
 
     def hold(match: re.Match[str]) -> str:
@@ -69,6 +74,8 @@ def plain_heading(text: str) -> str:
     while previous != text:
         previous = text
         text = re.sub(r"(?<!\w)([*_~]+)(\S(?:.*?\S)?)\1(?!\w)", r"\2", text)
+    if lenient_entities:
+        text = UNTERMINATED_NUMERIC_RE.sub(r"&\1;", text)
     text = ENTITY_RE.sub(lambda match: html.unescape(match.group(0)), text)
     return re.sub(r"\0(\d+)\0", lambda match: spans[int(match.group(1))], text).strip()
 
@@ -78,7 +85,7 @@ def github_slug(text: str) -> str:
 
 
 def mkdocs_slug(text: str) -> str:
-    value = unicodedata.normalize("NFKD", plain_heading(text)).encode("ascii", "ignore").decode()
+    value = unicodedata.normalize("NFKD", plain_heading(text, True)).encode("ascii", "ignore").decode()
     return re.sub(r"[-\s]+", "-", re.sub(r"[^\w\s-]", "", value).strip().lower())
 
 

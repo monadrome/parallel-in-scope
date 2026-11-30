@@ -147,12 +147,14 @@ class LocalLinksTest(GateCase):
         self.assertIn("missing anchor: guide/#nope", result.stdout)
         self.assertNotIn("guide/#from-", result.stdout)
 
-    def test_entities_without_a_semicolon_stay_literal(self):
-        self.write("design/other.md", "# Other\n## Fish &copy Chips\n")
-        self.write("design/contract.md", "# Contract\n[x](other.md#fish--chips)\n")
+    def test_unterminated_entities_follow_each_renderer(self):
+        self.write("design/other.md", "# Other\n## Fish &copy Chips &#169 Done\n")
+        self.write("design/contract.md", "# Contract\n[mk](other.md#fish-copy-chips-done)"
+                   " [none](other.md#fish-chips-done)\n")
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("missing anchor: other.md#fish--chips", result.stdout)
+        self.assertIn("missing anchor: other.md#fish-chips-done", result.stdout)
+        self.assertNotIn("other.md#fish-copy-chips-done", result.stdout)
 
 
 if __name__ == "__main__":
