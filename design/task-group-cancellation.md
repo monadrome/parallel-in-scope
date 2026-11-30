@@ -145,7 +145,7 @@ This fix preserves the token's own clock domain, the real winning source, and fi
 Cancellation shapes with no committed cancellation and only budget passage keep the existing
 classification; the source is not guessed from clocks or business TimeoutExceptions. Historical
 source: `proposal:P0015`; the standalone policy direction is kept in
-[P0020](proposal/P0020-deadline-attribution-policy.md).
+`P0020` (archived).
 
 A member's cancellation reason is not written by the place that initiates the cancellation; it
 is read from token state after convergence: member token `TIMEOUT` means `DEADLINE_EXCEEDED`;

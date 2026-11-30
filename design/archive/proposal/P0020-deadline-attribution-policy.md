@@ -1,5 +1,11 @@
 # Deadline Attribution Policy for Uncommitted Cancellation
 
+> Archived 2026-11-30. Reason: dormant — untouched since 2026-11-18, with no
+> in-flight work or decision expected in the current development line. Direction
+> remains open; re-entry is a maintainer decision: move back to
+> design/proposal/ and restore the route row in one commit. Content and
+> links are as of the archive date and are not maintained.
+
 ## Abstract
 
 - Core motivation: when the budget has passed but the token has not yet committed a

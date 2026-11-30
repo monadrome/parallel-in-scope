@@ -114,7 +114,7 @@ after its deadline has passed but before the timer has committed, batch and grou
 the user failure attribution. A real checkpoint backstop committing TIMEOUT is the
 already-cancelled path, and
 its group-level escalation is constrained by the [group cancellation contract](task-group-cancellation.md).
-Adding a RUNNING fallback based on clock passage alone is [P0020](proposal/P0020-deadline-attribution-policy.md)'s
+Adding a RUNNING fallback based on clock passage alone is the archived `P0020`'s
 open policy, not silently introduced in this contract.
 
 ## 5. Rejected alternatives
