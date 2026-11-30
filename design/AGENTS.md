@@ -33,6 +33,7 @@ by default. Check `git status --short design/` for uncommitted analysis inputs.
 | [task-group-cancellation.md](task-group-cancellation.md) | Group token topology, fail-fast, deadlines, members that skip bind, `originState()` attribution; read when changing group cancellation or timeouts |
 | [task-group-observability-and-verification.md](task-group-observability-and-verification.md) | Group observation snapshots, executor-wait rules, invariants; read when changing group observation or races |
 | [task-group-terminal-combine.md](task-group-terminal-combine.md) | The optional group terminal combine; read when changing combine gating, threads, or its inline guard |
+| [batch-race.md](batch-race.md) | `Par.raceK`: the first `k` successful batch elements win and unfinished work is interrupted without making the race a cancelled scope; read when changing the race decision, its token state, or its result |
 | [batch-terminal-combine.md](batch-terminal-combine.md) | `Par.mapAndCombine` combine invariants; read when changing the batch combine's lifecycle or attribution |
 | [batch-settle-attribution.md](batch-settle-attribution.md) | Batch elements attributed when they settle; read when changing how batch outcomes freeze |
 | [task-group-adopted-futures.md](task-group-adopted-futures.md) | Group members adopting external futures; read when changing `adopt` ownership, cancellation, or values |
@@ -134,6 +135,5 @@ Related decisions and engineering entries:
 | Proposal | Summary |
 |---|---|
 | [proposal/P0041-registration-enqueue-refusal.md](proposal/P0041-registration-enqueue-refusal.md) | Declare `rejectEnqueue` once per registered executor instead of per unit; fail registration on a queue that cannot honor it; removal rejected because only refusal makes a `ThreadPoolExecutor` grow before queueing |
-| [proposal/P0040-batch-race-k.md](proposal/P0040-batch-race-k.md) | `Par.raceK`: the first `k` successful batch elements win; interrupt unfinished work on decision without treating a won race as a cancelled scope |
 | [proposal/P0037-future-path-staged-outcome-api.md](proposal/P0037-future-path-staged-outcome-api.md) | Unify Future/Result result handling with `FuturePath`'s staged API, hiding state queries and guaranteeing exhaustive handling of the four terminal stages (success, user failure, submission rejection, cancellation) through compile-time chained stages |
 | [proposal/P0036-complexity-review-signals.md](proposal/P0036-complexity-review-signals.md) | Complexity attention-routing evidence in gray evaluation; no quality score and no CI gate |

@@ -105,8 +105,8 @@ Rejected alternatives (2026-11-28):
   a vocabulary: per-member `TaskTermination` in `results()`. A third scope kind would duplicate
   it and weaken the `orThrow()` gate.
 - **First-k-successes as a third policy.** It returns k winners, not input-aligned results, and
-  `orThrow()` means "every element succeeded"; that shape belongs to its own entry point
-  (the in-flight `Par.raceK` proposal).
+  `orThrow()` means "every element succeeded"; that shape belongs to its own entry point,
+  [`Par.raceK`](batch-race.md).
 - **A per-member "optional" flag.** It collides with null-as-success in `GroupValues`; a member
   that may degrade returns a fallback value itself.
 - **A runtime-wide default policy.** It would silently change the meaning of every existing

@@ -7,6 +7,7 @@ import static io.github.monadrome.parallelinscope.CancellationToken.State.CANCEL
 import static io.github.monadrome.parallelinscope.CancellationToken.State.COMPLETED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.FAIL_FAST;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAGATED_CANCELLED;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.QUORUM_REACHED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
 
@@ -26,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -210,6 +212,81 @@ final class CancellationToken {
             ListenableFuture<?> submitCanceller,
             ScheduledExecutorService timer,
             JoinPolicy joinPolicy) {
+        boolean failFast = checkNotNull(joinPolicy, "joinPolicy cannot be null") == JoinPolicy.FAIL_FAST;
+        return bindOutcome(futures, submitCanceller, timer, allFutures -> {
+            // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
+            ListenableFuture<?> outcome = failFast ? Futures.allAsList(futures) : Futures.successfulAsList(futures);
+            Futures.addCallback(
+                    outcome,
+                    new FutureCallback<Object>() {
+                        @Override
+                        public void onSuccess(@Nullable Object result) {
+                            transitionTo(COMPLETED);
+                        }
+
+                        @Override
+                        public void onFailure(Throwable failure) {
+                            /* An await-all aggregate never fails; it is only ever cancelled through the
+                             * futureToken bridge, after another transition already committed. */
+                            if (failFast) {
+                                transitionTo(FAIL_FAST);
+                                cancelBoundWork(allFutures);
+                            }
+                        }
+                    },
+                    directExecutor());
+            return outcome;
+        });
+    }
+
+    /**
+     * Connects this token to the candidates of a {@link QuorumRace} and arms its deadline.
+     *
+     * <p>The race is the business outcome, and it commits this token itself, synchronously, before
+     * it completes: on its {@code k}th success the token commits {@code QUORUM_REACHED}, and when the
+     * race becomes unwinnable it commits {@code FAIL_FAST}. Either commit then cancels the futures
+     * and the submission canceller, so unfinished candidates are interrupted and attributed from
+     * the committed state. The deadline, explicit cancellation, and parent propagation keep their
+     * usual transitions; whichever transition commits first decides. An already-expired deadline
+     * commits {@code TIMEOUT} before this method returns, as in {@link #bind(List, ListenableFuture,
+     * ScheduledExecutorService, JoinPolicy)}.
+     *
+     * @param futures the candidate views the race listens on, in input order
+     * @param submitCanceller the submission future to cancel with the candidates
+     * @param timer fallback scheduler for the deadline, as in {@code bind}
+     * @param race the race over {@code futures}, created before this call and bound only once
+     * @return the aggregate that completes when every candidate and the submission canceller are done
+     */
+    <T> ListenableFuture<?> bindRace(
+            List<? extends ListenableFuture<T>> futures,
+            ListenableFuture<?> submitCanceller,
+            ScheduledExecutorService timer,
+            QuorumRace race) {
+        checkNotNull(race, "race cannot be null");
+        return bindOutcome(futures, submitCanceller, timer, allFutures -> {
+            race.commitDecisionWith(won -> {
+                if (transitionTo(won ? QUORUM_REACHED : FAIL_FAST)) {
+                    cancelBoundWork(allFutures);
+                }
+            });
+            return race;
+        });
+    }
+
+    /**
+     * The shared body of {@code bind} and {@code bindRace}: arms the deadline and bridges the
+     * business outcome into this token's future, after connecting the outcome's own commit.
+     *
+     * @param connectOutcome receives the aggregate over every bound future and the submission
+     *     canceller, registers how the business outcome commits this token, and returns that
+     *     outcome; it runs only after the already-expired-deadline check, so an expired bind
+     *     connects nothing
+     */
+    private <T> ListenableFuture<?> bindOutcome(
+            List<? extends ListenableFuture<T>> futures,
+            ListenableFuture<?> submitCanceller,
+            ScheduledExecutorService timer,
+            Function<ListenableFuture<?>, ListenableFuture<?>> connectOutcome) {
         // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
         // clock can no longer advance, so the caller's timer fires no later than the domain would.
         ScheduledExecutorService deadlineTimer =
@@ -221,9 +298,6 @@ final class CancellationToken {
             futureToken.setException(new TimeoutException());
             return allFutures;
         }
-        boolean failFast = checkNotNull(joinPolicy, "joinPolicy cannot be null") == JoinPolicy.FAIL_FAST;
-        // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
-        ListenableFuture<?> businessOutcome = failFast ? Futures.allAsList(futures) : Futures.successfulAsList(futures);
         if (deadlineNanos != Long.MAX_VALUE && state() == RUNNING) {
             Runnable timeoutAction = () -> {
                 transitionTo(TIMEOUT);
@@ -235,26 +309,7 @@ final class CancellationToken {
                 futureToken.addListener(() -> timeoutHandle.cancel(false), directExecutor());
             }
         }
-        Futures.addCallback(
-                businessOutcome,
-                new FutureCallback<Object>() {
-                    @Override
-                    public void onSuccess(@Nullable Object result) {
-                        transitionTo(COMPLETED);
-                    }
-
-                    @Override
-                    public void onFailure(Throwable failure) {
-                        /* An await-all aggregate never fails; it is only ever cancelled through the
-                         * futureToken bridge, after another transition already committed. */
-                        if (failFast) {
-                            transitionTo(FAIL_FAST);
-                            cancelBoundWork(allFutures);
-                        }
-                    }
-                },
-                directExecutor());
-        futureToken.setFuture(businessOutcome);
+        futureToken.setFuture(connectOutcome.apply(allFutures));
         return allFutures;
     }
 
@@ -511,8 +566,16 @@ final class CancellationToken {
          * record that.
          */
         COMPLETED,
-        /** A sibling task failed, triggering fail-fast cancellation. */
+        /**
+         * A sibling task failed, triggering fail-fast cancellation; for a {@link QuorumRace}, the
+         * race became unwinnable.
+         */
         FAIL_FAST,
+        /**
+         * A {@link QuorumRace} accepted its {@code k}th success. The scope succeeded, yet the
+         * unfinished candidates and nested scopes are cancelled and interrupted.
+         */
+        QUORUM_REACHED,
         /** The task timed out. */
         TIMEOUT,
         /** The token was explicitly cancelled. */

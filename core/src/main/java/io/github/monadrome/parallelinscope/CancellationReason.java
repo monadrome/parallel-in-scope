@@ -26,7 +26,13 @@ public final class CancellationReason {
          */
         ABORTED_BY_FAIL_FAST,
         /** A member cancellation caused a containing scope to stop. */
-        CANCELLED_BY_MEMBER
+        CANCELLED_BY_MEMBER,
+        /**
+         * A {@link Par#raceK} race already accepted its {@code k} winners, so the task was no
+         * longer needed. The race itself succeeded; only the unfinished candidates carry this
+         * reason.
+         */
+        QUORUM_REACHED
     }
 
     private static final String UNSPECIFIED_SOURCE = "unspecified";
@@ -73,6 +79,10 @@ public final class CancellationReason {
 
     public static CancellationReason cancelledByMember(String source) {
         return new CancellationReason(Kind.CANCELLED_BY_MEMBER, source);
+    }
+
+    public static CancellationReason quorumReached(String source) {
+        return new CancellationReason(Kind.QUORUM_REACHED, source);
     }
 
     /** Returns the stable category. */

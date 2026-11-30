@@ -148,6 +148,7 @@ termination is a user-code failure: an interrupt alone does not say who sent it.
 | Parent cancellation | `CANCELLED_BY_PARENT_SCOPE` | An outer scope cancelled a nested scope (`DEADLINE_EXCEEDED` when the outer cancellation was a timeout) |
 | External source `cancelOn` | `CANCELLED_BY_CALLER` | A caller-held `ListenableFuture` completing in any way — success, failure, or cancellation — cancels the whole batch or group; a winning source records `CANCELLED_BY_CALLER` on the scope; running executions are interrupted, as for every other cancellation source |
 | Direct member cancellation | `CANCELLED_BY_MEMBER` | A group member was cancelled directly, for example by adopting an already-cancelled future; the member reads `CANCELLED_BY_CALLER` and the group names it with `CANCELLED_BY_MEMBER` |
+| Race decided | `QUORUM_REACHED` | `Par.raceK` accepted its `k` successes; unfinished candidates are cancelled and interrupted, and the race itself still succeeds |
 
 Among cancellation sources the first to commit names the scope; a recorded member failure still
 outranks it and makes the scope `FAILED`. All sources use the same internal cancellation check. The external input is declared on the batch's

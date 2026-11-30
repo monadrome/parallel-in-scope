@@ -185,6 +185,109 @@ public final class Par {
         return executeCombined(elements, item -> () -> function.apply(item), unit, options, combinePar, combiner);
     }
 
+    /**
+     * Runs every element as a candidate and returns as soon as {@code k} of them have succeeded,
+     * cancelling the rest.
+     *
+     * <p>{@code k} counts successful input positions: equal values, repeated inputs, and
+     * successful nulls count independently. "First" is the order in which the race accepts each
+     * candidate's settled outcome, not input order. A failed, rejected, or cancelled candidate is
+     * a miss; the race continues while {@code k} successes remain reachable, and the miss that
+     * makes them unreachable ends it as {@code FAILED} or {@code CANCELLED} with that miss's own
+     * cause or reason. The deadline, a {@link BatchOptions#cancelOn(ListenableFuture)} source, or an
+     * enclosing scope that stops the race first ends it as {@code CANCELLED} with the usual
+     * attribution. One decision is frozen; no later event changes it.
+     *
+     * <p>When the race is decided, no further element is handed to the executor and every
+     * unfinished candidate is cancelled with interruption, including nested scopes running inside
+     * it. After a win those candidates read {@link CancellationReason.Kind#QUORUM_REACHED}, and the
+     * race's termination stays {@code SUCCESS}; a nested scope sees cancellation by its parent
+     * scope. A candidate cancelled before it starts never enters {@code function}. Cancellation
+     * does not kill threads, purge foreign queues, or roll back external side effects.
+     *
+     * <p>{@link BatchOptions#parallelism(int)} limits concurrent candidates, not winners, so a
+     * parallelism below {@code k} is valid. The race decides when the batch ends, so {@link
+     * JoinPolicy#AWAIT_ALL} is rejected. Synchronous waiting, interruption of this caller, close
+     * grace, and borrowed executors behave as in {@link #map}: every result is terminal on return,
+     * and {@link BatchRaceResult#executionExitConfirmed()} reports whether interrupted candidates
+     * have also exited.
+     *
+     * @param k the number of successes that win, {@code 1 <= k <= elements.size()}
+     * @param elements the candidates' inputs; must contain at least one element, none null
+     * @param function synchronous mapping function, run at most once for each submitted element; it
+     *     may return {@code null}, which counts as a success
+     * @param options immutable per-batch request; it cannot select an executor
+     * @return the frozen candidate results, the race termination, and the winner positions
+     * @throws NullPointerException if {@code options} or {@code function} is null, or the input
+     *     contains a null element
+     * @throws IllegalArgumentException if {@code elements} is null or empty, {@code k} is outside
+     *     {@code [1, elements.size()]}, the options request {@link JoinPolicy#AWAIT_ALL}, or the
+     *     options declare an inherited timeout and no scoped task encloses this call
+     * @throws IllegalStateException if the owning ParRuntime has begun shutdown
+     */
+    public <T, R> BatchRaceResult<R> raceK(
+            int k,
+            @Nullable Collection<T> elements,
+            Function<? super T, ? extends @Nullable R> function,
+            BatchOptions options) {
+        checkNotNull(options, "options cannot be null");
+        checkNotNull(function, "function cannot be null");
+        if (elements == null || elements.isEmpty()) {
+            throw new IllegalArgumentException("raceK requires at least one element");
+        }
+        int size = elements.size();
+        if (k < 1 || k > size) {
+            throw new IllegalArgumentException("k must be between 1 and " + size + " for " + size + " elements: " + k);
+        }
+        if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
+            throw new IllegalArgumentException("raceK decides on its own rule; remove joinPolicy(AWAIT_ALL)");
+        }
+        return runtime.whileOpen(() -> raceWhileOpen(k, elements, function, options));
+    }
+
+    private <T, R> BatchRaceResult<R> raceWhileOpen(
+            int k, Collection<T> elements, Function<? super T, ? extends @Nullable R> function, BatchOptions options) {
+        MultiTaskContext parent =
+                MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
+        MultiTaskContext unit = admitUnit(options.spec(), elements.size(), parent);
+        ImmutableList<T> list = snapshotInputs(elements, unit);
+        if (k > list.size()) {
+            unit.cancellationToken().cancel();
+            throw new IllegalArgumentException(
+                    "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
+        }
+        runtime.executorWaits().record(unit.structuralParentNode(), unit.node());
+        ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
+        List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
+                .mapToObj(index -> TaskSubmissions.<R>prepare(
+                        new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
+                        () -> function.apply(list.get(index))))
+                .collect(toImmutableList());
+        SlidingWindowSubmitter<R> submitter = new SlidingWindowSubmitter<>(
+                executorRuntime.submissionExecutor(),
+                unit,
+                executionExit,
+                options.closeGrace().orElse(null));
+        ImmutableList<Task<R>> views = submitter.viewsFor(tasks);
+        QuorumRace race = new QuorumRace(k, views);
+        SettableFuture<Object> submitCanceller = SettableFuture.create();
+        CancellationToken token = unit.cancellationToken();
+        CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
+        ListenableFuture<?> completion;
+        try {
+            completion = token.bindRace(views, submitCanceller, runtime.timeoutScheduler(), race);
+        } catch (RuntimeException | Error failure) {
+            if (cancellation != null) {
+                cancellation.sever();
+            }
+            throw failure;
+        }
+        runtime.trackAdmission(completion, executionExit);
+        TaskBatch<R> batch = submitter.submitAll(tasks, views);
+        submitCanceller.setFuture(batch.submitCanceller());
+        return batch.finishRace(race);
+    }
+
     /** Copies input references while releasing the admitted token if snapshot validation fails. */
     private static <T> ImmutableList<T> snapshotInputs(Collection<T> elements, MultiTaskContext unit) {
         try {

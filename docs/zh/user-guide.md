@@ -107,6 +107,30 @@ for (ImmediateResult<Quote> quote : quotes.results()) {
 
 策略按作用域声明，不会被继承：嵌套的批次或组保持自己的策略，外层作用域被取消时照样取消它。
 
+### 取前 k 个成功 {#race-k}
+
+当若干元素可以互相替代（例如同一份数据的多个副本），而你只需要其中 `k` 个结果时，使用
+`Par.raceK`。一旦有 `k` 个元素成功，竞速立即结束，并取消其余元素，正在运行的会被中断：
+
+```java
+BatchRaceResult<Reply> race = replicaPar.raceK(
+        2, replicas, this::readReplica,
+        BatchOptions.timeout("read", Duration.ofMillis(200)));
+List<Reply> replies = race.winnerValuesOrThrow();   // 恰好两个，按被接受的顺序
+```
+
+失败、被拒绝或被取消的元素都算一次未命中。只要还可能凑够 `k` 个成功，竞速就继续；让 `k` 个成功
+变得不可能的那次未命中会以它自己的失败或取消结束竞速，不再等待仍在运行的元素。deadline、`cancelOn`
+和外层作用域的取消与 `map` 一样，以 `CANCELLED` 结束竞速。竞速获胜时 `termination()` 为 `SUCCESS`，
+被取消的元素读作 `QUORUM_REACHED`。`winnerIndices()` 给出获胜元素的输入位置，`results()` 按输入顺序
+保留每个元素自己的结果。在取消到达之前已经完成的元素会保留其结果，所以赢家要从 `winnerIndices()`
+读取，而不是筛选成功的元素。
+
+`k` 按位置计数，返回 `null` 也算成功。`parallelism` 限制同时运行的元素数，而不是赢家数；竞速自己
+决定批次何时结束，因此拒绝 `JoinPolicy.AWAIT_ALL`。所有元素经滑动窗口一次性准入：如果客户端已经
+按自己的时机做请求对冲（hedging），就留在客户端里做。与 `map` 一样，返回时每个结果都已终止；释放与
+可能忽略中断的元素共享的资源之前，先检查 `executionExitConfirmed()`。
+
 ### 批次终端汇总 {#batch-combine}
 
 `Par.mapAndCombine` 运行一个有限批次，并且仅当全部元素成功后才执行一次终端汇总——与批次共享

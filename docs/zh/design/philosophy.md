@@ -196,6 +196,7 @@ for (Item item : items) {
 | `CANCELLED_BY_PARENT_SCOPE` | 所在批次或组被取消，包括父任务取消的级联传播 |
 | `CANCELLED_BY_CALLER` | 调用方直接取消该任务或其所属作用域 |
 | `CANCELLED_BY_MEMBER` | 单个组成员自身被取消，导致其所属作用域停止 |
+| `QUORUM_REACHED` | `Par.raceK` 已凑够 k 个成功，其余未完成的候选不再需要；竞速本身仍是成功 |
 
 token 本身是包私有的内核类型：用户既拿不到也不需要它，限时用 `BatchOptions.timeout` / `TaskOptions.timeout`，
 在任务代码内观察取消与剩余预算用 `Checkpoints.checkpoint()` / `Checkpoints.remaining()`。
