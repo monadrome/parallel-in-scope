@@ -12,11 +12,9 @@ import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.ImmediateResult;
 import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
-import io.github.monadrome.parallelinscope.TaskOutcome;
+import io.github.monadrome.parallelinscope.TaskTermination;
+import io.github.monadrome.parallelinscope.ScopeTermination;
 import io.github.monadrome.parallelinscope.TaskOptions;
-import io.github.monadrome.parallelinscope.TaskType;
-import io.github.monadrome.parallelinscope.Tuple2;
-import io.github.monadrome.parallelinscope.WorkloadFitReport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -33,7 +31,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,7 +47,7 @@ class MavenCentralConsumerTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try (ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build()) {
             Par par = runtime.par(CONSUMER);
-            TaskGroupResult<Tuple2<String, List<Integer>>, Integer> result = runtime.group("keys", Duration.ofSeconds(5))
+            TaskGroupResult<Integer> result = runtime.group("keys", Duration.ofSeconds(5))
                     .par(user, par, () -> "alice")
                     .par(orders, par, () -> Arrays.asList(2, 3))
                     .combineValues(total, par, values -> values.valueOf(orders).stream().mapToInt(Integer::intValue).sum())
@@ -76,22 +73,22 @@ class MavenCentralConsumerTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try (ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build()) {
             Par par = runtime.par(CONSUMER);
-            TaskGroupResult<Tuple2<String, String>, String> success = runtime.group("adopted", Duration.ofSeconds(5))
+            TaskGroupResult<String> success = runtime.group("adopted", Duration.ofSeconds(5))
                     .adopt(ready, Futures.immediateFuture("a"))
                     .adopt(pending, par, Futures.immediateFuture("b"))
-                    .combine(joined, par, values -> values.first() + values.second())
+                    .combineValues(joined, par, values -> values.valueOf(ready) + values.valueOf(pending))
                     .runAll();
             assertEquals("ab", success.terminalValueOrThrow());
 
             SettableFuture<String> never = SettableFuture.create();
-            TaskGroupResult<?, Void> failed = runtime.group("adopted-failure", Duration.ofSeconds(5))
+            TaskGroupResult<Void> failed = runtime.group("adopted-failure", Duration.ofSeconds(5))
                     .adopt(ready, Futures.immediateFuture("a"))
                     .adopt(pending, never)
                     .par(failing, par, () -> {
                         throw new IllegalStateException("boom");
                     })
                     .runAll();
-            assertEquals(TaskOutcome.USER_FAILURE, failed.outcome());
+            assertEquals(ScopeTermination.Kind.FAILED, failed.termination().kind());
             assertTrue(never.isCancelled());
             assertTrue(failed.executionExitConfirmed());
         } finally {
@@ -105,8 +102,7 @@ class MavenCentralConsumerTest {
         ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build();
         try {
             BatchOptions options = BatchOptions.timeout("consumer-smoke", Duration.ofSeconds(5))
-                    .parallelism(2)
-                    .taskType(TaskType.BLOCKING);
+                    .parallelism(2);
 
             Par par = runtime.par(CONSUMER);
             TaskBatchResult<Integer> result = par.map(Arrays.asList(1, 2), value -> value * 2, options);
@@ -116,12 +112,11 @@ class MavenCentralConsumerTest {
             assertEquals(2, results.get(0).valueOrThrow());
             assertEquals(4, results.get(1).valueOrThrow());
             assertEquals("consumer-smoke", result.completions().get(0).taskName());
-            assertEquals(TaskOutcome.SUCCESS, results.get(0).outcome());
+            assertEquals(TaskTermination.Kind.SUCCESS, results.get(0).termination().kind());
 
             assertEquals("consumer-smoke", options.name());
             assertEquals(2, options.parallelism());
             assertEquals(Optional.of(Duration.ofSeconds(5)), options.timeout());
-            assertEquals(TaskType.BLOCKING, options.taskType());
             assertEquals(CONSUMER, par.id());
             assertEquals(runtime, par.runtime());
         } finally {
@@ -131,48 +126,8 @@ class MavenCentralConsumerTest {
     }
 
     /**
-     * Always-on workload-fit screening times every execution admitted through an entry declared
-     * {@code COMPUTE} with thread CPU time. Screening drops its own failures, so a CPU-time path that
-     * breaks on the Java 8 runtime shows up only here, as unmeasured or missing executions.
-     */
-    @Test
-    void computeEntryIsScreenedWithThreadCpuTimeOnJava8() throws Exception {
-        ParId compute = ParId.of("consumer-compute");
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try (ParRuntime runtime = ParRuntime.builder().register(compute, executor, TaskType.COMPUTE).build()) {
-            TaskBatchResult<Long> result = runtime.par(compute).map(
-                    Arrays.asList(1, 2, 3, 4),
-                    value -> {
-                        long sum = 0;
-                        for (int i = 0; i < 100_000; i++) {
-                            sum += i % (value + 1);
-                        }
-                        return sum;
-                    },
-                    BatchOptions.timeout("consumer-compute", Duration.ofSeconds(5)).parallelism(2));
-            assertEquals(4, result.valuesOrThrow().size());
-
-            WorkloadFitReport report = runtime.workloadFitReport();
-            assertEquals(1, report.pars().size());
-            WorkloadFitReport.ParMeasurement measurement = report.pars().get(0);
-            assertEquals(compute, measurement.par());
-            assertEquals(TaskType.COMPUTE, measurement.taskType());
-            assertEquals(4L, measurement.executions());
-            assertEquals(0L, measurement.unmeasuredExecutions());
-            assertEquals(1, measurement.units().size());
-            assertEquals(4L, measurement.units().get(0).executions());
-            assertFalse(measurement.issue());
-            assertFalse(report.anyIssue());
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
-    /**
-     * Exercises the deepest generic inference the public API asks of a consumer: a three-member
-     * chain whose value type is a left-nested {@link Tuple2}, a terminal combine whose execution
-     * destructures that nest inside a lambda, and typed lookups. This runs under a real JDK 8
-     * compiler in CI, which is where the nesting is most likely to break.
+     * Exercises a four-member Java 8 consumer using keyed member reads. The public group type does
+     * not grow with member count, and the terminal combine never destructures a nested tuple.
      */
     @Test
     void publishedArtifactExposesTheOneShotGroupChain() throws Exception {
@@ -180,31 +135,34 @@ class MavenCentralConsumerTest {
         ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build();
         try {
             Par par = runtime.par(CONSUMER);
-            TaskGroupResult<Tuple2<Tuple2<String, List<String>>, Integer>, String> group = runtime
+            TaskKey<String> user = TaskKey.named("user");
+            TaskKey<List<String>> names = TaskKey.named("names");
+            TaskKey<Integer> count = TaskKey.named("count");
+            TaskKey<Boolean> ready = TaskKey.named("ready");
+            TaskKey<String> summary = TaskKey.named("summary");
+            TaskGroupResult<String> group = runtime
                     .group("consumer-group", Duration.ofSeconds(5))
-                    .par(TaskKey.<String>named("user"), par, () -> "alice")
-                    .par(TaskKey.<List<String>>named("names"), par, () -> Arrays.asList("a", "b"))
-                    .par(TaskKey.<Integer>named("count"), par, () -> 2)
-                    .combine(TaskKey.<String>named("summary"), par, values -> values.first().first() + ":"
-                                    + values.first().second().size() + ":"
-                                    + values.second())
+                    .par(user, par, () -> "alice")
+                    .par(names, par, () -> Arrays.asList("a", "b"))
+                    .par(count, par, () -> 2)
+                    .par(ready, par, () -> true)
+                    .combineValues(summary, par, values -> values.valueOf(user) + ":"
+                                    + values.valueOf(names).size() + ":"
+                                    + values.valueOf(count) + ":"
+                                    + values.valueOf(ready))
                     .runAll();
 
-                GroupValues<Tuple2<Tuple2<String, List<String>>, Integer>> values =
+                GroupValues values =
                         group.valuesOrThrow();
-                Tuple2<Tuple2<String, List<String>>, Integer> typed = values.typedValues();
-                assertEquals("alice", typed.first().first());
-                assertEquals(Arrays.asList("a", "b"), typed.first().second());
-                assertEquals(Integer.valueOf(2), typed.second());
 
-                assertEquals(3, values.size());
-                assertEquals("alice", values.valueOf("user"));
+                assertEquals(4, values.size());
+                assertEquals("alice", values.valueOf(user));
                 assertEquals(Arrays.asList("a", "b"), values.valueAt(1));
-                assertEquals("alice", group.resultOf("user").valueOrThrow());
+                assertEquals("alice", group.resultOf(user).valueOrThrow());
                 assertEquals(
-                        "alice:2:2",
+                        "alice:2:2:true",
                         group.terminalValueOrThrow());
-                assertEquals(TaskOutcome.SUCCESS, group.outcome());
+                assertEquals(ScopeTermination.Kind.SUCCESS, group.termination().kind());
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -217,16 +175,20 @@ class MavenCentralConsumerTest {
         ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build();
         try {
             Par par = runtime.par(CONSUMER);
-            TaskGroupResult<Tuple2<String, Integer>, String> result = runtime
+            TaskKey<String> user = TaskKey.named("user");
+            TaskKey<Integer> count = TaskKey.named("count");
+            TaskKey<String> summary = TaskKey.named("summary");
+            TaskGroupResult<String> result = runtime
                     .group("class-options", Duration.ofSeconds(5))
-                    .par(TaskKey.<String>named("user"), par, TaskOptions.timeout(Duration.ofSeconds(2)), () -> "alice")
-                    .par(TaskKey.<Integer>named("count"), par, TaskOptions.inheritTimeout(), () -> 2)
-                    .combine(TaskKey.<String>named("summary"), par, TaskOptions.inheritTimeout(), values -> values.first() + ":" + values.second())
+                    .par(user, par, TaskOptions.timeout(Duration.ofSeconds(2)), () -> "alice")
+                    .par(count, par, TaskOptions.inheritTimeout(), () -> 2)
+                    .combineValues(summary, par, TaskOptions.inheritTimeout(), values -> values.valueOf(user) + ":" + values.valueOf(count))
                     .runAll();
 
-            assertEquals(Tuple2.of("alice", 2), result.valuesOrThrow().typedValues());
+            assertEquals("alice", result.valuesOrThrow().valueOf(user));
+            assertEquals(Integer.valueOf(2), result.valuesOrThrow().valueOf(count));
             assertEquals("alice:2", result.terminalValueOrThrow());
-            assertEquals(TaskOutcome.SUCCESS, result.outcome());
+            assertEquals(ScopeTermination.Kind.SUCCESS, result.termination().kind());
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -276,7 +238,7 @@ class MavenCentralConsumerTest {
                             });
 
             assertEquals(Integer.valueOf(12), combined.terminalValueOrThrow());
-            assertEquals(TaskOutcome.SUCCESS, combined.terminalResult().outcome());
+            assertEquals(TaskTermination.Kind.SUCCESS, combined.terminalResult().termination().kind());
             assertEquals(3, combined.batchResult().results().size());
             assertTrue(combined.executionExitConfirmed());
 
@@ -296,8 +258,8 @@ class MavenCentralConsumerTest {
                             values -> {
                                 throw new AssertionError("the combine must not run after an element failure");
                             });
-            assertEquals(TaskOutcome.FAIL_FAST, failed.terminalResult().outcome());
-            assertEquals(TaskOutcome.USER_FAILURE, failed.batchResult().results().get(1).outcome());
+            assertEquals(TaskTermination.Kind.CANCELLED, failed.terminalResult().termination().kind());
+            assertEquals(TaskTermination.Kind.FAILED, failed.batchResult().results().get(1).termination().kind());
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -329,9 +291,9 @@ class MavenCentralConsumerTest {
                             });
 
             assertEquals(Integer.valueOf(2), combined.terminalValueOrThrow());
-            assertEquals(TaskOutcome.SUCCESS, combined.terminalResult().outcome());
+            assertEquals(TaskTermination.Kind.SUCCESS, combined.terminalResult().termination().kind());
             assertEquals(3, combined.batchResult().results().size());
-            assertEquals(TaskOutcome.SUCCESS, combined.batchResult().results().get(1).outcome());
+            assertEquals(TaskTermination.Kind.SUCCESS, combined.batchResult().results().get(1).termination().kind());
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -350,14 +312,13 @@ class MavenCentralConsumerTest {
                     Arrays.asList(1, 2),
                     value -> awaitInterruption(started, interrupted, value),
                     BatchOptions.timeout("timeout-contract", Duration.ofMillis(200))
-                            .parallelism(2)
-                            .taskType(TaskType.BLOCKING));
+                            .parallelism(2));
 
             assertTrue(started.await(5, TimeUnit.SECONDS), "tasks did not start");
             assertThrows(
                     ExecutionException.class, () -> result.results().get(0).valueOrThrow());
             assertTrue(interrupted.await(5, TimeUnit.SECONDS), "timeout did not interrupt running tasks");
-            assertTrue(result.results().stream().allMatch(element -> element.outcome() != TaskOutcome.SUCCESS));
+            assertTrue(result.results().stream().allMatch(element -> element.termination().kind() != TaskTermination.Kind.SUCCESS));
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -384,14 +345,13 @@ class MavenCentralConsumerTest {
                         return awaitInterruption(siblingsStarted, siblingsInterrupted, value);
                     },
                     BatchOptions.timeout("fail-fast-contract", Duration.ofSeconds(10))
-                            .parallelism(3)
-                            .taskType(TaskType.BLOCKING));
+                            .parallelism(3));
 
             assertThrows(
                     ExecutionException.class, () -> result.results().get(0).valueOrThrow());
             assertTrue(siblingsInterrupted.await(5, TimeUnit.SECONDS), "failure did not interrupt sibling tasks");
-            assertTrue(result.results().get(1).outcome() == TaskOutcome.FAIL_FAST);
-            assertTrue(result.results().get(2).outcome() == TaskOutcome.FAIL_FAST);
+            assertTrue(result.results().get(1).termination().kind() == TaskTermination.Kind.CANCELLED);
+            assertTrue(result.results().get(2).termination().kind() == TaskTermination.Kind.CANCELLED);
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -416,8 +376,7 @@ class MavenCentralConsumerTest {
                                 Arrays.asList(10, 20),
                                 value -> awaitInterruption(innerStarted, innerInterrupted, value),
                                 BatchOptions.timeout("inner-contract", Duration.ofSeconds(10))
-                                        .parallelism(2)
-                                        .taskType(TaskType.BLOCKING));
+                                        .parallelism(2));
                         innerResult.set(nested);
                         innerReturned.countDown();
                         // Stay in the execution until the test releases it, swallowing the interrupt the
@@ -427,15 +386,14 @@ class MavenCentralConsumerTest {
                         return outerValue;
                     },
                     BatchOptions.timeout("outer-contract", Duration.ofMillis(300))
-                            .parallelism(1)
-                            .taskType(TaskType.BLOCKING));
+                            .parallelism(1));
 
             assertTrue(innerStarted.await(5, TimeUnit.SECONDS), "nested tasks did not start");
             assertThrows(
                     ExecutionException.class, () -> outerResult.results().get(0).valueOrThrow());
             assertTrue(innerInterrupted.await(5, TimeUnit.SECONDS), "outer timeout did not interrupt nested tasks");
             assertTrue(innerReturned.await(5, TimeUnit.SECONDS), "nested call did not return");
-            assertTrue(innerResult.get().results().stream().allMatch(result -> result.outcome() != TaskOutcome.SUCCESS));
+            assertTrue(innerResult.get().results().stream().allMatch(result -> result.termination().kind() != TaskTermination.Kind.SUCCESS));
         } finally {
             releaseOuter.countDown();
             runtime.close();

@@ -93,9 +93,9 @@ class CheckDocRefsTest(unittest.TestCase):
         )
         self.assertEqual(docs.violations(self.root), [])
 
-    def test_analysis_inputs_and_pinned_baselines_are_exempt(self):
+    def test_analysis_inputs_and_dated_records_are_exempt(self):
         self.write("design/analysis/input.md", "See `git show abc1234:x.md` and Foo.java:9.\n")
-        self.write("BACKLOG.md", "See Foo.java:9.\n")
+        self.write("CHANGELOG.md", "See Foo.java:9.\n")
         self.write("todo.md", "See Foo.java:9.\n")
         self.assertEqual(docs.violations(self.root), [])
 
@@ -109,6 +109,30 @@ class CheckDocRefsTest(unittest.TestCase):
     def test_refactoring_review_rules_are_scanned(self):
         self.write("refactoring-review/lenses/structure.md", "# Lens\nSee Foo.java:9.\n")
         self.assertEqual(len(docs.violations(self.root)), 1)
+
+    def test_relocated_instructions_are_scanned(self):
+        paths = ("core/AGENTS.md", ".agents/skills/project-delivery/SKILL.md",
+                 ".agents/skills/project-delivery/references/workflow.md")
+        for path in paths:
+            with self.subTest(path=path):
+                self.write(path, "# Instructions\nSee Foo.java:9 and commit `abc1234`.\n")
+                errors = docs.violations(self.root)
+                self.assertTrue(any(error.startswith(f"{path}:2: line-number reference:") for error in errors))
+                self.assertTrue(any(error.startswith(f"{path}:2: commit-hash reference:") for error in errors))
+
+    def test_consumer_module_documents_are_scanned(self):
+        self.write("demo/README.en.md", "# Demo\nRemoved in `abc1234`.\n")
+        self.write("integrations/README.en.md", "# Integrations\nSee Foo.java:9.\n")
+        errors = docs.violations(self.root)
+        self.assertEqual(len(errors), 2)
+        self.assertIn("demo/README.en.md:2: commit-hash reference", errors[0])
+        self.assertIn("integrations/README.en.md:2: line-number reference", errors[1])
+
+    def test_deleted_documents_are_not_read_from_the_index(self):
+        path = self.write("adr/0013-old.md", "# Old\nRemoved in `abc1234`.\n")
+        subprocess.run(["git", "add", str(path)], cwd=self.root, check=True)
+        path.unlink()
+        self.assertEqual(docs.violations(self.root), [])
 
     def test_repository_documents_are_clean(self):
         result = subprocess.run(

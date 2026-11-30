@@ -4,7 +4,16 @@ This is the execution and acceptance policy for mutation verification. Read it
 for executable production changes (including refactors), mutation-relevant test
 or helper changes, toolchain or build/PIT configuration changes, and investigation
 of PIT results. Build configuration remains in [pom.xml](../pom.xml);
-review and delivery rules remain in [AGENTS.md](../AGENTS.md#adversarial-review).
+review rules remain in Adversarial Review in the
+[review procedure](../.agents/skills/project-delivery/references/review.md).
+
+The default mutation scope is the core library in `core/`. Standalone consumer
+and example modules (`demo/`, `integrations/`, and
+`verification/maven-central-consumer/`) are outside PIT unless the user
+explicitly requests a broader scope. Validate those modules through their own
+tests and the runtime-consumer matrix; for a consumer-only change, record PIT as
+`skipped` with this scope rule as the reason. The `blocking-queues` artifact lives
+in its own repository and is outside core PIT scope.
 
 ## Decide applicability and scope
 
@@ -24,19 +33,56 @@ before running PIT:
 Expand the scope when a relevant path has `NO_COVERAGE`, a narrow test selection
 omits a contract-level test, a survivor reveals another participating class, or
 an incoming commit changes the same mechanism. Changing a collaborator's behavior
-can invalidate evidence even when the mutated class itself is unchanged.
+can invalidate evidence even when the mutated class itself is unchanged. A
+reimplementation invalidates the previous implementation's evidence: each shape is
+verified on its own.
+
+Reverse verification (revert the fix, watch the regression go red) covers only the
+changed lines; review plus per-fix reverse verification can miss zero coverage on a
+critical path. Mutation testing asks whether the tests detect behavior changes
+across the scope. The two complement each other, and neither substitutes for the
+other.
 
 A broader core run selects the production classes directly in the root package
-and their relevant root-package tests. Enumerate these from the source directories
-without recursively adding the independent queue package. The POM's default
+and their relevant root-package tests. The POM's default
 package wildcard can include subpackages: do not use it as an implicit core-only
-scope. Queue changes follow their own [instructions](../src/main/java/io/github/monadrome/parallelinscope/queue/AGENTS.md);
-unrelated changes do not require a queue sweep.
+scope. Queue behavior belongs to the standalone
+[blocking-queues](https://github.com/monadrome/blocking-queues) repository and follows
+its own verification policy; unrelated changes do not require a queue sweep.
 
 Use focused runs during iteration. Before accepting a cross-cutting change, run
 the complete affected scope, in one run or documented batches. A maintainer may
 request a broader audit; this policy does not introduce a scheduled CI job or
 authorize a release build.
+
+### Partition long-running core runs
+
+When a core run stalls in a mutation worker, split the selected scope by
+production class or by a small contract group and run the partitions serially in
+the same checkout. Keep each partition's command, XML, log, and metadata under
+its own directory; do not let a later partition overwrite an earlier result.
+Use explicit `targetClasses` and `targetTests` for every partition. A timeout or
+missing XML makes that partition `inconclusive`; it does not make the remaining
+partitions pass and it must not be hidden by Maven's exit status. Retry a stalled
+partition once after addressing the reported cause, then retain the raw timeout
+and continue with independent partitions so one mutation site cannot block the
+whole audit.
+
+For example, a focused partition can be run with the same explicit mutator set:
+
+```bash
+mvn -o -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.1:mutationCoverage \
+  '-DtargetClasses=io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture*' \
+  '-DtargetTests=io.github.monadrome.parallelinscope.TaskTerminationTest*,io.github.monadrome.parallelinscope.CallableReferenceReleaseTest*' \
+  '-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS'
+```
+
+Do not run Maven or PIT concurrently in one checkout. Archive the command and
+raw counts before starting the next partition, and report the aggregate as
+`pass` only when every required partition has complete XML and every exception
+has a recorded disposition. A partitioned run is a way to isolate execution
+failures; it does not relax the scope, freshness, or disposition requirements
+above.
 
 ## Run against current code and tests
 
@@ -51,7 +97,7 @@ includes nested classes; comma-separated patterns allow multiple classes and
 tests. Include every relevant contract test, not just the new regression test.
 
 ```bash
-mvn -o -Ppitest test-compile org.pitest:pitest-maven:mutationCoverage \
+mvn -o -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.1:mutationCoverage \
   '-DtargetClasses=io.github.monadrome.parallelinscope.TouchedClass*' \
   '-DtargetTests=io.github.monadrome.parallelinscope.TouchedTest*,io.github.monadrome.parallelinscope.OtherContractTest*' \
   '-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS'
@@ -74,14 +120,29 @@ History-based reuse is optional iteration feedback, not final evidence: a final
 verification run MUST use no history input. This avoids relying on incomplete
 dependency invalidation.
 
-PIT writes `target/pit-reports/mutations.xml` and HTML reports. Preserve the XML
-and logs for each batch before another run overwrites them. Record the source
+For this multi-module build, a core PIT run writes `core/target/pit-reports/mutations.xml`
+and HTML reports. Preserve the XML and logs for each batch before another run overwrites them.
+That path is build output: a clean, a rebuild, or worktree removal deletes it, and a failed
+rerun can leave an earlier file in place. A focused inline run MUST therefore keep its evidence
+in a fresh directory unique to that run, discard any earlier report before starting, and
+archive only an XML the current run produced. Because the plugin writes only XML and HTML, the
+run MUST also redirect or tee the Maven console output into a log in that directory. A missing
+XML makes the partition `inconclusive`; an earlier report is never evidence for it. The
+archived XML is what later evidence and the delivery ledger cite.
+The core profile keeps eight workers and a 60-second per-mutant timeout by default; recovery runs
+may override `pitest.threads`, `pitest.timeoutConstant`, and `pitest.timeoutFactor` as effective
+Maven properties, and should archive parent/minion PID, CPU, RSS, and state heartbeats alongside
+the PIT log. Record the source
 revision and any uncommitted input changes, command, JDK, scope, mutators, and
 exclusions beside the results; report timestamps alone do not prove freshness.
-The repeatable core runner is [scripts/run-pit-core.sh](../scripts/run-pit-core.sh);
-durable evidence is kept under
-[verification/pit-audit/](pit-audit/2026-10-31/README.md) with its per-batch XML,
-logs, checksums, and run metadata.
+The repeatable core runner is [scripts/run-pit-core.sh](../scripts/run-pit-core.sh), the
+default for core partitions because it archives each batch's XML, log, monitor data, and run
+metadata; durable evidence is kept under
+[verification/pit-audit/](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/verification/pit-audit/2026-10-31/README.md) with its per-batch XML,
+logs, checksums, and run metadata. Its A–E class patterns are a fixed list, and root-package
+classes added after the partition inventory may be absent from every batch. Confirm the
+patterns cover every changed class, and cover an omitted class with explicit `targetClasses`
+in a focused run; a batch set that never mutated a changed class is not evidence for it.
 
 ## Interpret every raw status
 
@@ -93,7 +154,7 @@ as `KILLED`, or infer a pass from Maven's exit status or a headline mutation sco
 | `KILLED` | A test detected the mutation. Inspect the assertion or failure when using it as evidence for a particular contract; an incidental failure may not protect that contract. |
 | `SURVIVED` | A test ran but did not detect the mutation. Classify it using the dispositions below. |
 | `NO_COVERAGE` | No selected test exercised the site. Check test selection first, then add a missing scenario or justify unreachable behavior. It is a gap until resolved. |
-| `TIMED_OUT` | Inconclusive until logs and a focused reproduction attribute the timeout. A reproducible mutation-induced hang can support a liveness finding; retain the raw status and explain the evidence. |
+| `TIMED_OUT` | Inconclusive until logs and a focused reproduction attribute the timeout. Label a reproducible hang caused by the mutant itself as **expected mutation-induced liveness failure**; retain the raw status and explain the evidence. This label describes the mutant, not the unmutated production code, and never converts the entry to `KILLED` or a passing result. |
 | `MEMORY_ERROR` | Inconclusive until investigated. Distinguish mutation-induced resource growth from a worker or environment limit; retain the raw status. |
 | `NON_VIABLE` | The mutant could not load or execute as valid bytecode. Report separately; it supplies no test-strength evidence. Investigate if it affects the claimed scope. |
 | `RUN_ERROR`, unknown, or other incomplete status | Investigate the worker/tool failure; affected evidence remains inconclusive. |
@@ -102,7 +163,7 @@ Missing XML, an interrupted or partial run, zero evaluated mutants for a claimed
 executable scope, or an unaccounted expected class cannot establish a pass. Correct
 the scope or tool failure and rerun; record genuinely absent mutation sites as a
 reasoned skip. Retry failures only after addressing their cause, or once for a
-known transient, as AGENTS.md requires.
+known transient.
 
 ## Dispositions and completion
 
@@ -113,10 +174,28 @@ symbols and report artifacts instead of source-path line numbers in durable pros
 
 - **Missing scenario or weak assertion:** add a contract-level test and rerun.
   Verify the intended mutant is now detected. For a regression test, also perform
-  the fix-only reverse verification required by AGENTS.md.
+  the fix-only reverse verification required by AGENTS.md. A strengthened test
+  asserts the mechanism, not only the outcome:
+  - A case about ordering forces the orders apart (let a later-declared task finish
+    first) and establishes the order by observation, such as seeing futures
+    terminate, rather than by timing inside executions.
+  - An outcome that several mechanisms produce needs a distinguishing assertion: a
+    non-success terminal also requires the expected fail-fast and zero submissions
+    on the terminal executor; a `TIMEOUT` from a member budget also requires
+    convergence well before the group deadline.
+  - Bounded cleanup is proved with executions held unexited by a separate latch,
+    observed through a bounded `Future.get`, with the finishing call on a
+    controlled worker so a failure cannot hang the test.
+  - Critical paths use real Guava futures and real `interrupt()` calls; a
+    hand-written stub can spin or hang the mechanism under test (the "Historical
+    lessons" of the [interruption contract](../design/interruption-contract.md)).
+  - A replaced entry point's coverage does not carry over to its successor; the
+    successor gets its own cancellation, rejection, and exit cases.
 - **Equivalent:** show why original and mutated code have identical observable
   behavior for all contract-permitted inputs and relevant interleavings. One green
   example, several agreeing reviewers, or a high total score is not that proof.
+  Report a proven equivalent mutant as equivalent, not as a gap: misreported gaps
+  cost the reader's trust more than a missed report.
 - **Unreachable:** name the enforcing invariant and show why the site cannot be
   reached through supported paths. Treat reachable error, cancellation, and
   cleanup paths as testable behavior rather than excluding them for convenience.
@@ -131,7 +210,8 @@ no unresolved blocking gap, and evidence-backed dispositions for all exceptions.
 An unresolved execution failure is `blocked` or `inconclusive`, with the affected
 scope named. A reasoned non-applicable check is `skipped`.
 
-Include this compact record in the PR, owning design document, or commit message:
+Include this compact record in the PR or commit message; design contracts keep no PIT
+classifications ([documentation maintenance](../.agents/skills/project-delivery/references/documentation.md#design-documents)):
 
 - Applicability and contract/failure mode.
 - Production and test scope, expansion rationale, mutators, exclusions, command,
@@ -140,7 +220,7 @@ Include this compact record in the PR, owning design document, or commit message
 - Dispositions, supporting test/proof, and the actual effect of each fix.
 - Overall `pass`, `fail`, `blocked`, `inconclusive`, or `skipped`, with limitations.
 
-The [issue runner](../design/issue-automation.md#6-执行与门禁) checks report
+The [issue runner](../design/issue-automation.md#execution-and-gates) checks report
 presence, timestamp freshness, and raw result states; it does not prove scope
 coverage, equivalence, or disposition quality. Its gate may count `TIMED_OUT` and
 `MEMORY_ERROR` as detected according to PIT conventions. That machine gate is not

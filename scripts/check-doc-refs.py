@@ -8,9 +8,9 @@ Reference styles that silently rot or force chained edits are rejected:
 - a line number appended to a file path;
 - wording that sends the reader to git history for content.
 
-The repository keeps only the current view: retired material is distilled into
+The repository keeps only the current view: retired material is harvested into
 live documents and deleted. See the "Documentation References" section of the
-root AGENTS.md.
+.agents/skills/project-delivery/references/documentation.md.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 SCAN_FILES = {
     "AGENTS.md",
+    "core/AGENTS.md",
     "BACKLOG.md",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
@@ -32,16 +33,18 @@ SCAN_FILES = {
     "todo.md",
 }
 SCAN_PREFIXES = (
+    ".agents/skills/project-delivery/",
     ".github/",
     "adr/",
+    "demo/",
     "design/",
     "docs/",
+    "integrations/",
     "mkdocs/",
     "refactoring-review/",
 )
-EXEMPT_PREFIXES = ("design/analysis/",)
+EXEMPT_PREFIXES = ("design/analysis/", "design/archive/")
 EXEMPT_FILES = {
-    "BACKLOG.md",
     "CHANGELOG.md",
     "todo.md",
 }
@@ -87,7 +90,11 @@ def markdown_files(root: Path) -> list[str]:
         capture_output=True,
         text=True,
     )
-    return sorted(path for path in result.stdout.splitlines() if path and is_scanned(path))
+    return sorted(
+        path
+        for path in result.stdout.splitlines()
+        if path and is_scanned(path) and (root / path).is_file()
+    )
 
 
 def violations(root: Path) -> list[str]:

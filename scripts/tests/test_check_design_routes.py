@@ -1,46 +1,28 @@
 """Exercise the design gate against disposable Git working trees."""
 
-import shutil
-import subprocess
-import sys
-import tempfile
 import unittest
-from pathlib import Path
+
+try:
+    from gatecase import GateCase
+except ImportError:  # unittest discover with -t scripts imports this as tests.*
+    from tests.gatecase import GateCase
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "check-design-routes.py"
+class DesignRoutesTest(GateCase):
+    SCRIPT = "check-design-routes.py"
 
-
-class DesignRoutesTest(unittest.TestCase):
-    def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
-        (self.root / "scripts").mkdir()
+    def prepare(self):
         (self.root / "design" / "proposal").mkdir(parents=True)
-        shutil.copyfile(SCRIPT, self.root / "scripts" / SCRIPT.name)
         self.git("init", "-q")
         self.write("design/contract.md", "# Contract\n")
         self.git("add", "design/contract.md")
         self.routes()
 
-    def git(self, *args):
-        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
-
-    def write(self, path, text):
-        target = self.root / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-
     def routes(self, live="| [contract](contract.md) | Contract |\n", proposals="", prose=""):
-        self.write("design/AGENTS.md", f"# Routes\n{prose}\n## 活契约\n{live}\n## 在途提案\n{proposals}")
+        self.write("design/AGENTS.md", f"# Routes\n{prose}\n## Live contracts\n{live}\n## In-flight proposals\n{proposals}")
 
-    def proposal(self, name="P0001-request.md", summary="## 蒸馏摘要\n- Purpose and constraints\n"):
+    def proposal(self, name="P0001-request.md", summary="## 摘要\n- Purpose and constraints\n"):
         self.write(f"design/proposal/{name}", f"# Proposal\n{summary}")
-
-    def check(self):
-        return subprocess.run([sys.executable, "scripts/check-design-routes.py"], cwd=self.root,
-                              capture_output=True, text=True)
 
     def test_routes_cover_untracked_proposals_and_tracked_contracts(self):
         self.proposal()
@@ -66,7 +48,7 @@ class DesignRoutesTest(unittest.TestCase):
         self.assertEqual(historical.stdout.strip(), "Design route table: OK")
 
     def test_proposal_and_analysis_references_do_not_mark_a_landing(self):
-        self.proposal(summary="## 蒸馏摘要\nSee proposal:P0001\n")
+        self.proposal(summary="## 摘要\nSee proposal:P0001\n")
         self.routes(proposals="| [request](proposal/P0001-request.md) | Request |\n")
         self.write("design/analysis.md", "# Input\nproposal:P0001\n")
         self.assertEqual(self.check().returncode, 0)
@@ -98,11 +80,30 @@ class DesignRoutesTest(unittest.TestCase):
 
     def test_invalid_and_duplicate_ids_and_empty_summaries_fail(self):
         for name in ("request.md", "P0001-first.md", "P0001-second.md", "nested/P0002-child.md"):
-            self.proposal(name, "## 蒸馏摘要\n\n## Details\nSome details\n")
+            self.proposal(name, "## 摘要\n\n## Details\nSome details\n")
         errors = self.check().stderr
         self.assertIn("invalid proposal filename", errors)
         self.assertIn("duplicate proposal id: P0001", errors)
-        self.assertIn("missing or empty distillation summary", errors)
+        self.assertIn("missing or empty abstract", errors)
+
+    def test_beta_tag_requires_marker_and_marker_requires_tag(self):
+        self.routes(live="| [contract](contract.md) | `[beta]` Contract |\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no beta stability marker", result.stderr)
+        self.write("design/contract.md", "# Contract\n\n> Stability: beta — unreleased\n")
+        self.assertEqual(self.check().returncode, 0)
+        self.routes()
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("without a [beta] route tag", result.stderr)
+
+    def test_duplicate_adr_ids_fail(self):
+        self.write("adr/0013-first.md", "# ADR 0013: First\n")
+        self.write("adr/0013-second.md", "# ADR 0013: Second\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("duplicate ADR id 0013", result.stderr)
 
     def test_reference_ids_are_exact(self):
         self.proposal()
@@ -130,12 +131,12 @@ class DesignRoutesTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("proposal/P0001-request.md: document missing", result.stderr)
 
-    def test_fenced_summary_template_is_not_a_distillation_summary(self):
-        self.proposal(summary="```markdown\n## 蒸馏摘要\nCopy this template\n```\n")
+    def test_fenced_summary_template_is_not_an_abstract(self):
+        self.proposal(summary="```markdown\n## 摘要\nCopy this template\n```\n")
         self.routes(proposals="| [request](proposal/P0001-request.md) | Request |\n")
         result = self.check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("missing or empty distillation summary", result.stderr)
+        self.assertIn("missing or empty abstract", result.stderr)
 
     def test_commented_routes_and_inline_code_are_not_links(self):
         self.proposal()
@@ -149,9 +150,26 @@ class DesignRoutesTest(unittest.TestCase):
                 self.assertIn("proposal/P0001-request.md: document missing", result.stderr)
 
     def test_commented_summary_template_is_not_a_summary(self):
-        self.proposal(summary="<!--\n## 蒸馏摘要\nCopy this template\n-->\n")
+        self.proposal(summary="<!--\n## 摘要\nCopy this template\n-->\n")
         self.routes(proposals="| [request](proposal/P0001-request.md) | Request |\n")
-        self.assertIn("missing or empty distillation summary", self.check().stderr)
+        self.assertIn("missing or empty abstract", self.check().stderr)
+
+    def test_english_abstract_heading_counts(self):
+        self.proposal(summary="## Abstract\n- Purpose and constraints\n")
+        self.routes(proposals="| [request](proposal/P0001-request.md) | Request |\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_archived_proposals_enter_neither_route_table(self):
+        self.write("design/archive/proposal/P0009-dormant.md", "# Dormant\nNo summary.\n")
+        self.git("add", "design/archive/proposal/P0009-dormant.md")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_unicode_digits_are_not_ascii_ids(self):
+        self.proposal("P١٢٣٤-request.md")
+        self.routes(proposals="| [request](proposal/P١٢٣٤-request.md) | Request |\n")
+        self.assertIn("invalid proposal filename", self.check().stderr)
 
 
 if __name__ == "__main__":
