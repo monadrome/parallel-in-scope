@@ -31,7 +31,7 @@ class TaskGroupCombineNestedGuardTest {
                 2,
                 0,
                 TimeUnit.SECONDS,
-                new SmartBlockingQueue<>(100),
+                new SubmissionAwareBlockingQueue<>(100),
                 r -> new Thread(r, threadName),
                 new ThreadPoolExecutor.CallerRunsPolicy());
     }
@@ -51,13 +51,13 @@ class TaskGroupCombineNestedGuardTest {
         AtomicReference<String> combineThread = new AtomicReference<>();
         AtomicReference<List<String>> nestedThreads = new AtomicReference<>();
         try {
-            TaskGroup<?, String> group = runtime.groupDraft("outer", Duration.ofSeconds(10))
+            TaskGroup<String> group = runtime.groupDraft("outer", Duration.ofSeconds(10))
                     .par(
                             TaskKey.<String>named("a"),
                             runtime.par(ParId.of("m")),
                             TaskOptions.inheritTimeout(),
                             () -> "a")
-                    .combine(
+                    .combineValues(
                             TaskKey.<String>named("sum"),
                             runtime.par(ParId.of("c")),
                             TaskOptions.inheritTimeout(),
@@ -74,9 +74,9 @@ class TaskGroupCombineNestedGuardTest {
                             })
                     .submitAll();
 
-            TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(result.termination());
             assertThat(combineThread.get()).isEqualTo("combine-worker");
             assertThat(nestedThreads.get()).hasSize(3);
         } finally {
@@ -102,25 +102,25 @@ class TaskGroupCombineNestedGuardTest {
         AtomicReference<String> outerThread = new AtomicReference<>();
         AtomicReference<String> innerThread = new AtomicReference<>();
         try {
-            TaskGroup<?, String> group = runtime.groupDraft("outer", Duration.ofSeconds(10))
+            TaskGroup<String> group = runtime.groupDraft("outer", Duration.ofSeconds(10))
                     .par(
                             TaskKey.<String>named("a"),
                             runtime.par(ParId.of("m")),
                             TaskOptions.inheritTimeout(),
                             () -> "a")
-                    .combine(
+                    .combineValues(
                             TaskKey.<String>named("outer-sum"),
                             runtime.par(ParId.of("outer")),
                             TaskOptions.inheritTimeout(),
                             values -> {
                                 outerThread.set(Thread.currentThread().getName());
-                                TaskGroup<?, String> nested = runtime.groupDraft("inner", Duration.ofSeconds(5))
+                                TaskGroup<String> nested = runtime.groupDraft("inner", Duration.ofSeconds(5))
                                         .par(
                                                 TaskKey.<String>named("x"),
                                                 runtime.par(ParId.of("m")),
                                                 TaskOptions.inheritTimeout(),
                                                 () -> "x")
-                                        .combine(
+                                        .combineValues(
                                                 TaskKey.<String>named("inner-sum"),
                                                 runtime.par(ParId.of("inner")),
                                                 TaskOptions.inheritTimeout(),
@@ -136,9 +136,9 @@ class TaskGroupCombineNestedGuardTest {
                             })
                     .submitAll();
 
-            TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(result.termination());
             assertThat(outerThread.get()).isEqualTo("outer-combine");
             assertThat(innerThread.get()).isEqualTo("inner-combine");
         } finally {
@@ -173,26 +173,26 @@ class TaskGroupCombineNestedGuardTest {
             });
         }
         AtomicReference<String> innerThread = new AtomicReference<>();
-        AtomicReference<TaskOutcome> innerOutcome = new AtomicReference<>();
+        AtomicReference<ScopeTermination> innerOutcome = new AtomicReference<>();
         try {
-            TaskGroup<?, String> group = runtime.groupDraft("outer", Duration.ofSeconds(10))
+            TaskGroup<String> group = runtime.groupDraft("outer", Duration.ofSeconds(10))
                     .par(
                             TaskKey.<String>named("a"),
                             runtime.par(ParId.of("m")),
                             TaskOptions.inheritTimeout(),
                             () -> "a")
-                    .combine(
+                    .combineValues(
                             TaskKey.<String>named("outer-sum"),
                             runtime.par(ParId.of("outer")),
                             TaskOptions.inheritTimeout(),
                             values -> {
-                                TaskGroup<?, String> nested = runtime.groupDraft("inner", Duration.ofSeconds(5))
+                                TaskGroup<String> nested = runtime.groupDraft("inner", Duration.ofSeconds(5))
                                         .par(
                                                 TaskKey.<String>named("x"),
                                                 runtime.par(ParId.of("m")),
                                                 TaskOptions.inheritTimeout(),
                                                 () -> "x")
-                                        .combine(
+                                        .combineValues(
                                                 TaskKey.<String>named("inner-sum"),
                                                 runtime.par(ParId.of("inner")),
                                                 TaskOptions.inheritTimeout().rejectEnqueue(true),
@@ -202,17 +202,18 @@ class TaskGroupCombineNestedGuardTest {
                                                     return "inner-done";
                                                 })
                                         .submitAll();
-                                innerOutcome.set(nested.completionFuture()
+                                innerOutcome.set(nested.convergenceFuture()
                                         .get(5, TimeUnit.SECONDS)
-                                        .outcome());
+                                        .termination());
                                 return "outer-done";
                             })
                     .submitAll();
 
-            TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
-            assertThat(innerOutcome.get()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertScopeSucceeded(result.termination());
+            ScopeTermination innerScope = com.google.common.base.Verify.verifyNotNull(innerOutcome.get());
+            TerminationAssertions.assertScopeFailed(innerScope, FailureCause.Kind.SUBMISSION_REJECTED);
             assertThat(innerThread.get()).isNull();
         } finally {
             release.countDown();

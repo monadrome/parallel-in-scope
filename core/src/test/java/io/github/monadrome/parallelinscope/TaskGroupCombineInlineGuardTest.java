@@ -37,7 +37,7 @@ class TaskGroupCombineInlineGuardTest {
                 2,
                 0,
                 TimeUnit.SECONDS,
-                new SmartBlockingQueue<>(100),
+                new SubmissionAwareBlockingQueue<>(100),
                 r -> new Thread(r, threadName),
                 new ThreadPoolExecutor.CallerRunsPolicy());
     }
@@ -65,7 +65,7 @@ class TaskGroupCombineInlineGuardTest {
         }
         AtomicReference<String> combineThread = new AtomicReference<>();
         try {
-            TaskGroup<?, String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
+            TaskGroup<String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
                     .par(
                             TaskKey.<String>named("a"),
                             runtime.par(ParId.of("m")),
@@ -76,7 +76,7 @@ class TaskGroupCombineInlineGuardTest {
                             runtime.par(ParId.of("m")),
                             TaskOptions.inheritTimeout(),
                             () -> "b")
-                    .combine(
+                    .combineValues(
                             TaskKey.<String>named("sum"),
                             runtime.par(ParId.of("c")),
                             // rejectEnqueue is requested so the queue refuses the combine and the
@@ -90,10 +90,10 @@ class TaskGroupCombineInlineGuardTest {
                             })
                     .submitAll();
 
-            TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
             // The violation is now visible instead of silent, and the execution never ran at all.
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(combineThread.get()).isNull();
             assertThat(result.failedTaskName()).isEqualTo("sum");
             // Safe in this direction where an equality on a positive count would not be: the counter
@@ -131,21 +131,21 @@ class TaskGroupCombineInlineGuardTest {
             });
         }
         try {
-            TaskGroup<?, String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
+            TaskGroup<String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
                     .par(
                             TaskKey.<String>named("a"),
                             runtime.par(ParId.of("m")),
                             TaskOptions.inheritTimeout(),
                             () -> "a")
-                    .combine(
+                    .combineValues(
                             TaskKey.<String>named("sum"),
                             runtime.par(ParId.of("c")),
                             TaskOptions.inheritTimeout().rejectEnqueue(true),
                             values -> "combined")
                     .submitAll();
 
-            assertThat(group.completionFuture().get(10, TimeUnit.SECONDS).outcome())
-                    .isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TerminationAssertions.assertScopeFailed(
+                    group.convergenceFuture().get(10, TimeUnit.SECONDS).termination());
             // Zero wait: every execution slot must already be released, not merely releasable.
             assertThat(group.awaitExecutionExit(Duration.ZERO)).isTrue();
         } finally {
@@ -169,13 +169,13 @@ class TaskGroupCombineInlineGuardTest {
             // Same pool, same CallerRunsPolicy, nothing occupying it. This is the case a
             // detect-the-policy-and-refuse design would have broken: the guarantee is never actually
             // violated here, so the combine must run normally.
-            TaskGroup<?, String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
+            TaskGroup<String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
                     .par(
                             TaskKey.<String>named("a"),
                             runtime.par(ParId.of("m")),
                             TaskOptions.inheritTimeout(),
                             () -> "a")
-                    .combine(
+                    .combineValues(
                             TaskKey.<String>named("sum"),
                             runtime.par(ParId.of("c")),
                             TaskOptions.inheritTimeout(),
@@ -185,9 +185,9 @@ class TaskGroupCombineInlineGuardTest {
                             })
                     .submitAll();
 
-            TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(result.termination());
             assertThat(combineThread.get()).isEqualTo("combine-worker");
         } finally {
             runtime.close();
@@ -210,13 +210,13 @@ class TaskGroupCombineInlineGuardTest {
             // and Combiner documents it as an accepted exception. The guard must leave it alone:
             // it is scoped to ThreadPoolExecutor, where inline execution can only come from a
             // rejection handler.
-            TaskGroup<?, String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
+            TaskGroup<String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
                     .par(
                             TaskKey.<String>named("a"),
                             runtime.par(ParId.of("m")),
                             TaskOptions.inheritTimeout(),
                             () -> "a")
-                    .combine(
+                    .combineValues(
                             TaskKey.<String>named("sum"),
                             runtime.par(ParId.of("direct")),
                             TaskOptions.inheritTimeout(),
@@ -226,9 +226,9 @@ class TaskGroupCombineInlineGuardTest {
                             })
                     .submitAll();
 
-            TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(result.termination());
             assertThat(combineThread.get()).startsWith("member");
         } finally {
             runtime.close();
@@ -248,7 +248,7 @@ class TaskGroupCombineInlineGuardTest {
                 ParRuntime.builder().register(ParId.of("s"), shared).build();
         AtomicReference<String> combineThread = new AtomicReference<>();
         try {
-            TaskGroup<?, String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
+            TaskGroup<String> group = runtime.groupDraft("g", Duration.ofSeconds(10))
                     .par(
                             TaskKey.<String>named("a"),
                             runtime.par(ParId.of("s")),
@@ -259,7 +259,7 @@ class TaskGroupCombineInlineGuardTest {
                             runtime.par(ParId.of("s")),
                             TaskOptions.inheritTimeout(),
                             () -> "b")
-                    .combine(
+                    .combineValues(
                             TaskKey.<String>named("sum"),
                             runtime.par(ParId.of("s")),
                             TaskOptions.inheritTimeout(),
@@ -269,9 +269,9 @@ class TaskGroupCombineInlineGuardTest {
                             })
                     .submitAll();
 
-            TaskGroupReport result = group.completionFuture().get(10, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(10, TimeUnit.SECONDS);
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(result.termination());
             assertThat(combineThread.get()).startsWith("shared");
         } finally {
             runtime.close();
