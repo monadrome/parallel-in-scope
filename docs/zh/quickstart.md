@@ -1,4 +1,4 @@
-<!-- docs-version: 0.4.1 -->
+<!-- docs-version: 0.5.0 -->
 
 # 5 分钟快速上手
 
@@ -8,7 +8,7 @@
 <dependency>
   <groupId>io.github.monadrome</groupId>
   <artifactId>parallel-in-scope</artifactId>
-  <version>0.4.1</version>
+  <version>0.5.0</version>
 </dependency>
 ```
 
@@ -44,7 +44,7 @@ TaskKey<User> userKey = TaskKey.named("user");
 TaskKey<Account> accountKey = TaskKey.named("account");
 TaskKey<Profile> profileKey = TaskKey.named("profile");
 
-TaskGroupResult<Tuple2<User, Account>, Profile> profile = runtime
+TaskGroupResult<Profile> profile = runtime
     .group("profile", Duration.ofSeconds(3))
     .par(userKey, io, () -> loadUser(userId))
     .par(accountKey, io, () -> loadAccount(userId))
@@ -57,4 +57,4 @@ Profile value = profile.terminalValueOrThrow();
 key 把声明与结果读取绑定到同一类型：`profile.resultOf(userKey)` 无需强制转换即可读到类型化的
 `ImmediateResult<User>`。首个成员失败会取消其余成员，成员超时则取消整个组。
 
-[交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) 的界面为中文，展示相同的取消、超时、快速失败和滑动窗口语义。
+[交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)（英文界面）展示相同的取消、超时、快速失败和滑动窗口语义。

@@ -3,7 +3,7 @@
 
 ## 1. 目标
 
-本测试集验证 TaskBatchResult.outcomeCounts()/failedTaskResult()/reportString() 对冻结终态结果的表达，并验证 Par.map
+本测试集验证 TaskBatchResult.terminationKindCounts()/failedTaskResult()/reportString() 对冻结终态结果的表达，并验证 Par.map
 fail-fast 后的报告仍满足公开契约。公开结果不会出现 RUNNING，也不会在返回后更新。
 
 测试不把线程调度产生的偶然状态数量当作产品契约。凡是断言精确数量的场景，都必须先通过已完成 Future 或显式同步原语建立确定状态。
@@ -12,9 +12,9 @@ fail-fast 后的报告仍满足公开契约。公开结果不会出现 RUNNING�
 
 | 能力 | 稳定契约 | 测试层级 |
 |---|---|---|
-| 状态分类 | 每个冻结结果为 SUCCESS、USER_FAILURE、SUBMISSION_FAILURE 或 MEMBER_CANCELLED/GROUP_CANCELLED/FAIL_FAST/TIMEOUT 之一，不含 RUNNING | 核心单元测试 |
+| 状态分类 | 每个冻结结果的终止为 SUCCESS、FAILED 或 CANCELLED 之一，取消原因细分 DEADLINE_EXCEEDED/ABORTED_BY_FAIL_FAST/CANCELLED_BY_CALLER/CANCELLED_BY_PARENT_SCOPE/CANCELLED_BY_MEMBER | 核心单元测试 |
 | 状态计数 | 所有计数之和等于冻结结果数量 | 单元测试、集成测试 |
-| 首失败 | results 中第一个 USER_FAILURE/SUBMISSION_FAILURE 元素（`failedTaskResult()`），其 `failure()` 为记录的原对象；纯取消/超时为空 | 核心单元测试 |
+| 首失败 | results 中第一个 FAILED 元素（`failedTaskResult()`），其 `failure()` 为记录的原对象；纯取消/超时为空 | 核心单元测试 |
 | 快照语义 | report 只读取冻结数据，重复查询不变化 | 核心单元测试 |
 | 报告不可变 | 已生成报告的状态 map 不允许调用方修改 | 核心单元测试 |
 | 文本摘要 | 按状态枚举顺序输出计数；有失败时追加首异常消息 | 核心单元测试 |
@@ -54,7 +54,7 @@ fail-fast 后的报告仍满足公开契约。公开结果不会出现 RUNNING�
 
 ```text
 所有状态计数之和 == 输入任务数
-至少存在一个 USER_FAILURE
+至少存在一个 FAILED
 failedTaskResult().failure() == 触发 fail-fast 的根异常
 ```
 
@@ -64,7 +64,7 @@ failedTaskResult().failure() == 触发 fail-fast 的根异常
 
 ### 固定普通并发任务的成功/失败数量
 
-例如输入中有 4 个函数会抛异常，并不意味着 fail-fast 批次最终必有 4 个 `USER_FAILURE`。后续任务可能在执行到异常之前已经被取消。
+例如输入中有 4 个函数会抛异常，并不意味着 fail-fast 批次最终必有 4 个 `FAILED`。后续任务可能在执行到异常之前已经被取消。
 
 ### 使用 sleep 排列线程时序
 
@@ -72,7 +72,7 @@ sleep 只能提高某种执行顺序出现的概率，不能建立 happens-befor
 
 ### 只断言字符串包含若干片段
 
-文本断言不能替代结构化状态验证。核心测试先验证 `outcomeCounts()`/`failedTaskResult()`，再验证字符串是该结构的稳定表示。
+文本断言不能替代结构化状态验证。核心测试先验证 `terminationKindCounts()`/`failedTaskResult()`，再验证字符串是该结构的稳定表示。
 
 ### 为了得到 6/4 而吞掉任务异常
 
@@ -85,13 +85,13 @@ sleep 只能提高某种执行顺序出现的概率，不能建立 happens-befor
 | mixed terminal states | success + two failures + cancellation | 精确计数、列表首失败、完整字符串 |
 | frozen report | 重复读取终态报告 | 内容一致且不含 RUNNING |
 | empty batch | 空 Future 列表 | 空 map、空 `failedTaskResult()`、空字符串 |
-| immutable counts | 修改 outcomeCounts | 抛 `UnsupportedOperationException` |
+| immutable counts | 修改 terminationKindCounts | 抛 `UnsupportedOperationException` |
 | all-success integration | `Par.map()` 全部返回 | 总数 N、无异常、`SUCCESS:N` |
 | controlled fail-fast integration | 根失败 + 阻塞 sibling + 待提交任务 | 总数守恒、失败根因、存在取消 |
 
 ## 6. 维护准则
 
-- 新增状态时，同时更新 `TaskOutcome` 分类测试和文本顺序测试。
+- 新增状态时，同时更新 `TaskTermination` 分类测试和文本顺序测试。
 - 更改首异常选择策略时，必须明确是“列表顺序”还是“完成顺序”，并更新 API 文档。
 - 并发测试若出现偶发失败，首先检查是否缺失同步关系，不得通过增加 sleep 或重试掩盖。
 - Demo 测试只使用公共 API；内部枚举的精确断言放在主项目测试中。

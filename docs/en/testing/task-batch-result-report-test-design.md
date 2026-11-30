@@ -14,8 +14,8 @@ The batch result's counting reads must describe completed, failed, cancelled, an
 
 - Results preserve the input order where the API promises ordering.
 - Successful, failed, cancelled, and timed-out tasks are reported separately.
-- A task failure triggers fail-fast cancellation of the remaining batch.
-- `outcomeCounts()`, `failedTaskResult()`, and `reportString()` read frozen terminal results and stay stable on repeated reads; they never report RUNNING.
+- A task failure triggers fail-fast cancellation of the remaining batch (under the default `FAIL_FAST`).
+- `terminationKindCounts()`, `failedTaskResult()`, and `reportString()` read frozen terminal results and stay stable on repeated reads; they never report RUNNING.
 - Empty and failed/cancelled batches have deterministic counts.
 
 ## Test layers
@@ -25,8 +25,8 @@ The batch result's counting reads must describe completed, failed, cancelled, an
 Construct terminal ImmediateResult values directly. This keeps public report assertions deterministic
 without starting an executor. Internal live-future tests are a separate layer and do not imply that
 the public TaskBatchResult changes after return. Assert exact counts and states instead of checking
-that a string merely contains a fragment. `failedTaskResult()` selects the first USER_FAILURE or
-SUBMISSION_FAILURE in input order; pure timeout/cancellation leaves it empty.
+that a string merely contains a fragment. `failedTaskResult()` selects the first `FAILED` element
+in input order; pure timeout/cancellation leaves it empty.
 
 ### Demo integration tests
 
