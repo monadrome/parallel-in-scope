@@ -77,7 +77,7 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   group cancels unfinished members (fail-fast, group or ancestor deadline, `cancelOn`, the
   cascade of a directly cancelled member) MUST cancel the source with `cancel(true)` (every
   framework cancellation interrupts, see the
-  [cancellation propagation contract](cancellation-propagation.md) §5.1): the member future is a
+  [cancellation propagation contract](cancellation-propagation.md#every-framework-cancellation-interrupts)): the member future is a
   library-owned mirror, and when the mirror is cancelled it cancels the source with
   `wasInterrupted()` in `afterDone`. A source's listener throwing when cancelled (including an
   `Error`) MUST only be logged `WARNING` and MUST NOT escape into the group's cancellation

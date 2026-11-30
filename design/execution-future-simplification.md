@@ -82,7 +82,7 @@ execution, or that the thread has been handed back to the executor.
 
 The authoritative requirements for execution exit and interrupt delivery remain in the
 submission/lifecycle contracts and the
-[interruption contract, "cancel-interrupt delivery stays within bounds"](interruption-contract.md#24-cancel-interrupt-delivery-stays-within-bounds)
+[interruption contract, "cancel-interrupt delivery stays within bounds"](interruption-contract.md#cancel-interrupt-delivery)
 respectively; their protocols are not duplicated here.
 
 ## The simplified mechanism and its trade-offs

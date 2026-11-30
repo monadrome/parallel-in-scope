@@ -5,7 +5,7 @@
 > execution exit. This document is the authoritative contract for the public execution/result
 > shapes.
 
-## 1. Decision and boundaries
+## 1. Decision and boundaries {#decision-and-boundaries}
 
 Par.map / group.runAll wait for every task result to be determined, then attempt bounded
 cleanup and return frozen data. ImmediateResult<T> resembles Either<Throwable,T> and does not
@@ -30,7 +30,7 @@ final observations, and warns; it never fabricates exit times.
 
 executionExitConfirmed covers only direct batch elements or group members and combines; it
 **does not recursively cover child calls**. The terminology and the definition of exit
-confirmation are in the [interruption contract](interruption-contract.md) §1.2
+confirmation are in the [interruption contract](interruption-contract.md#three-owners)
 (`proposal:P0035`). A nested execution may return a result with unconfirmed exit while the
 parent execution later exits successfully. Releasing shared resources requires confirming all
 users, including checking the relevant child calls separately; external threads/asynchronous
@@ -116,7 +116,7 @@ inside blocking I/O); nor does an outer future's cancellation prove the inner sy
 has exited. The new entry restores no run handle or public token, and does not exaggerate
 cooperative interruption into arbitrary I/O having stopped.
 
-## 3. Public results
+## 3. Public results {#public-results}
 
 | API | Semantics |
 |---|---|
@@ -125,7 +125,7 @@ cooperative interruption into arbitrary I/O having stopped.
 | Batch.results | Input-ordered List<ImmediateResult<T>> |
 | Batch.termination / scopeTermination | ScopeTermination three-state snapshot and a single primary cause |
 | Group.results / resultOf / resultAt | Untyped terminal containers by name/position |
-| Group.resultOf(TaskKey) | Immediate member or terminal container read by the original declaration key's object identity; rules in the group declaration contract §4.1 |
+| Group.resultOf(TaskKey) | Immediate member or terminal container read by the original declaration key's object identity; rules in the [group declaration contract](group-one-shot-api-refactor-codex.md#typed-declaration-keys) |
 | Group.valuesResult | ImmediateResult<GroupValues>; a combine failure also fails the aggregate |
 | Group.termination / scopeTermination | ScopeTermination three-state snapshot, retaining the failed task, member results, and source identity |
 | Group.terminalResult | @Nullable ImmediateResult<R>; null only means no combine |
@@ -249,7 +249,7 @@ one budget start. Merely lazy-ifying the same aggregate list while continuing to
 the synchronous exit cannot remove the main path's collection cost; directly reusing all the
 original observations would also lose the attribution correction.
 
-## 4. Interruption and bounded cleanup
+## 4. Interruption and bounded cleanup {#interruption-and-bounded-cleanup}
 
 map/runAll declare no InterruptedException; the wait phase uses Guava Uninterruptibles and
 restores the flag on exit. Caller interruption does not turn into a result Left, does not
@@ -259,7 +259,7 @@ runtime.awaitQuiescence still propagates interruption. The library holds the cal
 interrupt flag in custody without interpreting it: handling it after return and wiring external
 cancellation into `cancelOn` are the caller's responsibilities. The rationale, user
 obligations, and the rejected "caller interruption cancels the scope" alternative are in the
-[interruption contract, "caller interruption is not a cancellation signal"](interruption-contract.md#22-caller-interruption-is-not-a-cancellation-signal).
+[interruption contract, "caller interruption is not a cancellation signal"](interruption-contract.md#caller-interruption).
 
 Deadline, fail-fast, parent token, explicit `cancelOn` request sources, runner interruption,
 and checkpoints are preserved; every entry point still binds before submitting, and prepared
@@ -291,10 +291,10 @@ failure, and dropping by type would hide it. The level MUST be judged by source,
 the exception object and this future's own delivery marker, and MUST NOT read the token (to
 avoid racing the cascade):
 - A library-origin cancellation confirmation without suppressed (thrown after `Checkpoints`
-  read a committed token, see the [interruption contract](interruption-contract.md) §3.1) is
+  read a committed token, see the [interruption contract](interruption-contract.md#task-code-rules)) is
   logged `FINE`;
 - An `InterruptedException` without suppressed, where this future's cancellation interrupt was
-  delivered to this run (interruption contract §2.4) and the thread's interrupt flag is clear
+  delivered to this run ([interruption contract](interruption-contract.md#cancel-interrupt-delivery)) and the thread's interrupt flag is clear
   at recording time, is logged `FINE`. A JDK blocking call clears the flag when it throws for
   interruption; a still-set flag means this exception is not the consumption of that interrupt
   (for example, close throwing another `InterruptedException` after the execution restored the
@@ -307,14 +307,14 @@ Accepted residual risk: after kernel delivery, with the flag cleared, an indepen
 `InterruptedException` without suppressed is also logged `FINE`; the cancellation is already
 committed and the result settled at that point, so the downgrade hides no result. Rejected:
 filtering by type (would hide close failures); adding a `TaskTermination` for "the execution
-observed the cancellation" (see interruption contract §3.1). `proposal:P0034`
+observed the cancellation" (see [interruption contract](interruption-contract.md#task-code-rules)). `proposal:P0034`
 Result attribution is not rewritten because of late exceptions. External root cancellation no
 longer depends on a run handle or caller interruption; explicit deadline, fail-fast, ancestor
 cancellation, and `cancelOn` request sources are the four execution-cancellation sources, and
 runtime.close drains admitted work without cancelling. A request source only adds an input to
 the existing token; it does not change the synchronous return, cleanup budget, or
 execution-exit confirmation; the registration, severing, and source-ownership rules are in the
-[cancellation propagation contract](cancellation-propagation.md) §5.4; every cancellation
+[cancellation propagation contract](cancellation-propagation.md#explicit-request-cancellation-inputs); every cancellation
 source interrupts running executions (§5.1 of the same document).
 Historical source: `proposal:P0001`.
 

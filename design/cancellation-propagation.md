@@ -7,7 +7,7 @@
 > For how the cancellation mechanism's layers connect and which contract owns each question, see
 > the [cancellation model overview](cancellation-model.md).
 
-## 1. The bind protocol
+## 1. The bind protocol {#bind-protocol}
 
 `bind` connects one already-constructed token to the submitted work and arms its deadline. The
 deadline lives inside the token — min'ed with the parent at construction — so bind takes no
@@ -64,7 +64,7 @@ Three shape constraints determine this form (mechanics in §2/§3, rules collect
    framework TIMEOUT. `withTimeout` is still used in `Task.withTimeout` derived views; it no
    longer plays a token-attribution role.
 
-### 1.1 Join policy
+### 1.1 Join policy {#join-policy}
 
 A batch (`BatchOptions.joinPolicy`) or group (`GroupStart.joinPolicy`, before the first member)
 declares one `JoinPolicy` at admission; the default is `FAIL_FAST` and there is no runtime-level
@@ -90,7 +90,7 @@ default. The policy chooses only when the scope's outcome is decided; what follo
 - MUST NOT: a nested scope inherit its parent's policy; each scope declares its own.
 
 Scope termination is the same function of frozen results under both policies
-([task-termination-and-scope.md](task-termination-and-scope.md) §4): `AWAIT_ALL` adds no
+([task-termination-and-scope.md](task-termination-and-scope.md#scope-termination)): `AWAIT_ALL` adds no
 termination kind, and a scope with one failure among successes is `FAILED`, its per-member
 outcomes in `results()`.
 
@@ -193,7 +193,7 @@ Conclusion: **only a still-pending aggregate future is safe to use as a cancel h
 window. Nesting one layer of `successfulAsList(futures, submitCanceller)` pulls the task futures
 and the submitter into the same cancellable handle.
 
-## 4. The two-way bridge of setFuture and cancel
+## 4. The two-way bridge of setFuture and cancel {#setfuture-cancel-bridge}
 
 - **Why cancel-before-bind works**: calling `setFuture(x)` on an already-cancelled future
   returns false and **cancels x** (the `localValue instanceof Cancellation` branch at the tail
@@ -207,7 +207,7 @@ and the submitter into the same cancellable handle.
 - **TimeoutFuture**: output cancelled → cancels the delegate + cancels the scheduled timer task
   (leak prevention).
 
-## 5. Propagation of the interrupt bit
+## 5. Propagation of the interrupt bit {#interrupt-bit-propagation}
 
 `cancel(mayInterruptIfRunning)` stores the interrupt bit into the `Cancellation` value, and it
 is preserved along the chain via `wasInterrupted()`:
@@ -223,7 +223,7 @@ is preserved along the chain via `wasInterrupted()`:
   Guava it appears only in the "completing as cancelled" mirror, in combiners, and to revoke
   scheduled timer tasks
 
-## 5.1 Every framework cancellation interrupts
+## 5.1 Every framework cancellation interrupts {#every-framework-cancellation-interrupts}
 
 MUST: every framework-initiated cancellation — deadline, fail-fast, explicit and request-source
 cancellation, ancestor propagation — cancels bound work with `cancel(true)` and interrupts
@@ -259,7 +259,7 @@ timer revocation re-read state; an adopted member's mirror is never cancelled fr
 `cancel(false)` — the public surface has no member handle, and adopted members are not handed to
 executors.
 
-## 5.2 The deadline clock domain (an internal time seam)
+## 5.2 The deadline clock domain (an internal time seam) {#deadline-clock-domain}
 
 `CancellationToken` holds a `Ticker` as the clock domain of its deadline:
 
@@ -310,7 +310,7 @@ executors.
   happen on real threads; deterministic interleaving tests (gates/latches) are unchanged and
   are not replaced by the time seam.
 
-## 5.3 The token is a package-private kernel type
+## 5.3 The token is a package-private kernel type {#token-kernel-type}
 
 `CancellationToken` and `CancellationToken.State` MUST stay package-private: no public member
 accepts or returns a token; a user-built token connects to no execution (no scheduler, the
@@ -326,7 +326,7 @@ package-private boundary is the encapsulation boundary); only removing the publi
 the attribution state machine). Historical source: `proposal:P0025`
 (internal-cancellation-token).
 
-## 5.4 Explicit request-cancellation inputs
+## 5.4 Explicit request-cancellation inputs {#explicit-request-cancellation-inputs}
 
 `BatchOptions.cancelOn(ListenableFuture<?> signal)` and
 `GroupStart.cancelOn(ListenableFuture<?> signal)` wire external events such as request
@@ -392,7 +392,7 @@ token state.
 | `allAsList` | Itself becomes cancelled-terminal, no cascade | Cascades to all while pending; no-op once failed |
 | `successfulAsList` | Stays pending | Cascades to all |
 
-## 7. Rules for ourselves
+## 7. Rules for ourselves {#own-rules}
 
 1. **Cancellation must also trigger handling logic → `addCallback`**; handling failure only →
    `catchingAsync`. Before putting a cancellation action in a fallback, think through how
@@ -411,7 +411,7 @@ token state.
    already-terminal future is a no-op, so a repeated cascade is harmless while skipping loses
    cancellations. `cancelBoundWork` is always `cancel(true)` (§5.1).
 
-## 8. Terminal release of the parent listener's child reference (the result-retention contract)
+## 8. Terminal release of the parent listener's child reference (the result-retention contract) {#parent-listener-release}
 
 The implementation shape of parent→child cancellation propagation: at child-token construction
 a listener is registered on `parent.futureToken`; that listener **does not capture the child

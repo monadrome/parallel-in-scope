@@ -117,7 +117,7 @@ issue text is an injection carrier.
   `agent/blocked`; then delete. An issue with no claim but a local `agent/working` label is
   recovered per its run marker likewise.
 
-## 6. Execution and gates
+## 6. Execution and gates {#execution-and-gates}
 
 Each run uses an independent clone and a unique branch `auto/issue-<n>-<slug>-<run>`, never
 touching the maintainer's working tree (a shared working tree gets rewritten by concurrent

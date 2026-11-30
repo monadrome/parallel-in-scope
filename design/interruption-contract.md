@@ -18,7 +18,7 @@ corresponding lifecycle may consume an interruption.**
 This library deliberately violates the rule in exactly one place: borrowed-thread isolation in
 the execution future (§2.3). That is an accepted lossy exception, not a pattern to generalize.
 
-### 1.2 The three owners
+### 1.2 The three owners {#three-owners}
 
 Every interruption question can start with "whose decision is this":
 
@@ -68,7 +68,7 @@ methods are called precisely, and often, from cleanup paths, where the flag is i
 
 ## 2. Core design
 
-### 2.1 Cancellation is the semantics; interruption is the mechanism
+### 2.1 Cancellation is the semantics; interruption is the mechanism {#cancellation-is-the-semantics}
 
 `Thread.interrupt()` is a cooperative request, not a command (§5.1). This library's cancellation
 semantics are carried by `CancellationToken`: a cancellation source commits the token state first,
@@ -78,10 +78,10 @@ interrupt has been delivered", and "the execution has exited" are four distinct 
 stand in for one another. Attribution reads the token at convergence; it is not reverse-inferred
 from the interrupt flag or from exception types.
 
-### 2.2 Caller interruption is not a cancellation signal
+### 2.2 Caller interruption is not a cancellation signal {#caller-interruption}
 
 The execution contract of the synchronous entry points `Par.map` / group `runAll` is in the
-[synchronous exit contract](synchronous-scope-exit.md) §4: while waiting for results and during
+[synchronous exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup): while waiting for results and during
 bounded cleanup they do not exit in response to interruption, and the flag is restored when the
 wait ends. Interruption of the calling thread — whether the flag was already set on entry or
 arrives during the wait — does not cancel executions, does not turn into a result Left, and does
@@ -110,7 +110,7 @@ Rationale:
   library could not distinguish it from a genuine cancellation request.
 - **Cancellation already has an explicit entry.** `cancelOn` carries a named source, participates
   in first-wins attribution, and has definite registration and severing rules
-  ([cancellation propagation contract](cancellation-propagation.md) §5.4). Turning interruption
+  ([cancellation propagation contract](cancellation-propagation.md#explicit-request-cancellation-inputs)). Turning interruption
   into a second implicit source would create two entry points.
 - **Thread policy belongs to the owner (P2).** A synchronous entry point executes on the caller's
   thread and does not own that thread; translating the owner's signal into the library's own
@@ -130,7 +130,7 @@ restore the flag). Rejected for the reasons above: it makes an unattributable si
 implicit cancellation source, and a stale flag would silently turn an entire batch of work into
 cancelled results.
 
-### 2.3 Borrowed-thread isolation: the only lossy exception
+### 2.3 Borrowed-thread isolation: the only lossy exception {#borrowed-thread-isolation}
 
 The direct executor, `CallerRunsPolicy`, and custom rejection handlers may borrow the caller's or
 a completion-callback thread, so task cancellation shares one flag with the thread owner's
@@ -169,7 +169,7 @@ task cancellation flag to the caller, and cannot be regarded as a semantics-free
 existing precise-restoration requirement is INV-3 in the
 [extension and wrapping contract](extension-and-wrapping.md).
 
-### 2.4 Cancel-interrupt delivery stays within bounds
+### 2.4 Cancel-interrupt delivery stays within bounds {#cancel-interrupt-delivery}
 
 - The cancelling side MUST publish that interrupt delivery is in progress before reading the
   runner, and MUST publish the end of delivery in `finally`, including paths where
@@ -187,7 +187,7 @@ existing precise-restoration requirement is INV-3 in the
   because of this interrupt necessarily reads the marker; a cancellation before the runner
   publishes or after it is revoked does not write the marker. A future runs at most once, so the
   marker MUST NOT be read by a later task reusing the same thread. The marker only decides the
-  log level of late failures ([synchronous exit contract](synchronous-scope-exit.md) §4) and
+  log level of late failures ([synchronous exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup)) and
   MUST NOT participate in results or attribution. `proposal:P0034`
 
 See [runner interrupt delivery fix](runner-interrupt-delivery.md) for the implementation and
@@ -207,12 +207,12 @@ must also check these follow-up steps. OpenJDK `FutureTask.cancel` runs `finishC
 outer `finally` — a reference for completion notification being independent of delivery success.
 §3.3's uninterruptible waits cannot compensate for a lost completion notification.
 
-## 3. Per-role rules
+## 3. Per-role rules {#per-role-rules}
 
 Interruption handling depends on the role and the interface contract; it cannot be judged by the
 mere presence of `catch` or `finally`.
 
-### 3.1 Task code (user code, inside a `Callable`)
+### 3.1 Task code (user code, inside a `Callable`) {#task-code-rules}
 
 | Situation | Action |
 |---|---|
@@ -252,7 +252,7 @@ Checkpoint cancellation confirmations are marked by source and attributed by tok
 - The marker is only used for late-failure logging ([synchronous exit contract](synchronous-scope-exit.md)
   §4) and MUST NOT participate in attribution; attribution conclusions come only from the token,
   and the exception type only decides whether this failure is handed to the token for
-  attribution ([cancellation and attribution](task-group-cancellation.md) §8.4.1). No new
+  attribution ([cancellation and attribution](task-group-cancellation.md#outcome-attribution-mapping)). No new
   `TaskTermination` is added: whether the confirmation arrives before or after settlement
   depends on a race with the cascade, and a new name would split one cancellation into two
   outcomes; the execution-exit fact is already expressed by `executionExitConfirmed()`.
@@ -312,7 +312,7 @@ interruptions; each attempt must not get a full timeout. This library prefers re
 implementation; restoring the flag itself does not prove the work succeeded, nor can it make a
 never-completing future make progress.
 
-### 3.4 The library's state-query methods (read-only)
+### 3.4 The library's state-query methods (read-only) {#state-query-methods}
 
 P4 applies. Three hard requirements:
 

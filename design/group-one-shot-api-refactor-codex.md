@@ -69,7 +69,7 @@ calling thread's interrupt flag. See the [synchronous exit](synchronous-scope-ex
 
 ## 4. One-shot lifecycle and unified submission
 
-### 4.1 Typed declaration keys
+### 4.1 Typed declaration keys {#typed-declaration-keys}
 
 - Keys MUST compare by object identity and MUST NOT have their identity recovered from names,
   types, or rendered content.

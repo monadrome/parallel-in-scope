@@ -9,21 +9,21 @@ The current result contract separates the cancellation reason from execution fac
 freezes as `Cancelled(CancellationReason)`, and whether user code started stays on the internal
 execution record; a Batch/Group freezes as the three-state `ScopeTermination`, derived once at
 convergence from the frozen member results
-([task-termination-and-scope.md](task-termination-and-scope.md) §4). The legacy outcome mapping is removed along
+([task-termination-and-scope.md](task-termination-and-scope.md#scope-termination)). The legacy outcome mapping is removed along
 with the internal outcome enum: `GROUP_CANCELLED`, `MEMBER_CANCELLED`, and `FAIL_FAST` are no
 longer task reasons, and a task's cancellation reason is expressed only by `CancellationReason`. Reason objects carry the source identity of the parent, member,
 deadline, or request entry; a recorded member failure outranks every cancellation in the scope
 termination, even one that committed first.
 
-### 8.1 Token structure
+### 8.1 Token structure {#token-structure}
 
 No public `GroupCancellationToken` is added, and there is no public group run handle or
 member-direct-cancel entry: a group's execution-cancellation sources are explicit deadlines,
 fail-fast, ancestor cancellation, and the `GroupStart.cancelOn` request source (see the
-[synchronous exit contract](synchronous-scope-exit.md) §4). A request source completing in any
+[synchronous exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup)). A request source completing in any
 way cancels the existing group token; it does not replace the parent chain. Like every other
 cancellation source it interrupts running executions; the registration and deterministic
-severing rules are in the [cancellation propagation contract](cancellation-propagation.md) §5.4.
+severing rules are in the [cancellation propagation contract](cancellation-propagation.md#explicit-request-cancellation-inputs).
 Historical source: `proposal:P0001`. The group reuses the existing `CancellationToken`
 internally:
 
@@ -43,7 +43,7 @@ When a member deadline expires before the group deadline, the timeout listener o
 token must escalate the timeout into `groupToken.timeoutCancel()`, so the group converges to
 `TIMEOUT` instead of fail-fast `FAILED`.
 
-### 8.2 Direct member cancellation
+### 8.2 Direct member cancellation {#direct-member-cancellation}
 
 A member future (or member token) is cancelled directly (a package-private entry; no member
 handle exists on the public surface):
@@ -52,7 +52,7 @@ handle exists on the public surface):
   `JoinPolicy.FAIL_FAST` a directly cancelled member cascades into cancelling the whole group;
   under `JoinPolicy.AWAIT_ALL` it ends only that member and the rest of this list after the
   member's own reason does not apply
-  ([cancellation-propagation.md](cancellation-propagation.md) §1.1);
+  ([cancellation-propagation.md](cancellation-propagation.md#join-policy));
 - that member's reason is recorded as `MEMBER_CANCELLED`;
 - unfinished siblings are cancelled through their own member tokens and recorded
   `GROUP_CANCELLED`;
@@ -79,7 +79,7 @@ Siblings cancelled by propagation are recorded `FAIL_FAST`; they must not show u
 "cancelled". Under `JoinPolicy.AWAIT_ALL` a member failure cancels nothing; the group converges
 when every member has settled.
 
-### 8.4 Deadline
+### 8.4 Deadline {#group-deadline}
 
 The logical deadline is computed at a uniform start on the submission-preparation boundary; time
 spent in the chained declaration phase does not count against the group timeout:
@@ -156,7 +156,7 @@ cancellation, recorded `MEMBER_CANCELLED`.
 
 The group-level outcome (`TaskGroupResult.termination()`) is derived at convergence from the
 frozen member and combine terminations first and the group token second; the priority order is
-owned by [task-termination-and-scope.md](task-termination-and-scope.md) §4: the first failed task
+owned by [task-termination-and-scope.md](task-termination-and-scope.md#scope-termination): the first failed task
 in declaration order, then all-success, then the first directly cancelled member
 (`CANCELLED_BY_MEMBER`), then the caller's own cancellation, then the group token's committed
 state.
@@ -170,7 +170,7 @@ a checkpoint, so it must not be assumed to reach only PROPAGATED_CANCELLED. A ne
 timeout appears to the outer layer only as a member failure — whoever owns the deadline that
 fired reports TIMEOUT.
 
-### 8.4.1 The token → outcome attribution mapping (single implementation)
+### 8.4.1 The token → outcome attribution mapping (single implementation) {#outcome-attribution-mapping}
 
 The "read the token to attribute the outcome" mapping above is implemented exactly once, in the
 root package's package-private `TokenOutcomes.forCancelled(token, whenUncommitted)`, shared by
@@ -226,7 +226,7 @@ rerouted to the shared mapping and attributed by token (with `whenUncommitted` f
 committed on the token is still `USER_FAILURE`). `TaskGroup.memberCompleted` and the batch
 settle classification both perform this rerouting.
 
-### 8.5 close and execution exit
+### 8.5 close and execution exit {#close-and-execution-exit}
 
 `close()` (package-private; `runAll()`'s synchronous cleanup reuses the same budget rule through
 `finish()`) adopts "cancel + independent close-grace wait" semantics:
@@ -296,4 +296,4 @@ check (throws `InterruptedException` with the flag cleared), then the completion
 value performs a single check, and oversized Durations saturate. A normal cleanup return is not
 a "resources may be released" promise: confirm execution exit before releasing resources used
 by task code (on the public side, `executionExitConfirmed()`; it covers only direct task code —
-nested calls must be confirmed separately, see the synchronous exit contract §1).
+nested calls must be confirmed separately, see the [synchronous exit contract](synchronous-scope-exit.md#decision-and-boundaries)).
