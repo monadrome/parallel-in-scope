@@ -61,5 +61,5 @@ The key binds declaration and result lookup to the same type: `profile.resultOf(
 member's typed `ImmediateResult<User>` without a cast. The first member failure cancels its
 siblings, and a member timeout cancels the whole group.
 
-The [interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) has a
-Chinese UI and illustrates the same cancellation, timeout, fail-fast, and sliding-window semantics.
+The [interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
+illustrates the same cancellation, timeout, fail-fast, and sliding-window semantics.

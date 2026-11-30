@@ -136,7 +136,7 @@ Profile value = profile.terminalValueOrThrow();
 | 入口 | 内容 |
 |---|---|
 | [在线文档](https://monadrome.github.io/parallel-in-scope/) | 已发布版本的使用指南 |
-| [交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) | 单文件动画演示四条核心语义 |
+| [交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) | 单文件交互式演示全部核心特性（英文界面） |
 | [稳定版中文文档](https://monadrome.github.io/parallel-in-scope/zh/) | `0.4.1` 发布线指南 |
 | [v0.4 文档源码](https://github.com/monadrome/parallel-in-scope/tree/v0.4.1/docs/zh) | 发布版冻结源码 |
 | [English documentation](https://monadrome.github.io/parallel-in-scope/) | 英文稳定版入口 |

@@ -14,7 +14,7 @@ nav:
   - Documentation: index.md
   - 5-minute quickstart: quickstart.md
   - Full user guide: user-guide.md
-  - Interactive demo (Chinese UI): https://monadrome.github.io/parallel-in-scope/interactive-demo.html
+  - Interactive demo: https://monadrome.github.io/parallel-in-scope/interactive-demo.html
   - Migration:
       - From 0.3.x to 0.4: migration-v0.4.md
       - From 0.2.x to 0.3: migration-v0.3.md

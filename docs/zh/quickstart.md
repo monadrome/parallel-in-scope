@@ -57,4 +57,4 @@ Profile value = profile.terminalValueOrThrow();
 key 把声明与结果读取绑定到同一类型：`profile.resultOf(userKey)` 无需强制转换即可读到类型化的
 `ImmediateResult<User>`。首个成员失败会取消其余成员，成员超时则取消整个组。
 
-[交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) 的界面为中文，展示相同的取消、超时、快速失败和滑动窗口语义。
+[交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)（英文界面）展示相同的取消、超时、快速失败和滑动窗口语义。
