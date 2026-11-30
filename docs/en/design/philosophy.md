@@ -20,7 +20,7 @@ frozen values and failures.
 
 ## Two cancellation exceptions
 
-Normal cancellation is a control-flow event, so `LeanCancellationException` avoids collecting a stack trace. Callers that request diagnostic stack traces receive the standard `CancellationException`; no redundant framework subtype is needed.
+Normal cancellation is a control-flow event, so `LeanCancellationException` avoids collecting a stack trace. The library raises `LeanCancellationException`; code that throws its own `CancellationException` keeps its stack trace, so no redundant framework subtype is needed.
 
 ## Sliding-window scheduling
 
