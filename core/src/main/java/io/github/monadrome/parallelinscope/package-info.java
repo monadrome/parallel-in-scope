@@ -1,15 +1,13 @@
 /**
  * Structured parallel execution, task groups, cooperative cancellation, observation, and extension
  * callbacks.
- *
- * <p>Every public type carries {@code @since}. Tracking starts at 0.3.0, the release that rebuilt
- * this public API around synchronous execution and frozen results: {@code @since 0.3.0} on a type
- * means it is part of the 0.3.0 surface, not that it first appeared then. A member or type added
- * after 0.3.0 carries its own {@code @since} with the release that adds it.
- *
- * @since 0.3.0
  */
 @NullMarked
 package io.github.monadrome.parallelinscope;
+
+/* The execution kernel shares this package with the public types and stays package-private:
+ * keep the library in one package rather than widening kernel visibility for a cross-package
+ * call. PackageBoundaryTest keeps the single package; scripts/check-api-surface.py locks the
+ * public surface. */
 
 import org.jspecify.annotations.NullMarked;

@@ -6,7 +6,11 @@ import org.jspecify.annotations.Nullable;
  * Thread-local submission state used only while submitting work to an executor.
  *
  * <p>A submission has a multi-task unit configuration but no current task. This scope lets a {@code
- * SmartBlockingQueue} apply the unit's enqueue policy before a worker begins executing a task.
+ * SubmissionAwareBlockingQueue} apply the unit's enqueue policy before a worker begins executing a task.
+ *
+ * <p>Callers bracket one handoff attempt: install the unit, hand the task off (a task already
+ * settled is not handed off), and restore the returned previous unit in {@code finally}. Restoration is stack-wise, so a nested
+ * submission made by inline execution after a rejection restores the outer unit.
  */
 final class SubmissionScope {
     private static final ThreadLocal<@Nullable MultiTaskContext> CURRENT = new ThreadLocal<>();

@@ -107,7 +107,7 @@ class DirectExecutorSafetyTest {
                 1,
                 0,
                 TimeUnit.SECONDS,
-                new SmartBlockingQueue<>(50),
+                new SubmissionAwareBlockingQueue<>(50),
                 r -> new Thread(r, "outer-worker"),
                 new ThreadPoolExecutor.AbortPolicy());
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
@@ -216,17 +216,17 @@ class DirectExecutorSafetyTest {
         ParRuntime runtime =
                 ParRuntime.builder().register(ParId.of("d"), direct).build();
         try {
-            TaskGroup<?, ?> group = runtime.groupDraft("g", Duration.ofSeconds(5))
+            TaskGroup<?> group = runtime.groupDraft("g", Duration.ofSeconds(5))
                     .par(TaskKey.<String>named("a"), runtime.par(ParId.of("d")), TaskOptions.inheritTimeout(), () -> {
                         Thread.currentThread().interrupt();
                         return "a";
                     })
                     .submitAll();
 
-            TaskGroupReport result = group.completionFuture().get(5, TimeUnit.SECONDS);
+            TaskGroupReport result = group.convergenceFuture().get(5, TimeUnit.SECONDS);
 
             assertThat(Thread.currentThread().isInterrupted()).isFalse();
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(result.termination());
         } finally {
             Thread.interrupted();
             runtime.close();
@@ -240,7 +240,7 @@ class DirectExecutorSafetyTest {
         // ThreadPoolExecutor.runWorker already clears the flag before each task. Two sequential
         // batches on a single-threaded pool, the first of which dirties the flag.
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
-                1, 1, 0, TimeUnit.SECONDS, new SmartBlockingQueue<>(50), r -> new Thread(r, "solo-worker"));
+                1, 1, 0, TimeUnit.SECONDS, new SubmissionAwareBlockingQueue<>(50), r -> new Thread(r, "solo-worker"));
         ParRuntime runtime = ParRuntime.builder().register(ParId.of("p"), pool).build();
         try {
             List<String> first = runtime.par(ParId.of("p"))

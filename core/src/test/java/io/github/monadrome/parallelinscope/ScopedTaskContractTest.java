@@ -60,7 +60,7 @@ class ScopedTaskContractTest {
 
             assertThat(future.get(2, TimeUnit.SECONDS)).isEqualTo("done");
             assertThat(executions).hasValue(1);
-            TaskCompletion<Object> event = observation(future);
+            TaskExitObservation<Object> event = observation(future);
             assertThat(event.successful()).isTrue();
             assertThat(event.result()).isEqualTo("done");
         } finally {
@@ -88,13 +88,13 @@ class ScopedTaskContractTest {
                 // A recorded member failure takes precedence over the group token state: even
                 // though convergence runs while the group token is still RUNNING, the group
                 // adopts the failed member's own outcome.
-                assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+                TerminationAssertions.assertScopeFailed(result.termination());
                 assertThat(result.failedTaskName()).isEqualTo("task");
-                assertThat(Objects.requireNonNull(result.members().get("task")).outcome())
-                        .isEqualTo(TaskOutcome.USER_FAILURE);
+                TerminationAssertions.assertUserFailure(
+                        Objects.requireNonNull(result.members().get("task")).termination());
                 assertThat(result.members().get("task").failure()).isSameAs(boom);
             }
-            TaskCompletion<Object> event = observation(future);
+            TaskExitObservation<Object> event = observation(future);
             assertThat(event.successful()).isFalse();
             assertThat(event.failure()).isSameAs(boom);
         } finally {
@@ -138,7 +138,7 @@ class ScopedTaskContractTest {
             AtomicReference<String> ranOn = new AtomicReference<>();
             String caller = Thread.currentThread().getName();
 
-            ListenableFuture<Object> future = submitSingle(global, entry, "task", TaskType.COMPUTE, () -> {
+            ListenableFuture<Object> future = submitSingle(global, entry, "task", () -> {
                 executions.incrementAndGet();
                 ranOn.set(Thread.currentThread().getName());
                 return "inline";
@@ -155,9 +155,9 @@ class ScopedTaskContractTest {
     }
 
     /**
-     * A rejected task fails without entering user code, whatever its task type. Nothing selects
-     * otherwise: the library has no option that elects the submitting thread, so what a rejection
-     * means is decided entirely by the executor's own handler.
+     * A rejected task fails without entering user code. Nothing selects otherwise: the library has
+     * no option that elects the submitting thread, so what a rejection means is decided entirely by
+     * the executor's own handler.
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("entries")
@@ -174,15 +174,15 @@ class ScopedTaskContractTest {
 
             assertThatThrownBy(() -> future.get(2, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class);
             assertThat(executions).hasValue(0);
-            TaskCompletion<Object> event = observation(future);
-            assertThat(event.outcome()).isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+            TaskExitObservation<Object> event = observation(future);
+            TerminationAssertions.assertSubmissionFailure(event.termination());
             assertThat(event.failure()).isInstanceOf(SubmissionException.class);
             assertThat(event.startTimeNanos()).isZero();
             assertThat(event.endTimeNanos()).isZero();
             if (entry == Entry.GROUP) {
                 TaskGroupReport result = lastGroupResult();
-                assertThat(Objects.requireNonNull(result.members().get("task")).outcome())
-                        .isEqualTo(TaskOutcome.SUBMISSION_FAILURE);
+                TerminationAssertions.assertSubmissionFailure(
+                        Objects.requireNonNull(result.members().get("task")).termination());
                 assertThat(result.members().get("task").failure()).isInstanceOf(SubmissionException.class);
             }
         } finally {
@@ -210,7 +210,7 @@ class ScopedTaskContractTest {
                         .get(1);
                 assertThat(queued.cancel(true)).isTrue();
             } else {
-                TaskGroup<Tuple2<Object, Object>, Void> group = global.groupDraft("cancel", Duration.ofSeconds(30))
+                TaskGroup<Void> group = global.groupDraft("cancel", Duration.ofSeconds(30))
                         .par(
                                 TaskKey.<Object>named("blocker"),
                                 global.par(ParId.of("worker")),
@@ -223,10 +223,10 @@ class ScopedTaskContractTest {
                                 () -> runUnlessQueued("queued", release, queuedRuns))
                         .submitAll();
                 assertThat(group.futureOf("queued").cancel(true)).isTrue();
-                TaskGroupReport result = group.completionFuture().get(2, TimeUnit.SECONDS);
-                assertThat(Objects.requireNonNull(result.members().get("queued"))
-                                .outcome())
-                        .isEqualTo(TaskOutcome.MEMBER_CANCELLED);
+                TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
+                TerminationAssertions.assertCancelled(
+                        Objects.requireNonNull(result.members().get("queued")).termination(),
+                        CancellationReason.Kind.CANCELLED_BY_CALLER);
             }
             assertThat(queuedRuns).hasValue(0);
         } finally {
@@ -291,27 +291,18 @@ class ScopedTaskContractTest {
      */
     private static ListenableFuture<Object> submitSingle(
             ParRuntime global, Entry entry, String name, Callable<Object> task) {
-        return submitSingle(global, entry, name, TaskType.COMPUTE, task);
-    }
-
-    private static ListenableFuture<Object> submitSingle(
-            ParRuntime global, Entry entry, String name, TaskType taskType, Callable<Object> task) {
         if (entry == Entry.BATCH) {
             return global.par(ParId.of("worker"))
                     .submitBatch(
                             Collections.singletonList("item"),
                             item -> callUnchecked(task),
-                            BatchOptions.timeout(name, Duration.ofSeconds(30)).taskType(taskType))
+                            BatchOptions.timeout(name, Duration.ofSeconds(30)))
                     .results()
                     .get(0);
         }
         TaskKey<Object> member = TaskKey.named(name);
-        TaskGroup<Object, Void> group = global.groupDraft("contract", Duration.ofSeconds(30))
-                .par(
-                        member,
-                        global.par(ParId.of("worker")),
-                        TaskOptions.timeout(Duration.ofSeconds(30)).taskType(taskType),
-                        task)
+        TaskGroup<Void> group = global.groupDraft("contract", Duration.ofSeconds(30))
+                .par(member, global.par(ParId.of("worker")), TaskOptions.timeout(Duration.ofSeconds(30)), task)
                 .submitAll();
         LAST_GROUP.set(group);
         return group.futureOf(member);
@@ -330,18 +321,18 @@ class ScopedTaskContractTest {
     // Tracks the group built by submitSingle so assertions can inspect the terminal snapshot
     // without changing the submission call sites. Tests are single-threaded per entry case.
 
-    private static final ThreadLocal<TaskGroup<?, ?>> LAST_GROUP = new ThreadLocal<>();
+    private static final ThreadLocal<TaskGroup<?>> LAST_GROUP = new ThreadLocal<>();
 
     private static TaskGroupReport lastGroupResult() throws Exception {
-        TaskGroup<?, ?> group = LAST_GROUP.get();
+        TaskGroup<?> group = LAST_GROUP.get();
         if (group == null) {
             throw new IllegalStateException("no group was built");
         }
         LAST_GROUP.remove();
-        return group.completionFuture().get(2, TimeUnit.SECONDS);
+        return group.convergenceFuture().get(2, TimeUnit.SECONDS);
     }
 
-    private static TaskCompletion<Object> observation(ListenableFuture<Object> future) throws Exception {
+    private static TaskExitObservation<Object> observation(ListenableFuture<Object> future) throws Exception {
         return ((TaskFuture<Object>) future).completionFuture().get(2, TimeUnit.SECONDS);
     }
 
