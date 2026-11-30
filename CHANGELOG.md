@@ -26,6 +26,28 @@
   reference; periodic scheduled futures are not supported because successful ticks never produce a
   finite member result.
 
+- Add `ContextExecutors` for running Future listeners and callbacks inline with Alibaba
+  TransmittableThreadLocal (TTL) context. `directContextExecutor()` returns a reusable direct
+  executor that captures the calling context at each `execute` call and restores the thread's entry
+  context afterwards, so one instance can be shared across request contexts.
+  `registrationContextExecutor()` captures the creating thread's context once and replays it for
+  every command, for listeners that must keep their registration context; do not share one instance
+  across unrelated requests. No `0.4.1` API is replaced; no migration is needed.
+
+- Add the typed termination API that replaces `TaskOutcome`. `TaskTermination<T>` (`Kind`:
+  `SUCCESS`, `FAILED`, `CANCELLED`) describes one task or member and carries only its branch
+  payload: the value, a `FailureCause`, or a `CancellationReason`. `ScopeTermination` (same `Kind`
+  constants) describes a batch or group and adds `failure()` and `failedTask()`. `FailureCause.Kind`
+  distinguishes `USER_CODE_FAILURE` from `SUBMISSION_REJECTED` and keeps the stored throwable in
+  `cause()`; `CancellationReason.Kind` distinguishes `CANCELLED_BY_CALLER`,
+  `CANCELLED_BY_PARENT_SCOPE`, `DEADLINE_EXCEEDED`, `ABORTED_BY_FAIL_FAST`, and
+  `CANCELLED_BY_MEMBER`, with a diagnostic `source()`. Read them through `termination()` on
+  `Task` (null while pending), `ImmediateResult`, `TaskExitObservation`, `TaskBatchResult`,
+  `TaskGroupResult`, and `BatchCombinedResult`, and through the `failureCause()` and
+  `cancellationReason()` shortcuts. `TaskBatchResult.terminationKindCounts()` and
+  `TaskGroupResult.terminationKindCounts()` count members by `TaskTermination.Kind`. The
+  Breaking changes below list the `0.4.1` reads this API replaces.
+
 ### Fixed
 
 - Make the scope termination a function of the frozen results instead of the order in which members
@@ -51,7 +73,10 @@
 
 ### Build
 
-- Start the `0.5.0-SNAPSHOT` development line on `dev/v0.5.0`, preserving the snapshot publication gate and carrying forward the approved proposal context from the v0.4 line.
+- Build the library from a Maven reactor: the sources move to the `core/` module, and a new
+  `io.github.monadrome:parallel-in-scope-parent` POM artifact is the reactor parent. The library's
+  coordinates, `io.github.monadrome:parallel-in-scope`, are unchanged, so dependency declarations
+  need no change.
 - Move `blocking-queues` development to the standalone [blocking-queues](https://github.com/monadrome/blocking-queues) repository and consume `io.github.monadrome:blocking-queues:0.1.0` as an external dependency. Queue sources, tests, and the draining-close contract now live there; this repository's reactor is back to the core module alone (ADR 0015).
 
 ### Breaking changes
@@ -89,60 +114,34 @@
   records are no longer logged. To keep a pool-purpose check, accept an application type that
   wraps the intended `Par`; to find blocking calls on compute threads, run a blocking-call detector
   in tests. `rejectEnqueue` and its inert-refusal warning are unchanged.
-- Simplify the beta scope-termination API: delete the public `ScopeTerminationCause` wrapper and its
-  `Kind`, remove `ScopeTermination.cause()`, and read the branch payloads directly from
-  `ScopeTermination`. Creation becomes `ScopeTermination.succeeded()`,
-  `ScopeTermination.failed(FailureCause, failedTask)`, and
-  `ScopeTermination.cancelled(CancellationReason)`; `ScopeTermination.Kind.SUCCEEDED` becomes
-  `ScopeTermination.Kind.SUCCESS`. Replace
-  `ScopeTermination.failed(ScopeTerminationCause.failed(cause, failedTask))` with
-  `ScopeTermination.failed(cause, failedTask)`, and
-  `ScopeTermination.cancelled(ScopeTerminationCause.cancelled(reason))` with
-  `ScopeTermination.cancelled(reason)`. Replace `termination.cause().failureCause()`,
-  `termination.cause().cancellationReason()`, `termination.cause().failure()`, and
-  `termination.cause().failedTask()` with `termination.failureCause()`,
-  `termination.cancellationReason()`, `termination.failure()`, and `termination.failedTask()`.
-  The removed and reshaped members existed only on the `0.5.0-SNAPSHOT` development line, not in
-  stable `0.4.1`. `TaskTermination` and `CancellationReason` are unchanged.
-- Complete the termination-model migration inside the kernel: the package-private legacy outcome
-  enum (`TaskClassification`) and every `outcome()` read are removed, so attribution is recorded
-  natively as `TaskTermination`/`ScopeTermination` instead of being projected from the old enum.
-  The enum-keyed `ImmediateResult.failed(outcome, failure)` factory and the four-handler
-  `ImmediateResult.fold` are removed in favor of the typed `failed(FailureCause)` /
-  `cancelled(CancellationReason, failure)` factories and the three-handler fold (`onSuccess`,
-  `onFailure(FailureCause)`, `onCancelled(CancellationReason)`). A `TaskTermination` carries only
-  its branch payload and is built only through `success(value)`, `failed(cause)`, and
-  `cancelled(reason)`; it does not report whether user code ran, so code whose side effects
-  matter tracks them itself and confirms execution exit before compensating;
-  `TaskBatch.report()` now counts termination branches (`terminationCounts()` plus `pending()`).
-  The legacy enum and the `outcome()` reads were package-private; the `failed(outcome, failure)`
-  factory and the four-handler `fold` were public in `0.4.1`. Migrate
+- Replace the enum-keyed `ImmediateResult` construction and fold with the typed termination API.
+  `ImmediateResult.failed(TaskOutcome, Throwable)` and the four-handler `ImmediateResult.fold` are
+  removed in favor of the `failed(FailureCause)` and `cancelled(CancellationReason, failure)`
+  factories and the three-handler fold (`onSuccess`, `onFailure(FailureCause)`,
+  `onCancelled(CancellationReason)`). Migrate
   `fold(onValue, onUserFailure, onSubmissionFailure, (outcome, failure) -> ...)` to
   `fold(onValue, cause -> cause.submissionRejected() ? ... : ..., reason -> ...)`, reading the
-  stored throwable from `cause.cause()` or `failure()`. Diagnostic strings (`reportString()`, `toString()`)
-  spell the same facts in the new vocabulary (`SUCCESS`/`FAILED`/`CANCELLED`, `termination=...`),
-  the DiscardPolicy registration diagnostic names `SUBMISSION_REJECTED` instead of
-  `SUBMISSION_FAILURE`, and a member's exit observation now carries the same termination as its
-  frozen result.
-- Rename the termination and exit-observation vocabulary without compatibility aliases: public
-  `TaskCompletion<T>` becomes `TaskExitObservation<T>`. The package-private group and batch aggregate futures are now
-  `convergenceFuture()` and `observationsFuture()`. `ImmediateResult.asFuture()` keeps its name;
-  the public `TaskOutcome` type is removed — read `TaskTermination` and `ScopeTermination` instead
-  of `outcome()`. Use `executionExitConfirmed()` before releasing
-  resources shared with direct executions.
-- Change `ContextExecutors.directContextExecutor()` to capture Alibaba TransmittableThreadLocal (TTL)
-  context at each `execute` call so the
-  default direct executor follows the calling context when reused. Replace the former creation-time
-  behavior with `ContextExecutors.registrationContextExecutor()` when a Future listener or callback
-  must retain its registration context. `lazyDirectExecutor()` is removed; use `directContextExecutor()` for
-  execution-time capture.
+  stored throwable from `cause.cause()` or `failure()`. A termination does not report whether user
+  code ran, so code whose side effects matter tracks them itself and confirms execution exit before
+  compensating. Diagnostic strings (`reportString()`, `toString()`) spell the same facts in the new
+  vocabulary (`SUCCESS`/`FAILED`/`CANCELLED`, `termination=...`), and the DiscardPolicy registration
+  diagnostic names `SUBMISSION_REJECTED` instead of `SUBMISSION_FAILURE`.
+- Remove `TaskOutcome` and rename the exit-observation vocabulary without compatibility aliases.
+  Replace each `outcome()` read on `Task`, `ImmediateResult`, `TaskCompletion`, and
+  `TaskGroupResult` with `termination()`, and branch on its `kind()`, then on
+  `failureCause().kind()` or `cancellationReason().kind()`. `TaskCompletion<T>` becomes
+  `TaskExitObservation<T>` and `TaskBatchResult.completions()` returns it; a member's exit
+  observation carries the same termination as its frozen result. `outcomeCounts()` on
+  `TaskBatchResult` and `TaskGroupResult` becomes `terminationKindCounts()`, keyed by
+  `TaskTermination.Kind` instead of `TaskOutcome`. `ImmediateResult.asFuture()` keeps its name. Use
+  `executionExitConfirmed()` before releasing resources shared with direct executions.
 - Rename `SmartBlockingQueue` to `SubmissionAwareBlockingQueue` and `VariableLinkedBlockingQueue` to `ResizableBlockingQueue`. The queue admission, dynamic-capacity, and `DrainingBlockingQueue` contracts are unchanged. `DrainingBlockingQueue` and `ResizableBlockingQueue` now ship from `io.github.monadrome:blocking-queues` in `io.github.monadrome.queues`; add the `io.github.monadrome:blocking-queues:0.1.0` dependency when using either standalone queue and update imports. `SubmissionAwareBlockingQueue` remains in `parallel-in-scope`.
-- Replace recursive TaskGroup `Tuple2` member values with keyed `GroupValues`; `TaskGroupResult<V,R>` becomes `TaskGroupResult<R>`, and `typedValues()` plus tuple-input combines are removed. Read members with `GroupValues.valueOf(TaskKey)` for compile-time type safety, or `valueAt(int)`/`valueOf(String)` for dynamic access; terminal combines use `combineValues`.
+- Replace recursive TaskGroup `Tuple2` member values with keyed `GroupValues`; `TaskGroupResult<V,R>` becomes `TaskGroupResult<R>`, and `typedValues()` plus tuple-input combines are removed. Read members with `GroupValues.valueOf(TaskKey)` for compile-time type safety, or `valueAt(int)`/`valueOf(String)` for dynamic access; terminal combines use `combineValues`. The declaration stages lose the member-value type parameter: `GroupStep<V>` becomes `GroupStep` and `CombinedGroupStep<V,R>` becomes `CombinedGroupStep<R>`, so drop the first type argument from any variable or parameter declared with either type.
 - Replace the `TaskId<K>` phantom kind tags with a closed `TaskId` hierarchy: `TaskId<TaskUnit>` becomes `TaskId.Unit`, `TaskId<TaskGroupRun>` becomes `TaskId.GroupRun`, and the `TaskUnit` and `TaskGroupRun` marker interfaces are removed. The runtime class now carries the identity kind; factory calls, equality semantics (kind plus label), and the `unit-7` / `group-3` rendering are unchanged.
 
 ### Changed
 
-- Align the library's diagnostic strings with Guava's `ListenableFuture` rendering philosophy. Future views now render Guava's identity-bearing envelope: the internal execution and adopted-member futures name their task or member and phase hint while pending (the race-safe `pendingToString()` hook), `ImmediateResult.asFuture()` renders `ImmediateResult.AsFuture@identityHash[status=...]` with the always-terminal success or failure branch instead of the Guava delegate's full value, a task future renders `Task@identityHash[status=..., execution=..., task='name']`, with the live execution state omitted for a view with no direct execution, without the clock-dependent remaining budget and redoes the terminal branch when a completion lands mid-render, and the read-only completion, group-values, and starvation-report views render their own `ReadOnlyView@identityHash[status=...]` envelope instead of their sink's. A success value renders as `SimpleClassName@identityHash` ("null" when null, "this future" for self-reference) in `ImmediateResult` and `TaskTermination`; a failure renders as its type only in `ImmediateResult`, `FailureCause`, `Task`, and batch reports, so logging a result can neither run user rendering code nor copy a throwable message that may carry credentials. Aggregate diagnostics print counts instead of contents: `GroupValues` prints its member count, `ExecutorWaitReport` its component count (a wait cycle component its member, cycle, and witness counts), and `ThreadPoolStarvationReport` its evidence and unsupported-executor counts without the sampling failure message, with details still available through the existing accessors (`ThreadPoolStarvationReport.failureMessage()` keeps the message for explicit inspection). `ScopedCallable` renders the user task code by identity. These formats remain diagnostic and are not a parsing contract.
+- Align the library's diagnostic strings with Guava's `ListenableFuture` rendering philosophy. Future views now render Guava's identity-bearing envelope: the internal execution and adopted-member futures name their task or member and phase hint while pending (the race-safe `pendingToString()` hook), `ImmediateResult.asFuture()` renders `ImmediateResult.AsFuture@identityHash[status=...]` with the always-terminal success or failure branch instead of the Guava delegate's full value, a task future renders `Task@identityHash[status=..., execution=..., task='name']`, with the live execution state omitted for a view with no direct execution, without the clock-dependent remaining budget and redoes the terminal branch when a completion lands mid-render, and the read-only completion and group-values views render their own `ReadOnlyView@identityHash[status=...]` envelope instead of their sink's. A success value renders as `SimpleClassName@identityHash` ("null" when null, "this future" for self-reference) in `ImmediateResult` and `TaskTermination`; a failure renders as its type only in `ImmediateResult`, `FailureCause`, `Task`, and batch reports, so logging a result can neither run user rendering code nor copy a throwable message that may carry credentials. Aggregate diagnostics print counts instead of contents: `GroupValues` prints its member count, and `ExecutorWaitReport` its component count (a wait cycle component its member, cycle, and witness counts), with details still available through the existing accessors. These formats remain diagnostic and are not a parsing contract.
 
 
 ## [0.4.1] - 2026-11-07
