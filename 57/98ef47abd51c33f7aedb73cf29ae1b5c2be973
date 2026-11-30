@@ -1,0 +1,35 @@
+.agents/skills/ask-prophet/SKILL.md
+  s_de002bbf2197a6::t_9237f0b98366e2 55,58-59,62-63,68-71
+.agents/skills/ask-prophet/references/kiro-cli.md
+  s_de002bbf2197a6::t_3e2e56c9b472bc 73-78
+  s_de002bbf2197a6::t_f57214cea8f5c5 108-110
+  s_de002bbf2197a6::t_314bd68416ff11 89-94
+.agents/skills/ask-prophet/scripts/ask_prophet.py
+  s_de002bbf2197a6::t_6491d711fe7213 237,239
+  s_de002bbf2197a6::t_c3a694c962fc0d 381
+  s_de002bbf2197a6::t_334b83d7ec45fd 400-403
+  s_de002bbf2197a6::t_3c93899cda6c5b 408-411
+  s_de002bbf2197a6::t_75cb169f1622eb 436
+  s_de002bbf2197a6::t_48db31395363f4 298-299
+  s_de002bbf2197a6::t_ec58452979f7f8 143-145
+  s_de002bbf2197a6::t_e15a3ea8729c66 273,276-278
+  s_de002bbf2197a6::t_bdb00acc726678 231-236,238,240-248
+  s_de002bbf2197a6::t_c59f70d75c50e0 123
+  s_de002bbf2197a6::t_7e9c326c64bb88 335-336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "5798ef47abd51c33f7aedb73cf29ae1b5c2be973",
+  "prompts": {},
+  "sessions": {
+    "s_de002bbf2197a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "630ce045-4703-44d0-8095-5c7318fc5fa2",
+        "model": "deepseek/deepseek-flash"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
