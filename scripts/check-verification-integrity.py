@@ -166,8 +166,11 @@ _GLOBAL_SLOT_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
 )
 # The scopeTermination() alias was removed from the batch, group, and combined results; the one
 # assertion that compared the alias with termination() has nothing left to compare.
+# scopeTerminationPrefersTheFailureOverAReplayOfFailFastCancellation was renamed
+# terminationPrefersTheFailureOverAReplayOfFailFastCancellation with its remaining termination()
+# assertions unchanged.
 _SCOPE_TERMINATION_ALIAS_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
-    {(f"{_CORE_TESTS}TaskBatchResultTest.java", "V4", "scopeTerminationPrefersTheFailureOverAReplayOfFailFastCancellation")}
+    {(f"{_CORE_TESTS}TaskBatchResultTest.java", "V2", "scopeTerminationPrefersTheFailureOverAReplayOfFailFastCancellation")}
 )
 # The arrival-order ScopeTerminationAccumulator was removed with its own unit test; the scope
 # termination is now derived at freeze time (design/task-termination-and-scope.md section 4).

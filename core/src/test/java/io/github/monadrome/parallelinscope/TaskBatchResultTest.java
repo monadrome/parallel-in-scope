@@ -255,7 +255,7 @@ public class TaskBatchResultTest {
     }
 
     @Test
-    public void scopeTerminationPrefersTheFailureOverAReplayOfFailFastCancellation() {
+    public void terminationPrefersTheFailureOverAReplayOfFailFastCancellation() {
         CancellationToken token = new CancellationToken();
         token.failFastCancel();
         Task<String> cancelled = Task.of("batch", token, Futures.<String>immediateCancelledFuture());
