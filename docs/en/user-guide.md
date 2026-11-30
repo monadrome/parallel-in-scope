@@ -762,6 +762,10 @@ bound values. A shallow
 copier can still leave mutable contents of a `Map`, `List`, or context object shared. Use immutable, copy-on-write,
 or explicitly deep-copied values when isolation is required.
 
+Do not substitute TTL's `TtlExecutors.getTtlExecutor(MoreExecutors.directExecutor())`. When the TTL Java agent is
+loaded, that call returns the direct executor unchanged, so a callback's TTL changes, including a `remove()`, stay
+on the calling thread afterwards and the configured copier never runs.
+
 When a listener belongs to the registration context rather than the completion thread, use the explicit
 registration-context executor:
 

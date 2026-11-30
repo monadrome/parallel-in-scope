@@ -284,8 +284,13 @@ Capture, Replay, Restore (CRR) only restores TTL bindings and does not guarantee
 the bound values: mutable `Map`s, `List`s, or context objects may still be shared by multiple
 listeners under the default copier. When value-level isolation is needed, you MUST use
 immutable/copy-on-write values or configure a TTL copier providing deep copies.
-Calling `TtlRunnable.get` inside `execute` is excluded, as that would defer the capture until
-after the current command has already started executing.
+TTL's own wrappers do not replace this executor in every deployment. Without the TTL agent,
+`TtlExecutors.getTtlExecutor(MoreExecutors.directExecutor())` behaves the same; with the agent
+loaded, it returns the direct executor unchanged (the agent short-circuit in §6), so a
+command's TTL writes, including a `remove()`, stay on the calling thread and the copier never
+runs. Wrapping each command with `TtlRunnable.get` inside `execute` captures at the same point
+and restores in both deployments, but its strict form throws on a command that is already a
+`TtlRunnable`, which this executor accepts.
 This API covers application callbacks only and does not replace the library's internal
 framework direct callbacks, avoiding expanding application context over the future's
 bookkeeping and completion notification.
@@ -418,3 +423,4 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 | Promising to cover code task code escapes asynchronously | Java 8 cannot stop user code from switching threads; only rules + negative tests can expose it (P4) |
 | Promising to propagate arbitrary `ThreadLocal`s/MDC | The propagation set is closed (A3) |
 | Optional Listening wrapping | `ListenableFuture` is an internal implementation detail; the external contract is `TaskBatchResult`/`TaskGroupResult` |
+| Replacing `ContextExecutors` with a recipe on TTL's own wrappers | The recipe fails as §5.4.1 describes: under the TTL agent `getTtlExecutor(directExecutor())` returns the executor unchanged and stops restoring the caller's bindings, and the strict `TtlRunnable.get` form throws on a pre-wrapped command. Deleting two methods would hand both traps to every caller |

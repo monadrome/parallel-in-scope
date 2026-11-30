@@ -668,6 +668,10 @@ activeContextExecutor.execute(callback);
 绑定值深拷贝。使用浅 copier 时，`Map`、`List` 或上下文对象的内部值仍可能共享；需要隔离时应使用不可变、
 写时复制或明确的深拷贝值。
 
+不要用 TTL 自带的 `TtlExecutors.getTtlExecutor(MoreExecutors.directExecutor())` 代替它：加载 TTL Java agent
+时，该调用原样返回 direct executor，回调对 TTL 的修改（包括 `remove()`）会在回调结束后留在调用线程上，
+配置的 copier 也不会运行。
+
 如果 listener 属于注册者，而不是完成线程，使用专门保存注册上下文的 executor：
 
 ```java
