@@ -132,7 +132,7 @@ jobs:
 
       - name: Upload race-claim evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: race-claims-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.java-version }}
           path: target/race-claims/
@@ -171,7 +171,7 @@ jobs:
 
       - name: Upload build test reports
         if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-test-reports-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -210,7 +210,7 @@ jobs:
 
       - name: Upload hidden contract test reports
         if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: hidden-contract-test-reports-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -279,7 +279,7 @@ jobs:
 
       - name: Upload runtime test reports
         if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runtime-test-reports-${{ matrix.java-version }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
