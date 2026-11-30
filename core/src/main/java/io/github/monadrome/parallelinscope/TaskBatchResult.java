@@ -23,33 +23,53 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Aggregate reads follow the same rule as {@link TaskGroupResult}: {@link #orThrow()} is the
  * failure gate, and {@link #valuesOrThrow()} passes through it. The selected failure is the first
- * element in input order whose outcome is {@code USER_FAILURE} or {@code SUBMISSION_FAILURE}; it is
+ * element in input order whose termination is a failure; it is
  * rethrown as-is when unchecked and wrapped in {@link CompletionException} when checked. A batch
  * that did not succeed without recording such a failure throws {@link CancellationException}.
+ *
+ * <p>Under {@link JoinPolicy#FAIL_FAST} a failed batch typically holds the failure, the elements
+ * that succeeded before it, and siblings cancelled with {@link
+ * CancellationReason.Kind#ABORTED_BY_FAIL_FAST}. Under {@link JoinPolicy#AWAIT_ALL} every element
+ * holds its own outcome; only a deadline, a {@code cancelOn} source, or an enclosing scope cancels
+ * elements.
  *
  * <p>Terminal results do not prove resource release: cancellation can settle before an execution exits.
  * Check executionExitConfirmed before releasing resources shared by this batch's direct executions.
  * Nested calls must separately confirm their own execution exit; confirmation is not transitive.
  * Task-local resources belong in the execution's try-with-resources. This snapshot never discovers or
  * closes user objects.
- *
- * @since 0.3.0
  */
 public final class TaskBatchResult<T> {
     private final String batchName;
     private final List<ImmediateResult<T>> results;
-    private final List<@Nullable TaskCompletion<T>> completions;
+    private final List<@Nullable TaskExitObservation<T>> completions;
     private final Map<String, Integer> unexitedExecutions;
+    private final ScopeTermination termination;
 
     TaskBatchResult(
             String batchName,
             List<ImmediateResult<T>> results,
-            List<@Nullable TaskCompletion<T>> completions,
+            List<@Nullable TaskExitObservation<T>> completions,
             Map<String, Integer> unexitedExecutions) {
+        this(
+                batchName,
+                results,
+                completions,
+                unexitedExecutions,
+                ScopeTermination.fromResults(batchName, ImmutableList.copyOf(results)));
+    }
+
+    TaskBatchResult(
+            String batchName,
+            List<ImmediateResult<T>> results,
+            List<@Nullable TaskExitObservation<T>> completions,
+            Map<String, Integer> unexitedExecutions,
+            ScopeTermination scopeTermination) {
         this.batchName = batchName;
         this.results = ImmutableList.copyOf(results);
         this.completions = Collections.unmodifiableList(new ArrayList<>(completions));
         this.unexitedExecutions = ImmutableMap.copyOf(unexitedExecutions);
+        this.termination = Verify.verifyNotNull(scopeTermination, "scope termination is derived before freezing");
     }
 
     /** Terminal values or failures in input order. */
@@ -57,11 +77,16 @@ public final class TaskBatchResult<T> {
         return results;
     }
 
+    /** Returns the shared three-state logical termination of this batch scope. */
+    public ScopeTermination termination() {
+        return termination;
+    }
+
     /**
      * Final observations in input order; null means execution exit or observation publication was not
      * confirmed before returning. Missing entries remain missing in this frozen snapshot.
      */
-    public List<@Nullable TaskCompletion<T>> completions() {
+    public List<@Nullable TaskExitObservation<T>> completions() {
         return completions;
     }
 
@@ -97,7 +122,7 @@ public final class TaskBatchResult<T> {
 
     /**
      * Returns this result when every element succeeded; otherwise throws the selected failure. The
-     * first {@code USER_FAILURE} or {@code SUBMISSION_FAILURE} element in input order is selected
+     * first failed element in input order is selected
      * and rethrown as-is when unchecked, wrapped in {@link CompletionException} when checked. When
      * no element recorded such a failure, the first non-successful element's cancellation is thrown
      * as a {@link CancellationException}.
@@ -105,7 +130,6 @@ public final class TaskBatchResult<T> {
      * @return this result
      * @throws CompletionException wrapping the recorded failure when it is checked
      * @throws CancellationException when no element recorded a failure
-     * @since 0.4.0
      */
     @CanIgnoreReturnValue
     public TaskBatchResult<T> orThrow() {
@@ -129,27 +153,21 @@ public final class TaskBatchResult<T> {
         return this;
     }
 
-    /**
-     * Counts terminal outcomes of every element.
-     *
-     * @return an immutable count per outcome; outcomes that did not occur are absent
-     * @since 0.4.0
-     */
-    public Map<TaskOutcome, Integer> outcomeCounts() {
-        EnumMap<TaskOutcome, Integer> counts = new EnumMap<>(TaskOutcome.class);
+    /** Counts task-level termination branches without conflating cancellation causes. */
+    public Map<TaskTermination.Kind, Integer> terminationKindCounts() {
+        EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
         for (ImmediateResult<T> result : results) {
-            counts.merge(result.outcome(), 1, Integer::sum);
+            counts.merge(result.termination().kind(), 1, Integer::sum);
         }
         return Maps.immutableEnumMap(counts);
     }
 
     /**
-     * The first element in input order whose outcome is {@code USER_FAILURE} or {@code
-     * SUBMISSION_FAILURE}. Empty when no element recorded a failure, including a batch that ended by
-     * deadline or cancellation alone. Locate the element with {@code results().indexOf(...)}.
+     * The first element in input order whose termination is a failure. Empty when no element
+     * recorded a failure, including a batch that ended by deadline or cancellation alone. Locate
+     * the element with {@code results().indexOf(...)}.
      *
      * @return the first failed element's result, or empty
-     * @since 0.4.0
      */
     public Optional<ImmediateResult<T>> failedTaskResult() {
         for (ImmediateResult<T> result : results) {
@@ -161,13 +179,13 @@ public final class TaskBatchResult<T> {
     }
 
     /**
-     * A one-line summary for logs: the {@link #outcomeCounts()} and the first recorded failure's
-     * message, as in {@code SUCCESS:2,USER_FAILURE:1 | firstException=boom}. The format is
+     * A one-line summary for logs: the {@link #terminationKindCounts()} and the first recorded
+     * failure's message, as in {@code SUCCESS:2,FAILED:1 | firstException=boom}. The format is
      * diagnostic, not a parsing contract.
      */
     public String reportString() {
         StringBuilder text =
-                new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(outcomeCounts()));
+                new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(terminationKindCounts()));
         failedTaskResult()
                 .map(ImmediateResult::failure)
                 .ifPresent(failure -> text.append(" | firstException=").append(failure.getMessage()));
@@ -179,7 +197,7 @@ public final class TaskBatchResult<T> {
     }
 
     static boolean isRecordedFailure(ImmediateResult<?> result) {
-        return result.outcome() == TaskOutcome.USER_FAILURE || result.outcome() == TaskOutcome.SUBMISSION_FAILURE;
+        return result.termination().kind() == TaskTermination.Kind.FAILED;
     }
 
     /** The exception an aggregate read throws for a selected failure; an Error is thrown directly. */
@@ -195,7 +213,9 @@ public final class TaskBatchResult<T> {
         if (cause instanceof CancellationException) {
             return (CancellationException) cause;
         }
-        LeanCancellationException cancelled = new LeanCancellationException(messagePrefix + result.outcome());
+        CancellationReason reason =
+                Verify.verifyNotNull(result.cancellationReason(), "a cancelled result carries no cancellation reason");
+        LeanCancellationException cancelled = new LeanCancellationException(messagePrefix + reason.kind());
         cancelled.initCause(cause);
         return cancelled;
     }

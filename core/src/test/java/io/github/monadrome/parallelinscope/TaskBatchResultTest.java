@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -36,14 +37,14 @@ public class TaskBatchResultTest {
 
         TaskBatch.BatchReport report = batch.report();
 
-        assertThat(report.stateCounts())
-                .containsEntry(TaskOutcome.SUCCESS, 1)
-                .containsEntry(TaskOutcome.USER_FAILURE, 2)
-                .containsEntry(TaskOutcome.MEMBER_CANCELLED, 1)
+        assertThat(report.terminationCounts())
+                .containsEntry(TaskTermination.Kind.SUCCESS, 1)
+                .containsEntry(TaskTermination.Kind.FAILED, 2)
+                .containsEntry(TaskTermination.Kind.CANCELLED, 1)
                 .hasSize(3);
+        assertThat(report.pending()).isZero();
         assertThat(report.firstException()).isSameAs(firstFailure);
-        assertThat(batch.reportString())
-                .isEqualTo("SUCCESS:1,USER_FAILURE:2,MEMBER_CANCELLED:1 | firstException=first failure");
+        assertThat(batch.reportString()).isEqualTo("SUCCESS:1,FAILED:2,CANCELLED:1 | firstException=first failure");
     }
 
     @Test
@@ -57,30 +58,47 @@ public class TaskBatchResultTest {
         pending.set("now done");
         TaskBatch.BatchReport afterCompletion = batch.report();
 
-        assertThat(beforeCompletion.stateCounts())
-                .containsEntry(TaskOutcome.RUNNING, 1)
-                .containsEntry(TaskOutcome.SUCCESS, 1);
-        assertThat(afterCompletion.stateCounts())
-                .containsOnlyKeys(TaskOutcome.SUCCESS)
-                .containsEntry(TaskOutcome.SUCCESS, 2);
+        assertThat(beforeCompletion.terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.SUCCESS)
+                .containsEntry(TaskTermination.Kind.SUCCESS, 1);
+        assertThat(beforeCompletion.pending()).isEqualTo(1);
+        assertThat(afterCompletion.terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.SUCCESS)
+                .containsEntry(TaskTermination.Kind.SUCCESS, 2);
+        assertThat(afterCompletion.pending()).isZero();
     }
 
     @Test
     public void report_emptyBatchHasNoStatesOrException() {
         TaskBatch<String> batch = TaskBatch.of(Collections.<TaskFuture<String>>emptyList());
 
-        assertThat(batch.report().stateCounts()).isEmpty();
+        assertThat(batch.report().terminationCounts()).isEmpty();
+        assertThat(batch.report().pending()).isZero();
         assertThat(batch.report().firstException()).isNull();
         assertThat(batch.reportString()).isEmpty();
     }
 
     @Test
-    public void report_deliversEveryElementAsATaskFuture() {
+    public void report_deliversEveryElementAsATaskFutureInInputOrder() {
         CancellationToken token = new CancellationToken();
-        TaskBatch<String> batch = TaskBatch.of(Arrays.asList(
-                task(token, Futures.immediateFuture("ok")), task(token, Futures.immediateCancelledFuture())));
+        TaskFuture<String> first = task(token, Futures.immediateFuture("ok"));
+        TaskFuture<String> second = task(token, Futures.immediateCancelledFuture());
+        TaskBatch<String> batch = TaskBatch.of(Arrays.asList(first, second));
 
-        assertThat(batch.results()).allSatisfy(future -> assertThat(future).isNotNull());
+        assertThat(batch.results()).containsExactly(first, second);
+    }
+
+    @Test
+    public void batchReport_toStringIncludesCountsAndTheFirstExceptionsTypeOnly() {
+        RuntimeException failure = new RuntimeException("boom");
+        TaskBatch.BatchReport report =
+                new TaskBatch.BatchReport(Collections.singletonMap(TaskTermination.Kind.FAILED, 1), 0, failure);
+
+        // The message stays out of the diagnostic: it can carry credentials, and the throwable's
+        // own rendering may throw.
+        assertThat(report.toString())
+                .isEqualTo(
+                        "BatchReport{terminationCounts={FAILED=1}, pending=0, firstException=java.lang.RuntimeException}");
     }
 
     @Test
@@ -98,24 +116,26 @@ public class TaskBatchResultTest {
     }
 
     @Test
-    public void batchReport_defensivelyCopiesAndExposesUnmodifiableStateCounts() {
-        Map<TaskOutcome, Integer> source = new EnumMap<>(TaskOutcome.class);
-        source.put(TaskOutcome.SUCCESS, 1);
-        TaskBatch.BatchReport report = new TaskBatch.BatchReport(source, null);
+    public void batchReport_defensivelyCopiesAndExposesUnmodifiableTerminationCounts() {
+        Map<TaskTermination.Kind, Integer> source = new EnumMap<>(TaskTermination.Kind.class);
+        source.put(TaskTermination.Kind.SUCCESS, 1);
+        TaskBatch.BatchReport report = new TaskBatch.BatchReport(source, 0, null);
 
-        source.put(TaskOutcome.USER_FAILURE, 1);
+        source.put(TaskTermination.Kind.FAILED, 1);
 
-        assertThat(report.stateCounts()).containsOnlyKeys(TaskOutcome.SUCCESS).containsEntry(TaskOutcome.SUCCESS, 1);
-        assertThatThrownBy(() -> report.stateCounts().put(TaskOutcome.MEMBER_CANCELLED, 1))
+        assertThat(report.terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.SUCCESS)
+                .containsEntry(TaskTermination.Kind.SUCCESS, 1);
+        assertThatThrownBy(() -> report.terminationCounts().put(TaskTermination.Kind.CANCELLED, 1))
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @SuppressWarnings("NullAway")
     @Test
-    public void batchReport_rejectsNullStateCounts() {
+    public void batchReport_rejectsNullTerminationCounts() {
         RuntimeException failure = new RuntimeException("failure");
 
-        assertThatThrownBy(() -> new TaskBatch.BatchReport(null, failure)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new TaskBatch.BatchReport(null, 0, failure)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -171,6 +191,9 @@ public class TaskBatchResultTest {
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(IllegalStateException.class)
                     .hasRootCauseMessage("recorded failure");
+            TaskBatchResult<Integer> frozen = batch.finish();
+            assertThat(frozen.termination().kind()).isEqualTo(ScopeTermination.Kind.FAILED);
+            assertThat(frozen.termination().failure()).hasMessage("recorded failure");
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -204,9 +227,9 @@ public class TaskBatchResultTest {
                 task(token, Futures.<String>immediateCancelledFuture()),
                 task(token, Futures.<String>immediateCancelledFuture())));
 
-        assertThat(batch.report().stateCounts())
-                .containsOnlyKeys(TaskOutcome.TIMEOUT)
-                .containsEntry(TaskOutcome.TIMEOUT, 2);
+        assertThat(batch.report().terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.CANCELLED)
+                .containsEntry(TaskTermination.Kind.CANCELLED, 2);
     }
 
     @Test
@@ -220,9 +243,9 @@ public class TaskBatchResultTest {
         TaskBatch<String> batch = TaskBatch.of(Arrays.asList(failed, sibling));
 
         assertThat(token.state()).isEqualTo(CancellationToken.State.FAIL_FAST);
-        assertThat(batch.report().stateCounts())
-                .containsEntry(TaskOutcome.USER_FAILURE, 1)
-                .containsEntry(TaskOutcome.FAIL_FAST, 1)
+        assertThat(batch.report().terminationCounts())
+                .containsEntry(TaskTermination.Kind.FAILED, 1)
+                .containsEntry(TaskTermination.Kind.CANCELLED, 1)
                 .hasSize(2);
         assertThat(batch.report().firstException()).hasMessage("boom");
         assertThat(aggregate).isDone();
@@ -232,15 +255,105 @@ public class TaskBatchResultTest {
     }
 
     @Test
+    public void terminationPrefersTheFailureOverAReplayOfFailFastCancellation() {
+        CancellationToken token = new CancellationToken();
+        token.failFastCancel();
+        Task<String> cancelled = Task.of("batch", token, Futures.<String>immediateCancelledFuture());
+        IllegalStateException boom = new IllegalStateException("boom");
+        Task<String> failed = Task.of("batch", token, Futures.immediateFailedFuture(boom));
+
+        TaskBatchResult<String> result =
+                TaskBatch.of(Arrays.asList(cancelled, failed)).finish();
+
+        assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.FAILED);
+        assertThat(result.termination().failure()).isSameAs(boom);
+        assertThat(result.termination().failedTask()).isNull();
+    }
+
+    @Test
+    public void finish_attributesADirectCallerCancellationWithoutARecordedPrimaryToTheCaller() {
+        CancellationToken token = new CancellationToken();
+        TaskBatch<String> batch = TaskBatch.of(
+                ExecutionExitTracker.empty(),
+                Futures.immediateVoidFuture(),
+                Collections.singletonList(task(token, Futures.immediateFuture("ok"))),
+                token,
+                null);
+        token.cancelFromCaller();
+
+        TaskBatchResult<String> result = batch.finish();
+
+        // Every element succeeded, so no element names the termination; the batch is still
+        // attributed to the caller's own cancellation, not to a success derived from the results.
+        assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
+        assertThat(verifyNotNull(result.termination().cancellationReason()).kind())
+                .isEqualTo(CancellationReason.Kind.CANCELLED_BY_CALLER);
+        assertThat(verifyNotNull(result.termination().cancellationReason()).source())
+                .isEqualTo("batch");
+    }
+
+    @Test
+    public void finish_overridesARecordedElementCancellationWithTheCallerAttribution() {
+        CancellationToken token = new CancellationToken();
+        // Cancel first: the element pins its settle attribution through the already-committed
+        // token, which records CANCELLED_BY_PARENT_SCOPE rather than the caller attribution.
+        token.cancelFromCaller();
+        TaskBatch<String> batch = TaskBatch.of(
+                ExecutionExitTracker.empty(),
+                Futures.immediateVoidFuture(),
+                Collections.singletonList(task(token, Futures.<String>immediateCancelledFuture())),
+                token,
+                null);
+
+        TaskBatchResult<String> result = batch.finish();
+
+        assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
+        assertThat(verifyNotNull(result.termination().cancellationReason()).kind())
+                .isEqualTo(CancellationReason.Kind.CANCELLED_BY_CALLER);
+    }
+
+    @Test
+    public void finish_keepsTheFrameworkCancellationPrimaryWhenTheCallerDidNotCommit() {
+        CancellationToken deadline = new CancellationToken();
+        deadline.timeoutCancel();
+        TaskBatchResult<String> deadlineResult = TaskBatch.of(
+                        ExecutionExitTracker.empty(),
+                        Futures.immediateVoidFuture(),
+                        Collections.singletonList(task(deadline, Futures.<String>immediateCancelledFuture())),
+                        deadline,
+                        null)
+                .finish();
+
+        CancellationToken failFast = new CancellationToken();
+        failFast.failFastCancel();
+        // The later caller cancel loses the first-wins commit, so this is not a caller cancellation.
+        failFast.cancelFromCaller();
+        TaskBatchResult<String> failFastResult = TaskBatch.of(
+                        ExecutionExitTracker.empty(),
+                        Futures.immediateVoidFuture(),
+                        Collections.singletonList(task(failFast, Futures.<String>immediateCancelledFuture())),
+                        failFast,
+                        null)
+                .finish();
+
+        assertThat(verifyNotNull(deadlineResult.termination().cancellationReason())
+                        .kind())
+                .isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);
+        assertThat(verifyNotNull(failFastResult.termination().cancellationReason())
+                        .kind())
+                .isEqualTo(CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
+    }
+
+    @Test
     public void report_attributesCancellationOfWholeBatchToGroupCancelled() {
         CancellationToken token = new CancellationToken();
         token.cancel();
         TaskBatch<String> batch =
                 TaskBatch.of(Collections.singletonList(task(token, Futures.<String>immediateCancelledFuture())));
 
-        assertThat(batch.report().stateCounts())
-                .containsOnlyKeys(TaskOutcome.GROUP_CANCELLED)
-                .containsEntry(TaskOutcome.GROUP_CANCELLED, 1);
+        assertThat(batch.report().terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.CANCELLED)
+                .containsEntry(TaskTermination.Kind.CANCELLED, 1);
     }
 
     @Test
@@ -257,13 +370,13 @@ public class TaskBatchResultTest {
         assertThat(TaskBatch.of(Collections.singletonList(
                                 task(propagatedTimeout, Futures.<String>immediateCancelledFuture())))
                         .report()
-                        .stateCounts())
-                .containsOnlyKeys(TaskOutcome.TIMEOUT);
+                        .terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.CANCELLED);
         assertThat(TaskBatch.of(Collections.singletonList(
                                 task(propagatedCancel, Futures.<String>immediateCancelledFuture())))
                         .report()
-                        .stateCounts())
-                .containsOnlyKeys(TaskOutcome.GROUP_CANCELLED);
+                        .terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.CANCELLED);
     }
 
     @Test
@@ -273,9 +386,9 @@ public class TaskBatchResultTest {
                 TaskBatch.of(Collections.singletonList(task(token, Futures.<String>immediateCancelledFuture())));
 
         assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
-        assertThat(batch.report().stateCounts())
-                .containsOnlyKeys(TaskOutcome.MEMBER_CANCELLED)
-                .containsEntry(TaskOutcome.MEMBER_CANCELLED, 1);
+        assertThat(batch.report().terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.CANCELLED)
+                .containsEntry(TaskTermination.Kind.CANCELLED, 1);
     }
 
     @Test
@@ -289,9 +402,9 @@ public class TaskBatchResultTest {
         Task<String> interrupted = task(token, Futures.immediateFailedFuture(new InterruptedException("interrupted")));
         TaskBatch<String> batch = TaskBatch.of(Arrays.asList(checkpointFailure, interrupted));
 
-        assertThat(batch.report().stateCounts())
-                .containsOnlyKeys(TaskOutcome.TIMEOUT)
-                .containsEntry(TaskOutcome.TIMEOUT, 2);
+        assertThat(batch.report().terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.CANCELLED)
+                .containsEntry(TaskTermination.Kind.CANCELLED, 2);
         assertThat(batch.report().firstException()).isNull();
     }
 
@@ -302,9 +415,9 @@ public class TaskBatchResultTest {
                 task(token, Futures.immediateFailedFuture(new LeanCancellationException("spontaneous")))));
 
         assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
-        assertThat(batch.report().stateCounts())
-                .containsOnlyKeys(TaskOutcome.USER_FAILURE)
-                .containsEntry(TaskOutcome.USER_FAILURE, 1);
+        assertThat(batch.report().terminationCounts())
+                .containsOnlyKeys(TaskTermination.Kind.FAILED)
+                .containsEntry(TaskTermination.Kind.FAILED, 1);
     }
 
     private static <T> Task<T> task(CancellationToken token, ListenableFuture<T> delegate) {

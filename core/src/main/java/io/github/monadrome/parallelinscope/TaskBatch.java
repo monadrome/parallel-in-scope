@@ -1,7 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
-import static com.google.common.collect.Maps.toImmutableEnumMap;
 
 import com.google.common.base.Joiner;
 import com.google.common.base.Supplier;
@@ -17,12 +16,12 @@ import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
-import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,11 +33,8 @@ import org.jspecify.annotations.Nullable;
  * stays a plain future.
  *
  * @param <T> the result type of individual tasks
- * @author Eric Lin (linqinghua4 at gmail dot com)
  */
 final class TaskBatch<T> implements AutoCloseable {
-
-    private static final Logger LOGGER = Logger.getLogger(TaskBatch.class.getName());
 
     private final ListenableFuture<?> submitCanceller;
     private final List<TaskFuture<T>> results;
@@ -49,7 +45,7 @@ final class TaskBatch<T> implements AutoCloseable {
     private final ListenableFuture<?> observationsReady;
 
     /** Shared full-list view, initialized only for internal observation requests. */
-    private final Supplier<ListenableFuture<List<TaskCompletion<T>>>> completionView;
+    private final Supplier<ListenableFuture<List<TaskExitObservation<T>>>> completionView;
 
     private TaskBatch(
             ListenableFuture<?> submitCanceller,
@@ -62,12 +58,12 @@ final class TaskBatch<T> implements AutoCloseable {
         this.executionExit = checkNotNull(executionExit, "executionExit cannot be null");
         this.token = token;
         this.closeGrace = closeGrace;
-        ImmutableList.Builder<ListenableFuture<TaskCompletion<T>>> observations =
+        ImmutableList.Builder<ListenableFuture<TaskExitObservation<T>>> observations =
                 ImmutableList.builderWithExpectedSize(this.results.size());
         for (TaskFuture<T> element : this.results) {
             observations.add(((Task<T>) element).observationView());
         }
-        ImmutableList<ListenableFuture<TaskCompletion<T>>> inputs = observations.build();
+        ImmutableList<ListenableFuture<TaskExitObservation<T>>> inputs = observations.build();
         this.observationsReady = Futures.whenAllSucceed(inputs).call(() -> null, MoreExecutors.directExecutor());
         this.completionView = Suppliers.memoize(() -> aggregateObservations(inputs));
     }
@@ -77,20 +73,14 @@ final class TaskBatch<T> implements AutoCloseable {
      * available. A failed aggregate is an implementation defect and fails the sink rather than
      * leaving it pending.
      */
-    private static <T> ListenableFuture<List<TaskCompletion<T>>> aggregateObservations(
-            List<ListenableFuture<TaskCompletion<T>>> observations) {
-        /*
-         * Each element observation waits for both future settlement and execution exit. The aggregate
-         * therefore needs no additional execution-exit check. The element observation futures only fail
-         * on a publication defect; ordinary task failure is carried as observation data.
-         */
-
-        SettableFuture<List<TaskCompletion<T>>> sink = SettableFuture.create();
+    private static <T> ListenableFuture<List<TaskExitObservation<T>>> aggregateObservations(
+            List<ListenableFuture<TaskExitObservation<T>>> observations) {
+        SettableFuture<List<TaskExitObservation<T>>> sink = SettableFuture.create();
         Futures.addCallback(
                 Futures.allAsList(observations),
-                new FutureCallback<List<TaskCompletion<T>>>() {
+                new FutureCallback<List<TaskExitObservation<T>>>() {
                     @Override
-                    public void onSuccess(@Nullable List<TaskCompletion<T>> completions) {
+                    public void onSuccess(@Nullable List<TaskExitObservation<T>> completions) {
                         sink.set(ImmutableList.copyOf(Verify.verifyNotNull(completions)));
                     }
 
@@ -150,13 +140,13 @@ final class TaskBatch<T> implements AutoCloseable {
         ExecutionExitTracker.awaitSettledUninterruptibly(
                 terminal.observationView(), budget, start, "terminal observation signal");
         TaskBatchResult<T> frozen = freezeResults();
-        ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, attributionAtSettle(terminal));
-        TaskCompletion<C> terminalObservation = null;
-        ListenableFuture<TaskCompletion<C>> observation = terminal.observationView();
+        ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, terminationAtSettle(terminal));
+        TaskExitObservation<C> terminalObservation = null;
+        ListenableFuture<TaskExitObservation<C>> observation = terminal.observationView();
         if (observation.isDone()) {
             try {
-                terminalObservation =
-                        TaskCompletion.withResult(Verify.verifyNotNull(Futures.getDone(observation)), terminalResult);
+                terminalObservation = TaskExitObservation.withResult(
+                        Verify.verifyNotNull(Futures.getDone(observation)), terminalResult);
             } catch (ExecutionException impossible) {
                 throw new AssertionError("terminal observation cannot fail", impossible);
             }
@@ -172,7 +162,6 @@ final class TaskBatch<T> implements AutoCloseable {
         try {
             Uninterruptibles.getUninterruptibly(submitCanceller);
         } catch (ExecutionException | CancellationException settled) {
-            // A cancelled submission loop is already stopped; prepared tasks cannot start late.
         }
     }
 
@@ -192,47 +181,44 @@ final class TaskBatch<T> implements AutoCloseable {
     @SuppressWarnings("EmptyCatch")
     private static void awaitAttribution(TaskFuture<?> task) {
         try {
-            Uninterruptibles.getUninterruptibly(settledAttributionOf(task));
-        } catch (ExecutionException reportedWhenFrozen) {
+            Uninterruptibles.getUninterruptibly(settledTerminationOf(task));
+        } catch (ExecutionException ignored) {
         }
     }
 
     /**
-     * The outcome a batch freezes for a settled task: the attribution pinned when it settled, so a
-     * fail-fast cascade committed by the task's own failure cannot reattribute it.
+     * The termination a batch freezes for a settled task: the attribution pinned when it settled,
+     * so a fail-fast cascade committed by the task's own failure cannot reattribute it.
      */
-    private static TaskOutcome attributionAtSettle(TaskFuture<?> task) {
+    private static <T> TaskTermination<T> terminationAtSettle(TaskFuture<T> task) {
         try {
-            return Verify.verifyNotNull(Futures.getDone(settledAttributionOf(task)));
-        } catch (ExecutionException classificationFailure) {
-            throw new AssertionError("settled task attribution cannot fail", classificationFailure.getCause());
+            return Verify.verifyNotNull(Futures.getDone(settledTerminationOf(task)));
+        } catch (ExecutionException failure) {
+            throw new AssertionError("settled task attribution cannot fail", failure.getCause());
         }
     }
 
     /**
-     * The settle attribution of a batch task. Every task this class freezes is a view built by
-     * {@link Task#attributedOnSettle}: the constructor and both factories are package-private, and
-     * the batch submission paths are their only producers.
+     * The settle termination of a batch task. Every task this class freezes is a pinned view built
+     * by {@link Task#of(String, CancellationToken, ListenableFuture)}: the constructor and both
+     * factories are package-private, and the batch submission paths are their only producers.
      */
-    private static ListenableFuture<TaskOutcome> settledAttributionOf(TaskFuture<?> task) {
-        return Verify.verifyNotNull(
-                ((Task<?>) task).settledAttribution(),
-                "batch task '%s' carries no settle attribution",
-                task.taskName());
+    private static <T> ListenableFuture<TaskTermination<T>> settledTerminationOf(TaskFuture<T> task) {
+        return ((Task<T>) task).terminationFuture();
     }
 
     /** Freezes per-element results and observations; every future is terminal by here. */
     private TaskBatchResult<T> freezeResults() {
         List<ImmediateResult<T>> frozen = new ArrayList<>(results.size());
-        List<@Nullable TaskCompletion<T>> observations = new ArrayList<>(results.size());
+        List<@Nullable TaskExitObservation<T>> observations = new ArrayList<>(results.size());
         for (TaskFuture<T> result : results) {
-            ImmediateResult<T> immediate = ImmediateResult.fromTask(result, attributionAtSettle(result));
+            ImmediateResult<T> immediate = ImmediateResult.fromTask(result, terminationAtSettle(result));
             frozen.add(immediate);
-            ListenableFuture<TaskCompletion<T>> observation = result.completionFuture();
+            ListenableFuture<TaskExitObservation<T>> observation = result.completionFuture();
             try {
                 observations.add(
                         observation.isDone()
-                                ? TaskCompletion.withResult(
+                                ? TaskExitObservation.withResult(
                                         Verify.verifyNotNull(Futures.getDone(observation)), immediate)
                                 : null);
             } catch (ExecutionException impossible) {
@@ -240,14 +226,55 @@ final class TaskBatch<T> implements AutoCloseable {
             }
         }
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
-        ExecutionExitTracker.warnUnfinished("batch", unfinished, LOGGER);
         String batchName = results.isEmpty() ? "" : results.get(0).taskName();
-        return new TaskBatchResult<>(batchName, frozen, observations, unfinished);
+        return new TaskBatchResult<>(
+                batchName, frozen, observations, unfinished, deriveScopeTermination(batchName, frozen));
+    }
+
+    /**
+     * Derives the batch's scope termination from its frozen element results and its token. The
+     * result depends only on frozen data, never on the order in which elements settled, so it
+     * names the same failure {@link TaskBatchResult#orThrow()} throws.
+     */
+    private ScopeTermination deriveScopeTermination(String batchName, List<ImmediateResult<T>> frozen) {
+        /* Priority: the first FAILED element in input order; the caller's own cancellation of the
+         * batch; success when no element was cancelled; the first element cancelled directly,
+         * which triggered any cascade; the first cancelled element. Every element is attributed
+         * from the one batch token, so any other cancelled element already carries the token's
+         * committed reason. */
+        ImmediateResult<T> firstCancelled = null;
+        ImmediateResult<T> firstDirectlyCancelled = null;
+        for (ImmediateResult<T> result : frozen) {
+            TaskTermination<T> termination = result.termination();
+            if (termination.kind() == TaskTermination.Kind.FAILED) {
+                return ScopeTermination.failed(Verify.verifyNotNull(termination.failureCause()), null);
+            }
+            if (termination.kind() == TaskTermination.Kind.CANCELLED) {
+                if (firstCancelled == null) {
+                    firstCancelled = result;
+                }
+                if (firstDirectlyCancelled == null
+                        && Verify.verifyNotNull(termination.cancellationReason())
+                                        .kind()
+                                == CancellationReason.Kind.CANCELLED_BY_CALLER) {
+                    firstDirectlyCancelled = result;
+                }
+            }
+        }
+        CancellationToken batchToken = token;
+        if (batchToken != null && batchToken.cancelledByCaller()) {
+            return ScopeTermination.cancelled(CancellationReason.cancelledByCaller(batchName));
+        }
+        if (firstCancelled == null) {
+            return ScopeTermination.succeeded();
+        }
+        ImmediateResult<T> named = firstDirectlyCancelled != null ? firstDirectlyCancelled : firstCancelled;
+        return ScopeTermination.cancelled(Verify.verifyNotNull(named.cancellationReason()));
     }
 
     /**
      * Returns the batch observation future: the input-ordered, immutable list of every element's
-     * final {@link TaskCompletion} snapshot — identity, submit/start/end times, queue wait,
+     * final {@link TaskExitObservation} snapshot — identity, submit/start/end times, queue wait,
      * outcome, failure, and on success the result.
      *
      * <p>Each element snapshot is published only after its future is terminal <em>and</em> its task
@@ -269,7 +296,7 @@ final class TaskBatch<T> implements AutoCloseable {
      *
      * @return the batch observation future
      */
-    public ListenableFuture<List<TaskCompletion<T>>> completionFuture() {
+    public ListenableFuture<List<TaskExitObservation<T>>> observationsFuture() {
         return Verify.verifyNotNull(completionView.get());
     }
 
@@ -323,9 +350,10 @@ final class TaskBatch<T> implements AutoCloseable {
     /**
      * Creates a result for a fully submitted batch.
      *
-     * <p>Freezing a batch ({@link #finish()}) reads every element's settle attribution, which only
-     * views built by {@link Task#attributedOnSettle} carry; a batch of other views can be read live
-     * and closed, but not frozen. The library's own use is the empty batch.
+     * <p>Freezing a batch ({@link #finish()}) reads every element's settle termination, which only
+     * pinned views built by {@link Task#of(String, CancellationToken, ListenableFuture)} carry; a
+     * batch of other views can be read live and closed, but not frozen. The library's own use is
+     * the empty batch.
      *
      * @param <T> the element result type
      * @param results the individual result futures
@@ -365,8 +393,7 @@ final class TaskBatch<T> implements AutoCloseable {
      * cancelled with the usual attribution. The close grace is a cleanup budget configured on
      * {@link BatchOptions#closeGrace(Duration)}, independent of the batch's execution timeout. When
      * never configured, the wait budget is derived from the batch's remaining deadline at close
-     * time; {@link Duration#ZERO} makes this method cancel-only. When the grace elapses with executions
-     * still running, the outstanding task names are logged at WARN level. The executor is never
+     * time; {@link Duration#ZERO} makes this method cancel-only. The executor is never
      * shut down, and user code that ignores interruption may keep running after this method
      * returns.
      *
@@ -392,9 +419,7 @@ final class TaskBatch<T> implements AutoCloseable {
                     }
                 },
                 executionExit,
-                ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token),
-                "batch '" + (results.isEmpty() ? "?" : results.get(0).taskName()) + "'",
-                LOGGER);
+                ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token));
     }
 
     /**
@@ -408,7 +433,7 @@ final class TaskBatch<T> implements AutoCloseable {
      * #reportString()} called after it read a terminal snapshot — and also covers tasks that will
      * never be entered (cancelled, rejected, or abandoned before execution). It additionally waits
      * out the observation publication barrier, so a {@code true} result also implies {@link
-     * #completionFuture()} is already done with the final snapshots. It establishes a
+     * #observationsFuture()} is already done with the final snapshots. It establishes a
      * happens-before edge from every task execution's writes to this thread; once {@code true}, the
      * result cannot be invalidated by a task starting late. {@code false} means the budget elapsed
      * while at least one execution had not exited or one future had not settled, which may include tasks
@@ -440,56 +465,69 @@ final class TaskBatch<T> implements AutoCloseable {
                 return false;
             }
         }
-        // Executions exited and futures settled, so every element observation is published or about to
-        // be: the publication barrier fires on the same signals this method just waited out, but a
-        // future's get() waiters can wake before its listeners run. Wait out that window too, so a
-        // true result guarantees completionFuture() already carries the final snapshots.
         return ExecutionExitTracker.awaitSettled(
-                completionFuture(), budgetNanos, startNanos, "batch observation signal");
+                observationsFuture(), budgetNanos, startNanos, "batch observation signal");
     }
 
     /**
-     * Generates execution report: counts tasks by outcome and extracts first failure exception.
+     * Generates execution report: counts tasks by termination branch and extracts first failure
+     * exception.
      *
      * <p>Counts reflect the futures' states at call time: an element whose execution has exited but
-     * whose future has not settled yet still reads {@code RUNNING}. For a terminal snapshot, call
+     * whose future has not settled yet still counts as pending. For a terminal snapshot, call
      * this after {@link #awaitExecutionExit(Duration)} returned {@code true} or after {@link
      * #close()} returned — both guarantee every element future is terminal.
      *
-     * <p>Each element is classified by {@link TaskFuture#outcome()} from its own token, which is
-     * the batch's single token: {@code TIMEOUT} for deadline expiry, {@code FAIL_FAST} for the
-     * cascade after a sibling failure, {@code GROUP_CANCELLED} for batch-level or propagated
-     * cancellation, and {@code MEMBER_CANCELLED} when no framework path committed (a direct
+     * <p>Each element is attributed from its own token, which is the batch's single token: {@code
+     * DEADLINE_EXCEEDED} for deadline expiry, {@code ABORTED_BY_FAIL_FAST} for the cascade after a
+     * sibling failure (only under {@link JoinPolicy#FAIL_FAST}; under {@link JoinPolicy#AWAIT_ALL}
+     * a failure cancels no sibling), {@code CANCELLED_BY_PARENT_SCOPE} for batch-level or propagated
+     * cancellation, and {@code CANCELLED_BY_CALLER} when no framework path committed (a direct
      * cancellation). A failure that merely signals observed cancellation (a cooperative checkpoint
      * or an interrupt racing the cascade cancel) is attributed the same way instead of reading
-     * {@code USER_FAILURE}. The batch shares one token across all elements, so an element whose
-     * direct cancellation <em>triggered</em> the fail-fast cascade also reads {@code FAIL_FAST};
-     * distinguishing the initiator per element requires a {@code TaskGroup}.
+     * {@code USER_CODE_FAILURE}. The batch shares one token across all elements, so an element
+     * whose direct cancellation <em>triggered</em> the fail-fast cascade keeps its own settle-time
+     * attribution ({@code CANCELLED_BY_CALLER}), pinned before the cascade committed, so the
+     * initiator stays distinguishable per element inside the batch.
      *
-     * @return a BatchReport containing outcome counts and the first exception (if any)
+     * @return a BatchReport containing termination counts and the first exception (if any)
      */
     public BatchReport report() {
-        Map<TaskOutcome, Integer> outcomeMap =
-                results.stream().collect(toImmutableEnumMap(TaskFuture::outcome, x -> 1, Integer::sum));
+        EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
+        int pending = 0;
+        for (TaskFuture<T> result : results) {
+            TaskTermination<T> termination = result.termination();
+            if (termination == null) {
+                pending++;
+            } else {
+                counts.merge(termination.kind(), 1, Integer::sum);
+            }
+        }
         Throwable firstException = results.stream()
                 .map(TaskFuture::failure)
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-        return new BatchReport(outcomeMap, firstException);
+        return new BatchReport(Maps.immutableEnumMap(counts), pending, firstException);
     }
 
     /**
      * Returns a human-readable summary string of the execution report.
      *
-     * <p>Format: {@code STATE1:count,STATE2:count | firstException=message}
+     * <p>Format: {@code KIND1:count,KIND2:count[,PENDING:count] | firstException=message}
      *
      * @return formatted report string
      */
     public String reportString() {
         BatchReport r = report();
         StringBuilder sb =
-                new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(r.stateCounts()));
+                new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(r.terminationCounts()));
+        if (r.pending() != 0) {
+            if (sb.length() != 0) {
+                sb.append(',');
+            }
+            sb.append("PENDING:").append(r.pending());
+        }
         if (r.firstException() != null) {
             sb.append(" | firstException=").append(r.firstException().getMessage());
         }
@@ -498,27 +536,41 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** Immutable report of batch task execution state. */
     static final class BatchReport {
-        private final Map<TaskOutcome, Integer> stateCounts;
+        private final Map<TaskTermination.Kind, Integer> terminationCounts;
+        private final int pending;
         private final @Nullable Throwable firstException;
 
         /**
          * Creates a batch report.
          *
-         * @param stateCounts counts keyed by terminal or current future state
+         * @param terminationCounts counts keyed by termination branch
+         * @param pending elements without a terminal termination at report time
          * @param firstException the first observed failure, or {@code null}
          */
-        BatchReport(Map<TaskOutcome, Integer> stateCounts, @Nullable Throwable firstException) {
-            this.stateCounts = Maps.immutableEnumMap(Objects.requireNonNull(stateCounts, "stateCounts cannot be null"));
+        BatchReport(
+                Map<TaskTermination.Kind, Integer> terminationCounts, int pending, @Nullable Throwable firstException) {
+            this.terminationCounts =
+                    Maps.immutableEnumMap(checkNotNull(terminationCounts, "terminationCounts cannot be null"));
+            this.pending = pending;
             this.firstException = firstException;
         }
 
         /**
-         * Provides counts by outcome, for example {@code SUCCESS=3, USER_FAILURE=1}.
+         * Provides counts by termination branch, for example {@code SUCCESS=3, FAILED=1}.
          *
-         * @return the immutable state count map, empty when the batch had no elements
+         * @return the immutable termination count map, empty when the batch had no elements
          */
-        public Map<TaskOutcome, Integer> stateCounts() {
-            return stateCounts;
+        public Map<TaskTermination.Kind, Integer> terminationCounts() {
+            return terminationCounts;
+        }
+
+        /**
+         * Returns how many elements had no terminal termination when the report was taken.
+         *
+         * @return the pending element count
+         */
+        public int pending() {
+            return pending;
         }
 
         /**
@@ -530,9 +582,16 @@ final class TaskBatch<T> implements AutoCloseable {
             return firstException;
         }
 
+        /**
+         * Returns a diagnostic string with the counts and the first failure's type only; the
+         * throwable's {@code toString} and message never run, so logging a report can neither
+         * throw nor copy a message that may carry credentials. The format is for logs and
+         * debuggers, not for parsing.
+         */
         @Override
         public String toString() {
-            return "BatchReport{stateCounts=" + stateCounts + ", firstException=" + firstException + '}';
+            return "BatchReport{terminationCounts=" + terminationCounts + ", pending=" + pending + ", firstException="
+                    + ResultObjects.renderFailure(firstException, this) + '}';
         }
     }
 }

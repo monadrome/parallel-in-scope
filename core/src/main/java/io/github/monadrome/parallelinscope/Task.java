@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import com.google.common.base.Function;
+import com.google.common.base.Verify;
 import com.google.common.util.concurrent.FluentFuture;
 import com.google.common.util.concurrent.ForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
@@ -33,28 +34,34 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
     private final String taskName;
     private final CancellationToken token;
     private final TaskObservation<T> observation;
-    private final @Nullable SettableFuture<TaskOutcome> settledAttribution;
+    private final @Nullable SettableFuture<TaskTermination<T>> settledTermination;
 
     private Task(
             String taskName,
             CancellationToken token,
             ListenableFuture<T> delegate,
             TaskObservation<T> observation,
-            @Nullable SettableFuture<TaskOutcome> settledAttribution) {
+            @Nullable SettableFuture<TaskTermination<T>> settledTermination) {
         this.taskName = Objects.requireNonNull(taskName, "taskName cannot be null");
         this.token = Objects.requireNonNull(token, "token cannot be null");
         this.delegate = Objects.requireNonNull(delegate, "delegate cannot be null");
         this.observation = Objects.requireNonNull(observation, "observation cannot be null");
-        this.settledAttribution = settledAttribution;
+        this.settledTermination = settledTermination;
     }
 
     /**
-     * Wraps a future that already represents this task's execution.
+     * Wraps a future that already represents this task's execution, and pins its termination at the
+     * moment the delegate settles: {@link #terminationFuture()} completes with the {@link
+     * #termination()} read by a listener registered here, on whichever thread settles the delegate.
      *
      * <p>The observation is the one the {@link TaskSubmissions} pipeline attached to the prepared
      * future, so the caller-facing view and the future that executes the task publish the same
      * observation. A delegate carrying none — a derived view or a test-created task — gets an
      * unattributed observation publishing on settle.
+     *
+     * <p>Callers must create this view before binding the token, so the termination is recorded
+     * before this element's failure can trigger fail-fast. The view is still the element's only
+     * caller-visible handle from creation on; the pin only adds read-only information.
      *
      * @param <T> the task result type
      * @param taskName the task name reported by {@link #taskName()}
@@ -63,7 +70,10 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
      * @return the task view over {@code delegate}
      */
     static <T> Task<T> of(String taskName, CancellationToken token, ListenableFuture<T> delegate) {
-        return new Task<>(taskName, token, delegate, observationOf(taskName, token, delegate), null);
+        SettableFuture<TaskTermination<T>> termination = SettableFuture.create();
+        Task<T> view = new Task<>(taskName, token, delegate, observationOf(taskName, token, delegate), termination);
+        view.pinTermination();
+        return view;
     }
 
     /**
@@ -72,50 +82,9 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
      */
     static <T> Task<T> of(
             String taskName, CancellationToken token, ListenableFuture<T> delegate, TaskObservation<T> observation) {
-        return new Task<>(taskName, token, delegate, observation, null);
-    }
-
-    /**
-     * Wraps a batch element or a batch's terminal combine, and pins its attribution at the moment
-     * its delegate settles: {@link #settledAttribution()} completes with the {@link #outcome()}
-     * read by a listener registered here, on whichever thread settles the delegate.
-     *
-     * <p>Callers must create this view before binding the token, so the attribution is recorded
-     * before this element's failure can trigger fail-fast. The view is still the element's only
-     * caller-visible handle from creation on; the pin only adds read-only information.
-     */
-    static <T> Task<T> attributedOnSettle(String taskName, CancellationToken token, ListenableFuture<T> delegate) {
-        /*
-         * A batch shares one token across its elements, and an element's own failure commits that
-         * token's FAIL_FAST through the bind's aggregate listener on the same delegate. Reading the
-         * token later — when the batch freezes — would let that commit reattribute the element that
-         * caused it: an execution that raised its own java.util.concurrent.CancellationException or
-         * InterruptedException reads TaskOutcome.USER_FAILURE while the token is still running and
-         * TaskOutcome.FAIL_FAST once its own failure committed the cascade. The pin fixes the read
-         * to completion time, the moment a group member is classified in TaskGroup.memberCompleted.
-         *
-         * Classification of a settled delegate reads only immutable future state and the token's
-         * atomic state, so it does not throw; should it ever fail, the pin carries that failure
-         * instead of staying pending, and the freeze surfaces it as a broken invariant rather than
-         * hanging.
-         */
-
-        /*
-         * Guava AbstractFuture runs listeners in registration order. Registering the pin before
-         * bind's listeners lets it read the token before this element's failure commits fail-fast
-         * on that token.
-         */
-        SettableFuture<TaskOutcome> attribution = SettableFuture.create();
-        Task<T> view = new Task<>(taskName, token, delegate, observationOf(taskName, token, delegate), attribution);
-        delegate.addListener(
-                () -> {
-                    try {
-                        attribution.set(view.outcome());
-                    } catch (Throwable classificationFailure) {
-                        attribution.setException(classificationFailure);
-                    }
-                },
-                MoreExecutors.directExecutor());
+        SettableFuture<TaskTermination<T>> termination = SettableFuture.create();
+        Task<T> view = new Task<>(taskName, token, delegate, observation, termination);
+        view.pinTermination();
         return view;
     }
 
@@ -144,46 +113,43 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
         return taskName;
     }
 
-    @Override
-    public TaskOutcome outcome() {
-        // A recorded submission failure outranks the future's own state. A batch element failed by
-        // a handoff failure is claimed before it is settled, and the token's fail-fast cascade can
-        // cancel it in between; without this the element would report that cancellation instead of
-        // the submission failure that actually ended it.
-        if (recordedSubmissionFailure() != null) {
-            return TaskOutcome.SUBMISSION_FAILURE;
-        }
-        if (!delegate.isDone()) {
-            return TaskOutcome.RUNNING;
+    /**
+     * Attributes a settled task future natively: a recorded submission rejection first, then
+     * cancellation from the owning token's committed state, then success or failure from the
+     * future itself. A failure that merely signals observed cancellation — a checkpoint or an
+     * interrupt that won the race against the cascade cancel — is attributed through the token
+     * instead of being recorded as a user failure; with no committed framework cancellation it
+     * stays a user-code failure. Shared by {@link #termination()} and the observation snapshot, so
+     * a task reads the same attribution on both.
+     */
+    static <T> TaskTermination<T> settleTermination(
+            String taskName, CancellationToken token, ListenableFuture<T> delegate) {
+        SubmissionException recorded = delegate instanceof ExecutionPhaseHintFuture
+                ? ((ExecutionPhaseHintFuture<?>) delegate).submissionFailure()
+                : null;
+        if (recorded != null) {
+            return TaskTermination.failed(FailureCause.submissionRejected(recorded));
         }
         if (delegate.isCancelled()) {
-            return TokenOutcomes.forCancelled(token, TaskOutcome.MEMBER_CANCELLED);
+            CancellationReason reason =
+                    TokenOutcomes.cancellationReason(token, taskName, CancellationReason.cancelledByCaller(taskName));
+            return TaskTermination.cancelled(Verify.verifyNotNull(reason));
         }
         try {
-            // The delegate is done here, so read it with Futures.getDone: unlike get(), it never
-            // throws InterruptedException, and a caller thread that happens to carry the
-            // interrupt flag can no longer turn a success into a phantom USER_FAILURE.
-            Futures.getDone(delegate);
-            return TaskOutcome.SUCCESS;
+            return TaskTermination.success(Futures.getDone(delegate));
         } catch (ExecutionException failure) {
-            return classifyFailure(token, failure.getCause());
+            Throwable cause = Verify.verifyNotNull(failure.getCause());
+            if (cause instanceof SubmissionException) {
+                return TaskTermination.failed(FailureCause.submissionRejected(cause));
+            }
+            if (TokenOutcomes.causedByCancellation(cause)) {
+                CancellationReason reason = TokenOutcomes.cancellationReason(token, taskName, null);
+                if (reason != null) {
+                    return TaskTermination.cancelled(reason);
+                }
+            }
+            return TaskTermination.failed(FailureCause.userCodeFailure(cause));
         }
-    }
-
-    /**
-     * Classifies a completed failure. A failure that merely signals observed cancellation — a
-     * checkpoint or an interrupt that won the race against the cascade cancel — is attributed
-     * through the token instead of being recorded as a user failure. Shared by {@link #outcome()}
-     * and the observation snapshot, so a task reads the same attribution on both.
-     */
-    static TaskOutcome classifyFailure(CancellationToken token, @Nullable Throwable cause) {
-        if (cause instanceof SubmissionException) {
-            return TaskOutcome.SUBMISSION_FAILURE;
-        }
-        if (TokenOutcomes.causedByCancellation(cause)) {
-            return TokenOutcomes.forCancelled(token, TaskOutcome.USER_FAILURE);
-        }
-        return TaskOutcome.USER_FAILURE;
     }
 
     @Override
@@ -196,19 +162,78 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
         return token.remaining();
     }
 
+    /**
+     * Returns the failure behind a {@link FailureCause.Kind#USER_CODE_FAILURE} or {@code
+     * SUBMISSION_REJECTED} termination, read from the same settle-time attribution as {@link
+     * #termination()}; null while running and for success or cancellation-attributed endings.
+     */
     @Override
     public @Nullable Throwable failure() {
-        // Read the recorded failure directly: a claimed element may have been cancelled by the
-        // cascade before it was settled, and exceptionNow() rejects a cancelled future.
         SubmissionException recorded = recordedSubmissionFailure();
         if (recorded != null) {
             return recorded;
         }
-        TaskOutcome outcome = outcome();
-        if (outcome != TaskOutcome.USER_FAILURE && outcome != TaskOutcome.SUBMISSION_FAILURE) {
+        if (!delegate.isDone()) {
             return null;
         }
-        return FutureInspector.exceptionNow(delegate);
+        /* Reads the same settle-time attribution as termination(): a failure that merely signals
+         * observed cancellation but settles before the token commits stays a recorded user-code
+         * failure, so report counts and firstException never disagree about one element. */
+        TaskTermination<T> termination = termination();
+        if (termination == null || termination.kind() != TaskTermination.Kind.FAILED) {
+            return null;
+        }
+        return Verify.verifyNotNull(termination.failureCause()).cause();
+    }
+
+    @Override
+    public @Nullable TaskTermination<T> termination() {
+        if (!delegate.isDone()) {
+            return null;
+        }
+        SettableFuture<TaskTermination<T>> pinned = settledTermination;
+        if (pinned != null && pinned.isDone()) {
+            try {
+                return Futures.getDone(pinned);
+            } catch (ExecutionException failure) {
+                throw new AssertionError("task termination classification cannot fail", failure.getCause());
+            }
+        }
+        // The pin publishes inside the delegate's listener fan-out, so a reader can win the race
+        // against it; the recompute reads the same settled future and the same token authority.
+        return settleTermination(taskName, token, delegate);
+    }
+
+    /** Returns the internal publication signal for the pinned logical termination. */
+    ListenableFuture<TaskTermination<T>> terminationFuture() {
+        SettableFuture<TaskTermination<T>> pinned = settledTermination;
+        if (pinned != null) {
+            return pinned;
+        }
+        TaskTermination<T> current = termination();
+        return Futures.immediateFuture(Verify.verifyNotNull(current, "task termination is not available"));
+    }
+
+    @Override
+    public @Nullable ExecutionState executionState() {
+        ExecutionRecord record = observation.executionRecord();
+        return record == null ? null : record.state();
+    }
+
+    private void pinTermination() {
+        SettableFuture<TaskTermination<T>> pinned = settledTermination;
+        if (pinned == null) {
+            return;
+        }
+        delegate.addListener(
+                () -> {
+                    try {
+                        pinned.set(settleTermination(taskName, token, delegate));
+                    } catch (Throwable failure) {
+                        pinned.setException(failure);
+                    }
+                },
+                MoreExecutors.directExecutor());
     }
 
     /**
@@ -222,22 +247,13 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
     }
 
     @Override
-    public ListenableFuture<TaskCompletion<T>> completionFuture() {
+    public ListenableFuture<TaskExitObservation<T>> completionFuture() {
         return observation.view();
     }
 
     /** The observation view, for the batch and group observation aggregates. */
-    ListenableFuture<TaskCompletion<T>> observationView() {
+    ListenableFuture<TaskExitObservation<T>> observationView() {
         return observation.view();
-    }
-
-    /**
-     * The outcome pinned when the delegate settled, for views built by {@link #attributedOnSettle};
-     * null for every other view, which attributes from the token at read time.
-     */
-    @Nullable
-    ListenableFuture<TaskOutcome> settledAttribution() {
-        return settledAttribution;
     }
 
     /**
@@ -280,12 +296,66 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
     }
 
     /**
-     * Returns a diagnostic string; task identity stays reference identity, so this is the only
-     * non-forwarded {@link Object} method.
+     * Returns a diagnostic string in Guava's future envelope: {@code Task@identityHash[status=...,
+     * execution=STATE, task='name']}. The status branch is the result line; {@code execution=} is
+     * the live {@link #executionState()} and is omitted when the view has no direct execution. A
+     * successful result renders as {@code SimpleClassName@identityHash} and a failure as its type
+     * only, never through user rendering code or messages; a clock-dependent value such as the
+     * remaining budget is never rendered. The format is for logs and debuggers, not for parsing.
+     * Task identity stays reference identity, so this is the only non-forwarded {@link Object}
+     * method.
      */
     @Override
     public String toString() {
-        return "Task[name=" + taskName + ", state=" + outcome() + ", remaining="
-                + (deadlineNanos() == Long.MAX_VALUE ? "unbounded" : remaining()) + "]";
+        StringBuilder builder = new StringBuilder();
+        builder.append("Task@")
+                .append(Integer.toHexString(System.identityHashCode(this)))
+                .append("[status=");
+        ExecutionState execution = appendStatusBranch(builder);
+        if (execution != null) {
+            builder.append(", execution=").append(execution);
+        }
+        return builder.append(", task='").append(taskName).append("']").toString();
+    }
+
+    /**
+     * Appends the status branch of the envelope, mirroring Guava's {@code AbstractFuture}: {@code
+     * CANCELLED}, {@code PENDING}, {@code SUCCESS} with the value's identity, or {@code FAILURE}
+     * with the cause's type. Returns the execution state read after the branch it rendered, or
+     * {@code null} when the view has no direct execution.
+     */
+    private @Nullable ExecutionState appendStatusBranch(StringBuilder builder) {
+        if (isCancelled()) {
+            builder.append("CANCELLED");
+            return executionState();
+        }
+        if (isDone()) {
+            appendDoneBranch(builder);
+            return executionState();
+        }
+        /* The execution state is read after the done check, so a completion landing in between
+         * could render a finished task as PENDING next to an execution that already exited; like
+         * Guava, the branch rechecks completion after taking the execution state, truncates the
+         * pending text, redoes the terminal branch, and reads the execution state again. A
+         * cancellation landing between the done check and the redo renders as CANCELLED. */
+        int pendingStart = builder.length();
+        builder.append("PENDING");
+        ExecutionState execution = executionState();
+        if (isDone()) {
+            builder.delete(pendingStart, builder.length());
+            appendDoneBranch(builder);
+            return executionState();
+        }
+        return execution;
+    }
+
+    /**
+     * The terminal branch of the envelope: {@code SUCCESS} with the value's identity, {@code
+     * FAILURE} with the cause's type, {@code CANCELLED}, or the guarded {@code UNKNOWN}.
+     */
+    private void appendDoneBranch(StringBuilder builder) {
+        // doneBranch computes the whole branch before anything is appended, so a throwing outcome
+        // read cannot leave a half-written success prefix in front of the failure branch.
+        builder.append(ResultObjects.doneBranch(delegate, this));
     }
 }

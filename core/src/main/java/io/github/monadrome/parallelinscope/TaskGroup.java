@@ -18,7 +18,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
@@ -27,7 +26,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -42,23 +40,23 @@ import org.jspecify.annotations.Nullable;
  * futures are looked up by declaration position ({@link #futureAt(int)}), by name ({@link
  * #futureOf(String)}), or as the whole named map ({@link #members()}).
  *
- * <p>The type parameters describe the group's result shape. {@code V} is the member values as
- * {@link GroupValues#typedValues()} exposes them — a single member's type for a one-member group,
- * left-nested {@link Tuple2} for larger groups. {@code R} is the terminal combine's declared result
- * type, or {@code Void} when the group declares no combine.
+ * <p>The type parameter describes the terminal combine's declared result type, or {@code Void} when
+ * the group declares no combine. Successful member values are published as a keyed {@link
+ * GroupValues} snapshot in declaration order.
  *
  * <p>A group may declare one terminal combine: a real scoped task that depends on every member. Its
  * execution context and TTL snapshot are prepared at submission like a member's, but it is
  * submitted to its own {@code Par} only after all members succeed, and the group completes only
- * when its future is terminal. Its execution receives the assembled member values as {@code V}; its own
+ * when its future is terminal. Its execution receives the assembled member values as {@link GroupValues}; its own
  * value is reached through {@link #terminalFuture()} and is not a slot in {@link GroupValues}.
  *
- * <p>Cancellation is fully structured: a member failure, a direct member cancellation, the group
- * deadline, or any single member deadline cancels every unfinished member. Outcomes preserve
+ * <p>Cancellation is fully structured: under {@link JoinPolicy#FAIL_FAST} a member failure or a
+ * direct member cancellation cancels every unfinished member; under either policy the group
+ * deadline, any single member deadline, or a caller or parent cancellation does. Outcomes preserve
  * whether work failed, timed out, or was cancelled; the frozen group result is authoritative after
  * convergence.
  */
-final class TaskGroup<V, R> implements AutoCloseable {
+final class TaskGroup<R> implements AutoCloseable {
     private static final Logger LOGGER = Logger.getLogger(TaskGroup.class.getName());
 
     /** Null-object submission canceller: group members carry no submission pipeline to stop. */
@@ -67,7 +65,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
     /** Process-local group identities: diagnostics only, never persisted. */
     private static final AtomicLong GROUP_SEQUENCE = new AtomicLong();
 
-    private final TaskId<TaskGroupRun> groupId = TaskId.group(String.valueOf(GROUP_SEQUENCE.incrementAndGet()));
+    private final TaskId.GroupRun groupId = TaskId.group(String.valueOf(GROUP_SEQUENCE.incrementAndGet()));
     private final String groupName;
     private final long startTimeNanos;
     private final long deadlineNanos;
@@ -81,11 +79,6 @@ final class TaskGroup<V, R> implements AutoCloseable {
     /** The same members as {@link #memberStates}, addressable by declaration position. */
     private final ImmutableList<MemberState> orderedMembers;
 
-    /*
-     * Every task the group waits on: the members in declaration order, then the combine when one is
-     * declared. Fixed at construction, so the cancel cascade in memberCompleted walks it without
-     * rebuilding it once per completing task.
-     */
     private final ImmutableList<MemberState> membersAndTerminal;
 
     private final ImmutableList<String> memberNames;
@@ -101,16 +94,9 @@ final class TaskGroup<V, R> implements AutoCloseable {
      * <p>Never left pending: a non-successful group completes it exceptionally or cancels it, so a
      * caller that waits on it is never stranded by a failure it cannot observe.
      */
-    private final SettableFuture<GroupValues<V>> values = SettableFuture.create();
+    private final SettableFuture<GroupValues> values = SettableFuture.create();
 
-    /*
-     * The read-only view handed out by valuesFuture(). The sink stays reachable only from this
-     * object, so a caller cannot cancel the group's own value publication — cancelling the view
-     * returns false. Without the wrapper a caller could cancel the future while members were still
-     * running, and a group that then converged on SUCCESS would report CancellationException from
-     * valuesFuture().get() instead of its GroupValues.
-     */
-    private final ListenableFuture<GroupValues<V>> valuesView = TaskObservation.readOnly(values);
+    private final ListenableFuture<GroupValues> valuesView = TaskObservation.readOnly(values);
 
     private final Task<TaskGroupReport> completionTask;
     private final CancellationToken groupToken;
@@ -123,8 +109,11 @@ final class TaskGroup<V, R> implements AutoCloseable {
     /** Members (never the terminal combine) that completed successfully; the combine join test. */
     private final AtomicInteger memberSuccesses = new AtomicInteger();
 
-    /** First writer wins: names the member or combine whose own outcome recorded a failure. */
-    private final AtomicReference<@Nullable String> failedTaskName = new AtomicReference<>();
+    /** Members (never the terminal combine) that settled, whatever as; the await-all combine skip test. */
+    private final AtomicInteger settledMembers = new AtomicInteger();
+
+    /** When this group decides its outcome. */
+    private final JoinPolicy joinPolicy;
 
     /** One-shot guard that keeps the terminal combine from being submitted twice. */
     private final AtomicBoolean terminalSubmitted = new AtomicBoolean();
@@ -140,8 +129,10 @@ final class TaskGroup<V, R> implements AutoCloseable {
             Map<String, MemberState> memberStates,
             @Nullable MemberState terminal,
             ExecutionExitTracker executionExit,
-            @Nullable Duration closeGrace) {
+            @Nullable Duration closeGrace,
+            JoinPolicy joinPolicy) {
         this.groupName = groupName;
+        this.joinPolicy = joinPolicy;
         this.startTimeNanos = startTimeNanos;
         this.deadlineNanos = deadlineNanos;
         this.groupToken = groupToken;
@@ -168,21 +159,17 @@ final class TaskGroup<V, R> implements AutoCloseable {
                         .add(terminal)
                         .build();
         this.totalTasks = this.membersAndTerminal.size();
-        // The group's own terminal future is a task like any other: it carries the group name and
-        // the group token, so a caller waiting on convergence reads the same attribution vocabulary
-        // as on a member future. Its observation is the single group-level summary — the result is
-        // the TaskGroupReport itself and the timings are the group's own — which describes no
-        // additional task execution and is counted neither among the members nor as an executor wait.
         this.completionTask = Task.of(
                 groupName, groupToken, completion, TaskObservation.of(() -> groupSummary(completion), completion));
-        Map<String, TaskFuture<?>> publicMembers = new LinkedHashMap<>();
+        ImmutableMap.Builder<String, TaskFuture<?>> publicMembers =
+                ImmutableMap.builderWithExpectedSize(this.orderedMembers.size());
         for (MemberState member : this.orderedMembers) {
             publicMembers.put(member.name, member.view);
         }
-        this.members = ImmutableMap.copyOf(publicMembers);
+        this.members = publicMembers.build();
     }
 
-    public TaskId<TaskGroupRun> groupId() {
+    public TaskId.GroupRun groupId() {
         return groupId;
     }
 
@@ -193,36 +180,44 @@ final class TaskGroup<V, R> implements AutoCloseable {
     /**
      * The aggregated member values of a fully successful group, in declaration order.
      *
-     * <p>Completes exactly when the group converges, and always before {@link #completionFuture()}
-     * does: a done completion future implies a done values future. It never carries partial values
+     * <p>Completes exactly when the group converges, and always before {@link #convergenceFuture()}
+     * does: a done convergence future implies a done values future. It never carries partial values
      * and never stays pending on a failed group —
      *
      * <ul>
      *   <li>every member and the declared terminal combine succeeded: completes normally with the
      *       group's {@link GroupValues};
-     *   <li>a member or the terminal recorded a {@link TaskOutcome#USER_FAILURE} or {@link
-     *       TaskOutcome#SUBMISSION_FAILURE}: fails with that failure as the cause, so {@code get()}
-     *       throws {@link ExecutionException};
+     *   <li>a member or the terminal recorded a failure: fails with that failure as the cause, so
+     *       {@code get()} throws {@link ExecutionException};
      *   <li>the group was cancelled, a member was cancelled directly, or the group or a member
      *       deadline expired with no recorded failure: is cancelled, so {@code get()} throws {@link
      *       CancellationException}.
      * </ul>
      *
      * <p>It is an aggregate, not a task: it has no execution context, no attribution, and no
-     * observation snapshot of its own. Per-member outcomes stay in {@link #completionFuture()}'s
+     * observation snapshot of its own. Per-member outcomes stay in {@link #convergenceFuture()}'s
      * {@link TaskGroupReport}.
      *
      * <p>Listeners run on the thread that converges the group, and that thread publishes {@link
-     * #completionFuture()} only after this future's listeners have returned. A listener that blocks
-     * waiting for the completion future — or for anything else only that thread can produce —
+     * #convergenceFuture()} only after this future's listeners have returned. A listener that blocks
+     * waiting for the convergence future — or for anything else only that thread can produce —
      * therefore deadlocks the group. Register such a listener with an asynchronous executor, or
-     * wait on the completion future from the thread that submitted the group.
+     * wait on the convergence future from the thread that submitted the group.
      */
-    public ListenableFuture<GroupValues<V>> valuesFuture() {
+    public ListenableFuture<GroupValues> valuesFuture() {
         return valuesView;
     }
 
-    public TaskFuture<TaskGroupReport> completionFuture() {
+    /**
+     * The report future for this group's convergence. It completes after every member and the
+     * optional terminal combine have a final outcome and after {@link #valuesFuture()} has been
+     * published; it returns a {@link TaskGroupReport} rather than failing or being cancelled.
+     * The report is an observation of the run and does not imply that user code has exited; use
+     * {@link TaskGroupResult#executionExitConfirmed()} on the frozen result for that guarantee.
+     *
+     * @return the report future, which is terminal only when the group has converged
+     */
+    public TaskFuture<TaskGroupReport> convergenceFuture() {
         return completionTask;
     }
 
@@ -233,12 +228,12 @@ final class TaskGroup<V, R> implements AutoCloseable {
      * <p>Waits uninterruptibly for the completion report, then for the execution-exit signal and
      * every member and combine observation under one shared close-grace budget; an interrupt
      * arriving during either wait is restored on return and does not cancel the group. Members whose
-     * bodies have not exited when the budget elapses are logged and reported as unfinished rather
-     * than awaited further.
+     * bodies have not exited when the budget elapses are reported as unfinished rather than awaited
+     * further.
      *
      * @return the frozen result
      */
-    TaskGroupResult<V, R> finish() {
+    TaskGroupResult<R> finish() {
         TaskGroupReport report;
         try {
             report = com.google.common.base.Verify.verifyNotNull(Uninterruptibles.getUninterruptibly(completion));
@@ -253,35 +248,23 @@ final class TaskGroup<V, R> implements AutoCloseable {
             ExecutionExitTracker.awaitSettledUninterruptibly(
                     member.view.observationView(), budget, start, "member observation signal");
         }
-        Map<String, ImmediateResult<?>> results = new LinkedHashMap<>();
-        Map<TaskKey<?>, ImmediateResult<?>> keyedResults = new LinkedHashMap<>();
-        Map<String, TaskCompletion<?>> observations = new LinkedHashMap<>();
+        ImmutableMap.Builder<String, ImmediateResult<?>> results =
+                ImmutableMap.builderWithExpectedSize(orderedMembers.size());
+        ImmutableMap.Builder<TaskKey<?>, ImmediateResult<?>> keyedResults =
+                ImmutableMap.builderWithExpectedSize(membersAndTerminal.size());
+        ImmutableMap.Builder<String, TaskExitObservation<?>> observations =
+                ImmutableMap.builderWithExpectedSize(orderedMembers.size());
         for (MemberState member : orderedMembers) {
             ImmediateResult<Object> immediate = freezeResult(member);
             results.put(member.name, immediate);
             keyedResults.put(member.key, immediate);
-            TaskCompletion<?> observed = finalObservation(member, immediate);
+            TaskExitObservation<?> observed = finalObservation(member, immediate);
             if (observed != null) {
                 observations.put(member.name, observed);
             }
         }
-        ImmediateResult<GroupValues<V>> frozenValues;
-        if (report.outcome() == TaskOutcome.SUCCESS) {
-            try {
-                frozenValues = ImmediateResult.succeeded(Futures.getDone(values));
-            } catch (ExecutionException impossible) {
-                throw new AssertionError("successful group values cannot fail", impossible);
-            }
-        } else {
-            Throwable failure = report.recordedFailure();
-            if (failure == null) {
-                failure =
-                        new LeanCancellationException("task group '" + groupName + "' ended with " + report.outcome());
-            }
-            frozenValues = ImmediateResult.failed(report.outcome(), failure);
-        }
+        ImmediateResult<GroupValues> frozenValues = freezeValues(report);
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
-        ExecutionExitTracker.warnUnfinished("TaskGroup '" + groupName + "'", unfinished, LOGGER);
         ImmediateResult<R> terminalResult = terminal == null ? null : castResult(freezeResult(terminal));
         if (terminal != null) {
             keyedResults.put(terminal.key, com.google.common.base.Verify.verifyNotNull(terminalResult));
@@ -289,9 +272,9 @@ final class TaskGroup<V, R> implements AutoCloseable {
         return new TaskGroupResult<>(
                 report,
                 memberNames,
-                results,
-                keyedResults,
-                observations,
+                results.build(),
+                keyedResults.build(),
+                observations.build(),
                 frozenValues,
                 terminalResult,
                 terminal == null
@@ -300,20 +283,50 @@ final class TaskGroup<V, R> implements AutoCloseable {
                 unfinished);
     }
 
-    private ImmediateResult<Object> freezeResult(MemberState member) {
-        TaskOutcome reason = com.google.common.base.Verify.verifyNotNull(member.reason);
-        return ImmediateResult.fromTask(member.view, reason);
+    /**
+     * Maps the group's scope termination onto the aggregated member values: the values on success,
+     * the recorded failure, or the cancellation reason with a synthesized throwable. The failure
+     * comes from the recorded failed task, which the scope termination, the values future, {@code
+     * failedTaskResult}, and {@code orThrow} all name.
+     */
+    private ImmediateResult<GroupValues> freezeValues(TaskGroupReport report) {
+        ScopeTermination scope = report.termination();
+        if (scope.successful()) {
+            try {
+                return ImmediateResult.succeeded(Futures.getDone(values));
+            } catch (ExecutionException impossible) {
+                throw new AssertionError("successful group values cannot fail", impossible);
+            }
+        }
+        TaskTermination<?> recorded = report.failedTaskTermination();
+        if (recorded != null) {
+            return ImmediateResult.failed(com.google.common.base.Verify.verifyNotNull(recorded.failureCause()));
+        }
+        if (scope.kind() == ScopeTermination.Kind.FAILED) {
+            /* A failed scope is derived from the recorded failed task, so the recorded branch above
+             * always wins first. */
+            throw new AssertionError("a failed group scope always records the failed task's termination");
+        }
+        CancellationReason reason = com.google.common.base.Verify.verifyNotNull(scope.cancellationReason());
+        return ImmediateResult.cancelled(
+                reason, new LeanCancellationException("task group '" + groupName + "' ended with " + reason.kind()));
     }
 
-    private @Nullable TaskCompletion<?> finalObservation(MemberState member, ImmediateResult<?> immediate) {
-        ListenableFuture<TaskCompletion<Object>> observation = member.view.observationView();
+    private ImmediateResult<Object> freezeResult(MemberState member) {
+        TaskTermination<Object> termination = com.google.common.base.Verify.verifyNotNull(
+                member.termination, "member termination is recorded before freezing");
+        return ImmediateResult.fromTask(member.view, termination);
+    }
+
+    private @Nullable TaskExitObservation<?> finalObservation(MemberState member, ImmediateResult<?> immediate) {
+        ListenableFuture<TaskExitObservation<Object>> observation = member.view.observationView();
         if (!observation.isDone()) {
             return null;
         }
         try {
-            TaskCompletion<Object> finalTimes =
+            TaskExitObservation<Object> finalTimes =
                     com.google.common.base.Verify.verifyNotNull(Futures.getDone(observation));
-            return TaskCompletion.withResult(finalTimes, immediate);
+            return TaskExitObservation.withResult(finalTimes, immediate);
         } catch (ExecutionException impossible) {
             throw new AssertionError("member observation cannot fail", impossible);
         }
@@ -392,7 +405,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
      * chosen budget.
      */
     public void cancel() {
-        groupToken.cancel();
+        groupToken.cancelFromCaller();
     }
 
     /**
@@ -408,9 +421,8 @@ final class TaskGroup<V, R> implements AutoCloseable {
      *
      * <p>Cancellation is idempotent; every call may wait for executions that have not exited yet, but
      * the grace never extends the group's execution deadline and does not revive cancelled tasks.
-     * When the grace elapses with executions still running, the outstanding member names are logged at
-     * WARN level: a leaked execution is visible data, not silence. The group's executors are never shut
-     * down, and user code that ignores interruption may keep running after this method returns.
+     * The group's executors are never shut down, and user code that ignores interruption may keep
+     * running after this method returns.
      *
      * <p>If the calling thread is interrupted on entry, the cancellation still runs and the wait is
      * skipped with the interrupt flag preserved; an interruption during the wait likewise restores
@@ -431,9 +443,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
                     }
                 },
                 executionExit,
-                ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken),
-                "TaskGroup '" + groupName + "'",
-                LOGGER);
+                ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken));
     }
 
     /**
@@ -466,10 +476,6 @@ final class TaskGroup<V, R> implements AutoCloseable {
         if (!executionExit.awaitExecutionExit(timeout)) {
             return false;
         }
-        // Executions exited, so every member observation is published or about to be: the publication
-        // barrier fires on the same signals, but a member future's get() waiters can wake before
-        // its observation listener runs. Wait out that window too, so a true result guarantees
-        // every member's completionFuture() already carries its final snapshot.
         long budgetNanos = Deadlines.saturatedNanos(timeout);
         for (MemberState member : membersAndTerminal) {
             if (!ExecutionExitTracker.awaitSettled(
@@ -500,7 +506,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
      */
     @VisibleForTesting
     boolean callableReleased(String name) {
-        Objects.requireNonNull(name, "name cannot be null");
+        checkNotNull(name, "name cannot be null");
         MemberState member = memberStates.get(name);
         if (member == null && terminal != null && terminal.name.equals(name)) {
             member = terminal;
@@ -520,7 +526,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
     }
 
     private MemberState memberNamed(String name) {
-        Objects.requireNonNull(name, "name cannot be null");
+        checkNotNull(name, "name cannot be null");
         MemberState member = memberStates.get(name);
         if (member == null) {
             throw new IllegalArgumentException("no member named '" + name + "'");
@@ -546,28 +552,17 @@ final class TaskGroup<V, R> implements AutoCloseable {
      * <p>The runtime's executor waits-for graph receives the caller's waits on every member and the
      * terminal together, only after every task prepared, so a failed preparation records nothing.
      */
-    static TaskGroup<?, ?> prepare(ParRuntime env, TaskGroupDefinition definition, RunBindings payloads) {
+    static TaskGroup<?> prepare(ParRuntime env, TaskGroupDefinition definition, RunBindings payloads) {
         MultiTaskContext structuralParent = MultiTaskContext.requireDeadlineSource(
                 definition.timeout(), "call group(String, Duration) with an explicit timeout");
         long start = System.nanoTime();
         Duration groupTimeout = definition.timeout();
-        // Deadlines resolve on the token tree's clock domain: a nested group inherits its parent's
-        // clock, a root group takes the runtime's. `start` stays on the system clock — it feeds
-        // submit times and the report, which are cross-thread real-time observations.
         Ticker domain = MultiTaskContext.domainFor(
                 structuralParent == null ? null : structuralParent.cancellationToken(), env.ticker());
         long deadlineNow = domain.read();
         long groupDeadline = MultiTaskContext.resolveDeadlineNanos(
                 groupTimeout, MultiTaskContext.deadlineCeilingFor(structuralParent), deadlineNow);
-        // A group with nothing to run completes immediately with SUCCESS and never executes or
-        // cancels a member, so it does not need a parent cancellation link. Skipping the link
-        // matters: the token of such a group is never bound, so a parent-linked one would hold a
-        // listener node on the parent scope for the parent's entire lifetime.
         boolean empty = definition.members().isEmpty() && definition.combineSlot() == null;
-        // The token stays in `domain` even when the empty-group shortcut drops the parent link:
-        // groupDeadline was resolved on that clock, so reading it back on env's clock would mix
-        // domains. The scheduler follows the same domain — inert for an empty group, which never
-        // binds, but the token tree's pair rule admits no exception.
         CancellationToken groupToken = new CancellationToken(
                 structuralParent == null || empty ? null : structuralParent.cancellationToken(),
                 groupDeadline,
@@ -575,8 +570,6 @@ final class TaskGroup<V, R> implements AutoCloseable {
                 structuralParent == null
                         ? env.timeoutScheduler()
                         : structuralParent.cancellationToken().timeoutScheduler());
-        // Every member and the terminal combine registers its execution exit slot here, before
-        // any submission, so the shared signal covers tasks that start late or never start.
         ExecutionExitTracker executionExit =
                 ExecutionExitTracker.create(definition.members().size() + (definition.combineSlot() == null ? 0 : 1));
         PreparationContext preparation = new PreparationContext(
@@ -584,7 +577,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
         Map<String, MemberState> states = new LinkedHashMap<>();
         MemberState terminal = null;
         int memberIndex = 0;
-        TaskGroup<Object, Object> group;
+        TaskGroup<Object> group;
         try {
             for (TaskGroupDefinition.Slot slot : definition.members()) {
                 states.put(slot.name, preparation.prepareMember(slot, memberIndex++));
@@ -601,7 +594,8 @@ final class TaskGroup<V, R> implements AutoCloseable {
                     states,
                     terminal,
                     executionExit,
-                    definition.closeGrace());
+                    definition.closeGrace(),
+                    definition.joinPolicy());
             if (structuralParent != null) {
                 env.executorWaits()
                         .record(structuralParent.node(), group.membersAndTerminal.size(), group::awaitedUnitAt);
@@ -614,8 +608,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
         if (terminal != null) {
             retained.add(terminal.future);
         }
-        env.retainUntilComplete(retained);
-        env.trackExecutions(executionExit);
+        env.trackAdmission(retained, executionExit);
         return group;
     }
 
@@ -686,28 +679,12 @@ final class TaskGroup<V, R> implements AutoCloseable {
         /** Prepares the deferred terminal combine over the already-prepared member registry. */
         private MemberState prepareTerminalCombine(
                 TaskGroupDefinition.Slot combineSlot, Map<String, MemberState> states) {
-            // The combine is prepared exactly like a member — token, context, TTL snapshot,
-            // structural parent — so its context capture happens on the submitting thread at
-            // submit time; only the executor submission is deferred to the join. The member
-            // states captured below are the frozen run registry created above, so the assembled
-            // values are read from already-settled futures. A rejected combine fails as
-            // SUBMISSION_FAILURE rather than running user code on the convergence callback thread:
-            // it is submitted by that callback at join time, not by the caller of submitAll(), so
-            // there is no caller thread for it to borrow in the first place.
-            //
-            // Declining a rejection is not enough on its own, because a pool whose
-            // RejectedExecutionHandler runs the task inside execute() — CallerRunsPolicy — reaches
-            // the execution without ever throwing RejectedExecutionException. There is nothing to
-            // decline, and the combine would run on the convergence callback thread in silence.
-            // forbidInlineExecution() closes that path for a TPE-backed target, where thread
-            // identity proves a handler ran the execution; see ExecutorRuntime for why it is scoped
-            // to a TPE and why an always-inline executor is left alone.
             Par par = combineSlot.runPar();
             MultiTaskContext unit = resolveUnit(combineSlot);
             par.diagnoseAdmission(unit);
             TaskExecutionContext taskContext = taskContext(unit);
             Combiner<Object, Object> combiner = castCombiner(payloads.takeCombiner());
-            Callable<Object> taskCode = () -> assembleTerminal(combiner, states, combineSlot.valueView);
+            Callable<Object> taskCode = () -> assembleTerminal(combiner, states);
             ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(taskContext, taskCode);
             if (par.executorRuntime().threadPoolBacked()) {
                 future.forbidInlineExecution();
@@ -733,12 +710,13 @@ final class TaskGroup<V, R> implements AutoCloseable {
      * <p>The combine runs only after every member succeeded, so each member future is already
      * settled; anything else is a framework invariant violation rather than user input.
      */
-    private static @Nullable Object assembleTerminal(
-            Combiner<Object, Object> combiner, Map<String, MemberState> states, boolean valueView) throws Exception {
-        return combiner.apply(valueView ? memberValues(states) : foldMemberValues(states));
+    private static @Nullable Object assembleTerminal(Combiner<Object, Object> combiner, Map<String, MemberState> states)
+            throws Exception {
+        GroupValues values = memberValues(states);
+        return combiner.apply(values);
     }
 
-    private static GroupValues<Object> memberValues(Map<String, MemberState> states) {
+    private static GroupValues memberValues(Map<String, MemberState> states) {
         ImmutableList.Builder<String> names = ImmutableList.builder();
 
         ImmutableList.Builder<TaskKey<?>> keys = ImmutableList.builder();
@@ -749,43 +727,15 @@ final class TaskGroup<V, R> implements AutoCloseable {
             keys.add(member.key);
             collected.add(settledValue(member));
         }
-        return GroupValues.of(names.build(), keys.build(), collected, foldValues(collected));
-    }
-
-    /**
-     * Reads every member's successful value and folds them into the group's {@code V}: the single
-     * value for a one-member group, left-nested {@link Tuple2} for larger groups, null for none.
-     */
-    private static @Nullable Object foldMemberValues(Map<String, MemberState> states) {
-        List<@Nullable Object> collected = new ArrayList<>(states.size());
-        for (MemberState member : states.values()) {
-            collected.add(settledValue(member));
-        }
-        return foldValues(collected);
+        return GroupValues.of(names.build(), keys.build(), collected);
     }
 
     private static @Nullable Object settledValue(MemberState member) {
         try {
             return Futures.getDone(member.future);
         } catch (ExecutionException | IllegalStateException failure) {
-            // CancellationException is an IllegalStateException and lands here too.
             throw new IllegalStateException("member '" + member.name + "' has not completed successfully", failure);
         }
-    }
-
-    private static @Nullable Object foldValues(List<@Nullable Object> collected) {
-        if (collected.isEmpty()) {
-            return null;
-        }
-        Object assembled = collected.get(0);
-        if (collected.size() == 1) {
-            return assembled;
-        }
-        assembled = Tuple2.of(assembled, collected.get(1));
-        for (int index = 2; index < collected.size(); index++) {
-            assembled = Tuple2.of(assembled, collected.get(index));
-        }
-        return assembled;
     }
 
     void start(ParRuntime global, TaskGroupDefinition definition) {
@@ -813,11 +763,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
         CancellationToken.RequestCancellationLink cancellation = null;
         try {
             cancellation = definition.admitCancellation(groupToken);
-            // Group level: group deadline, unified fail-fast (any failure or member cancellation), and
-            // all-success detection, in one bind over the member futures. The terminal future joins the
-            // bind while still pending, so the group deadline and fail-fast reach the unsubmitted
-            // combine, and the group token cannot observe SUCCESS before the combine completes.
-            groupToken.bind(observedFutures(), NO_SUBMISSION, global.timeoutScheduler());
+            groupToken.bind(observedFutures(), NO_SUBMISSION, global.timeoutScheduler(), joinPolicy);
             for (MemberState member : membersAndTerminal) {
                 bindMemberDeadline(member, global);
             }
@@ -855,15 +801,6 @@ final class TaskGroup<V, R> implements AutoCloseable {
      * @param failure the startup failure the caller will rethrow
      */
     private void abandonStartup(Throwable failure) {
-        /*
-         * The caller never sees this group, so this method is the only owner of what prepare
-         * acquired. Cancelling the group token first terminates it, which severs its parent link and
-         * makes convergence attribute the cancelled members to the group. Cancelling every prepared
-         * future then skips each execution, releasing its exit slot, and drives the member listeners
-         * registered in start through convergence. Each step runs
-         * even when an earlier one throws, so one failing listener cannot leave later members
-         * pending.
-         */
         try {
             groupToken.cancel();
         } catch (RuntimeException | Error cleanupFailure) {
@@ -890,10 +827,6 @@ final class TaskGroup<V, R> implements AutoCloseable {
         for (MemberState member : orderedMembers) {
             member.submit();
         }
-        // An empty group satisfies the join condition immediately, so the combine submits inside
-        // the submit flow, on the submitting thread, exactly where members would have been. The API
-        // no longer admits an empty group with a combine, but the kernel keeps the branch so the
-        // invariant does not depend on the declaration layer.
         if (terminal != null && memberStates.isEmpty()) {
             submitTerminalOnce();
         }
@@ -919,72 +852,27 @@ final class TaskGroup<V, R> implements AutoCloseable {
     }
 
     private void memberCompleted(MemberState member) {
-        // Classification reads only an already-terminal future and the tokens' own atomic state,
-        // so it needs no mutual exclusion. The counted CAS stays: this design depends on counting
-        // each member exactly once, and a duplicate increment would step over the barrier total
-        // and strand the completion future.
         if (!member.counted.compareAndSet(false, true)) {
             return;
         }
         try {
-            if (member.future.isCancelled()) {
-                member.reason = classifyCancelled(member);
-            } else {
-                try {
-                    // The listener fires only on a done future, so read the result with
-                    // Futures.getDone: unlike get(), it never throws InterruptedException, and an
-                    // interrupted completing thread can no longer turn a success into a phantom
-                    // USER_FAILURE.
-                    Futures.getDone(member.future);
-                    member.reason = TaskOutcome.SUCCESS;
-                } catch (ExecutionException failure) {
-                    member.failure = failure.getCause();
-                    member.reason = classifyFailure(member, member.failure);
-                }
-            }
-            TaskOutcome observedReason = member.reason;
+            member.termination = classifyMemberTermination(member);
+            TaskTermination<Object> observedTermination = member.termination;
 
-            if (member != terminal && observedReason == TaskOutcome.SUCCESS) {
+            if (member != terminal && observedTermination.kind() == TaskTermination.Kind.SUCCESS) {
                 memberSuccesses.incrementAndGet();
-            }
-            if (observedReason == TaskOutcome.USER_FAILURE || observedReason == TaskOutcome.SUBMISSION_FAILURE) {
-                failedTaskName.compareAndSet(null, member.name);
             }
             if (terminal != null && memberSuccesses.get() == memberStates.size()) {
                 submitTerminalOnce();
             }
 
-            if (observedReason == TaskOutcome.MEMBER_CANCELLED) {
-                // A directly cancelled member cascades to the whole group; the group token is
-                // cancelled first so members cancelled through their tokens read a terminal group
-                // state.
-                groupToken.cancel();
-                for (MemberState other : membersAndTerminal) {
-                    if (!other.future.isDone()) {
-                        other.context.multiTaskContext().cancellationToken().cancel();
-                    }
-                }
+            if (joinPolicy == JoinPolicy.FAIL_FAST && cancelledDirectly(observedTermination)) {
+                cancelGroupAndUnfinishedMembers();
             }
-            if (observedReason == TaskOutcome.USER_FAILURE || observedReason == TaskOutcome.SUBMISSION_FAILURE) {
-                // The combine is always the last task to complete, so its failure must commit
-                // FAIL_FAST synchronously: the cascade it triggers must observe a committed group
-                // state. Members keep the established rule and leave the commit to the group bind's
-                // asynchronous callback; convergence adopts the recorded failure either way.
-                if (member == terminal) {
-                    groupToken.failFastCancel();
-                }
+            if (member != terminal) {
+                skipCombineAfterAllMembersSettled();
             }
         } finally {
-            // The barrier increment MUST stay last: everything ordered before it -- this member's
-            // classification, the cascade above, and fail-fast -- is then visible to the converging
-            // thread. Incrementing earlier lets one thread converge while another is still
-            // mid-cascade.
-            //
-            // It MUST also run when a step above throws. The steps above reach out of this object
-            // (the combine's executor, member token listeners, and through them a nested group's
-            // own convergence), and an Error escaping one of them would otherwise skip the one
-            // increment this task owes the barrier. The total is compared for exact equality, so a
-            // lost count strands the completion future forever instead of surfacing the failure.
             if (completedTasks.incrementAndGet() == totalTasks) {
                 converge();
             }
@@ -992,80 +880,120 @@ final class TaskGroup<V, R> implements AutoCloseable {
     }
 
     /**
-     * Classifies an exceptionally completed member. A failure that merely signals observed
-     * cancellation — a checkpoint threw a {@link CancellationException}, or the worker thread was
-     * interrupted — can win the race against the cascade cancel on the member future; it is
-     * attributed through the tokens like a cancellation instead of being recorded as a user
-     * failure. A spontaneous {@code CancellationException} from user code with no committed
-     * framework cancellation still reads {@link TaskOutcome#USER_FAILURE}.
+     * Under {@link JoinPolicy#AWAIT_ALL}, cancels a declared combine once every member has settled
+     * and at least one did not succeed: nothing else would ever settle it, and the convergence
+     * barrier counts it. Fail-fast commits on the group token before the cascade, so the combine
+     * reads {@code ABORTED_BY_FAIL_FAST}. Call once per settled member, after its own success has
+     * been counted.
      */
-    private TaskOutcome classifyFailure(MemberState member, @Nullable Throwable failure) {
-        if (failure instanceof SubmissionException) {
-            return TaskOutcome.SUBMISSION_FAILURE;
+    private void skipCombineAfterAllMembersSettled() {
+        if (joinPolicy != JoinPolicy.AWAIT_ALL || terminal == null) {
+            return;
         }
-        if (TokenOutcomes.causedByCancellation(failure)) {
-            return classifyCancelled(member, TaskOutcome.USER_FAILURE);
+        /* Each member's completion counts its success before this increment, so the RMW chain on
+         * settledMembers publishes every success count to the thread that settles the last member.
+         * The cascade completes the combine, whose own completion runs nested on this thread before
+         * the calling member is counted by the convergence barrier, so convergence never waits for
+         * a combine nothing else would settle. */
+        if (settledMembers.incrementAndGet() == memberStates.size() && memberSuccesses.get() < memberStates.size()) {
+            groupToken.failFastCancel();
         }
-        return TaskOutcome.USER_FAILURE;
     }
 
     /**
-     * Returns the cancellation outcome of a settled member from its member and group deadlines and
-     * the group's cancellation state.
+     * Cancels the group token and the token of every member that has not finished, after a member
+     * was cancelled directly. The group token commits first so the cascade reads one committed
+     * group state; finished members keep their recorded termination.
      */
-    private TaskOutcome classifyCancelled(MemberState member) {
-        /*
-         * The member token records its own deadline; otherwise the group token is authoritative.
-         * The group commits its state before cancelling member futures. A still-RUNNING group
-         * therefore identifies a direct member cancellation, rather than a framework cascade.
-         */
-
-        return classifyCancelled(member, TaskOutcome.MEMBER_CANCELLED);
+    private void cancelGroupAndUnfinishedMembers() {
+        groupToken.cancel();
+        for (MemberState other : membersAndTerminal) {
+            if (!other.future.isDone()) {
+                other.context.multiTaskContext().cancellationToken().cancel();
+            }
+        }
     }
 
-    private TaskOutcome classifyCancelled(MemberState member, TaskOutcome whenUncommitted) {
+    /**
+     * Returns whether the termination is a cancellation with the supplied reason kind, reading the
+     * reason only for cancellation terminations.
+     */
+    private static boolean hasCancellationReason(TaskTermination<?> termination, CancellationReason.Kind kind) {
+        return termination.kind() == TaskTermination.Kind.CANCELLED
+                && com.google.common.base.Verify.verifyNotNull(termination.cancellationReason())
+                                .kind()
+                        == kind;
+    }
+
+    /**
+     * Returns whether the termination records a direct member cancellation: no framework
+     * cancellation path committed on the member or group token, so the member future was cancelled
+     * directly — by the caller or by an adopted source cancelled from outside.
+     */
+    private static boolean cancelledDirectly(TaskTermination<?> termination) {
+        return hasCancellationReason(termination, CancellationReason.Kind.CANCELLED_BY_CALLER);
+    }
+
+    /**
+     * Attributes a settled member's termination: submission rejection first, then cancellation from
+     * the member and group tokens' committed states, then success or failure from the future
+     * itself. The member's future must be done. As a side effect, a future that completed
+     * exceptionally records its cause into {@code member.failure}, which {@code publishValues} and
+     * {@code memberSnapshot} read afterward.
+     */
+    private TaskTermination<Object> classifyMemberTermination(MemberState member) {
+        if (member.future.isCancelled()) {
+            return TaskTermination.cancelled(com.google.common.base.Verify.verifyNotNull(
+                    memberCancellation(member, CancellationReason.cancelledByCaller(member.name))));
+        }
+        try {
+            return TaskTermination.success(Futures.getDone(member.future));
+        } catch (ExecutionException failure) {
+            member.failure = failure.getCause();
+            if (member.failure instanceof SubmissionException) {
+                return TaskTermination.failed(FailureCause.submissionRejected(member.failure));
+            }
+            /* A failure that merely signals observed cancellation — a checkpoint threw a
+             * CancellationException, or the worker thread was interrupted — can win the race
+             * against the cascade cancel on the member future; it is attributed through the tokens
+             * like a cancellation instead of being recorded as a user failure. A spontaneous
+             * CancellationException from user code with no committed framework cancellation still
+             * reads USER_CODE_FAILURE. */
+            if (TokenOutcomes.causedByCancellation(member.failure)) {
+                CancellationReason reason = memberCancellation(member, null);
+                if (reason != null) {
+                    return TaskTermination.cancelled(reason);
+                }
+            }
+            return TaskTermination.failed(
+                    FailureCause.userCodeFailure(com.google.common.base.Verify.verifyNotNull(member.failure)));
+        }
+    }
+
+    /**
+     * Returns the cancellation reason of a settled member from its member and group deadlines and
+     * the group's cancellation state, or {@code whenUncommitted} when no framework cancellation
+     * path committed.
+     */
+    private @Nullable CancellationReason memberCancellation(
+            MemberState member, @Nullable CancellationReason whenUncommitted) {
         if (member.context.multiTaskContext().cancellationToken().state() == CancellationToken.State.TIMEOUT) {
-            return TaskOutcome.TIMEOUT;
+            return CancellationReason.deadlineExceeded(member.name);
         }
-        return TokenOutcomes.forCancelled(groupToken, whenUncommitted);
+        return TokenOutcomes.cancellationReason(groupToken, member.name, whenUncommitted);
     }
 
     /**
-     * Publishes the final group decision after every task's classification is available. The values
-     * future is terminal before the completion future is published.
+     * Publishes the final group decision after every task's termination is available. The values
+     * future is terminal before the convergence future is published.
      */
     private void converge() {
-        /*
-         * The final barrier increment is a read-modify-write that acquires every preceding member's
-         * classification and timing writes. The winning thread sees a complete immutable view
-         * without a group state lock. Publish values first so a done completion future always
-         * implies done values; direct listeners must not block that publication sequence.
-         */
-
-        /*
-         * The values future is published first, so a done completion future always implies a done
-         * values future — a caller that reads both never has to consider a converged group whose
-         * values are still pending.
-         */
-
-        TaskOutcome decided = deriveOutcome();
-        TaskGroupReport result = snapshot(decided, failedTaskName.get());
+        MemberState failed = failedTask();
+        ScopeTermination decided = deriveScopeTermination(failed);
+        TaskGroupReport result = snapshot(decided, failed == null ? null : failed.name);
         try {
             publishValues(decided);
         } catch (Throwable failure) {
-            // Two things must hold after a failure here, and neither is free.
-            //
-            // First, the sink has to be terminal. A failure raised *before* `values.set(...)` — a
-            // member that was somehow not settled, an allocation failure — would otherwise leave the
-            // values future pending forever while the completion future below reports SUCCESS,
-            // breaking the one-directional implication this class documents. Cancelling it is the
-            // right repair: the group has no values to hand out. When the failure instead came from a
-            // caller's listener, `values` is already terminal and this is a no-op.
-            //
-            // Second, nothing below may be skipped. Guava's listener fan-out catches
-            // RuntimeException but not Error, so an Error escaping a listener on the values future
-            // would otherwise reach this frame and strand completionFuture() forever for a group
-            // whose members have all settled.
             if (!values.isDone()) {
                 values.cancel(false);
             }
@@ -1083,17 +1011,16 @@ final class TaskGroup<V, R> implements AutoCloseable {
         try {
             LOGGER.log(Level.SEVERE, "TaskGroup '" + groupName + "' could not publish its values", failure);
         } catch (Throwable ignored) {
-            // Deliberately swallowed: the convergence below matters more than the diagnostic.
         }
     }
 
     /**
-     * Settles {@link #values} from the outcome the group converged on. The three branches are the
-     * documented completion contract: a value, the recorded failure, or a cancellation. It is never
-     * left pending, so waiting on it cannot outlive the group.
+     * Settles {@link #values} from the termination the group converged on. The three branches are
+     * the documented completion contract: a value, the recorded failure, or a cancellation. It is
+     * never left pending, so waiting on it cannot outlive the group.
      */
-    private void publishValues(TaskOutcome decided) {
-        if (decided == TaskOutcome.SUCCESS) {
+    private void publishValues(ScopeTermination decided) {
+        if (decided.successful()) {
             List<@Nullable Object> collected = new ArrayList<>(orderedMembers.size());
             for (MemberState member : orderedMembers) {
                 collected.add(settledValue(member));
@@ -1110,79 +1037,88 @@ final class TaskGroup<V, R> implements AutoCloseable {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private void setValues(List<@Nullable Object> collected) {
-        values.set(GroupValues.of(memberNames, memberKeys, collected, (V) foldValues(collected)));
+        values.set(GroupValues.of(memberNames, memberKeys, collected));
     }
 
     /**
-     * Derives the group outcome from the group token state. A recorded failure takes precedence:
-     * whenever a member or the terminal combine already failed, the group reports that failure's
-     * own outcome regardless of whether the group token committed {@code FAIL_FAST} yet, so the
-     * outcome no longer depends on completion order. On fail-fast with no failed member the trigger
-     * was a direct member cancellation, so the group reports {@link TaskOutcome#MEMBER_CANCELLED}.
-     * A token still RUNNING or SUCCESS with no recorded failure means no framework cancellation
-     * path committed: the group succeeded only if every member did.
+     * Derives the group scope termination from the frozen member and combine terminations and the
+     * group token, in this order: the first task recorded {@code FAILED} ({@code failed}); success
+     * when every member and the combine succeeded; the first member cancelled directly, as {@code
+     * CANCELLED_BY_MEMBER}; the caller's own cancellation of the group; and the group token's
+     * committed state, defaulting to the caller when no path committed. The result depends only
+     * on frozen data, never on the order in which members settled.
      */
-    private TaskOutcome deriveOutcome() {
-        switch (groupToken.state()) {
-            case FAIL_FAST:
-                MemberState failFastFailure = failedTask();
-                return failFastFailure != null
-                        ? Objects.requireNonNull(failFastFailure.reason)
-                        : TaskOutcome.MEMBER_CANCELLED;
-            case SUCCESS:
-            case RUNNING:
-                MemberState recordedFailure = failedTask();
-                if (recordedFailure != null) {
-                    return Objects.requireNonNull(recordedFailure.reason);
-                }
-                // memberSuccesses is maintained incrementally in memberCompleted and covers members
-                // only. The barrier that won the completion count publishes every increment to this
-                // thread, so the all-success question is an O(1) comparison instead of a scan that
-                // allocates an iterator and a capturing lambda.
-                boolean allSuccess = memberSuccesses.get() == memberStates.size()
-                        && (terminal == null || terminal.reason == TaskOutcome.SUCCESS);
-                return allSuccess ? TaskOutcome.SUCCESS : TaskOutcome.MEMBER_CANCELLED;
-            default:
-                return TokenOutcomes.forCancelled(groupToken, TaskOutcome.MEMBER_CANCELLED);
+    private ScopeTermination deriveScopeTermination(@Nullable MemberState failed) {
+        if (failed != null) {
+            return ScopeTermination.failed(
+                    com.google.common.base.Verify.verifyNotNull(
+                            com.google.common.base.Verify.verifyNotNull(failed.termination)
+                                    .failureCause(),
+                            "a recorded failed task carries no failure cause"),
+                    failed.name);
         }
+        boolean allSuccess = memberSuccesses.get() == memberStates.size()
+                && (terminal == null
+                        || com.google.common.base.Verify.verifyNotNull(terminal.termination)
+                                        .kind()
+                                == TaskTermination.Kind.SUCCESS);
+        if (allSuccess) {
+            return ScopeTermination.succeeded();
+        }
+        for (MemberState member : membersAndTerminal) {
+            if (cancelledDirectly(com.google.common.base.Verify.verifyNotNull(member.termination))) {
+                return ScopeTermination.cancelled(CancellationReason.cancelledByMember(member.name));
+            }
+        }
+        if (groupToken.cancelledByCaller()) {
+            return ScopeTermination.cancelled(CancellationReason.cancelledByCaller(groupName));
+        }
+        /* A committed fail-fast with no recorded failure and no direct member cancellation is only
+         * reachable through the package-private token handle, so it honestly reads
+         * ABORTED_BY_FAIL_FAST. */
+        return ScopeTermination.cancelled(com.google.common.base.Verify.verifyNotNull(TokenOutcomes.cancellationReason(
+                groupToken, groupName, CancellationReason.cancelledByCaller(groupName))));
     }
 
     /**
-     * Returns the member or terminal combine recorded as failed, or {@code null} when no failure
-     * has been recorded. The failed name may belong to the terminal combine, which is not a member.
+     * Returns the first task whose termination is {@code FAILED}: members in declaration order,
+     * then the terminal combine, or {@code null} when none failed. Read at convergence only, when
+     * every termination is recorded.
      */
     private @Nullable MemberState failedTask() {
-        String name = failedTaskName.get();
-        if (name == null) {
-            return null;
+        for (MemberState member : membersAndTerminal) {
+            TaskTermination<Object> termination = com.google.common.base.Verify.verifyNotNull(
+                    member.termination, "member termination is recorded before convergence");
+            if (termination.kind() == TaskTermination.Kind.FAILED) {
+                return member;
+            }
         }
-        MemberState failed = memberStates.get(name);
-        return failed != null ? failed : terminal;
+        return null;
     }
 
     private void completeEmpty() {
         setValues(new ArrayList<>());
-        completion.set(snapshot(TaskOutcome.SUCCESS, null));
+        completion.set(snapshot(ScopeTermination.succeeded(), null));
     }
 
     /**
-     * The group-level observation summary of the settled completion future. The completion future
+     * The group-level observation summary of the settled convergence future. The convergence future
      * is only ever set with a result — convergence never fails or cancels it — so a failure here is
      * an implementation defect.
      */
-    private static TaskCompletion<TaskGroupReport> groupSummary(SettableFuture<TaskGroupReport> completion) {
+    private static TaskExitObservation<TaskGroupReport> groupSummary(SettableFuture<TaskGroupReport> completion) {
         try {
-            return TaskCompletion.groupSummary(Objects.requireNonNull(
+            return TaskExitObservation.groupSummary(com.google.common.base.Verify.verifyNotNull(
                     Futures.getDone(completion), "group result is committed before observation"));
         } catch (ExecutionException impossible) {
-            throw new AssertionError("group completion future cannot fail", impossible);
+            throw new AssertionError("group convergence future cannot fail", impossible);
         }
     }
 
-    private TaskGroupReport snapshot(TaskOutcome outcome, @Nullable String failedName) {
-        Map<String, TaskCompletion<?>> snapshots = new LinkedHashMap<>();
+    private TaskGroupReport snapshot(ScopeTermination decided, @Nullable String failedName) {
+        ImmutableMap.Builder<String, TaskExitObservation<?>> snapshots =
+                ImmutableMap.builderWithExpectedSize(orderedMembers.size());
         for (MemberState member : orderedMembers) {
             snapshots.put(member.name, memberSnapshot(member));
         }
@@ -1192,17 +1128,18 @@ final class TaskGroup<V, R> implements AutoCloseable {
                 startTimeNanos,
                 System.nanoTime(),
                 deadlineNanos,
-                Objects.requireNonNull(outcome, "group outcome is committed before snapshot"),
                 failedName,
-                snapshots,
-                terminal == null ? null : memberSnapshot(terminal));
+                snapshots.build(),
+                terminal == null ? null : memberSnapshot(terminal),
+                decided);
     }
 
-    private static TaskCompletion<?> memberSnapshot(MemberState member) {
-        return TaskCompletion.memberSnapshot(
+    private static TaskExitObservation<?> memberSnapshot(MemberState member) {
+        return TaskExitObservation.memberSnapshot(
                 member.name,
                 member.context.multiTaskContext().unitId(),
-                Objects.requireNonNull(member.reason, "member reason is recorded before convergence"),
+                com.google.common.base.Verify.verifyNotNull(
+                        member.termination, "member termination is recorded before convergence"),
                 member.failure,
                 member.context.submitTimeNanos(),
                 member.context.startTimeNanos(),
@@ -1233,13 +1170,7 @@ final class TaskGroup<V, R> implements AutoCloseable {
         private final @Nullable Executor executor;
         private final @Nullable AdoptedSource adopted;
 
-        /*
-         * reason and failure are plain fields: memberCompleted writes them on the member's
-         * completing thread before its barrier increment of completedTasks, and readers run on the
-         * converging thread after the final increment or after completion publication, so that
-         * increment is their publishing edge.
-         */
-        private @Nullable TaskOutcome reason;
+        private @Nullable TaskTermination<Object> termination;
         private @Nullable Throwable failure;
 
         /** One-shot guard that keeps this member from being counted twice by the barrier. */

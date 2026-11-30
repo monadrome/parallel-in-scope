@@ -101,7 +101,7 @@ class VirtualDeadlineTest {
                 .build();
         try {
             CountDownLatch started = new CountDownLatch(1);
-            AtomicReference<TaskGroupResult<Integer, Void>> outcome = new AtomicReference<>();
+            AtomicReference<TaskGroupResult<Void>> outcome = new AtomicReference<>();
             Thread caller = new Thread(
                     () -> outcome.set(runtime.group("gated", Duration.ofSeconds(5))
                             .par(TaskKey.<Integer>named("m"), runtime.par(ParId.of("worker")), () -> {
@@ -121,9 +121,10 @@ class VirtualDeadlineTest {
 
             caller.join(TimeUnit.SECONDS.toMillis(10));
             assertThat(caller.isAlive()).isFalse();
-            TaskGroupResult<Integer, Void> result = Objects.requireNonNull(outcome.get());
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-            assertThat(result.resultOf("m").outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TaskGroupResult<Void> result = Objects.requireNonNull(outcome.get());
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    result.resultOf("m").termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -196,7 +197,8 @@ class VirtualDeadlineTest {
                             },
                             BatchOptions.timeout("batch", Duration.ofMinutes(1)));
 
-            assertThat(result.outcomeCounts().get(TaskOutcome.USER_FAILURE)).isEqualTo(1);
+            assertThat(result.terminationKindCounts().get(TaskTermination.Kind.FAILED))
+                    .isEqualTo(1);
             assertThat(result.executionExitConfirmed())
                     .as("the derived cleanup budget must cover the slow execution's real exit")
                     .isTrue();
@@ -224,7 +226,7 @@ class VirtualDeadlineTest {
         try {
             CountDownLatch nestedStarted = new CountDownLatch(1);
             AtomicReference<TaskBatchResult<Integer>> nested = new AtomicReference<>();
-            AtomicReference<TaskGroupResult<Integer, Void>> outcome = new AtomicReference<>();
+            AtomicReference<TaskGroupResult<Void>> outcome = new AtomicReference<>();
             Thread caller = new Thread(
                     () -> outcome.set(outer.group("outer", Duration.ofMinutes(10))
                             .par(TaskKey.<Integer>named("m"), outer.par(ParId.of("outer")), () -> {
@@ -257,9 +259,12 @@ class VirtualDeadlineTest {
             assertThat(caller.isAlive())
                     .as("the nested deadline must fire on the inherited manual scheduler")
                     .isFalse();
-            assertThat(Objects.requireNonNull(nested.get()).outcomeCounts().get(TaskOutcome.TIMEOUT))
+            assertThat(Objects.requireNonNull(nested.get())
+                            .terminationKindCounts()
+                            .get(TaskTermination.Kind.CANCELLED))
                     .isEqualTo(1);
-            assertThat(Objects.requireNonNull(outcome.get()).outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeSucceeded(
+                    Objects.requireNonNull(outcome.get()).termination());
         } finally {
             inner.close();
             outer.close();
@@ -286,8 +291,8 @@ class VirtualDeadlineTest {
         ParRuntime inner =
                 ParRuntime.builder().register(ParId.of("inner"), innerPool).build();
         try {
-            AtomicReference<TaskGroupResult<?, ?>> outerOutcome = new AtomicReference<>();
-            AtomicReference<TaskGroupResult<Integer, Void>> nestedOutcome = new AtomicReference<>();
+            AtomicReference<TaskGroupResult<?>> outerOutcome = new AtomicReference<>();
+            AtomicReference<TaskGroupResult<Void>> nestedOutcome = new AtomicReference<>();
             AtomicReference<Throwable> startupFailure = new AtomicReference<>();
             Thread caller = new Thread(
                     () -> {
@@ -329,7 +334,7 @@ class VirtualDeadlineTest {
             // close both runtimes, and wait out the sibling's fail-fast cascade. The release must
             // not race propagation: the outer drain proves the outer member futures are cancelled,
             // and the inner drain proves the nested member future is cancelled — which Guava's
-            // cancel ordering (ParentLink listeners before the delegate cascade) guarantees
+            // cancel ordering (ParentCancellationLink listeners before the delegate cascade) guarantees
             // happens only after the nested token committed its propagated terminal state.
             pausing.shutdownDelegate();
             inner.close();
@@ -343,8 +348,10 @@ class VirtualDeadlineTest {
             assertThat(startupFailure.get())
                     .as("group startup must converge to a result, not throw, when shutdown races a bind")
                     .isNull();
-            assertThat(Objects.requireNonNull(outerOutcome.get()).outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
-            assertThat(Objects.requireNonNull(nestedOutcome.get()).outcome()).isNotEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertScopeFailed(
+                    Objects.requireNonNull(outerOutcome.get()).termination());
+            assertThat(Objects.requireNonNull(nestedOutcome.get()).termination().kind())
+                    .isNotEqualTo(ScopeTermination.Kind.SUCCESS);
         } finally {
             pausing.release.countDown();
             pausing.shutdownNow();

@@ -1,6 +1,5 @@
 package io.github.monadrome.parallelinscope;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.base.Verify;
@@ -10,7 +9,6 @@ import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
@@ -20,46 +18,49 @@ import org.jspecify.annotations.Nullable;
  * <p>Success may contain null. Every other outcome contains a throwable; reading it throws an
  * ExecutionException with that same throwable as its cause, including cancellation. This shallowly
  * immutable container never waits, checks interruption, or changes the execution that produced it.
- *
- * @since 0.3.0
  */
 public final class ImmediateResult<T> {
-    private final TaskOutcome outcome;
+    private final TaskTermination<T> termination;
     private final @Nullable T value;
     private final @Nullable Throwable failure;
 
-    private ImmediateResult(TaskOutcome outcome, @Nullable T value, @Nullable Throwable failure) {
-        this.outcome = outcome;
+    private ImmediateResult(TaskTermination<T> termination, @Nullable T value, @Nullable Throwable failure) {
+        this.termination = checkNotNull(termination, "termination cannot be null");
         this.value = value;
         this.failure = failure;
     }
 
     /** Creates an already successful result, including a null value. */
     public static <T> ImmediateResult<T> succeeded(@Nullable T value) {
-        return new ImmediateResult<>(TaskOutcome.SUCCESS, value, null);
+        return new ImmediateResult<>(TaskTermination.success(value), value, null);
     }
 
-    /**
-     * Creates a non-success terminal result; RUNNING and SUCCESS are rejected.
-     *
-     * <p>The outcome is attribution metadata and does not convert the supplied throwable. Reads,
-     * including through {@link #asFuture()}, preserve it as the ExecutionException cause.
-     *
-     * @throws NullPointerException if {@code outcome} or {@code failure} is null
-     * @throws IllegalArgumentException if {@code outcome} is {@code SUCCESS} or {@code RUNNING}
-     */
-    public static <T> ImmediateResult<T> failed(TaskOutcome outcome, Throwable failure) {
-        checkNotNull(outcome, "outcome cannot be null");
-        checkArgument(
-                outcome != TaskOutcome.SUCCESS && outcome != TaskOutcome.RUNNING,
-                "failed result requires a non-success terminal outcome, but was %s",
-                outcome);
-        return new ImmediateResult<>(outcome, null, checkNotNull(failure, "failure cannot be null"));
+    /** Creates a failed result preserving the original throwable in {@link #failure()}. */
+    public static <T> ImmediateResult<T> failed(FailureCause cause) {
+        checkNotNull(cause, "cause cannot be null");
+        return new ImmediateResult<>(TaskTermination.failed(cause), null, cause.cause());
     }
 
-    /** Returns the frozen terminal attribution; never RUNNING. */
-    public TaskOutcome outcome() {
-        return outcome;
+    /** Creates a cancelled result preserving the supplied throwable for transport reads. */
+    public static <T> ImmediateResult<T> cancelled(CancellationReason reason, Throwable failure) {
+        Throwable original = checkNotNull(failure, "failure cannot be null");
+        return new ImmediateResult<>(
+                TaskTermination.cancelled(checkNotNull(reason, "reason cannot be null")), null, original);
+    }
+
+    /** Returns the immutable logical termination represented by this result. */
+    public TaskTermination<T> termination() {
+        return termination;
+    }
+
+    /** Returns the closed failure cause, or null unless this result failed. */
+    public @Nullable FailureCause failureCause() {
+        return termination.failureCause();
+    }
+
+    /** Returns the closed cancellation reason, or null unless this result was cancelled. */
+    public @Nullable CancellationReason cancellationReason() {
+        return termination.cancellationReason();
     }
 
     /** Returns the original failure, or null on success. */
@@ -68,58 +69,21 @@ public final class ImmediateResult<T> {
     }
 
     /**
-     * Whether the outcome is {@code SUCCESS}, matching {@link TaskCompletion#successful()}.
+     * Whether the termination is {@link TaskTermination.Kind#SUCCESS}, matching {@link
+     * TaskExitObservation#successful()}.
      *
      * @return {@code true} exactly when this result holds a value
-     * @since 0.4.0
      */
     public boolean successful() {
-        return outcome == TaskOutcome.SUCCESS;
+        return termination.kind() == TaskTermination.Kind.SUCCESS;
     }
 
-    /**
-     * Consumes this result by its four public terminal shapes. {@code SUCCESS} applies {@code
-     * onValue} to the possibly-null value; {@code USER_FAILURE} applies {@code onUserFailure};
-     * {@code SUBMISSION_FAILURE} applies {@code onSubmissionFailure}; and every cancellation
-     * outcome applies {@code onCancelled} to the outcome and stored throwable. The cancellation
-     * throwable is not guaranteed to be a {@link CancellationException}: a group's {@code
-     * valuesResult()} carries a recorded business failure even when the group's outcome is a
-     * cancellation, and {@link #failed} keeps the given throwable.
-     *
-     * @param <R> the result type
-     * @param onValue applied to the value on success
-     * @param onUserFailure applied to the stored failure thrown by user code
-     * @param onSubmissionFailure applied to the stored failure recorded before user code ran
-     * @param onCancelled applied to the outcome and stored throwable of any other outcome
-     * @return the value the applied function returns
-     * @throws NullPointerException if any function is null
-     * @since 0.4.0
-     */
+    /** Consumes the three canonical task termination branches. */
     public <R> R fold(
-            Function<? super @Nullable T, ? extends R> onValue,
-            Function<? super Throwable, ? extends R> onUserFailure,
-            Function<? super Throwable, ? extends R> onSubmissionFailure,
-            BiFunction<? super TaskOutcome, ? super Throwable, ? extends R> onCancelled) {
-        checkNotNull(onValue, "onValue cannot be null");
-        checkNotNull(onUserFailure, "onUserFailure cannot be null");
-        checkNotNull(onSubmissionFailure, "onSubmissionFailure cannot be null");
-        checkNotNull(onCancelled, "onCancelled cannot be null");
-        switch (outcome) {
-            case SUCCESS:
-                return onValue.apply(value);
-            case USER_FAILURE:
-                return onUserFailure.apply(Verify.verifyNotNull(failure));
-            case SUBMISSION_FAILURE:
-                return onSubmissionFailure.apply(Verify.verifyNotNull(failure));
-            case MEMBER_CANCELLED:
-            case GROUP_CANCELLED:
-            case FAIL_FAST:
-            case TIMEOUT:
-                return onCancelled.apply(outcome, Verify.verifyNotNull(failure));
-            case RUNNING:
-            default:
-                throw new AssertionError("immediate result has no terminal outcome: " + outcome);
-        }
+            Function<? super @Nullable T, ? extends R> onSuccess,
+            Function<? super FailureCause, ? extends R> onFailure,
+            Function<? super CancellationReason, ? extends R> onCancelled) {
+        return termination.fold(onSuccess, onFailure, onCancelled);
     }
 
     /**
@@ -136,11 +100,14 @@ public final class ImmediateResult<T> {
     }
 
     /**
-     * Returns a completed Guava adapter. Cancellation always returns false, and isCancelled is
-     * always false. Stored failures, including cancellation exceptions, become ExecutionException
-     * causes without conversion. Both get methods read immediately and preserve the calling thread's
-     * interrupt flag. Listeners run through the consumer's executor, outside the completed business
-     * scope.
+     * Returns a read-only, already-completed Guava adapter for this frozen value or failure.
+     * Cancellation always returns false and {@code isCancelled()} is always false. Stored failures,
+     * including cancellation exceptions, become {@link ExecutionException} causes without conversion.
+     * Both {@code get} methods read immediately and preserve the calling thread's interrupt flag.
+     * The adapter represents result transport only; it does not wait for execution exit or runtime
+     * quiescence. Listeners run through the consumer's executor, outside the completed business scope.
+     * Its {@code toString()} renders the adapter's own identity in Guava's future envelope, with
+     * the same value and failure redaction as this result's diagnostic.
      */
     public ListenableFuture<@Nullable T> asFuture() {
         ListenableFuture<@Nullable T> delegate =
@@ -156,57 +123,106 @@ public final class ImmediateResult<T> {
                 checkNotNull(unit, "unit cannot be null");
                 return get();
             }
+
+            /**
+             * Renders this adapter in Guava's future envelope: its own identity hash and the
+             * always-terminal {@code status=} branch of the transported result — never the
+             * delegate's full value rendering.
+             */
+            @Override
+            public String toString() {
+                return "ImmediateResult.AsFuture@" + Integer.toHexString(System.identityHashCode(this)) + "[status="
+                        + statusBranch() + ']';
+            }
         };
     }
 
     /**
-     * Returns a diagnostic string naming the outcome and either the value or the failure, for
-     * example {@code ImmediateResult[outcome=USER_FAILURE, failure=java.lang.IllegalStateException:
-     * boom]}. The format is for logs and debuggers, not for parsing. Identity stays reference
-     * identity: results with equal contents are distinct objects.
+     * The terminal status branch shared by this result's transport view, mirroring Guava's done
+     * branches: {@code SUCCESS} with the value's identity rendering, or {@code FAILURE} with the
+     * cause's type only. Cancellation never occurs: the transport is settled at creation and its
+     * {@code cancel} always returns false.
+     */
+    private String statusBranch() {
+        return failure == null
+                ? "SUCCESS, result=[" + ResultObjects.render(value, this) + ']'
+                : "FAILURE, cause=[" + ResultObjects.renderFailure(failure, this) + ']';
+    }
+
+    /**
+     * Returns a diagnostic string naming the termination branch and either the value's identity or
+     * the failure's type, for example {@code ImmediateResult[kind=FAILED,
+     * failure=java.lang.IllegalStateException]}. A success value renders as
+     * {@code SimpleClassName@identityHash} ("null" when null); its own {@code toString} is never
+     * called, and a failure renders as its type only — neither its rendering nor its message ever
+     * runs — so logging a result neither leaks contents nor runs user rendering code. The format
+     * is for logs and debuggers, not for parsing. Identity stays reference identity: results with
+     * equal contents are distinct objects.
      */
     @Override
     public String toString() {
         return failure == null
-                ? "ImmediateResult[outcome=" + outcome + ", value=" + value + ']'
-                : "ImmediateResult[outcome=" + outcome + ", failure=" + failure + ']';
+                ? "ImmediateResult[kind=" + termination.kind() + ", value=" + ResultObjects.render(value, this) + ']'
+                : "ImmediateResult[kind=" + termination.kind() + ", failure="
+                        + ResultObjects.renderFailure(failure, this) + ']';
     }
 
-    /** Freezes a done task using the enclosing scope's authoritative attribution. */
-    static <T> ImmediateResult<T> fromTask(TaskFuture<T> task, TaskOutcome outcome) {
-        checkArgument(outcome != TaskOutcome.RUNNING, "task '%s' is still running", task.taskName());
-        Throwable recorded = task.failure();
-        if (recorded != null) {
-            return fromFailure(task, outcome, recorded);
+    /** Freezes a done task using its own pinned or recomputed termination. */
+    static <T> ImmediateResult<T> fromTask(TaskFuture<T> task) {
+        TaskTermination<T> termination =
+                Verify.verifyNotNull(task.termination(), "task '%s' is still running", task.taskName());
+        return fromTask(task, termination);
+    }
+
+    /** Freezes a done task using the enclosing scope's authoritative termination. */
+    static <T> ImmediateResult<T> fromTask(TaskFuture<T> task, TaskTermination<T> termination) {
+        switch (termination.kind()) {
+            case SUCCESS:
+                try {
+                    return new ImmediateResult<>(termination, Futures.getDone(task), null);
+                } catch (ExecutionException impossible) {
+                    throw new AssertionError("successful task cannot have a failed future", impossible);
+                }
+            case FAILED:
+                return new ImmediateResult<>(
+                        termination,
+                        null,
+                        Verify.verifyNotNull(termination.failureCause()).cause());
+            case CANCELLED:
+                return new ImmediateResult<>(termination, null, cancellationFailure(task, termination));
+            default:
+                throw new AssertionError("unknown task termination kind: " + termination.kind());
         }
+    }
+
+    /**
+     * The throwable stored for a cancellation-attributed task: the task's own cancellation
+     * exception when the future failed with one, otherwise a {@link LeanCancellationException}
+     * naming the cancellation reason and chaining the settled signal.
+     */
+    private static Throwable cancellationFailure(TaskFuture<?> task, TaskTermination<?> termination) {
+        Throwable settled;
         try {
-            T value = Futures.getDone(task);
-            if (outcome == TaskOutcome.SUCCESS) {
-                return succeeded(value);
-            }
+            Futures.getDone(task);
+            throw new AssertionError("cancelled task has a successful value");
         } catch (ExecutionException failure) {
-            Throwable cause = Verify.verifyNotNull(failure.getCause());
-            return fromFailure(task, outcome, cause);
-        } catch (CancellationException failure) {
-            // Guava creates this exception when reading a cancelled future. Freeze it once, with
-            // task identity and attribution, so subsequent reads share a useful stable cause.
-            LeanCancellationException cancellation =
-                    new LeanCancellationException("task '" + task.taskName() + "' ended with " + outcome);
-            cancellation.initCause(failure);
-            return failed(outcome, cancellation);
+            settled = Verify.verifyNotNull(failure.getCause());
+            if (settled instanceof CancellationException) {
+                return settled;
+            }
+        } catch (CancellationException cancelled) {
+            LeanCancellationException lean = leanCancellation(task.taskName(), termination);
+            lean.initCause(cancelled);
+            return lean;
         }
-        throw new AssertionError("successful task has non-success attribution: " + outcome);
+        LeanCancellationException lean = leanCancellation(task.taskName(), termination);
+        lean.initCause(settled);
+        return lean;
     }
 
-    private static <T> ImmediateResult<T> fromFailure(TaskFuture<T> task, TaskOutcome outcome, Throwable cause) {
-        if (outcome == TaskOutcome.USER_FAILURE
-                || outcome == TaskOutcome.SUBMISSION_FAILURE
-                || cause instanceof CancellationException) {
-            return failed(outcome, cause);
-        }
-        LeanCancellationException cancellation =
-                new LeanCancellationException("task '" + task.taskName() + "' ended with " + outcome);
-        cancellation.initCause(cause);
-        return failed(outcome, cancellation);
+    private static LeanCancellationException leanCancellation(String taskName, TaskTermination<?> termination) {
+        CancellationReason reason =
+                Verify.verifyNotNull(termination.cancellationReason(), "cancelled termination carries no reason");
+        return new LeanCancellationException("task '" + taskName + "' ended with " + reason.kind());
     }
 }
