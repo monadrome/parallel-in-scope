@@ -183,14 +183,16 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 
 了解取消可能从何而来，有助于理解为什么需要 checkpoint：
 
-| 触发源 | Token 状态 | 说明 |
+| 触发源 | `CancellationReason.Kind` | 说明 |
 |---|---|---|
-| 兄弟任务失败 | `FAIL_FAST` | 同一批次中某个任务抛异常，其余任务被取消 |
-| 超时 | `TIMEOUT` | 超过 `BatchOptions` 指定的超时时间 |
-| 父作用域取消 | `PROPAGATED_CANCELLED` | 嵌套场景下，外层作用域取消，自动传播到内层 |
-| 外部取消来源 `cancelOn` | `CANCELLED` | 调用方持有的 `ListenableFuture` 以成功、失败或取消任一方式完成时，取消整个批次或组；归因 first-wins，来源先赢在 scope 上记 `CANCELLED_BY_CALLER`，与其他取消来源一样中断正在运行的任务代码 |
+| 兄弟任务失败 | `ABORTED_BY_FAIL_FAST` | 默认 `JoinPolicy.FAIL_FAST` 下，某个任务失败后其余未完成的兄弟任务被取消，作用域报告该失败；`AWAIT_ALL` 下失败不取消任何兄弟任务 |
+| 超时 | `DEADLINE_EXCEEDED` | 超过 `BatchOptions` 指定的超时时间 |
+| 父作用域取消 | `CANCELLED_BY_PARENT_SCOPE` | 嵌套场景下，外层作用域取消，自动传播到内层（外层取消源于超时时为 `DEADLINE_EXCEEDED`） |
+| 外部取消来源 `cancelOn` | `CANCELLED_BY_CALLER` | 调用方持有的 `ListenableFuture` 以成功、失败或取消任一方式完成时，取消整个批次或组；来源先赢在 scope 上记 `CANCELLED_BY_CALLER`，与其他取消来源一样中断正在运行的任务代码 |
+| 成员被直接取消 | `CANCELLED_BY_MEMBER` | 组成员被直接取消，例如接管了一个已取消的 future；该成员读作 `CANCELLED_BY_CALLER`，组以 `CANCELLED_BY_MEMBER` 指名它 |
 
-所有触发源通过内部 token 状态检查体现，checkpoint 只需判断是否应该停止。
+在取消来源之间，先提交者决定作用域的归因；已记录的成员失败仍优先于任何取消，作用域为 `FAILED`。
+所有触发源通过同一个内部取消检查体现，checkpoint 只需判断是否应该停止。
 外部取消输入声明在批次的 `BatchOptions` 或组的 `GroupStart` 上（组须在首个成员前声明），任务代码内无需轮询应用标志，
 详见[请求完成时取消执行](../user-guide.md#request-cancellation)。
 任务代码也可以抛出取消异常。`ImmediateResult.termination()` 呈现冻结的任务归因，
@@ -210,8 +212,8 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 ```
 
 当 B 失败时：
-1. 外层 token 转为 `FAIL_FAST`。
-2. A 和 C 的子 token 通过父子链自动转为 `PROPAGATED_CANCELLED`。
+1. 默认 `JoinPolicy.FAIL_FAST` 下，外层批次取消 A 和 C：它们以 `CANCELLED`（`ABORTED_BY_FAIL_FAST`）结束，外层批次报告 B 的失败。
+2. 取消通过父子链到达 A 和 C 内层的 `Par.map`，其元素以 `CANCELLED`（`CANCELLED_BY_PARENT_SCOPE`）结束。
 3. A 和 C 的内层任务在下一次 checkpoint 或可中断阻塞操作时响应取消；普通 I/O 仍依赖客户端。
 
 你不需要手动编排这个传播——前提是内层任务中有足够的 checkpoint。

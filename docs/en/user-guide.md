@@ -608,8 +608,9 @@ TaskGroupResult<Void> prices = runtime.group("prices", Duration.ofSeconds(3))
         .runAll();
 ```
 
-A source that wins the race records `CANCELLED_BY_CALLER` on the scope; ancestor cancellation,
-deadlines, and fail-fast retain first-wins attribution. Registration happens only after preparation
+A source that wins the race records `CANCELLED_BY_CALLER` on the scope. Among cancellation sources
+(the request source, ancestor cancellation, and deadlines) the first to commit names the scope; a
+recorded member failure still outranks it and makes the scope `FAILED`. Registration happens only after preparation
 succeeds, immediately before binding and submission, so an already-completed source prevents inline
 executions from running. Empty batches and groups return immediate `SUCCESS` without registering;
 `mapAndCombine` still rejects empty input.

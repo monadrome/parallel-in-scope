@@ -525,7 +525,8 @@ TaskGroupResult<Void> prices = runtime.group("prices", Duration.ofSeconds(3))
         .runAll();
 ```
 
-请求来源先赢时，作用域记录 `CANCELLED_BY_CALLER`；与祖先取消、deadline、fail-fast 的竞态仍按 first-wins。
+请求来源先赢时，作用域记录 `CANCELLED_BY_CALLER`。在取消来源（请求来源、祖先取消、deadline）之间，先提交者决定作用域的归因；
+已记录的成员失败仍优先于任何取消，作用域为 `FAILED`。
 只有全部准备成功后才注册来源，随后立即 bind 和提交，因此预完成来源能阻止 inline 执行进入用户代码。
 空批次与空组不注册来源，照常立即 `SUCCESS`；`mapAndCombine` 仍拒绝空输入。
 

@@ -141,14 +141,16 @@ termination is a user-code failure: an interrupt alone does not say who sent it.
 
 ## Cancellation sources
 
-| Source | Token state | Meaning |
+| Source | `CancellationReason.Kind` | Meaning |
 |---|---|---|
-| Sibling failure | `FAIL_FAST` | One task failed and the rest of the batch was cancelled |
-| Timeout | `TIMEOUT` | The configured timeout elapsed |
-| Parent cancellation | `PROPAGATED_CANCELLED` | An outer scope cancelled a nested scope |
-| External source `cancelOn` | `CANCELLED` | A caller-held `ListenableFuture` completing in any way — success, failure, or cancellation — cancels the whole batch or group; attribution is first-wins and a winning source records `CANCELLED_BY_CALLER` on the scope; running executions are interrupted, as for every other cancellation source |
+| Sibling failure | `ABORTED_BY_FAIL_FAST` | Under the default `JoinPolicy.FAIL_FAST`, one task failed and its unfinished siblings were cancelled; the scope reports the failure. Under `AWAIT_ALL` a failure cancels no sibling |
+| Timeout | `DEADLINE_EXCEEDED` | The configured timeout elapsed |
+| Parent cancellation | `CANCELLED_BY_PARENT_SCOPE` | An outer scope cancelled a nested scope (`DEADLINE_EXCEEDED` when the outer cancellation was a timeout) |
+| External source `cancelOn` | `CANCELLED_BY_CALLER` | A caller-held `ListenableFuture` completing in any way — success, failure, or cancellation — cancels the whole batch or group; a winning source records `CANCELLED_BY_CALLER` on the scope; running executions are interrupted, as for every other cancellation source |
+| Direct member cancellation | `CANCELLED_BY_MEMBER` | A group member was cancelled directly, for example by adopting an already-cancelled future; the member reads `CANCELLED_BY_CALLER` and the group names it with `CANCELLED_BY_MEMBER` |
 
-All sources use the same internal token state check. The external input is declared on the batch's
+Among cancellation sources the first to commit names the scope; a recorded member failure still
+outranks it and makes the scope `FAILED`. All sources use the same internal cancellation check. The external input is declared on the batch's
 `BatchOptions` or on `GroupStart` (before the first member); task executions never poll an application
 flag. See [Cancel when a request completes](../user-guide.md#request-cancellation).
 Nested `Par.map` calls inherit a parent token,
@@ -173,8 +175,10 @@ Outer Par.map(["A", "B", "C"])
 
 When B fails:
 
-1. The outer token becomes `FAIL_FAST`.
-2. The child tokens of A and C become `PROPAGATED_CANCELLED` through the parent–child chain.
+1. Under the default `JoinPolicy.FAIL_FAST`, the outer batch cancels A and C. They end
+   `CANCELLED` with `ABORTED_BY_FAIL_FAST`, and the outer batch reports B's failure.
+2. The cancellation reaches the inner `Par.map` calls of A and C through the parent–child chain;
+   their elements end `CANCELLED` with `CANCELLED_BY_PARENT_SCOPE`.
 3. The inner tasks of A and C respond at their next checkpoint or interruptible blocking
    operation; ordinary I/O still depends on the client.
 
