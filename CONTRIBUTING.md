@@ -85,13 +85,22 @@ maintainer team is triaged for a maintainer, never handed to an agent as is.
 ## Set up and verify locally
 
 The library targets Java 8 (`core/src/main/java` must stay on Java 8 APIs); tests
-compile at release 11. Build with JDK 25 and Maven — Error Prone/NullAway run
-at compile time, and the enforcer rejects older build JDKs.
+compile at release 11. Build with JDK 25 (LTS) and Maven 3.9.x. Error Prone and
+NullAway run at compile time, and the enforcer rejects older build JDKs such as
+JDK 21; the published artifact is still Java 8 bytecode.
+
+The root POM is the build aggregator. The published artifact
+(`io.github.monadrome:parallel-in-scope`) is the `core/` module. `demo/` is an
+independent example project that is not published; it builds against the
+library installed in your local Maven repository.
 
 ```bash
 mvn test                               # all tests
 mvn test -Dtest='ClassName#methodName' # targeted test while iterating
 mvn spotless:apply                     # format Java sources before committing
+mvn clean verify                       # full build with all checks
+mvn install -DskipTests -Dmaven.javadoc.skip=true  # install the library locally
+mvn -f demo/pom.xml test               # build and test the demo against it
 ```
 
 For a code change, finish with a green `mvn test`. Documentation-only changes
