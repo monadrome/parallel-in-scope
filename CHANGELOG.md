@@ -2,6 +2,64 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+Upgrading from 0.4.x: every breaking change below names what to use instead. The
+[detailed 0.5.0 changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md)
+on the development line has the full notes.
+
+### Highlights
+
+- **`JoinPolicy`** for batches and groups: `FAIL_FAST` (default, the first failure cancels the
+  rest) or `AWAIT_ALL` (every member settles; a batch keeps submitting after a failure). Set it with
+  `BatchOptions.joinPolicy(...)` or `GroupStart.joinPolicy(...)`.
+- **Typed terminations**: `TaskTermination`, `FailureCause` and `CancellationReason` say exactly
+  why a task or scope ended (user failure, submission rejected, caller, parent scope, deadline,
+  fail-fast, member cancellation).
+- **`ContextExecutors`** run Future listeners and callbacks inline with Alibaba
+  `TransmittableThreadLocal` context: `directContextExecutor()` captures the caller's context at
+  each `execute` call, and `registrationContextExecutor()` captures once when it is created.
+
+### Breaking changes
+
+- `TaskOutcome` and every `outcome()` are removed. Use `termination()` and branch on `kind()`, then
+  on `failureCause().kind()` or `cancellationReason().kind()`.
+- `ImmediateResult.fold` takes three handlers: `fold(onSuccess, cause -> ..., reason -> ...)`. Read
+  `cause.submissionRejected()` where you had a separate submission-failure handler.
+  `ImmediateResult.failed(TaskOutcome, Throwable)` becomes `failed(FailureCause)` or
+  `cancelled(CancellationReason, Throwable)`.
+- `outcomeCounts()` becomes `terminationKindCounts()`, keyed by `TaskTermination.Kind`.
+  `TaskCompletion` becomes `TaskExitObservation`.
+- `ParRuntime.installGlobal(...)` and `ParRuntime.global()` are removed. Keep the runtime you build
+  at startup in your own field, or pass it (or the `Par` you need) to each component.
+- `TaskType` and workload-fit screening are removed. Delete `.taskType(...)` calls and use
+  `register(id, executor)` without a `TaskType`.
+- Thread-pool starvation observation (`openThreadPoolStarvationObservation` and its reports) is
+  removed. Watch pool metrics in your metrics stack; `executorWaitReport()` is unchanged.
+- Task groups use keyed `GroupValues` instead of `Tuple2`: `TaskGroupResult<V,R>` becomes
+  `TaskGroupResult<R>`, and `typedValues()` is removed. Read members with
+  `GroupValues.valueOf(TaskKey)` and combine with `combineValues`.
+- `TaskId<TaskUnit>` and `TaskId<TaskGroupRun>` become `TaskId.Unit` and `TaskId.GroupRun`.
+- `DrainingBlockingQueue` and `VariableLinkedBlockingQueue` moved to the
+  `io.github.monadrome:blocking-queues` artifact (a dependency of this library), package
+  `io.github.monadrome.queues`. `VariableLinkedBlockingQueue` is now `ResizableBlockingQueue`.
+- `SmartBlockingQueue` stays in this library, renamed to `SubmissionAwareBlockingQueue`.
+- Diagnostic strings (`toString()`, `reportString()`) follow Guava's future rendering and the new
+  termination names. Update tests or log parsers that match them.
+
+### Fixes
+
+- A scope's termination now depends only on its members' final results, not on the order they
+  finished.
+- Every `adopt` overload rejects a periodic scheduled future immediately; it would never settle.
+  Error Prone flags `adopt(ListenableScheduledFuture)` at compile time.
+- A user log handler that throws can no longer change what `ParRuntime.Builder.build()` sees.
+
+### Build
+
+- The library now has a parent POM, `io.github.monadrome:parallel-in-scope-parent`, published next
+  to `parallel-in-scope`. Your dependency declaration does not change.
+
 ## [0.4.1] - 2026-11-07
 
 - Fix Guava null-check convention violations in the execution kernel.
