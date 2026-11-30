@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 /**
  * A business {@link TimeoutException} thrown by a task execution is a user failure, not the framework
  * deadline: the group must converge on the recorded failure's outcome with the original throwable,
- * and unfinished siblings must read {@link TaskOutcome#FAIL_FAST} — never {@link
- * TaskOutcome#TIMEOUT} while the group deadline has not expired.
+ * and unfinished siblings must read {@link CancellationReason.Kind#ABORTED_BY_FAIL_FAST} — never
+ * {@link CancellationReason.Kind#DEADLINE_EXCEEDED} while the group deadline has not expired.
  */
 // JUnit-style: 'global' is assigned inside each test method, not in a constructor or @BeforeEach.
 @SuppressWarnings("NullAway.Init")
@@ -38,7 +38,7 @@ class BusinessFailureAttributionTest {
             CountDownLatch siblingStarted = new CountDownLatch(1);
             TimeoutException businessFailure = new TimeoutException("business-level timeout");
 
-            TaskGroupResult<Tuple2<Integer, Integer>, Void> result = global.group("load", Duration.ofSeconds(30))
+            TaskGroupResult<Void> result = global.group("load", Duration.ofSeconds(30))
                     .par(TaskKey.<Integer>named("failing"), global.par(ParId.of("worker")), () -> {
                         // Wait until the sibling is mid-flight so the cascade reaches a running execution.
                         assertThat(siblingStarted.await(30, TimeUnit.SECONDS)).isTrue();
@@ -51,14 +51,14 @@ class BusinessFailureAttributionTest {
                     })
                     .runAll();
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("failing");
             assertThat(result.valuesResult().failure()).isSameAs(businessFailure);
             ImmediateResult<?> failing = result.resultOf("failing");
-            assertThat(failing.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertUserFailure(failing.termination());
             assertThat(failing.failure()).isSameAs(businessFailure);
             ImmediateResult<?> sibling = result.resultOf("sibling");
-            assertThat(sibling.outcome()).isEqualTo(TaskOutcome.FAIL_FAST);
+            TerminationAssertions.assertCancelled(sibling.termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         } finally {
             executor.shutdownNow();
         }
@@ -71,19 +71,19 @@ class BusinessFailureAttributionTest {
         try {
             TimeoutException businessFailure = new TimeoutException("business-level timeout");
 
-            TaskGroupResult<Tuple2<Integer, Integer>, Integer> result = global.group("load", Duration.ofSeconds(30))
+            TaskGroupResult<Integer> result = global.group("load", Duration.ofSeconds(30))
                     .par(TaskKey.<Integer>named("left"), global.par(ParId.of("worker")), () -> 1)
                     .par(TaskKey.<Integer>named("right"), global.par(ParId.of("worker")), () -> 2)
-                    .combine(TaskKey.<Integer>named("join"), global.par(ParId.of("worker")), values -> {
+                    .combineValues(TaskKey.<Integer>named("join"), global.par(ParId.of("worker")), values -> {
                         throw businessFailure;
                     })
                     .runAll();
 
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("join");
             ImmediateResult<?> terminal = result.terminalResult();
             assertThat(terminal).isNotNull();
-            assertThat(terminal.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertUserFailure(terminal.termination());
             assertThat(terminal.failure()).isSameAs(businessFailure);
         } finally {
             executor.shutdownNow();

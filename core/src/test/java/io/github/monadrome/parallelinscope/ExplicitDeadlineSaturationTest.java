@@ -119,7 +119,7 @@ class ExplicitDeadlineSaturationTest {
         assertThat(slowExited.getCount()).isZero();
         assertThat(batch.executionExitConfirmed()).isTrue();
         assertThat(batch.unexitedExecutions()).isEmpty();
-        assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+        TerminationAssertions.assertUserFailure(batch.results().get(0).termination());
         assertThat(remaining.get()).isLessThan(Duration.ofNanos(Long.MAX_VALUE));
     }
 
@@ -129,7 +129,7 @@ class ExplicitDeadlineSaturationTest {
         CountDownLatch slowEntered = new CountDownLatch(1);
         CountDownLatch slowExited = new CountDownLatch(1);
 
-        TaskGroupResult<?, ?> group = runtime.group("astronomic-group", timeout)
+        TaskGroupResult<?> group = runtime.group("astronomic-group", timeout)
                 .par(TaskKey.<Integer>named("failing"), par, () -> {
                     Uninterruptibles.awaitUninterruptibly(slowEntered);
                     throw new IllegalStateException("fail fast");

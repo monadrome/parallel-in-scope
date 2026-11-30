@@ -187,10 +187,7 @@ class TaskBatchResultExecutionExitTest {
         AtomicInteger executions = new AtomicInteger();
         try {
             TaskBatch<Integer> batch = global.par(ParId.of("worker"))
-                    .submitBatch(
-                            Arrays.asList(1, 2),
-                            value -> executions.incrementAndGet(),
-                            options("queued").taskType(TaskType.BLOCKING));
+                    .submitBatch(Arrays.asList(1, 2), value -> executions.incrementAndGet(), options("queued"));
 
             // Every task is parked in the executor queue: the wait must not succeed early.
             assertThat(batch.awaitExecutionExit(Duration.ZERO)).isFalse();
@@ -226,8 +223,8 @@ class TaskBatchResultExecutionExitTest {
         SettableFuture<String> observationSignal = SettableFuture.create();
         CancellationToken token = new CancellationToken();
         TaskObservation<String> observation = TaskObservation.of(
-                () -> TaskCompletion.snapshot(
-                        "element", TaskId.unit("batch"), 0, 0, 0, 0, TaskOutcome.SUCCESS, "done", null),
+                () -> TaskExitObservation.snapshot(
+                        "element", TaskId.unit("batch"), 0, 0, 0, 0, TaskTermination.success("done"), "done", null),
                 observationSignal);
         TaskBatch<String> batch =
                 TaskBatch.of(Collections.singletonList(Task.of("element", token, element, observation)));
@@ -238,15 +235,15 @@ class TaskBatchResultExecutionExitTest {
 
         // Only the observation is outstanding, and that alone must keep the answer false.
         assertThat(batch.awaitExecutionExit(Duration.ofMillis(50))).isFalse();
-        assertThat(batch.completionFuture().isDone()).isFalse();
+        assertThat(batch.observationsFuture().isDone()).isFalse();
 
         observationSignal.set("published");
 
         assertThat(batch.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
         // The promise the true answer carries: the snapshots are readable now, not merely imminent.
-        assertThat(batch.completionFuture().isDone()).isTrue();
-        assertThat(batch.completionFuture().get(2, TimeUnit.SECONDS))
-                .extracting(TaskCompletion::taskName)
+        assertThat(batch.observationsFuture().isDone()).isTrue();
+        assertThat(batch.observationsFuture().get(2, TimeUnit.SECONDS))
+                .extracting(TaskExitObservation::taskName)
                 .containsExactly("element");
     }
 
@@ -260,7 +257,7 @@ class TaskBatchResultExecutionExitTest {
         MultiTaskContext unit = MultiTaskContext.resolve(
                 MultiTaskContext.resolution(options("outstanding").spec(), 1));
         ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
-        TaskExecutionState taskCode = tracker.register(unit);
+        ExecutionRecord taskCode = tracker.register(unit);
 
         // Zero budget takes the single-check path; a real budget takes the timed wait. Both have to
         // answer false while the execution slot is still held.
@@ -268,7 +265,7 @@ class TaskBatchResultExecutionExitTest {
         assertThat(tracker.awaitExecutionExit(Duration.ofMillis(50))).isFalse();
 
         // The real release path: an execution claims eligibility, runs, then publishes its exit.
-        assertThat(taskCode.claimRunning()).isTrue();
+        assertThat(taskCode.claim()).isTrue();
         taskCode.exited();
 
         assertThat(tracker.awaitExecutionExit(Duration.ZERO)).isTrue();
@@ -281,8 +278,8 @@ class TaskBatchResultExecutionExitTest {
         MultiTaskContext unit = MultiTaskContext.resolve(
                 MultiTaskContext.resolution(options("claimed").spec(), 1));
         ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
-        TaskExecutionState executionState = spy(tracker.register(unit));
-        TaskExecutionContext context = new TaskExecutionContext(unit, 0, System.nanoTime(), executionState);
+        ExecutionRecord record = spy(tracker.register(unit));
+        TaskExecutionContext context = new TaskExecutionContext(unit, 0, System.nanoTime(), record);
         CountDownLatch claimEntered = new CountDownLatch(1);
         CountDownLatch releaseClaim = new CountDownLatch(1);
         AtomicInteger executions = new AtomicInteger();
@@ -291,8 +288,8 @@ class TaskBatchResultExecutionExitTest {
                     Uninterruptibles.awaitUninterruptibly(releaseClaim);
                     return invocation.callRealMethod();
                 })
-                .when(executionState)
-                .claimRunning();
+                .when(record)
+                .claim();
         ExecutionPhaseHintFuture<Integer> future = TaskSubmissions.prepare(context, executions::incrementAndGet);
 
         Thread worker = new Thread(future);
@@ -332,7 +329,7 @@ class TaskBatchResultExecutionExitTest {
                                 sleepInterruptibly(10_000);
                                 return value;
                             },
-                            options("window-external-cancel").parallelism(1).taskType(TaskType.BLOCKING));
+                            options("window-external-cancel").parallelism(1));
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
 
             // Cancelling the window-external element's own view cascades fail-fast: the running
@@ -363,7 +360,7 @@ class TaskBatchResultExecutionExitTest {
                                 sleepInterruptibly(10_000);
                                 return value;
                             },
-                            options("abandon").parallelism(1).taskType(TaskType.BLOCKING));
+                            options("abandon").parallelism(1));
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
 
             batch.submitCanceller().cancel(true);
@@ -383,10 +380,7 @@ class TaskBatchResultExecutionExitTest {
         AtomicInteger executions = new AtomicInteger();
         try {
             TaskBatch<Integer> batch = global.par(ParId.of("worker"))
-                    .submitBatch(
-                            Arrays.asList(1, 2, 3),
-                            value -> executions.incrementAndGet(),
-                            options("rejected").taskType(TaskType.BLOCKING));
+                    .submitBatch(Arrays.asList(1, 2, 3), value -> executions.incrementAndGet(), options("rejected"));
 
             assertThat(batch.awaitExecutionExit(Duration.ZERO)).isTrue();
             assertThat(executions).hasValue(0);
@@ -407,7 +401,7 @@ class TaskBatchResultExecutionExitTest {
                     .submitBatch(
                             Arrays.asList(1, 2),
                             value -> executions.incrementAndGet(),
-                            options("mid-reject").parallelism(1).taskType(TaskType.BLOCKING));
+                            options("mid-reject").parallelism(1));
 
             assertThat(batch.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
             assertThat(executions).hasValue(1);
@@ -431,7 +425,7 @@ class TaskBatchResultExecutionExitTest {
                     .submitBatch(
                             Arrays.asList(1, 2),
                             value -> executions.incrementAndGet(),
-                            options("inline").parallelism(1).taskType(TaskType.COMPUTE));
+                            options("inline").parallelism(1));
 
             assertThat(batch.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
             assertThat(executions).hasValue(2);
@@ -473,8 +467,8 @@ class TaskBatchResultExecutionExitTest {
             assertThat(batch.results().get(0).get(2, TimeUnit.SECONDS)).isEqualTo(1);
             assertThatThrownBy(() -> batch.results().get(1).get(2, TimeUnit.SECONDS))
                     .hasCauseInstanceOf(IllegalStateException.class);
-            assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.SUCCESS);
-            assertThat(batch.results().get(1).outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertSuccess(batch.results().get(0).termination());
+            TerminationAssertions.assertUserFailure(batch.results().get(1).termination());
         } finally {
             global.close();
             executor.shutdownNow();
@@ -514,7 +508,8 @@ class TaskBatchResultExecutionExitTest {
                 Thread.sleep(5);
             }
             assertThat(batch.results().get(0).isCancelled()).isTrue();
-            assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.GROUP_CANCELLED);
+            TerminationAssertions.assertCancelled(
+                    batch.results().get(0).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
             assertThat(closeReturned.await(200, TimeUnit.MILLISECONDS)).isFalse();
             assertThat(batch.awaitExecutionExit(Duration.ZERO)).isFalse();
 
@@ -779,7 +774,7 @@ class TaskBatchResultExecutionExitTest {
         MultiTaskContext unit = MultiTaskContext.resolve(
                 MultiTaskContext.resolution(options("settlement-window").spec(), 1));
         ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
-        TaskExecutionState slot = tracker.register(unit);
+        ExecutionRecord slot = tracker.register(unit);
         SettableFuture<Integer> settle = SettableFuture.create();
         Task<Integer> element = Task.of("settlement-window", unit.cancellationToken(), settle);
         TaskBatch<Integer> batch = TaskBatch.of(
@@ -789,7 +784,7 @@ class TaskBatchResultExecutionExitTest {
                 unit.cancellationToken(),
                 null);
 
-        slot.claimRunning();
+        slot.claim();
         slot.exited();
 
         // The execution has exited but the element future is still short of settlement: the
@@ -798,8 +793,8 @@ class TaskBatchResultExecutionExitTest {
 
         settle.set(1);
         assertThat(batch.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
-        assertThat(batch.report().stateCounts()).containsExactly(entry(TaskOutcome.SUCCESS, 1));
-        assertThat(batch.completionFuture().get(2, TimeUnit.SECONDS))
+        assertThat(batch.report().terminationCounts()).containsExactly(entry(TaskTermination.Kind.SUCCESS, 1));
+        assertThat(batch.observationsFuture().get(2, TimeUnit.SECONDS))
                 .allSatisfy(completion -> assertThat(completion.successful()).isTrue());
     }
 
@@ -822,9 +817,9 @@ class TaskBatchResultExecutionExitTest {
                                     sleepInterruptibly(10_000);
                                     return value;
                                 },
-                                options("fail-fast-report").parallelism(1).taskType(TaskType.BLOCKING));
+                                options("fail-fast-report").parallelism(1));
                 assertThat(batch.awaitExecutionExit(Duration.ofSeconds(5))).isTrue();
-                assertThat(batch.report().stateCounts()).doesNotContainKey(TaskOutcome.RUNNING);
+                assertThat(batch.report().pending()).isZero();
                 batch.close();
             }
         } finally {

@@ -70,11 +70,10 @@ class InlineSubmissionLivenessTest {
                                         return value;
                                     },
                                     BatchOptions.timeout("inline-liveness", DEADLINE)
-                                            .parallelism(6)
-                                            .taskType(TaskType.COMPUTE));
+                                            .parallelism(6));
                     returned.set(true);
                     flagLeaked.set(Thread.currentThread().isInterrupted());
-                    assertThat(batch.report().stateCounts()).containsOnlyKeys(TaskOutcome.TIMEOUT);
+                    assertThat(batch.report().terminationCounts()).containsOnlyKeys(TaskTermination.Kind.CANCELLED);
                 },
                 "inline-liveness-caller");
         caller.setDaemon(true);
@@ -127,8 +126,7 @@ class InlineSubmissionLivenessTest {
                                         return value;
                                     },
                                     BatchOptions.timeout("inline-verdict", DEADLINE)
-                                            .parallelism(3)
-                                            .taskType(TaskType.COMPUTE));
+                                            .parallelism(3));
                     // The first thing any real caller does after map() returns. A leaked flag makes
                     // this throw, so the caller learns nothing about why the batch ended.
                     try {
@@ -170,7 +168,7 @@ class InlineSubmissionLivenessTest {
         TaskOptions memberOptions = TaskOptions.inheritTimeout();
 
         try {
-            TaskGroup<?, Void> group = global.groupDraft("inline-group", DEADLINE)
+            TaskGroup<Void> group = global.groupDraft("inline-group", DEADLINE)
                     .par(TaskKey.<Integer>named("a"), global.par(ParId.of("worker")), memberOptions, () -> {
                         try {
                             secondStarted.await();
@@ -196,8 +194,8 @@ class InlineSubmissionLivenessTest {
                     .as("the submitting thread must be handed back clean")
                     .isFalse();
 
-            TaskGroupReport result = group.completionFuture().get(WATCHDOG.toMillis(), TimeUnit.MILLISECONDS);
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+            TaskGroupReport result = group.convergenceFuture().get(WATCHDOG.toMillis(), TimeUnit.MILLISECONDS);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         } finally {
             secondStarted.countDown();
             global.close();
@@ -227,8 +225,7 @@ class InlineSubmissionLivenessTest {
                                 return flagOnEntry;
                             },
                             BatchOptions.timeout("pooled-control", Duration.ofSeconds(10))
-                                    .parallelism(1)
-                                    .taskType(TaskType.BLOCKING));
+                                    .parallelism(1));
 
             assertThat(batch.valuesOrThrow()).containsExactly(false, false);
         } finally {
@@ -270,14 +267,13 @@ class InlineSubmissionLivenessTest {
                                 return value;
                             },
                             BatchOptions.timeout("completing-thread", Duration.ofSeconds(15))
-                                    .parallelism(1)
-                                    .taskType(TaskType.COMPUTE));
+                                    .parallelism(1));
 
             assertThat(batch.awaitExecutionExit(Duration.ofSeconds(15))).isTrue();
             assertThat(executed.get())
                     .as("a dirty flag on the completing thread must not abandon unsubmitted elements")
                     .isEqualTo(12);
-            assertThat(batch.report().stateCounts()).doesNotContainKey(TaskOutcome.SUBMISSION_FAILURE);
+            assertThat(batch.report().terminationCounts()).doesNotContainKey(TaskTermination.Kind.FAILED);
         } finally {
             global.close();
             saturated.shutdownNow();

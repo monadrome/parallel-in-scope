@@ -46,7 +46,7 @@ class GroupClassOptionsOverloadTest {
     void theFirstKeyedMemberAppliesItsOptions() {
         long start = System.nanoTime();
 
-        TaskGroupResult<String, Void> result = runtime.group("first", GROUP_TIMEOUT)
+        TaskGroupResult<Void> result = runtime.group("first", GROUP_TIMEOUT)
                 .par(TaskKey.<String>named("blocked"), par, TIGHT, () -> {
                     never.await();
                     return "unreachable";
@@ -54,15 +54,16 @@ class GroupClassOptionsOverloadTest {
                 .runAll();
 
         assertThat(System.nanoTime() - start).isLessThan(HONORED_WITHIN_NANOS);
-        assertThat(result.resultOf("blocked").outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-        assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+        TerminationAssertions.assertCancelled(
+                result.resultOf("blocked").termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
     }
 
     @Test
     void aLaterKeyedMemberAppliesItsOptions() {
         long start = System.nanoTime();
 
-        TaskGroupResult<Tuple2<Integer, String>, Void> result = runtime.group("later", GROUP_TIMEOUT)
+        TaskGroupResult<Void> result = runtime.group("later", GROUP_TIMEOUT)
                 .par(TaskKey.<Integer>named("count"), par, () -> 1)
                 .par(TaskKey.<String>named("blocked"), par, TIGHT, () -> {
                     never.await();
@@ -71,17 +72,18 @@ class GroupClassOptionsOverloadTest {
                 .runAll();
 
         assertThat(System.nanoTime() - start).isLessThan(HONORED_WITHIN_NANOS);
-        assertThat(result.resultAt(1).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-        assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+        TerminationAssertions.assertCancelled(
+                result.resultAt(1).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
     }
 
     @Test
     void theKeyedCombineAppliesItsOptions() {
         long start = System.nanoTime();
 
-        TaskGroupResult<Integer, String> result = runtime.group("combined", GROUP_TIMEOUT)
+        TaskGroupResult<String> result = runtime.group("combined", GROUP_TIMEOUT)
                 .par(TaskKey.<Integer>named("count"), par, () -> 1)
-                .combine(TaskKey.<String>named("join"), par, TIGHT, values -> {
+                .combineValues(TaskKey.<String>named("join"), par, TIGHT, values -> {
                     never.await();
                     return "unreachable";
                 })
@@ -89,7 +91,8 @@ class GroupClassOptionsOverloadTest {
 
         assertThat(System.nanoTime() - start).isLessThan(HONORED_WITHIN_NANOS);
         assertThat(result.terminalResult()).isNotNull();
-        assertThat(result.terminalResult().outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-        assertThat(result.resultOf("count").outcome()).isEqualTo(TaskOutcome.SUCCESS);
+        TerminationAssertions.assertCancelled(
+                result.terminalResult().termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        TerminationAssertions.assertSuccess(result.resultOf("count").termination());
     }
 }

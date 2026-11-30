@@ -42,20 +42,25 @@ class InheritedDeadlineAttributionTest {
                 .build();
         try {
             Par par = runtime.par(ParId.of("worker"));
-            GroupStep<Integer> group = runtime.group("deadline", Duration.ofNanos(10))
+            GroupStep group = runtime.group("deadline", Duration.ofNanos(10))
                     .closeGrace(Duration.ZERO)
                     .par(TaskKey.<Integer>named("member"), par, () -> terminal ? 1 : expireAtCheckpoint(nanos));
-            TaskGroupResult<Integer, Integer> combined;
+            TaskGroupResult<Integer> combined;
             if (terminal) {
-                combined = group.combine(TaskKey.<Integer>named("terminal"), par, value -> expireAtCheckpoint(nanos))
+                combined = group.combineValues(
+                                TaskKey.<Integer>named("terminal"), par, value -> expireAtCheckpoint(nanos))
                         .runAll();
                 assertThat(combined.terminalResult()).isNotNull();
-                assertThat(combined.terminalResult().outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-                assertThat(combined.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+                TerminationAssertions.assertCancelled(
+                        combined.terminalResult().termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+                TerminationAssertions.assertScopeCancelled(
+                        combined.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             } else {
-                TaskGroupResult<Integer, Void> result = group.runAll();
-                assertThat(result.resultOf("member").outcome()).isEqualTo(TaskOutcome.TIMEOUT);
-                assertThat(result.outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+                TaskGroupResult<Void> result = group.runAll();
+                TerminationAssertions.assertCancelled(
+                        result.resultOf("member").termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+                TerminationAssertions.assertScopeCancelled(
+                        result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             }
         } finally {
             runtime.close();

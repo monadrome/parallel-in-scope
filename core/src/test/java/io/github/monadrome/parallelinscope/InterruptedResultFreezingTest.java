@@ -82,7 +82,7 @@ class InterruptedResultFreezingTest {
                     result = runtime.group("group", TIMEOUT)
                             .closeGrace(Duration.ZERO)
                             .par(TaskKey.<Integer>named("member"), par, () -> 1)
-                            .combine(TaskKey.<Integer>named("terminal"), par, values -> {
+                            .combineValues(TaskKey.<Integer>named("terminal"), par, values -> {
                                 throw failure;
                             })
                             .runAll()
@@ -92,7 +92,7 @@ class InterruptedResultFreezingTest {
                 default:
                     throw new AssertionError(entry);
             }
-            assertThat(result.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertUserFailure(result.termination());
             assertThat(result.failure()).isSameAs(failure);
             assertThatThrownBy(result::valueOrThrow)
                     .isInstanceOf(ExecutionException.class)
@@ -122,14 +122,14 @@ class InterruptedResultFreezingTest {
         Task<Integer> cancelledView = Task.of("cancelled", token, cancelled);
         try {
             Thread.currentThread().interrupt();
-            assertThat(successView.outcome()).isEqualTo(TaskOutcome.SUCCESS);
+            TerminationAssertions.assertSuccess(successView.termination());
             assertThat(successView.failure()).isNull();
-            assertThat(failureView.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+            TerminationAssertions.assertUserFailure(failureView.termination());
             assertThat(failureView.failure()).isSameAs(failure);
-            assertThat(cancelledView.outcome()).isEqualTo(TaskOutcome.MEMBER_CANCELLED);
+            TerminationAssertions.assertCancelled(
+                    cancelledView.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
             assertThat(cancelledView.failure()).isNull();
-            assertThat(verifyNotNull(ImmediateResult.fromTask(failureView, TaskOutcome.USER_FAILURE)
-                            .failure()))
+            assertThat(verifyNotNull(ImmediateResult.fromTask(failureView).failure()))
                     .isSameAs(failure);
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {

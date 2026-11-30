@@ -5,13 +5,11 @@ import static org.assertj.core.api.Assertions.*;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
-import io.github.monadrome.parallelinscope.queue.*;
+import io.github.monadrome.queues.*;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests for failed-future inspection via FutureInspector.
- *
- * @author Eric Lin (linqinghua4 at gmail dot com)
  */
 public class FutureInspectorTest {
 

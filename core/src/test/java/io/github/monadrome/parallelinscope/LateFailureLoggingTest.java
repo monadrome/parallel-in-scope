@@ -101,7 +101,8 @@ class LateFailureLoggingTest {
                 },
                 BatchOptions.timeout("loop", Duration.ofMillis(100)).closeGrace(Duration.ofSeconds(2)));
 
-        assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+        TerminationAssertions.assertCancelled(
+                batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.FINE);
         assertThat(record.getThrown()).isInstanceOf(CheckpointCancellation.class);
@@ -115,7 +116,8 @@ class LateFailureLoggingTest {
                 i -> Checkpoints.checkTake(empty),
                 BatchOptions.timeout("take", Duration.ofMillis(100)).closeGrace(Duration.ofSeconds(2)));
 
-        assertThat(batch.results().get(0).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+        TerminationAssertions.assertCancelled(
+                batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.FINE);
         assertThat(record.getThrown())
@@ -126,7 +128,7 @@ class LateFailureLoggingTest {
     @Test
     void acknowledgementCarryingACloseFailureStaysAWarning() throws Exception {
         Exception closeFailure = new Exception("late close failure");
-        TaskGroupResult<Integer, Void> result = runtime.group("ack-close", Duration.ofMillis(100))
+        TaskGroupResult<Void> result = runtime.group("ack-close", Duration.ofMillis(100))
                 .closeGrace(Duration.ofSeconds(2))
                 .par(TaskKey.<Integer>named("resource"), par, () -> {
                     try (AutoCloseable resource = () -> {
@@ -141,7 +143,8 @@ class LateFailureLoggingTest {
                 })
                 .runAll();
 
-        assertThat(result.resultAt(0).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+        TerminationAssertions.assertCancelled(
+                result.resultAt(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.WARNING);
         assertThat(record.getThrown()).isInstanceOf(CheckpointCancellation.class);
@@ -150,7 +153,7 @@ class LateFailureLoggingTest {
 
     @Test
     void rawBlockingCallInterruptedByKernelCancellationIsNotAWarning() throws Exception {
-        TaskGroupResult<Integer, Void> result = runtime.group("raw-group", Duration.ofMillis(100))
+        TaskGroupResult<Void> result = runtime.group("raw-group", Duration.ofMillis(100))
                 .closeGrace(Duration.ofSeconds(2))
                 .par(TaskKey.<Integer>named("sleeper"), par, () -> {
                     Thread.sleep(TimeUnit.SECONDS.toMillis(30));
@@ -158,7 +161,8 @@ class LateFailureLoggingTest {
                 })
                 .runAll();
 
-        assertThat(result.resultAt(0).outcome()).isEqualTo(TaskOutcome.TIMEOUT);
+        TerminationAssertions.assertCancelled(
+                result.resultAt(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.FINE);
         assertThat(record.getThrown()).isInstanceOf(InterruptedException.class);
@@ -181,7 +185,7 @@ class LateFailureLoggingTest {
                 BatchOptions.timeout("foreign-interrupt", Duration.ofSeconds(5)));
 
         ImmediateResult<Integer> element = batch.results().get(0);
-        assertThat(element.outcome()).isEqualTo(TaskOutcome.USER_FAILURE);
+        TerminationAssertions.assertUserFailure(element.termination());
         Throwable failure = Verify.verifyNotNull(element.failure());
         assertThat(failure.getClass()).isEqualTo(LeanCancellationException.class);
         assertThat(failure).hasCauseInstanceOf(InterruptedException.class);
