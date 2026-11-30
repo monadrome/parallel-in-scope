@@ -93,6 +93,19 @@ final class PreparedStates {
         return TaskBatch.of(ExecutionExitTracker.empty(), Futures.immediateVoidFuture(), views, token, null);
     }
 
+    /**
+     * Binds a first-{@code k} race over the views of {@code batch}, as {@code Par.raceK} does, with
+     * no submission pipeline. Listeners a test registered on the views' settle terminations before
+     * this call run before the race reads them.
+     */
+    static <T> QuorumRace raceOver(CancellationToken token, TaskBatch<T> batch, int k, ScheduledExecutorService timer) {
+        List<Task<T>> views =
+                batch.results().stream().map(view -> (Task<T>) view).collect(Collectors.toList());
+        QuorumRace race = new QuorumRace(k, views);
+        token.bindRace(views, Futures.immediateVoidFuture(), timer, race);
+        return race;
+    }
+
     /** A parent token and its linked child. */
     static final class TokenPair {
         private final CancellationToken parent;

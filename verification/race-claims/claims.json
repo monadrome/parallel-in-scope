@@ -364,6 +364,38 @@
       "tests": "BatchSettleAttributionTest#anElementThatThrowsItsOwnCancellationIsAUserFailure+theElementWhoseOwnCancellationTriggersTheCascadeStaysAUserFailure+aCombineThatThrowsItsOwnCancellationIsAUserFailure",
       "expect": "failure",
       "note": "Harvested from the batch settle attribution contract's revert variant \"freeze back to reading the current token\"."
+    },
+    {
+      "id": "race-commit-before-cancel",
+      "protocol": "Batch race decision",
+      "claim": "A decided race commits QUORUM_REACHED or FAIL_FAST on the batch token before cancelling the bound work; cancelling first attributes the losers from an uncommitted token as CANCELLED_BY_CALLER.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                if (transitionTo(won ? QUORUM_REACHED : FAIL_FAST)) {\n                    cancelBoundWork(allFutures);\n                }",
+          "replace": "                cancelBoundWork(allFutures);\n                transitionTo(won ? QUORUM_REACHED : FAIL_FAST);"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceKTest",
+      "note": "theKthSuccessWinsAndInterruptsTheRunningLoser and unclaimedCandidatesNeverRunAfterAWin assert QUORUM_REACHED on the losers."
+    },
+    {
+      "id": "race-freeze-awaits-decision",
+      "protocol": "Batch race decision",
+      "claim": "finishRace waits for the race to complete before reading the token; a settle pin can release the freezing thread before the race listener on that pin has committed the token, which then still reads RUNNING.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+      "mutations": [
+        {
+          "find": "        try {\n            Uninterruptibles.getUninterruptibly(race);\n        } catch (ExecutionException | CancellationException decided) {\n        }\n",
+          "replace": ""
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceFreezeOrderTest",
+      "note": "BatchRaceFreezeOrderTest gates the settling thread between the settle pin and the race listener on that pin; without the wait the freeze reads a RUNNING token and fails its verification."
     }
   ]
 }
