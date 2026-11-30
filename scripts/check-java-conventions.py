@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fail when a change introduces a violation of the library's written Java conventions.
 
-The rules restate conventions from the root AGENTS.md that review used to enforce alone;
+The rules restate .agents/skills/project-delivery/references/conventions.md, routed by
+the root AGENTS.md, that review used to enforce alone;
 verification/java-conventions.md owns their scope, exemptions, and limitations:
 
 - R1: a public or protected zero-argument `getX()`/`isX()` method without `@Override`;
@@ -19,7 +20,7 @@ and normalized source text, and a key fails only when the head holds it more tim
 the base. An unchanged pre-existing violation therefore passes wherever it moves, while a
 newly added duplicate of it fails.
 
-The base is a git revision (default: the merge base of origin/dev/v0.4.0 and HEAD),
+The base is a git revision (default: the merge base of origin/dev/v0.5.0 and HEAD),
 extracted with `git archive`, or a directory given by --base-root. The head is the working
 tree's src/main/java unless --head-root names another directory. Violations print as
 `path:line: rule: message`. Exit status: 0 pass, 1 new violations, 2 the check could not run.
@@ -41,9 +42,8 @@ from typing import Iterable, Iterator, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIR = "src/main/java"
-DEFAULT_UPSTREAM = "origin/dev/v0.4.0"
-# The queue package keeps its JDK-port parity under queue/AGENTS.md; this gate leaves it alone.
-EXCLUDED_PREFIXES = ("io/github/monadrome/parallelinscope/queue/",)
+SOURCE_DIRS = ("core/src/main/java",)
+DEFAULT_UPSTREAM = "origin/dev/v0.5.0"
 
 ACCESSOR_NAME = re.compile(r"(?:get|is)[A-Z][\w$]*")
 OVERRIDE = re.compile(r"@(?:\w+\.)*Override\b")
@@ -431,14 +431,36 @@ def check_null_checks(path: str, source: Source) -> Iterator[Violation]:
 CHECKS = (check_accessors, check_messages, check_spelling, check_null_checks)
 
 
-def java_files(root: Path) -> list[tuple[str, Path]]:
+def source_roots(root: Path) -> list[tuple[str, Path]]:
     if not root.is_dir():
         raise CheckError(f"source root {root} is not a directory")
+    if root.name == "java" and root.parent.name in {"main", "test"}:
+        return [(f"src/{root.parent.name}/java", root)]
+    roots = [(source_root, root / source_root) for source_root in SOURCE_DIRS]
+    if not any(path.is_dir() for _, path in roots) and (root / SOURCE_DIR).is_dir():
+        return [(SOURCE_DIR, root / SOURCE_DIR)]
+    if not any(path.is_dir() for _, path in roots) and list(root.rglob("*.java")):
+        return [(SOURCE_DIR, root)]
+    return roots
+
+
+def is_excluded(relative: str) -> bool:
+    # Queue sources still appear in diffs whose base predates the module's move to the
+    # standalone blocking-queues repository; their JDK-port parity is governed there, so
+    # this gate leaves those paths alone.
+    return "/queue/" in relative or "/queues/" in relative
+
+
+def java_files(root: Path) -> list[tuple[str, Path]]:
     files = []
-    for path in sorted(root.rglob("*.java")):
-        relative = path.relative_to(root).as_posix()
-        if not relative.startswith(EXCLUDED_PREFIXES):
-            files.append((relative, path))
+    for prefix, source_root in source_roots(root):
+        if not source_root.is_dir():
+            continue
+        for path in sorted(source_root.rglob("*.java")):
+            relative_path = path.relative_to(source_root).as_posix()
+            relative = f"{prefix}/{relative_path}" if prefix else relative_path
+            if not is_excluded(relative):
+                files.append((relative, path))
     return files
 
 
@@ -460,6 +482,17 @@ def scan(root: Path) -> list[Violation]:
             raise CheckError(f"cannot read {path}: {error}") from error
         violations.extend(scan_text(relative, text))
     return violations
+
+
+def remap_base_paths(base: Iterable[Violation]) -> list[Violation]:
+    """Map the pre-reactor core source root onto its current module path."""
+    remapped = []
+    for violation in base:
+        path = violation.path
+        if path.startswith("src/main/java/"):
+            path = "core/" + path
+        remapped.append(dataclasses.replace(violation, path=path))
+    return remapped
 
 
 def new_violations(base: Iterable[Violation], head: Iterable[Violation]) -> list[Violation]:
@@ -489,13 +522,13 @@ def default_base() -> str:
 
 def extract_base(revision: str, target: Path) -> Path:
     commit = git("rev-parse", "--verify", f"{revision}^{{commit}}").decode().strip()
-    archive = git("archive", "--format=tar", commit, "--", SOURCE_DIR)
+    archive = git("archive", "--format=tar", commit)
     try:
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(target, filter="data")
     except (tarfile.TarError, OSError) as error:
-        raise CheckError(f"cannot extract {SOURCE_DIR} at {commit[:12]}: {error}") from error
-    return target / SOURCE_DIR
+        raise CheckError(f"cannot extract Java source roots at {commit[:12]}: {error}") from error
+    return target
 
 
 def revision_argument(value: str) -> str:
@@ -509,7 +542,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     base = parser.add_mutually_exclusive_group()
     base.add_argument("--base", type=revision_argument, help=f"base revision (default: merge base of {DEFAULT_UPSTREAM} and HEAD)")
     base.add_argument("--base-root", type=Path, help="base source root directory, instead of a git revision")
-    parser.add_argument("--head-root", type=Path, default=ROOT / SOURCE_DIR, help=f"head source root (default: {SOURCE_DIR})")
+    parser.add_argument("--head-root", type=Path, default=ROOT, help="repository root or one source root")
     return parser.parse_args(argv)
 
 
@@ -522,13 +555,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 base_root = extract_base(args.base or default_base(), Path(scratch))
             base = scan(base_root)
+            if args.head_root.resolve() == ROOT.resolve() and (ROOT / "core/src/main/java").is_dir():
+                base = remap_base_paths(base)
             head = scan(args.head_root)
     except CheckError as error:
         print(f"Java convention check could not run: {error}", file=sys.stderr)
         return 2
     found = new_violations(base, head)
     for violation in found:
-        print(f"{SOURCE_DIR}/{violation.path}:{violation.line}: {violation.rule}: {violation.message}")
+        print(f"{violation.path}:{violation.line}: {violation.rule}: {violation.message}")
     if found:
         print(f"{len(found)} new Java convention violation(s); see verification/java-conventions.md", file=sys.stderr)
         return 1
