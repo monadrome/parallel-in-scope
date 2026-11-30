@@ -11,6 +11,7 @@ differently than GitHub.
 
 from __future__ import annotations
 
+import html
 import re
 import posixpath
 import unicodedata
@@ -39,7 +40,7 @@ LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+['\"][^)]*['\"])?\)")
 
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 HEADING_RE = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)[ \t#]*$")
-ATTR_ID_RE = re.compile(r"\{[^}]*#([^\s}]+)[^}]*\}")
+ATTR_ID_RE = re.compile(r"\s*\{[^{}]*#([^\s{}]+)[^{}]*\}\s*$")
 HTML_ID_RE = re.compile(r"<[a-zA-Z][^>]*\s(?:id|name)=[\"']([^\"']+)[\"']")
 
 
@@ -65,6 +66,7 @@ def plain_heading(text: str) -> str:
     while previous != text:
         previous = text
         text = re.sub(r"(?<!\w)([*_~]+)(\S(?:.*?\S)?)\1(?!\w)", r"\2", text)
+    text = html.unescape(text)
     return re.sub(r"\0(\d+)\0", lambda match: spans[int(match.group(1))], text).strip()
 
 
@@ -125,6 +127,9 @@ def heading_ids(text: str, github_seen: dict[str, int], mkdocs_used: set[str]) -
 
 
 def missing_anchor(path: Path, fragment: str) -> bool:
+    """Return whether `fragment` names no anchor in the Markdown page `path` reaches."""
+    if path.is_dir():
+        path = next((path / name for name in ("index.md", "README.md") if (path / name).is_file()), path)
     return bool(fragment) and path.suffix == ".md" and path.is_file() and fragment not in anchors(path)
 
 
