@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
-"""Check that relative Markdown links point to files or directories in the repo."""
+"""Check that relative Markdown links point to files or directories in the repo.
+
+A link with a fragment into a Markdown file must also name an anchor in that file: a
+heading slug (GitHub or MkDocs style), an attr_list `{#id}`, or an HTML `id`/`name`.
+"""
 
 from __future__ import annotations
 
 import re
 import posixpath
+import unicodedata
+from functools import lru_cache
 import sys
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlparse
@@ -25,6 +31,61 @@ SCAN_ROOTS = (
     ROOT / "refactoring-review",
 )
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+['\"][^)]*['\"])?\)")
+
+
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+HEADING_RE = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)[ \t#]*$")
+ATTR_ID_RE = re.compile(r"\{[^}]*#([^\s}]+)[^}]*\}")
+HTML_ID_RE = re.compile(r"<[a-zA-Z][^>]*\s(?:id|name)=[\"']([^\"']+)[\"']")
+
+
+def plain_heading(text: str) -> str:
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    return re.sub(r"[`*_~]|<[^>]+>", "", text).strip()
+
+
+def github_slug(text: str) -> str:
+    return re.sub(r"[^\w\- ]", "", plain_heading(text).lower()).replace(" ", "-")
+
+
+def mkdocs_slug(text: str) -> str:
+    value = unicodedata.normalize("NFKD", plain_heading(text)).encode("ascii", "ignore").decode()
+    return re.sub(r"[-\s]+", "-", re.sub(r"[^\w\s-]", "", value).strip().lower())
+
+
+@lru_cache(maxsize=None)
+def anchors(path: Path) -> frozenset[str]:
+    found: set[str] = set()
+    seen: dict[str, int] = {}
+    fence = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        marker = FENCE_RE.match(line)
+        if marker:
+            token = marker.group(1)
+            if fence is None:
+                fence = token[0] * len(token)
+            elif token.startswith(fence):
+                fence = None
+            continue
+        if fence is not None:
+            continue
+        found.update(HTML_ID_RE.findall(line))
+        heading = HEADING_RE.match(line)
+        if not heading:
+            continue
+        text = heading.group(1)
+        found.update(ATTR_ID_RE.findall(text))
+        for slug in {github_slug(text), github_slug(ATTR_ID_RE.sub("", text)),
+                     mkdocs_slug(ATTR_ID_RE.sub("", text))}:
+            count = seen.get(slug, 0)
+            seen[slug] = count + 1
+            found.add(slug if count == 0 else f"{slug}-{count}")
+            found.add(f"{slug}_{count}" if count else slug)
+    return frozenset(found)
+
+
+def fragment_error(path: Path, fragment: str) -> bool:
+    return bool(fragment) and path.suffix == ".md" and path.is_file() and fragment not in anchors(path)
 
 
 def markdown_files(path: Path):
@@ -65,7 +126,11 @@ def main() -> int:
             for raw_target in LINK_RE.findall(source.read_text(encoding="utf-8")):
                 target = unquote(raw_target)
                 parsed = urlparse(target)
-                if parsed.scheme or parsed.netloc or target.startswith("#"):
+                if parsed.scheme or parsed.netloc:
+                    continue
+                if target.startswith("#"):
+                    if fragment_error(source, parsed.fragment):
+                        errors.append(f"{source.relative_to(ROOT)}: missing anchor: {raw_target}")
                     continue
                 path = (source.parent / parsed.path).resolve()
                 try:
@@ -80,6 +145,8 @@ def main() -> int:
                     continue
                 if not target_exists(source, path, parsed.path):
                     errors.append(f"{source.relative_to(ROOT)}: missing target: {raw_target}")
+                elif fragment_error(path, parsed.fragment):
+                    errors.append(f"{source.relative_to(ROOT)}: missing anchor: {raw_target}")
 
     if errors:
         print("Local documentation links failed:")
