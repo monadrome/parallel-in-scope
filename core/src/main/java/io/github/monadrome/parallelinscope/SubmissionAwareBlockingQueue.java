@@ -1,7 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import com.google.common.util.concurrent.ForwardingBlockingQueue;
-import io.github.monadrome.parallelinscope.queue.VariableLinkedBlockingQueue;
+import io.github.monadrome.queues.ResizableBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import org.jspecify.annotations.Nullable;
 
@@ -10,9 +10,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>When the submitting unit sets {@code rejectEnqueue}, {@link #offer(Object)} returns {@code
  * false} instead of queueing the task. The pool can then grow a worker or invoke its rejection
- * handler rather than buffer the task behind existing work. Its {@link TaskType} never takes part:
- * the type is a diagnostic declaration, so a unit declared {@link TaskType#COMPUTE} is queued like
- * any other unless it also sets {@code rejectEnqueue}.
+ * handler rather than buffer the task behind existing work.
  *
  * <p>Note what that means for the pool as a whole: a refused {@code offer} does not by itself run
  * anything on the caller. {@code ThreadPoolExecutor.execute} first tries to start a new worker, and
@@ -26,12 +24,10 @@ import org.jspecify.annotations.Nullable;
  * BatchOptions} is {@code rejectEnqueue=false}.
  *
  * @param <E> the type of elements held in this queue
- * @author Eric Lin (linqinghua4 at gmail dot com)
- * @since 0.3.0
  */
-public class SmartBlockingQueue<E> extends ForwardingBlockingQueue<E> {
+public class SubmissionAwareBlockingQueue<E> extends ForwardingBlockingQueue<E> {
 
-    private final VariableLinkedBlockingQueue<E> delegate;
+    private final ResizableBlockingQueue<E> delegate;
 
     /**
      * Creates a queue with the supplied positive capacity.
@@ -39,11 +35,11 @@ public class SmartBlockingQueue<E> extends ForwardingBlockingQueue<E> {
      * @param capacity the initial queue capacity
      * @throws IllegalArgumentException if {@code capacity} is not positive
      */
-    public SmartBlockingQueue(int capacity) {
+    public SubmissionAwareBlockingQueue(int capacity) {
         if (capacity <= 0) {
             throw new IllegalArgumentException("capacity must be positive");
         }
-        this.delegate = new VariableLinkedBlockingQueue<>(capacity);
+        this.delegate = new ResizableBlockingQueue<>(capacity);
     }
 
     @Override
