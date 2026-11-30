@@ -58,7 +58,7 @@ ParRuntime config = ParRuntime.builder()
 Par par = config.defaultPar();
 
 // IO 任务：Thread.sleep 响应中断，超时取消自然生效
-BatchOptions ioOpts = BatchOptions.timeout("api-call", java.time.Duration.ofMillis(500)).parallelism(3).taskType(TaskType.BLOCKING);
+BatchOptions ioOpts = BatchOptions.timeout("api-call", java.time.Duration.ofMillis(500)).parallelism(3);
 
 List<String> urls = Arrays.asList("url1", "url2", "url3");
 TaskBatchResult<String> result = par.map( urls, url -> {
@@ -79,4 +79,4 @@ CPU 任务与 IO 任务的取消能力对比：
 
 ---
 
-> 📁 完整测试代码：[G3_CheckpointsCooperativeCancelTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/demo/src/test/java/demo/article/G3_CheckpointsCooperativeCancelTest.java)
+> 📁 完整测试代码：[G3_CheckpointsCooperativeCancelTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/G3_CheckpointsCooperativeCancelTest.java)

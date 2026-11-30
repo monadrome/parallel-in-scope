@@ -55,7 +55,7 @@ ParRuntime config = ParRuntime.builder()
 Par par = config.defaultPar();
 
 // 设置选项：2 并发，500ms 超时
-BatchOptions opts = BatchOptions.timeout("api-call", java.time.Duration.ofMillis(500)).parallelism(2).taskType(TaskType.BLOCKING);
+BatchOptions opts = BatchOptions.timeout("api-call", java.time.Duration.ofMillis(500)).parallelism(2);
 
 // 并行执行，超时自动取消
 List<String> urls = Arrays.asList("url1", "url2");
@@ -71,4 +71,4 @@ TaskBatchResult<String> result = par.map( urls, url -> {
 
 ---
 
-> 📁 完整测试代码：[D1_GetTimeoutStillRunningTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/demo/src/test/java/demo/article/D1_GetTimeoutStillRunningTest.java)
+> 📁 完整测试代码：[D1_GetTimeoutStillRunningTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/D1_GetTimeoutStillRunningTest.java)

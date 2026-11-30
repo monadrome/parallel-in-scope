@@ -33,17 +33,17 @@ Future<String> future = pool.submit(() -> {
 返回的 `TaskBatchResult.completions()` 按输入顺序提供可用的终态快照。
 可以直接读取，或交给自己的监控 executor 消费，无需侵入业务代码。
 
-`TaskCompletion` 包含完整的任务生命周期信息：
+`TaskExitObservation` 包含完整的任务生命周期信息：
 - `taskName()` / `unitId()` / `taskIndex()` — 任务名称（来自传给 `Par.map` 的 `BatchOptions` 名称）、批次标识和输入下标
 - `successful()` / `result()` — 成功状态和任务返回值
 - `executionTime()` — 实际执行耗时，返回 `Duration`
 - `waitTime()` — 等待耗时（从提交到开始执行的间隔），返回 `Duration`
 - `totalTime()` — 总耗时（等待 + 执行），返回 `Duration`
-- `outcome()` / `failure()` — 终态归因与任务异常（成功时 failure 为 null）
+- `termination()` / `failure()` — 终态归因与任务异常（成功时 failure 为 null）
 
-快照只在结果确定**且**直接执行退出后可用，计时为最终值；失败、取消、拒绝均保留真实 outcome，
+快照只在结果确定**且**直接执行退出后可用，计时为最终值；失败、取消、拒绝均保留真实终止归因，
 从未开始的任务 start/end 为零。清理预算耗尽时，尚无最终快照的项为 null，返回后不会补写。
-此时用 `results()` / `outcomeCounts()` 统计全部任务状态，用 `unexitedExecutions()` 报告未确认退出项；
+此时用 `results()` / `terminationKindCounts()` 统计全部任务状态，用 `unexitedExecutions()` 报告未确认退出项；
 不要把缺失快照计作零耗时。可用快照通过 `executionTime()`、`waitTime()` 接入延迟和排队监控。
 
 ## 代码
@@ -63,7 +63,7 @@ TaskBatchResult<Order> result = par.map(orderIds, id -> {
 
 // 结果已冻结；监控线程、并发度和异常策略由消费者选择
 callbackExecutor.execute(() -> {
-    for (TaskCompletion<Order> event : result.completions()) {
+    for (TaskExitObservation<Order> event : result.completions()) {
         if (event == null) {
             continue; // 清理预算内未拿到最终观测
         }
@@ -81,4 +81,4 @@ callbackExecutor.execute(() -> {
 
 ---
 
-> 📁 完整测试代码：[G1_CompletionFutureMonitoringTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/demo/src/test/java/demo/article/G1_CompletionFutureMonitoringTest.java)
+> 📁 完整测试代码：[G1_CompletionFutureMonitoringTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/G1_CompletionFutureMonitoringTest.java)

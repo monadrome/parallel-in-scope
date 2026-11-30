@@ -2,7 +2,7 @@
 
 # parallel-in-scope-demo
 
-独立示例项目，演示如何使用 parallel-in-scope 并发工具库。当前代码和文章跟随 `0.4.1` 发布版，可作为外部消费者示例。
+独立示例项目，演示如何使用 parallel-in-scope 并发工具库。当前代码和文章跟随 `0.5.0` 版本，可作为外部消费者示例。
 
 ## 快速开始
 
@@ -48,12 +48,12 @@ chmod +x scripts/run-demos.sh
 |------|-----|------|
 | BasicParDemo | basic | Par.map() 基本用法 |
 | CancellationDemo | basic | 任务超时取消机制 |
-| DeadlockDetectionDemo | advanced | 死锁检测功能 |
+| DeadlockDetectionDemo | advanced | 线程池等待风险诊断 |
 | BatchProcessingDemo | integration | 批量数据处理 |
 
 ## 架构约束
 
-这个示例项目是完全独立的，只依赖 parallel-in-scope 构件；默认坐标解析为从代码树根目录 `mvn install` 安装的本地 `0.4.1` 构建。CI 在根项目 `install` 之后把刚构建的版本传给 demo，使 demo 始终验证当前代码树的构件，而不是 `pom.xml` 里可能落后的默认版本。
+这个示例项目是完全独立的，只依赖 parallel-in-scope 构件；默认坐标解析为从代码树根目录 `mvn install` 安装的本地 `0.5.0` 构建。CI 在根项目 `install` 之后把刚构建的版本传给 demo，使 demo 始终验证当前代码树的构件，而不是 `pom.xml` 里可能落后的默认版本。
 
 ### 依赖方向
 
@@ -64,8 +64,8 @@ demo (消费者) → parallel-in-scope (发布版本)
 ### 包访问限制
 
 **允许访问**：
-- `io.github.monadrome.parallelinscope` (ParRuntime, Par, BatchOptions, TaskBatchResult, TaskGroupResult, ImmediateResult, GroupStart, GroupStep, GroupValues, Tuple2)
-- `io.github.monadrome.parallelinscope.queue` (independent general-purpose queues)
+- `io.github.monadrome.parallelinscope` (ParRuntime, Par, BatchOptions, TaskBatchResult, TaskGroupResult, ImmediateResult, GroupStart, GroupStep, GroupValues)
+- `io.github.monadrome.queues` (independent general-purpose queues)
 
 Cancellation, context, graph, and scheduling internals are package-private in the root package, so
 consumer code cannot import them.
@@ -108,4 +108,4 @@ mvn test -Dtest=ArchitectureConstraintsTest
 - [项目中文文档中心](../docs/zh/index.md)
 - [parallel-in-scope 主项目](../README.md)
 - [架构约束详细说明](architecture-constraints.md)
-- [AGENTS.md](AGENTS.md)
+- [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/demo/AGENTS.md)

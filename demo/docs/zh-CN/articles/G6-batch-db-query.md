@@ -62,7 +62,7 @@ for (int i = 0; i < allIds.size(); i += shardSize) {
 }
 
 // 3. 并行查询，parallelism=5 表示最多同时 5 个分片在执行
-BatchOptions options = BatchOptions.timeout("db-batch-query", java.time.Duration.ofMillis(30000)).parallelism(5).taskType(TaskType.BLOCKING);
+BatchOptions options = BatchOptions.timeout("db-batch-query", java.time.Duration.ofMillis(30000)).parallelism(5);
 
 TaskBatchResult<List<User>> result = par.map( shards, shard -> {
     return userDao.selectByIds(shard);
@@ -90,4 +90,4 @@ System.out.println("查询完成: " + allUsers.size() + " 条");
 
 ---
 
-> 📁 完整测试代码：[G6_BatchDbQueryTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.4.0/demo/src/test/java/demo/article/G6_BatchDbQueryTest.java)
+> 📁 完整测试代码：[G6_BatchDbQueryTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/G6_BatchDbQueryTest.java)
