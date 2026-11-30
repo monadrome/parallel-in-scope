@@ -1,0 +1,6 @@
+interface:
+  display_name: "Ask Prophet"
+  short_description: "Ask a Fable model an open question and save its answer"
+
+policy:
+  allow_implicit_invocation: false

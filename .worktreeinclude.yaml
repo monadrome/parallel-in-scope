@@ -5,6 +5,7 @@ policy: repository-tracked
 # every checkout. This manifest is a presence and provenance check, not a copy
 # of the parent checkout's untracked files.
 required:
+  - path: .agents/skills/ask-prophet
   - path: .agents/skills/assurance-report
   - path: .agents/skills/complexity-review-eval
   - path: .agents/skills/contract-diff
