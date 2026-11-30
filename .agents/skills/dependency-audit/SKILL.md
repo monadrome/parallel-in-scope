@@ -13,7 +13,7 @@ description: Triage the monthly dependency audit. Use when the user asks about o
 - The script is the source of truth for current and latest versions. It is
   deterministic and never edits files.
 - The schedule lives on GitHub Actions, not on the local machine. The workflow
-  file must be on `main` to be scheduled; the job checks out `dev/v0.5.0`.
+  file must be on `main` to be scheduled; the job checks out `dev/v0.6.0`.
 - The build JDK is 25 (current LTS) and the runtime target is Java 8. Java 8 is a
   hard constraint from `AGENTS.md`; never propose a dependency that requires a
   newer Java without an explicit migration plan.

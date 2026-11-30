@@ -87,7 +87,7 @@ exceptions in a later protected change.
 ## Usage
 
 ```bash
-python3 scripts/check-verification-integrity.py                    # base: merge base of origin/dev/v0.5.0 and HEAD
+python3 scripts/check-verification-integrity.py                    # base: merge base of origin/dev/v0.6.0 and HEAD
 python3 scripts/check-verification-integrity.py --base <rev>       # base repository at <rev>, via git archive
 python3 scripts/check-verification-integrity.py --base-root <dir> --head-root <dir>  # two directories, no git
 ```

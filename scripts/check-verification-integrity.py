@@ -12,7 +12,7 @@ do not fail by themselves: legitimate maintenance must remain possible. The requ
 CODEOWNERS entries themselves are mandatory. Narrow reviewed exceptions can be added
 to REVIEWED_EXCEPTIONS in this CODEOWNERS-protected script.
 
-The base is a git revision (default: the merge base of origin/dev/v0.5.0 and HEAD),
+The base is a git revision (default: the merge base of origin/dev/v0.6.0 and HEAD),
 or a repository directory given by --base-root. The head defaults to the working tree.
 Exit status: 0 pass, 1 integrity violations, 2 the check could not run.
 """
@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_UPSTREAM = "origin/dev/v0.5.0"
+DEFAULT_UPSTREAM = "origin/dev/v0.6.0"
 CODEOWNERS_PATH = ".github/CODEOWNERS"
 CODEOWNER = "@monadrome"
 CODEOWNERS_MAX_BYTES = 3_000_000

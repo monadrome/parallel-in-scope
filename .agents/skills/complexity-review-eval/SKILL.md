@@ -33,13 +33,13 @@ may invoke this skill for the record, but should expect zero candidates.
 
    ```bash
    python3 scripts/refactoring-review.py plan \
-     --base origin/dev/v0.5.0 \
+     --base origin/dev/v0.6.0 \
      --head HEAD \
      --output-dir .agents/reviews/<topic>-complexity \
      --force
    ```
 
-   `--base` may be omitted because the project configuration defaults to `origin/dev/v0.5.0`.
+   `--base` may be omitted because the project configuration defaults to `origin/dev/v0.6.0`.
    When only debugging an uncommitted state, `--allow-dirty` may be used, but you must state
    that the result does not include uncommitted code and cannot serve as formal evaluation
    evidence.
