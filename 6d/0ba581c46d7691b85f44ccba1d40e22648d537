@@ -1,0 +1,19 @@
+design/runner-interrupt-explainer.html
+  s_d140d31d5c5eaa::t_d0b192123cd3ff 2-3,5-6,8-83,85-86,88-184,186-188,192-270,272,274-370,372-505,507
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "6d0ba581c46d7691b85f44ccba1d40e22648d537",
+  "prompts": {},
+  "sessions": {
+    "s_d140d31d5c5eaa": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_c7e09af0-9212-461c-95c4-74b6a6d151fc",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}

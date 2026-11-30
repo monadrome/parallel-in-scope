@@ -1,0 +1,19 @@
+docs/zh/visuals/parallel-in-scope-user-guide.html
+  s_2d67d89fbd767d::t_84ca1685e0639f 455-456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "c2d69c50722f0c103445e9bac9b65b09acaa211e",
+  "prompts": {},
+  "sessions": {
+    "s_2d67d89fbd767d": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_73b52609-dbfd-4b14-a065-b8c6c7061ea9",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
