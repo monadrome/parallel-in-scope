@@ -5,7 +5,7 @@ for executable production changes (including refactors), mutation-relevant test
 or helper changes, toolchain or build/PIT configuration changes, and investigation
 of PIT results. Build configuration remains in [pom.xml](../pom.xml);
 review rules remain in Adversarial Review in the
-[review procedure](../.agents/skills/project-delivery/references/review.md).
+[review procedure](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/.agents/skills/project-delivery/references/review.md).
 
 The default mutation scope is the core library in `core/`. Standalone consumer
 and example modules (`demo/`, `integrations/`, and
@@ -211,7 +211,7 @@ An unresolved execution failure is `blocked` or `inconclusive`, with the affecte
 scope named. A reasoned non-applicable check is `skipped`.
 
 Include this compact record in the PR or commit message; design contracts keep no PIT
-classifications ([documentation maintenance](../.agents/skills/project-delivery/references/documentation.md#design-documents)):
+classifications ([documentation maintenance](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/.agents/skills/project-delivery/references/documentation.md#design-documents)):
 
 - Applicability and contract/failure mode.
 - Production and test scope, expansion rationale, mutators, exclusions, command,
