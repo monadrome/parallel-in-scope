@@ -127,7 +127,7 @@ the application already has at submission are captured and restored per TTL rule
 does not promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically. A
 queued task holds a TTL snapshot — that is TTL's own retention semantics.
 
-## 5. Structural parent, cancellation parent, and deadline ceiling must be decoupled {#decoupled-parents}
+## 5. Structural parent, cancellation parent, and deadline ceiling must be decoupled <a id="decoupled-parents"></a>
 
 Resolution derives three things from an enclosing `MultiTaskContext`: the nested structural
 parent (also the waiter for executor waits), the cancellation token parent, and the deadline

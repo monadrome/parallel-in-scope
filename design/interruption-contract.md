@@ -18,7 +18,7 @@ corresponding lifecycle may consume an interruption.**
 This library deliberately violates the rule in exactly one place: borrowed-thread isolation in
 the execution future (§2.3). That is an accepted lossy exception, not a pattern to generalize.
 
-### 1.2 The three owners {#three-owners}
+### 1.2 The three owners <a id="three-owners"></a>
 
 Every interruption question can start with "whose decision is this":
 
@@ -68,7 +68,7 @@ methods are called precisely, and often, from cleanup paths, where the flag is i
 
 ## 2. Core design
 
-### 2.1 Cancellation is the semantics; interruption is the mechanism {#cancellation-is-the-semantics}
+### 2.1 Cancellation is the semantics; interruption is the mechanism <a id="cancellation-is-the-semantics"></a>
 
 `Thread.interrupt()` is a cooperative request, not a command (§5.1). This library's cancellation
 semantics are carried by `CancellationToken`: a cancellation source commits the token state first,
@@ -78,7 +78,7 @@ interrupt has been delivered", and "the execution has exited" are four distinct 
 stand in for one another. Attribution reads the token at convergence; it is not reverse-inferred
 from the interrupt flag or from exception types.
 
-### 2.2 Caller interruption is not a cancellation signal {#caller-interruption}
+### 2.2 Caller interruption is not a cancellation signal <a id="caller-interruption"></a>
 
 The execution contract of the synchronous entry points `Par.map` / group `runAll` is in the
 [synchronous exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup): while waiting for results and during
@@ -130,7 +130,7 @@ restore the flag). Rejected for the reasons above: it makes an unattributable si
 implicit cancellation source, and a stale flag would silently turn an entire batch of work into
 cancelled results.
 
-### 2.3 Borrowed-thread isolation: the only lossy exception {#borrowed-thread-isolation}
+### 2.3 Borrowed-thread isolation: the only lossy exception <a id="borrowed-thread-isolation"></a>
 
 The direct executor, `CallerRunsPolicy`, and custom rejection handlers may borrow the caller's or
 a completion-callback thread, so task cancellation shares one flag with the thread owner's
@@ -169,7 +169,7 @@ task cancellation flag to the caller, and cannot be regarded as a semantics-free
 existing precise-restoration requirement is INV-3 in the
 [extension and wrapping contract](extension-and-wrapping.md).
 
-### 2.4 Cancel-interrupt delivery stays within bounds {#cancel-interrupt-delivery}
+### 2.4 Cancel-interrupt delivery stays within bounds <a id="cancel-interrupt-delivery"></a>
 
 - The cancelling side MUST publish that interrupt delivery is in progress before reading the
   runner, and MUST publish the end of delivery in `finally`, including paths where
@@ -207,12 +207,12 @@ must also check these follow-up steps. OpenJDK `FutureTask.cancel` runs `finishC
 outer `finally` — a reference for completion notification being independent of delivery success.
 §3.3's uninterruptible waits cannot compensate for a lost completion notification.
 
-## 3. Per-role rules {#per-role-rules}
+## 3. Per-role rules <a id="per-role-rules"></a>
 
 Interruption handling depends on the role and the interface contract; it cannot be judged by the
 mere presence of `catch` or `finally`.
 
-### 3.1 Task code (user code, inside a `Callable`) {#task-code-rules}
+### 3.1 Task code (user code, inside a `Callable`) <a id="task-code-rules"></a>
 
 | Situation | Action |
 |---|---|
@@ -312,7 +312,7 @@ interruptions; each attempt must not get a full timeout. This library prefers re
 implementation; restoring the flag itself does not prove the work succeeded, nor can it make a
 never-completing future make progress.
 
-### 3.4 The library's state-query methods (read-only) {#state-query-methods}
+### 3.4 The library's state-query methods (read-only) <a id="state-query-methods"></a>
 
 P4 applies. Three hard requirements:
 

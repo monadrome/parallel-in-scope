@@ -153,7 +153,7 @@ The intended order is `Future.isDone()` → logical termination → execution ex
 `TaskExitObservation` publication; runtime quiescence is the enclosing scope's drain gate. The first
 two signals may be visible before user code has unwound, so neither replaces the execution-exit gate.
 
-## 4. Scope termination {#scope-termination}
+## 4. Scope termination <a id="scope-termination"></a>
 
 Batch and Group share a three-state scope shape:
 

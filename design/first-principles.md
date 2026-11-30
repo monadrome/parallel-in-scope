@@ -78,7 +78,7 @@
 - Executors are registered once and referenced by name; users keep their lifecycle ownership
   and shut business pools down after the runtime drains.
 
-## 4. Criteria for evaluating new requirements {#evaluation-criteria}
+## 4. Criteria for evaluating new requirements <a id="evaluation-criteria"></a>
 
 Ask in order; any "no" means redesign or reject:
 

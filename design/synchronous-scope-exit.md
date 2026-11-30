@@ -5,7 +5,7 @@
 > execution exit. This document is the authoritative contract for the public execution/result
 > shapes.
 
-## 1. Decision and boundaries {#decision-and-boundaries}
+## 1. Decision and boundaries <a id="decision-and-boundaries"></a>
 
 Par.map / group.runAll wait for every task result to be determined, then attempt bounded
 cleanup and return frozen data. ImmediateResult<T> resembles Either<Throwable,T> and does not
@@ -116,7 +116,7 @@ inside blocking I/O); nor does an outer future's cancellation prove the inner sy
 has exited. The new entry restores no run handle or public token, and does not exaggerate
 cooperative interruption into arbitrary I/O having stopped.
 
-## 3. Public results {#public-results}
+## 3. Public results <a id="public-results"></a>
 
 | API | Semantics |
 |---|---|
@@ -249,7 +249,7 @@ one budget start. Merely lazy-ifying the same aggregate list while continuing to
 the synchronous exit cannot remove the main path's collection cost; directly reusing all the
 original observations would also lose the attribution correction.
 
-## 4. Interruption and bounded cleanup {#interruption-and-bounded-cleanup}
+## 4. Interruption and bounded cleanup <a id="interruption-and-bounded-cleanup"></a>
 
 map/runAll declare no InterruptedException; the wait phase uses Guava Uninterruptibles and
 restores the flag on exit. Caller interruption does not turn into a result Left, does not
