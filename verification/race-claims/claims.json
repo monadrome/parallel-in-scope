@@ -464,18 +464,18 @@
     {
       "id": "race-late-deadline-defers-to-race",
       "protocol": "Batch race decision",
-      "claim": "A race's deadline action that lost the transition cancels nothing until the race completes; cascading earlier interrupts a loser before child tokens learn of the decision.",
+      "claim": "A race's deadline action that lost the transition never cancels the bound work; the winner of every other transition cancels it, and a losing deadline's cascade interrupts a loser before child tokens learn of the decision, both before the race completes and in the gap where the race is done but the token bridge has not yet notified child tokens.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "                race::isDone);",
+          "find": "                () -> false);",
           "replace": "                () -> true);"
         }
       ],
       "expect": "failure",
       "tests": "BatchRaceFreezeOrderTest",
-      "note": "aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin fires the deadline from a QUORUM_REACHED state listener."
+      "note": "aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin fires the deadline from a QUORUM_REACHED state listener; aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers fires it from a race listener ahead of the token bridge."
     }
   ]
 }

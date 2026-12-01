@@ -79,8 +79,9 @@ refill driver, and [synchronous exit](synchronous-scope-exit.md). Two boundaries
   join the frozen `winnerIndices()`. A deciding race cancels its losers even when another
   transition committed first, because a cancellation held between its commit and its cascade
   would otherwise find the token future already completed. A deadline action that lost the
-  transition cancels nothing until the race has completed, so it cannot interrupt a loser ahead
-  of the child tokens; ordinary batches keep the losing deadline's cascade.
+  transition never cancels for a race, since the winner of every transition already cancels the
+  work, so it cannot interrupt a loser ahead of the child tokens; ordinary batches keep the
+  losing deadline's cascade.
 - **Scope termination.** The all-success derivation of an ordinary batch would read the
   cancelled losers as a cancelled scope. `TaskBatch.finishRace` waits for the race to complete,
   then derives the race's termination from the committed token state and the race's deciding
@@ -115,7 +116,7 @@ decisions; a pre-cancelled source running nothing; rejected handoffs as misses; 
 interrupt-ignoring loser outliving a zero-grace return; no handoff after the decision; an inline
 nested scope reading parent cancellation; and argument rejection. `BatchRaceFreezeOrderTest`
 gates the freeze-before-decision window, the late success after a cancellation, a decision
-after an unfinished cancellation, and a late deadline. Ordinary `map`,
+after an unfinished cancellation, and a late deadline before and after the race completes. Ordinary `map`,
 `mapAndCombine`, and `runAll` keep their own bind outcomes and their existing tests.
 
 ## Boundaries and rejected alternatives

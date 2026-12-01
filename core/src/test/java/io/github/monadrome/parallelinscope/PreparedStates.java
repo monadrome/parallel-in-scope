@@ -99,9 +99,24 @@ final class PreparedStates {
      * this call run before the race reads them.
      */
     static <T> QuorumRace raceOver(CancellationToken token, TaskBatch<T> batch, int k, ScheduledExecutorService timer) {
+        return raceOver(token, batch, k, timer, () -> {});
+    }
+
+    /**
+     * Binds a race as {@link #raceOver(CancellationToken, TaskBatch, int, ScheduledExecutorService)}
+     * does, with {@code firstListener} registered on the race before the bind, so it runs on race
+     * completion ahead of the token's own bridge to child tokens.
+     */
+    static <T> QuorumRace raceOver(
+            CancellationToken token,
+            TaskBatch<T> batch,
+            int k,
+            ScheduledExecutorService timer,
+            Runnable firstListener) {
         List<Task<T>> views =
                 batch.results().stream().map(view -> (Task<T>) view).collect(Collectors.toList());
         QuorumRace race = new QuorumRace(k, views);
+        race.addListener(firstListener, Runnable::run);
         token.bindRace(views, Futures.immediateVoidFuture(), timer, race);
         return race;
     }
