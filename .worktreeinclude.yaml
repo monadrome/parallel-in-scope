@@ -21,4 +21,5 @@ required:
   - path: .agents/skills/pull-request
   - path: .agents/skills/refactoring-review
   - path: .agents/skills/reflect-agents-md
+  - path: .agents/skills/review-explainer
   - path: .agents/skills/writing-for-agents
