@@ -6,17 +6,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -366,7 +365,7 @@ class BatchRaceKTest {
     @Test
     void rejectedCandidatesAreMisses() {
         runtime = ParRuntime.builder()
-                .register(ParId.of("rejecting"), new RejectingExecutor())
+                .register(ParId.of("rejecting"), new TaskGroupTest.RejectingExecutor())
                 .build();
 
         BatchRaceResult<String> race = runtime.par(ParId.of("rejecting"))
@@ -444,19 +443,8 @@ class BatchRaceKTest {
     }
 
     private static void awaitIgnoringInterrupts(CountDownLatch latch) {
-        boolean interrupted = false;
-        while (true) {
-            try {
-                if (latch.await(30, TimeUnit.SECONDS)) {
-                    break;
-                }
-                throw new AssertionError("release latch was not counted down");
-            } catch (InterruptedException e) {
-                interrupted = true;
-            }
-        }
-        if (interrupted) {
-            Thread.currentThread().interrupt();
+        if (!Uninterruptibles.awaitUninterruptibly(latch, 30, TimeUnit.SECONDS)) {
+            throw new AssertionError("release latch was not counted down");
         }
     }
 
@@ -465,42 +453,6 @@ class BatchRaceKTest {
             barrier.await(10, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new AssertionError("barrier was not reached", e);
-        }
-    }
-
-    /** Rejects every handoff, as a saturated pool with an aborting policy would. */
-    private static final class RejectingExecutor extends AbstractExecutorService {
-        private volatile boolean shutdown;
-
-        @Override
-        public void execute(Runnable command) {
-            throw new RejectedExecutionException("saturated");
-        }
-
-        @Override
-        public void shutdown() {
-            shutdown = true;
-        }
-
-        @Override
-        public List<Runnable> shutdownNow() {
-            shutdown = true;
-            return Collections.emptyList();
-        }
-
-        @Override
-        public boolean isShutdown() {
-            return shutdown;
-        }
-
-        @Override
-        public boolean isTerminated() {
-            return shutdown;
-        }
-
-        @Override
-        public boolean awaitTermination(long timeout, TimeUnit unit) {
-            return shutdown;
         }
     }
 }
