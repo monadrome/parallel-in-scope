@@ -19,12 +19,27 @@ The standalone `blocking-queues` implementation and tests belong to its separate
   Current Development Line in
   [operations](.agents/skills/project-delivery/references/operations.md): publication safeguards,
   release/example versions, and default-branch maintainer actions.
+- Delivery path: the first matching rule decides how a change reaches the development line.
+  1. Protected paths, issue-runner sessions, and contributors without write access keep their PR
+     rules (Delivery And CI in [workflow](.agents/skills/project-delivery/references/workflow.md)).
+  2. A change that edits executable code or test logic under `core/` goes through a pull request,
+     together with the documentation paired with it. An edit that touches only Javadoc or comments
+     is not such a change.
+  3. Every other change is committed and pushed directly to the development line with no PR,
+     unless the user asks for a PR or names a branch, or an open PR already carries it:
+     documentation, including Javadoc- or comment-only edits under `core/`, and also skills,
+     instructions, unprotected scripts, `demo/`, `integrations/`, and build files.
+- Documentation sync is standing authorization: when documentation is stale or out of sync with
+  the code or with other documents, update it without waiting for a change request. Existing
+  Chinese maintainer content keeps its approval rule (Documentation Audiences in
+  [documentation maintenance](.agents/skills/project-delivery/references/documentation.md)).
 
 ## Context Loading
 
 Select the task route below, then load matching subject documents and scoped `AGENTS.md` files.
 Follow each pointer when its stated condition applies; leave other references unloaded.
-A request for analysis authorizes analysis, not applying its proposals.
+A request for analysis authorizes analysis, not applying its proposals; documentation sync is
+the one standing exception (Current Development Line).
 
 For **every modification** outside the `ff` route, use the project-level
 [project-delivery skill](.agents/skills/project-delivery/SKILL.md) before editing. It owns the

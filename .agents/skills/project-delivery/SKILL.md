@@ -20,7 +20,7 @@ an approval required by root Permissions or Design Decisions; an outward action 
 by the selected route; or an unremovable blocker. Merging a development pull request requires
 explicit maintainer authorization; only the documented issue runner may merge through its own
 gates. Finish independent work, then ask once with each open decision, its recommendation, and
-its effect. Analysis alone authorizes no edits.
+its effect. Analysis alone authorizes no edits beyond the documentation sync in the root `AGENTS.md`.
 
 Retry after addressing the cause, or once for a known transient. Report an unchanged repeated
 failure. If the environment denies a prescribed action, report the exact command rather than

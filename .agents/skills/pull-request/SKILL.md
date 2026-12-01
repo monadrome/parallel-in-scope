@@ -17,12 +17,9 @@ Process detail belongs in commit messages, the delivery ledger, and review runs:
 labels (option letters, decision codes), run ids, retry and timeout stories, model routing,
 per-batch counts, and implementer tooling. Every verification status and evidence link stays.
 
-PRs carry library changes. With write access, harness changes (skills, agent instructions,
-workflows, review and verification tooling) go directly to the development line without a PR.
-Create a PR when the user asks for one or Delivery And CI in
-[workflow](../project-delivery/references/workflow.md) requires one for a contributor without
-write access (`CONTRIBUTING.md`). The unattended issue runner renders its own PR under
-`design/issue-automation.md`; this skill does not govern it. Update or comment on an existing PR
+Which changes need a PR is decided by the Delivery path in the root `AGENTS.md`; this skill
+applies whenever that rule or the user calls for one. The unattended issue runner renders its own
+PR under `design/issue-automation.md`; this skill does not govern it. Update or comment on an existing PR
 only for the change it carries; merging always needs explicit maintainer authorization (root
 `AGENTS.md` Permissions). Writing the draft locally and reading PR state need no authorization.
 

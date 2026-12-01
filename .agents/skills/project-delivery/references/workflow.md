@@ -88,7 +88,8 @@ evidence, then remove the worktree and delete its branch:
 
 ## Delivery And CI
 
-- **Direct development delivery:** rebase onto the freshly fetched development tip, rerun
+- **Direct development delivery** (changes the root `AGENTS.md` Delivery path sends directly):
+  rebase onto the freshly fetched development tip, rerun
   checks whose inputs incoming commits changed, and fast-forward push. On rejection, repeat
   from the rebase. Root approvals still govern releases, deployment, and `main` integration.
 - **Protected paths:** a change to any path listed under Protected infrastructure in
@@ -97,8 +98,9 @@ evidence, then remove the worktree and delete its branch:
   a `REVIEWED_EXCEPTIONS` entry, which edits a protected script. This rule authorizes the separate
   branch and the pull request. Only the maintainer pushes such a change directly; an agent does not,
   and no approval it records in a commit body changes that.
-- **Named branch or existing PR:** push a separate branch only when the user names it or an
-  open PR already carries the work. Update the PR description and verification for its final
+- **Core-code PR, named branch, or existing PR:** push a separate branch when the root
+  `AGENTS.md` Delivery path requires a PR, the user names a branch, or an open PR already carries
+  the work. Update the PR description and verification for its final
   commits with the [pull-request skill](../../pull-request/SKILL.md). Contributors without write
   access open a PR per `CONTRIBUTING.md`.
 - **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip.
