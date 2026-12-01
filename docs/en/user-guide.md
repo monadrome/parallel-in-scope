@@ -864,6 +864,11 @@ for (TaskExitObservation<Account> completion : batch.completions()) {
 For a group, report each `(name, completion)` from `members()`; `terminal()` is the combine's
 snapshot. Timings and outcome come from one freeze, so they never change after the call returns.
 
+Do not chart `waitTime()` as executor queue time. It runs from the moment the library prepared the
+task to execution start, so it also counts a batch element's wait for a slot in the `parallelism`
+window, and a combine's wait for the tasks it combines. For pool queue depth, use your executor
+metrics.
+
 ### Guava and CompletableFuture interop
 
 `ImmediateResult.asFuture()` is a read-only `ListenableFuture`: already done, `cancel(...)` always

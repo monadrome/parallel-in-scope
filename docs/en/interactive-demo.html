@@ -392,7 +392,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       <option value="failFast">CANCELLED: ABORTED_BY_FAIL_FAST before start</option>
       <option value="caller">CANCELLED: CANCELLED_BY_CALLER (cancelOn)</option>
     </select></label>
-    <label>Queue wait <output id="r-wait-out">120 ms</output><input type="range" id="r-wait" min="0" max="500" step="10" value="120"></label>
+    <label>Wait before start <output id="r-wait-out">120 ms</output><input type="range" id="r-wait" min="0" max="500" step="10" value="120"></label>
     <label>Execution <output id="r-exec-out">350 ms</output><input type="range" id="r-exec" min="0" max="900" step="10" value="350"></label>
   </div>
   <div class="grid2">
@@ -1555,7 +1555,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
         add("text", { x: 60, y: 66 }, "never started: start and end times are zero");
       }
       fillTable($("r-obs"), [
-        ["`submitTimeNanos()`", "t0, the submission instant (nanosecond clock)"],
+        ["`submitTimeNanos()`", "t0, when the library prepared the task (nanosecond clock)"],
         ["`startTimeNanos()`", r.ran ? "t0 + " + wait + " ms" : "0"],
         ["`endTimeNanos()`", r.ran ? "t0 + " + (wait + exec) + " ms" : "0"],
         ["`waitTime()`", r.ran ? durationText(wait) : "PT0S"],

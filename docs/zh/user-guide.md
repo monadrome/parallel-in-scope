@@ -765,6 +765,9 @@ for (TaskExitObservation<Account> completion : batch.completions()) {
 group 用 `members()` 的 `(name, completion)` 逐项上报；`terminal()` 是 combine 的快照。时间与
 outcome 来自同一次冻结，调用返回后不会再变。
 
+不要把 `waitTime()` 当作执行器排队时间上报。它从库准备任务的时刻算到开始执行，因此还包含批次元素
+等待 `parallelism` 窗口空位的时间，以及 combine 等待被合并任务完成的时间。线程池队列深度请用执行器指标。
+
 ### 与 Guava / CompletableFuture 互操作
 
 `ImmediateResult.asFuture()` 返回只读 `ListenableFuture`：已完成，`cancel(...)` 恒为 false，

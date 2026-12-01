@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Correct the documentation of `TaskExitObservation.waitTime()`, `submitTimeNanos()`, and
+  `totalTime()`. The submit reading is taken when the library prepares the task, not when the
+  executor accepts it, so `waitTime()` also counts a batch element's wait for a slot in the
+  `parallelism` window and a terminal combine's wait for the tasks it combines; the Javadoc
+  called it "the queue wait duration". Behavior is unchanged. A dashboard that charted
+  `waitTime()` as executor queue time should read pool queue depth from executor metrics
+  instead.
+
 ### Breaking changes
 
 - Remove `TaskExitObservation.enqueued()`. It returned `waitTime() > 3 ms` under another name. The

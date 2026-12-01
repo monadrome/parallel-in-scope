@@ -127,7 +127,7 @@ Task results and exit observation must be separate:
    be done;
 2. **Execution exit**: the user callable's finally has finished, or the task has been
    atomically determined to never enter;
-3. **Observation snapshot**: the `TaskExitObservation`'s final timing, queue wait, and
+3. **Observation snapshot**: the `TaskExitObservation`'s final timing, wait before start, and
    post-exit data have been published.
 
 `TaskExitObservation` remains a post-exit observation snapshot; its future must not be

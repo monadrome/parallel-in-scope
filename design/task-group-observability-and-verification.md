@@ -18,7 +18,10 @@ confluence of two signals: member future terminality and execution exit), ultima
 through `TaskGroupResult.members()`/`terminal()`:
 
 - success results and user exceptions (`result()`/`failure()`);
-- submit/start/end timing;
+- submit/start/end timing: the submit reading is taken when the library prepares the task, so
+  `waitTime()` covers a batch element's wait for a `parallelism` window slot and a terminal
+  combine's wait for the tasks it combines, not executor queue time alone (the public statement
+  is the `TaskExitObservation.submitTimeNanos()` and `waitTime()` Javadoc);
 - flattened identity fields `taskName()`, `unitId()`, `taskIndex()` (taken from the owning
   `MultiTaskContext`);
 - `termination()`: the same frozen logical termination as `resultOf(name).termination()` — one
@@ -33,8 +36,8 @@ also be visible in `TaskGroupResult`.
 
 The Group correlates memberName with TaskExitObservation/results through the
 `TaskExecutionContext` identity saved in MemberState; no new current-group context is needed.
-TaskExitObservation exposes only flattened read-only fields and carries no groupId; a group
-snapshot's `taskName()` is the registered member name.
+TaskExitObservation exposes only flattened read-only fields; a member snapshot carries the
+member's `unitId()` and a null `groupId()`, and its `taskName()` is the registered member name.
 
 Rejected alternatives for the `TaskExitObservation` timing fields, which batches share:
 

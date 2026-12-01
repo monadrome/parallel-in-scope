@@ -202,7 +202,14 @@ public final class TaskExitObservation<T> {
         return taskIndex;
     }
 
-    /** Returns the ticker reading at submission. */
+    /**
+     * Returns the ticker reading taken when the library prepared this task, before it was handed to
+     * an executor.
+     *
+     * <p>Every element of a batch is prepared together, before any element waits for a slot in the
+     * {@code parallelism} window, and a batch's terminal combine is prepared with them. All members
+     * and the terminal combine of one group run share the reading taken when the run starts.
+     */
     public long submitTimeNanos() {
         return submitTimeNanos;
     }
@@ -261,12 +268,21 @@ public final class TaskExitObservation<T> {
         return durationOrZero(endTimeNanos, startTimeNanos);
     }
 
-    /** Returns the queue wait duration, or zero if the task never started. */
+    /**
+     * Returns the time from {@link #submitTimeNanos()} to execution start, or zero if the task never
+     * started.
+     *
+     * <p>This is not executor queue time alone. It also includes a batch element's wait for a slot
+     * in the {@code parallelism} window and a terminal combine's wait for the tasks it combines.
+     */
     public Duration waitTime() {
         return durationOrZero(startTimeNanos, submitTimeNanos);
     }
 
-    /** Returns the duration from submission to execution exit, or zero if the task never started. */
+    /**
+     * Returns the time from {@link #submitTimeNanos()} to execution exit, or zero if the task never
+     * started.
+     */
     public Duration totalTime() {
         return durationOrZero(endTimeNanos, submitTimeNanos);
     }

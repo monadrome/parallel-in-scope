@@ -76,7 +76,7 @@ interface TaskFuture<T> extends ListenableFuture<T> {
 
     /**
      * Returns the observation future of this task: a {@code ListenableFuture} of the task's final
-     * immutable {@link TaskExitObservation} snapshot — identity, submit/start/end times, queue wait,
+     * immutable {@link TaskExitObservation} snapshot — identity, submit/start/end times, wait before start,
      * termination, failure, and on success the result.
      *
      * <p>The snapshot is published only after this future is terminal <em>and</em> the task execution
