@@ -1,0 +1,21 @@
+.agents/skills/review-explainer/SKILL.md
+  s_238baf414a64a0::t_16f3818f36fdf1 1-95
+.agents/skills/review-explainer/references/template.html
+  s_238baf414a64a0::t_0b84f6f6560af1 1-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "8f22f338ad62bd25e5e0660a8225af309885faf7",
+  "prompts": {},
+  "sessions": {
+    "s_238baf414a64a0": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_ca925878-3fc8-43e1-94a0-301d9ad8d697",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
