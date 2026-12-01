@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TITLE: what changed and what to watch</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>{{TITLE}}: what changed and what to watch</title>
 <!--
-  Review-explainer template. Replace every UPPERCASE placeholder, keep the section ids, and
-  delete the example blocks you do not use. The page must stay self-contained: no external
-  scripts, styles, fonts, or images.
+  Review-explainer template. Replace every {{...}} placeholder with HTML-escaped text, keep the
+  section ids and the CSP, and delete example blocks you do not use. Check the result with
+  scripts/check_page.py. The page carries no script and loads nothing from outside itself.
 -->
 <style>
   :root {
@@ -42,18 +43,18 @@
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { background: var(--card); }
   svg { width: 100%; height: auto; display: block; }
+  svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
   svg text { fill: var(--fg); font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   svg text.muted { fill: var(--muted); font-size: 12px; }
+  svg text.ok { fill: var(--ok); } svg text.bad { fill: var(--bad); } svg text.warn { fill: var(--warn); }
   svg .box { fill: var(--card); stroke: var(--line); }
   svg .life { stroke: var(--line); stroke-dasharray: 4 4; }
   svg .msg { stroke: var(--fg); fill: none; marker-end: url(#arrow); }
   svg .msgok { stroke: var(--ok); fill: none; marker-end: url(#arrowok); }
   svg .msgbad { stroke: var(--bad); fill: none; marker-end: url(#arrowbad); }
   svg .window { fill: none; stroke: var(--warn); stroke-dasharray: 3 3; }
-  .tabs { display: flex; gap: 6px; margin: 8px 0 0; }
-  .tabs button { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 13px; }
-  .tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .panel { display: none; } .panel.on { display: block; }
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+  .compare h3 { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
   .checklist li { list-style: none; margin-left: -18px; }
   .checklist li::before { content: "☐ "; color: var(--muted); }
   .checklist li.pass::before { content: "☑ "; color: var(--ok); }
@@ -63,8 +64,8 @@
 </head>
 <body>
 <main>
-<h1>TITLE</h1>
-<p class="lead">RANGE: branch or PR, base and head commits, commit count. Live contract: PATH.</p>
+<h1>{{TITLE}}</h1>
+<p class="lead">{{RANGE: branch or PR, base and head commits, commit count, live contract path}}</p>
 
 <nav>
   <a href="#what">What it does</a>
@@ -78,7 +79,7 @@
 </nav>
 
 <!-- Shared SVG arrowheads; every diagram's markers reference these ids. -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<svg class="defs" aria-hidden="true">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/></marker>
     <marker id="arrowok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2da44e"/></marker>
@@ -87,106 +88,94 @@
 </svg>
 
 <h2 id="what">1. What it does</h2>
-<p>PURPOSE in two sentences.</p>
-<div class="tabs" role="tablist">
-  <button role="tab" aria-selected="true" data-panel="before">Before</button>
-  <button role="tab" aria-selected="false" data-panel="after">After</button>
+<p>{{PURPOSE, two sentences}}</p>
+<div class="compare">
+  <div><h3>Before</h3><pre><code>{{BEFORE CODE, escaped}}</code></pre></div>
+  <div><h3>After</h3><pre><code>{{AFTER CODE, escaped}}</code></pre></div>
 </div>
-<div class="panel on" id="before"><pre><code>BEFORE CODE (escape &lt; &gt; &amp;)</code></pre></div>
-<div class="panel" id="after"><pre><code>AFTER CODE</code></pre></div>
 
 <h2 id="decision">2. The decision</h2>
 <!-- Example state/decision diagram: one box per state, one labelled arrow per transition. -->
-<svg viewBox="0 0 940 200" role="img" aria-label="DIAGRAM DESCRIPTION">
+<svg viewBox="0 0 940 200" role="img" aria-label="{{DIAGRAM DESCRIPTION}}">
   <rect class="box" x="330" y="70" width="230" height="64" rx="10"/>
-  <text x="445" y="98" text-anchor="middle" font-weight="600">STATE A</text>
-  <text x="445" y="119" text-anchor="middle" class="muted">CONDITION</text>
+  <text x="445" y="98" text-anchor="middle" font-weight="600">{{STATE A}}</text>
+  <text x="445" y="119" text-anchor="middle" class="muted">{{CONDITION}}</text>
   <rect class="box" x="690" y="10" width="240" height="60" rx="10"/>
-  <text x="810" y="45" text-anchor="middle" font-weight="600">OUTCOME OK</text>
+  <text x="810" y="45" text-anchor="middle" font-weight="600">{{OUTCOME OK}}</text>
   <rect class="box" x="690" y="130" width="240" height="60" rx="10"/>
-  <text x="810" y="165" text-anchor="middle" font-weight="600">OUTCOME FAILED</text>
+  <text x="810" y="165" text-anchor="middle" font-weight="600">{{OUTCOME FAILED}}</text>
   <path class="msgok" d="M560,90 C620,65 640,45 688,40"/>
   <path class="msgbad" d="M560,120 C620,145 640,160 688,162"/>
 </svg>
 <table>
   <tr><th>Rule</th><th>Detail</th><th>Source</th></tr>
-  <tr><td>RULE</td><td>DETAIL</td><td><code>PATH#SYMBOL</code></td></tr>
+  <tr><td>{{RULE}}</td><td>{{DETAIL}}</td><td><code>{{PATH#SYMBOL}}</code></td></tr>
 </table>
 
 <h2 id="concepts">3. New concepts</h2>
 <div class="grid">
   <div class="card">
-    <h3><span class="tag warn">review hard</span>CONCEPT</h3>
-    <p>WHAT IT IS and WHICH INVARIANT it relies on or bends.</p>
-    <p class="muted">Defined in <code>PATH#SYMBOL</code>.</p>
+    <h3><span class="tag warn">review hard</span>{{CONCEPT}}</h3>
+    <p>{{WHAT IT IS, and the invariant it relies on or bends}}</p>
+    <p class="muted">Defined in <code>{{PATH#SYMBOL}}</code>.</p>
   </div>
   <div class="card">
-    <h3><span class="tag acc">new</span>CONCEPT</h3>
-    <p>WHAT IT IS.</p>
+    <h3><span class="tag acc">new</span>{{CONCEPT}}</h3>
+    <p>{{WHAT IT IS}}</p>
   </div>
   <div class="card">
-    <h3><span class="tag ok">unchanged</span>WHAT STAYS THE SAME</h3>
-    <p>EVIDENCE.</p>
+    <h3><span class="tag ok">unchanged</span>{{WHAT STAYS THE SAME}}</h3>
+    <p>{{EVIDENCE}}.</p>
   </div>
 </div>
 
 <h2 id="interleavings">4. Interleavings</h2>
 <!-- Example sequence diagram: one lifeline per thread or object, boxed window, old vs new path. -->
-<svg viewBox="0 0 940 260" role="img" aria-label="SEQUENCE DESCRIPTION">
-  <text x="140" y="24" text-anchor="middle" font-weight="600">THREAD A</text>
-  <text x="470" y="24" text-anchor="middle" font-weight="600">THREAD B</text>
-  <text x="800" y="24" text-anchor="middle" font-weight="600">SHARED STATE</text>
+<svg viewBox="0 0 940 260" role="img" aria-label="{{SEQUENCE DESCRIPTION}}">
+  <text x="140" y="24" text-anchor="middle" font-weight="600">{{THREAD A}}</text>
+  <text x="470" y="24" text-anchor="middle" font-weight="600">{{THREAD B}}</text>
+  <text x="800" y="24" text-anchor="middle" font-weight="600">{{SHARED STATE}}</text>
   <line class="life" x1="140" y1="34" x2="140" y2="250"/>
   <line class="life" x1="470" y1="34" x2="470" y2="250"/>
   <line class="life" x1="800" y1="34" x2="800" y2="250"/>
   <rect class="box" x="60" y="50" width="160" height="34" rx="6"/>
-  <text x="140" y="72" text-anchor="middle">STEP</text>
+  <text x="140" y="72" text-anchor="middle">{{STEP}}</text>
   <path class="msg" d="M220,67 L466,67"/>
   <rect class="window" x="20" y="100" width="250" height="50" rx="6"/>
-  <text x="145" y="130" text-anchor="middle" class="muted">THE WINDOW</text>
+  <text x="145" y="130" text-anchor="middle" class="muted">{{THE WINDOW}}</text>
   <rect class="box" x="370" y="104" width="200" height="34" rx="6"/>
-  <text x="470" y="126" text-anchor="middle" class="bad">old: STEP ✗</text>
+  <text x="470" y="126" text-anchor="middle" class="bad">old: {{STEP}} ✗</text>
   <path class="msgbad" d="M570,121 L796,121"/>
   <rect class="box" x="370" y="160" width="200" height="34" rx="6"/>
-  <text x="470" y="182" text-anchor="middle" class="ok">new: STEP ✓</text>
+  <text x="470" y="182" text-anchor="middle" class="ok">new: {{STEP}} ✓</text>
   <path class="msgok" d="M220,220 L796,220"/>
 </svg>
-<p>Pinned by <code>TEST#METHOD</code> and race claim <code>CLAIM-ID</code>.</p>
+<p>Pinned by <code>{{TEST#METHOD}}</code> and race claim <code>{{CLAIM-ID}}</code>.</p>
 
 <h2 id="api">5. Public API</h2>
 <table>
   <tr><th>Change</th><th>Kind</th><th>What callers must do</th></tr>
-  <tr><td><code>SYMBOL</code></td><td><span class="tag ok">additive</span></td><td>Nothing</td></tr>
+  <tr><td><code>{{SYMBOL}}</code></td><td><span class="tag ok">additive</span></td><td>Nothing</td></tr>
 </table>
 
 <h2 id="limits">6. Known limits</h2>
 <div class="grid">
-  <div class="card"><h3>LIMIT</h3><p>WHY, from the contract's rejected alternatives.</p></div>
+  <div class="card"><h3>{{LIMIT}}</h3><p>{{WHY, from the contract's rejected alternatives}}</p></div>
 </div>
 
 <h2 id="workflow">7. Workflow lessons</h2>
 <table>
   <tr><th>Lesson</th><th>What happened</th><th>Do this</th></tr>
-  <tr><td>LESSON</td><td>FACT</td><td>ACTION</td></tr>
+  <tr><td>{{LESSON}}</td><td>{{FACT}}</td><td>{{ACTION}}</td></tr>
 </table>
 
 <h2 id="status">8. Status</h2>
 <ul class="checklist">
-  <li class="pass">GATE: pass</li>
-  <li>GATE: pending, REASON</li>
+  <li class="pass">{{GATE}}: pass</li>
+  <li>{{GATE}}: pending, {{REASON}}</li>
 </ul>
 
-<footer>Sources: PATHS. Generated with the review-explainer skill.</footer>
+<footer>Sources: {{PATHS}}. Generated with the review-explainer skill.</footer>
 </main>
-<script>
-  document.querySelectorAll('.tabs button').forEach(function (button) {
-    button.addEventListener('click', function () {
-      document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', 'false'); });
-      document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('on'); });
-      button.setAttribute('aria-selected', 'true');
-      document.getElementById(button.dataset.panel).classList.add('on');
-    });
-  });
-</script>
 </body>
 </html>
