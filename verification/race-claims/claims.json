@@ -421,8 +421,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "            if (current.decided || tally.compareAndSet(current, current.closed())) {",
-          "replace": "            if (true) {"
+          "find": "        tally.updateAndGet(current -> Verify.verifyNotNull(current).decided ? current : current.closed());\n",
+          "replace": ""
         }
       ],
       "expect": "failure",

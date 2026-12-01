@@ -148,12 +148,7 @@ final class QuorumRace extends AbstractFuture<Object> {
     @CanIgnoreReturnValue
     @Override
     public boolean cancel(boolean mayInterruptIfRunning) {
-        while (true) {
-            Tally current = Verify.verifyNotNull(tally.get());
-            if (current.decided || tally.compareAndSet(current, current.closed())) {
-                break;
-            }
-        }
+        tally.updateAndGet(current -> Verify.verifyNotNull(current).decided ? current : current.closed());
         return super.cancel(mayInterruptIfRunning);
     }
 
