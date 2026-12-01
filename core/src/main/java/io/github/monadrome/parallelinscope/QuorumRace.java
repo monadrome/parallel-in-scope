@@ -20,12 +20,14 @@ import org.jspecify.annotations.Nullable;
  * outcome its {@link CancellationToken} binds.
  *
  * <p>The race counts each candidate's settle-time termination exactly once, in the order the
- * race accepts them. It succeeds when it accepts the {@code k}th success, and fails as soon as a
+ * race accepts them. It is won when it accepts the {@code k}th success, and lost as soon as a
  * miss (a failure, rejection, or cancellation) leaves fewer than {@code k} successes reachable.
  * After that single decision the winner prefix and the deciding miss are frozen; later events,
  * including the cancellation cascade the decision triggers, are ignored. The deciding thread runs
- * the token's commit before it completes this future, so a completed race implies the token has
- * committed its state, whichever transition won.
+ * the token's commit, then completes this future with {@code null} however the race was decided,
+ * so a completed race implies the token has committed its state, whichever transition won. The
+ * outcome is read from the token state, {@link #winnerIndices()}, and {@link #decidingMiss()},
+ * never from this future's value.
  *
  * <p>Cancelling this future, which the token does when a deadline, a {@code cancelOn} source, or
  * a parent wins, cancels every candidate with the same interrupt flag.
@@ -109,12 +111,7 @@ final class QuorumRace extends AbstractFuture<Object> {
                             commit.accept(next.decidingMiss < 0);
                         }
                     } finally {
-                        if (next.decidingMiss < 0) {
-                            set(null);
-                        } else {
-                            setException(
-                                    new LeanCancellationException("race can no longer reach " + quorum + " successes"));
-                        }
+                        set(null);
                     }
                 }
                 return;

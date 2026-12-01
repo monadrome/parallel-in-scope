@@ -77,6 +77,23 @@ class BatchRaceFreezeOrderTest {
         assertThat(result.winnerIndices()).containsExactly(0);
     }
 
+    @Test
+    void anOpenRaceDescribesItsTally() {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<String> first = SettableFuture.create();
+        SettableFuture<String> second = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(first, second));
+        QuorumRace race = PreparedStates.raceOver(token, batch, 2, timer);
+
+        first.set("reply");
+
+        assertThat(race.isDone()).isFalse();
+        assertThat(race.toString()).contains("quorum=2, winners=[0], undecided=1");
+        second.set("reply");
+        assertThat(race.isDone()).isTrue();
+        assertThat(race.winnerIndices()).containsExactly(0, 1);
+    }
+
     /** Returns once the thread has finished or parked; the pin it first waits on is already set. */
     private static void awaitParkedOrFinished(Thread thread) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
