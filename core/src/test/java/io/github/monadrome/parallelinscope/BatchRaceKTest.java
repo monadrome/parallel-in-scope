@@ -160,6 +160,25 @@ class BatchRaceKTest {
                 race.results().get(3).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
     }
 
+    /** A deciding miss at input position 0 still decides a lost race, not a won one. */
+    @Test
+    void aDecidingMissAtTheFirstPositionLosesTheRace() {
+        Par replicas = par(1);
+        IllegalStateException down = new IllegalStateException("only replica down");
+
+        BatchRaceResult<String> race = replicas.raceK(
+                1,
+                Collections.singletonList("only"),
+                replica -> {
+                    throw down;
+                },
+                BatchOptions.timeout("read", TIMEOUT));
+
+        TerminationAssertions.assertScopeFailed(race.termination(), FailureCause.Kind.USER_CODE_FAILURE);
+        assertThat(race.termination().failure()).isSameAs(down);
+        assertThat(race.winnerIndices()).isEmpty();
+    }
+
     /** Impossibility is decided without waiting for the blocked candidates, which are interrupted. */
     @Test
     void impossibilityInterruptsBlockedCandidates() {
