@@ -2,6 +2,7 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.common.base.Verify;
 import com.google.common.util.concurrent.SettableFuture;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
@@ -201,6 +202,50 @@ class BatchRaceFreezeOrderTest {
         assertThat(loser.isCancelled()).isTrue();
         assertThat(childAtLoserCancel.get()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
         assertThat(token.state()).isEqualTo(CancellationToken.State.QUORUM_REACHED);
+    }
+
+    /**
+     * With a zero close grace the freeze must still wait for every candidate to settle: the race
+     * completes before the deciding thread cancels its losers, so a freeze that only waited for the
+     * race would read a loser that has not settled.
+     */
+    @Test
+    void aZeroGraceFreezeWaitsForLosersTheRaceHasNotCancelledYet() throws Exception {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<String> winner = SettableFuture.create();
+        SettableFuture<String> loser = SettableFuture.create();
+        TaskBatch<String> batch =
+                PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser), java.time.Duration.ZERO);
+        AtomicReference<@Nullable BatchRaceResult<String>> frozen = new AtomicReference<>();
+        AtomicReference<@Nullable Throwable> freezeFailure = new AtomicReference<>();
+        AtomicReference<@Nullable QuorumRace> raceRef = new AtomicReference<>();
+        Thread freezer = new Thread(
+                () -> {
+                    try {
+                        frozen.set(batch.finishRace(Verify.verifyNotNull(raceRef.get())));
+                    } catch (Throwable failure) {
+                        freezeFailure.set(failure);
+                    }
+                },
+                "freezer");
+        QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer, () -> {
+            freezer.start();
+            try {
+                awaitParkedOrFinished(freezer);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        raceRef.set(race);
+
+        winner.set("reply");
+        freezer.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertThat(freezeFailure.get()).isNull();
+        BatchRaceResult<String> result = Verify.verifyNotNull(frozen.get());
+        TerminationAssertions.assertScopeSucceeded(result.termination());
+        TerminationAssertions.assertCancelled(
+                result.results().get(1).termination(), CancellationReason.Kind.QUORUM_REACHED);
     }
 
     @Test
