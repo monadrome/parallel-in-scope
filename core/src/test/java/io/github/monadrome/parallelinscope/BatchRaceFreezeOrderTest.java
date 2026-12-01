@@ -228,6 +228,7 @@ class BatchRaceFreezeOrderTest {
                     }
                 },
                 "freezer");
+        AtomicReference<Thread.@Nullable State> freezerAtGate = new AtomicReference<>();
         QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer, () -> {
             freezer.start();
             try {
@@ -235,12 +236,18 @@ class BatchRaceFreezeOrderTest {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
+            freezerAtGate.set(freezer.getState());
         });
         raceRef.set(race);
 
-        winner.set("reply");
-        freezer.join(TimeUnit.SECONDS.toMillis(10));
+        try {
+            winner.set("reply");
+        } finally {
+            loser.cancel(false);
+            freezer.join(TimeUnit.SECONDS.toMillis(10));
+        }
 
+        assertThat(freezerAtGate.get()).isIn(Thread.State.WAITING, Thread.State.TERMINATED);
         assertThat(freezeFailure.get()).isNull();
         BatchRaceResult<String> result = Verify.verifyNotNull(frozen.get());
         TerminationAssertions.assertScopeSucceeded(result.termination());

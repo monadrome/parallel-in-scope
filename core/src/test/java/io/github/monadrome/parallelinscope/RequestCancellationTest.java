@@ -340,12 +340,20 @@ class RequestCancellationTest {
         ParRuntime runtime = rejectingDeadlineRuntime();
         Par par = runtime.par(WORKER);
         TrackingFuture<Void> batchSource = new TrackingFuture<>();
+        TrackingFuture<Void> raceSource = new TrackingFuture<>();
         TrackingFuture<Void> groupSource = new TrackingFuture<>();
 
         assertThatThrownBy(() -> par.map(
                         Collections.singletonList(1),
                         value -> value,
                         BatchOptions.timeout("batch", TIMEOUT).cancelOn(batchSource)))
+                .isInstanceOf(RejectedExecutionException.class)
+                .hasMessageContaining("deadline scheduler is shut down");
+        assertThatThrownBy(() -> par.raceK(
+                        1,
+                        Collections.singletonList(1),
+                        value -> value,
+                        BatchOptions.timeout("race", TIMEOUT).cancelOn(raceSource)))
                 .isInstanceOf(RejectedExecutionException.class)
                 .hasMessageContaining("deadline scheduler is shut down");
         assertThatThrownBy(() -> runtime.group("group", TIMEOUT)
@@ -358,6 +366,9 @@ class RequestCancellationTest {
         assertThat(batchSource.isDone()).isFalse();
         assertThat(batchSource.listeners()).hasSize(1);
         assertSevered(batchSource, 0);
+        assertThat(raceSource.isDone()).isFalse();
+        assertThat(raceSource.listeners()).hasSize(1);
+        assertSevered(raceSource, 0);
         assertThat(groupSource.isDone()).isFalse();
         assertThat(groupSource.listeners()).hasSize(1);
         assertSevered(groupSource, 0);

@@ -203,8 +203,9 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns the executor waits-for structure this runtime has observed so far.
      *
-     * <p>Every nested synchronous call — {@code Par.map}, {@code Par.mapAndCombine}, or a task
-     * group's {@code runAll()} made inside a task execution — records which registered executor waits
+     * <p>Every nested synchronous call — {@code Par.map}, {@code Par.mapAndCombine}, {@code
+     * Par.raceK}, or a task group's {@code runAll()} made inside a task execution — records which
+     * registered executor waits
      * for which; no scope or switch is needed. When those waits first form a cycle among
      * starvation-prone pools, the runtime also logs one JUL {@code WARNING} per cyclic component,
      * from a runtime-owned thread rather than the submitting one. The report accumulates for the

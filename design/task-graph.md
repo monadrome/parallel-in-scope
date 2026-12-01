@@ -110,6 +110,7 @@ back. The graph holds no tokens, futures, or structural-parent chains.
 |---|---|---|
 | `Par.map` / internal `Par.submit` | the structural parent unit | the batch / single-task unit |
 | `Par.mapAndCombine` | the structural parent unit | the batch unit, the combine unit |
+| `Par.raceK` | the structural parent unit | the race's batch unit (`proposal:P0040`) |
 | group `runAll` (with combine) | the structural parent unit | each member, the combine; no edges between members |
 | group `runAll` adopted members | the structural parent unit | adopted members that declared a producer `Par` (a user-declared executor, see [task-group-adopted-futures.md](task-group-adopted-futures.md) A7); no edge without a declaration |
 
