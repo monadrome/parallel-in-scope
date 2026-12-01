@@ -1,0 +1,21 @@
+.agents/skills/review-explainer/scripts/check_page.py
+  s_238baf414a64a0::t_d960977fefa90d 4-8,20-21,24-31,39-44,47,50-77,80-93,96-98,102,105,107,110-111,115,118,122,125-126,133,136-139,143-145,147-148
+scripts/tests/test_review_explainer_check_page.py
+  s_238baf414a64a0::t_1e4ee2f3a88629 1-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "fb5efdb65cfe65654f741a678f925b01d1e147c1",
+  "prompts": {},
+  "sessions": {
+    "s_238baf414a64a0": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_ca925878-3fc8-43e1-94a0-301d9ad8d697",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
