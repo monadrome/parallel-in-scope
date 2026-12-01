@@ -229,14 +229,15 @@ class BatchRaceFreezeOrderTest {
                 },
                 "freezer");
         AtomicReference<Thread.@Nullable State> freezerAtGate = new AtomicReference<>();
+        AtomicReference<@Nullable Boolean> loserSettledAtGate = new AtomicReference<>();
         QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer, () -> {
             freezer.start();
             try {
-                awaitParkedOrFinished(freezer);
+                freezerAtGate.set(awaitParkedOrFinished(freezer));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            freezerAtGate.set(freezer.getState());
+            loserSettledAtGate.set(loser.isDone());
         });
         raceRef.set(race);
 
@@ -247,7 +248,8 @@ class BatchRaceFreezeOrderTest {
             freezer.join(TimeUnit.SECONDS.toMillis(10));
         }
 
-        assertThat(freezerAtGate.get()).isIn(Thread.State.WAITING, Thread.State.TERMINATED);
+        assertThat(freezerAtGate.get()).isEqualTo(Thread.State.WAITING);
+        assertThat(loserSettledAtGate.get()).isFalse();
         assertThat(freezeFailure.get()).isNull();
         BatchRaceResult<String> result = Verify.verifyNotNull(frozen.get());
         TerminationAssertions.assertScopeSucceeded(result.termination());
@@ -273,11 +275,16 @@ class BatchRaceFreezeOrderTest {
     }
 
     /** Returns once the thread has finished or parked; the pin it first waits on is already set. */
-    private static void awaitParkedOrFinished(Thread thread) throws InterruptedException {
+    private static Thread.State awaitParkedOrFinished(Thread thread) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (thread.getState() != Thread.State.TERMINATED
-                && thread.getState() != Thread.State.WAITING
-                && System.nanoTime() < deadline) {
+        while (true) {
+            Thread.State state = thread.getState();
+            if (state == Thread.State.TERMINATED || state == Thread.State.WAITING) {
+                return state;
+            }
+            if (System.nanoTime() >= deadline) {
+                throw new AssertionError("thread neither parked nor finished: " + state);
+            }
             Thread.sleep(1);
         }
     }
