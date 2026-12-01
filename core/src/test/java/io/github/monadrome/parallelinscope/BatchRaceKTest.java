@@ -518,9 +518,38 @@ class BatchRaceKTest {
                     race.results().get(1).termination(), CancellationReason.Kind.QUORUM_REACHED);
             assertThat(race.executionExitConfirmed()).isFalse();
             assertThat(race.unexitedExecutions()).containsEntry("read", 1);
+            assertThat(runtime.snapshot().unexitedExecutionSignals()).isEqualTo(1);
+            release.countDown();
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(TIMEOUT)).isTrue();
+            assertThat(runtime.snapshot().unexitedExecutionSignals()).isZero();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("interrupted while awaiting quiescence", e);
         } finally {
             release.countDown();
         }
+    }
+
+    /** A race nested on its own executor is recorded in the runtime's wait graph, as map is. */
+    @Test
+    void aNestedRaceOnTheSamePoolIsAnExecutorSelfLoop() {
+        Par replicas = par(4);
+
+        List<Integer> values = replicas.map(
+                        Arrays.asList(1, 2),
+                        value -> replicas.raceK(
+                                        1,
+                                        Collections.singletonList(value),
+                                        item -> item + 1,
+                                        BatchOptions.inheritTimeout("inner"))
+                                .winnerValuesOrThrow()
+                                .get(0),
+                        BatchOptions.timeout("outer", TIMEOUT))
+                .valuesOrThrow();
+
+        assertThat(values).containsExactly(2, 3);
+        assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(1);
     }
 
     @Test
