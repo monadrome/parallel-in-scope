@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Check a review-explainer page before it is handed to a reviewer.
 
-The page passes when it has every required section, no unfilled @@FIELD@@ sentinel, unique ids,
-balanced tags, exactly one Content-Security-Policy meta in <head> before any style, no script or
-other active element, and nothing that could load or navigate outside the page: links point at
-fragments that exist, and the only data: URLs are images. Exits 0 when every check passes, 1
-otherwise, and prints one line per problem.
+The page passes when it has every required section, no unfilled @@REVIEW_EXPLAINER_...@@ field,
+unique ids, no repeated attribute on one element, balanced tags, exactly one
+Content-Security-Policy meta in <head> before any style, no script or other active element, and
+nothing that could load or navigate outside the page: links point at fragments that exist, the
+only data: URLs are images, and CSS carries no escapes, @import, or non-fragment url().
+
+The CSP is what stops outside loads in a browser; these checks make sure the CSP is the one a
+browser applies and cover navigation, which a CSP does not block. Exits 0 when every check
+passes, 1 otherwise, and prints one line per problem.
 
 Usage: check_page.py <page.html>
 """
@@ -27,7 +31,7 @@ FORBIDDEN_TAGS = {
 }
 FRAGMENT_ATTRIBUTES = {"href", "xlink:href"}
 URL_ATTRIBUTES = {"src", "srcset", "action", "formaction", "poster", "data", "background", "ping"}
-SENTINEL = re.compile(r"@@[A-Z][A-Z0-9 _,:#'./-]*@@")
+SENTINEL = re.compile(r"@@REVIEW_EXPLAINER_[A-Z0-9_]*@@")
 CSS_URL = re.compile(r"url\(\s*['\"]?([^'\")\s]*)", re.IGNORECASE)
 
 
@@ -51,6 +55,8 @@ class PageChecker(HTMLParser):
         self.problems.append(f"line {self._line()}: {message}")
 
     def _check_css(self, css: str, where: str) -> None:
+        if "\\" in css:
+            self._problem(f"{where} contains a CSS escape")
         if "@import" in css.lower():
             self._problem(f"{where} uses @import")
         for target in CSS_URL.findall(css):
@@ -62,6 +68,10 @@ class PageChecker(HTMLParser):
     def _check_element(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in FORBIDDEN_TAGS:
             self._problem(f"<{tag}> is not allowed")
+        names = [name for name, _ in attrs]
+        for name in sorted({name for name in names if names.count(name) > 1}):
+            # Browsers keep the first copy and this checker would read the last one.
+            self._problem(f"<{tag}> repeats attribute '{name}'")
         values = {name: value or "" for name, value in attrs}
         if tag == "meta":
             equiv = values.get("http-equiv", "").lower()
