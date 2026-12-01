@@ -296,8 +296,7 @@ final class CancellationToken {
             Function<ListenableFuture<?>, ListenableFuture<?>> connectOutcome) {
         // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
         // clock can no longer advance, so the caller's timer fires no later than the domain would.
-        ScheduledExecutorService deadlineTimer =
-                timeoutScheduler != null ? timeoutScheduler : Objects.requireNonNull(timer);
+        ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
         ListenableFuture<?> allFutures = Futures.successfulAsList(Futures.successfulAsList(futures), submitCanceller);
         if (Deadlines.remaining(deadlineNanos, ticker.read()) == 0L) {
             transitionTo(TIMEOUT);

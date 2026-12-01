@@ -81,6 +81,13 @@ public final class CancellationReason {
         return new CancellationReason(Kind.CANCELLED_BY_MEMBER, source);
     }
 
+    /**
+     * Creates the reason for a task cancelled because its {@link Par#raceK} race had already
+     * accepted its winners.
+     *
+     * @param source the diagnostic identity of the race, usually its batch name
+     * @return a {@link Kind#QUORUM_REACHED} reason carrying {@code source}
+     */
     public static CancellationReason quorumReached(String source) {
         return new CancellationReason(Kind.QUORUM_REACHED, source);
     }

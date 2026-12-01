@@ -119,6 +119,14 @@ final class TaskBatch<T> implements AutoCloseable {
 
     TaskBatchResult<T> finish() {
         awaitElementsAndSubmission();
+        return awaitBarriersAndFreeze();
+    }
+
+    /**
+     * Waits out the execution-exit and observation barriers within one close-grace budget that
+     * starts now, then freezes the element results.
+     */
+    private TaskBatchResult<T> awaitBarriersAndFreeze() {
         long start = System.nanoTime();
         long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token);
         awaitBarriers(budget, start);
@@ -168,10 +176,7 @@ final class TaskBatch<T> implements AutoCloseable {
             Uninterruptibles.getUninterruptibly(race);
         } catch (ExecutionException | CancellationException decided) {
         }
-        long start = System.nanoTime();
-        long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token);
-        awaitBarriers(budget, start);
-        TaskBatchResult<T> elements = freezeResults();
+        TaskBatchResult<T> elements = awaitBarriersAndFreeze();
         return new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices());
     }
 
