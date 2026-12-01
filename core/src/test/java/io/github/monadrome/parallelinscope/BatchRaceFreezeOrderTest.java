@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Timeout;
  * freezing thread, and only then runs the race listener registered on that pin, which commits the
  * token. A gate registered on the pin ahead of the race holds the settling thread between those
  * two steps while the freezing thread proceeds. The freeze must not read the token until the race
- * has completed.
+ * has completed. Cancelling the race closes its tally before a success that is still in the
+ * same window can join the accepted prefix.
  */
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class BatchRaceFreezeOrderTest {
@@ -75,6 +76,40 @@ class BatchRaceFreezeOrderTest {
         assertThat(result).isNotNull();
         TerminationAssertions.assertScopeSucceeded(result.termination());
         assertThat(result.winnerIndices()).containsExactly(0);
+    }
+
+    /**
+     * A success whose race listener runs after an explicit cancellation of the batch must not join
+     * the frozen prefix: cancelling the race closes its tally first.
+     */
+    @Test
+    void cancellingTheRaceFreezesTheAcceptedPrefix() throws Exception {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<String> first = SettableFuture.create();
+        SettableFuture<String> second = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(first, second));
+        CountDownLatch gateEntered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ((Task<String>) batch.results().get(0))
+                .terminationFuture()
+                .addListener(
+                        () -> {
+                            gateEntered.countDown();
+                            SettleSignallingExecutor.await(release);
+                        },
+                        Runnable::run);
+        QuorumRace race = PreparedStates.raceOver(token, batch, 2, timer);
+
+        Thread settler = new Thread(() -> first.set("reply"), "settler");
+        settler.start();
+        SettleSignallingExecutor.await(gateEntered);
+        token.cancel();
+        release.countDown();
+        settler.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertThat(race.isCancelled()).isTrue();
+        assertThat(race.winnerIndices()).isEmpty();
+        assertThat(race.decidingMiss()).isEqualTo(-1);
     }
 
     @Test

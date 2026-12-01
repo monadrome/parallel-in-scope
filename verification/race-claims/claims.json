@@ -373,8 +373,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "                if (transitionTo(won ? QUORUM_REACHED : FAIL_FAST)) {\n                    cancelBoundWork(allFutures);\n                }",
-          "replace": "                cancelBoundWork(allFutures);\n                transitionTo(won ? QUORUM_REACHED : FAIL_FAST);"
+          "find": "                    won -> transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null);",
+          "replace": "                    won -> {\n                        cancelBoundWork(allFutures);\n                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;\n                    });"
         }
       ],
       "expect": "failure",
@@ -396,6 +396,54 @@
       "expect": "failure",
       "tests": "BatchRaceFreezeOrderTest",
       "note": "BatchRaceFreezeOrderTest gates the settling thread between the settle pin and the race listener on that pin; without the wait the freeze reads a RUNNING token and fails its verification."
+    },
+    {
+      "id": "race-complete-before-interrupt",
+      "protocol": "Batch race decision",
+      "claim": "A decided race completes (completing the token's future and cancelling child tokens) before it cancels the losers; interrupting first lets a nested scope running inline in a loser settle from the bare interrupt instead of reading its parent's cancellation.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "mutations": [
+        {
+          "find": "            set(null);\n        }\n        if (cancelLosers != null) {\n            cancelLosers.run();\n        }",
+          "replace": "            if (cancelLosers != null) {\n                cancelLosers.run();\n            }\n            set(null);\n        }"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceKTest",
+      "note": "anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt runs the nested scope on a direct executor inside the loser."
+    },
+    {
+      "id": "race-cancel-closes-tally",
+      "protocol": "Batch race decision",
+      "claim": "Cancelling a race closes its tally before cancelling candidates; otherwise a success whose race listener runs after the cancellation joins winnerIndices after the freeze may have read it.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "mutations": [
+        {
+          "find": "            if (current.decided || tally.compareAndSet(current, current.closed())) {",
+          "replace": "            if (true) {"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceFreezeOrderTest",
+      "note": "cancellingTheRaceFreezesTheAcceptedPrefix holds the success's race listener behind a gate while the token is cancelled."
+    },
+    {
+      "id": "window-stops-after-token-commit",
+      "protocol": "Sliding-window refill",
+      "claim": "A refill checks the batch token after its commit; the commit precedes every cancellation, so a refill run by the cancellation cascade (a cancelled running element's completion listener) abandons the unclaimed indices instead of handing one to the executor.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+      "mutations": [
+        {
+          "find": "            if (settled.get()\n                    || task.isDone()\n                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {",
+          "replace": "            if (settled.get() || task.isDone()) {"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceKTest",
+      "note": "theDecisionClaimsNoFurtherElement rejects any third handoff and asserts the suffix reads QUORUM_REACHED."
     }
   ]
 }

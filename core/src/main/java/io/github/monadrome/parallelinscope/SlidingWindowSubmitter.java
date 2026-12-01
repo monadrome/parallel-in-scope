@@ -296,7 +296,11 @@ final class SlidingWindowSubmitter<V> {
                 }
                 return true;
             }
-            if (settled.get() || task.isDone()) {
+            // The token commits before it cancels anything, so a refill run by that cascade sees
+            // the decision here and claims nothing more.
+            if (settled.get()
+                    || task.isDone()
+                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {
                 abandonRemaining(tasks, results, index, null);
                 settleSuccess();
                 return false;

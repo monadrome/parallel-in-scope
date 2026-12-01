@@ -9,10 +9,10 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,20 +24,31 @@ import org.jspecify.annotations.Nullable;
  * miss (a failure, rejection, or cancellation) leaves fewer than {@code k} successes reachable.
  * After that single decision the winner prefix and the deciding miss are frozen; later events,
  * including the cancellation cascade the decision triggers, are ignored. The deciding thread runs
- * the token's commit, then completes this future with {@code null} however the race was decided,
- * so a completed race implies the token has committed its state, whichever transition won. The
- * outcome is read from the token state, {@link #winnerIndices()}, and {@link #decidingMiss()},
- * never from this future's value.
+ * three steps in order: the token's commit, completing this future with {@code null} however the
+ * race was decided (which completes the token's future and so cancels nested scopes), and only
+ * then the cancellation of the losers. A completed race therefore implies the token has committed
+ * its state, whichever transition won. The outcome is read from the token state, {@link
+ * #winnerIndices()}, and {@link #decidingMiss()}, never from this future's value.
  *
- * <p>Cancelling this future, which the token does when a deadline, a {@code cancelOn} source, or
- * a parent wins, cancels every candidate with the same interrupt flag.
+ * <p>Cancelling this future, which the token does when an explicit or parent cancellation wins,
+ * first closes the tally so the accepted prefix stays frozen, then cancels every candidate with the
+ * same interrupt flag.
  */
 final class QuorumRace extends AbstractFuture<Object> {
+
+    /**
+     * The token side of a decision: commits the token's state and returns the cancellation of the
+     * losers to run after the race completes, or null when another transition already committed.
+     */
+    interface Commit {
+        @Nullable
+        Runnable commit(boolean won);
+    }
 
     private final int quorum;
     private final List<? extends ListenableFuture<?>> candidates;
     private final AtomicReference<Tally> tally;
-    private volatile @Nullable Consumer<Boolean> decisionCommit;
+    private volatile @Nullable Commit decisionCommit;
 
     /**
      * Creates a race and subscribes it to every candidate's settle termination.
@@ -51,7 +62,7 @@ final class QuorumRace extends AbstractFuture<Object> {
                 quorum >= 1 && quorum <= candidates.size(), "quorum %s is outside [1, %s]", quorum, candidates.size());
         this.quorum = quorum;
         this.candidates = ImmutableList.copyOf(candidates);
-        this.tally = new AtomicReference<>(new Tally(ImmutableList.of(), candidates.size(), -1, false));
+        this.tally = new AtomicReference<>(new Tally(null, 0, candidates.size(), -1, false));
         for (int index = 0; index < candidates.size(); index++) {
             int position = index;
             ListenableFuture<? extends TaskTermination<?>> settled =
@@ -61,25 +72,26 @@ final class QuorumRace extends AbstractFuture<Object> {
     }
 
     /**
-     * Installs the token commit the deciding thread runs before completing this race; {@code true}
-     * means the race was won. Called once, by the bind, before any candidate is handed off. A race
-     * decided without one (its bind found the deadline already expired) only completes.
+     * Installs the token commit the deciding thread runs before completing this race. Called once,
+     * by the bind, before any candidate is handed off. A race decided without one (its bind found
+     * the deadline already expired) only completes.
      */
-    void commitDecisionWith(Consumer<Boolean> commit) {
+    void commitDecisionWith(Commit commit) {
         decisionCommit = checkNotNull(commit, "commit cannot be null");
     }
 
     /**
      * Returns the accepted winner positions in acceptance order: exactly {@code k} after a win, and
-     * the successes accepted before the decision otherwise. Stable once {@link #isDone()}.
+     * the successes accepted before the race was decided or cancelled otherwise. Stable once
+     * {@link #isDone()}.
      */
     ImmutableList<Integer> winnerIndices() {
-        return Verify.verifyNotNull(tally.get()).winners;
+        return Verify.verifyNotNull(tally.get()).winners();
     }
 
     /**
      * Returns the position of the miss that made the race unwinnable, or {@code -1} when the race
-     * won or is still open.
+     * won, was cancelled, or is still open.
      */
     int decidingMiss() {
         return Verify.verifyNotNull(tally.get()).decidingMiss;
@@ -104,19 +116,45 @@ final class QuorumRace extends AbstractFuture<Object> {
             Tally next = current.after(position, success, quorum);
             if (tally.compareAndSet(current, next)) {
                 if (next.decided) {
-                    // The freeze waits for this future, so it completes even if the commit throws.
-                    try {
-                        Consumer<Boolean> commit = decisionCommit;
-                        if (commit != null) {
-                            commit.accept(next.decidingMiss < 0);
-                        }
-                    } finally {
-                        set(null);
-                    }
+                    decide(next.decidingMiss < 0);
                 }
                 return;
             }
         }
+    }
+
+    /**
+     * Runs the decision's three steps. Completing this race completes the token's future, which
+     * cancels nested scopes before the losers are interrupted, so a nested scope running inline in
+     * a loser reads its parent's cancellation rather than a bare interrupt.
+     */
+    private void decide(boolean won) {
+        Runnable cancelLosers = null;
+        try {
+            Commit commit = decisionCommit;
+            if (commit != null) {
+                cancelLosers = commit.commit(won);
+            }
+        } finally {
+            // The freeze waits for this future, so it completes even if the commit throws.
+            set(null);
+        }
+        if (cancelLosers != null) {
+            cancelLosers.run();
+        }
+    }
+
+    /** Closes the tally before cancelling, so no success accepted later joins the frozen prefix. */
+    @CanIgnoreReturnValue
+    @Override
+    public boolean cancel(boolean mayInterruptIfRunning) {
+        while (true) {
+            Tally current = Verify.verifyNotNull(tally.get());
+            if (current.decided || tally.compareAndSet(current, current.closed())) {
+                break;
+            }
+        }
+        return super.cancel(mayInterruptIfRunning);
     }
 
     @Override
@@ -129,15 +167,31 @@ final class QuorumRace extends AbstractFuture<Object> {
         }
     }
 
-    /** Immutable race counters; {@code undecided} counts candidates whose termination is unread. */
+    /** One accepted winner position, linked to the one accepted before it. */
+    private static final class Winner {
+        final int position;
+        final @Nullable Winner previous;
+
+        Winner(int position, @Nullable Winner previous) {
+            this.position = position;
+            this.previous = previous;
+        }
+    }
+
+    /**
+     * Immutable race counters; {@code undecided} counts candidates whose termination is unread.
+     * Winners form a linked chain from the latest, so accepting one is O(1).
+     */
     private static final class Tally {
-        final ImmutableList<Integer> winners;
+        final @Nullable Winner latest;
+        final int winnerCount;
         final int undecided;
         final int decidingMiss;
         final boolean decided;
 
-        Tally(ImmutableList<Integer> winners, int undecided, int decidingMiss, boolean decided) {
-            this.winners = winners;
+        Tally(@Nullable Winner latest, int winnerCount, int undecided, int decidingMiss, boolean decided) {
+            this.latest = latest;
+            this.winnerCount = winnerCount;
             this.undecided = undecided;
             this.decidingMiss = decidingMiss;
             this.decided = decided;
@@ -146,20 +200,32 @@ final class QuorumRace extends AbstractFuture<Object> {
         Tally after(int position, boolean success, int quorum) {
             int remaining = undecided - 1;
             if (success) {
-                ImmutableList<Integer> accepted = ImmutableList.<Integer>builderWithExpectedSize(winners.size() + 1)
-                        .addAll(winners)
-                        .add(position)
-                        .build();
-                return new Tally(accepted, remaining, -1, accepted.size() == quorum);
+                int accepted = winnerCount + 1;
+                return new Tally(new Winner(position, latest), accepted, remaining, -1, accepted == quorum);
             }
-            boolean unreachable = winners.size() + remaining < quorum;
-            return new Tally(winners, remaining, unreachable ? position : -1, unreachable);
+            boolean unreachable = winnerCount + remaining < quorum;
+            return new Tally(latest, winnerCount, remaining, unreachable ? position : -1, unreachable);
+        }
+
+        Tally closed() {
+            return new Tally(latest, winnerCount, undecided, -1, true);
+        }
+
+        ImmutableList<Integer> winners() {
+            Integer[] positions = new Integer[winnerCount];
+            Winner winner = latest;
+            for (int index = winnerCount - 1; index >= 0; index--) {
+                Winner current = Verify.verifyNotNull(winner);
+                positions[index] = current.position;
+                winner = current.previous;
+            }
+            return ImmutableList.copyOf(positions);
         }
     }
 
     @Override
     protected @Nullable String pendingToString() {
         Tally current = Verify.verifyNotNull(tally.get());
-        return "quorum=" + quorum + ", winners=" + current.winners + ", undecided=" + current.undecided;
+        return "quorum=" + quorum + ", winners=" + current.winners() + ", undecided=" + current.undecided;
     }
 }
