@@ -11,9 +11,9 @@ reading the diff, and draws the parts prose explains badly: state machines, deci
 and which thread does what in which order.
 
 Done when `scripts/check_page.py` passes on the page, every concept from step 3 and every
-ordering claim appears on it, every claim names its source, every identifier was found at the
-revision it describes, and every delivery gate the sources mention carries a status and a
-reason.
+ordering claim appears on it, every claim names its source, every identifier was found at its
+recorded path and revision, and every delivery gate the sources mention carries a status, plus
+a reason for each non-pass.
 
 ## 1. Fix the range
 
@@ -22,10 +22,12 @@ Resolve both endpoints to commit SHAs and keep them for every later read:
 - **Commit range** given by the caller: use its two endpoints as given.
 - **Branch**: the head is the branch tip; the base is `git merge-base <head> <upstream>`, with
   `upstreamRef` from `.agents/project-baseline.json`.
-- **PR**: read `gh pr view <n> --json baseRefName,headRefOid`, fetch its commits with
-  `git fetch -q origin <baseRefName> pull/<n>/head:refs/review-explainer/<n>`, take the head
-  from that ref, and the base from `git merge-base origin/<baseRefName> <head>`. Stop and say so
-  when the fetch fails.
+- **PR**: read `gh pr view <n> --json baseRefName,headRefOid`, then fetch both sides into
+  explicit refs:
+  `git fetch -q origin +refs/heads/<baseRefName>:refs/review-explainer/<n>/base +pull/<n>/head:refs/review-explainer/<n>/head`.
+  The head is `git rev-parse refs/review-explainer/<n>/head`; it must equal `headRefOid`, or
+  the PR moved: read the metadata and fetch once more, and stop if they still differ. The base
+  is `git merge-base refs/review-explainer/<n>/base <head>`. Stop and say so when a fetch fails.
 
 Record `git log --oneline <base>..<head>` and `git diff --name-status -M <base>..<head>`.
 Every tree read is pinned to a revision: new and current code with `git show <head>:<path>`,
@@ -69,7 +71,7 @@ did not, graded **unchanged**, with the evidence. Every ordering claim gets a di
 ## 4. Write the page
 
 Create `.agents/tasks/<topic>/` (git-ignored), copy [the template](references/template.html)
-there as `explainer.html`, and replace every `{{...}}` placeholder. Fill these sections in
+there as `explainer.html`, and replace every `@@FIELD@@` sentinel. Fill these sections in
 order; write `none` in a section rather than dropping it.
 
 | Section | Content |
@@ -81,13 +83,13 @@ order; write `none` in a section rather than dropping it.
 | Public API | Table of each public change, its kind (additive, source-affecting, behavioral), and what callers must do |
 | Known limits | What the change deliberately does not cover, from the contract's rejected alternatives |
 | Workflow lessons | Process facts a later contributor needs: gates that broke, commands with traps |
-| Status | Each delivery gate named by the sources, with `pass`, `fail`, `blocked`, `pending`, or `skipped` and a reason for each non-pass |
+| Status | Each delivery gate named by the sources, with `pass`, `fail`, `blocked`, `pending`, or `skipped`, plus a reason for each non-pass |
 
 **Escaping.** Every value taken from the repository, PR, or session (titles, commit text,
-paths, symbols, code, diagram labels, `aria-label` values) is HTML-escaped for its context:
-`&`, `<`, and `>` in text, and also `"` and `'` in attributes. Repository content goes into
-text and attribute positions only; the page has no `<script>`, and its CSP allows inline
-styles alone.
+paths, symbols, code, diagram labels) is HTML-escaped: `&`, `<`, and `>` in text, and also `"`
+and `'` in attributes. Such values go only into element text and the inert `title` and
+`aria-label` attributes; ids, classes, links, styles, and SVG geometry are written by you,
+never copied from a source. The page has no `<script>`, and its CSP allows inline styles alone.
 
 Diagram rules:
 
@@ -105,10 +107,12 @@ Writing rules:
 ## 5. Check and deliver
 
 - Run `python3 .agents/skills/review-explainer/scripts/check_page.py <file>`. It fails on a
-  missing section, a leftover placeholder, a duplicate id, unbalanced tags, a script, a missing
-  CSP, or any resource that could load from outside the page.
-- Verify each identifier at the revision it describes:
-  `git grep -q -F -e '<identifier>' <head>` for current code and `<base>` for removed code.
+  missing section, an unfilled `@@FIELD@@`, a duplicate id, unbalanced tags, a script or other
+  active element, a CSP outside `<head>`, a dangling fragment link, or anything that could load
+  or navigate outside the page.
+- Verify each identifier at its recorded path and revision, `<head>` for current code and
+  `<base>` for removed code: `git grep -q -F -e '<identifier>' <revision> -- '<path>'`. A path
+  under `verification/contract-tests/` is never recorded or searched.
 - Open it (`open <file>` on macOS) and give the path and a one-line summary per section in the reply.
 
 Post nothing to a PR or chat; the page is a review aid, not a record. The pull-request skill

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<title>{{TITLE}}: what changed and what to watch</title>
+<title>@@TITLE@@: what changed and what to watch</title>
 <!--
-  Review-explainer template. Replace every {{...}} placeholder with HTML-escaped text, keep the
+  Review-explainer template. Replace every double-at field with HTML-escaped text, keep the
   section ids and the CSP, and delete example blocks you do not use. Check the result with
   scripts/check_page.py. The page carries no script and loads nothing from outside itself.
 -->
@@ -53,7 +53,7 @@
   svg .msgok { stroke: var(--ok); fill: none; marker-end: url(#arrowok); }
   svg .msgbad { stroke: var(--bad); fill: none; marker-end: url(#arrowbad); }
   svg .window { fill: none; stroke: var(--warn); stroke-dasharray: 3 3; }
-  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
   .compare h3 { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
   .checklist li { list-style: none; margin-left: -18px; }
   .checklist li::before { content: "☐ "; color: var(--muted); }
@@ -64,8 +64,8 @@
 </head>
 <body>
 <main>
-<h1>{{TITLE}}</h1>
-<p class="lead">{{RANGE: branch or PR, base and head commits, commit count, live contract path}}</p>
+<h1>@@TITLE@@</h1>
+<p class="lead">@@RANGE: BRANCH OR PR, BASE AND HEAD COMMITS, COMMIT COUNT, LIVE CONTRACT PATH@@</p>
 
 <nav>
   <a href="#what">What it does</a>
@@ -88,94 +88,94 @@
 </svg>
 
 <h2 id="what">1. What it does</h2>
-<p>{{PURPOSE, two sentences}}</p>
+<p>@@PURPOSE, TWO SENTENCES@@</p>
 <div class="compare">
-  <div><h3>Before</h3><pre><code>{{BEFORE CODE, escaped}}</code></pre></div>
-  <div><h3>After</h3><pre><code>{{AFTER CODE, escaped}}</code></pre></div>
+  <div><h3>Before</h3><pre><code>@@BEFORE CODE, ESCAPED@@</code></pre></div>
+  <div><h3>After</h3><pre><code>@@AFTER CODE, ESCAPED@@</code></pre></div>
 </div>
 
 <h2 id="decision">2. The decision</h2>
 <!-- Example state/decision diagram: one box per state, one labelled arrow per transition. -->
-<svg viewBox="0 0 940 200" role="img" aria-label="{{DIAGRAM DESCRIPTION}}">
+<svg viewBox="0 0 940 200" role="img" aria-label="@@DIAGRAM DESCRIPTION@@">
   <rect class="box" x="330" y="70" width="230" height="64" rx="10"/>
-  <text x="445" y="98" text-anchor="middle" font-weight="600">{{STATE A}}</text>
-  <text x="445" y="119" text-anchor="middle" class="muted">{{CONDITION}}</text>
+  <text x="445" y="98" text-anchor="middle" font-weight="600">@@STATE A@@</text>
+  <text x="445" y="119" text-anchor="middle" class="muted">@@CONDITION@@</text>
   <rect class="box" x="690" y="10" width="240" height="60" rx="10"/>
-  <text x="810" y="45" text-anchor="middle" font-weight="600">{{OUTCOME OK}}</text>
+  <text x="810" y="45" text-anchor="middle" font-weight="600">@@OUTCOME OK@@</text>
   <rect class="box" x="690" y="130" width="240" height="60" rx="10"/>
-  <text x="810" y="165" text-anchor="middle" font-weight="600">{{OUTCOME FAILED}}</text>
+  <text x="810" y="165" text-anchor="middle" font-weight="600">@@OUTCOME FAILED@@</text>
   <path class="msgok" d="M560,90 C620,65 640,45 688,40"/>
   <path class="msgbad" d="M560,120 C620,145 640,160 688,162"/>
 </svg>
 <table>
   <tr><th>Rule</th><th>Detail</th><th>Source</th></tr>
-  <tr><td>{{RULE}}</td><td>{{DETAIL}}</td><td><code>{{PATH#SYMBOL}}</code></td></tr>
+  <tr><td>@@RULE@@</td><td>@@DETAIL@@</td><td><code>@@PATH#SYMBOL@@</code></td></tr>
 </table>
 
 <h2 id="concepts">3. New concepts</h2>
 <div class="grid">
   <div class="card">
-    <h3><span class="tag warn">review hard</span>{{CONCEPT}}</h3>
-    <p>{{WHAT IT IS, and the invariant it relies on or bends}}</p>
-    <p class="muted">Defined in <code>{{PATH#SYMBOL}}</code>.</p>
+    <h3><span class="tag warn">review hard</span>@@CONCEPT@@</h3>
+    <p>@@WHAT IT IS, AND THE INVARIANT IT RELIES ON OR BENDS@@</p>
+    <p class="muted">Defined in <code>@@PATH#SYMBOL@@</code>.</p>
   </div>
   <div class="card">
-    <h3><span class="tag acc">new</span>{{CONCEPT}}</h3>
-    <p>{{WHAT IT IS}}</p>
+    <h3><span class="tag acc">new</span>@@CONCEPT@@</h3>
+    <p>@@WHAT IT IS@@</p>
   </div>
   <div class="card">
-    <h3><span class="tag ok">unchanged</span>{{WHAT STAYS THE SAME}}</h3>
-    <p>{{EVIDENCE}}.</p>
+    <h3><span class="tag ok">unchanged</span>@@WHAT STAYS THE SAME@@</h3>
+    <p>@@EVIDENCE@@.</p>
   </div>
 </div>
 
 <h2 id="interleavings">4. Interleavings</h2>
 <!-- Example sequence diagram: one lifeline per thread or object, boxed window, old vs new path. -->
-<svg viewBox="0 0 940 260" role="img" aria-label="{{SEQUENCE DESCRIPTION}}">
-  <text x="140" y="24" text-anchor="middle" font-weight="600">{{THREAD A}}</text>
-  <text x="470" y="24" text-anchor="middle" font-weight="600">{{THREAD B}}</text>
-  <text x="800" y="24" text-anchor="middle" font-weight="600">{{SHARED STATE}}</text>
+<svg viewBox="0 0 940 260" role="img" aria-label="@@SEQUENCE DESCRIPTION@@">
+  <text x="140" y="24" text-anchor="middle" font-weight="600">@@THREAD A@@</text>
+  <text x="470" y="24" text-anchor="middle" font-weight="600">@@THREAD B@@</text>
+  <text x="800" y="24" text-anchor="middle" font-weight="600">@@SHARED STATE@@</text>
   <line class="life" x1="140" y1="34" x2="140" y2="250"/>
   <line class="life" x1="470" y1="34" x2="470" y2="250"/>
   <line class="life" x1="800" y1="34" x2="800" y2="250"/>
   <rect class="box" x="60" y="50" width="160" height="34" rx="6"/>
-  <text x="140" y="72" text-anchor="middle">{{STEP}}</text>
+  <text x="140" y="72" text-anchor="middle">@@STEP@@</text>
   <path class="msg" d="M220,67 L466,67"/>
   <rect class="window" x="20" y="100" width="250" height="50" rx="6"/>
-  <text x="145" y="130" text-anchor="middle" class="muted">{{THE WINDOW}}</text>
+  <text x="145" y="130" text-anchor="middle" class="muted">@@THE WINDOW@@</text>
   <rect class="box" x="370" y="104" width="200" height="34" rx="6"/>
-  <text x="470" y="126" text-anchor="middle" class="bad">old: {{STEP}} ✗</text>
+  <text x="470" y="126" text-anchor="middle" class="bad">old: @@STEP@@ ✗</text>
   <path class="msgbad" d="M570,121 L796,121"/>
   <rect class="box" x="370" y="160" width="200" height="34" rx="6"/>
-  <text x="470" y="182" text-anchor="middle" class="ok">new: {{STEP}} ✓</text>
+  <text x="470" y="182" text-anchor="middle" class="ok">new: @@STEP@@ ✓</text>
   <path class="msgok" d="M220,220 L796,220"/>
 </svg>
-<p>Pinned by <code>{{TEST#METHOD}}</code> and race claim <code>{{CLAIM-ID}}</code>.</p>
+<p>Pinned by <code>@@TEST#METHOD@@</code> and race claim <code>@@CLAIM-ID@@</code>.</p>
 
 <h2 id="api">5. Public API</h2>
 <table>
   <tr><th>Change</th><th>Kind</th><th>What callers must do</th></tr>
-  <tr><td><code>{{SYMBOL}}</code></td><td><span class="tag ok">additive</span></td><td>Nothing</td></tr>
+  <tr><td><code>@@SYMBOL@@</code></td><td><span class="tag ok">additive</span></td><td>Nothing</td></tr>
 </table>
 
 <h2 id="limits">6. Known limits</h2>
 <div class="grid">
-  <div class="card"><h3>{{LIMIT}}</h3><p>{{WHY, from the contract's rejected alternatives}}</p></div>
+  <div class="card"><h3>@@LIMIT@@</h3><p>@@WHY, FROM THE CONTRACT'S REJECTED ALTERNATIVES@@</p></div>
 </div>
 
 <h2 id="workflow">7. Workflow lessons</h2>
 <table>
   <tr><th>Lesson</th><th>What happened</th><th>Do this</th></tr>
-  <tr><td>{{LESSON}}</td><td>{{FACT}}</td><td>{{ACTION}}</td></tr>
+  <tr><td>@@LESSON@@</td><td>@@FACT@@</td><td>@@ACTION@@</td></tr>
 </table>
 
 <h2 id="status">8. Status</h2>
 <ul class="checklist">
-  <li class="pass">{{GATE}}: pass</li>
-  <li>{{GATE}}: pending, {{REASON}}</li>
+  <li class="pass">@@GATE@@: pass</li>
+  <li>@@GATE@@: pending, @@REASON@@</li>
 </ul>
 
-<footer>Sources: {{PATHS}}. Generated with the review-explainer skill.</footer>
+<footer>Sources: @@PATHS@@. Generated with the review-explainer skill.</footer>
 </main>
 </body>
 </html>
