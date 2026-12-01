@@ -30,8 +30,8 @@ and detection MUST NOT change any business result, submission, cancellation, or 
 detection.
 
 **P2 Only synchronous waits form edges.** When the execution of a unit running on executor A
-synchronously waits, in one admission (`Par.map`, `Par.mapAndCombine`, and group `runAll()` are
-all synchronous exits), on a unit running on executor B, and B is starvation-prone, record the
+synchronously waits, in one admission (`Par.map`, `Par.mapAndCombine`, `Par.raceK`, and group
+`runAll()` are all synchronous exits), on a unit running on executor B, and B is starvation-prone, record the
 edge `A → B`. Data dependencies (members or batches feeding a combine) are not waits and MUST
 NOT form edges; group membership is not an edge; top-level calls have no waiter and MUST NOT
 produce edges, and no `root` sentinel or `NA` executor MUST be introduced.
@@ -48,7 +48,7 @@ not enter this graph, and a cross-runtime cycle is invisible in any graph — a 
 spot, not a defect.
 
 **P5 One admission's waits install atomically.** All new edges of one logical admission become
-visible together: `map` / internal `submit` at most one (caller→batch), `mapAndCombine` at most
+visible together: `map` / internal `submit` and `raceK` at most one (caller→batch), `mapAndCombine` at most
 two (caller→batch, caller→combine), group `runAll` one per distinct member / combine executor;
 sliding-window refills and late-submitted combines are not new logical admissions and produce
 no edges. A group records only after all members and the combine are prepared successfully; a
