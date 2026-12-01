@@ -37,8 +37,8 @@ import org.jspecify.annotations.Nullable;
 final class QuorumRace extends AbstractFuture<Object> {
 
     /**
-     * The token side of a decision: commits the token's state and returns the cancellation of the
-     * losers to run after the race completes, or null when another transition already committed.
+     * The token side of a decision: commits the token's state, whether or not another transition
+     * committed first, and returns the cancellation of the losers to run after the race completes.
      */
     interface Commit {
         @Nullable

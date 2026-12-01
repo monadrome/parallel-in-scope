@@ -26,6 +26,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.logging.Level;
@@ -213,7 +214,11 @@ final class CancellationToken {
             ScheduledExecutorService timer,
             JoinPolicy joinPolicy) {
         boolean failFast = checkNotNull(joinPolicy, "joinPolicy cannot be null") == JoinPolicy.FAIL_FAST;
-        return bindOutcome(futures, submitCanceller, timer, allFutures -> joinOutcome(futures, allFutures, failFast));
+        /* A deadline action already dispatched when another transition wins still cancels: when the
+         * work settled the token future first, it is the only canceller left for the submission
+         * handle. */
+        return bindOutcome(
+                futures, submitCanceller, timer, allFutures -> joinOutcome(futures, allFutures, failFast), () -> true);
     }
 
     /**
@@ -271,11 +276,24 @@ final class CancellationToken {
             ScheduledExecutorService timer,
             QuorumRace race) {
         checkNotNull(race, "race cannot be null");
-        return bindOutcome(futures, submitCanceller, timer, allFutures -> {
-            race.commitDecisionWith(
-                    won -> transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null);
-            return race;
-        });
+        /* A deadline action that lost to the race waits for the race to complete: the race cancels
+         * its losers itself after notifying child tokens, so an earlier cascade would interrupt a
+         * loser before a nested scope inside it learns of the decision. */
+        return bindOutcome(
+                futures,
+                submitCanceller,
+                timer,
+                allFutures -> {
+                    /* The losers are cancelled even when another transition committed first: a
+                     * cancel() preempted between its commit and futureToken.cancel would otherwise
+                     * find the token future already completed by this race and cancel nothing. */
+                    race.commitDecisionWith(won -> {
+                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);
+                        return () -> cancelBoundWork(allFutures);
+                    });
+                    return race;
+                },
+                race::isDone);
     }
 
     /**
@@ -286,12 +304,15 @@ final class CancellationToken {
      *     canceller, registers how the business outcome commits this token, and returns that
      *     outcome; it runs only after the already-expired-deadline check, so an expired bind
      *     connects nothing
+     * @param losingTimerCascades whether a deadline action that lost the transition still cancels
+     *     the bound work; read when such an action runs
      */
     private <T> ListenableFuture<?> bindOutcome(
             List<? extends ListenableFuture<T>> futures,
             ListenableFuture<?> submitCanceller,
             ScheduledExecutorService timer,
-            Function<ListenableFuture<?>, ListenableFuture<?>> connectOutcome) {
+            Function<ListenableFuture<?>, ListenableFuture<?>> connectOutcome,
+            BooleanSupplier losingTimerCascades) {
         // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
         // clock can no longer advance, so the caller's timer fires no later than the domain would.
         ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
@@ -304,8 +325,9 @@ final class CancellationToken {
         }
         if (deadlineNanos != Long.MAX_VALUE && state() == RUNNING) {
             Runnable timeoutAction = () -> {
-                transitionTo(TIMEOUT);
-                cancelBoundWork(allFutures);
+                if (transitionTo(TIMEOUT) || losingTimerCascades.getAsBoolean()) {
+                    cancelBoundWork(allFutures);
+                }
             };
             long deadlineDelay = Deadlines.remaining(deadlineNanos, ticker.read());
             ScheduledFuture<?> timeoutHandle = scheduleDeadline(deadlineTimer, timer, timeoutAction, deadlineDelay);

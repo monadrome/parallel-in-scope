@@ -112,6 +112,70 @@ class BatchRaceFreezeOrderTest {
         assertThat(race.decidingMiss()).isEqualTo(-1);
     }
 
+    /**
+     * A caller cancellation that commits first but is held before it cancels the token future must
+     * not leave the losers running when a candidate then decides the race: the race's completion
+     * makes that later future cancel a no-op, so the race cancels the losers itself.
+     */
+    @Test
+    void aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers() throws Exception {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<String> winner = SettableFuture.create();
+        SettableFuture<String> loser = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser));
+        QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer);
+        CountDownLatch cancellationCommitted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        token.addStateListener(state -> {
+            if (state == CancellationToken.State.CANCELLED) {
+                cancellationCommitted.countDown();
+                SettleSignallingExecutor.await(release);
+            }
+        });
+
+        Thread canceller = new Thread(token::cancel, "canceller");
+        canceller.start();
+        SettleSignallingExecutor.await(cancellationCommitted);
+        winner.set("reply");
+        boolean loserCancelledBeforeRelease = loser.isCancelled();
+        release.countDown();
+        canceller.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertThat(race.isDone()).isTrue();
+        assertThat(loserCancelledBeforeRelease).isTrue();
+        assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
+    }
+
+    /**
+     * A deadline that fires after the race committed, but before the race completed, must not
+     * interrupt the losers ahead of the child tokens: only the winning transition cancels.
+     */
+    @Test
+    void aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin() {
+        ManualClock clock = new ManualClock();
+        CancellationToken token = new CancellationToken(
+                null, clock.read() + TimeUnit.SECONDS.toNanos(1), clock.ticker(), clock.scheduler());
+        CancellationToken child = new CancellationToken(token);
+        SettableFuture<String> winner = SettableFuture.create();
+        SettableFuture<String> loser = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser));
+        QuorumRace race = PreparedStates.raceOver(token, batch, 1, clock.scheduler());
+        AtomicReference<CancellationToken.@Nullable State> childAtLoserCancel = new AtomicReference<>();
+        loser.addListener(() -> childAtLoserCancel.set(child.state()), Runnable::run);
+        token.addStateListener(state -> {
+            if (state == CancellationToken.State.QUORUM_REACHED) {
+                clock.advance(java.time.Duration.ofSeconds(2));
+            }
+        });
+
+        winner.set("reply");
+
+        assertThat(race.isDone()).isTrue();
+        assertThat(loser.isCancelled()).isTrue();
+        assertThat(childAtLoserCancel.get()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
+        assertThat(token.state()).isEqualTo(CancellationToken.State.QUORUM_REACHED);
+    }
+
     @Test
     void anOpenRaceDescribesItsTally() {
         CancellationToken token = CancellationToken.create();
