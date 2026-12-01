@@ -80,7 +80,7 @@ if [[ -z "$out_dir" ]]; then
 fi
 
 package="io.github.monadrome.parallelinscope"
-pitest_version="1.30.1"
+pitest_version="1.30.2"
 mutators="CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS"
 pit_reports_dir="$repo_root/core/target/pit-reports"
 monitor_interval_seconds=5
@@ -88,16 +88,17 @@ pit_threads="${PIT_THREADS:-8}"
 pit_timeout_constant="${PIT_TIMEOUT_CONSTANT:-60000}"
 pit_timeout_factor="${PIT_TIMEOUT_FACTOR:-1.25}"
 
-# Keep these patterns aligned with verification/pit-audit/2026-10-31/inventory.md.
+# Every root-package class must match a pattern (scripts/tests/test_run_pit_core.py checks it);
+# the 2026-10-31 baseline is verification/pit-audit/2026-10-31/inventory.md.
 # Nested classes are included with *, while exact entries prevent a wildcard from
 # crossing into the next batch.
 batch_classes() {
   case "$1" in
     A)
-      printf '%s' "$package.TaskId*,$package.ParId*,$package.TaskKey*,$package.TaskOutcome*,$package.ExecutionPhase,$package.UnitSpec*,$package.Validation*,$package.BatchOptions*,$package.TaskOptions*,$package.ImmediateResult*,$package.TaskObservation*,$package.ExecutorWaitReport*,$package.ParRuntimeSnapshot*,$package.ExecutorIdentity*"
+      printf '%s' "$package.TaskId*,$package.ParId*,$package.TaskKey*,$package.TaskTermination*,$package.FailureCause*,$package.CancellationReason*,$package.ScopeTermination*,$package.JoinPolicy*,$package.ResultObjects*,$package.ExecutionPhase,$package.UnitSpec*,$package.Validation*,$package.BatchOptions*,$package.TaskOptions*,$package.ImmediateResult*,$package.TaskObservation*,$package.ExecutorWaitReport*,$package.ParRuntimeSnapshot*,$package.ExecutorIdentity*"
       ;;
     B)
-      printf '%s' "$package.CancellationToken*,$package.Deadlines*,$package.LeanCancellationException*,$package.TokenOutcomes*,$package.ExecutionRecord*,$package.ExecutionExitTracker*,$package.ExecutionPhaseHintFuture*,$package.TaskFuture,$package.TaskCompletion*"
+      printf '%s' "$package.CancellationToken*,$package.Deadlines*,$package.LeanCancellationException*,$package.TokenOutcomes*,$package.ExecutionRecord*,$package.ExecutionExitTracker*,$package.ExecutionPhaseHintFuture*,$package.TaskFuture,$package.TaskExitObservation*,$package.ExecutionState*,$package.CheckpointCancellation*"
       ;;
     C)
       printf '%s' "$package.TaskGroup*,$package.GroupDraft*,$package.GroupStart*,$package.GroupStep*,$package.GroupValues*,$package.CombinedGroupStep*,$package.Combiner*,$package.TaskBatch*,$package.BatchCombinedResult*,$package.MultiTaskContext*,$package.Checkpoints*,$package.Announcements*,$package.AdoptedSource*"
@@ -106,7 +107,7 @@ batch_classes() {
       printf '%s' "$package.Par,$package.Par\$1,$package.ParRuntime*,$package.SlidingWindowSubmitter*,$package.TaskSubmissions*,$package.SubmissionScope*,$package.SubmissionException*"
       ;;
     E)
-      printf '%s' "$package.Task,$package.TaskUnit*,$package.TaskNode*,$package.TaskExecutionContext*,$package.ScopedCallable*,$package.SubmissionAwareBlockingQueue*,$package.FutureInspector*,$package.ExecutorRuntime*,$package.ExecutorWaitGraph*"
+      printf '%s' "$package.Task,$package.TaskNode*,$package.ContextExecutors*,$package.TaskExecutionContext*,$package.ScopedCallable*,$package.SubmissionAwareBlockingQueue*,$package.FutureInspector*,$package.ExecutorRuntime*,$package.ExecutorWaitGraph*"
       ;;
   esac
 }

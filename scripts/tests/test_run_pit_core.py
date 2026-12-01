@@ -93,5 +93,44 @@ class RunPitCoreTest(unittest.TestCase):
         self.assertIn("mutations-xml-archived: true", (batch / "run-meta.txt").read_text(encoding="utf-8"))
 
 
+class BatchInventoryTest(unittest.TestCase):
+    """The A-E partition must name every root-package production class."""
+
+    ROOT = SCRIPTS.parent / "core/src/main/java/io/github/monadrome/parallelinscope"
+
+    def patterns(self):
+        import re
+
+        text = SCRIPT.read_text(encoding="utf-8")
+        body = text[text.index("batch_classes()") :]
+        body = body[: body.index("\n}\n")]
+        return [
+            p.replace("$package.", "").replace("\\$", "$")
+            for p in re.findall(r"\$package\.[A-Za-z0-9_\\$]+\*?", body)
+        ]
+
+    def test_every_root_package_class_is_in_a_batch(self):
+        from fnmatch import fnmatchcase
+
+        patterns = self.patterns()
+        classes = sorted(
+            p.stem for p in self.ROOT.glob("*.java") if p.name != "package-info.java"
+        )
+        uncovered = [c for c in classes if not any(fnmatchcase(c, p) for p in patterns)]
+        self.assertEqual([], uncovered)
+
+    def test_every_pattern_names_an_existing_class(self):
+        from fnmatch import fnmatchcase
+
+        classes = [p.stem for p in self.ROOT.glob("*.java")]
+        # Par$1 is Par's compiled anonymous class; it has no source file of its own.
+        stale = [
+            p
+            for p in self.patterns()
+            if p != "Par$1" and not any(fnmatchcase(c, p.split("$")[0]) for c in classes)
+        ]
+        self.assertEqual([], stale)
+
+
 if __name__ == "__main__":
     unittest.main()

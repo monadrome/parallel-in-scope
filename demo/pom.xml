@@ -70,7 +70,7 @@
             <plugin>
                 <groupId>com.diffplug.spotless</groupId>
                 <artifactId>spotless-maven-plugin</artifactId>
-                <version>3.10.4</version>
+                <version>3.12.0</version>
                 <configuration>
                     <java>
                         <palantirJavaFormat>
@@ -83,7 +83,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.6.4</version>
+                <version>3.7.0</version>
                 <configuration>
                     <mainClass>demo.basic.BasicParDemo</mainClass>
                     <cleanupDaemonThreads>false</cleanupDaemonThreads>

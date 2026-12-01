@@ -172,6 +172,30 @@ _GLOBAL_SLOT_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
 _SCOPE_TERMINATION_ALIAS_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     {(f"{_CORE_TESTS}TaskBatchResultTest.java", "V2", "scopeTerminationPrefersTheFailureOverAReplayOfFailFastCancellation")}
 )
+# TaskExitObservation.enqueued() was removed: it was waitTime() compared with a 3 ms threshold.
+# The three cases that only pinned that threshold are deleted, and the remaining cases lose their
+# enqueued() assertions while their timing assertions stay unchanged.
+# neverStartedSnapshotOnNegativeClockReportsZeroDurationsAndNotEnqueued was renamed
+# neverStartedSnapshotOnNegativeClockReportsZeroDurations.
+_ENQUEUED_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
+    (f"{_CORE_TESTS}TaskExitObservationTest.java", "V2", case)
+    for case in (
+        "queueWaitBeyondThresholdClassifiesAsEnqueued",
+        "queueWaitExactlyAtTheThresholdIsNotEnqueued",
+        "shortWaitOnNegativeClockIsNotEnqueued",
+        "neverStartedSnapshotOnNegativeClockReportsZeroDurationsAndNotEnqueued",
+    )
+) | frozenset(
+    (f"{_CORE_TESTS}TaskExitObservationTest.java", "V4", case)
+    for case in (
+        "completionExposesTimingMetadataAndFailure",
+        "successfulCompletionCanCarryNoFailure",
+        "startedSnapshotOnNegativeClockComputesRealDurations",
+        "startReadingAtZeroIsStartedAndComputesDurations",
+        "coincidingNonZeroStartAndEndReadingsAreStartedWithZeroExecution",
+        "memberSnapshotUsesMemberNameAndReportsZeroDurationsWhenNeverStarted",
+    )
+)
 # The arrival-order ScopeTerminationAccumulator was removed with its own unit test; the scope
 # termination is now derived at freeze time (design/task-termination-and-scope.md section 4).
 _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
@@ -198,6 +222,7 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     | _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS
     | _GLOBAL_SLOT_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ALIAS_REMOVAL_EXCEPTIONS
+    | _ENQUEUED_REMOVAL_EXCEPTIONS
     | frozenset(
     ("scripts/tests/test_verify_run.py", "V2", f"VerifyRunAcceptedExceptionTest.{method}")
     for method in (

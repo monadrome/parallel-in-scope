@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Remove `TaskExitObservation.enqueued()`. It returned `waitTime() > 3 ms` under another name. The
+  threshold was a library calibration value that could change between releases, and a `true` result
+  did not prove that the task sat in an executor queue: the measured wait also includes waiting for
+  a sliding-window slot. A dashboard keyed on it could shift without any change in the application.
+  Migration: compare `waitTime()` with a threshold you own;
+  `observation.waitTime().compareTo(Duration.ofMillis(3)) > 0` returns exactly what
+  `observation.enqueued()` returned.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added
