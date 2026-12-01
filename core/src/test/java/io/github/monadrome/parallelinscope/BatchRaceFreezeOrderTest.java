@@ -176,6 +176,33 @@ class BatchRaceFreezeOrderTest {
         assertThat(token.state()).isEqualTo(CancellationToken.State.QUORUM_REACHED);
     }
 
+    /**
+     * The same late deadline fired after the race is done but before the token bridge has told the
+     * child tokens: race completion alone is not that barrier, so a losing race deadline never
+     * cancels.
+     */
+    @Test
+    void aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers() {
+        ManualClock clock = new ManualClock();
+        CancellationToken token = new CancellationToken(
+                null, clock.read() + TimeUnit.SECONDS.toNanos(1), clock.ticker(), clock.scheduler());
+        CancellationToken child = new CancellationToken(token);
+        SettableFuture<String> winner = SettableFuture.create();
+        SettableFuture<String> loser = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser));
+        AtomicReference<CancellationToken.@Nullable State> childAtLoserCancel = new AtomicReference<>();
+        loser.addListener(() -> childAtLoserCancel.set(child.state()), Runnable::run);
+        QuorumRace race = PreparedStates.raceOver(
+                token, batch, 1, clock.scheduler(), () -> clock.advance(java.time.Duration.ofSeconds(2)));
+
+        winner.set("reply");
+
+        assertThat(race.isDone()).isTrue();
+        assertThat(loser.isCancelled()).isTrue();
+        assertThat(childAtLoserCancel.get()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
+        assertThat(token.state()).isEqualTo(CancellationToken.State.QUORUM_REACHED);
+    }
+
     @Test
     void anOpenRaceDescribesItsTally() {
         CancellationToken token = CancellationToken.create();

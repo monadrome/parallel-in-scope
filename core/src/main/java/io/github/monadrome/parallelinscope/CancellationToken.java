@@ -276,9 +276,11 @@ final class CancellationToken {
             ScheduledExecutorService timer,
             QuorumRace race) {
         checkNotNull(race, "race cannot be null");
-        /* A deadline action that lost to the race waits for the race to complete: the race cancels
-         * its losers itself after notifying child tokens, so an earlier cascade would interrupt a
-         * loser before a nested scope inside it learns of the decision. */
+        /* A deadline action that lost the transition never cascades for a race. Every other winner
+         * cancels the work itself: a deciding race after notifying child tokens, and cancel() or
+         * parent propagation through the race's own cancellation. A losing deadline's cascade could
+         * interrupt a loser before a nested scope inside it learns of the decision, and the race's
+         * isDone() turns true before the token bridge has notified child tokens. */
         return bindOutcome(
                 futures,
                 submitCanceller,
@@ -293,7 +295,7 @@ final class CancellationToken {
                     });
                     return race;
                 },
-                race::isDone);
+                () -> false);
     }
 
     /**
