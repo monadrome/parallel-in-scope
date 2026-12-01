@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
@@ -296,6 +297,115 @@ class BatchRaceKTest {
                 nestedResult.results().get(0).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
         TerminationAssertions.assertScopeCancelled(
                 nestedResult.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+    }
+
+    /** Cancelling a running loser after the win must not hand the unclaimed suffix to the executor. */
+    @Test
+    void theDecisionClaimsNoFurtherElement() {
+        pool = Executors.newFixedThreadPool(2);
+        AtomicInteger handoffs = new AtomicInteger();
+        ExecutorService rejectingAfterTwo = new java.util.concurrent.AbstractExecutorService() {
+            @Override
+            public void execute(Runnable command) {
+                if (handoffs.incrementAndGet() > 2) {
+                    throw new java.util.concurrent.RejectedExecutionException("handed off after the decision");
+                }
+                pool.execute(command);
+            }
+
+            @Override
+            public void shutdown() {}
+
+            @Override
+            public List<Runnable> shutdownNow() {
+                return Collections.emptyList();
+            }
+
+            @Override
+            public boolean isShutdown() {
+                return false;
+            }
+
+            @Override
+            public boolean isTerminated() {
+                return false;
+            }
+
+            @Override
+            public boolean awaitTermination(long timeout, TimeUnit unit) {
+                return false;
+            }
+        };
+        runtime = ParRuntime.builder()
+                .register(ParId.of("window"), rejectingAfterTwo)
+                .build();
+        CountDownLatch runningLoserStarted = new CountDownLatch(1);
+
+        BatchRaceResult<String> race = runtime.par(ParId.of("window"))
+                .raceK(
+                        1,
+                        Arrays.asList("fast", "running", "c", "d"),
+                        replica -> {
+                            if (replica.equals("running")) {
+                                runningLoserStarted.countDown();
+                                blockUntilInterrupted(new CountDownLatch(1));
+                                return replica;
+                            }
+                            SettleSignallingExecutor.await(runningLoserStarted);
+                            return replica;
+                        },
+                        BatchOptions.timeout("read", TIMEOUT).parallelism(2));
+
+        TerminationAssertions.assertScopeSucceeded(race.termination());
+        assertThat(handoffs).hasValue(2);
+        TerminationAssertions.assertCancelled(
+                race.results().get(2).termination(), CancellationReason.Kind.QUORUM_REACHED);
+        TerminationAssertions.assertCancelled(
+                race.results().get(3).termination(), CancellationReason.Kind.QUORUM_REACHED);
+    }
+
+    /**
+     * A nested scope running inline in a loser, on a direct executor, learns of the parent's win
+     * before the loser's thread is interrupted, so it reads parent cancellation, not a bare
+     * interrupt that lets its element finish successfully.
+     */
+    @Test
+    void anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt() {
+        pool = Executors.newFixedThreadPool(2);
+        innerPool = MoreExecutors.newDirectExecutorService();
+        runtime = ParRuntime.builder()
+                .register(ParId.of("pool"), pool)
+                .register(ParId.of("direct"), innerPool)
+                .build();
+        Par outer = runtime.par(ParId.of("pool"));
+        Par inline = runtime.par(ParId.of("direct"));
+        CountDownLatch nestedStarted = new CountDownLatch(1);
+        AtomicReference<TaskBatchResult<String>> nested = new AtomicReference<>();
+
+        BatchRaceResult<String> race = outer.raceK(
+                1,
+                Arrays.asList("fast", "nesting"),
+                replica -> {
+                    if (replica.equals("fast")) {
+                        SettleSignallingExecutor.await(nestedStarted);
+                        return "fast";
+                    }
+                    nested.set(inline.map(
+                            Collections.singletonList("deep"),
+                            item -> {
+                                nestedStarted.countDown();
+                                blockUntilInterrupted(new CountDownLatch(1));
+                                return item;
+                            },
+                            BatchOptions.inheritTimeout("nested")));
+                    return "nesting";
+                },
+                BatchOptions.timeout("read", TIMEOUT));
+
+        TerminationAssertions.assertScopeSucceeded(race.termination());
+        TaskBatchResult<String> nestedResult = Verify.verifyNotNull(nested.get());
+        TerminationAssertions.assertCancelled(
+                nestedResult.results().get(0).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
     }
 
     /** The deadline stops a race that has one of two replies; the accepted prefix stays visible. */

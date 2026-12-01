@@ -251,9 +251,10 @@ final class CancellationToken {
      *
      * <p>The race is the business outcome, and it commits this token itself, synchronously, before
      * it completes: on its {@code k}th success the token commits {@code QUORUM_REACHED}, and when the
-     * race becomes unwinnable it commits {@code FAIL_FAST}. Either commit then cancels the futures
-     * and the submission canceller, so unfinished candidates are interrupted and attributed from
-     * the committed state. The deadline, explicit cancellation, and parent propagation keep their
+     * race becomes unwinnable it commits {@code FAIL_FAST}. The race then completes, which completes
+     * this token's future and cancels child tokens, and only then cancels the futures and the
+     * submission canceller, so unfinished candidates are interrupted and attributed from the
+     * committed state, and a nested scope inside one already reads its parent's cancellation. The deadline, explicit cancellation, and parent propagation keep their
      * usual transitions; whichever transition commits first decides. An already-expired deadline
      * commits {@code TIMEOUT} before this method returns, as in {@link #bind(List, ListenableFuture,
      * ScheduledExecutorService, JoinPolicy)}.
@@ -271,11 +272,8 @@ final class CancellationToken {
             QuorumRace race) {
         checkNotNull(race, "race cannot be null");
         return bindOutcome(futures, submitCanceller, timer, allFutures -> {
-            race.commitDecisionWith(won -> {
-                if (transitionTo(won ? QUORUM_REACHED : FAIL_FAST)) {
-                    cancelBoundWork(allFutures);
-                }
-            });
+            race.commitDecisionWith(
+                    won -> transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null);
             return race;
         });
     }

@@ -33,6 +33,11 @@ wins.
   place — abandoning when the future is found terminal before submission, while already
   submitted elements run as usual and present their real results externally (see "Cancellation
   and window consistency").
+- MUST claim nothing once the batch token has committed an interrupting state (fail-fast,
+  timeout, cancellation, propagated cancellation, or a won race): the token commits before it
+  cancels anything, so a refill that the cancellation cascade itself runs abandons the
+  remaining indices instead of handing one to the executor. A handoff of an index claimed
+  before the commit still races its own execution claim (`proposal:P0040`).
 - MUST maintain the window cap: at any moment the batch's in-flight element count does not
   exceed `parallelism`.
 - MUST apply the same shared adjudication as the initial window when a refill handoff fails

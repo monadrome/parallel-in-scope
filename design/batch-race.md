@@ -65,9 +65,18 @@ refill driver, and [synchronous exit](synchronous-scope-exit.md). Two boundaries
   of `allAsList`/`successfulAsList`. The race subscribes to every view's pinned settle
   termination before the first handoff, including an inline one. The bind installs the token
   commit on the race before submission, and the deadline and `cancelOn` share the same
-  first-wins transition. The deciding thread runs that commit (and the cancellation it
-  triggers) before it completes the race, so a completed race implies a committed token. Nothing
-  is attached after `map`, polled, or waited on by an extra thread.
+  first-wins transition. The deciding thread runs three steps in order: it commits the token,
+  completes the race (which completes the token's future and cancels child tokens), and only
+  then cancels the candidates and the submission canceller. A completed race therefore implies
+  a committed token, and a nested scope running inline in a loser reads its parent's
+  cancellation before the loser's thread is interrupted. Nothing is attached after `map`,
+  polled, or waited on by an extra thread.
+- **Window.** The refill driver claims nothing once the token has committed, so cancelling a
+  running loser, whose completion runs a refill, cannot hand an unclaimed element to the
+  executor ([sliding-window refill](sliding-window-refill.md)).
+- **Cancellation.** When an explicit or parent cancellation cancels the race, the race closes its
+  tally before cancelling the candidates, so a success whose race listener runs late does not
+  join the frozen `winnerIndices()`.
 - **Scope termination.** The all-success derivation of an ordinary batch would read the
   cancelled losers as a cancelled scope. `TaskBatch.finishRace` waits for the race to complete,
   then derives the race's termination from the committed token state and the race's deciding
@@ -78,8 +87,8 @@ refill driver, and [synchronous exit](synchronous-scope-exit.md). Two boundaries
 On a win the token both projects success for the scope and stops unfinished work. The existing
 `cancel(true)` reaches prepared futures, and the token state propagates to checkpoints and
 nested scopes, since cancelling futures alone misses nested waits. A nested scope still open
-inside a loser reads `CANCELLED_BY_PARENT_SCOPE`, not a win of its own. Cancelling the bound work
-also cancels the submission canceller, so the window claims no fresh element. A position whose
+inside a loser reads `CANCELLED_BY_PARENT_SCOPE`, not a win of its own. The window claims no
+fresh element after the commit. A position whose
 execution claim loses to cancellation never enters the function and is not reported as
 rejected; a handoff already in flight still races its own execution claim. The inherited
 deadline ceiling and the waiting caller's interrupt flag behave as for `map`, and the caller's
@@ -99,7 +108,9 @@ deciding miss's cause with no further claims; impossibility interrupting blocked
 exactly `k` distinct winners under contention; `k = n` with successful nulls; unclaimed
 candidates never running after a win; nested-scope attribution; deadline and `cancelOn`
 decisions; a pre-cancelled source running nothing; rejected handoffs as misses; an
-interrupt-ignoring loser outliving a zero-grace return; and argument rejection. Ordinary `map`,
+interrupt-ignoring loser outliving a zero-grace return; no handoff after the decision; an inline
+nested scope reading parent cancellation; and argument rejection. `BatchRaceFreezeOrderTest`
+gates the freeze-before-decision window and the late success after a cancellation. Ordinary `map`,
 `mapAndCombine`, and `runAll` keep their own bind outcomes and their existing tests.
 
 ## Boundaries and rejected alternatives
