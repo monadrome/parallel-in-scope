@@ -20,8 +20,9 @@ through `TaskGroupResult.members()`/`terminal()`:
 - success results and user exceptions (`result()`/`failure()`);
 - submit/start/end timing: the submit reading is taken when the library prepares the task, so
   `waitTime()` covers a batch element's wait for a `parallelism` window slot and a terminal
-  combine's wait for the tasks it combines, not executor queue time alone (the public statement
-  is the `TaskExitObservation.submitTimeNanos()` and `waitTime()` Javadoc);
+  combine's wait for the tasks it combines, not executor queue time alone; an adopted member's
+  start and end readings are its connection and settlement (the public statement is the
+  `TaskExitObservation.submitTimeNanos()` and `waitTime()` Javadoc);
 - flattened identity fields `taskName()`, `unitId()`, `taskIndex()` (taken from the owning
   `MultiTaskContext`);
 - `termination()`: the same frozen logical termination as `resultOf(name).termination()` — one

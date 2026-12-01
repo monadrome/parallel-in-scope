@@ -203,12 +203,13 @@ public final class TaskExitObservation<T> {
     }
 
     /**
-     * Returns the ticker reading taken when the library prepared this task, before it was handed to
-     * an executor.
+     * Returns the ticker reading taken when the library prepared this task.
      *
      * <p>Every element of a batch is prepared together, before any element waits for a slot in the
      * {@code parallelism} window, and a batch's terminal combine is prepared with them. All members
-     * and the terminal combine of one group run share the reading taken when the run starts.
+     * and the terminal combine of one group run share the reading taken when the run starts. An
+     * adopted group member is never handed to an executor: its start reading is taken when the group
+     * connects to the adopted future, and its end reading when that future settles.
      */
     public long submitTimeNanos() {
         return submitTimeNanos;
@@ -273,7 +274,8 @@ public final class TaskExitObservation<T> {
      * started.
      *
      * <p>This is not executor queue time alone. It also includes a batch element's wait for a slot
-     * in the {@code parallelism} window and a terminal combine's wait for the tasks it combines.
+     * in the {@code parallelism} window and a terminal combine's wait for the tasks it combines; for
+     * an adopted group member it is the time until the group connected to the adopted future.
      */
     public Duration waitTime() {
         return durationOrZero(startTimeNanos, submitTimeNanos);
