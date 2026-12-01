@@ -100,6 +100,7 @@ class BatchRaceKTest {
                 race.results().get(2).termination(), CancellationReason.Kind.QUORUM_REACHED);
         assertThat(slowInterrupted.getCount()).isZero();
         assertThat(race.executionExitConfirmed()).isTrue();
+        assertThat(race.completions()).hasSize(3).doesNotContainNull();
     }
 
     /** A fast failure does not defeat the race while two successes remain reachable. */
