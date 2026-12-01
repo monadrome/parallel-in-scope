@@ -8,6 +8,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -193,18 +194,22 @@ class BatchRaceKTest {
         for (int round = 0; round < 50; round++) {
             CyclicBarrier together = new CyclicBarrier(3);
 
-            BatchRaceResult<Integer> race = replicas.raceK(
+            BatchRaceResult<String> race = replicas.raceK(
                     2,
                     Arrays.asList(0, 1, 2),
                     index -> {
                         await(together);
-                        return index;
+                        return "reply-" + index;
                     },
                     BatchOptions.timeout("read", TIMEOUT));
 
             TerminationAssertions.assertScopeSucceeded(race.termination());
             assertThat(race.winnerIndices()).hasSize(2).doesNotHaveDuplicates();
-            assertThat(race.winnerValuesOrThrow()).containsExactlyElementsOf(race.winnerIndices());
+            List<String> expected = new ArrayList<>();
+            for (int winner : race.winnerIndices()) {
+                expected.add("reply-" + winner);
+            }
+            assertThat(race.winnerValuesOrThrow()).containsExactlyElementsOf(expected);
             for (int winner : race.winnerIndices()) {
                 TerminationAssertions.assertSuccess(race.results().get(winner).termination());
             }
