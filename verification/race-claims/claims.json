@@ -373,8 +373,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
         {
-          "find": "                    won -> transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null);",
-          "replace": "                    won -> {\n                        cancelBoundWork(allFutures);\n                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;\n                    });"
+          "find": "                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> cancelBoundWork(allFutures);",
+          "replace": "                        cancelBoundWork(allFutures);\n                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;"
         }
       ],
       "expect": "failure",
@@ -444,6 +444,38 @@
       "expect": "failure",
       "tests": "BatchRaceKTest",
       "note": "theDecisionClaimsNoFurtherElement rejects any third handoff and asserts the suffix reads QUORUM_REACHED."
+    },
+    {
+      "id": "race-decision-cancels-after-lost-commit",
+      "protocol": "Batch race decision",
+      "claim": "A deciding race cancels its losers even when another transition committed first; a cancel() held between its commit and futureToken.cancel finds the token future completed by the race and cancels nothing, so a skipped cascade leaves losers running.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> cancelBoundWork(allFutures);",
+          "replace": "                        return transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null;"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceFreezeOrderTest",
+      "note": "aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers holds cancel() in a state listener after its commit."
+    },
+    {
+      "id": "race-late-deadline-defers-to-race",
+      "protocol": "Batch race decision",
+      "claim": "A race's deadline action that lost the transition cancels nothing until the race completes; cascading earlier interrupts a loser before child tokens learn of the decision.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                race::isDone);",
+          "replace": "                () -> true);"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceFreezeOrderTest",
+      "note": "aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin fires the deadline from a QUORUM_REACHED state listener."
     }
   ]
 }
