@@ -59,7 +59,8 @@ suffix; candidates already handed off may still supply enough successes.
 ## Mechanism
 
 The race reuses the prepared batch views, [token binding](cancellation-propagation.md), the
-refill driver, and [synchronous exit](synchronous-scope-exit.md). Two boundaries change:
+refill driver, and [synchronous exit](synchronous-scope-exit.md). Like `map`, a nested race is an
+admission point of the [executor wait graph](task-graph.md#admission-points). Two boundaries change:
 
 - **Bind.** `CancellationToken.bindRace` binds a `QuorumRace` as the business outcome in place
   of `allAsList`/`successfulAsList`. The race subscribes to every view's pinned settle
