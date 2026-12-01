@@ -22,17 +22,28 @@ Resolve both endpoints to commit SHAs and keep them for every later read:
 - **Commit range** given by the caller: use its two endpoints as given.
 - **Branch**: the head is the branch tip; the base is `git merge-base <head> <upstream>`, with
   `upstreamRef` from `.agents/project-baseline.json`.
-- **PR**: read `gh pr view <n> --json baseRefName,headRefOid`, then fetch both sides into
-  explicit refs:
-  `git fetch -q origin +refs/heads/<baseRefName>:refs/review-explainer/<n>/base +pull/<n>/head:refs/review-explainer/<n>/head`.
-  The head is `git rev-parse refs/review-explainer/<n>/head`; it must equal `headRefOid`, or
-  the PR moved: read the metadata and fetch once more, and stop if they still differ. The base
-  is `git merge-base refs/review-explainer/<n>/base <head>`. Stop and say so when a fetch fails.
+- **PR**: the PR number must be all digits. Read
+  `gh pr view "$pr" --json baseRefName,baseRefOid,headRefOid` and check the base name with
+  `git check-ref-format --branch "$base_ref"`. Fetch both sides into sibling refs:
 
-Record `git log --oneline <base>..<head>` and `git diff --name-status -M <base>..<head>`.
-Every tree read is pinned to a revision: new and current code with `git show <head>:<path>`,
-old, deleted, or renamed-from code with `git show <base>:<path>`, and the change itself with
-`git diff <base>..<head> -- <path>`. The working tree is never a source.
+  ```bash
+  git fetch -q origin "+refs/heads/$base_ref:refs/review-explainer/$pr-base" \
+                      "+refs/pull/$pr/head:refs/review-explainer/$pr-head"
+  ```
+
+  Each fetched tip (`git rev-parse "refs/review-explainer/$pr-base"`, and `-head`) must equal
+  its `baseRefOid` / `headRefOid`; when either differs the PR moved, so read the metadata and
+  fetch once more, and stop if they still differ. The head is the fetched head tip, and the
+  base is `git merge-base "refs/review-explainer/$pr-base" "$head"`. Stop and say so when a
+  fetch fails.
+
+Branch names, paths, and identifiers come from the repository or the PR, so pass them to
+commands only as quoted shell variables, and give every path to Git as a literal pathspec.
+Record `git log --oneline "$base..$head"` and
+`git diff --name-status -M "$base..$head"`. Every tree read is pinned to a revision: new and
+current code with `git show "$head:$path"`, old, deleted, or renamed-from code with
+`git show "$base:$path"`, and the change itself with
+`git --literal-pathspecs diff "$base..$head" -- "$path"`. The working tree is never a source.
 
 ## 2. Read in source order
 
@@ -52,7 +63,9 @@ one sample to prove the pattern.
 ## 3. List what a reviewer must learn
 
 Build the **concept list** before writing anything. Account for every changed file: each one
-contributes a concept below, or is recorded as mechanical with a reason. A concept is
+contributes a concept below, is recorded as mechanical with a reason, or, under
+`verification/contract-tests/`, is recorded as **unread by policy** with only the count of such
+files and the hidden-contract job's pass or fail. A concept is
 something the base lacks or behaves differently in:
 
 - a new state, enum constant, reason, or result type;
@@ -71,7 +84,7 @@ did not, graded **unchanged**, with the evidence. Every ordering claim gets a di
 ## 4. Write the page
 
 Create `.agents/tasks/<topic>/` (git-ignored), copy [the template](references/template.html)
-there as `explainer.html`, and replace every `@@FIELD@@` sentinel. Fill these sections in
+there as `explainer.html`, and replace every `@@REVIEW_EXPLAINER_...@@` field. Fill these sections in
 order; write `none` in a section rather than dropping it.
 
 | Section | Content |
@@ -107,13 +120,14 @@ Writing rules:
 ## 5. Check and deliver
 
 - Run `python3 .agents/skills/review-explainer/scripts/check_page.py <file>`. It fails on a
-  missing section, an unfilled `@@FIELD@@`, a duplicate id, unbalanced tags, a script or other
-  active element, a CSP outside `<head>`, a dangling fragment link, or anything that could load
-  or navigate outside the page.
+  missing section, an unfilled field, a duplicate id or repeated attribute, unbalanced tags, a
+  script or other active element, a CSP outside `<head>`, a dangling fragment link, a CSS escape,
+  or anything that could load or navigate outside the page.
 - Verify each identifier at its recorded path and revision, `<head>` for current code and
-  `<base>` for removed code: `git grep -q -F -e '<identifier>' <revision> -- '<path>'`. A path
-  under `verification/contract-tests/` is never recorded or searched.
-- Open it (`open <file>` on macOS) and give the path and a one-line summary per section in the reply.
+  `<base>` for removed code:
+  `git --literal-pathspecs grep -q -F -e "$identifier" "$revision" -- "$path"`. A path under
+  `verification/contract-tests/` is never recorded or searched.
+- Open it (`open "$file"` on macOS) and give the path and a one-line summary per section in the reply.
 
 Post nothing to a PR or chat; the page is a review aid, not a record. The pull-request skill
 owns the PR description.
