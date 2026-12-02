@@ -1,0 +1,19 @@
+core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
+  s_238baf414a64a0::t_009f5b83499a47 1-8,10,12-35,37-38,40-41,43,45-61,63-196,198-201,203-207,214-215,219-294,296,300-362,364-366,369-372,374-412,415-437,441-450,453-463
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "b12408bac169fbe68937d06eedb7ccbc57a799ea",
+  "prompts": {},
+  "sessions": {
+    "s_238baf414a64a0": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_ca925878-3fc8-43e1-94a0-301d9ad8d697",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
