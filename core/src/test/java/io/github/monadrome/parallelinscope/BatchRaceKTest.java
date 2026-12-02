@@ -14,13 +14,16 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -34,15 +37,19 @@ import org.junit.jupiter.api.Timeout;
  * <ul>
  *   <li>The {@code k}th accepted success commits {@code SUCCESS}; unfinished candidates, running or
  *       not yet handed off, read {@code QUORUM_REACHED}, a running one is interrupted, and a nested
- *       scope inside it reads {@code CANCELLED_BY_PARENT_SCOPE}.
+ *       scope inside it reads {@code CANCELLED_BY_PARENT_SCOPE}. The win cancels neither the caller's
+ *       {@code cancelOn} source, the enclosing scope, an unrelated scope, nor the executor.
  *   <li>Misses are tolerated while {@code k} successes stay reachable; the miss that makes them
  *       unreachable decides the race with its own cause, without waiting for blocked candidates,
- *       and no further element is claimed.
+ *       and no further element is claimed. A checked deciding failure surfaces from
+ *       {@code winnerValuesOrThrow} wrapped in {@code CompletionException}.
  *   <li>Concurrent successes contending for the last slot yield exactly {@code k} distinct winners.
+ *   <li>A parallelism below {@code k} still reaches the win without exceeding its window.
  *   <li>A deadline, a {@code cancelOn} source, or a pre-cancelled source decides the race as
- *       {@code CANCELLED} with its own attribution; a pre-cancelled source runs no candidate.
+ *       {@code CANCELLED} with its own attribution; a pre-cancelled source runs no candidate. A race
+ *       stopped by its enclosing scope reads {@code CANCELLED_BY_PARENT_SCOPE}.
  *   <li>An interrupt-ignoring loser can outlive a zero-grace return; the frozen result reports it.
- *   <li>Invalid arguments are rejected before any candidate runs.
+ *   <li>Invalid arguments and a closed runtime are rejected before any candidate runs.
  * </ul>
  */
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
@@ -50,9 +57,12 @@ import org.junit.jupiter.api.Timeout;
 class BatchRaceKTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration CLOSE_GRACE = Duration.ofSeconds(5);
 
     private ExecutorService pool;
     private ExecutorService innerPool;
+    private ExecutorService unrelatedPool;
+    private ExecutorService callerPool;
     private ParRuntime runtime;
 
     @AfterEach
@@ -60,7 +70,7 @@ class BatchRaceKTest {
         if (runtime != null) {
             runtime.close();
         }
-        for (ExecutorService executor : Arrays.asList(pool, innerPool)) {
+        for (ExecutorService executor : Arrays.asList(pool, innerPool, unrelatedPool, callerPool)) {
             if (executor != null) {
                 executor.shutdownNow();
             }
@@ -179,6 +189,25 @@ class BatchRaceKTest {
         assertThat(race.winnerIndices()).isEmpty();
     }
 
+    /** A checked deciding failure is the race's failure and is thrown wrapped in CompletionException. */
+    @Test
+    void aCheckedDecidingFailureIsWrappedInCompletionException() {
+        Par replicas = par(1);
+        Exception checked = new Exception("checked deciding miss");
+
+        BatchRaceResult<String> race = replicas.raceK(
+                1,
+                Collections.singletonList("only"),
+                replica -> BatchRaceKTest.<String, RuntimeException>sneakyThrow(checked),
+                BatchOptions.timeout("read", TIMEOUT));
+
+        TerminationAssertions.assertScopeFailed(race.termination());
+        assertThat(race.termination().failure()).isSameAs(checked);
+        assertThatThrownBy(race::winnerValuesOrThrow)
+                .isInstanceOf(CompletionException.class)
+                .hasCauseReference(checked);
+    }
+
     /** Impossibility is decided without waiting for the blocked candidates, which are interrupted. */
     @Test
     void impossibilityInterruptsBlockedCandidates() {
@@ -235,6 +264,42 @@ class BatchRaceKTest {
                 TerminationAssertions.assertSuccess(race.results().get(winner).termination());
             }
         }
+    }
+
+    /** With parallelism two, a k = 3 race still wins and never runs more than two candidates at once. */
+    @Test
+    void parallelismBelowKStillWinsWithoutWideningTheWindow() {
+        Par replicas = par(4);
+        AtomicInteger active = new AtomicInteger();
+        AtomicInteger maximumActive = new AtomicInteger();
+        CyclicBarrier firstWindow = new CyclicBarrier(2);
+
+        BatchRaceResult<Integer> race = replicas.raceK(
+                3,
+                Arrays.asList(1, 2, 3),
+                value -> {
+                    int nowActive = active.incrementAndGet();
+                    maximumActive.accumulateAndGet(nowActive, Math::max);
+                    try {
+                        if (value <= 2) {
+                            await(firstWindow);
+                        }
+                        return value;
+                    } finally {
+                        active.decrementAndGet();
+                    }
+                },
+                BatchOptions.timeout("read", TIMEOUT).parallelism(2));
+
+        TerminationAssertions.assertScopeSucceeded(race.termination());
+        assertThat(race.winnerIndices()).hasSize(3).containsExactlyInAnyOrder(0, 1, 2);
+        assertThat(maximumActive).hasValue(2);
+        List<Integer> expected = new ArrayList<>();
+        for (int winner : race.winnerIndices()) {
+            TerminationAssertions.assertSuccess(race.results().get(winner).termination());
+            expected.add(winner + 1);
+        }
+        assertThat(race.winnerValuesOrThrow()).containsExactlyElementsOf(expected);
     }
 
     /** k = n requires every candidate; successful nulls count as successes. */
@@ -316,6 +381,90 @@ class BatchRaceKTest {
                 nestedResult.results().get(0).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
         TerminationAssertions.assertScopeCancelled(
                 nestedResult.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+    }
+
+    /**
+     * A win cancels only the race's own candidates: the caller's {@code cancelOn} source, the
+     * enclosing scope, an unrelated scope, and the race's executor are untouched.
+     */
+    @Test
+    void aWinCancelsNeitherTheSourceNorTheEnclosingOrUnrelatedScopes() throws Exception {
+        pool = Executors.newFixedThreadPool(2);
+        innerPool = Executors.newSingleThreadExecutor();
+        unrelatedPool = Executors.newSingleThreadExecutor();
+        callerPool = Executors.newSingleThreadExecutor();
+        runtime = ParRuntime.builder()
+                .register(ParId.of("pool"), pool)
+                .register(ParId.of("outer"), innerPool)
+                .register(ParId.of("unrelated"), unrelatedPool)
+                .build();
+        Par replicas = runtime.par(ParId.of("pool"));
+        Par outer = runtime.par(ParId.of("outer"));
+        Par unrelated = runtime.par(ParId.of("unrelated"));
+        SettableFuture<Void> callerOwnedSignal = SettableFuture.create();
+        CountDownLatch unrelatedStarted = new CountDownLatch(1);
+        CountDownLatch unrelatedInterrupted = new CountDownLatch(1);
+        CountDownLatch releaseUnrelated = new CountDownLatch(1);
+        CountDownLatch loserStarted = new CountDownLatch(1);
+        try {
+            Future<TaskBatchResult<String>> unrelatedCall = callerPool.submit(() -> unrelated.map(
+                    Collections.singletonList("unrelated"),
+                    item -> {
+                        unrelatedStarted.countDown();
+                        try {
+                            if (!releaseUnrelated.await(20, TimeUnit.SECONDS)) {
+                                throw new AssertionError("unrelated scope was not released");
+                            }
+                            return item;
+                        } catch (InterruptedException unexpected) {
+                            unrelatedInterrupted.countDown();
+                            Thread.currentThread().interrupt();
+                            throw new AssertionError("won race interrupted unrelated scope", unexpected);
+                        }
+                    },
+                    BatchOptions.timeout("unrelated", TIMEOUT).closeGrace(CLOSE_GRACE)));
+            SettleSignallingExecutor.await(unrelatedStarted);
+
+            TaskBatchResult<BatchRaceResult<String>> enclosing = outer.map(
+                    Collections.singletonList("enclosing"),
+                    ignored -> replicas.raceK(
+                            1,
+                            Arrays.asList("fast", "slow"),
+                            replica -> {
+                                if (replica.equals("fast")) {
+                                    SettleSignallingExecutor.await(loserStarted);
+                                    return "winner";
+                                }
+                                loserStarted.countDown();
+                                blockUntilInterrupted(new CountDownLatch(1));
+                                return "late";
+                            },
+                            BatchOptions.inheritTimeout("read")
+                                    .parallelism(2)
+                                    .cancelOn(callerOwnedSignal)
+                                    .closeGrace(CLOSE_GRACE)),
+                    BatchOptions.timeout("enclosing", TIMEOUT).closeGrace(CLOSE_GRACE));
+
+            TerminationAssertions.assertScopeSucceeded(enclosing.termination());
+            BatchRaceResult<String> race = enclosing.valuesOrThrow().get(0);
+            TerminationAssertions.assertScopeSucceeded(race.termination());
+            assertThat(callerOwnedSignal.isDone()).isFalse();
+            assertThat(callerOwnedSignal.isCancelled()).isFalse();
+            assertThat(unrelatedCall.isDone()).isFalse();
+            assertThat(unrelatedInterrupted.getCount()).isEqualTo(1);
+
+            TaskBatchResult<String> executorProbe = replicas.map(
+                    Collections.singletonList("probe"), Function.identity(), BatchOptions.timeout("probe", TIMEOUT));
+            TerminationAssertions.assertScopeSucceeded(executorProbe.termination());
+            assertThat(executorProbe.valuesOrThrow()).containsExactly("probe");
+
+            releaseUnrelated.countDown();
+            TaskBatchResult<String> unrelatedResult = unrelatedCall.get(10, TimeUnit.SECONDS);
+            TerminationAssertions.assertScopeSucceeded(unrelatedResult.termination());
+            assertThat(unrelatedResult.valuesOrThrow()).containsExactly("unrelated");
+        } finally {
+            releaseUnrelated.countDown();
+        }
     }
 
     /** Cancelling a running loser after the win must not hand the unclaimed suffix to the executor. */
@@ -496,6 +645,53 @@ class BatchRaceKTest {
         assertThat(entered).hasValue(0);
     }
 
+    /** A race nested in a scope that its caller cancels reads parent cancellation, not its own. */
+    @Test
+    void anEnclosingScopeCancellationStopsANestedRace() throws Exception {
+        pool = Executors.newSingleThreadExecutor();
+        innerPool = Executors.newFixedThreadPool(2);
+        callerPool = Executors.newSingleThreadExecutor();
+        runtime = ParRuntime.builder()
+                .register(ParId.of("outer"), pool)
+                .register(ParId.of("inner"), innerPool)
+                .build();
+        Par outer = runtime.par(ParId.of("outer"));
+        Par inner = runtime.par(ParId.of("inner"));
+        SettableFuture<Void> parentStop = SettableFuture.create();
+        CountDownLatch candidatesStarted = new CountDownLatch(2);
+        CountDownLatch nestedReturned = new CountDownLatch(1);
+        AtomicReference<BatchRaceResult<String>> nested = new AtomicReference<>();
+
+        Future<TaskBatchResult<String>> outerCall = callerPool.submit(() -> outer.map(
+                Collections.singletonList("enclosing"),
+                ignored -> {
+                    nested.set(inner.raceK(
+                            2,
+                            Arrays.asList("a", "b"),
+                            replica -> {
+                                candidatesStarted.countDown();
+                                blockUntilInterrupted(new CountDownLatch(1));
+                                return "late";
+                            },
+                            BatchOptions.inheritTimeout("read").parallelism(2).closeGrace(CLOSE_GRACE)));
+                    nestedReturned.countDown();
+                    return "outer-late";
+                },
+                BatchOptions.timeout("enclosing", TIMEOUT).cancelOn(parentStop).closeGrace(CLOSE_GRACE)));
+
+        SettleSignallingExecutor.await(candidatesStarted);
+        assertThat(parentStop.set(null)).isTrue();
+        TaskBatchResult<String> enclosing = outerCall.get(10, TimeUnit.SECONDS);
+        SettleSignallingExecutor.await(nestedReturned);
+
+        TerminationAssertions.assertScopeCancelled(
+                enclosing.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        BatchRaceResult<String> race = Verify.verifyNotNull(nested.get());
+        TerminationAssertions.assertScopeCancelled(
+                race.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+        assertThatThrownBy(race::winnerValuesOrThrow).isInstanceOf(CancellationException.class);
+    }
+
     /** A rejected handoff is a miss; when every candidate is rejected the race fails as rejected. */
     @Test
     void rejectedCandidatesAreMisses() {
@@ -597,6 +793,34 @@ class BatchRaceKTest {
         assertThat(entered).hasValue(0);
     }
 
+    /** A race on a closed runtime is rejected before any candidate runs. */
+    @Test
+    void aClosedRuntimeRejectsTheRaceBeforeAnyCandidateRuns() {
+        Par replicas = par(1);
+        AtomicInteger entered = new AtomicInteger();
+        runtime.close();
+
+        assertThatThrownBy(() -> replicas.raceK(
+                        1,
+                        Collections.singletonList("a"),
+                        replica -> {
+                            entered.incrementAndGet();
+                            return replica;
+                        },
+                        BatchOptions.timeout("read", TIMEOUT)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(entered).hasValue(0);
+    }
+
+    /** The reason a win gives its losers carries the quorum-reached kind and the race's name. */
+    @Test
+    void quorumReachedCarriesItsKindAndSource() {
+        CancellationReason reason = CancellationReason.quorumReached("read");
+
+        assertThat(reason.kind()).isEqualTo(CancellationReason.Kind.QUORUM_REACHED);
+        assertThat(reason.source()).isEqualTo("read");
+    }
+
     private static void blockUntilInterrupted(CountDownLatch interrupted) {
         try {
             new CountDownLatch(1).await(30, TimeUnit.SECONDS);
@@ -618,5 +842,10 @@ class BatchRaceKTest {
         } catch (Exception e) {
             throw new AssertionError("barrier was not reached", e);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T, E extends Throwable> T sneakyThrow(Throwable throwable) throws E {
+        throw (E) throwable;
     }
 }
