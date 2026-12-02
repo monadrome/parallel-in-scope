@@ -47,7 +47,7 @@ import org.junit.jupiter.api.Timeout;
  *   <li>A parallelism below {@code k} still reaches the win without exceeding its window.
  *   <li>A deadline, a {@code cancelOn} source, or a pre-cancelled source decides the race as
  *       {@code CANCELLED} with its own attribution; a pre-cancelled source runs no candidate. A race
- *       stopped by its enclosing scope reads {@code CANCELLED_BY_PARENT_SCOPE}.
+ *       nested in a scope that its caller cancels reads {@code CANCELLED_BY_PARENT_SCOPE}.
  *   <li>An interrupt-ignoring loser can outlive a zero-grace return; the frozen result reports it.
  *   <li>Invalid arguments and a closed runtime are rejected before any candidate runs.
  * </ul>
@@ -205,7 +205,8 @@ class BatchRaceKTest {
         assertThat(race.termination().failure()).isSameAs(checked);
         assertThatThrownBy(race::winnerValuesOrThrow)
                 .isInstanceOf(CompletionException.class)
-                .hasCauseReference(checked);
+                .cause()
+                .isSameAs(checked);
     }
 
     /** Impossibility is decided without waiting for the blocked candidates, which are interrupted. */
@@ -266,31 +267,55 @@ class BatchRaceKTest {
         }
     }
 
-    /** With parallelism two, a k = 3 race still wins and never runs more than two candidates at once. */
+    /**
+     * With parallelism two, a k = 3 race still wins and never hands off or runs more than two
+     * candidates at once. The first two candidates stay running until the caller has returned from
+     * the sliding-window submitter, so the initial window is fully handed off before any candidate
+     * completes: the handoff count observed then is the window size, independent of scheduling.
+     */
     @Test
-    void parallelismBelowKStillWinsWithoutWideningTheWindow() {
-        Par replicas = par(4);
+    void parallelismBelowKStillWinsWithoutWideningTheWindow() throws Exception {
+        pool = Executors.newFixedThreadPool(4);
+        callerPool = Executors.newSingleThreadExecutor();
+        SettleSignallingExecutor counting = new SettleSignallingExecutor(pool, 3);
+        runtime = ParRuntime.builder().register(ParId.of("pool"), counting).build();
+        Par replicas = runtime.par(ParId.of("pool"));
+        AtomicReference<Thread> caller = new AtomicReference<>();
         AtomicInteger active = new AtomicInteger();
         AtomicInteger maximumActive = new AtomicInteger();
+        AtomicInteger handoffsBeforeAnyCompletion = new AtomicInteger(-1);
         CyclicBarrier firstWindow = new CyclicBarrier(2);
+        CountDownLatch windowObserved = new CountDownLatch(1);
 
-        BatchRaceResult<Integer> race = replicas.raceK(
-                3,
-                Arrays.asList(1, 2, 3),
-                value -> {
-                    int nowActive = active.incrementAndGet();
-                    maximumActive.accumulateAndGet(nowActive, Math::max);
-                    try {
-                        if (value <= 2) {
-                            await(firstWindow);
+        Future<BatchRaceResult<Integer>> call = callerPool.submit(() -> {
+            caller.set(Thread.currentThread());
+            return replicas.raceK(
+                    3,
+                    Arrays.asList(1, 2, 3),
+                    value -> {
+                        int nowActive = active.incrementAndGet();
+                        maximumActive.accumulateAndGet(nowActive, Math::max);
+                        try {
+                            if (value == 1) {
+                                await(firstWindow);
+                                awaitOutsideSubmitter(Verify.verifyNotNull(caller.get()));
+                                handoffsBeforeAnyCompletion.set(
+                                        3 - (int) counting.handedOff().getCount());
+                                windowObserved.countDown();
+                            } else if (value == 2) {
+                                await(firstWindow);
+                                SettleSignallingExecutor.await(windowObserved);
+                            }
+                            return value;
+                        } finally {
+                            active.decrementAndGet();
                         }
-                        return value;
-                    } finally {
-                        active.decrementAndGet();
-                    }
-                },
-                BatchOptions.timeout("read", TIMEOUT).parallelism(2));
+                    },
+                    BatchOptions.timeout("read", TIMEOUT).parallelism(2));
+        });
+        BatchRaceResult<Integer> race = call.get(TIMEOUT.getSeconds(), TimeUnit.SECONDS);
 
+        assertThat(handoffsBeforeAnyCompletion).hasValue(2);
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).hasSize(3).containsExactlyInAnyOrder(0, 1, 2);
         assertThat(maximumActive).hasValue(2);
@@ -299,7 +324,12 @@ class BatchRaceKTest {
             TerminationAssertions.assertSuccess(race.results().get(winner).termination());
             expected.add(winner + 1);
         }
-        assertThat(race.winnerValuesOrThrow()).containsExactlyElementsOf(expected);
+        List<Integer> winnerValues = race.winnerValuesOrThrow();
+        assertThat(winnerValues).containsExactlyElementsOf(expected);
+        for (int position = 0; position < race.winnerIndices().size(); position++) {
+            assertThat(race.results().get(race.winnerIndices().get(position)).valueOrThrow())
+                    .isEqualTo(winnerValues.get(position));
+        }
     }
 
     /** k = n requires every candidate; successful nulls count as successes. */
@@ -834,6 +864,30 @@ class BatchRaceKTest {
         if (!Uninterruptibles.awaitUninterruptibly(latch, 30, TimeUnit.SECONDS)) {
             throw new AssertionError("release latch was not counted down");
         }
+    }
+
+    /**
+     * Waits until no sliding-window submitter frame is on {@code thread}'s stack. Called once the
+     * thread has handed off at least one element, this means it has returned from the initial
+     * window's handoffs.
+     */
+    private static void awaitOutsideSubmitter(Thread thread) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (insideSubmitter(thread)) {
+            if (System.nanoTime() >= deadline) {
+                throw new AssertionError("caller did not leave the submitter: " + thread.getState());
+            }
+            Thread.yield();
+        }
+    }
+
+    private static boolean insideSubmitter(Thread thread) {
+        for (StackTraceElement frame : thread.getStackTrace()) {
+            if (frame.getClassName().startsWith(SlidingWindowSubmitter.class.getName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void await(CyclicBarrier barrier) {
