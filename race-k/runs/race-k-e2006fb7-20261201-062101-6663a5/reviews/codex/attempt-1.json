@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "race-k-e2006fb7-20261201-062101-6663a5",
+  "agent": "codex",
+  "attempt": 1,
+  "startedAt": "2026-12-01T06:21:01.871Z",
+  "endedAt": "2026-12-01T06:23:43.575Z",
+  "durationMs": 161300,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "codex",
+    "args": [
+      "exec",
+      "-C",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e2006fb7-20261201-062101-6663a5/snapshot",
+      "--sandbox",
+      "read-only",
+      "--add-dir",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e2006fb7-20261201-062101-6663a5/agent-output/codex/attempt-1",
+      "--output-last-message",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e2006fb7-20261201-062101-6663a5/agent-output/codex/attempt-1/last-message.json",
+      "--model",
+      "kimi-code-cn/k3.1-pro",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from ea580435418c0e4ad5fc89a967145f8ff57950be to e2006fb700383351429f4afd0af9bcce914837ac. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e2006fb7-20261201-062101-6663a5/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e2006fb7-20261201-062101-6663a5/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Review context: feat/race-k, round 6\n\nRange: ea580435..e2006fb7. Implementer: claude-opus-5.5 (Claude). Do NOT read verification/contract-tests/.\nRound-5 findings C01 (undocumented wait-graph edge) and C02 (fail-open freeze gate) are what\nthis commit addresses; earlier rounds are settled.\n\nAttack surfaces: the documentation now lists raceK as an executor-wait admission point\n(design/task-graph.md, ParRuntime Javadoc, docs/en|zh/reference/diagnostics.md): accurate and\nconsistent? Does the hardened gate fail closed? Do the new RequestCancellationTest and\nBatchInputSnapshotTest cases assert contract behavior (k validated against the frozen snapshot,\nadmitted token released, cancelOn link severed) and are they deterministic?\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e2006fb7-20261201-062101-6663a5/snapshot"
+  },
+  "stdoutPath": "logs/codex-attempt-1.stdout.log",
+  "stderrPath": "logs/codex-attempt-1.stderr.log",
+  "messagePath": "agent-output/codex/attempt-1/last-message.json",
+  "worktreeModified": false,
+  "system": {
+    "agent": "codex",
+    "version": "codex-cli 0.169.0",
+    "provider": "kimi-code-cn",
+    "model": "kimi-code-cn/k3.1-pro",
+    "revision": null,
+    "effort": null
+  },
+  "budgetDropped": 0,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 71229,
+    "cost": null,
+    "currency": null
+  },
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "审查了 raceK 等待图文档、零宽限冻结测试加固以及新增的输入快照和取消链接测试；文档与实际记录路径一致，新增失败路径断言覆盖了冻结快照校验、准入令牌取消和 cancelOn 链接断开，未发现本次改动引入的具体缺陷。",
+  "findings": [],
+  "rawFindings": [],
+  "error": null
+}

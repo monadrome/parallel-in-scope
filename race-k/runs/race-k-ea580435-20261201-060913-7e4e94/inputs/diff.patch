@@ -1,0 +1,138 @@
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+index e70960e2..755a4d34 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+@@ -2,6 +2,7 @@ package io.github.monadrome.parallelinscope;
+ 
+ import static org.assertj.core.api.Assertions.assertThat;
+ 
++import com.google.common.base.Verify;
+ import com.google.common.util.concurrent.SettableFuture;
+ import java.util.Collections;
+ import java.util.concurrent.CountDownLatch;
+@@ -203,6 +204,50 @@ class BatchRaceFreezeOrderTest {
+         assertThat(token.state()).isEqualTo(CancellationToken.State.QUORUM_REACHED);
+     }
+ 
++    /**
++     * With a zero close grace the freeze must still wait for every candidate to settle: the race
++     * completes before the deciding thread cancels its losers, so a freeze that only waited for the
++     * race would read a loser that has not settled.
++     */
++    @Test
++    void aZeroGraceFreezeWaitsForLosersTheRaceHasNotCancelledYet() throws Exception {
++        CancellationToken token = CancellationToken.create();
++        SettableFuture<String> winner = SettableFuture.create();
++        SettableFuture<String> loser = SettableFuture.create();
++        TaskBatch<String> batch =
++                PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser), java.time.Duration.ZERO);
++        AtomicReference<@Nullable BatchRaceResult<String>> frozen = new AtomicReference<>();
++        AtomicReference<@Nullable Throwable> freezeFailure = new AtomicReference<>();
++        AtomicReference<@Nullable QuorumRace> raceRef = new AtomicReference<>();
++        Thread freezer = new Thread(
++                () -> {
++                    try {
++                        frozen.set(batch.finishRace(Verify.verifyNotNull(raceRef.get())));
++                    } catch (Throwable failure) {
++                        freezeFailure.set(failure);
++                    }
++                },
++                "freezer");
++        QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer, () -> {
++            freezer.start();
++            try {
++                awaitParkedOrFinished(freezer);
++            } catch (InterruptedException e) {
++                Thread.currentThread().interrupt();
++            }
++        });
++        raceRef.set(race);
++
++        winner.set("reply");
++        freezer.join(TimeUnit.SECONDS.toMillis(10));
++
++        assertThat(freezeFailure.get()).isNull();
++        BatchRaceResult<String> result = Verify.verifyNotNull(frozen.get());
++        TerminationAssertions.assertScopeSucceeded(result.termination());
++        TerminationAssertions.assertCancelled(
++                result.results().get(1).termination(), CancellationReason.Kind.QUORUM_REACHED);
++    }
++
+     @Test
+     void anOpenRaceDescribesItsTally() {
+         CancellationToken token = CancellationToken.create();
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
+index edfc0e81..210e9220 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
+@@ -518,11 +518,40 @@ class BatchRaceKTest {
+                     race.results().get(1).termination(), CancellationReason.Kind.QUORUM_REACHED);
+             assertThat(race.executionExitConfirmed()).isFalse();
+             assertThat(race.unexitedExecutions()).containsEntry("read", 1);
++            assertThat(runtime.snapshot().unexitedExecutionSignals()).isEqualTo(1);
++            release.countDown();
++            runtime.close();
++            assertThat(runtime.awaitQuiescence(TIMEOUT)).isTrue();
++            assertThat(runtime.snapshot().unexitedExecutionSignals()).isZero();
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++            throw new AssertionError("interrupted while awaiting quiescence", e);
+         } finally {
+             release.countDown();
+         }
+     }
+ 
++    /** A race nested on its own executor is recorded in the runtime's wait graph, as map is. */
++    @Test
++    void aNestedRaceOnTheSamePoolIsAnExecutorSelfLoop() {
++        Par replicas = par(4);
++
++        List<Integer> values = replicas.map(
++                        Arrays.asList(1, 2),
++                        value -> replicas.raceK(
++                                        1,
++                                        Collections.singletonList(value),
++                                        item -> item + 1,
++                                        BatchOptions.inheritTimeout("inner"))
++                                .winnerValuesOrThrow()
++                                .get(0),
++                        BatchOptions.timeout("outer", TIMEOUT))
++                .valuesOrThrow();
++
++        assertThat(values).containsExactly(2, 3);
++        assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(1);
++    }
++
+     @Test
+     void invalidArgumentsAreRejectedBeforeAnyCandidateRuns() {
+         Par replicas = par(1);
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java b/core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
+index 7702a775..562745bb 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
+@@ -11,6 +11,7 @@ import java.util.List;
+ import java.util.concurrent.Callable;
+ import java.util.concurrent.ScheduledExecutorService;
+ import java.util.stream.Collectors;
++import org.jspecify.annotations.Nullable;
+ 
+ /**
+  * Prepared states for race-condition tests: one topology has one construction, so a fix reaches
+@@ -87,10 +88,16 @@ final class PreparedStates {
+      * test completes them, independently of their input order.
+      */
+     static <T> TaskBatch<T> batchOver(CancellationToken token, List<? extends ListenableFuture<T>> elements) {
++        return batchOver(token, elements, null);
++    }
++
++    /** {@link #batchOver(CancellationToken, List)} with an explicit close grace. */
++    static <T> TaskBatch<T> batchOver(
++            CancellationToken token, List<? extends ListenableFuture<T>> elements, @Nullable Duration closeGrace) {
+         List<Task<T>> views = elements.stream()
+                 .map(element -> Task.of("batch", token, element))
+                 .collect(Collectors.toList());
+-        return TaskBatch.of(ExecutionExitTracker.empty(), Futures.immediateVoidFuture(), views, token, null);
++        return TaskBatch.of(ExecutionExitTracker.empty(), Futures.immediateVoidFuture(), views, token, closeGrace);
+     }
+ 
+     /**

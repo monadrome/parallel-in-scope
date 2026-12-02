@@ -1,0 +1,659 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java b/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
+index b879fe9a..d3e55d10 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
+@@ -251,9 +251,10 @@ final class CancellationToken {
+      *
+      * <p>The race is the business outcome, and it commits this token itself, synchronously, before
+      * it completes: on its {@code k}th success the token commits {@code QUORUM_REACHED}, and when the
+-     * race becomes unwinnable it commits {@code FAIL_FAST}. Either commit then cancels the futures
+-     * and the submission canceller, so unfinished candidates are interrupted and attributed from
+-     * the committed state. The deadline, explicit cancellation, and parent propagation keep their
++     * race becomes unwinnable it commits {@code FAIL_FAST}. The race then completes, which completes
++     * this token's future and cancels child tokens, and only then cancels the futures and the
++     * submission canceller, so unfinished candidates are interrupted and attributed from the
++     * committed state, and a nested scope inside one already reads its parent's cancellation. The deadline, explicit cancellation, and parent propagation keep their
+      * usual transitions; whichever transition commits first decides. An already-expired deadline
+      * commits {@code TIMEOUT} before this method returns, as in {@link #bind(List, ListenableFuture,
+      * ScheduledExecutorService, JoinPolicy)}.
+@@ -271,11 +272,8 @@ final class CancellationToken {
+             QuorumRace race) {
+         checkNotNull(race, "race cannot be null");
+         return bindOutcome(futures, submitCanceller, timer, allFutures -> {
+-            race.commitDecisionWith(won -> {
+-                if (transitionTo(won ? QUORUM_REACHED : FAIL_FAST)) {
+-                    cancelBoundWork(allFutures);
+-                }
+-            });
++            race.commitDecisionWith(
++                    won -> transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null);
+             return race;
+         });
+     }
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java b/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
+index efed5a23..552d92a4 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
+@@ -9,10 +9,10 @@ import com.google.common.collect.ImmutableList;
+ import com.google.common.util.concurrent.AbstractFuture;
+ import com.google.common.util.concurrent.Futures;
+ import com.google.common.util.concurrent.ListenableFuture;
++import com.google.errorprone.annotations.CanIgnoreReturnValue;
+ import java.util.List;
+ import java.util.concurrent.ExecutionException;
+ import java.util.concurrent.atomic.AtomicReference;
+-import java.util.function.Consumer;
+ import org.jspecify.annotations.Nullable;
+ 
+ /**
+@@ -20,22 +20,35 @@ import org.jspecify.annotations.Nullable;
+  * outcome its {@link CancellationToken} binds.
+  *
+  * <p>The race counts each candidate's settle-time termination exactly once, in the order the
+- * race accepts them. It succeeds when it accepts the {@code k}th success, and fails as soon as a
++ * race accepts them. It is won when it accepts the {@code k}th success, and lost as soon as a
+  * miss (a failure, rejection, or cancellation) leaves fewer than {@code k} successes reachable.
+  * After that single decision the winner prefix and the deciding miss are frozen; later events,
+  * including the cancellation cascade the decision triggers, are ignored. The deciding thread runs
+- * the token's commit before it completes this future, so a completed race implies the token has
+- * committed its state, whichever transition won.
++ * three steps in order: the token's commit, completing this future with {@code null} however the
++ * race was decided (which completes the token's future and so cancels nested scopes), and only
++ * then the cancellation of the losers. A completed race therefore implies the token has committed
++ * its state, whichever transition won. The outcome is read from the token state, {@link
++ * #winnerIndices()}, and {@link #decidingMiss()}, never from this future's value.
+  *
+- * <p>Cancelling this future, which the token does when a deadline, a {@code cancelOn} source, or
+- * a parent wins, cancels every candidate with the same interrupt flag.
++ * <p>Cancelling this future, which the token does when an explicit or parent cancellation wins,
++ * first closes the tally so the accepted prefix stays frozen, then cancels every candidate with the
++ * same interrupt flag.
+  */
+ final class QuorumRace extends AbstractFuture<Object> {
+ 
++    /**
++     * The token side of a decision: commits the token's state and returns the cancellation of the
++     * losers to run after the race completes, or null when another transition already committed.
++     */
++    interface Commit {
++        @Nullable
++        Runnable commit(boolean won);
++    }
++
+     private final int quorum;
+     private final List<? extends ListenableFuture<?>> candidates;
+     private final AtomicReference<Tally> tally;
+-    private volatile @Nullable Consumer<Boolean> decisionCommit;
++    private volatile @Nullable Commit decisionCommit;
+ 
+     /**
+      * Creates a race and subscribes it to every candidate's settle termination.
+@@ -49,7 +62,7 @@ final class QuorumRace extends AbstractFuture<Object> {
+                 quorum >= 1 && quorum <= candidates.size(), "quorum %s is outside [1, %s]", quorum, candidates.size());
+         this.quorum = quorum;
+         this.candidates = ImmutableList.copyOf(candidates);
+-        this.tally = new AtomicReference<>(new Tally(ImmutableList.of(), candidates.size(), -1, false));
++        this.tally = new AtomicReference<>(new Tally(null, 0, candidates.size(), -1, false));
+         for (int index = 0; index < candidates.size(); index++) {
+             int position = index;
+             ListenableFuture<? extends TaskTermination<?>> settled =
+@@ -59,25 +72,26 @@ final class QuorumRace extends AbstractFuture<Object> {
+     }
+ 
+     /**
+-     * Installs the token commit the deciding thread runs before completing this race; {@code true}
+-     * means the race was won. Called once, by the bind, before any candidate is handed off. A race
+-     * decided without one (its bind found the deadline already expired) only completes.
++     * Installs the token commit the deciding thread runs before completing this race. Called once,
++     * by the bind, before any candidate is handed off. A race decided without one (its bind found
++     * the deadline already expired) only completes.
+      */
+-    void commitDecisionWith(Consumer<Boolean> commit) {
++    void commitDecisionWith(Commit commit) {
+         decisionCommit = checkNotNull(commit, "commit cannot be null");
+     }
+ 
+     /**
+      * Returns the accepted winner positions in acceptance order: exactly {@code k} after a win, and
+-     * the successes accepted before the decision otherwise. Stable once {@link #isDone()}.
++     * the successes accepted before the race was decided or cancelled otherwise. Stable once
++     * {@link #isDone()}.
+      */
+     ImmutableList<Integer> winnerIndices() {
+-        return Verify.verifyNotNull(tally.get()).winners;
++        return Verify.verifyNotNull(tally.get()).winners();
+     }
+ 
+     /**
+      * Returns the position of the miss that made the race unwinnable, or {@code -1} when the race
+-     * won or is still open.
++     * won, was cancelled, or is still open.
+      */
+     int decidingMiss() {
+         return Verify.verifyNotNull(tally.get()).decidingMiss;
+@@ -102,26 +116,47 @@ final class QuorumRace extends AbstractFuture<Object> {
+             Tally next = current.after(position, success, quorum);
+             if (tally.compareAndSet(current, next)) {
+                 if (next.decided) {
+-                    // The freeze waits for this future, so it completes even if the commit throws.
+-                    try {
+-                        Consumer<Boolean> commit = decisionCommit;
+-                        if (commit != null) {
+-                            commit.accept(next.decidingMiss < 0);
+-                        }
+-                    } finally {
+-                        if (next.decidingMiss < 0) {
+-                            set(null);
+-                        } else {
+-                            setException(
+-                                    new LeanCancellationException("race can no longer reach " + quorum + " successes"));
+-                        }
+-                    }
++                    decide(next.decidingMiss < 0);
+                 }
+                 return;
+             }
+         }
+     }
+ 
++    /**
++     * Runs the decision's three steps. Completing this race completes the token's future, which
++     * cancels nested scopes before the losers are interrupted, so a nested scope running inline in
++     * a loser reads its parent's cancellation rather than a bare interrupt.
++     */
++    private void decide(boolean won) {
++        Runnable cancelLosers = null;
++        try {
++            Commit commit = decisionCommit;
++            if (commit != null) {
++                cancelLosers = commit.commit(won);
++            }
++        } finally {
++            // The freeze waits for this future, so it completes even if the commit throws.
++            set(null);
++        }
++        if (cancelLosers != null) {
++            cancelLosers.run();
++        }
++    }
++
++    /** Closes the tally before cancelling, so no success accepted later joins the frozen prefix. */
++    @CanIgnoreReturnValue
++    @Override
++    public boolean cancel(boolean mayInterruptIfRunning) {
++        while (true) {
++            Tally current = Verify.verifyNotNull(tally.get());
++            if (current.decided || tally.compareAndSet(current, current.closed())) {
++                break;
++            }
++        }
++        return super.cancel(mayInterruptIfRunning);
++    }
++
+     @Override
+     protected void afterDone() {
+         if (isCancelled()) {
+@@ -132,15 +167,31 @@ final class QuorumRace extends AbstractFuture<Object> {
+         }
+     }
+ 
+-    /** Immutable race counters; {@code undecided} counts candidates whose termination is unread. */
++    /** One accepted winner position, linked to the one accepted before it. */
++    private static final class Winner {
++        final int position;
++        final @Nullable Winner previous;
++
++        Winner(int position, @Nullable Winner previous) {
++            this.position = position;
++            this.previous = previous;
++        }
++    }
++
++    /**
++     * Immutable race counters; {@code undecided} counts candidates whose termination is unread.
++     * Winners form a linked chain from the latest, so accepting one is O(1).
++     */
+     private static final class Tally {
+-        final ImmutableList<Integer> winners;
++        final @Nullable Winner latest;
++        final int winnerCount;
+         final int undecided;
+         final int decidingMiss;
+         final boolean decided;
+ 
+-        Tally(ImmutableList<Integer> winners, int undecided, int decidingMiss, boolean decided) {
+-            this.winners = winners;
++        Tally(@Nullable Winner latest, int winnerCount, int undecided, int decidingMiss, boolean decided) {
++            this.latest = latest;
++            this.winnerCount = winnerCount;
+             this.undecided = undecided;
+             this.decidingMiss = decidingMiss;
+             this.decided = decided;
+@@ -149,20 +200,32 @@ final class QuorumRace extends AbstractFuture<Object> {
+         Tally after(int position, boolean success, int quorum) {
+             int remaining = undecided - 1;
+             if (success) {
+-                ImmutableList<Integer> accepted = ImmutableList.<Integer>builderWithExpectedSize(winners.size() + 1)
+-                        .addAll(winners)
+-                        .add(position)
+-                        .build();
+-                return new Tally(accepted, remaining, -1, accepted.size() == quorum);
++                int accepted = winnerCount + 1;
++                return new Tally(new Winner(position, latest), accepted, remaining, -1, accepted == quorum);
++            }
++            boolean unreachable = winnerCount + remaining < quorum;
++            return new Tally(latest, winnerCount, remaining, unreachable ? position : -1, unreachable);
++        }
++
++        Tally closed() {
++            return new Tally(latest, winnerCount, undecided, -1, true);
++        }
++
++        ImmutableList<Integer> winners() {
++            Integer[] positions = new Integer[winnerCount];
++            Winner winner = latest;
++            for (int index = winnerCount - 1; index >= 0; index--) {
++                Winner current = Verify.verifyNotNull(winner);
++                positions[index] = current.position;
++                winner = current.previous;
+             }
+-            boolean unreachable = winners.size() + remaining < quorum;
+-            return new Tally(winners, remaining, unreachable ? position : -1, unreachable);
++            return ImmutableList.copyOf(positions);
+         }
+     }
+ 
+     @Override
+     protected @Nullable String pendingToString() {
+         Tally current = Verify.verifyNotNull(tally.get());
+-        return "quorum=" + quorum + ", winners=" + current.winners + ", undecided=" + current.undecided;
++        return "quorum=" + quorum + ", winners=" + current.winners() + ", undecided=" + current.undecided;
+     }
+ }
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/ScopeTermination.java b/core/src/main/java/io/github/monadrome/parallelinscope/ScopeTermination.java
+index 0c3b29a3..e547e368 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/ScopeTermination.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/ScopeTermination.java
+@@ -19,7 +19,10 @@ public final class ScopeTermination {
+ 
+     /** The mutually exclusive scope states. */
+     public enum Kind {
+-        /** Every logical member succeeded. */
++        /**
++         * The scope's success condition held: every logical member succeeded, or, for a {@link
++         * Par#raceK} race, {@code k} members succeeded and the rest may have any termination.
++         */
+         SUCCESS,
+         /** A primary member or combine failure ended the scope. */
+         FAILED,
+@@ -98,7 +101,10 @@ public final class ScopeTermination {
+         return failedTask;
+     }
+ 
+-    /** Returns whether every logical member succeeded. */
++    /**
++     * Returns whether the scope's success condition held; see {@link Kind#SUCCESS}. A successful
++     * {@link Par#raceK} race can still hold failed or cancelled candidates.
++     */
+     public boolean successful() {
+         return kind == Kind.SUCCESS;
+     }
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java b/core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java
+index 1fcaf815..690cbf7d 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java
+@@ -296,7 +296,11 @@ final class SlidingWindowSubmitter<V> {
+                 }
+                 return true;
+             }
+-            if (settled.get() || task.isDone()) {
++            // The token commits before it cancels anything, so a refill run by that cascade sees
++            // the decision here and claims nothing more.
++            if (settled.get()
++                    || task.isDone()
++                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {
+                 abandonRemaining(tasks, results, index, null);
+                 settleSuccess();
+                 return false;
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+index 2cdb77d0..ec6fe8d4 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+@@ -21,7 +21,8 @@ import org.junit.jupiter.api.Timeout;
+  * freezing thread, and only then runs the race listener registered on that pin, which commits the
+  * token. A gate registered on the pin ahead of the race holds the settling thread between those
+  * two steps while the freezing thread proceeds. The freeze must not read the token until the race
+- * has completed.
++ * has completed. Cancelling the race closes its tally before a success that is still in the
++ * same window can join the accepted prefix.
+  */
+ @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+ class BatchRaceFreezeOrderTest {
+@@ -77,6 +78,57 @@ class BatchRaceFreezeOrderTest {
+         assertThat(result.winnerIndices()).containsExactly(0);
+     }
+ 
++    /**
++     * A success whose race listener runs after an explicit cancellation of the batch must not join
++     * the frozen prefix: cancelling the race closes its tally first.
++     */
++    @Test
++    void cancellingTheRaceFreezesTheAcceptedPrefix() throws Exception {
++        CancellationToken token = CancellationToken.create();
++        SettableFuture<String> first = SettableFuture.create();
++        SettableFuture<String> second = SettableFuture.create();
++        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(first, second));
++        CountDownLatch gateEntered = new CountDownLatch(1);
++        CountDownLatch release = new CountDownLatch(1);
++        ((Task<String>) batch.results().get(0))
++                .terminationFuture()
++                .addListener(
++                        () -> {
++                            gateEntered.countDown();
++                            SettleSignallingExecutor.await(release);
++                        },
++                        Runnable::run);
++        QuorumRace race = PreparedStates.raceOver(token, batch, 2, timer);
++
++        Thread settler = new Thread(() -> first.set("reply"), "settler");
++        settler.start();
++        SettleSignallingExecutor.await(gateEntered);
++        token.cancel();
++        release.countDown();
++        settler.join(TimeUnit.SECONDS.toMillis(10));
++
++        assertThat(race.isCancelled()).isTrue();
++        assertThat(race.winnerIndices()).isEmpty();
++        assertThat(race.decidingMiss()).isEqualTo(-1);
++    }
++
++    @Test
++    void anOpenRaceDescribesItsTally() {
++        CancellationToken token = CancellationToken.create();
++        SettableFuture<String> first = SettableFuture.create();
++        SettableFuture<String> second = SettableFuture.create();
++        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(first, second));
++        QuorumRace race = PreparedStates.raceOver(token, batch, 2, timer);
++
++        first.set("reply");
++
++        assertThat(race.isDone()).isFalse();
++        assertThat(race.toString()).contains("quorum=2, winners=[0], undecided=1");
++        second.set("reply");
++        assertThat(race.isDone()).isTrue();
++        assertThat(race.winnerIndices()).containsExactly(0, 1);
++    }
++
+     /** Returns once the thread has finished or parked; the pin it first waits on is already set. */
+     private static void awaitParkedOrFinished(Thread thread) throws InterruptedException {
+         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
+index 550b07a0..edfc0e81 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
+@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ 
+ import com.google.common.base.Verify;
+ import com.google.common.util.concurrent.Futures;
++import com.google.common.util.concurrent.MoreExecutors;
+ import com.google.common.util.concurrent.SettableFuture;
+ import com.google.common.util.concurrent.Uninterruptibles;
+ import java.time.Duration;
+@@ -100,6 +101,7 @@ class BatchRaceKTest {
+                 race.results().get(2).termination(), CancellationReason.Kind.QUORUM_REACHED);
+         assertThat(slowInterrupted.getCount()).isZero();
+         assertThat(race.executionExitConfirmed()).isTrue();
++        assertThat(race.completions()).hasSize(3).doesNotContainNull();
+     }
+ 
+     /** A fast failure does not defeat the race while two successes remain reachable. */
+@@ -297,6 +299,115 @@ class BatchRaceKTest {
+                 nestedResult.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+     }
+ 
++    /** Cancelling a running loser after the win must not hand the unclaimed suffix to the executor. */
++    @Test
++    void theDecisionClaimsNoFurtherElement() {
++        pool = Executors.newFixedThreadPool(2);
++        AtomicInteger handoffs = new AtomicInteger();
++        ExecutorService rejectingAfterTwo = new java.util.concurrent.AbstractExecutorService() {
++            @Override
++            public void execute(Runnable command) {
++                if (handoffs.incrementAndGet() > 2) {
++                    throw new java.util.concurrent.RejectedExecutionException("handed off after the decision");
++                }
++                pool.execute(command);
++            }
++
++            @Override
++            public void shutdown() {}
++
++            @Override
++            public List<Runnable> shutdownNow() {
++                return Collections.emptyList();
++            }
++
++            @Override
++            public boolean isShutdown() {
++                return false;
++            }
++
++            @Override
++            public boolean isTerminated() {
++                return false;
++            }
++
++            @Override
++            public boolean awaitTermination(long timeout, TimeUnit unit) {
++                return false;
++            }
++        };
++        runtime = ParRuntime.builder()
++                .register(ParId.of("window"), rejectingAfterTwo)
++                .build();
++        CountDownLatch runningLoserStarted = new CountDownLatch(1);
++
++        BatchRaceResult<String> race = runtime.par(ParId.of("window"))
++                .raceK(
++                        1,
++                        Arrays.asList("fast", "running", "c", "d"),
++                        replica -> {
++                            if (replica.equals("running")) {
++                                runningLoserStarted.countDown();
++                                blockUntilInterrupted(new CountDownLatch(1));
++                                return replica;
++                            }
++                            SettleSignallingExecutor.await(runningLoserStarted);
++                            return replica;
++                        },
++                        BatchOptions.timeout("read", TIMEOUT).parallelism(2));
++
++        TerminationAssertions.assertScopeSucceeded(race.termination());
++        assertThat(handoffs).hasValue(2);
++        TerminationAssertions.assertCancelled(
++                race.results().get(2).termination(), CancellationReason.Kind.QUORUM_REACHED);
++        TerminationAssertions.assertCancelled(
++                race.results().get(3).termination(), CancellationReason.Kind.QUORUM_REACHED);
++    }
++
++    /**
++     * A nested scope running inline in a loser, on a direct executor, learns of the parent's win
++     * before the loser's thread is interrupted, so it reads parent cancellation, not a bare
++     * interrupt that lets its element finish successfully.
++     */
++    @Test
++    void anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt() {
++        pool = Executors.newFixedThreadPool(2);
++        innerPool = MoreExecutors.newDirectExecutorService();
++        runtime = ParRuntime.builder()
++                .register(ParId.of("pool"), pool)
++                .register(ParId.of("direct"), innerPool)
++                .build();
++        Par outer = runtime.par(ParId.of("pool"));
++        Par inline = runtime.par(ParId.of("direct"));
++        CountDownLatch nestedStarted = new CountDownLatch(1);
++        AtomicReference<TaskBatchResult<String>> nested = new AtomicReference<>();
++
++        BatchRaceResult<String> race = outer.raceK(
++                1,
++                Arrays.asList("fast", "nesting"),
++                replica -> {
++                    if (replica.equals("fast")) {
++                        SettleSignallingExecutor.await(nestedStarted);
++                        return "fast";
++                    }
++                    nested.set(inline.map(
++                            Collections.singletonList("deep"),
++                            item -> {
++                                nestedStarted.countDown();
++                                blockUntilInterrupted(new CountDownLatch(1));
++                                return item;
++                            },
++                            BatchOptions.inheritTimeout("nested")));
++                    return "nesting";
++                },
++                BatchOptions.timeout("read", TIMEOUT));
++
++        TerminationAssertions.assertScopeSucceeded(race.termination());
++        TaskBatchResult<String> nestedResult = Verify.verifyNotNull(nested.get());
++        TerminationAssertions.assertCancelled(
++                nestedResult.results().get(0).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
++    }
++
+     /** The deadline stops a race that has one of two replies; the accepted prefix stays visible. */
+     @Test
+     void aDeadlineBeforeTheKthSuccessCancelsTheRace() {
+diff --git a/design/batch-race.md b/design/batch-race.md
+index a0bb3453..0df41b7c 100644
+--- a/design/batch-race.md
++++ b/design/batch-race.md
+@@ -65,9 +65,18 @@ refill driver, and [synchronous exit](synchronous-scope-exit.md). Two boundaries
+   of `allAsList`/`successfulAsList`. The race subscribes to every view's pinned settle
+   termination before the first handoff, including an inline one. The bind installs the token
+   commit on the race before submission, and the deadline and `cancelOn` share the same
+-  first-wins transition. The deciding thread runs that commit (and the cancellation it
+-  triggers) before it completes the race, so a completed race implies a committed token. Nothing
+-  is attached after `map`, polled, or waited on by an extra thread.
++  first-wins transition. The deciding thread runs three steps in order: it commits the token,
++  completes the race (which completes the token's future and cancels child tokens), and only
++  then cancels the candidates and the submission canceller. A completed race therefore implies
++  a committed token, and a nested scope running inline in a loser reads its parent's
++  cancellation before the loser's thread is interrupted. Nothing is attached after `map`,
++  polled, or waited on by an extra thread.
++- **Window.** The refill driver claims nothing once the token has committed, so cancelling a
++  running loser, whose completion runs a refill, cannot hand an unclaimed element to the
++  executor ([sliding-window refill](sliding-window-refill.md)).
++- **Cancellation.** When an explicit or parent cancellation cancels the race, the race closes its
++  tally before cancelling the candidates, so a success whose race listener runs late does not
++  join the frozen `winnerIndices()`.
+ - **Scope termination.** The all-success derivation of an ordinary batch would read the
+   cancelled losers as a cancelled scope. `TaskBatch.finishRace` waits for the race to complete,
+   then derives the race's termination from the committed token state and the race's deciding
+@@ -78,8 +87,8 @@ refill driver, and [synchronous exit](synchronous-scope-exit.md). Two boundaries
+ On a win the token both projects success for the scope and stops unfinished work. The existing
+ `cancel(true)` reaches prepared futures, and the token state propagates to checkpoints and
+ nested scopes, since cancelling futures alone misses nested waits. A nested scope still open
+-inside a loser reads `CANCELLED_BY_PARENT_SCOPE`, not a win of its own. Cancelling the bound work
+-also cancels the submission canceller, so the window claims no fresh element. A position whose
++inside a loser reads `CANCELLED_BY_PARENT_SCOPE`, not a win of its own. The window claims no
++fresh element after the commit. A position whose
+ execution claim loses to cancellation never enters the function and is not reported as
+ rejected; a handoff already in flight still races its own execution claim. The inherited
+ deadline ceiling and the waiting caller's interrupt flag behave as for `map`, and the caller's
+@@ -99,7 +108,9 @@ deciding miss's cause with no further claims; impossibility interrupting blocked
+ exactly `k` distinct winners under contention; `k = n` with successful nulls; unclaimed
+ candidates never running after a win; nested-scope attribution; deadline and `cancelOn`
+ decisions; a pre-cancelled source running nothing; rejected handoffs as misses; an
+-interrupt-ignoring loser outliving a zero-grace return; and argument rejection. Ordinary `map`,
++interrupt-ignoring loser outliving a zero-grace return; no handoff after the decision; an inline
++nested scope reading parent cancellation; and argument rejection. `BatchRaceFreezeOrderTest`
++gates the freeze-before-decision window and the late success after a cancellation. Ordinary `map`,
+ `mapAndCombine`, and `runAll` keep their own bind outcomes and their existing tests.
+ 
+ ## Boundaries and rejected alternatives
+diff --git a/design/sliding-window-refill.md b/design/sliding-window-refill.md
+index 384d375c..c7f7d662 100644
+--- a/design/sliding-window-refill.md
++++ b/design/sliding-window-refill.md
+@@ -33,6 +33,11 @@ wins.
+   place — abandoning when the future is found terminal before submission, while already
+   submitted elements run as usual and present their real results externally (see "Cancellation
+   and window consistency").
++- MUST claim nothing once the batch token has committed an interrupting state (fail-fast,
++  timeout, cancellation, propagated cancellation, or a won race): the token commits before it
++  cancels anything, so a refill that the cancellation cascade itself runs abandons the
++  remaining indices instead of handing one to the executor. A handoff of an index claimed
++  before the commit still races its own execution claim (`proposal:P0040`).
+ - MUST maintain the window cap: at any moment the batch's in-flight element count does not
+   exceed `parallelism`.
+ - MUST apply the same shared adjudication as the initial window when a refill handoff fails
+diff --git a/verification/race-claims/claims.json b/verification/race-claims/claims.json
+index ce7749f6..4ec26ec9 100644
+--- a/verification/race-claims/claims.json
++++ b/verification/race-claims/claims.json
+@@ -373,8 +373,8 @@
+       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+       "mutations": [
+         {
+-          "find": "                if (transitionTo(won ? QUORUM_REACHED : FAIL_FAST)) {\n                    cancelBoundWork(allFutures);\n                }",
+-          "replace": "                cancelBoundWork(allFutures);\n                transitionTo(won ? QUORUM_REACHED : FAIL_FAST);"
++          "find": "                    won -> transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null);",
++          "replace": "                    won -> {\n                        cancelBoundWork(allFutures);\n                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;\n                    });"
+         }
+       ],
+       "expect": "failure",
+@@ -396,6 +396,54 @@
+       "expect": "failure",
+       "tests": "BatchRaceFreezeOrderTest",
+       "note": "BatchRaceFreezeOrderTest gates the settling thread between the settle pin and the race listener on that pin; without the wait the freeze reads a RUNNING token and fails its verification."
++    },
++    {
++      "id": "race-complete-before-interrupt",
++      "protocol": "Batch race decision",
++      "claim": "A decided race completes (completing the token's future and cancelling child tokens) before it cancels the losers; interrupting first lets a nested scope running inline in a loser settle from the bare interrupt instead of reading its parent's cancellation.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
++      "mutations": [
++        {
++          "find": "            set(null);\n        }\n        if (cancelLosers != null) {\n            cancelLosers.run();\n        }",
++          "replace": "            if (cancelLosers != null) {\n                cancelLosers.run();\n            }\n            set(null);\n        }"
++        }
++      ],
++      "expect": "failure",
++      "tests": "BatchRaceKTest",
++      "note": "anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt runs the nested scope on a direct executor inside the loser."
++    },
++    {
++      "id": "race-cancel-closes-tally",
++      "protocol": "Batch race decision",
++      "claim": "Cancelling a race closes its tally before cancelling candidates; otherwise a success whose race listener runs after the cancellation joins winnerIndices after the freeze may have read it.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
++      "mutations": [
++        {
++          "find": "            if (current.decided || tally.compareAndSet(current, current.closed())) {",
++          "replace": "            if (true) {"
++        }
++      ],
++      "expect": "failure",
++      "tests": "BatchRaceFreezeOrderTest",
++      "note": "cancellingTheRaceFreezesTheAcceptedPrefix holds the success's race listener behind a gate while the token is cancelled."
++    },
++    {
++      "id": "window-stops-after-token-commit",
++      "protocol": "Sliding-window refill",
++      "claim": "A refill checks the batch token after its commit; the commit precedes every cancellation, so a refill run by the cancellation cascade (a cancelled running element's completion listener) abandons the unclaimed indices instead of handing one to the executor.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
++      "mutations": [
++        {
++          "find": "            if (settled.get()\n                    || task.isDone()\n                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {",
++          "replace": "            if (settled.get() || task.isDone()) {"
++        }
++      ],
++      "expect": "failure",
++      "tests": "BatchRaceKTest",
++      "note": "theDecisionClaimsNoFurtherElement rejects any third handoff and asserts the suffix reads QUORUM_REACHED."
+     }
+   ]
+ }

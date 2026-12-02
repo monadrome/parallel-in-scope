@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "race-k-ea580435-20261201-060913-7e4e94",
+  "status": "completed",
+  "createdAt": "2026-12-01T06:09:14.617Z",
+  "updatedAt": "2026-12-01T06:17:41.413Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T06:09:14.649Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-01T06:09:14.658Z",
+            "endedAt": "2026-12-01T06:11:25.962Z",
+            "durationMs": 130960,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-01T06:11:26.023Z"
+      },
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-01T06:09:14.658Z",
+            "endedAt": "2026-12-01T06:17:41.184Z",
+            "durationMs": 506233,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-01T06:17:41.195Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T06:17:41.274Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T06:17:41.330Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T06:17:41.393Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-12-01T06:09:14.617Z",
+      "error": null
+    }
+  },
+  "eventSeq": 58
+}

@@ -1,0 +1,122 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java b/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java
+index c4bd071c..4dbe479b 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java
+@@ -12,8 +12,8 @@ import java.util.Set;
+  * Immutable snapshot of the executor waits-for structure a {@link ParRuntime} has observed.
+  *
+  * <p>An executor waits for another when a task execution running on the first synchronously waits — in
+- * {@code Par.map}, {@code Par.mapAndCombine}, or a task group's {@code runAll()} — for work on the
+- * second, and the second is starvation-prone: it parks a submission in its queue behind busy
++ * {@code Par.map}, {@code Par.mapAndCombine}, {@code Par.raceK}, or a task group's {@code runAll()}
++ * — for work on the second, and the second is starvation-prone: it parks a submission in its queue behind busy
+  * workers instead of growing or rejecting. A cycle of such waits, an executor waiting on itself
+  * included, is the structural shape of a thread-pool deadlock: under enough load every worker of
+  * the cycle can end up waiting for work queued behind itself.
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+index 37492073..821e84eb 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+@@ -229,14 +229,15 @@ class BatchRaceFreezeOrderTest {
+                 },
+                 "freezer");
+         AtomicReference<Thread.@Nullable State> freezerAtGate = new AtomicReference<>();
++        AtomicReference<@Nullable Boolean> loserSettledAtGate = new AtomicReference<>();
+         QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer, () -> {
+             freezer.start();
+             try {
+-                awaitParkedOrFinished(freezer);
++                freezerAtGate.set(awaitParkedOrFinished(freezer));
+             } catch (InterruptedException e) {
+                 Thread.currentThread().interrupt();
+             }
+-            freezerAtGate.set(freezer.getState());
++            loserSettledAtGate.set(loser.isDone());
+         });
+         raceRef.set(race);
+ 
+@@ -247,7 +248,8 @@ class BatchRaceFreezeOrderTest {
+             freezer.join(TimeUnit.SECONDS.toMillis(10));
+         }
+ 
+-        assertThat(freezerAtGate.get()).isIn(Thread.State.WAITING, Thread.State.TERMINATED);
++        assertThat(freezerAtGate.get()).isEqualTo(Thread.State.WAITING);
++        assertThat(loserSettledAtGate.get()).isFalse();
+         assertThat(freezeFailure.get()).isNull();
+         BatchRaceResult<String> result = Verify.verifyNotNull(frozen.get());
+         TerminationAssertions.assertScopeSucceeded(result.termination());
+@@ -273,11 +275,16 @@ class BatchRaceFreezeOrderTest {
+     }
+ 
+     /** Returns once the thread has finished or parked; the pin it first waits on is already set. */
+-    private static void awaitParkedOrFinished(Thread thread) throws InterruptedException {
++    private static Thread.State awaitParkedOrFinished(Thread thread) throws InterruptedException {
+         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+-        while (thread.getState() != Thread.State.TERMINATED
+-                && thread.getState() != Thread.State.WAITING
+-                && System.nanoTime() < deadline) {
++        while (true) {
++            Thread.State state = thread.getState();
++            if (state == Thread.State.TERMINATED || state == Thread.State.WAITING) {
++                return state;
++            }
++            if (System.nanoTime() >= deadline) {
++                throw new AssertionError("thread neither parked nor finished: " + state);
++            }
+             Thread.sleep(1);
+         }
+     }
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
+index 210e9220..20311dbe 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java
+@@ -160,6 +160,25 @@ class BatchRaceKTest {
+                 race.results().get(3).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
+     }
+ 
++    /** A deciding miss at input position 0 still decides a lost race, not a won one. */
++    @Test
++    void aDecidingMissAtTheFirstPositionLosesTheRace() {
++        Par replicas = par(1);
++        IllegalStateException down = new IllegalStateException("only replica down");
++
++        BatchRaceResult<String> race = replicas.raceK(
++                1,
++                Collections.singletonList("only"),
++                replica -> {
++                    throw down;
++                },
++                BatchOptions.timeout("read", TIMEOUT));
++
++        TerminationAssertions.assertScopeFailed(race.termination(), FailureCause.Kind.USER_CODE_FAILURE);
++        assertThat(race.termination().failure()).isSameAs(down);
++        assertThat(race.winnerIndices()).isEmpty();
++    }
++
+     /** Impossibility is decided without waiting for the blocked candidates, which are interrupted. */
+     @Test
+     void impossibilityInterruptsBlockedCandidates() {
+diff --git a/design/task-graph.md b/design/task-graph.md
+index ad8d2c55..d7113a87 100644
+--- a/design/task-graph.md
++++ b/design/task-graph.md
+@@ -30,8 +30,8 @@ and detection MUST NOT change any business result, submission, cancellation, or
+ detection.
+ 
+ **P2 Only synchronous waits form edges.** When the execution of a unit running on executor A
+-synchronously waits, in one admission (`Par.map`, `Par.mapAndCombine`, and group `runAll()` are
+-all synchronous exits), on a unit running on executor B, and B is starvation-prone, record the
++synchronously waits, in one admission (`Par.map`, `Par.mapAndCombine`, `Par.raceK`, and group
++`runAll()` are all synchronous exits), on a unit running on executor B, and B is starvation-prone, record the
+ edge `A → B`. Data dependencies (members or batches feeding a combine) are not waits and MUST
+ NOT form edges; group membership is not an edge; top-level calls have no waiter and MUST NOT
+ produce edges, and no `root` sentinel or `NA` executor MUST be introduced.
+@@ -48,7 +48,7 @@ not enter this graph, and a cross-runtime cycle is invisible in any graph — a
+ spot, not a defect.
+ 
+ **P5 One admission's waits install atomically.** All new edges of one logical admission become
+-visible together: `map` / internal `submit` at most one (caller→batch), `mapAndCombine` at most
++visible together: `map` / internal `submit` and `raceK` at most one (caller→batch), `mapAndCombine` at most
+ two (caller→batch, caller→combine), group `runAll` one per distinct member / combine executor;
+ sliding-window refills and late-submitted combines are not new logical admissions and produce
+ no edges. A group records only after all members and the combine are prepared successfully; a

@@ -1,0 +1,414 @@
+{
+  "schemaVersion": "contract-assurance-run/v2",
+  "runId": "2026-12-01-race-k-final",
+  "createdAt": "2026-12-01T07:32:29Z",
+  "package": {
+    "name": "contract-first-assurance",
+    "version": "1.5.2"
+  },
+  "adapter": {
+    "name": "vformation",
+    "version": "1.5.2",
+    "requiredGates": [
+      "full-suite",
+      "consumer",
+      "pit",
+      "independent-review",
+      "docs",
+      "race-claims",
+      "refactoring-review"
+    ],
+    "acceptedDispositions": {
+      "EXPECTED_MUTATION_LIVENESS": {
+        "allowedRawStatuses": [
+          "TIMED_OUT"
+        ],
+        "requiredEvidence": [
+          "repeatable-focused-rerun",
+          "unmutated-tests-pass",
+          "complete-xml-and-logs",
+          "source-level-liveness-invariant",
+          "maintainer-or-independent-review"
+        ]
+      }
+    }
+  },
+  "workspace": {
+    "base": "7c658d0a0a0af0008dcd1e24f542a068aca06ed8",
+    "head": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
+    "dirty": false
+  },
+  "finalHead": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
+  "status": "inconclusive",
+  "requiredGates": [
+    "full-suite",
+    "consumer",
+    "pit",
+    "independent-review",
+    "docs",
+    "race-claims",
+    "refactoring-review"
+  ],
+  "checks": {
+    "full-suite": "pass",
+    "consumer": "inconclusive",
+    "pit": "pass",
+    "independent-review": "pass",
+    "docs": "pass",
+    "race-claims": "pass",
+    "refactoring-review": "pass"
+  },
+  "inputs": {
+    "inputs/AGENTS.md": "74f7f0428dd3e040746dce70adad9a4b9b0f6b2f891d642e4cc1a32560540337",
+    "inputs/adapter.yaml": "a7a0bf6dad3366fc708c4f35dbb3d318337924ae55caff99b6c87a8c45a9f380",
+    "inputs/api/io/github/monadrome/parallelinscope/BatchCombinedResult.java": "1515e85a1a1a66902af982f8c7ac254155934831f4a4a386d85d77c12e5b8d19",
+    "inputs/api/io/github/monadrome/parallelinscope/BatchOptions.java": "eba0df35177ff9cadf11442abbe282c1b31374405531ef7bdd7393a04bc00f3c",
+    "inputs/api/io/github/monadrome/parallelinscope/BatchRaceResult.java": "dac53760f640c88f9b44699e2532a1fdb92c18e6698dc263d86c92b4d35554bc",
+    "inputs/api/io/github/monadrome/parallelinscope/CancellationReason.java": "153f69cc9625787978dd1b5f3217232f2c141c1d76cf70f3037927beebc4d0ca",
+    "inputs/api/io/github/monadrome/parallelinscope/Checkpoints.java": "470d8ed17fa41fb9a35ead221d3ae934bffcdf19b3f9c9db5d3a513808854592",
+    "inputs/api/io/github/monadrome/parallelinscope/CombinedGroupStep.java": "c43cab97287805d7966869839b9a40467c546d210c79e31e8975cad6deecf530",
+    "inputs/api/io/github/monadrome/parallelinscope/Combiner.java": "f3270bf6310a7cff970303575697d4575c3a8e497bfaf6720f46d80a533bafaf",
+    "inputs/api/io/github/monadrome/parallelinscope/ContextExecutors.java": "dee8f57052ae36817416aa2bc4327d2941c359283f626ebdef8f0b4fd87c0bfe",
+    "inputs/api/io/github/monadrome/parallelinscope/ExecutorWaitReport.java": "a2a8f60ebc5456c2da25a496349564752ec0369ef6c10f32176bdee987df02c2",
+    "inputs/api/io/github/monadrome/parallelinscope/FailureCause.java": "b0401f676018abb28cb9cdd403d786dc287cdeaec85a374794ac2c41df732937",
+    "inputs/api/io/github/monadrome/parallelinscope/GroupStart.java": "43d56f8b321150bf0de66346fbb00524af8acf6b4db63a72fec279935a960ef5",
+    "inputs/api/io/github/monadrome/parallelinscope/GroupStep.java": "f7d603aa5c5bf6f0630d3b4d034c1a128c6829dfbec8179cf245f9aff86cf59c",
+    "inputs/api/io/github/monadrome/parallelinscope/GroupValues.java": "b053937869669f86c18d38a7e5a3850d2b41cc36bc6b1ec39494990d15bd4395",
+    "inputs/api/io/github/monadrome/parallelinscope/ImmediateResult.java": "54cba13b6a66554551ed9500160882510db652ee5e04d6be019b1df47a143e84",
+    "inputs/api/io/github/monadrome/parallelinscope/JoinPolicy.java": "24ef02c849ca56cf531428ffcb0a356cbc0923e16d8c459246fbafc970d447fa",
+    "inputs/api/io/github/monadrome/parallelinscope/LeanCancellationException.java": "547329bec0c3c59b8deb92a16b5b8b591c8d32a31babf10aa28e1f95989e54b4",
+    "inputs/api/io/github/monadrome/parallelinscope/Par.java": "49613d07a873693bddd81e46eb95b639c1bac5c934d217ede82051fb6151c121",
+    "inputs/api/io/github/monadrome/parallelinscope/ParId.java": "4757fc5487422bdd815a8a642dd4af60344dc22f15680f15b67447b6e61207e0",
+    "inputs/api/io/github/monadrome/parallelinscope/ParRuntime.java": "a3cfa9cc6a07730241c2196324f02e8b7572987293f5e153eb97f3ba421e5144",
+    "inputs/api/io/github/monadrome/parallelinscope/ParRuntimeSnapshot.java": "da4413213ffb67981c5892475752ab9be7c950fca33448af0c7d5b4cc9be33d8",
+    "inputs/api/io/github/monadrome/parallelinscope/ScopeTermination.java": "10940da5411058fa832565aaa31c75f9ce08f451b4d1862ad5f7dbee4fef878a",
+    "inputs/api/io/github/monadrome/parallelinscope/SubmissionAwareBlockingQueue.java": "c156a6a03bf2df6c59fbaf1c9b2418d15acd6421109f09b04a64936f1b6e39e4",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskBatchResult.java": "00e664839e880b0f7769d27389885fa51a5fcf71303c7385770f248df802b234",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskExitObservation.java": "6b1a095084b33c8e5c1c524014368794f11eaf11a58d1279ae076b9859f7a1c2",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskGroupResult.java": "a864f46f2ea6d2ac31378c070a525b75b1e754feda2b034f5fad6ac20b9c40c2",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskId.java": "1030828632b10b233bc3e419539ecb6f154f5fd4c19a816ce4df522d2cd2f0fa",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskKey.java": "f064c1c73fc36816168e72712174fad6ecfbfaa494039bf2100d3c3ad30a1585",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskOptions.java": "32e6f8cf33b2ccc5a7ee55fa7ddc8c7a6979b98bf9fcf79320535d6719c9e939",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskTermination.java": "31c42f785b4a41fe2c3ff58575ed85fdba838b7fae9a9d6dd453886354225162",
+    "inputs/carried/ParRaceKContractCandidatesTest.java": "a427a345270d38873a815f9d648ef06fc337b192d6cd1c183dea2d3d93d16549",
+    "inputs/carried/SEALED.sha256": "6090c7c87f78920c76a1b4af685aaf5e2a8191d5e3423550fa2248ca713d1247",
+    "inputs/carried/candidates.md": "70ee176ec6b6b111ccb9b19f18415a2b67863677c5975d9b7b5ee03041cb4de4",
+    "inputs/carried/contract.md": "d91640e1c6205cd646920ddf0ec2fdcb03ca7c67b305520b54ca21e83118d56e",
+    "inputs/carried/generator-prompt.md": "d5141d98eaa74e330a96f50c33a311f15d5fd3ef700f0553b2f9927858bd40d3",
+    "inputs/carried/generator.log": "0274d52afab0b9bee34eda1b3871dfd16bd4bb61c84a834572b2638221a721bf",
+    "inputs/change.diff": "c26959184a1028d5798c8ecef9ad387aa09b877324c3b99b58f10423e1dfa772",
+    "inputs/changelog-unreleased.md": "43f5f3a6c965c50a073b2368af2fe218ccaffb06859197a3d3fff846bf81dbf6",
+    "inputs/commit-messages.txt": "8c4fc38e39a209912a1f5c756c95735c46fe69c9ee0f482ec38780d63f69c5f9",
+    "inputs/design/batch-race.md": "1283196e6a90e7072036653a28633f8060b70079bd889ed3a8f991b44b2053e4",
+    "inputs/design/batch-settle-attribution.md": "482915363f598809f1eec2e99492292cb17585fa91e14fdeae021736b38bbbac",
+    "inputs/design/sliding-window-refill.md": "2a00cd29d55497d4024ca5ca479c7402be11e4be6ae153efe6f778f5a3b8e571",
+    "inputs/design/task-graph.md": "ae39f41cb2d1b4250742edf9a373661f5d53983a85431abc65560384c919511b",
+    "inputs/design/task-termination-and-scope.md": "cbbc8441da0078f025aac762d9a51e1e9107acfd037298db847c00ed521db4be",
+    "inputs/evidence/consumer-matrix-local.txt": "9c792276364e42caf0ca418c514c940dbb4ee05685f48f35e4fe4357f1523673",
+    "inputs/evidence/pit-batch-maven.log.gz": "0c229cbd46b1fd4c0612e5a7916065586b6e2df586c068f760fe35382ca0f607",
+    "inputs/evidence/pit-batch-mutations.xml": "8d78b2d85285fef287dfbd84c6aa081370e59f1c6d0b3d9bd1b3116524de4a7f",
+    "inputs/evidence/pit-batch-scope.txt": "8f3328c8c29d41d2bc03fabd967c0e17072fc125b1adaed52d17fe0a7ca80726",
+    "inputs/evidence/pit-dispositions.md": "13ceb355fd3fbeef0bed59d74917a38cd2f523b2416f7c82b5944c74f2bc5e5b",
+    "inputs/evidence/pit-focused-manual-aMissIsToleratedWhileKSuccessesRemainReachable.log": "72de16a45125f41f864d5225b39900d6299e15b42598236024f61560ba21aa6f",
+    "inputs/evidence/pit-focused-manual-impossibilityInterruptsBlockedCandidates.log": "15b1a2b6c45cfd788b6c838f58f751627926c526f838243221526cee849f7d69",
+    "inputs/evidence/pit-focused-manual-theMissThatMakesKUnreachableDecidesWithItsOwnCause.log": "bd6cb0788eabc227dc0ba88e41e256da2d99220daf7de7f1600dad38ccd847e0",
+    "inputs/evidence/pit-race-maven.log.gz": "c73f0774a84ec01a75abdb0101c36d0502521072a359d95c108248c91ad2cd1e",
+    "inputs/evidence/pit-race-mutations.xml": "3f2fc81488b898a8a7e07975953b5fba7bc760f6a2b450cac32d402abed0b912",
+    "inputs/evidence/pit-race-scope.txt": "ce05882d4f8d8b3b3951c0639912ecf19f20c09db439c44bef77d4d83e364f20",
+    "inputs/evidence/pit-revision.txt": "99ac8d3c6ea77022b28700b7210435596f5307dd128a189eac7a14dd8e422989",
+    "inputs/evidence/pit-token-maven.log.gz": "673a3b7f1ce4d8263ddf7c8065ef9eb1e94161f3f68f544d3102513632b8ef97",
+    "inputs/evidence/pit-token-mutations.xml": "615279f17cfcafb652207629692629f00ec67a82fc34f9b3f08854397cd4549a",
+    "inputs/evidence/pit-token-scope.txt": "0e1baf1287452ae1f2c5d609b26ad11fbeafc551ea14e6477406e0bd91b13757",
+    "inputs/evidence/race-claims-summary.txt": "f72e355ee79bc7ad8353534541d698911e8869673ce7256796fd1f8e1e9bc1e8",
+    "inputs/evidence/race-k-full-suite.txt": "96d09ba7218f77419537955d51d0f55c66705bd82b19ccc1990111aaafb6a848",
+    "inputs/evidence/refactoring-review-report.md": "e138fc1110633d555df508d08d28ee3555092368d9f6319aec16543c65d9b8fc",
+    "inputs/evidence/review-r8-codex.json": "cca5c8b9b87a1acd0d74b448502fc41f126e58db3449dc0c7e41a8c0a711ad13",
+    "inputs/evidence/review-r8-kiro.json": "8cf5acf57b870368b05c927e48965c52bdbe599087136adf494790b8ce5ddcb1",
+    "inputs/user-guide-race-k.md": "83f7486787ac4fe53d2bc5bce7dd75619b6c86b73d93df4a44d7bcce41dc3e3f"
+  },
+  "commands": [
+    {
+      "phase": "candidates",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "exitCode": 1,
+      "stdout": "logs/candidates.log",
+      "stderr": "logs/candidates.log"
+    },
+    {
+      "phase": "full-suite-with-candidates",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dspotless.check.skip=true"
+      ],
+      "exitCode": 1,
+      "stdout": "logs/full-suite-with-candidates.log",
+      "stderr": "logs/full-suite-with-candidates.log"
+    },
+    {
+      "phase": "full-suite",
+      "argv": [
+        "mvn",
+        "-o",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/full-suite.log",
+      "stderr": "logs/full-suite.log"
+    },
+    {
+      "phase": "format",
+      "argv": [
+        "mvn",
+        "-o",
+        "-q",
+        "spotless:check"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/spotless.log",
+      "stderr": "logs/spotless.log"
+    },
+    {
+      "phase": "docs",
+      "argv": [
+        "python3",
+        "scripts/check-doc-refs.py"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/doc-refs.log",
+      "stderr": "logs/doc-refs.log"
+    },
+    {
+      "phase": "hidden-contract-check",
+      "argv": [
+        "python3",
+        "scripts/check-contract-tests.py"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/hidden-contract-check.log",
+      "stderr": "logs/hidden-contract-check.log"
+    },
+    {
+      "phase": "hidden-contract-run",
+      "argv": [
+        "mvn",
+        "-B",
+        "-ntp",
+        "-o",
+        "-q",
+        "-Pcontract-tests",
+        "-pl",
+        "verification/contract-tests",
+        "-am",
+        "clean",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/hidden-contract-run.log",
+      "stderr": "logs/hidden-contract-run.log"
+    },
+    {
+      "phase": "hidden-contract-reports",
+      "argv": [
+        "python3",
+        "scripts/check-contract-tests.py",
+        "--reports",
+        "verification/contract-tests/target/surefire-reports"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/hidden-contract-reports.log",
+      "stderr": "logs/hidden-contract-reports.log"
+    },
+    {
+      "phase": "reverse-CONTRACT-TDD-003",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest#contractTdd003_*",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        "-Djacoco.skip=true"
+      ],
+      "exitCode": 0,
+      "stdout": "reverse-verification/CONTRACT-TDD-003.log",
+      "stderr": "reverse-verification/CONTRACT-TDD-003.log"
+    },
+    {
+      "phase": "reverse-CONTRACT-TDD-004",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest#contractTdd004_*",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        "-Djacoco.skip=true"
+      ],
+      "exitCode": 1,
+      "stdout": "reverse-verification/CONTRACT-TDD-004.log",
+      "stderr": "reverse-verification/CONTRACT-TDD-004.log"
+    },
+    {
+      "phase": "reverse-CONTRACT-TDD-005",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest#contractTdd005_*",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        "-Djacoco.skip=true"
+      ],
+      "exitCode": 1,
+      "stdout": "reverse-verification/CONTRACT-TDD-005.log",
+      "stderr": "reverse-verification/CONTRACT-TDD-005.log"
+    },
+    {
+      "phase": "reverse-CONTRACT-TDD-009",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest#contractTdd009_*",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        "-Djacoco.skip=true"
+      ],
+      "exitCode": 1,
+      "stdout": "reverse-verification/CONTRACT-TDD-009.log",
+      "stderr": "reverse-verification/CONTRACT-TDD-009.log"
+    },
+    {
+      "phase": "reverse-CONTRACT-TDD-013",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest#contractTdd013_*",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        "-Djacoco.skip=true"
+      ],
+      "exitCode": 1,
+      "stdout": "reverse-verification/CONTRACT-TDD-013.log",
+      "stderr": "reverse-verification/CONTRACT-TDD-013.log"
+    },
+    {
+      "phase": "reverse-CONTRACT-TDD-017",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest#contractTdd017_*",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        "-Djacoco.skip=true"
+      ],
+      "exitCode": 0,
+      "stdout": "reverse-verification/CONTRACT-TDD-017.log",
+      "stderr": "reverse-verification/CONTRACT-TDD-017.log"
+    },
+    {
+      "phase": "reverse-CONTRACT-TDD-018",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest#contractTdd018_*",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        "-Djacoco.skip=true"
+      ],
+      "exitCode": 1,
+      "stdout": "reverse-verification/CONTRACT-TDD-018.log",
+      "stderr": "reverse-verification/CONTRACT-TDD-018.log"
+    },
+    {
+      "phase": "reverse-CONTRACT-TDD-020",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-Dtest=ParRaceKContractCandidatesTest#contractTdd020_*",
+        "-Dspotless.check.skip=true",
+        "-Dsurefire.failIfNoSpecifiedTests=false",
+        "-Djacoco.skip=true"
+      ],
+      "exitCode": 1,
+      "stdout": "reverse-verification/CONTRACT-TDD-020.log",
+      "stderr": "reverse-verification/CONTRACT-TDD-020.log"
+    }
+  ],
+  "artifacts": {
+    "contract.md": "d91640e1c6205cd646920ddf0ec2fdcb03ca7c67b305520b54ca21e83118d56e",
+    "contract-gaps.md": "bc258737e260ac9fdfa0595294841c2c21883c103160e579b59d8b43d65f639d",
+    "candidate-status.csv": "1b9bad421c28d7a4d7ffb5aba497baaa7881b0afa0dddcf4d3b569f905148d97",
+    "promotion-status.csv": "81266aae58702e4c305a6804b5a89194f16598dd6a56aef505ccfc77d764c68a",
+    "verification-summary.md": "65d4756a13aee147b9bb611d53dd43bd0b72b26eff8c5962c6fda10b25b816db",
+    "report.md": "3cae61a5677c7e8d4accf0c90f0f374618698c4b308bf65e0a8e74d6575c9fde",
+    "adaptation-1.diff": "c2335bb435f10b20b1d86fb99feba215db677f9a716251615ce8c944c5f6de31",
+    "candidates/ParRaceKContractCandidatesTest.java": "a427a345270d38873a815f9d648ef06fc337b192d6cd1c183dea2d3d93d16549",
+    "candidates/candidates.md": "70ee176ec6b6b111ccb9b19f18415a2b67863677c5975d9b7b5ee03041cb4de4",
+    "candidates/SEALED.sha256": "6090c7c87f78920c76a1b4af685aaf5e2a8191d5e3423550fa2248ca713d1247",
+    "promotions/adapted-ParRaceKContractCandidatesTest.java": "15b8f718264ca833c43f20e7ede9aa16ce4aee5c5ec67456c4957dbf36b56f85",
+    "reverse-verification/results.json": "a14fc4ec20394f626ad780e32f550244e3bc1d2867f194b93cd056772792927d",
+    "logs/candidates.log": "d5a39ff19fc86080b4752deb65462e488fc923ed35a767ec9a43aa23d15a061f",
+    "logs/chain.txt": "3f763111bf0fa8d863a77682d2135004ef6b9cb787b711176eba938b8f2a24f0",
+    "logs/doc-refs.log": "972f50c61c2d961fc3f493f09960d7babd78287559b21a4b9cd8936e1e0b1b7a",
+    "logs/full-suite-with-candidates.log": "7d12b555646ac1675143863a3e972794babc8d63020fe77fdc6fb3f43e19a985",
+    "logs/full-suite.log": "4e3467ca6d450bb1fca15e2d395d3a6b8f6980c59b6094de5aedf52669b48cea",
+    "logs/hidden-contract-check.log": "86820e1aad99e4abde292a949f1705b118cd929250982b940d6e5ac7987d9b30",
+    "logs/hidden-contract-reports.log": "afcb1cf8af4d72411c43119bdfe4b3eb3ff93161fe5374a66fe6b8cd979e96d1",
+    "logs/hidden-contract-run.log": "0963949190381385e2a379baa614b2451505504f20c951d97d6b24d7d1261fc8",
+    "logs/reverse.txt": "cefa6ed746b9de4e48811914bc0ee62357a92becf886d89afa852495a9f16794",
+    "logs/spotless.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "reverse-verification/CONTRACT-TDD-003.log": "92f966d8d85e8e5a849accaf7dc0d6ec4e9d29df854217ba46a40bce51214f3d",
+    "reverse-verification/CONTRACT-TDD-004.log": "1347e02235efe1c5a80639dd93a2b3d78eea51123b6e5ab0cd120d56e913ff99",
+    "reverse-verification/CONTRACT-TDD-005.log": "a99c2eae1bd3e61d8b69a7f463677ce36cddfa76aa12172bee2237973f6e8147",
+    "reverse-verification/CONTRACT-TDD-009.log": "29ac2057613af5adfb04cffb883235282883564b6e8b990112b4eab9404b5226",
+    "reverse-verification/CONTRACT-TDD-013.log": "ba9555267c09e6b566ffabdb5c4037de15215d16810d016ffcc2aaea679bf4af",
+    "reverse-verification/CONTRACT-TDD-017.log": "7932f7b3ac8736862b0d98030c40e5861ebbcece56b3a52a028f5612cda1a926",
+    "reverse-verification/CONTRACT-TDD-018.log": "4fac5a596f66adefc73f786a06f0c2557d71d457cb33dda716eb3166f109cea8",
+    "reverse-verification/CONTRACT-TDD-020.log": "cfb48153fb27e39f433c927ace57f50472e4c710b71ba7c3c25305db4e5ff3d1"
+  },
+  "acceptedExceptions": [
+    {
+      "phase": "pit",
+      "rawStatus": "TIMED_OUT",
+      "disposition": "EXPECTED_MUTATION_LIVENESS",
+      "accepted": true,
+      "evidence": {
+        "repeatable-focused-rerun": [
+          "inputs/evidence/pit-focused-manual-aMissIsToleratedWhileKSuccessesRemainReachable.log",
+          "inputs/evidence/pit-focused-manual-theMissThatMakesKUnreachableDecidesWithItsOwnCause.log"
+        ],
+        "unmutated-tests-pass": [
+          "logs/full-suite.log",
+          "inputs/evidence/race-k-full-suite.txt"
+        ],
+        "complete-xml-and-logs": [
+          "inputs/evidence/pit-race-mutations.xml",
+          "inputs/evidence/pit-race-maven.log.gz",
+          "inputs/evidence/pit-race-scope.txt"
+        ],
+        "source-level-liveness-invariant": [
+          "inputs/evidence/pit-dispositions.md"
+        ],
+        "maintainer-or-independent-review": [
+          "inputs/evidence/review-r8-kiro.json",
+          "inputs/evidence/review-r8-codex.json"
+        ]
+      },
+      "approvedBy": "independent review round 8 (gpt-5.6-sol, kimi-code-cn/k3.1-pro)"
+    }
+  ]
+}

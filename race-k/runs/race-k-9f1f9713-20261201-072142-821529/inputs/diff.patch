@@ -1,0 +1,33 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java b/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
+index 2f6a758f..634990e2 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
+@@ -148,12 +148,7 @@ final class QuorumRace extends AbstractFuture<Object> {
+     @CanIgnoreReturnValue
+     @Override
+     public boolean cancel(boolean mayInterruptIfRunning) {
+-        while (true) {
+-            Tally current = Verify.verifyNotNull(tally.get());
+-            if (current.decided || tally.compareAndSet(current, current.closed())) {
+-                break;
+-            }
+-        }
++        tally.updateAndGet(current -> Verify.verifyNotNull(current).decided ? current : current.closed());
+         return super.cancel(mayInterruptIfRunning);
+     }
+ 
+diff --git a/verification/race-claims/claims.json b/verification/race-claims/claims.json
+index 6055b805..10fb0c28 100644
+--- a/verification/race-claims/claims.json
++++ b/verification/race-claims/claims.json
+@@ -421,8 +421,8 @@
+       "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+       "mutations": [
+         {
+-          "find": "            if (current.decided || tally.compareAndSet(current, current.closed())) {",
+-          "replace": "            if (true) {"
++          "find": "        tally.updateAndGet(current -> Verify.verifyNotNull(current).decided ? current : current.closed());\n",
++          "replace": ""
+         }
+       ],
+       "expect": "failure",

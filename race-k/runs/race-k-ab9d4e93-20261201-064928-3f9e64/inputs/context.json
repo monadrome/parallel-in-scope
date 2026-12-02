@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "race-k-ab9d4e93-20261201-064928-3f9e64",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T06:49:29.325Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "e2006fb700383351429f4afd0af9bcce914837ac",
+    "head": "ab9d4e93334a8dc3ba727ead20a1897581e0e346",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "e2006fb700383351429f4afd0af9bcce914837ac",
+    "to": "ab9d4e93334a8dc3ba727ead20a1897581e0e346",
+    "label": "e2006fb7..ab9d4e93"
+  },
+  "objective": {
+    "subject": "test: lose a raceK race whose deciding miss is input position 0",
+    "body": "PIT on 476010f6 left QuorumRace.accept's decidingMiss < 0 boundary\nmutant (<= 0) alive: no test decided a lost race at position 0. Fails under\nthat mutant."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "0e0efb2eb11431098878496501012fdc17b4efe5efd710c94e28dc20663cb4f5",
+    "bytes": 7265,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "status": "M",
+        "additions": 14,
+        "deletions": 7
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+        "status": "M",
+        "additions": 19,
+        "deletions": 0
+      },
+      {
+        "path": "design/task-graph.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 3
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "1fa22ddc9a7abb714469bdb393369658cf52f52817477de8602841d107607169",
+    "bytes": 800,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "ab9d4e93334a8dc3ba727ead20a1897581e0e346",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

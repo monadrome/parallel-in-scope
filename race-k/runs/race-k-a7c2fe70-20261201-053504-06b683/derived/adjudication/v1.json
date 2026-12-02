@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "race-k-a7c2fe70-20261201-053504-06b683",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-12-01T05:44:43.268Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro-implementer",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced with a race listener registered ahead of the token bridge that fires the deadline: with race::isDone the loser was cancelled while the child token was RUNNING. Fixed: a race's losing deadline never cascades, since every winning transition already cancels the work. Regression BatchRaceFreezeOrderTest#aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers fails with the isDone gate.",
+      "confidence": 1
+    }
+  ]
+}

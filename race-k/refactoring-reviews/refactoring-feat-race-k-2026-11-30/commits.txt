@@ -1,0 +1,3 @@
+39239089 test: register the raceK ordering claims and gate the freeze-order window
+898d3992 refactor: keep the join-policy bind callback at its registered race-claim position
+9c532f31 feat: add Par.raceK, the first k successes win and the rest are cancelled

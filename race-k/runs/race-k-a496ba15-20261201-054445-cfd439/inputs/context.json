@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "race-k-a496ba15-20261201-054445-cfd439",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T05:44:45.965Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b",
+    "head": "a496ba158251fb3eef8aec9e205243bc4c098b76",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b",
+    "to": "a496ba158251fb3eef8aec9e205243bc4c098b76",
+    "label": "a7c2fe70..a496ba15"
+  },
+  "objective": {
+    "subject": "fix: never cascade a raceK deadline that lost the transition",
+    "body": "Round-3 run race-k-a7c2fe70-20261201-053504-06b683, GPT-5.6-sol finding C01\n(kiro:0), reproduced first: gating the losing deadline on race.isDone() left a\ngap, because the race is done before the token bridge notifies child tokens.\nA losing race deadline now never cascades; every winning transition already\ncancels the work (a deciding race after notifying children, cancel() and\nparent propagation through the race's own cancellation).\n\nMUST NOT: a race's losing deadline cancel bound work.\n\nRegression: BatchRaceFreezeOrderTest#aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers\n(fails with the isDone gate), using a new PreparedStates.raceOver overload that\nregisters a race listener ahead of the token bridge. Race claim\nrace-late-deadline-defers-to-race retargeted. Full suite: 3416 tests pass."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "2cfa65a5e2314a063c50fd17bdf835041796c1b6958f25d2add12ca977078697",
+    "bytes": 8885,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "status": "M",
+        "additions": 6,
+        "deletions": 4
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "status": "M",
+        "additions": 27,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+        "status": "M",
+        "additions": 15,
+        "deletions": 0
+      },
+      {
+        "path": "design/batch-race.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 3,
+        "deletions": 3
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "a471a979428b3221dd21a2e6402581ae918663a52336409f56349f89832060ac",
+    "bytes": 2413,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "a496ba158251fb3eef8aec9e205243bc4c098b76",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

@@ -1,0 +1,255 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java b/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
+index d3e55d10..d23ac4d0 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
+@@ -26,6 +26,7 @@ import java.util.concurrent.ScheduledFuture;
+ import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.TimeoutException;
+ import java.util.concurrent.atomic.AtomicReference;
++import java.util.function.BooleanSupplier;
+ import java.util.function.Consumer;
+ import java.util.function.Function;
+ import java.util.logging.Level;
+@@ -213,7 +214,11 @@ final class CancellationToken {
+             ScheduledExecutorService timer,
+             JoinPolicy joinPolicy) {
+         boolean failFast = checkNotNull(joinPolicy, "joinPolicy cannot be null") == JoinPolicy.FAIL_FAST;
+-        return bindOutcome(futures, submitCanceller, timer, allFutures -> joinOutcome(futures, allFutures, failFast));
++        /* A deadline action already dispatched when another transition wins still cancels: when the
++         * work settled the token future first, it is the only canceller left for the submission
++         * handle. */
++        return bindOutcome(
++                futures, submitCanceller, timer, allFutures -> joinOutcome(futures, allFutures, failFast), () -> true);
+     }
+ 
+     /**
+@@ -271,11 +276,24 @@ final class CancellationToken {
+             ScheduledExecutorService timer,
+             QuorumRace race) {
+         checkNotNull(race, "race cannot be null");
+-        return bindOutcome(futures, submitCanceller, timer, allFutures -> {
+-            race.commitDecisionWith(
+-                    won -> transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null);
+-            return race;
+-        });
++        /* A deadline action that lost to the race waits for the race to complete: the race cancels
++         * its losers itself after notifying child tokens, so an earlier cascade would interrupt a
++         * loser before a nested scope inside it learns of the decision. */
++        return bindOutcome(
++                futures,
++                submitCanceller,
++                timer,
++                allFutures -> {
++                    /* The losers are cancelled even when another transition committed first: a
++                     * cancel() preempted between its commit and futureToken.cancel would otherwise
++                     * find the token future already completed by this race and cancel nothing. */
++                    race.commitDecisionWith(won -> {
++                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);
++                        return () -> cancelBoundWork(allFutures);
++                    });
++                    return race;
++                },
++                race::isDone);
+     }
+ 
+     /**
+@@ -286,12 +304,15 @@ final class CancellationToken {
+      *     canceller, registers how the business outcome commits this token, and returns that
+      *     outcome; it runs only after the already-expired-deadline check, so an expired bind
+      *     connects nothing
++     * @param losingTimerCascades whether a deadline action that lost the transition still cancels
++     *     the bound work; read when such an action runs
+      */
+     private <T> ListenableFuture<?> bindOutcome(
+             List<? extends ListenableFuture<T>> futures,
+             ListenableFuture<?> submitCanceller,
+             ScheduledExecutorService timer,
+-            Function<ListenableFuture<?>, ListenableFuture<?>> connectOutcome) {
++            Function<ListenableFuture<?>, ListenableFuture<?>> connectOutcome,
++            BooleanSupplier losingTimerCascades) {
+         // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
+         // clock can no longer advance, so the caller's timer fires no later than the domain would.
+         ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
+@@ -304,8 +325,9 @@ final class CancellationToken {
+         }
+         if (deadlineNanos != Long.MAX_VALUE && state() == RUNNING) {
+             Runnable timeoutAction = () -> {
+-                transitionTo(TIMEOUT);
+-                cancelBoundWork(allFutures);
++                if (transitionTo(TIMEOUT) || losingTimerCascades.getAsBoolean()) {
++                    cancelBoundWork(allFutures);
++                }
+             };
+             long deadlineDelay = Deadlines.remaining(deadlineNanos, ticker.read());
+             ScheduledFuture<?> timeoutHandle = scheduleDeadline(deadlineTimer, timer, timeoutAction, deadlineDelay);
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java b/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
+index 552d92a4..2f6a758f 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java
+@@ -37,8 +37,8 @@ import org.jspecify.annotations.Nullable;
+ final class QuorumRace extends AbstractFuture<Object> {
+ 
+     /**
+-     * The token side of a decision: commits the token's state and returns the cancellation of the
+-     * losers to run after the race completes, or null when another transition already committed.
++     * The token side of a decision: commits the token's state, whether or not another transition
++     * committed first, and returns the cancellation of the losers to run after the race completes.
+      */
+     interface Commit {
+         @Nullable
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+index ec6fe8d4..dbc9422a 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+@@ -112,6 +112,70 @@ class BatchRaceFreezeOrderTest {
+         assertThat(race.decidingMiss()).isEqualTo(-1);
+     }
+ 
++    /**
++     * A caller cancellation that commits first but is held before it cancels the token future must
++     * not leave the losers running when a candidate then decides the race: the race's completion
++     * makes that later future cancel a no-op, so the race cancels the losers itself.
++     */
++    @Test
++    void aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers() throws Exception {
++        CancellationToken token = CancellationToken.create();
++        SettableFuture<String> winner = SettableFuture.create();
++        SettableFuture<String> loser = SettableFuture.create();
++        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser));
++        QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer);
++        CountDownLatch cancellationCommitted = new CountDownLatch(1);
++        CountDownLatch release = new CountDownLatch(1);
++        token.addStateListener(state -> {
++            if (state == CancellationToken.State.CANCELLED) {
++                cancellationCommitted.countDown();
++                SettleSignallingExecutor.await(release);
++            }
++        });
++
++        Thread canceller = new Thread(token::cancel, "canceller");
++        canceller.start();
++        SettleSignallingExecutor.await(cancellationCommitted);
++        winner.set("reply");
++        boolean loserCancelledBeforeRelease = loser.isCancelled();
++        release.countDown();
++        canceller.join(TimeUnit.SECONDS.toMillis(10));
++
++        assertThat(race.isDone()).isTrue();
++        assertThat(loserCancelledBeforeRelease).isTrue();
++        assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
++    }
++
++    /**
++     * A deadline that fires after the race committed, but before the race completed, must not
++     * interrupt the losers ahead of the child tokens: only the winning transition cancels.
++     */
++    @Test
++    void aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin() {
++        ManualClock clock = new ManualClock();
++        CancellationToken token = new CancellationToken(
++                null, clock.read() + TimeUnit.SECONDS.toNanos(1), clock.ticker(), clock.scheduler());
++        CancellationToken child = new CancellationToken(token);
++        SettableFuture<String> winner = SettableFuture.create();
++        SettableFuture<String> loser = SettableFuture.create();
++        TaskBatch<String> batch = PreparedStates.batchOver(token, java.util.Arrays.asList(winner, loser));
++        QuorumRace race = PreparedStates.raceOver(token, batch, 1, clock.scheduler());
++        AtomicReference<CancellationToken.@Nullable State> childAtLoserCancel = new AtomicReference<>();
++        loser.addListener(() -> childAtLoserCancel.set(child.state()), Runnable::run);
++        token.addStateListener(state -> {
++            if (state == CancellationToken.State.QUORUM_REACHED) {
++                clock.advance(java.time.Duration.ofSeconds(2));
++            }
++        });
++
++        winner.set("reply");
++
++        assertThat(race.isDone()).isTrue();
++        assertThat(loser.isCancelled()).isTrue();
++        assertThat(childAtLoserCancel.get()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
++        assertThat(token.state()).isEqualTo(CancellationToken.State.QUORUM_REACHED);
++    }
++
+     @Test
+     void anOpenRaceDescribesItsTally() {
+         CancellationToken token = CancellationToken.create();
+diff --git a/design/batch-race.md b/design/batch-race.md
+index 0df41b7c..12b78cf4 100644
+--- a/design/batch-race.md
++++ b/design/batch-race.md
+@@ -76,7 +76,11 @@ refill driver, and [synchronous exit](synchronous-scope-exit.md). Two boundaries
+   executor ([sliding-window refill](sliding-window-refill.md)).
+ - **Cancellation.** When an explicit or parent cancellation cancels the race, the race closes its
+   tally before cancelling the candidates, so a success whose race listener runs late does not
+-  join the frozen `winnerIndices()`.
++  join the frozen `winnerIndices()`. A deciding race cancels its losers even when another
++  transition committed first, because a cancellation held between its commit and its cascade
++  would otherwise find the token future already completed. A deadline action that lost the
++  transition cancels nothing until the race has completed, so it cannot interrupt a loser ahead
++  of the child tokens; ordinary batches keep the losing deadline's cascade.
+ - **Scope termination.** The all-success derivation of an ordinary batch would read the
+   cancelled losers as a cancelled scope. `TaskBatch.finishRace` waits for the race to complete,
+   then derives the race's termination from the committed token state and the race's deciding
+@@ -110,7 +114,8 @@ candidates never running after a win; nested-scope attribution; deadline and `ca
+ decisions; a pre-cancelled source running nothing; rejected handoffs as misses; an
+ interrupt-ignoring loser outliving a zero-grace return; no handoff after the decision; an inline
+ nested scope reading parent cancellation; and argument rejection. `BatchRaceFreezeOrderTest`
+-gates the freeze-before-decision window and the late success after a cancellation. Ordinary `map`,
++gates the freeze-before-decision window, the late success after a cancellation, a decision
++after an unfinished cancellation, and a late deadline. Ordinary `map`,
+ `mapAndCombine`, and `runAll` keep their own bind outcomes and their existing tests.
+ 
+ ## Boundaries and rejected alternatives
+diff --git a/verification/race-claims/claims.json b/verification/race-claims/claims.json
+index 4ec26ec9..abe56e01 100644
+--- a/verification/race-claims/claims.json
++++ b/verification/race-claims/claims.json
+@@ -373,8 +373,8 @@
+       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+       "mutations": [
+         {
+-          "find": "                    won -> transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null);",
+-          "replace": "                    won -> {\n                        cancelBoundWork(allFutures);\n                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;\n                    });"
++          "find": "                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> cancelBoundWork(allFutures);",
++          "replace": "                        cancelBoundWork(allFutures);\n                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;"
+         }
+       ],
+       "expect": "failure",
+@@ -444,6 +444,38 @@
+       "expect": "failure",
+       "tests": "BatchRaceKTest",
+       "note": "theDecisionClaimsNoFurtherElement rejects any third handoff and asserts the suffix reads QUORUM_REACHED."
++    },
++    {
++      "id": "race-decision-cancels-after-lost-commit",
++      "protocol": "Batch race decision",
++      "claim": "A deciding race cancels its losers even when another transition committed first; a cancel() held between its commit and futureToken.cancel finds the token future completed by the race and cancels nothing, so a skipped cascade leaves losers running.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
++      "mutations": [
++        {
++          "find": "                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> cancelBoundWork(allFutures);",
++          "replace": "                        return transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null;"
++        }
++      ],
++      "expect": "failure",
++      "tests": "BatchRaceFreezeOrderTest",
++      "note": "aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers holds cancel() in a state listener after its commit."
++    },
++    {
++      "id": "race-late-deadline-defers-to-race",
++      "protocol": "Batch race decision",
++      "claim": "A race's deadline action that lost the transition cancels nothing until the race completes; cascading earlier interrupts a loser before child tokens learn of the decision.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
++      "mutations": [
++        {
++          "find": "                race::isDone);",
++          "replace": "                () -> true);"
++        }
++      ],
++      "expect": "failure",
++      "tests": "BatchRaceFreezeOrderTest",
++      "note": "aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin fires the deadline from a QUORUM_REACHED state listener."
+     }
+   ]
+ }

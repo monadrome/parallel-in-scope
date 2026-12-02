@@ -1,0 +1,206 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java b/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
+index 363d3bce..a13687b9 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
+@@ -203,8 +203,9 @@ public final class ParRuntime implements AutoCloseable {
+     /**
+      * Returns the executor waits-for structure this runtime has observed so far.
+      *
+-     * <p>Every nested synchronous call — {@code Par.map}, {@code Par.mapAndCombine}, or a task
+-     * group's {@code runAll()} made inside a task execution — records which registered executor waits
++     * <p>Every nested synchronous call — {@code Par.map}, {@code Par.mapAndCombine}, {@code
++     * Par.raceK}, or a task group's {@code runAll()} made inside a task execution — records which
++     * registered executor waits
+      * for which; no scope or switch is needed. When those waits first form a cycle among
+      * starvation-prone pools, the runtime also logs one JUL {@code WARNING} per cyclic component,
+      * from a runtime-owned thread rather than the submitting one. The report accumulates for the
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchInputSnapshotTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchInputSnapshotTest.java
+index 22f11c43..8b6b4479 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchInputSnapshotTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchInputSnapshotTest.java
+@@ -9,10 +9,13 @@ import static org.mockito.Mockito.verify;
+ import com.google.common.util.concurrent.MoreExecutors;
+ import java.time.Duration;
+ import java.util.Arrays;
++import java.util.Collection;
++import java.util.Collections;
+ import java.util.LinkedList;
+ import java.util.List;
+ import java.util.concurrent.ExecutorService;
+ import java.util.concurrent.atomic.AtomicInteger;
++import org.junit.jupiter.api.Test;
+ import org.junit.jupiter.params.ParameterizedTest;
+ import org.junit.jupiter.params.provider.ValueSource;
+ import org.mockito.ArgumentCaptor;
+@@ -85,6 +88,50 @@ class BatchInputSnapshotTest {
+         }
+     }
+ 
++    @Test
++    @SuppressWarnings("NullAway")
++    void aRaceRejectsNullElementsAndAShrunkSnapshotBeforeAnyTaskRuns() {
++        ExecutorService executor = MoreExecutors.newDirectExecutorService();
++        try (ParRuntime runtime =
++                ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
++            Par par = spy(runtime.par(ParId.of("worker")));
++            AtomicInteger executions = new AtomicInteger();
++            BatchOptions options = BatchOptions.timeout("race-input", Duration.ofSeconds(5));
++            Collection<Integer> shrinking = new java.util.AbstractCollection<Integer>() {
++                @Override
++                public int size() {
++                    return 2;
++                }
++
++                @Override
++                public java.util.Iterator<Integer> iterator() {
++                    return Collections.singletonList(1).iterator();
++                }
++
++                @Override
++                public Object[] toArray() {
++                    return new Object[] {1};
++                }
++            };
++
++            assertThatThrownBy(
++                            () -> par.raceK(1, Arrays.asList(1, null), value -> executions.incrementAndGet(), options))
++                    .isInstanceOf(NullPointerException.class);
++            assertThatThrownBy(() -> par.raceK(2, shrinking, value -> executions.incrementAndGet(), options))
++                    .isInstanceOf(IllegalArgumentException.class)
++                    .hasMessageContaining("k must be between 1 and 1");
++
++            assertThat(executions).hasValue(0);
++            ArgumentCaptor<MultiTaskContext> admission = ArgumentCaptor.forClass(MultiTaskContext.class);
++            verify(par, org.mockito.Mockito.times(2)).diagnoseAdmission(admission.capture());
++            for (MultiTaskContext unit : admission.getAllValues()) {
++                assertThat(unit.cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
++            }
++        } finally {
++            executor.shutdownNow();
++        }
++    }
++
+     /** Linked input that records indexed traversal without changing its collection behavior. */
+     private static final class SequentialInput extends LinkedList<Integer> {
+         private static final long serialVersionUID = 1L;
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+index 755a4d34..37492073 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java
+@@ -228,6 +228,7 @@ class BatchRaceFreezeOrderTest {
+                     }
+                 },
+                 "freezer");
++        AtomicReference<Thread.@Nullable State> freezerAtGate = new AtomicReference<>();
+         QuorumRace race = PreparedStates.raceOver(token, batch, 1, timer, () -> {
+             freezer.start();
+             try {
+@@ -235,12 +236,18 @@ class BatchRaceFreezeOrderTest {
+             } catch (InterruptedException e) {
+                 Thread.currentThread().interrupt();
+             }
++            freezerAtGate.set(freezer.getState());
+         });
+         raceRef.set(race);
+ 
+-        winner.set("reply");
+-        freezer.join(TimeUnit.SECONDS.toMillis(10));
++        try {
++            winner.set("reply");
++        } finally {
++            loser.cancel(false);
++            freezer.join(TimeUnit.SECONDS.toMillis(10));
++        }
+ 
++        assertThat(freezerAtGate.get()).isIn(Thread.State.WAITING, Thread.State.TERMINATED);
+         assertThat(freezeFailure.get()).isNull();
+         BatchRaceResult<String> result = Verify.verifyNotNull(frozen.get());
+         TerminationAssertions.assertScopeSucceeded(result.termination());
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/RequestCancellationTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/RequestCancellationTest.java
+index c5070ef0..33a2019f 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/RequestCancellationTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/RequestCancellationTest.java
+@@ -340,6 +340,7 @@ class RequestCancellationTest {
+         ParRuntime runtime = rejectingDeadlineRuntime();
+         Par par = runtime.par(WORKER);
+         TrackingFuture<Void> batchSource = new TrackingFuture<>();
++        TrackingFuture<Void> raceSource = new TrackingFuture<>();
+         TrackingFuture<Void> groupSource = new TrackingFuture<>();
+ 
+         assertThatThrownBy(() -> par.map(
+@@ -348,6 +349,13 @@ class RequestCancellationTest {
+                         BatchOptions.timeout("batch", TIMEOUT).cancelOn(batchSource)))
+                 .isInstanceOf(RejectedExecutionException.class)
+                 .hasMessageContaining("deadline scheduler is shut down");
++        assertThatThrownBy(() -> par.raceK(
++                        1,
++                        Collections.singletonList(1),
++                        value -> value,
++                        BatchOptions.timeout("race", TIMEOUT).cancelOn(raceSource)))
++                .isInstanceOf(RejectedExecutionException.class)
++                .hasMessageContaining("deadline scheduler is shut down");
+         assertThatThrownBy(() -> runtime.group("group", TIMEOUT)
+                         .cancelOn(groupSource)
+                         .par(MEMBER, par, () -> 1)
+@@ -358,6 +366,9 @@ class RequestCancellationTest {
+         assertThat(batchSource.isDone()).isFalse();
+         assertThat(batchSource.listeners()).hasSize(1);
+         assertSevered(batchSource, 0);
++        assertThat(raceSource.isDone()).isFalse();
++        assertThat(raceSource.listeners()).hasSize(1);
++        assertSevered(raceSource, 0);
+         assertThat(groupSource.isDone()).isFalse();
+         assertThat(groupSource.listeners()).hasSize(1);
+         assertSevered(groupSource, 0);
+diff --git a/design/batch-race.md b/design/batch-race.md
+index 68c65385..642903b7 100644
+--- a/design/batch-race.md
++++ b/design/batch-race.md
+@@ -59,7 +59,8 @@ suffix; candidates already handed off may still supply enough successes.
+ ## Mechanism
+ 
+ The race reuses the prepared batch views, [token binding](cancellation-propagation.md), the
+-refill driver, and [synchronous exit](synchronous-scope-exit.md). Two boundaries change:
++refill driver, and [synchronous exit](synchronous-scope-exit.md). Like `map`, a nested race is an
++admission point of the [executor wait graph](task-graph.md#admission-points). Two boundaries change:
+ 
+ - **Bind.** `CancellationToken.bindRace` binds a `QuorumRace` as the business outcome in place
+   of `allAsList`/`successfulAsList`. The race subscribes to every view's pinned settle
+diff --git a/design/task-graph.md b/design/task-graph.md
+index 962f4844..ad8d2c55 100644
+--- a/design/task-graph.md
++++ b/design/task-graph.md
+@@ -110,6 +110,7 @@ back. The graph holds no tokens, futures, or structural-parent chains.
+ |---|---|---|
+ | `Par.map` / internal `Par.submit` | the structural parent unit | the batch / single-task unit |
+ | `Par.mapAndCombine` | the structural parent unit | the batch unit, the combine unit |
++| `Par.raceK` | the structural parent unit | the race's batch unit (`proposal:P0040`) |
+ | group `runAll` (with combine) | the structural parent unit | each member, the combine; no edges between members |
+ | group `runAll` adopted members | the structural parent unit | adopted members that declared a producer `Par` (a user-declared executor, see [task-group-adopted-futures.md](task-group-adopted-futures.md) A7); no edge without a declaration |
+ 
+diff --git a/docs/en/reference/diagnostics.md b/docs/en/reference/diagnostics.md
+index 388116c4..4152b478 100644
+--- a/docs/en/reference/diagnostics.md
++++ b/docs/en/reference/diagnostics.md
+@@ -6,7 +6,7 @@ deadlines, or outcomes.
+ 
+ ## Observe nested work
+ 
+-Every `ParRuntime` records, always and without a scope, which of its registered executors synchronously wait for which. A task execution that calls `map`, `mapAndCombine`, or `runAll` waits for every unit it admits; when the awaited unit runs on a starvation-prone pool, that is a wait from the execution's pool to that pool. A combine only consumes its inputs, so it adds no wait of its own, and a top-level call has no waiting pool. When the recorded waits first form a cycle — a pool waiting on itself included — the runtime logs one JUL `WARNING` from a runtime-owned thread, never from the submitting one.
++Every `ParRuntime` records, always and without a scope, which of its registered executors synchronously wait for which. A task execution that calls `map`, `mapAndCombine`, `raceK`, or `runAll` waits for every unit it admits; when the awaited unit runs on a starvation-prone pool, that is a wait from the execution's pool to that pool. A combine only consumes its inputs, so it adds no wait of its own, and a top-level call has no waiting pool. When the recorded waits first form a cycle — a pool waiting on itself included — the runtime logs one JUL `WARNING` from a runtime-owned thread, never from the submitting one.
+ 
+ Read the current state at any time, for example at the end of a test:
+ 
+diff --git a/docs/zh/reference/diagnostics.md b/docs/zh/reference/diagnostics.md
+index bf8f79f9..107447db 100644
+--- a/docs/zh/reference/diagnostics.md
++++ b/docs/zh/reference/diagnostics.md
+@@ -4,7 +4,7 @@
+ 
+ ## 观测嵌套工作 {#nested-observation}
+ 
+-每个 `ParRuntime` 都常开地记录其注册的执行器之间「谁同步等待谁」，不需要作用域。任务代码里调用 `map`、`mapAndCombine` 或 `runAll` 时，它等待自己准入的每一个单元；被等待的单元运行在饥饿型池上时，就记一条从任务代码所在池到那个池的等待。汇总只消费输入，不增加自己的等待；顶层调用没有等待方。记录下来的等待第一次形成环（包括池等待自己）时，运行时在自有线程上（从不在提交线程上）打一条 JUL `WARNING`。
++每个 `ParRuntime` 都常开地记录其注册的执行器之间「谁同步等待谁」，不需要作用域。任务代码里调用 `map`、`mapAndCombine`、`raceK` 或 `runAll` 时，它等待自己准入的每一个单元；被等待的单元运行在饥饿型池上时，就记一条从任务代码所在池到那个池的等待。汇总只消费输入，不增加自己的等待；顶层调用没有等待方。记录下来的等待第一次形成环（包括池等待自己）时，运行时在自有线程上（从不在提交线程上）打一条 JUL `WARNING`。
+ 
+ 任何时候都可以读取当前状态，例如在测试末尾：
+ 

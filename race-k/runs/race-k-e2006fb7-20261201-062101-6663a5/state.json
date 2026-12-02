@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "race-k-e2006fb7-20261201-062101-6663a5",
+  "status": "completed",
+  "createdAt": "2026-12-01T06:21:01.832Z",
+  "updatedAt": "2026-12-01T06:24:57.443Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T06:21:01.865Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-01T06:21:01.871Z",
+            "endedAt": "2026-12-01T06:23:43.575Z",
+            "durationMs": 161300,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-01T06:23:43.586Z"
+      },
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-01T06:21:01.872Z",
+            "endedAt": "2026-12-01T06:24:57.208Z",
+            "durationMs": 234924,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-01T06:24:57.217Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T06:24:57.297Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T06:24:57.351Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T06:24:57.421Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-12-01T06:21:01.832Z",
+      "error": null
+    }
+  },
+  "eventSeq": 42
+}

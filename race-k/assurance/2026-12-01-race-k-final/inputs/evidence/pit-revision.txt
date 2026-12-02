@@ -1,0 +1,4 @@
+9f1f971305c04deddcfe77e6e4e3905f01b07574
+openjdk version "25.0.4.1" 2026-08-18
+OpenJDK Runtime Environment Homebrew (build 25.0.4.1)
+OpenJDK 64-Bit Server VM Homebrew (build 25.0.4.1, mixed mode, sharing)

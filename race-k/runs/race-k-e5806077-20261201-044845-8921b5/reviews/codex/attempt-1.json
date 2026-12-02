@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "race-k-e5806077-20261201-044845-8921b5",
+  "agent": "codex",
+  "attempt": 1,
+  "startedAt": "2026-12-01T04:48:45.948Z",
+  "endedAt": "2026-12-01T04:55:16.019Z",
+  "durationMs": 389767,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "codex",
+    "args": [
+      "exec",
+      "-C",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e5806077-20261201-044845-8921b5/snapshot",
+      "--sandbox",
+      "read-only",
+      "--add-dir",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e5806077-20261201-044845-8921b5/agent-output/codex/attempt-1",
+      "--output-last-message",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e5806077-20261201-044845-8921b5/agent-output/codex/attempt-1/last-message.json",
+      "--model",
+      "kimi-code-cn/k3.1-pro",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from 7c658d0a0a0af0008dcd1e24f542a068aca06ed8 to e5806077e47ff81a115207fa4392f7b1c6241c4e. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e5806077-20261201-044845-8921b5/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e5806077-20261201-044845-8921b5/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Review context: feat/race-k (Par.raceK)\n\nRange: 7c658d0a..e5806077 (5 commits). Implementer: claude-opus-5.5 (Claude family).\nLive contract: design/batch-race.md (landed from proposal P0040). Route: public API +\ncancellation/interruption/attribution (high risk, adversarial review).\n\nDo NOT read verification/contract-tests/ (hidden suite; root AGENTS.md).\n\n## Contract MUST / MUST NOT (from the feat commit body; diff each against the code)\n- raceK accepts at most k successful positions, in the order the race accepts settle-time\n  terminations; successful nulls and repeated inputs count independently.\n- A won race reads ScopeTermination SUCCESS; unfinished candidates are cancelled with\n  interruption and read CancellationReason.Kind.QUORUM_REACHED; nested scopes inside them\n  read CANCELLED_BY_PARENT_SCOPE.\n- The miss that leaves fewer than k successes reachable decides the race with that miss's own\n  FailureCause or cancellation reason, without waiting for blocked candidates; the rest read\n  ABORTED_BY_FAIL_FAST.\n- Deadline, cancelOn, and enclosing-scope cancellation that commit first end the race as\n  CANCELLED with their usual attribution.\n- Once decided, no further element is handed off; no later event changes frozen winners or\n  termination.\n- Invalid k, null/empty input, JoinPolicy.AWAIT_ALL: IllegalArgumentException before any work\n  is submitted or cancelOn subscribed.\n- MUST NOT report a won race as a cancelled scope, or promise interrupted candidates exited.\n- MUST NOT change bind outcomes of map, mapAndCombine, runAll, or groups.\n\n## Attack surfaces\n1. Interleavings in QuorumRace.accept / CancellationToken.bindRace / TaskBatch.finishRace:\n   decision CAS vs token transition vs cancelBoundWork vs futureToken propagation; the\n   freeze wait on the race; re-entrant cascade callbacks; deadline/cancelOn/parent racing the\n   k-th success; expired-deadline bind path (decisionCommit never installed).\n2. Contract vs implementation (design/batch-race.md, the MUST list above, Par.raceK Javadoc,\n   BatchRaceResult Javadoc, docs/en/user-guide.md #race-k).\n3. Test quality: BatchRaceKTest, BatchRaceFreezeOrderTest, race claims race-commit-before-cancel\n   and race-freeze-awaits-decision in verification/race-claims/claims.json. Weak oracles,\n   timing dependence, untested branches.\n4. Unchanged behavior of existing bind paths after the bindOutcome/joinOutcome extraction.\n5. Java 8 API use in core, generics, nullness.\n6. Refactor commit 3b251d86: behavior preservation (R3, R4, R7 are T1 items).\n\n## Settled findings (refactoring-review; do not re-raise)\nR1 BatchRaceResult copies TaskBatchResult accessors (deferred, open item); R2 rejected;\nR3/R4/R7/R8/R9 applied in 3b251d86; R5 verifyNotNull in BatchRaceResult ctor, R6\ncheckNotNull(race) in bindRace, R10 deadline test uses wall clock (all deferred, over limit);\nR11 applied in e5806077.\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k/.review-benchmark/runs/race-k-e5806077-20261201-044845-8921b5/snapshot"
+  },
+  "stdoutPath": "logs/codex-attempt-1.stdout.log",
+  "stderrPath": "logs/codex-attempt-1.stderr.log",
+  "messagePath": "agent-output/codex/attempt-1/last-message.json",
+  "worktreeModified": false,
+  "system": {
+    "agent": "codex",
+    "version": "codex-cli 0.169.0",
+    "provider": "kimi-code-cn",
+    "model": "kimi-code-cn/k3.1-pro",
+    "revision": null,
+    "effort": null
+  },
+  "budgetDropped": 0,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 156443,
+    "cost": null,
+    "currency": null
+  },
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "审查了 raceK 的决策计数、令牌提交与取消级联、结果冻结、参数校验、现有 bind 路径重构及相关测试；未发现由本次变更引入且具有可具体触发、用户可观察后果的缺陷。",
+  "findings": [],
+  "rawFindings": [],
+  "error": null
+}

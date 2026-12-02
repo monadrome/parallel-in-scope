@@ -1,0 +1,53 @@
+{
+  "version": "complexity-metrics/v1",
+  "stage": "gray-evaluation",
+  "purpose": "attention-routing evidence; not a quality score or CI gate",
+  "base": "b389cec14b818075e0531b4eb193b55cef74cd47",
+  "head": "392390895a36d7c33724c5c88ce40963c70e9fb9",
+  "scope": "core/src/main/java/io/github/monadrome/parallelinscope",
+  "thresholds": {
+    "cyclomatic": 10,
+    "codeLines": 80,
+    "maxNesting": 4,
+    "deltaCyclomatic": 2,
+    "deltaCodeLines": 10,
+    "deltaMaxNesting": 1
+  },
+  "summary": {
+    "methods": 115,
+    "touchedCandidates": 1,
+    "injectedCandidates": 1
+  },
+  "candidates": [
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "symbol": "QuorumRace#accept(int position, boolean success)",
+      "startLine": 94,
+      "endLine": 123,
+      "cyclomatic": 7,
+      "cyclomaticParts": {
+        "if": 5,
+        "loop": 1,
+        "case": 0,
+        "catch": 0,
+        "ternary": 0,
+        "boolean": 0
+      },
+      "codeLines": 27,
+      "maxNesting": 4,
+      "nestingPath": "while>if>if>if",
+      "status": "added",
+      "base": null,
+      "delta": {
+        "cyclomatic": null,
+        "codeLines": null,
+        "maxNesting": null
+      },
+      "triggers": [
+        "head.maxNesting>=threshold"
+      ]
+    }
+  ],
+  "omittedCandidates": 0,
+  "status": "completed"
+}

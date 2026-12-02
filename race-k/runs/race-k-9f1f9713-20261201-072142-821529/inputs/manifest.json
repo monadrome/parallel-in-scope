@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "race-k-9f1f9713-20261201-072142-821529",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T07:21:43.050Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "ab9d4e93334a8dc3ba727ead20a1897581e0e346",
+    "head": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "ab9d4e93334a8dc3ba727ead20a1897581e0e346",
+    "to": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
+    "label": "ab9d4e93..9f1f9713"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "a3fc5d5a315ca1cefd78af5e447af1fcb04eaaf068ec938d33e335da942eb188",
+    "bytes": 1625,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 6
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "d1cbcb9d1439748ce61e65cfae7d360d6875ba733f598d53f5ce949af26331b4",
+    "bytes": 5136,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "28b02fdf994d6d82957a8d8a43e73e7727736bb891359cf850f2f02230736095",
+    "bytes": 2114
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "race-k-ea580435-20261201-060913-7e4e94",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T06:09:14.584Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "a496ba158251fb3eef8aec9e205243bc4c098b76",
+    "head": "ea580435418c0e4ad5fc89a967145f8ff57950be",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "a496ba158251fb3eef8aec9e205243bc4c098b76",
+    "to": "ea580435418c0e4ad5fc89a967145f8ff57950be",
+    "label": "a496ba15..ea580435"
+  },
+  "objective": {
+    "subject": "test: cover raceK admission tracking, wait-graph recording, and zero-grace freeze",
+    "body": "PIT on a496ba15 left these raceK sites unkilled: Par.raceWhileOpen's\ntrackAdmission and executor-wait recording, and TaskBatch.finishRace's wait for\nevery element before the freeze. New assertions:\n\n- BatchRaceKTest#anInterruptIgnoringLoserIsReportedAsUnexited checks the\n  runtime counts the unexited loser and reaches quiescence after close.\n- BatchRaceKTest#aNestedRaceOnTheSamePoolIsAnExecutorSelfLoop checks a nested\n  race is recorded in the executor wait graph.\n- BatchRaceFreezeOrderTest#aZeroGraceFreezeWaitsForLosersTheRaceHasNotCancelledYet\n  freezes from a race listener that runs before the losers are cancelled.\n\nPreparedStates.batchOver gains a close-grace overload."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "e874c3243a4ba18351cc491331b29e2e9a860488e15934dff5b05a5b9addedd4",
+    "bytes": 6951,
+    "files": [
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "status": "M",
+        "additions": 45,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+        "status": "M",
+        "additions": 29,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+        "status": "M",
+        "additions": 8,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "60539e62a8da67367db7b0d86d3dab77cb358787b53e07baea2b843732e64af5",
+    "bytes": 775,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "ea580435418c0e4ad5fc89a967145f8ff57950be",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

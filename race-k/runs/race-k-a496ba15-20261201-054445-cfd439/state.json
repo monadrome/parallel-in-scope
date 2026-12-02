@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "race-k-a496ba15-20261201-054445-cfd439",
+  "status": "completed",
+  "createdAt": "2026-12-01T05:44:45.989Z",
+  "updatedAt": "2026-12-01T05:49:11.448Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T05:44:46.013Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-01T05:44:46.019Z",
+            "endedAt": "2026-12-01T05:46:13.968Z",
+            "durationMs": 87730,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-01T05:46:13.980Z"
+      },
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-01T05:44:46.019Z",
+            "endedAt": "2026-12-01T05:49:11.198Z",
+            "durationMs": 264922,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-01T05:49:11.209Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T05:49:11.288Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T05:49:11.357Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T05:49:11.423Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-12-01T05:44:45.989Z",
+      "error": null
+    }
+  },
+  "eventSeq": 39
+}

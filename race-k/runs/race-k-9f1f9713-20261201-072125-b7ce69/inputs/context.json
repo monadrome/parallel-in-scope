@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "race-k-9f1f9713-20261201-072125-b7ce69",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T07:21:26.552Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "ab9d4e93334a8dc3ba727ead20a1897581e0e346",
+    "head": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "ab9d4e93334a8dc3ba727ead20a1897581e0e346",
+    "to": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
+    "label": "ab9d4e93..9f1f9713"
+  },
+  "objective": {
+    "subject": "refactor: close a cancelled race's tally with updateAndGet",
+    "body": "Behavior-preserving: the hand-written CAS loop in QuorumRace.cancel becomes\nAtomicReference.updateAndGet (Java 8). PIT left the loop's negated-CAS mutant\nalive because only CAS contention could expose it; the atomic update has no\nsuch branch. Race claim race-cancel-closes-tally retargeted; guarding tests:\nBatchRaceFreezeOrderTest#cancellingTheRaceFreezesTheAcceptedPrefix."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "a3fc5d5a315ca1cefd78af5e447af1fcb04eaaf068ec938d33e335da942eb188",
+    "bytes": 1625,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 6
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "5c1d46931bc5e31b47c9df42319e13729ffe6d413835881c8b04d3f3eb180d53",
+    "bytes": 903,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

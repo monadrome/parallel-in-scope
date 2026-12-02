@@ -1,0 +1,196 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "race-k-e5806077-20261201-044845-8921b5",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T04:48:45.881Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "7c658d0a0a0af0008dcd1e24f542a068aca06ed8",
+    "head": "e5806077e47ff81a115207fa4392f7b1c6241c4e",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "7c658d0a0a0af0008dcd1e24f542a068aca06ed8",
+    "to": "e5806077e47ff81a115207fa4392f7b1c6241c4e",
+    "label": "7c658d0a..e5806077"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "31f2e0233426330716eaf3d915d4854b246dbb123c4bc6d87069dc29bf33bb1a",
+    "bytes": 99101,
+    "files": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "additions": 13,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "status": "A",
+        "additions": 117,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java",
+        "status": "M",
+        "additions": 18,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "status": "M",
+        "additions": 93,
+        "deletions": 24
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "status": "M",
+        "additions": 103,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+        "status": "A",
+        "additions": 168,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "status": "M",
+        "additions": 55,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java",
+        "status": "M",
+        "additions": 5,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "status": "A",
+        "additions": 89,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+        "status": "A",
+        "additions": 463,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+        "status": "M",
+        "additions": 13,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "design/AGENTS.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "design/batch-race.md",
+        "status": "A",
+        "additions": 118,
+        "deletions": 0
+      },
+      {
+        "path": "design/cancellation-propagation.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": "design/proposal/P0040-batch-race-k.md",
+        "status": "D",
+        "additions": 0,
+        "deletions": 123
+      },
+      {
+        "path": "design/task-termination-and-scope.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "docs/en/reference/cooperative-cancellation.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "docs/en/user-guide.md",
+        "status": "M",
+        "additions": 29,
+        "deletions": 0
+      },
+      {
+        "path": "docs/zh/design/idea-graveyard.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "docs/zh/design/philosophy.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "docs/zh/reference/cooperative-cancellation.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "docs/zh/user-guide.md",
+        "status": "M",
+        "additions": 24,
+        "deletions": 0
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 32,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "eb70ade1a4814de7ad25ca59bc39efae8c36339dfa6b426152c15deb74323b93",
+    "bytes": 2880,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "7872b0b4bcc068016e8247c4dae72ad82417280c190913ea9bfaf75c60e709b2",
+    "bytes": 5418
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "e5806077e47ff81a115207fa4392f7b1c6241c4e",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

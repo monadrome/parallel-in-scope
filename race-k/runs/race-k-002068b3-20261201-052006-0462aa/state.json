@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "race-k-002068b3-20261201-052006-0462aa",
+  "status": "completed",
+  "createdAt": "2026-12-01T05:20:07.438Z",
+  "updatedAt": "2026-12-01T05:33:00.409Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T05:20:07.469Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-01T05:20:07.476Z",
+            "endedAt": "2026-12-01T05:22:44.918Z",
+            "durationMs": 156977,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-01T05:22:45.007Z"
+      },
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-01T05:20:07.477Z",
+            "endedAt": "2026-12-01T05:27:35.325Z",
+            "durationMs": 447568,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-01T05:27:35.334Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T05:27:35.401Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T05:27:35.449Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-12-01T05:27:35.513Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-12-01T05:20:07.438Z",
+      "error": null
+    }
+  },
+  "eventSeq": 60
+}

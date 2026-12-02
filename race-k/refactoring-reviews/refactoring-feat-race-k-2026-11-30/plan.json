@@ -1,0 +1,465 @@
+{
+  "version": 1,
+  "baseRef": "origin/dev/v0.6.0",
+  "base": "b389cec14b818075e0531b4eb193b55cef74cd47",
+  "head": "392390895a36d7c33724c5c88ce40963c70e9fb9",
+  "rulesSource": "base",
+  "configKeysFromHead": [],
+  "evaluation": {
+    "stage": "gray-evaluation",
+    "purpose": "attention-routing evidence; not a quality score or CI gate",
+    "complexity": {
+      "version": "complexity-metrics/v1",
+      "stage": "gray-evaluation",
+      "purpose": "attention-routing evidence; not a quality score or CI gate",
+      "base": "b389cec14b818075e0531b4eb193b55cef74cd47",
+      "head": "392390895a36d7c33724c5c88ce40963c70e9fb9",
+      "scope": "core/src/main/java/io/github/monadrome/parallelinscope",
+      "thresholds": {
+        "cyclomatic": 10,
+        "codeLines": 80,
+        "maxNesting": 4,
+        "deltaCyclomatic": 2,
+        "deltaCodeLines": 10,
+        "deltaMaxNesting": 1
+      },
+      "summary": {
+        "methods": 115,
+        "touchedCandidates": 1,
+        "injectedCandidates": 1
+      },
+      "candidates": [
+        {
+          "path": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+          "symbol": "QuorumRace#accept(int position, boolean success)",
+          "startLine": 94,
+          "endLine": 123,
+          "cyclomatic": 7,
+          "cyclomaticParts": {
+            "if": 5,
+            "loop": 1,
+            "case": 0,
+            "catch": 0,
+            "ternary": 0,
+            "boolean": 0
+          },
+          "codeLines": 27,
+          "maxNesting": 4,
+          "nestingPath": "while>if>if>if",
+          "status": "added",
+          "base": null,
+          "delta": {
+            "cyclomatic": null,
+            "codeLines": null,
+            "maxNesting": null
+          },
+          "triggers": [
+            "head.maxNesting>=threshold"
+          ]
+        }
+      ],
+      "omittedCandidates": 0,
+      "status": "completed"
+    }
+  },
+  "required": true,
+  "reason": "11 code file(s), 847 changed code line(s)",
+  "totals": {
+    "codeFiles": 11,
+    "codeLines": 847
+  },
+  "files": [
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+      "class": "main",
+      "codeLines": 64,
+      "commentLines": 42
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java",
+      "class": "main",
+      "codeLines": 6,
+      "commentLines": 5
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "class": "main",
+      "codeLines": 71,
+      "commentLines": 44
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+      "class": "main",
+      "codeLines": 61,
+      "commentLines": 40
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "class": "main",
+      "codeLines": 114,
+      "commentLines": 39
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+      "class": "main",
+      "codeLines": 36,
+      "commentLines": 12
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java",
+      "class": "main",
+      "codeLines": 2,
+      "commentLines": 4
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+      "class": "test",
+      "codeLines": 70,
+      "commentLines": 10
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+      "class": "test",
+      "codeLines": 415,
+      "commentLines": 34
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+      "class": "test",
+      "codeLines": 7,
+      "commentLines": 5
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java",
+      "class": "test",
+      "codeLines": 1,
+      "commentLines": 0
+    }
+  ],
+  "skippedFiles": [
+    {
+      "path": "CHANGELOG.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/AGENTS.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/batch-race.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/cancellation-propagation.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/proposal/P0040-batch-race-k.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/task-termination-and-scope.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/en/reference/cooperative-cancellation.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/en/user-guide.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/zh/design/idea-graveyard.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/zh/design/philosophy.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/zh/reference/cooperative-cancellation.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/zh/user-guide.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "verification/race-claims/claims.json",
+      "reason": "not a code path"
+    }
+  ],
+  "lenses": [
+    "M",
+    "C",
+    "D",
+    "S",
+    "V",
+    "T"
+  ],
+  "mode": "sharded",
+  "agents": [
+    {
+      "id": "M",
+      "lenses": [
+        "M"
+      ],
+      "shard": null,
+      "wholeDiff": true,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java"
+      ],
+      "codeLines": 847,
+      "budget": 3,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/M/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/M/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/M/findings.json"
+    },
+    {
+      "id": "C-1",
+      "lenses": [
+        "C"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java"
+      ],
+      "codeLines": 415,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "diff": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/C-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/C-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/C-1/findings.json"
+    },
+    {
+      "id": "D-1",
+      "lenses": [
+        "D"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java"
+      ],
+      "codeLines": 179,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/D-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/D-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/D-1/findings.json"
+    },
+    {
+      "id": "S-1",
+      "lenses": [
+        "S"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java"
+      ],
+      "codeLines": 179,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "diff": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/S-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/S-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/S-1/findings.json"
+    },
+    {
+      "id": "V-1",
+      "lenses": [
+        "V"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java"
+      ],
+      "codeLines": 179,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/V-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/V-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/V-1/findings.json"
+    },
+    {
+      "id": "T-1",
+      "lenses": [
+        "T"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java"
+      ],
+      "codeLines": 415,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "diff": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/T-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/T-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-race-k-2026-11-30/agents/T-1/findings.json"
+    }
+  ],
+  "uncovered": [
+    {
+      "lens": "C",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java"
+      ],
+      "codeLines": 150
+    },
+    {
+      "lens": "D",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java"
+      ],
+      "codeLines": 175
+    },
+    {
+      "lens": "S",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java"
+      ],
+      "codeLines": 175
+    },
+    {
+      "lens": "V",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java"
+      ],
+      "codeLines": 175
+    },
+    {
+      "lens": "T",
+      "shard": 2,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java"
+      ],
+      "codeLines": 78
+    },
+    {
+      "lens": "C",
+      "shard": 3,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java"
+      ],
+      "codeLines": 132
+    },
+    {
+      "lens": "C",
+      "shard": 4,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java"
+      ],
+      "codeLines": 77
+    }
+  ],
+  "limits": {
+    "singleAgentMaxLines": 80,
+    "perLensMaxLines": 400,
+    "shardLines": 200,
+    "minShardLines": 40,
+    "maxAgents": 6,
+    "findingBudget": 12,
+    "singleAgentBudget": 8,
+    "minBudgetPerAgent": 2,
+    "wholeDiffLensMinBudget": 3,
+    "refactorGrowthRatio": 0.3,
+    "maxAcceptedFindings": 5
+  }
+}

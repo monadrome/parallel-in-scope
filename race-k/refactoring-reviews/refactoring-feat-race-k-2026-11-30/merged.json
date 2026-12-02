@@ -1,0 +1,481 @@
+{
+  "agents": [
+    {
+      "id": "M",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 3,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "C-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "seat": "pinned",
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "D-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "S-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "seat": "pinned",
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "V-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "T-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    }
+  ],
+  "findings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+      "symbol": "BatchRaceResult",
+      "refactoring": "Replace duplicated fields/accessors with a retained TaskBatchResult elements delegate and Extract Function for shared value projection; use Replace Delegation with Inheritance only if the public result hierarchy is deliberately redesigned",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T2",
+      "scope": "in-diff",
+      "rationales": [
+        "results, completions, termination, executionExitConfirmed, and unexitedExecutions now repeat TaskBatchResult's storage and public projection, while the constructor already receives that exact frozen object. Keeping one element-result owner makes future observation or exit-summary fixes single-point; winnerIndices and race-specific termination remain in BatchRaceResult."
+      ],
+      "behaviorRisks": [
+        "Must preserve identical list identities or immutability guarantees, accessor results and Javadoc contracts, public method surface, race-specific termination, and winnerValuesOrThrow exception types/messages. Changing public inheritance is itself an API design decision."
+      ],
+      "guardingTests": [
+        "BatchRaceFreezeOrderTest",
+        "BatchRaceKTest",
+        "PublicApiSurfaceTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R1"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+      "symbol": "BatchRaceKTest#awaitIgnoringInterrupts",
+      "refactoring": "Extract Function into a shared test helper and replace the copies in TaskGroupExecutionExitTest, TaskBatchResultExecutionExitTest, and ObservationFutureTest",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "The change adds a fourth implementation of the ignore-interruption-then-restore workload, with only timeout/return-shape variations. One helper makes the test's essential invariant\u2014ignore cooperative cancellation until release and restore the flag\u2014consistent and separately reviewable."
+      ],
+      "behaviorRisks": [
+        "Each test workload must still wait until its release condition, swallow only interruption during that wait, restore the interrupt flag before returning, and preserve existing timeout and returned-value behavior."
+      ],
+      "guardingTests": [
+        "BatchRaceKTest",
+        "ObservationFutureTest",
+        "TaskBatchResultExecutionExitTest",
+        "TaskGroupExecutionExitTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R2"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+      "symbol": "BatchRaceKTest#RejectingExecutor",
+      "refactoring": "Reuse the package-visible TaskGroupTest.RejectingExecutor, or Move Function into a shared executor fixture if its message differences are not intended assertions",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "This is another near-verbatim AbstractExecutorService whose every handoff rejects, already present in TaskGroupTest and two private test copies. Reusing the package-visible fixture removes the new copy without introducing a new production or public concept."
+      ],
+      "behaviorRisks": [
+        "Keep rejection on every execute call, RejectedExecutionException behavior, shutdown state transitions, and any exception-message assertions; existing callers must not depend on fixture identity."
+      ],
+      "guardingTests": [
+        "BatchRaceKTest",
+        "TaskGroupTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R3"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+      "symbol": "BatchRaceKTest#awaitIgnoringInterrupts",
+      "refactoring": "Substitute Algorithm with Uninterruptibles.awaitUninterruptibly",
+      "rules": [
+        "C04"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "The helper manually implements catch-record-retry-restore logic already provided by Guava. Using the standard timed helper makes interrupt restoration and the wait budget easier to reason about."
+      ],
+      "behaviorRisks": [
+        "Keep the 30-second bound and the exact AssertionError type and message when the latch is not released, and restore the worker's interrupt flag only after the wait finishes."
+      ],
+      "guardingTests": [
+        "BatchRaceKTest"
+      ],
+      "mechanizable": true,
+      "sources": [
+        {
+          "agent": "C-1",
+          "rule": "C04"
+        }
+      ],
+      "flags": [],
+      "id": "R4"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+      "symbol": "BatchRaceResult#BatchRaceResult",
+      "refactoring": "Remove Dead Code",
+      "rules": [
+        "D01"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "\u5220\u9664 termination \u7684 verifyNotNull\uff0c\u76f4\u63a5\u8d4b\u503c\uff1b\u8be5\u5305\u79c1\u6709\u6784\u9020\u5668\u4f4d\u4e8e @NullMarked \u5305\u5185\uff0c\u53c2\u6570\u975e @Nullable\uff0c\u552f\u4e00\u8c03\u7528\u65b9 TaskBatch#finishRace \u4e5f\u603b\u662f\u4f20\u5165 deriveRaceTermination \u7684\u975e\u7a7a\u7ed3\u679c\uff0cNullAway \u5df2\u8986\u76d6\u6b64\u7ea6\u675f\u3002"
+      ],
+      "behaviorRisks": [
+        "\u6709\u6548\u8c03\u7528\u8def\u5f84\u65e0\u53ef\u89c2\u5bdf\u53d8\u5316\uff1b\u53ea\u6709\u5185\u90e8\u9519\u8bef\u4f20\u5165 null \u65f6\uff0c\u5f02\u5e38\u4f1a\u4ece\u6784\u9020\u5668\u5904\u7684 VerifyException \u53d8\u4e3a\u540e\u7eed\u89e3\u5f15\u7528\u5904\u7684 NullPointerException\u3002"
+      ],
+      "guardingTests": [
+        "BatchRaceFreezeOrderTest",
+        "BatchRaceKTest"
+      ],
+      "mechanizable": true,
+      "sources": [
+        {
+          "agent": "D-1",
+          "rule": "D01"
+        }
+      ],
+      "flags": [],
+      "id": "R5"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "symbol": "CancellationToken#bindRace",
+      "refactoring": "Remove Dead Code",
+      "rules": [
+        "D02"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "\u5220\u9664\u5305\u79c1\u6709\u5165\u53e3\u7684 checkNotNull(race)\uff1bPar#raceWhileOpen \u5728\u8c03\u7528\u524d\u521a\u6784\u9020\u975e\u7a7a QuorumRace\uff0c\u4e14 @NullMarked \u53c2\u6570\u5df2\u7531 NullAway \u7ea6\u675f\uff0c\u6b64\u5904\u91cd\u590d\u68c0\u67e5\u53ea\u589e\u52a0\u4e00\u6761\u6b63\u5e38\u8def\u5f84\u4e0d\u53ef\u8fbe\u7684\u5206\u652f\u3002"
+      ],
+      "behaviorRisks": [
+        "\u6709\u6548\u8c03\u7528\u8def\u5f84\u65e0\u53ef\u89c2\u5bdf\u53d8\u5316\uff1b\u82e5\u5305\u5185\u4ee3\u7801\u9519\u8bef\u4f20\u5165 null\uff0c\u5931\u8d25\u5c06\u4ece bindRace \u5165\u53e3\u7684 NullPointerException \u79fb\u81f3 lambda \u9996\u6b21\u89e3\u5f15\u7528 race \u65f6\uff0c\u5f02\u5e38\u7c7b\u578b\u4fdd\u6301\u4e3a NullPointerException\u3002"
+      ],
+      "guardingTests": [
+        "BatchRaceFreezeOrderTest",
+        "BatchRaceKTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "D-1",
+          "rule": "D02"
+        }
+      ],
+      "flags": [],
+      "id": "R6"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+      "symbol": "TaskBatch#finishRace",
+      "refactoring": "Extract Function",
+      "rules": [
+        "S03"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "Extract the repeated close-grace budget, barrier waits, and result freeze into a private function shared by finish and finishRace. This makes cleanup-budget, visibility-barrier, and freezing changes apply consistently to normal and race batches while leaving the race decision wait explicit."
+      ],
+      "behaviorRisks": [
+        "Keep the race completion wait before starting the close-grace clock, keep both barriers within the same budget, freeze only after those barriers, and preserve uninterruptible waiting and the caller's interrupt flag."
+      ],
+      "guardingTests": [
+        "BatchRaceFreezeOrderTest",
+        "BatchRaceKTest",
+        "InterruptedResultFreezingTest",
+        "TaskBatchResultExecutionExitTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "S-1",
+          "rule": "S03"
+        }
+      ],
+      "flags": [],
+      "id": "R7"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "symbol": "CancellationToken#bindOutcome",
+      "refactoring": "Replace Objects.requireNonNull with Preconditions.checkNotNull",
+      "rules": [
+        "V01"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "\u4f7f\u8fc1\u79fb\u540e\u7684 timer \u7a7a\u503c\u68c0\u67e5\u91cd\u65b0\u7b26\u5408\u4ed3\u5e93\u7684 Guava \u5206\u7c7b\uff0c\u5e76\u4e0e\u540c\u7c7b\u8c03\u7528\u65b9\u53c2\u6570\u68c0\u67e5\u4fdd\u6301\u4e00\u81f4\uff0c\u907f\u514d\u540e\u7eed\u7ef4\u62a4\u8005\u590d\u5236\u9519\u8bef\u7684\u68c0\u67e5\u5f62\u5f0f\u3002"
+      ],
+      "behaviorRisks": [
+        "\u5fc5\u987b\u4fdd\u7559 NullPointerException \u7c7b\u578b\u3001\u7a7a\u6d88\u606f\u4ee5\u53ca\u4ec5\u5728 timeoutScheduler \u4e3a null \u65f6\u6c42\u503c\u7684\u77ed\u8def\u884c\u4e3a\u3002"
+      ],
+      "guardingTests": [
+        "BatchRaceKTest",
+        "CancellationTokenBindRaceTest",
+        "CancellationTokenTest",
+        "VirtualDeadlineTest"
+      ],
+      "mechanizable": true,
+      "sources": [
+        {
+          "agent": "V-1",
+          "rule": "V01"
+        }
+      ],
+      "flags": [],
+      "id": "R8"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java",
+      "symbol": "CancellationReason#quorumReached",
+      "refactoring": "Complete Declaration Javadoc",
+      "rules": [
+        "V05"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "\u8865\u9f50\u8be5\u516c\u5f00\u5de5\u5382\u65b9\u6cd5\u7684\u7528\u9014\u3001source \u53c2\u6570\u7528\u9014\u548c\u8fd4\u56de\u503c\u5951\u7ea6\uff0c\u4f7f\u8c03\u7528\u8005\u65e0\u9700\u9605\u8bfb TokenOutcomes \u6216\u79c1\u6709\u6784\u9020\u5668\u5373\u53ef\u7406\u89e3\u8bca\u65ad\u6765\u6e90\u5982\u4f55\u88ab\u4fdd\u7559\u3002"
+      ],
+      "behaviorRisks": [
+        "\u4ec5\u8865\u5145 Javadoc\uff1b\u5fc5\u987b\u4fdd\u7559 source \u975e\u7a7a\u7ea6\u675f\u3001QUORUM_REACHED \u5206\u7c7b\u53ca\u539f\u59cb source \u7684\u8bca\u65ad\u8bed\u4e49\u3002"
+      ],
+      "guardingTests": [
+        "BatchRaceKTest",
+        "PublicApiSurfaceTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "V-1",
+          "rule": "V05"
+        }
+      ],
+      "flags": [],
+      "id": "R9"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+      "symbol": "BatchRaceKTest#aDeadlineBeforeTheKthSuccessCancelsTheRace",
+      "refactoring": "Replace Timing with Explicit Signal",
+      "rules": [
+        "T03"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "Inject the existing ManualClock and coordinate its 100 ms advance with an explicit signal that the first candidate has settled. This makes the accepted-prefix-before-deadline interleaving deterministic instead of dependent on scheduler speed."
+      ],
+      "behaviorRisks": [
+        "Keep the 100 ms deadline input and existing assertions unchanged. Candidate zero must settle before the clock advances, the race must retain DEADLINE_EXCEEDED attribution, and the stuck candidate must retain its cancellation and execution-exit behavior."
+      ],
+      "guardingTests": [
+        "BatchRaceKTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "T-1",
+          "rule": "T03"
+        }
+      ],
+      "flags": [],
+      "id": "R10"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+      "symbol": "BatchRaceKTest#concurrentSuccessesYieldExactlyKDistinctWinners",
+      "refactoring": "Replace Derived Expected Value with Worked Example",
+      "rules": [
+        "T02"
+      ],
+      "tier": "T2",
+      "scope": "in-diff",
+      "rationales": [
+        "The identity mapper makes winner indices and winner values indistinguishable, so winner-value projection could incorrectly return indices and still pass. Map each index to a distinct fixed value and validate the reported values against that literal mapping while allowing any two candidates to win."
+      ],
+      "behaviorRisks": [
+        "Preserve three simultaneously released candidates, k = 2, fifty rounds, exactly two distinct winners, and successful termination for each winner. Do not prescribe which candidates win or their completion order."
+      ],
+      "guardingTests": [
+        "BatchRaceKTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "T-1",
+          "rule": "T02"
+        }
+      ],
+      "flags": [],
+      "id": "R11"
+    }
+  ],
+  "conflicts": [
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceKTest.java",
+      "symbol": "BatchRaceKTest#awaitIgnoringInterrupts",
+      "ids": [
+        "R2",
+        "R4"
+      ]
+    }
+  ],
+  "uncovered": [
+    {
+      "lens": "C",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java"
+      ],
+      "codeLines": 150
+    },
+    {
+      "lens": "D",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java"
+      ],
+      "codeLines": 175
+    },
+    {
+      "lens": "S",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java"
+      ],
+      "codeLines": 175
+    },
+    {
+      "lens": "V",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java"
+      ],
+      "codeLines": 175
+    },
+    {
+      "lens": "T",
+      "shard": 2,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java"
+      ],
+      "codeLines": 78
+    },
+    {
+      "lens": "C",
+      "shard": 3,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java"
+      ],
+      "codeLines": 132
+    },
+    {
+      "lens": "C",
+      "shard": 4,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java"
+      ],
+      "codeLines": 77
+    }
+  ],
+  "totals": {
+    "findings": 11,
+    "byTier": {
+      "T0": 2,
+      "T1": 7,
+      "T2": 2
+    },
+    "incompleteAgents": 0,
+    "notPinnedAgents": 0
+  }
+}

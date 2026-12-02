@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "race-k-002068b3-20261201-052006-0462aa",
+  "version": 2,
+  "createdAt": "2026-12-01T05:33:00.317Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "kiro:0"
+      ],
+      "note": "decision after a held cancellation skips the cascade"
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "kiro:1"
+      ],
+      "note": "late deadline cancels losers before child tokens"
+    }
+  ]
+}

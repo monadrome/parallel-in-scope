@@ -1,0 +1,11 @@
+--- .contract-first-assurance/2026-12-01-race-k/candidates/ParRaceKContractCandidatesTest.java	2026-11-30 22:36:57
++++ core/src/test/java/io/github/monadrome/parallelinscope/assurance/ParRaceKContractCandidatesTest.java	2026-11-30 22:37:32
+@@ -964,7 +964,7 @@
+     private static List<TaskTermination.Kind> resultKinds(BatchRaceResult<?> result) {
+         return result.results().stream()
+                 .map(candidate -> candidate.termination().kind())
+-                .toList();
++                .collect(java.util.stream.Collectors.toList());
+     }
+ 
+     private static <T> void assertWinnerAlignment(BatchRaceResult<T> result) throws ExecutionException {

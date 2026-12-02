@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "race-k-a7c2fe70-20261201-053504-06b683",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T05:35:05.313Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "002068b3035fce703a2342797eb00f53de22b5cb",
+    "head": "a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "002068b3035fce703a2342797eb00f53de22b5cb",
+    "to": "a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b",
+    "label": "002068b3..a7c2fe70"
+  },
+  "objective": {
+    "subject": "fix: cancel raceK losers after a held cancellation and defer late deadlines",
+    "body": "Findings from the GPT-5.6-sol seat of round-2 run\nrace-k-002068b3-20261201-052006-0462aa, each reproduced first:\n\n- C01 (kiro:0): a cancel() that committed but had not yet cancelled the\n  token future lost its cascade when a candidate decided the race, because the\n  race completed the token future first; losers kept running. The race commit\n  now always returns the loser cancellation. Regression:\n  BatchRaceFreezeOrderTest#aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers.\n- C02 (kiro:1): a deadline action that lost to the race still cancelled the\n  bound work, inside the window before the race notified child tokens. For a\n  race, a losing deadline now cascades only after the race completes; ordinary\n  batches keep the losing-deadline cascade that\n  CancellationTokenTest#alreadyDispatchedTimerLoserStillCascadesWithInterrupt\n  requires. Regression:\n  BatchRaceFreezeOrderTest#aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin.\n\nMUST: a deciding race cancels its losers whichever transition committed first.\nMUST NOT: a race's losing deadline cancel bound work before the race completes.\n\nRace claims race-decision-cancels-after-lost-commit and\nrace-late-deadline-defers-to-race added; race-commit-before-cancel retargeted.\nFull suite: 3415 tests pass."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "4dc2063f6a442f9f1e417535004fb3d92ec3e0eea38bbbfda704824103508f47",
+    "bytes": 14928,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "status": "M",
+        "additions": 31,
+        "deletions": 9
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "status": "M",
+        "additions": 64,
+        "deletions": 0
+      },
+      {
+        "path": "design/batch-race.md",
+        "status": "M",
+        "additions": 7,
+        "deletions": 2
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 34,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "d888aa7d0cd066998bffd62ff2bcbcd3615470abf553bd91a7791141118f7f31",
+    "bytes": 2232,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

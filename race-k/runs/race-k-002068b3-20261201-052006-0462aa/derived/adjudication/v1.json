@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "race-k-002068b3-20261201-052006-0462aa",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-12-01T05:33:00.346Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro-implementer",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced with a state listener holding cancel() after its commit: the race completed the token future and the loser stayed pending. Fixed: the race commit always returns the loser cancellation. Regression BatchRaceFreezeOrderTest#aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers fails without it.",
+      "confidence": 1
+    },
+    {
+      "clusterId": "C02",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced by firing the deadline from a QUORUM_REACHED state listener: the loser was cancelled while the child token was still RUNNING. Fixed for races only: a losing deadline cascades only once the race is done; ordinary batches keep the cascade CancellationTokenTest#alreadyDispatchedTimerLoserStillCascadesWithInterrupt requires. Regression BatchRaceFreezeOrderTest#aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin.",
+      "confidence": 1
+    }
+  ]
+}

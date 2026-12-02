@@ -1,0 +1,9 @@
+build exit=0
+consumer 1.8 exit=0
+demo 1.8 exit=0
+consumer 17 exit=0
+demo 17 exit=0
+consumer 21 exit=0
+demo 21 exit=0
+consumer 25 exit=0
+demo 25 exit=0

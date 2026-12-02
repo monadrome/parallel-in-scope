@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "race-k-e2006fb7-20261201-062101-6663a5",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T06:21:01.808Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "ea580435418c0e4ad5fc89a967145f8ff57950be",
+    "head": "e2006fb700383351429f4afd0af9bcce914837ac",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "ea580435418c0e4ad5fc89a967145f8ff57950be",
+    "to": "e2006fb700383351429f4afd0af9bcce914837ac",
+    "label": "ea580435..e2006fb7"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "5599a3711320210b141c458d990fb823fce303a087ff9e64b0acc83c53160f28",
+    "bytes": 13035,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "status": "M",
+        "additions": 3,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchInputSnapshotTest.java",
+        "status": "M",
+        "additions": 47,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "status": "M",
+        "additions": 9,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/RequestCancellationTest.java",
+        "status": "M",
+        "additions": 11,
+        "deletions": 0
+      },
+      {
+        "path": "design/batch-race.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "design/task-graph.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "docs/en/reference/diagnostics.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "docs/zh/reference/diagnostics.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "19792e6c82b20a48a717590e509d285fbd4fb0b25378232f9dea4305406fcf4d",
+    "bytes": 733,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "ab4968f174596f430d7082506a207744b32b4b02438b81500a8eeeb32e997051",
+    "bytes": 3572
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "e2006fb700383351429f4afd0af9bcce914837ac",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

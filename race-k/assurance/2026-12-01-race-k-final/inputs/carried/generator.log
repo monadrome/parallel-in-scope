@@ -1,0 +1,65 @@
+[tool] Creating task list: Author contract-derived JUnit 5 candidate tests and candi...
+[tool] status: Completed
+[tool] Reading listing race-k-isolated-gen
+[tool] status: Completed
+[tool] Reading contract.md:1, pom.xml:1
+[tool] Reading listing parallelinscope, listing parallelinscope
+[tool] status: Completed
+[tool] status: Completed
+[tool] Reading Par.java:1, ParRuntime.java:1
+[tool] Reading BatchOptions.java:1, BatchRaceResult.java:1, TaskBatchResult.java:1
+[tool] Reading TaskTermination.java:1, ScopeTermination.java:1, FailureCause.java:1, CancellationReason.java:1, ExecutorWaitReport.java:1
+[tool] status: Completed
+[tool] status: Completed
+[tool] status: Completed
+[tool] Reading ImmediateResult.java:1, ParId.java:1, TaskId.java:1, TaskKey.java:1
+[tool] Reading GroupStart.java:1, GroupStep.java:1, TaskGroupResult.java:1
+[tool] Reading TaskOptions.java:1, ContextExecutors.java:1, JoinPolicy.java:1
+[tool] status: Completed
+[tool] status: Completed
+[tool] status: Completed
+[tool] Reading listing assurance
+[tool] status: Completed
+[tool] Completing #1
+[tool] status: Completed
+[tool] Completing #2
+[tool] status: Completed
+[tool] Creating ParRaceKContractCandidatesTest.java
+[tool] status: Completed
+[tool] Completing #3
+[tool] status: Completed
+[tool] Creating candidates.md
+[tool] status: Completed
+[tool] Completing #4
+[tool] status: Completed
+[tool] Running: mvn -q -o test-compile
+[tool] status: Completed
+[tool] Searching for '^package io\.github\.monadrome\.parallelinscope\.assuranc...' in assurance
+[tool] Searching for 'Thread\.sleep|\.await\(|\.get\(' in assurance
+[tool] Searching for '^## CONTRACT-TDD-[0-9]{3}:|^- \*\*Contract IDs:\*\*|^- \*...' in out
+[tool] Finding {src/test/java/io/github/monadrome/parallelinscope/assura... in race-k-isolated-gen
+[tool] status: Completed
+[tool] status: Completed
+[tool] status: Completed
+[tool] status: Completed
+[tool] Searching for '^ // Covers C-|^ void contractTdd0(1[5-9]|20)_' in assurance
+[tool] Searching for 'Thread\.sleep|TimeUnit\.[A-Z]+\.sleep|\.sleep\(' in assurance
+[tool] Reading listing assurance, listing out, listing parallelinscope
+[tool] status: Completed
+[tool] status: Completed
+[tool] status: Completed
+[tool] Completing #5
+[tool] status: Completed
+[tool] Goal complete
+[tool] status: Completed
+Implemented the contract-first assurance candidates:
+
+- Added 20 JUnit 5 candidates in  
+  `src/test/java/io/github/monadrome/parallelinscope/assurance/ParRaceKContractCandidatesTest.java`
+- Added full candidate specifications in `out/candidates.md`
+- Used stable IDs `CONTRACT-TDD-001` through `CONTRACT-TDD-020`
+- Included `@Timeout(60)`, bounded waits, real executors/interruption, deterministic gates, and `@AfterEach` cleanup
+- Left `src/main` unchanged
+- Verified with `mvn -q -o test-compile`, which completed successfully
+
+Tests were compiled but not executed because the supplied API implementations are stubs.

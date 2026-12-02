@@ -1,0 +1,76 @@
+# Sliding-Window Refill Contract (Event-Driven)
+
+Constrains `SlidingWindowSubmitter`: feeding a batch of prepared elements into the business
+executor up to a window width. This document is the authoritative description of the current
+mechanism; the "historical lessons" section of [interruption-contract.md](interruption-contract.md)
+keeps the history of the old submission-thread defect — for mechanism details this document
+wins.
+
+## Mechanism
+
+1. The calling thread claims the initial window (`min(element count, parallelism)`) first,
+   hands off one by one, and returns the `TaskBatch`; the caller does not wait for refills.
+2. Each submitted element's completion listener, when the element goes terminal, releases its
+   own window slot and itself claims the next unsubmitted index (if a slot is still free and
+   elements remain). Refill therefore happens on **the thread that brought the element to its
+   terminal state**.
+3. Within one batch, a non-reentrant claim gate (a CAS boolean) serializes refills: inline
+   completion (a direct executor or a saturated `CallerRunsPolicy` running the next execution
+   directly on the completing thread) lets the same thread keep claiming inside the gate
+   holder's loop instead of recursing.
+4. The batch's terminal state is published by a `SettableFuture` (the `submitCanceller`): all
+   elements claimed is success, a handoff failure is a shared submission failure, and a
+   cancellation callback abandons the remaining unclaimed elements.
+
+## MUST
+
+- MUST complete the initial window's handoffs on the calling thread, with element views and the
+  token already bound before the handoffs (bind-before-submit unchanged).
+- MUST let each index be claimed by exactly one path: normal refill, cancellation abandonment,
+  and handoff-failure abandonment are mutually exclusive.
+- MUST make cancellation (cancel) claim all unclaimed indices first: the cancellation path
+  itself never submits elements, and a refill mid-handoff disposes of its claimed indices in
+  place — abandoning when the future is found terminal before submission, while already
+  submitted elements run as usual and present their real results externally (see "Cancellation
+  and window consistency").
+- MUST claim nothing once the batch token has committed an interrupting state (fail-fast,
+  timeout, cancellation, propagated cancellation, or a won race): the token commits before it
+  cancels anything, so a refill that the cancellation cascade itself runs abandons the
+  remaining indices instead of handing one to the executor. A handoff of an index claimed
+  before the commit still races its own execution claim (`proposal:P0040`).
+- MUST maintain the window cap: at any moment the batch's in-flight element count does not
+  exceed `parallelism`.
+- MUST apply the same shared adjudication as the initial window when a refill handoff fails
+  (all subsequent elements `FAILED` with `SUBMISSION_REJECTED` and the original cause kept).
+
+## MUST NOT
+
+- MUST NOT keep a resident waiting submission thread per batch; refill must not depend on
+  `take()` from a blocking queue.
+- MUST NOT put refill on the sole deadline timer thread (handoff may block indirectly).
+- MUST NOT replace the business pool with a fixed pool to "throttle"; `execute()` may run user
+  executions synchronously through a direct executor or `CallerRunsPolicy`, and nested liveness
+  relies on the existing mechanisms.
+- MUST NOT let a logging failure change the refill terminal path (quiet logging as usual).
+
+## Resource bound
+
+The framework no longer creates threads for batches waiting to refill: the thread cost drops
+from O(number of concurrent bounded-window batches) to O(1) (depending only on the business
+executor's own threads). A regression through public entries locks this bound: no framework
+thread may sit waiting for a batch's refills.
+
+## Cancellation and window consistency
+
+A regression gates the cancellation point after the claimed element's `execute()` has returned
+(handoff complete, execution not yet running) and requires: when cancellation lands inside the
+refill window, claimed elements execute as usual and present their real results externally,
+while unclaimed elements are abandoned as `FAILED` with `SUBMISSION_REJECTED`; a repeated submit-and-cancel
+hammer over many rounds never reports a ran task as unsubmitted. The TOCTOU window between the
+`settled` check and `execute()` is outside that gating, but behavior in the window follows the
+same semantics (claimed elements run as usual).
+
+## Residuals
+
+- Each historical (terminal) child batch still accumulates one `ParentCancellationLink` node constant on
+  the parent token's listener stack — see the residual record in [cancellation propagation](cancellation-propagation.md#parent-listener-release).

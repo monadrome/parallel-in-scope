@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "race-k-a7c2fe70-20261201-053504-06b683",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-01T05:35:05.322Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/race-k",
+    "name": "race-k",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "002068b3035fce703a2342797eb00f53de22b5cb",
+    "head": "a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "002068b3035fce703a2342797eb00f53de22b5cb",
+    "to": "a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b",
+    "label": "002068b3..a7c2fe70"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "4dc2063f6a442f9f1e417535004fb3d92ec3e0eea38bbbfda704824103508f47",
+    "bytes": 14928,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "status": "M",
+        "additions": 31,
+        "deletions": 9
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/BatchRaceFreezeOrderTest.java",
+        "status": "M",
+        "additions": 64,
+        "deletions": 0
+      },
+      {
+        "path": "design/batch-race.md",
+        "status": "M",
+        "additions": 7,
+        "deletions": 2
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 34,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "d888aa7d0cd066998bffd62ff2bcbcd3615470abf553bd91a7791141118f7f31",
+    "bytes": 2232,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "4cf55f021728948d28fa7d897f69018faa951ebdc70d1e142ab7a24a076a3392",
+    "bytes": 3565
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

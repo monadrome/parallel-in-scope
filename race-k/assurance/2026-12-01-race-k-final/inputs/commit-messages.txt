@@ -1,0 +1,217 @@
+9f1f971305c04deddcfe77e6e4e3905f01b07574
+refactor: close a cancelled race's tally with updateAndGet
+
+Behavior-preserving: the hand-written CAS loop in QuorumRace.cancel becomes
+AtomicReference.updateAndGet (Java 8). PIT left the loop's negated-CAS mutant
+alive because only CAS contention could expose it; the atomic update has no
+such branch. Race claim race-cancel-closes-tally retargeted; guarding tests:
+BatchRaceFreezeOrderTest#cancellingTheRaceFreezesTheAcceptedPrefix.
+----
+ab9d4e93334a8dc3ba727ead20a1897581e0e346
+test: lose a raceK race whose deciding miss is input position 0
+
+PIT on 476010f6 left QuorumRace.accept's decidingMiss < 0 boundary
+mutant (<= 0) alive: no test decided a lost race at position 0. Fails under
+that mutant.
+----
+476010f6630ed1202ae3f7dd9b8d5c2ec0493d8d
+docs: name raceK in the wait-report contract; fail the freeze gate closed
+
+Round-6 review (race-k-e2006fb7-20261201-062101-6663a5), GPT-5.6-sol:
+- C02 (kiro:1): ExecutorWaitReport Javadoc and design/task-graph.md P2/P5 now
+  list Par.raceK with map, mapAndCombine, and runAll.
+- C01 (kiro:0): the zero-grace freeze gate now requires WAITING (TERMINATED
+  means the freeze returned early) and that the loser is still unsettled; the
+  wait helper returns the observed state and throws on timeout.
+----
+e2006fb700383351429f4afd0af9bcce914837ac
+test: cover raceK input and admission failures; document its wait-graph edge
+
+Round-5 review (race-k-ea580435-20261201-060913-7e4e94), GPT-5.6-sol:
+- C01 (kiro:0): the wait-graph test asserted behavior the contracts did not
+  list. raceK records its executor wait like map; design/task-graph.md
+  admission points, ParRuntime.executorWaitReport Javadoc, and the en/zh
+  diagnostics pages now name it.
+- C02 (kiro:1): the zero-grace freeze gate could fail open. The listener now
+  records the freezer's state and the test asserts it was WAITING or
+  TERMINATED; the loser and freezer are settled in finally.
+
+PIT on ea580435 left raceK's admission-failure and shrunk-snapshot paths
+uncovered. New: RequestCancellationTest severs a raceK cancelOn link when the
+deadline admission is rejected, and BatchInputSnapshotTest rejects a null
+element and a snapshot smaller than k before any task runs, releasing the
+admitted token.
+----
+ea580435418c0e4ad5fc89a967145f8ff57950be
+test: cover raceK admission tracking, wait-graph recording, and zero-grace freeze
+
+PIT on a496ba15 left these raceK sites unkilled: Par.raceWhileOpen's
+trackAdmission and executor-wait recording, and TaskBatch.finishRace's wait for
+every element before the freeze. New assertions:
+
+- BatchRaceKTest#anInterruptIgnoringLoserIsReportedAsUnexited checks the
+  runtime counts the unexited loser and reaches quiescence after close.
+- BatchRaceKTest#aNestedRaceOnTheSamePoolIsAnExecutorSelfLoop checks a nested
+  race is recorded in the executor wait graph.
+- BatchRaceFreezeOrderTest#aZeroGraceFreezeWaitsForLosersTheRaceHasNotCancelledYet
+  freezes from a race listener that runs before the losers are cancelled.
+
+PreparedStates.batchOver gains a close-grace overload.
+----
+a496ba158251fb3eef8aec9e205243bc4c098b76
+fix: never cascade a raceK deadline that lost the transition
+
+Round-3 run race-k-a7c2fe70-20261201-053504-06b683, GPT-5.6-sol finding C01
+(kiro:0), reproduced first: gating the losing deadline on race.isDone() left a
+gap, because the race is done before the token bridge notifies child tokens.
+A losing race deadline now never cascades; every winning transition already
+cancels the work (a deciding race after notifying children, cancel() and
+parent propagation through the race's own cancellation).
+
+MUST NOT: a race's losing deadline cancel bound work.
+
+Regression: BatchRaceFreezeOrderTest#aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers
+(fails with the isDone gate), using a new PreparedStates.raceOver overload that
+registers a race listener ahead of the token bridge. Race claim
+race-late-deadline-defers-to-race retargeted. Full suite: 3416 tests pass.
+----
+a7c2fe70d78ff0183be9d631aa55f79d8bccfa5b
+fix: cancel raceK losers after a held cancellation and defer late deadlines
+
+Findings from the GPT-5.6-sol seat of round-2 run
+race-k-002068b3-20261201-052006-0462aa, each reproduced first:
+
+- C01 (kiro:0): a cancel() that committed but had not yet cancelled the
+  token future lost its cascade when a candidate decided the race, because the
+  race completed the token future first; losers kept running. The race commit
+  now always returns the loser cancellation. Regression:
+  BatchRaceFreezeOrderTest#aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers.
+- C02 (kiro:1): a deadline action that lost to the race still cancelled the
+  bound work, inside the window before the race notified child tokens. For a
+  race, a losing deadline now cascades only after the race completes; ordinary
+  batches keep the losing-deadline cascade that
+  CancellationTokenTest#alreadyDispatchedTimerLoserStillCascadesWithInterrupt
+  requires. Regression:
+  BatchRaceFreezeOrderTest#aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin.
+
+MUST: a deciding race cancels its losers whichever transition committed first.
+MUST NOT: a race's losing deadline cancel bound work before the race completes.
+
+Race claims race-decision-cancels-after-lost-commit and
+race-late-deadline-defers-to-race added; race-commit-before-cancel retargeted.
+Full suite: 3415 tests pass.
+----
+002068b3035fce703a2342797eb00f53de22b5cb
+fix: close adversarial-review races in Par.raceK
+
+Findings from the GPT-5.6-sol seat of run
+race-k-e5806077-20261201-044845-8921b5, each reproduced first:
+
+- C01 (kiro:0): cancelling a running loser ran its refill, which handed an
+  unclaimed element to the executor after the decision; a rejection then read
+  SUBMISSION_REJECTED instead of QUORUM_REACHED. The refill now claims nothing
+  once the batch token committed an interrupting state. This also closes the
+  same window under fail-fast. Regression:
+  BatchRaceKTest#theDecisionClaimsNoFurtherElement (fails 3/3 without it).
+- C02 (kiro:1): losers were interrupted before child tokens learned of the
+  win, so an inline nested scope finished SUCCESS. The race now commits the
+  token, completes (cancelling child tokens through the token future), and only
+  then cancels losers. Regression:
+  BatchRaceKTest#anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt.
+- C03 (kiro:2): an explicit or parent cancellation left the tally open, so a
+  late success joined winnerIndices. QuorumRace.cancel closes the tally first.
+  Regression: BatchRaceFreezeOrderTest#cancellingTheRaceFreezesTheAcceptedPrefix.
+- C04 (kiro:3): winners were copied per success (O(k^2)); now an O(1) chain.
+- C05 (kiro:4): ScopeTermination SUCCESS Javadoc now names the scope's success
+  condition, which for raceK is k successes.
+
+MUST: the sliding window claims no index once the batch token has committed
+an interrupting state (design/sliding-window-refill.md).
+MUST: a decided race commits the token, then completes, then cancels losers.
+MUST: cancelling a race freezes its accepted prefix.
+
+Race claims: race-commit-before-cancel retargeted; race-complete-before-interrupt,
+race-cancel-closes-tally, window-stops-after-token-commit added.
+Full suite: 3413 tests pass.
+----
+404f88670f5623abef4490dee266932d1992141f
+fix: complete a decided raceK race with null however it was decided
+
+PIT showed the race's success/failure completion was unobservable: the
+token's state, winnerIndices(), and decidingMiss() carry the outcome, the
+token's future value is never read, and finishRace ignores the race's value.
+The two equivalent mutants (negated and boundary-shifted decidingMiss < 0)
+disappear with the branch. No behavior change.
+
+Adds coverage PIT reported missing: an open race's diagnostic tally
+(BatchRaceFreezeOrderTest.anOpenRaceDescribesItsTally) and
+BatchRaceResult.completions() in the k-th-success test.
+----
+e5806077e47ff81a115207fa4392f7b1c6241c4e
+test: give raceK contention winners values distinct from their indices
+
+Refactoring-review R11: the identity mapper let winnerValuesOrThrow return
+indices and still pass. Each candidate now returns reply-<index>, and the values
+are checked against the winners' indices.
+----
+3b251d86415df3e6cfbb89094a6d72cd97e9a167
+refactor: apply refactoring-review findings R3 R4 R7 R8 R9
+
+Behavior-preserving; test assertions unchanged.
+
+- R7: TaskBatch.finish and finishRace share awaitBarriersAndFreeze; the race
+  wait still precedes the close-grace clock (guards: BatchRaceKTest,
+  BatchRaceFreezeOrderTest, InterruptedResultFreezingTest,
+  TaskBatchResultExecutionExitTest).
+- R8: CancellationToken.bindOutcome uses checkNotNull(timer), same NPE type
+  and null message (guards: CancellationTokenTest, VirtualDeadlineTest).
+- R9: Javadoc for CancellationReason.quorumReached (PublicApiSurfaceTest).
+- R4: BatchRaceKTest.awaitIgnoringInterrupts uses
+  Uninterruptibles.awaitUninterruptibly with the same bound and error.
+- R3: BatchRaceKTest reuses TaskGroupTest.RejectingExecutor.
+----
+3974d8220ddc29f5d02f2f62f025525e93e5762e
+test: register the raceK ordering claims and gate the freeze-order window
+
+Adds race-commit-before-cancel and race-freeze-awaits-decision to the race-claim
+registry, a PreparedStates.raceOver fixture, and BatchRaceFreezeOrderTest, which
+holds the settling thread between the settle pin and the race listener.
+----
+ca4a724e402cc5785ef5033342953c0e8f2d5a8a
+refactor: keep the join-policy bind callback at its registered race-claim position
+
+Extracts the join-policy outcome into CancellationToken.joinOutcome so the
+cancel-commit-before-cancel race-claim mutation matches its source text again.
+No behavior change; test assertions unchanged.
+----
+30668767c43dce321f3445f5d8fd00f56784f1a1
+feat: add Par.raceK, the first k successes win and the rest are cancelled
+
+Lands proposal:P0040 as the live contract design/batch-race.md.
+
+MUST: raceK accepts at most k successful input positions, in the order the
+race accepts settle-time terminations; successful nulls and repeated inputs
+count independently.
+MUST: a won race reads ScopeTermination SUCCESS; unfinished candidates are
+cancelled with interruption and read CancellationReason.Kind.QUORUM_REACHED;
+nested scopes inside them read CANCELLED_BY_PARENT_SCOPE.
+MUST: the miss that leaves fewer than k successes reachable decides the race
+with that miss's own FailureCause or cancellation reason, without waiting for
+blocked candidates; the rest read ABORTED_BY_FAIL_FAST.
+MUST: deadline, cancelOn, and enclosing-scope cancellation that commit first
+end the race as CANCELLED with their usual attribution.
+MUST: once decided, no further element is handed off, and no later event
+changes the frozen winners or termination.
+MUST: invalid k, null/empty input, and JoinPolicy.AWAIT_ALL are rejected with
+IllegalArgumentException before any work is submitted or cancelOn subscribed.
+MUST NOT: report a won race as a cancelled scope, or promise that interrupted
+candidates have exited (executionExitConfirmed reports it).
+MUST NOT: change bind outcomes of map, mapAndCombine, runAll, or groups.
+
+Public API: Par.raceK, BatchRaceResult, CancellationReason.Kind.QUORUM_REACHED,
+CancellationReason.quorumReached(String). Internal: CancellationToken.State
+QUORUM_REACHED, CancellationToken.bindRace, QuorumRace.
+
+assurance: REQUIRED (new public operation with cancellation, interruption,
+and attribution semantics); run pending after this commit.
+----

@@ -1,0 +1,7 @@
+candidate_id,source_contract_id,contract_id,target_path,archive_path,status,reason
+CONTRACT-TDD-004,C-003,,verification/contract-tests/,,blocked,"Eligible (new coverage, passed, reverse-verified). The main assurance agent also implemented the change, so promotion needs a fresh assurance or maintenance context, and root AGENTS.md keeps the implementer out of verification/contract-tests/"
+CONTRACT-TDD-005,C-004,,verification/contract-tests/,,blocked,"Eligible; same implementer-ownership block as CONTRACT-TDD-004"
+CONTRACT-TDD-009,C-013,,verification/contract-tests/,,blocked,"Eligible; same implementer-ownership block as CONTRACT-TDD-004"
+CONTRACT-TDD-013,C-014,,verification/contract-tests/,,blocked,"Eligible; same implementer-ownership block as CONTRACT-TDD-004"
+CONTRACT-TDD-018,C-026,,verification/contract-tests/,,blocked,"Eligible; same implementer-ownership block as CONTRACT-TDD-004"
+CONTRACT-TDD-020,C-032,,verification/contract-tests/,,blocked,"Eligible; same implementer-ownership block as CONTRACT-TDD-004"

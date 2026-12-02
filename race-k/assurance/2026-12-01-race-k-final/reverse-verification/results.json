@@ -1,0 +1,154 @@
+[
+  {
+    "candidate": "CONTRACT-TDD-003",
+    "contract": "C-002",
+    "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+    "argv": [
+      "mvn",
+      "-o",
+      "test",
+      "-Dtest=ParRaceKContractCandidatesTest#contractTdd003_*",
+      "-Dspotless.check.skip=true",
+      "-Dsurefire.failIfNoSpecifiedTests=false",
+      "-Djacoco.skip=true"
+    ],
+    "exitCode": 0,
+    "expectedFailure": false,
+    "compiled": true,
+    "restored": true,
+    "log": "reverse-verification/CONTRACT-TDD-003.log"
+  },
+  {
+    "candidate": "CONTRACT-TDD-004",
+    "contract": "C-003",
+    "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+    "argv": [
+      "mvn",
+      "-o",
+      "test",
+      "-Dtest=ParRaceKContractCandidatesTest#contractTdd004_*",
+      "-Dspotless.check.skip=true",
+      "-Dsurefire.failIfNoSpecifiedTests=false",
+      "-Djacoco.skip=true"
+    ],
+    "exitCode": 1,
+    "expectedFailure": true,
+    "compiled": true,
+    "restored": true,
+    "log": "reverse-verification/CONTRACT-TDD-004.log"
+  },
+  {
+    "candidate": "CONTRACT-TDD-005",
+    "contract": "C-004",
+    "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+    "argv": [
+      "mvn",
+      "-o",
+      "test",
+      "-Dtest=ParRaceKContractCandidatesTest#contractTdd005_*",
+      "-Dspotless.check.skip=true",
+      "-Dsurefire.failIfNoSpecifiedTests=false",
+      "-Djacoco.skip=true"
+    ],
+    "exitCode": 1,
+    "expectedFailure": true,
+    "compiled": true,
+    "restored": true,
+    "log": "reverse-verification/CONTRACT-TDD-005.log"
+  },
+  {
+    "candidate": "CONTRACT-TDD-009",
+    "contract": "C-013",
+    "file": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+    "argv": [
+      "mvn",
+      "-o",
+      "test",
+      "-Dtest=ParRaceKContractCandidatesTest#contractTdd009_*",
+      "-Dspotless.check.skip=true",
+      "-Dsurefire.failIfNoSpecifiedTests=false",
+      "-Djacoco.skip=true"
+    ],
+    "exitCode": 1,
+    "expectedFailure": true,
+    "compiled": true,
+    "restored": true,
+    "log": "reverse-verification/CONTRACT-TDD-009.log"
+  },
+  {
+    "candidate": "CONTRACT-TDD-013",
+    "contract": "C-014",
+    "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+    "argv": [
+      "mvn",
+      "-o",
+      "test",
+      "-Dtest=ParRaceKContractCandidatesTest#contractTdd013_*",
+      "-Dspotless.check.skip=true",
+      "-Dsurefire.failIfNoSpecifiedTests=false",
+      "-Djacoco.skip=true"
+    ],
+    "exitCode": 1,
+    "expectedFailure": true,
+    "compiled": true,
+    "restored": true,
+    "log": "reverse-verification/CONTRACT-TDD-013.log"
+  },
+  {
+    "candidate": "CONTRACT-TDD-017",
+    "contract": "C-024",
+    "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+    "argv": [
+      "mvn",
+      "-o",
+      "test",
+      "-Dtest=ParRaceKContractCandidatesTest#contractTdd017_*",
+      "-Dspotless.check.skip=true",
+      "-Dsurefire.failIfNoSpecifiedTests=false",
+      "-Djacoco.skip=true"
+    ],
+    "exitCode": 0,
+    "expectedFailure": false,
+    "compiled": true,
+    "restored": true,
+    "log": "reverse-verification/CONTRACT-TDD-017.log"
+  },
+  {
+    "candidate": "CONTRACT-TDD-018",
+    "contract": "C-026",
+    "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+    "argv": [
+      "mvn",
+      "-o",
+      "test",
+      "-Dtest=ParRaceKContractCandidatesTest#contractTdd018_*",
+      "-Dspotless.check.skip=true",
+      "-Dsurefire.failIfNoSpecifiedTests=false",
+      "-Djacoco.skip=true"
+    ],
+    "exitCode": 1,
+    "expectedFailure": true,
+    "compiled": true,
+    "restored": true,
+    "log": "reverse-verification/CONTRACT-TDD-018.log"
+  },
+  {
+    "candidate": "CONTRACT-TDD-020",
+    "contract": "C-032",
+    "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationReason.java",
+    "argv": [
+      "mvn",
+      "-o",
+      "test",
+      "-Dtest=ParRaceKContractCandidatesTest#contractTdd020_*",
+      "-Dspotless.check.skip=true",
+      "-Dsurefire.failIfNoSpecifiedTests=false",
+      "-Djacoco.skip=true"
+    ],
+    "exitCode": 1,
+    "expectedFailure": true,
+    "compiled": true,
+    "restored": true,
+    "log": "reverse-verification/CONTRACT-TDD-020.log"
+  }
+]
