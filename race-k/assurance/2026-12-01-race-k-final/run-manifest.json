@@ -39,7 +39,7 @@
     "dirty": false
   },
   "finalHead": "9f1f971305c04deddcfe77e6e4e3905f01b07574",
-  "status": "inconclusive",
+  "status": "pass",
   "requiredGates": [
     "full-suite",
     "consumer",
@@ -51,7 +51,7 @@
   ],
   "checks": {
     "full-suite": "pass",
-    "consumer": "inconclusive",
+    "consumer": "pass",
     "pit": "pass",
     "independent-review": "pass",
     "docs": "pass",
@@ -346,6 +346,20 @@
       "exitCode": 1,
       "stdout": "reverse-verification/CONTRACT-TDD-020.log",
       "stderr": "reverse-verification/CONTRACT-TDD-020.log"
+    },
+    {
+      "phase": "consumer-ci",
+      "argv": [
+        "gh",
+        "run",
+        "view",
+        "46798336740",
+        "--json",
+        "jobs"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-ci.txt",
+      "stderr": "logs/consumer-ci.txt"
     }
   ],
   "artifacts": {
@@ -353,8 +367,8 @@
     "contract-gaps.md": "bc258737e260ac9fdfa0595294841c2c21883c103160e579b59d8b43d65f639d",
     "candidate-status.csv": "1b9bad421c28d7a4d7ffb5aba497baaa7881b0afa0dddcf4d3b569f905148d97",
     "promotion-status.csv": "81266aae58702e4c305a6804b5a89194f16598dd6a56aef505ccfc77d764c68a",
-    "verification-summary.md": "65d4756a13aee147b9bb611d53dd43bd0b72b26eff8c5962c6fda10b25b816db",
-    "report.md": "3cae61a5677c7e8d4accf0c90f0f374618698c4b308bf65e0a8e74d6575c9fde",
+    "verification-summary.md": "306968f290f7ba134419eb00f042f6efdc2ac02e6d6180506161c3e34fe41f00",
+    "report.md": "634f7fb212c7886227f309c159156bf129cdf07ffe4a423fd83193843dbf5149",
     "adaptation-1.diff": "c2335bb435f10b20b1d86fb99feba215db677f9a716251615ce8c944c5f6de31",
     "candidates/ParRaceKContractCandidatesTest.java": "a427a345270d38873a815f9d648ef06fc337b192d6cd1c183dea2d3d93d16549",
     "candidates/candidates.md": "70ee176ec6b6b111ccb9b19f18415a2b67863677c5975d9b7b5ee03041cb4de4",
@@ -378,7 +392,8 @@
     "reverse-verification/CONTRACT-TDD-013.log": "ba9555267c09e6b566ffabdb5c4037de15215d16810d016ffcc2aaea679bf4af",
     "reverse-verification/CONTRACT-TDD-017.log": "7932f7b3ac8736862b0d98030c40e5861ebbcece56b3a52a028f5612cda1a926",
     "reverse-verification/CONTRACT-TDD-018.log": "4fac5a596f66adefc73f786a06f0c2557d71d457cb33dda716eb3166f109cea8",
-    "reverse-verification/CONTRACT-TDD-020.log": "cfb48153fb27e39f433c927ace57f50472e4c710b71ba7c3c25305db4e5ff3d1"
+    "reverse-verification/CONTRACT-TDD-020.log": "cfb48153fb27e39f433c927ace57f50472e4c710b71ba7c3c25305db4e5ff3d1",
+    "logs/consumer-ci.txt": "f8c809b37484a136f32e369744fb27389909ef52ec527c9341fdedd58a2b8553"
   },
   "acceptedExceptions": [
     {

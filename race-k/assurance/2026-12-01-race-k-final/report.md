@@ -54,7 +54,7 @@ attribution defects; they are recorded in the fix commit messages and `design/ba
 ## 7. Documentation to add
 
 G-6: one sentence in `design/batch-race.md` (The decision) that the deciding rejection keeps the
-batch's `SubmissionException` shape.
+batch's `SubmissionException` shape. Landed on `feat/race-k` as `7bb1c6b2` after this run.
 
 ## 8. Verification status
 
@@ -69,12 +69,15 @@ batch's `SubmissionException` shape.
 | Refactoring review | pass |
 | Docs | pass |
 | Hidden contract regression job | pass (status only) |
-| Consumer (runtime matrix) | inconclusive: pass locally on JDK 8, 17, 21, 25; JDK 11 only in CI |
+| Consumer (runtime matrix) | pass: locally on JDK 8, 17, 21, 25; all five JDKs, including 11, in CI run 46798336740 at the rebased head `1d3fe964` (`logs/consumer-ci.txt`) |
 | Promotion | blocked (implementer owns this run) |
 
 ## 9. Remaining uncertainty
 
-The runtime-consumer job on JDK 11 has not run for this head. A CI run of the head must pass it
-before this gate can pass; that needs a push, which is a delivery step outside this run.
+The JDK 11 consumer evidence comes from the rebased head `1d3fe964`, not from `9f1f9713`. The
+production-source difference between them is upstream's removal of
+`TaskExitObservation.enqueued()` plus Javadoc wording; no raceK source changed
+(`logs/consumer-ci.txt`). Promotion of the six eligible candidates stays blocked until a
+non-implementer session owns it.
 
-Final gate: INCONCLUSIVE
+Final gate: PASS WITH ACCEPTED EXCEPTIONS

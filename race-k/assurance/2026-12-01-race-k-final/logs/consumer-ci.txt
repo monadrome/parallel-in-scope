@@ -1,0 +1,15 @@
+CI run 46798336740 at 1d3fe9640e9f6917a646cf5283c244ebd0a3ec4c (feat/race-k, PR #109): https://github.com/monadrome/parallel-in-scope/actions/runs/46798336740
+runtime-consumer (25): success https://github.com/monadrome/parallel-in-scope/actions/runs/46798336740/job/143178086546
+runtime-consumer (17): success https://github.com/monadrome/parallel-in-scope/actions/runs/46798336740/job/143178086878
+runtime-consumer (8): success https://github.com/monadrome/parallel-in-scope/actions/runs/46798336740/job/143178086890
+runtime-consumer (21): success https://github.com/monadrome/parallel-in-scope/actions/runs/46798336740/job/143178086964
+runtime-consumer (11): success https://github.com/monadrome/parallel-in-scope/actions/runs/46798336740/job/143178087267
+
+Production-source diff from the run head 9f1f9713 to 1d3fe9640e9f6917a646cf5283c244ebd0a3ec4c (core/src/main):
+ .../monadrome/parallelinscope/TaskBatch.java       |  4 +--
+ .../parallelinscope/TaskExitObservation.java       | 41 +++++++++++-----------
+ .../monadrome/parallelinscope/TaskFuture.java      |  2 +-
+ 3 files changed, 24 insertions(+), 23 deletions(-)
+
+The diff is the rebase onto dev/v0.6.0: upstream's removal of TaskExitObservation.enqueued()
+and Javadoc wording in TaskBatch and TaskFuture. No raceK source changed.

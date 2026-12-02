@@ -39,7 +39,7 @@ repository and contained no production source, existing tests, hidden suite, or 
 | independent-review | pass | 8 adversarial rounds, Kimi (`kimi-code-cn/k3.1-pro`) and GPT (`gpt-5.6-sol`) seats; all findings fixed; rounds 7 and 8 found none; round 8 approved the PIT dispositions (`inputs/evidence/review-r8-*.json`) |
 | refactoring-review | pass | 6 pinned detectors; 5 findings applied, the rest dispositioned (`inputs/evidence/refactoring-review-report.md`) |
 | docs | pass | doc gates and spotless pass |
-| consumer | inconclusive | runtime-consumer matrix passed locally on JDK 8, 17, 21, 25 (`inputs/evidence/consumer-matrix-local.txt`); JDK 11 is not installed here and only the CI job covers it |
+| consumer | pass | runtime-consumer matrix passed locally on JDK 8, 17, 21, 25 (`inputs/evidence/consumer-matrix-local.txt`) and on JDK 8, 11, 17, 21, 25 in CI run 46798336740 at the rebased head `1d3fe964` (`logs/consumer-ci.txt`) |
 
 PIT raw counts and dispositions are kept separately in `inputs/evidence/pit-dispositions.md`;
 the `TIMED_OUT` raw status is not rewritten.
