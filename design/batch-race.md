@@ -54,7 +54,9 @@ acceptance order, including on an unsuccessful race; `winnerValuesOrThrow()` ret
 termination in input order. A non-winner that settles before cancellation reaches it keeps that
 result, even another success, so filtering the successes need not recover the winners. A handoff
 failure keeps the [window's shared rejection](sliding-window-refill.md) for the unsubmitted
-suffix; candidates already handed off may still supply enough successes.
+suffix; candidates already handed off may still supply enough successes. A rejection that
+decides the race keeps the batch shape: its `FailureCause.Kind` is `SUBMISSION_REJECTED`, and its
+throwable is a `SubmissionException` whose cause is the executor's `RejectedExecutionException`.
 
 ## Mechanism
 
