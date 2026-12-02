@@ -271,7 +271,7 @@ class BatchRaceKTest {
     @Test
     void parallelismBelowKStillWinsWithoutWideningTheWindow() throws Exception {
         /* This test checks the window invariant through raceK on whatever schedule occurs; it does
-         * not force the schedule on which a widened initial window would show. The deterministic
+         * not force the schedule on which a widened initial window would show. The submitter-level
          * check of the initial window size is SlidingWindowSubmitterTest#honorsBatchParallelism.
          * A candidate's window slot is released only after its body has returned, so at every
          * handoff the outstanding count (handoffs, including this one, minus returned bodies) is
