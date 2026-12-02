@@ -27,11 +27,13 @@
       "docs: name raceK in the wait-report contract; fail the freeze gate closed",
       "test: lose a raceK race whose deciding miss is input position 0",
       "refactor: close a cancelled race's tally with updateAndGet",
-      "docs: state the throwable a deciding rejection carries in raceK"
+      "docs: state the throwable a deciding rejection carries in raceK",
+      "chore: record delivery race-k",
+      "fix: put QuorumRace and BatchRaceResult in PIT batch C"
     ],
-    "files": 34,
-    "insertions": 2000,
-    "deletions": 166
+    "files": 36,
+    "insertions": 2729,
+    "deletions": 167
   },
   "reviews": {
     "adversarial": [
@@ -669,7 +671,9 @@
     ]
   },
   "gates": {
-    "failures": {}
+    "failures": {
+      "docs CI (PIT inventory)": 1
+    }
   },
   "pit": [
     {
@@ -724,5 +728,5 @@
     "cost": null,
     "currency": null
   },
-  "notes": "Gate-failure counts not tracked in-session; contract-first assurance INCONCLUSIVE pending the JDK 11 consumer job in PR CI"
+  "notes": "Other gate-failure counts not tracked in-session; contract-first assurance consumer gate closed by PR CI JDK 11"
 }
