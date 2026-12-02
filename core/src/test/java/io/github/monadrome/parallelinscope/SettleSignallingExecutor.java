@@ -18,6 +18,7 @@ final class SettleSignallingExecutor extends AbstractExecutorService {
     private final CountDownLatch handedOff;
     private final CountDownLatch markedRunReturned = new CountDownLatch(1);
     private final AtomicReference<Thread> markedRun = new AtomicReference<>();
+    private volatile Runnable beforeHandoff = () -> {};
 
     SettleSignallingExecutor(ExecutorService delegate, int expectedHandoffs) {
         this.delegate = delegate;
@@ -34,6 +35,14 @@ final class SettleSignallingExecutor extends AbstractExecutorService {
         return markedRunReturned;
     }
 
+    /**
+     * Runs {@code hook} on the handing-off thread before each handoff reaches the delegate, so the
+     * handed-off task cannot have started when the hook observes state.
+     */
+    void beforeEachHandoff(Runnable hook) {
+        beforeHandoff = hook;
+    }
+
     /** Counted down after each handoff to the delegate. */
     CountDownLatch handedOff() {
         return handedOff;
@@ -41,6 +50,7 @@ final class SettleSignallingExecutor extends AbstractExecutorService {
 
     @Override
     public void execute(Runnable command) {
+        beforeHandoff.run();
         delegate.execute(() -> {
             try {
                 command.run();
