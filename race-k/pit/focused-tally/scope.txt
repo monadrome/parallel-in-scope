@@ -1,0 +1,2 @@
+classes=io.github.monadrome.parallelinscope.QuorumRace$Tally tests=io.github.monadrome.parallelinscope.BatchRaceKTest#aMissIsToleratedWhileKSuccessesRemainReachable
+exit=0
