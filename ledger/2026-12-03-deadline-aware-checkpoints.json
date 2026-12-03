@@ -1,0 +1,419 @@
+{
+  "schemaVersion": "process-ledger/v1",
+  "id": "2026-12-03-deadline-aware-checkpoints",
+  "date": "2026-12-03",
+  "topic": "deadline-aware-checkpoints",
+  "routes": [
+    "concurrency",
+    "contract"
+  ],
+  "implementer": {
+    "agent": "kiro",
+    "model": "claude-opus-5.5"
+  },
+  "change": {
+    "commits": [
+      "feat: make checkpoints deadline-aware and add Checkpoints.onCancellation",
+      "fix: use checkNotNull and add CancellationHooks to PIT batch C",
+      "fix: escalate a combine's own deadline commit to the batch token",
+      "refactor: apply refactoring-review findings R1 R2 R4 R6",
+      "test: drive the expired-deadline abort test with the manual clock",
+      "test: cover deadline adapter paths PIT found unchecked",
+      "fix: close adversarial-review findings in deadline-aware checkpoints",
+      "fix: close round-2 review findings in deadline-aware checkpoints",
+      "fix: record an ancestor's decision instead of a backstop TIMEOUT",
+      "fix: attribute a value returned after an abort as the cancellation",
+      "fix: freeze a value attributed as a cancellation without tripping invariants",
+      "test: pin the adapter and hook mechanisms that mutation testing found unchecked",
+      "test: make the mutation-gap tests deterministic",
+      "test: cover the entry re-check and close a masked ancestor-propagation case",
+      "test: attribute a group member that settles after its abort as cancelled",
+      "docs: archive deadline-aware checkpoints PIT evidence"
+    ],
+    "files": 57,
+    "insertions": 4030,
+    "deletions": 191
+  },
+  "reviews": {
+    "adversarial": [
+      {
+        "runId": "deadline-aware-checkpoints-fa980849-20261203-094641-bc9683",
+        "status": "completed",
+        "systems": [
+          {
+            "agent": "codex",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 537523,
+            "findings": {
+              "total": 1,
+              "adjudicated": 1,
+              "confirmed": 1,
+              "rejected": 0,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": {
+              "inputTokens": null,
+              "outputTokens": null,
+              "totalTokens": 128844,
+              "cost": null,
+              "currency": null
+            }
+          },
+          {
+            "agent": "kiro",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 749090,
+            "findings": {
+              "total": 4,
+              "adjudicated": 4,
+              "confirmed": 3,
+              "rejected": 1,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": null
+          }
+        ],
+        "clusters": {
+          "total": 4,
+          "adjudicated": 4,
+          "confirmed": 3,
+          "rejected": 1,
+          "neutral": 0,
+          "uncertain": 0,
+          "pending": 0
+        },
+        "usage": {
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": 128844,
+          "systemsWithUsage": 1,
+          "systemsTotal": 2,
+          "costsByCurrency": []
+        }
+      },
+      {
+        "runId": "deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b",
+        "status": "completed",
+        "systems": [
+          {
+            "agent": "codex",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 261434,
+            "findings": {
+              "total": 1,
+              "adjudicated": 1,
+              "confirmed": 0,
+              "rejected": 1,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": {
+              "inputTokens": null,
+              "outputTokens": null,
+              "totalTokens": 136214,
+              "cost": null,
+              "currency": null
+            }
+          },
+          {
+            "agent": "kiro",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 725468,
+            "findings": {
+              "total": 4,
+              "adjudicated": 4,
+              "confirmed": 4,
+              "rejected": 0,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": null
+          }
+        ],
+        "clusters": {
+          "total": 5,
+          "adjudicated": 5,
+          "confirmed": 4,
+          "rejected": 1,
+          "neutral": 0,
+          "uncertain": 0,
+          "pending": 0
+        },
+        "usage": {
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": 136214,
+          "systemsWithUsage": 1,
+          "systemsTotal": 2,
+          "costsByCurrency": []
+        }
+      },
+      {
+        "runId": "deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016",
+        "status": "completed",
+        "systems": [
+          {
+            "agent": "codex",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 337980,
+            "findings": {
+              "total": 2,
+              "adjudicated": 2,
+              "confirmed": 1,
+              "rejected": 1,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": {
+              "inputTokens": null,
+              "outputTokens": null,
+              "totalTokens": 100106,
+              "cost": null,
+              "currency": null
+            }
+          },
+          {
+            "agent": "kiro",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 394059,
+            "findings": {
+              "total": 2,
+              "adjudicated": 2,
+              "confirmed": 1,
+              "rejected": 1,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": null
+          }
+        ],
+        "clusters": {
+          "total": 3,
+          "adjudicated": 3,
+          "confirmed": 2,
+          "rejected": 1,
+          "neutral": 0,
+          "uncertain": 0,
+          "pending": 0
+        },
+        "usage": {
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": 100106,
+          "systemsWithUsage": 1,
+          "systemsTotal": 2,
+          "costsByCurrency": []
+        }
+      }
+    ],
+    "refactoring": [
+      {
+        "run": "refactoring-feat-deadline-aware-checkpoints-2026-12-03",
+        "head": "6f7b259be870863e14bacfbdb1d8405c4bf3f218",
+        "incompleteAgents": 0,
+        "findings": [
+          {
+            "id": "R1",
+            "rules": [
+              "M05"
+            ],
+            "tier": "T1",
+            "scope": "in-diff",
+            "mechanizable": false,
+            "disposition": "applied"
+          },
+          {
+            "id": "R2",
+            "rules": [
+              "M06"
+            ],
+            "tier": "T0",
+            "scope": "in-diff",
+            "mechanizable": false,
+            "disposition": "applied"
+          },
+          {
+            "id": "R3",
+            "rules": [
+              "S03"
+            ],
+            "tier": "T1",
+            "scope": "in-diff",
+            "mechanizable": false,
+            "disposition": "rejected"
+          },
+          {
+            "id": "R4",
+            "rules": [
+              "S01"
+            ],
+            "tier": "T0",
+            "scope": "in-diff",
+            "mechanizable": false,
+            "disposition": "applied"
+          },
+          {
+            "id": "R5",
+            "rules": [
+              "V04"
+            ],
+            "tier": "T0",
+            "scope": "in-diff",
+            "mechanizable": false,
+            "disposition": "rejected"
+          },
+          {
+            "id": "R6",
+            "rules": [
+              "V05"
+            ],
+            "tier": "T0",
+            "scope": "in-diff",
+            "mechanizable": false,
+            "disposition": "applied"
+          },
+          {
+            "id": "R7",
+            "rules": [
+              "T03"
+            ],
+            "tier": "T1",
+            "scope": "in-diff",
+            "mechanizable": false,
+            "disposition": "applied"
+          },
+          {
+            "id": "R8",
+            "rules": [
+              "T04"
+            ],
+            "tier": "T1",
+            "scope": "in-diff",
+            "mechanizable": false,
+            "disposition": "deferred"
+          }
+        ]
+      }
+    ]
+  },
+  "gates": {
+    "failures": {
+      "preflight": 1,
+      "pit": 2,
+      "assurance": 1
+    }
+  },
+  "pit": [
+    {
+      "source": "verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/focused-taskgroup.xml",
+      "statuses": {
+        "KILLED": 70,
+        "NO_COVERAGE": 7,
+        "SURVIVED": 14,
+        "TIMED_OUT": 4
+      },
+      "total": 95,
+      "inconclusive": 4,
+      "inconclusiveRate": 0.0421
+    },
+    {
+      "source": "verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/focused-timeouts.xml",
+      "statuses": {
+        "KILLED": 91,
+        "NO_COVERAGE": 2,
+        "SURVIVED": 6,
+        "TIMED_OUT": 26
+      },
+      "total": 125,
+      "inconclusive": 26,
+      "inconclusiveRate": 0.208
+    },
+    {
+      "source": "verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/p1-checkpoints.xml",
+      "statuses": {
+        "KILLED": 141,
+        "SURVIVED": 7,
+        "TIMED_OUT": 15
+      },
+      "total": 163,
+      "inconclusive": 15,
+      "inconclusiveRate": 0.092
+    },
+    {
+      "source": "verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/p2-engine.xml",
+      "statuses": {
+        "KILLED": 124,
+        "NO_COVERAGE": 3,
+        "SURVIVED": 5
+      },
+      "total": 132,
+      "inconclusive": 0,
+      "inconclusiveRate": 0.0
+    },
+    {
+      "source": "verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/p3-settle.xml",
+      "statuses": {
+        "KILLED": 80,
+        "SURVIVED": 3
+      },
+      "total": 83,
+      "inconclusive": 0,
+      "inconclusiveRate": 0.0
+    },
+    {
+      "source": "verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/p4-token.xml",
+      "statuses": {
+        "KILLED": 74,
+        "SURVIVED": 2
+      },
+      "total": 76,
+      "inconclusive": 0,
+      "inconclusiveRate": 0.0
+    },
+    {
+      "source": "verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/p5-par.xml",
+      "statuses": {
+        "KILLED": 54
+      },
+      "total": 54,
+      "inconclusive": 0,
+      "inconclusiveRate": 0.0
+    },
+    {
+      "source": "verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/p6-group.xml",
+      "statuses": {
+        "KILLED": 162,
+        "NO_COVERAGE": 7,
+        "SURVIVED": 8,
+        "TIMED_OUT": 1
+      },
+      "total": 178,
+      "inconclusive": 1,
+      "inconclusiveRate": 0.0056
+    }
+  ],
+  "interventions": {
+    "asks": 1,
+    "corrections": 1
+  },
+  "usage": {
+    "totalTokens": null,
+    "cost": null,
+    "currency": null
+  },
+  "notes": "PIT and assurance blocked on one caller-limit boundary mutant awaiting maintainer disposition"
+}
