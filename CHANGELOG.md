@@ -21,7 +21,8 @@
   at most once, on the cancelling thread, for every cancellation source; it runs at once if the
   scope is already cancelled; it ends with the registration or the task's execution. Abort
   failures are logged at `FINE`, and a late failure from an execution whose abort ran is logged at
-  `FINE` instead of `WARNING`.
+  `FINE` instead of `WARNING`. A task whose abort ran reads the scope's cancellation even if the
+  aborted call then returned a value or threw an exception first; an `Error` stays a failure.
 
 ### Changed
 

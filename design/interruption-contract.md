@@ -264,13 +264,13 @@ hook disarmed at execution exit (`ScopedCallable`'s `finally`, before `markEnded
 failure MUST NOT keep the execution's other hooks from firing. No order between hooks is promised:
 a hook registered while a commit is in progress can run on the registering thread before an
 earlier one runs on the cancelling thread.
-An execution whose abort ran and that then fails with an `Exception` MUST be attributed through the
-token like a cancellation-shaped failure: the abort runs before the cascade cancels the execution
-future, so the guarded call's resource exception can settle the future first, and it is the
-cancellation's effect, not a user failure. An `Error` MUST stay a failure. Accepted residual: an
-unrelated `Exception` thrown after the abort ran is attributed as the cancellation too; the
-cancellation committed before the abort, and the cascade alone would have recorded the same
-outcome. An abort
+An execution whose abort ran and that then returns a value or fails with an `Exception` MUST be
+attributed through the token, as the cancellation: the abort runs before the cascade cancels the
+execution future, so the guarded call's outcome can settle the future first, and that outcome is an
+artifact of the closed resource (an exception, or a value read from a truncated stream), not the
+task's result. An `Error` MUST stay a failure. Accepted residual: an unrelated `Exception` or a
+genuine value produced after the abort ran is attributed as the cancellation too; the cancellation
+committed before the abort, and the cascade alone would have recorded the same outcome. An abort
 registered on an already-cancelled or already-expired scope MUST run at once on the registering
 thread and the call MUST return normally. Abort failures MUST be logged at `FINE` and MUST NOT
 change results.

@@ -89,9 +89,21 @@ final class TokenOutcomes {
      * @return whether to attribute {@code failure} through the token
      */
     static boolean causedByCancellation(@Nullable Throwable failure, ListenableFuture<?> settled) {
-        return causedByCancellation(failure)
-                || (failure instanceof Exception
-                        && settled instanceof ExecutionPhaseHintFuture
-                        && ((ExecutionPhaseHintFuture<?>) settled).cancellationAbortRan());
+        return causedByCancellation(failure) || (failure instanceof Exception && abortRan(settled));
+    }
+
+    /**
+     * Whether {@code settled} is an engine execution whose {@link Checkpoints#onCancellation}
+     * abort ran. Such an execution's own result, a value or an {@link Exception}, may be an
+     * artifact of the closed resource (a read that saw end-of-stream and returned truncated
+     * data), and a cancellation was committed before the abort ran, so the settle paths attribute
+     * it through the token instead of recording it as the execution's outcome.
+     *
+     * @param settled the settled future
+     * @return whether an abort of its execution ran
+     */
+    static boolean abortRan(ListenableFuture<?> settled) {
+        return settled instanceof ExecutionPhaseHintFuture
+                && ((ExecutionPhaseHintFuture<?>) settled).cancellationAbortRan();
     }
 }

@@ -258,22 +258,33 @@ class CancellationHooksTest {
      */
     @Test
     void aFailureCausedByAnAbortIsAttributedAsTheCancellation() throws Exception {
-        TaskTermination<Integer> termination = settleAfterAbort(() -> new IllegalStateException("socket closed"));
+        TaskTermination<Integer> termination = settleAfterAbort(() -> {
+            throw new IllegalStateException("socket closed");
+        });
         // An element reads the request source as its enclosing scope's cancellation.
         TerminationAssertions.assertCancelled(termination, CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
     }
 
     @Test
     void anErrorAfterAnAbortStaysAFailure() throws Exception {
-        TaskTermination<Integer> termination = settleAfterAbort(() -> new AssertionError("broken invariant"));
+        TaskTermination<Integer> termination = settleAfterAbort(() -> {
+            throw new AssertionError("broken invariant");
+        });
         assertThat(termination.kind()).isEqualTo(TaskTermination.Kind.FAILED);
     }
 
+    /** Regression: a call that returns normally after its resource was closed is not a success. */
+    @Test
+    void aValueReturnedAfterAnAbortIsAttributedAsTheCancellation() throws Exception {
+        TaskTermination<Integer> termination = settleAfterAbort(() -> 7);
+        TerminationAssertions.assertCancelled(termination, CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+    }
+
     /**
-     * Runs a prepared execution that registers an abort and then throws {@code failure} once the
+     * Runs a prepared execution that registers an abort and then runs {@code afterAbort} once the
      * abort has closed its resource; cancels the unbound token; returns the settled termination.
      */
-    private static TaskTermination<Integer> settleAfterAbort(java.util.function.Supplier<Throwable> failure)
+    private static TaskTermination<Integer> settleAfterAbort(java.util.concurrent.Callable<Integer> afterAbort)
             throws Exception {
         MultiTaskContext scope = scope();
         CountDownLatch registered = new CountDownLatch(1);
@@ -283,11 +294,7 @@ class CancellationHooksTest {
                     try (Checkpoints.Registration abort = Checkpoints.onCancellation(closed::countDown)) {
                         registered.countDown();
                         Uninterruptibles.awaitUninterruptibly(closed);
-                        Throwable thrown = failure.get();
-                        if (thrown instanceof Error) {
-                            throw (Error) thrown;
-                        }
-                        throw (Exception) thrown;
+                        return afterAbort.call();
                     }
                 });
         Thread worker = new Thread(future);
