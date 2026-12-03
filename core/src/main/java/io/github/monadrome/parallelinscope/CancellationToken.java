@@ -11,6 +11,7 @@ import static io.github.monadrome.parallelinscope.CancellationToken.State.QUORUM
 import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
@@ -521,6 +522,12 @@ final class CancellationToken {
     /** Removes a listener added by {@link #addStateListener}; removing an absent listener does nothing. */
     void removeStateListener(Consumer<State> listener) {
         stateListeners.remove(listener);
+    }
+
+    /** Test probe: the number of registered state listeners, to check that hooks do not leak. */
+    @VisibleForTesting
+    int stateListenerCount() {
+        return stateListeners.size();
     }
 
     /** Commits a terminal transition from {@code RUNNING}, notifying state listeners when it wins. */
