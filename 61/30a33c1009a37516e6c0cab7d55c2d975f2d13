@@ -1,0 +1,19 @@
+core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java
+  s_1a1374c3757c28::t_181e2efdfa2ce4 398-463
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "6130a33c1009a37516e6c0cab7d55c2d975f2d13",
+  "prompts": {},
+  "sessions": {
+    "s_1a1374c3757c28": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_3065f8ed-8d95-4469-b25f-e12c06251f96",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
