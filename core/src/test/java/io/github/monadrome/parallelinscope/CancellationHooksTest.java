@@ -431,6 +431,7 @@ class CancellationHooksTest {
         AtomicReference<Thread> adapterThread = new AtomicReference<>();
         CancellationToken memberChild =
                 new CancellationToken(member.cancellationToken(), Long.MAX_VALUE, clock.ticker());
+        AtomicBoolean adapterFinishedInsideCommit = new AtomicBoolean();
         CountDownLatch adapterDone = new CountDownLatch(1);
         AtomicReference<Boolean> result = new AtomicReference<>();
         AtomicReference<Throwable> thrown = new AtomicReference<>();
@@ -456,12 +457,17 @@ class CancellationHooksTest {
             clock.advanceWithoutFiring(Duration.ofSeconds(31));
             Verify.verify(member.cancellationToken().state() == CancellationToken.State.RUNNING);
             Verify.verifyNotNull(adapterThread.get()).interrupt();
-            Verify.verify(Uninterruptibles.awaitUninterruptibly(adapterDone, 5, TimeUnit.SECONDS));
+            // Recorded, not thrown: the token swallows listener failures, and a late worker would
+            // otherwise see the group's own propagation instead of the path under test.
+            adapterFinishedInsideCommit.set(Uninterruptibles.awaitUninterruptibly(adapterDone, 10, TimeUnit.SECONDS));
         });
         worker.start();
         await().atMost(5, TimeUnit.SECONDS).until(() -> worker.getState() == Thread.State.TIMED_WAITING);
         group.failFastCancel();
         worker.join(5000L);
+        assertThat(adapterFinishedInsideCommit)
+                .as("the adapter finished inside the group's commit")
+                .isTrue();
         assertThat(result.get())
                 .as("timed adapter reported a timeout for the group's fail-fast")
                 .isNull();
