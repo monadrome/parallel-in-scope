@@ -274,6 +274,15 @@ final class TaskObservation<T> {
                 settle);
     }
 
+    /**
+     * The value to record for a settled future that holds {@code value}: the value itself on
+     * success, and none for a value attributed as a cancellation, which happens only after an
+     * {@link Checkpoints#onCancellation} abort ran and is not the task's result.
+     */
+    private static <T> @Nullable T successfulValue(TaskTermination<T> termination, @Nullable T value) {
+        return termination.kind() == TaskTermination.Kind.SUCCESS ? value : null;
+    }
+
     private static <T> TaskExitObservation<T> settledSnapshot(
             String taskName,
             TaskId.@Nullable Unit unitId,
@@ -305,7 +314,7 @@ final class TaskObservation<T> {
                     startTimeNanos,
                     endTimeNanos,
                     termination,
-                    Futures.getDone(settle),
+                    successfulValue(termination, Futures.getDone(settle)),
                     null);
         } catch (ExecutionException failure) {
             return TaskExitObservation.snapshot(
