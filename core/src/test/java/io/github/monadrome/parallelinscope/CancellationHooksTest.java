@@ -414,6 +414,9 @@ class CancellationHooksTest {
                 .as("timed adapter reported a timeout for the group's fail-fast")
                 .isNull();
         assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
+        // The member records the group's decision, not its own expired deadline.
+        assertThat(member.cancellationToken().state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
+        assertThat(member.cancellationToken().originState()).isEqualTo(CancellationToken.State.FAIL_FAST);
     }
 
     // ---- wait windows ----
