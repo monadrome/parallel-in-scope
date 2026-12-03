@@ -462,6 +462,34 @@ data and executor waits are read from `ParRuntime.executorWaitReport()`
   scope cannot see the cross-request cycle and its static queries ignored the policy and read
   `false` after close.
 
+### Deadline-aware checkpoints and the in-task abort hook (2026-11-30, maintainer decision)
+
+Landed in [interruption-contract.md](interruption-contract.md#checkpoint-waits): interruption is
+supported but is not cancellation; blocking adapters wait at most the remaining deadline, wake
+for other sources through a per-call interrupt window, and `Checkpoints.onCancellation` closes a
+resource on cancellation. Rejected:
+
+- Time slicing for adapter wake: slice size, wakeup cost, and condition semantics across slices
+  all need care, and latency is bounded by a constant instead of the event.
+- A timed adapter throwing when the deadline was the shorter term: a second exit path at every
+  timed call site; the next checkpoint reports the cancellation anyway.
+- An untimed adapter returning `boolean` for "deadline reached": the deadline is a cancellation
+  and is reported as one.
+- `onCancellation(Runnable)`, or `Runnable` and `AutoCloseable` overloads: a `Runnable` forces a
+  try/catch around every checked close, and the two overloads make every no-argument lambda
+  ambiguous. `AutoCloseable` makes passing the resource itself the shortest form.
+- Throwing from `onCancellation` when the scope is already cancelled: two meanings for one
+  situation, and a "may have run" case under a racing commit. .NET `CancellationToken.Register`,
+  Kotlin `invokeOnCancellation`, and Go `context.AfterFunc` all run the callback at once instead.
+- Running hooks on a dedicated executor: delivery becomes asynchronous for the one mechanism whose
+  value is promptness, and the runtime gains a thread policy.
+- `unregister()` returning whether the abort was prevented (Go's `stop()`): no use in the project;
+  deferred until one appears.
+- Removing the engine's cancellation interrupt: deferred; the windows make it a separate decision
+  that touches no adapter.
+- Renaming the `check*` adapters (for example `checkThreadJoin`): Guava's `Uninterruptibles` uses
+  the same verb-plus-overload rule, and the receiver type is already in the parameter.
+
 ### Workload declaration and low-CPU screening removed (2026-11-24, maintainer decision)
 
 `TaskType`, its submission-time comparison, and the always-on low-CPU screen were removed; the

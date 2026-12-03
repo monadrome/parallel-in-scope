@@ -11,6 +11,7 @@ import java.util.concurrent.RunnableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
@@ -48,6 +49,9 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
      */
     private volatile boolean cancellationInterruptDelivered;
 
+    /** Whether a {@link Checkpoints#onCancellation} abort of this run's execution ran; read at exit. */
+    private final BooleanSupplier cancellationAbortRan;
+
     private volatile boolean inlineForbidden;
 
     /**
@@ -64,16 +68,27 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
     private volatile @Nullable SubmissionException submissionFailure;
 
     static <V> ExecutionPhaseHintFuture<V> create(Callable<V> callable) {
-        return new ExecutionPhaseHintFuture<>(callable, null);
+        return new ExecutionPhaseHintFuture<>(callable, null, () -> false);
     }
 
     static <V> ExecutionPhaseHintFuture<V> create(Callable<V> callable, @Nullable ExecutionRecord executionRecord) {
-        return new ExecutionPhaseHintFuture<>(callable, executionRecord);
+        return new ExecutionPhaseHintFuture<>(callable, executionRecord, () -> false);
     }
 
-    private ExecutionPhaseHintFuture(Callable<V> callable, @Nullable ExecutionRecord executionRecord) {
+    /**
+     * Creates a future whose late-failure log level also reads {@code cancellationAbortRan}, which
+     * reports whether a {@link Checkpoints#onCancellation} abort of the execution ran.
+     */
+    static <V> ExecutionPhaseHintFuture<V> create(
+            Callable<V> callable, @Nullable ExecutionRecord executionRecord, BooleanSupplier cancellationAbortRan) {
+        return new ExecutionPhaseHintFuture<>(callable, executionRecord, cancellationAbortRan);
+    }
+
+    private ExecutionPhaseHintFuture(
+            Callable<V> callable, @Nullable ExecutionRecord executionRecord, BooleanSupplier cancellationAbortRan) {
         this.callable = Objects.requireNonNull(callable, "callable cannot be null");
         this.executionRecord = executionRecord;
+        this.cancellationAbortRan = Objects.requireNonNull(cancellationAbortRan, "cancellationAbortRan cannot be null");
     }
 
     /** Nonblocking hint; cancellation is visible even while interrupt delivery is pending. */
@@ -257,13 +272,15 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
     /**
      * Chooses the level for an execution failure that arrived after this future settled as cancelled.
      *
-     * <p>Returns {@link Level#FINE} for exactly two shapes, both with no suppressed exceptions: a
+     * <p>Returns {@link Level#FINE} for exactly three shapes, all with no suppressed exceptions: a
      * {@link CheckpointCancellation}, which only {@link Checkpoints} constructs after reading a
-     * committed token; and an {@link InterruptedException} thrown on this run after this future's
-     * cancellation interrupt was delivered to it, with the thread's interrupt flag clear. Every other
-     * failure, including an unmarked or wrapped cancellation exception, any failure carrying a
-     * suppressed exception, and an {@code InterruptedException} without this run's delivery, returns
-     * {@link Level#WARNING}. Must be called on the runner thread from {@link #run()}.
+     * committed token; any failure of an execution whose {@link Checkpoints#onCancellation} abort
+     * ran, which the abort is expected to cause; and an {@link InterruptedException} thrown on this
+     * run after this future's cancellation interrupt was delivered to it, with the thread's
+     * interrupt flag clear. Every other failure, including an unmarked or wrapped cancellation
+     * exception, any failure carrying a suppressed exception, and an {@code InterruptedException}
+     * without this run's delivery, returns {@link Level#WARNING}. Must be called on the runner
+     * thread from {@link #run()}.
      *
      * @param failure the late failure; the original object is logged at either level
      * @return {@link Level#FINE} for a cancellation acknowledgement, else {@link Level#WARNING}
@@ -272,7 +289,7 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         if (failure.getSuppressed().length != 0) {
             return Level.WARNING;
         }
-        if (failure instanceof CheckpointCancellation) {
+        if (failure instanceof CheckpointCancellation || cancellationAbortRan.getAsBoolean()) {
             return Level.FINE;
         }
         if (failure instanceof InterruptedException

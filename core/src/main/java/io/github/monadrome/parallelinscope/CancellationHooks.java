@@ -1,0 +1,224 @@
+package io.github.monadrome.parallelinscope;
+
+import static com.google.common.base.Preconditions.checkNotNull;
+import static com.google.common.base.Preconditions.checkState;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * The cancellation hooks of one task execution: {@link Checkpoints#onCancellation} aborts and the
+ * wait windows of the {@link Checkpoints} blocking adapters.
+ *
+ * <p>An instance holds exactly one state listener on the execution's cancellation token, added
+ * when the instance is created. When the token commits a cancelled state, the listener fires every
+ * hook that is still armed, on the committing thread; a successful {@code COMPLETED} commit fires
+ * nothing. Each hook fires at most once. A hook added after the commit is not fired by the
+ * listener: its creator re-reads the token after adding it and acts on the cancellation itself.
+ *
+ * <p>Only the execution's own thread creates an instance, adds hooks, and calls {@link #close()};
+ * any thread may fire or remove a hook. {@link #close()} runs at execution exit, disarms every hook
+ * still registered, and removes the listener. Batch elements share one token, so without this a
+ * finished element's abort would fire on a later commit caused by a sibling.
+ */
+final class CancellationHooks {
+
+    private static final Logger LOGGER = Logger.getLogger(CancellationHooks.class.getName());
+
+    private final CancellationToken token;
+    private final String taskName;
+    private final Set<Hook> hooks = ConcurrentHashMap.newKeySet();
+    private final Consumer<CancellationToken.State> listener = this::stateCommitted;
+
+    /** Whether an abort of this execution has started running; see {@link #abortRan()}. */
+    private volatile boolean abortRan;
+
+    private boolean closed;
+
+    /**
+     * Creates the hooks of one execution and starts listening on its token.
+     *
+     * @param token the execution's cancellation token
+     * @param taskName the task name used in diagnostics
+     */
+    CancellationHooks(CancellationToken token, String taskName) {
+        this.token = checkNotNull(token, "token cannot be null");
+        this.taskName = checkNotNull(taskName, "taskName cannot be null");
+        token.addStateListener(listener);
+    }
+
+    /** The token the hooks listen on. */
+    CancellationToken token() {
+        return token;
+    }
+
+    /**
+     * Registers {@code abort} to be closed once on cancellation. The caller re-reads the token
+     * afterwards and fires the returned registration itself when the token already committed.
+     *
+     * @param abort the resource whose {@code close()} aborts the guarded call
+     * @return the registration, armed
+     */
+    Abort addAbort(AutoCloseable abort) {
+        return add(new Abort(abort));
+    }
+
+    /**
+     * Opens a wait window for the calling thread. The caller re-reads the token afterwards and
+     * must close the window before its adapter call returns.
+     *
+     * @return the window, waiting
+     */
+    WaitWindow openWindow() {
+        return add(new WaitWindow(Thread.currentThread()));
+    }
+
+    /**
+     * Whether an {@link Checkpoints#onCancellation} abort of this execution has started running.
+     * Read on the execution's thread to choose the level of a late failure; a stale {@code false}
+     * only logs that failure at {@code WARNING}.
+     */
+    boolean abortRan() {
+        return abortRan;
+    }
+
+    /** Execution exit: disarms every hook still registered and stops listening. Idempotent. */
+    void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        token.removeStateListener(listener);
+        for (Hook hook : hooks) {
+            hook.disarm();
+        }
+        hooks.clear();
+    }
+
+    private <H extends Hook> H add(H hook) {
+        checkState(!closed, "the execution of task '%s' has already exited", taskName);
+        hooks.add(hook);
+        return hook;
+    }
+
+    private void stateCommitted(CancellationToken.State state) {
+        if (!state.shouldInterruptCurrentThread()) {
+            return;
+        }
+        for (Hook hook : hooks) {
+            hook.fire();
+        }
+    }
+
+    /** One registered reaction to the execution's cancellation. */
+    interface Hook {
+        /** Reacts to the cancellation; at most once over the hook's lifetime, on any thread. */
+        void fire();
+
+        /** Prevents any later {@link #fire()}; called at execution exit. */
+        void disarm();
+    }
+
+    /** An {@link Checkpoints#onCancellation} registration. */
+    final class Abort implements Hook, Checkpoints.Registration {
+        private static final int ARMED = 0;
+        private static final int FIRED = 1;
+        private static final int DISARMED = 2;
+
+        private final AtomicInteger state = new AtomicInteger(ARMED);
+        private final AutoCloseable abort;
+
+        private Abort(AutoCloseable abort) {
+            this.abort = abort;
+        }
+
+        @Override
+        public void fire() {
+            if (!state.compareAndSet(ARMED, FIRED)) {
+                return;
+            }
+            hooks.remove(this);
+            abortRan = true;
+            try {
+                abort.close();
+            } catch (Throwable failure) {
+                try {
+                    LOGGER.log(Level.FINE, failure, () -> "cancellation abort of task '" + taskName + "' failed");
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        @Override
+        public void disarm() {
+            state.compareAndSet(ARMED, DISARMED);
+        }
+
+        @Override
+        public void close() {
+            disarm();
+            hooks.remove(this);
+        }
+    }
+
+    /**
+     * The interrupt window of one blocking adapter call.
+     *
+     * <p>States: {@code WAITING → DONE} when the adapter exits first, or {@code WAITING →
+     * INTERRUPTING → INTERRUPTED → DONE} when cancellation fires first. {@link #fire()} interrupts
+     * the adapter's thread only after winning {@code WAITING → INTERRUPTING}, and {@link #close()}
+     * waits out {@code INTERRUPTING} before returning. So an interrupt sent through a window lands
+     * on the adapter's thread before that adapter call returns, and never reaches later code or a
+     * later task on the same thread.
+     */
+    final class WaitWindow implements Hook, AutoCloseable {
+        private static final int WAITING = 0;
+        private static final int INTERRUPTING = 1;
+        private static final int INTERRUPTED = 2;
+        private static final int DONE = 3;
+
+        private final AtomicInteger state = new AtomicInteger(WAITING);
+        private final Thread waiter;
+
+        private WaitWindow(Thread waiter) {
+            this.waiter = waiter;
+        }
+
+        @Override
+        public void fire() {
+            if (!state.compareAndSet(WAITING, INTERRUPTING)) {
+                return;
+            }
+            try {
+                waiter.interrupt();
+            } finally {
+                /* Published in finally: a delivery failure on this thread (Thread.interrupt()
+                 * throwing SecurityException) must not leave close() waiting forever. */
+                state.set(INTERRUPTED);
+            }
+        }
+
+        @Override
+        public void disarm() {
+            state.compareAndSet(WAITING, DONE);
+        }
+
+        /** Closes the window on the adapter's thread; returns only once no interrupt is in flight. */
+        @Override
+        public void close() {
+            if (!state.compareAndSet(WAITING, DONE)) {
+                /* fire() won the CAS: its interrupt is between INTERRUPTING and INTERRUPTED. Waiting
+                 * here is what keeps that interrupt inside this adapter call. */
+                while (state.get() == INTERRUPTING) {
+                    Thread.yield();
+                }
+                state.set(DONE);
+            }
+            hooks.remove(this);
+        }
+    }
+}

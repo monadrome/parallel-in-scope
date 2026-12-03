@@ -19,7 +19,7 @@ settles.
 | Decision | Who cancels first, and why | The first-wins state machine of `CancellationToken` (package-private) | [cancellation propagation](cancellation-propagation.md#interrupt-bit-propagation), [parent-listener release](cancellation-propagation.md#parent-listener-release) |
 | Propagation | Deliver the decision to bound futures and child scopes | `bind()`'s combined futures, `ParentCancellationLink`, the Guava cascade | [cancellation propagation](cancellation-propagation.md#bind-protocol) through [the setFuture/cancel bridge](cancellation-propagation.md#setfuture-cancel-bridge) |
 | Execution | Whether an execution may enter, interrupt delivery, thread handoff | `ExecutionPhaseHintFuture`, `ExecutionRecord` | [interruption contract](interruption-contract.md#borrowed-thread-isolation), [cancel-interrupt delivery](interruption-contract.md#cancel-interrupt-delivery), [runner interrupt delivery](runner-interrupt-delivery.md) |
-| Cooperation | Executions observe cancellation and exit | `Checkpoints`' checkpoints and blocking adapters | [interruption contract](interruption-contract.md#task-code-rules) |
+| Cooperation | Executions observe cancellation and exit | `Checkpoints`' checkpoints, deadline-aware blocking adapters with their interrupt windows, and `onCancellation` aborts | [interruption contract](interruption-contract.md#checkpoint-waits), [task-code rules](interruption-contract.md#task-code-rules) |
 | Attribution | Map token state to `TaskTermination` | `TokenOutcomes`, the settle pin | [group cancellation](task-group-cancellation.md#outcome-attribution-mapping), [settle attribution](batch-settle-attribution.md) |
 | Exit | Wait for results to settle, then bounded wait for execution exit | `ExecutionExitTracker`, synchronous freeze | [synchronous exit](synchronous-scope-exit.md#interruption-and-bounded-cleanup) |
 
@@ -36,14 +36,17 @@ source: `proposal:P0002`.
 
 ## 2. Cancellation sources
 
-There are exactly four sources of execution cancellation
-([synchronous exit](synchronous-scope-exit.md#interruption-and-bounded-cleanup)):
+There are exactly five sources of execution cancellation
+([synchronous exit](synchronous-scope-exit.md#interruption-and-bounded-cleanup), [batch race](batch-race.md)):
 
 - **Explicit deadline**: the timer submits `TIMEOUT`; when `Checkpoints` reads its own clock
   and finds the deadline already expired, it commits the timeout itself, as a backstop for a
-  late timer.
-- **Fail-fast**: the failure callback of the arbiter in `bind()` is the only source of
-  `FAIL_FAST`.
+  late timer. A blocking adapter that reaches the deadline during its own wait commits it the same
+  way ([interruption contract](interruption-contract.md#checkpoint-waits)).
+- **Fail-fast**: the failure callback of the arbiter in `bind()` submits `FAIL_FAST`.
+- **Race decision**: a `Par.raceK` race commits `QUORUM_REACHED` on its `k`th success, or
+  `FAIL_FAST` when the deciding miss leaves `k` unreachable
+  ([batch race](batch-race.md)).
 - **Ancestor cancellation**: after the parent token goes terminal, a `ParentCancellationLink` submits the
   child's `PROPAGATED_CANCELLED`.
 - **Request source**: a `cancelOn(ListenableFuture)` completing in any way submits `CANCELLED`
@@ -82,7 +85,10 @@ The order below is the seam between the contracts; no change may disturb it:
    the mirror forwards the cancellation to the source
    ([adoption contract](task-group-adopted-futures.md) A1).
 5. **Cooperative exit**: the execution reads the committed cancellation at a checkpoint or
-   blocking adapter and throws a cancellation confirmation carrying the library-origin marker.
+   blocking adapter and throws a cancellation confirmation carrying the library-origin marker. A
+   waiting adapter is woken by its own interrupt window, and a registered `onCancellation` abort
+   closes the resource a call is blocked on; both fire from the commit's state listener
+   ([interruption contract](interruption-contract.md#checkpoint-waits)).
    The marker only decides the log level of late failures; it plays no part in attribution
    ([interruption contract](interruption-contract.md#task-code-rules)).
 6. **Settlement and attribution**: when the task future goes terminal, the cancellation reason is read

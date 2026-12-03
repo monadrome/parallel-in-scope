@@ -1,0 +1,296 @@
+package io.github.monadrome.parallelinscope;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.google.common.base.Ticker;
+import java.time.Duration;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/**
+ * Deadline-aware blocking adapters: an untimed adapter or a sleep throws the cancellation when the
+ * scope's deadline passes first; a timed adapter waits the shorter of its timeout and the deadline
+ * and then returns its ordinary timeout result, with the deadline recorded on the scope.
+ *
+ * <p>The scopes here are resolved but never bound, so no deadline timer exists: every deadline is
+ * observed by the adapter itself on the scope's clock.
+ */
+@Timeout(60)
+class CheckpointsDeadlineTest {
+
+    private static final Duration DEADLINE = Duration.ofMillis(150);
+    private static final Duration LONG = Duration.ofSeconds(20);
+
+    @AfterEach
+    void clearInterrupt() {
+        Thread.interrupted();
+    }
+
+    @Test
+    void everyUntimedAdapterThrowsTheDeadlineCancellationWithoutATimer() throws Exception {
+        ExecutorService running = Executors.newSingleThreadExecutor();
+        Thread stuck = new Thread(() -> sleepQuietly(LONG));
+        stuck.setDaemon(true);
+        stuck.start();
+        try {
+            assertDeadlineCancellation(() -> Checkpoints.checkAwait(new CountDownLatch(1)));
+            assertDeadlineCancellation(() -> Checkpoints.checkTake(new ArrayBlockingQueue<Integer>(1)));
+            assertDeadlineCancellation(() -> Checkpoints.checkPut(fullQueue(), 2));
+            assertDeadlineCancellation(() -> Checkpoints.checkGet(new CompletableFuture<Integer>()));
+            assertDeadlineCancellation(() -> Checkpoints.checkJoin(stuck));
+            running.execute(() -> sleepQuietly(LONG));
+            assertDeadlineCancellation(() -> Checkpoints.checkAwaitTermination(running));
+            assertDeadlineCancellation(() -> Checkpoints.checkSleep(LONG));
+        } finally {
+            running.shutdownNow();
+            stuck.interrupt();
+        }
+    }
+
+    @Test
+    void everyTimedAdapterReturnsItsTimeoutResultAtTheDeadlineAndRecordsIt() throws Exception {
+        ReentrantLock held = heldByAnotherThread();
+        ReentrantLock conditionLock = new ReentrantLock();
+        Condition condition = conditionLock.newCondition();
+        ExecutorService running = Executors.newSingleThreadExecutor();
+        Thread stuck = new Thread(() -> sleepQuietly(LONG));
+        stuck.setDaemon(true);
+        stuck.start();
+        try {
+            assertTimedResult(() -> Checkpoints.checkAwait(new CountDownLatch(1), LONG), false);
+            assertTimedResult(() -> Checkpoints.checkTryAcquire(new Semaphore(0), LONG), false);
+            assertTimedResult(() -> Checkpoints.checkTryAcquire(new Semaphore(0), 2, LONG), false);
+            assertTimedResult(() -> Checkpoints.checkTryLock(held, LONG), false);
+            running.execute(() -> sleepQuietly(LONG));
+            assertTimedResult(() -> Checkpoints.checkAwaitTermination(running, LONG), false);
+            assertTimedResult(
+                    () -> {
+                        conditionLock.lock();
+                        try {
+                            return Checkpoints.checkAwait(condition, LONG);
+                        } finally {
+                            conditionLock.unlock();
+                        }
+                    },
+                    false);
+            assertTimedResult(
+                    () -> {
+                        Checkpoints.checkJoin(stuck, LONG);
+                        return stuck.isAlive();
+                    },
+                    true);
+            assertTimedTimeout(() -> Checkpoints.checkGet(new CompletableFuture<Integer>(), LONG));
+        } finally {
+            running.shutdownNow();
+            stuck.interrupt();
+        }
+    }
+
+    @Test
+    void aTimedAdapterWhoseOwnTimeoutIsShorterReturnsAtItsTimeoutAndLeavesTheScopeRunning() throws Exception {
+        MultiTaskContext scope = scope(LONG);
+        long started = System.nanoTime();
+        AtomicReference<Boolean> acquired = new AtomicReference<>();
+        runInTask(scope, () -> acquired.set(Checkpoints.checkTryAcquire(new Semaphore(0), Duration.ofMillis(50))));
+        assertThat(acquired.get()).isFalse();
+        assertThat(elapsedMillis(started)).isLessThan(LONG.toMillis() / 2);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.RUNNING);
+    }
+
+    @Test
+    void theCallAfterATimedAdapterReportedTheDeadlineThrows() throws Exception {
+        MultiTaskContext scope = scope(DEADLINE);
+        AtomicReference<Throwable> next = new AtomicReference<>();
+        runInTask(scope, () -> {
+            assertThat(Checkpoints.checkTryAcquire(new Semaphore(0), LONG)).isFalse();
+            Thread.interrupted();
+            try {
+                Checkpoints.checkTryAcquire(new Semaphore(0), LONG);
+            } catch (Throwable failure) {
+                next.set(failure);
+            }
+        });
+        assertThat(next.get()).isInstanceOf(CheckpointCancellation.class);
+    }
+
+    @Test
+    void anUntimedAdapterWithoutADeadlineWaitsUntilTheEventArrives() throws Exception {
+        MultiTaskContext unbounded = MultiTaskContext.resolve(
+                MultiTaskContext.resolution(BatchOptions.inheritTimeout("task").spec(), 1)
+                        .deadlineCeilingNanos(Long.MAX_VALUE));
+        BlockingQueue<Integer> queue = new ArrayBlockingQueue<>(1);
+        Thread producer = new Thread(() -> {
+            sleepQuietly(Duration.ofMillis(100));
+            queue.add(7);
+        });
+        producer.start();
+        AtomicReference<Integer> taken = new AtomicReference<>();
+        runInTask(unbounded, () -> taken.set(Checkpoints.checkTake(queue)));
+        producer.join();
+        assertThat(taken.get()).isEqualTo(7);
+    }
+
+    @Test
+    void aSleepShorterThanTheDeadlineCompletesNormally() throws Exception {
+        MultiTaskContext scope = scope(LONG);
+        long started = System.nanoTime();
+        runInTask(scope, () -> Checkpoints.checkSleep(Duration.ofMillis(30)));
+        assertThat(elapsedMillis(started)).isGreaterThanOrEqualTo(30);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.RUNNING);
+    }
+
+    @Test
+    void aRealTimeWaitThatEndsBeforeTheScopeClockReachesTheDeadlineWaitsAgain() throws Exception {
+        AtomicLong scopeNanos = new AtomicLong();
+        Ticker ticker = new Ticker() {
+            @Override
+            public long read() {
+                return scopeNanos.get();
+            }
+        };
+        MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", Duration.ofMillis(40)).spec(), 1)
+                .ticker(ticker));
+        Thread clock = new Thread(() -> {
+            // Real time runs ahead: the adapter's 40 ms real wait ends long before the scope clock
+            // reaches its deadline, which it does only after three such waits.
+            sleepQuietly(Duration.ofMillis(150));
+            scopeNanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(50));
+        });
+        clock.start();
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> runInTask(scope, () -> Checkpoints.checkTake(new ArrayBlockingQueue<Integer>(1))))
+                .isInstanceOf(CheckpointCancellation.class);
+        clock.join();
+        assertThat(elapsedMillis(started)).isGreaterThanOrEqualTo(150);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+    }
+
+    @Test
+    void outsideAScopedTaskAdaptersBehaveAsTheJdkCall() throws Exception {
+        assertThat(Checkpoints.checkTryAcquire(new Semaphore(0), Duration.ofMillis(20)))
+                .isFalse();
+        assertThatThrownBy(() -> Checkpoints.checkGet(new CompletableFuture<Integer>(), Duration.ofMillis(20)))
+                .isInstanceOf(TimeoutException.class);
+        long started = System.nanoTime();
+        Checkpoints.checkSleep(Duration.ofMillis(20));
+        assertThat(elapsedMillis(started)).isGreaterThanOrEqualTo(20);
+    }
+
+    private static void assertDeadlineCancellation(ThrowingCallable adapter) throws Exception {
+        MultiTaskContext scope = scope(DEADLINE);
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> runInTask(scope, () -> {
+                    try {
+                        adapter.call();
+                    } catch (RuntimeException e) {
+                        throw e;
+                    } catch (Throwable checked) {
+                        throw new AssertionError(checked);
+                    }
+                }))
+                .isInstanceOf(CheckpointCancellation.class);
+        assertThat(elapsedMillis(started)).isLessThan(LONG.toMillis() / 2);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+        Thread.interrupted();
+    }
+
+    private static void assertTimedResult(TimedCall adapter, boolean expected) throws Exception {
+        MultiTaskContext scope = scope(DEADLINE);
+        long started = System.nanoTime();
+        AtomicReference<Boolean> result = new AtomicReference<>();
+        runInTask(scope, () -> {
+            try {
+                result.set(adapter.call());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+        assertThat(result.get()).isEqualTo(expected);
+        assertThat(elapsedMillis(started)).isLessThan(LONG.toMillis() / 2);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+        Thread.interrupted();
+    }
+
+    private static void assertTimedTimeout(ThrowingCallable adapter) throws Exception {
+        MultiTaskContext scope = scope(DEADLINE);
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        runInTask(scope, () -> {
+            try {
+                adapter.call();
+            } catch (Throwable failure) {
+                thrown.set(failure);
+            }
+        });
+        assertThat(thrown.get()).isInstanceOf(TimeoutException.class);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+        Thread.interrupted();
+    }
+
+    @FunctionalInterface
+    private interface TimedCall {
+        boolean call() throws Exception;
+    }
+
+    private static MultiTaskContext scope(Duration timeout) {
+        return MultiTaskContext.resolve(MultiTaskContext.resolution(
+                BatchOptions.timeout("task", timeout).spec(), 1));
+    }
+
+    private static BlockingQueue<Integer> fullQueue() {
+        BlockingQueue<Integer> queue = new ArrayBlockingQueue<>(1);
+        queue.add(1);
+        return queue;
+    }
+
+    private static ReentrantLock heldByAnotherThread() throws InterruptedException {
+        ReentrantLock lock = new ReentrantLock();
+        CountDownLatch locked = new CountDownLatch(1);
+        Thread holder = new Thread(() -> {
+            lock.lock();
+            locked.countDown();
+            sleepQuietly(LONG);
+        });
+        holder.setDaemon(true);
+        holder.start();
+        locked.await();
+        return lock;
+    }
+
+    private static void sleepQuietly(Duration duration) {
+        try {
+            Thread.sleep(duration.toMillis());
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static long elapsedMillis(long startedNanos) {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
+    }
+
+    @SuppressWarnings("NullAway")
+    private static void runInTask(MultiTaskContext context, Runnable action) throws Exception {
+        new ScopedCallable<Void>(new TaskExecutionContext(context, 0, System.nanoTime()), () -> {
+                    action.run();
+                    return null;
+                })
+                .call();
+    }
+}

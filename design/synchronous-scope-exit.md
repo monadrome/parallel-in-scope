@@ -294,8 +294,8 @@ the original Throwable (including suppressed) in the shared future execution ker
 logger handler failure does not block cleanup. MUST NOT filter by exception type: a
 `close()` independently throwing `InterruptedException`/`CancellationException` is also a late
 failure, and dropping by type would hide it. The level MUST be judged by source, reading only
-the exception object and this future's own delivery marker, and MUST NOT read the token (to
-avoid racing the cascade):
+the exception object, this future's own delivery marker, and its execution's abort marker, and
+MUST NOT read the token (to avoid racing the cascade):
 - A library-origin cancellation confirmation without suppressed (thrown after `Checkpoints`
   read a committed token, see the [interruption contract](interruption-contract.md#task-code-rules)) is
   logged `FINE`;
@@ -305,6 +305,11 @@ avoid racing the cascade):
   interruption; a still-set flag means this exception is not the consumption of that interrupt
   (for example, close throwing another `InterruptedException` after the execution restored the
   flag);
+- Any failure without suppressed from an execution whose `Checkpoints.onCancellation` abort ran
+  is logged `FINE`: closing the resource under a blocked call is expected to make that call throw
+  ([interruption contract](interruption-contract.md#checkpoint-waits)). The marker is written
+  once at execution exit, read by the runner afterwards, and MUST NOT participate in results or
+  attribution;
 - Everything else is `WARNING`: with suppressed, unmarked or wrapped cancellation exceptions,
   user-constructed `CancellationException`, and `InterruptedException` not delivered by the
   kernel.

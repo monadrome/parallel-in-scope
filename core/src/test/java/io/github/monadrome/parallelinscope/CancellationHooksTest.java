@@ -1,0 +1,407 @@
+package io.github.monadrome.parallelinscope;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/**
+ * {@link Checkpoints#onCancellation} and the interrupt windows of the blocking adapters.
+ *
+ * <p>Tokens here are resolved but not bound unless a test says so: cancelling them commits the
+ * state and notifies listeners, but cancels no execution future, so the engine sends no interrupt.
+ * Anything that wakes an adapter in these tests is therefore its own window.
+ */
+@Timeout(20)
+class CancellationHooksTest {
+
+    @AfterEach
+    void clearInterrupt() {
+        Thread.interrupted();
+    }
+
+    // ---- onCancellation ----
+
+    @Test
+    void anAbortRunsOnceOnTheCancellingThread() throws Exception {
+        MultiTaskContext scope = scope();
+        AtomicInteger closes = new AtomicInteger();
+        AtomicReference<Thread> closedOn = new AtomicReference<>();
+        Thread canceller = new Thread(() -> scope.cancellationToken().cancel());
+        runInTask(scope, () -> {
+            Checkpoints.Registration registration = Checkpoints.onCancellation(() -> {
+                closes.incrementAndGet();
+                closedOn.set(Thread.currentThread());
+            });
+            canceller.start();
+            Uninterruptibles.joinUninterruptibly(canceller);
+            scope.cancellationToken().timeoutCancel();
+            registration.close();
+        });
+        assertThat(closes).hasValue(1);
+        assertThat(closedOn.get()).isSameAs(canceller);
+    }
+
+    @Test
+    void anAbortRegisteredOnACancelledScopeRunsAtOnceAndReturnsNormally() throws Exception {
+        MultiTaskContext scope = scope();
+        AtomicReference<Thread> closedOn = new AtomicReference<>();
+        runInTask(scope, () -> {
+            scope.cancellationToken().cancel();
+            Checkpoints.onCancellation(() -> closedOn.set(Thread.currentThread()));
+        });
+        assertThat(closedOn.get()).isSameAs(Thread.currentThread());
+    }
+
+    @Test
+    void anAbortRegisteredAfterTheDeadlinePassedRecordsTheTimeoutAndRunsAtOnce() throws Exception {
+        MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                BatchOptions.timeout("task", Duration.ofMillis(30)).spec(), 1));
+        AtomicBoolean closed = new AtomicBoolean();
+        runInTask(scope, () -> {
+            // A raw sleep is not a checkpoint: the deadline passes without being recorded.
+            Uninterruptibles.sleepUninterruptibly(60, TimeUnit.MILLISECONDS);
+            assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.RUNNING);
+            Checkpoints.onCancellation(() -> closed.set(true));
+        });
+        assertThat(closed).isTrue();
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+    }
+
+    @Test
+    void aClosedRegistrationNeverRuns() throws Exception {
+        MultiTaskContext scope = scope();
+        AtomicBoolean closed = new AtomicBoolean();
+        runInTask(scope, () -> {
+            Checkpoints.Registration registration = Checkpoints.onCancellation(() -> closed.set(true));
+            registration.close();
+            registration.close();
+            scope.cancellationToken().cancel();
+        });
+        assertThat(closed).isFalse();
+    }
+
+    @Test
+    void aForgottenRegistrationEndsWhenTheExecutionEnds() throws Exception {
+        MultiTaskContext shared = scope();
+        AtomicBoolean closed = new AtomicBoolean();
+        runInTask(shared, () -> Checkpoints.onCancellation(() -> closed.set(true)));
+        // A sibling sharing the batch token later causes the commit.
+        shared.cancellationToken().failFastCancel();
+        assertThat(closed).isFalse();
+    }
+
+    @Test
+    void aSuccessfulCommitRunsNoAbort() throws Exception {
+        CancellationToken token = CancellationToken.create();
+        CancellationHooks hooks = new CancellationHooks(token, "task");
+        AtomicBoolean closed = new AtomicBoolean();
+        hooks.addAbort(() -> closed.set(true));
+        SettableFuture<Integer> member = SettableFuture.create();
+        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        try {
+            ListenableFuture<?> bound =
+                    token.bind(ImmutableList.of(member), Futures.immediateFuture(null), timer, JoinPolicy.FAIL_FAST);
+            member.set(1);
+            assertThat(bound.isDone()).isTrue();
+            assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED);
+            assertThat(closed).isFalse();
+        } finally {
+            timer.shutdownNow();
+            hooks.close();
+        }
+    }
+
+    @Test
+    void anAbortThatThrowsIsLoggedAtFineAndDoesNotEscape() throws Exception {
+        Logger logger = Logger.getLogger(CancellationHooks.class.getName());
+        List<LogRecord> records = Collections.synchronizedList(new ArrayList<>());
+        Handler handler = collecting(records);
+        Level previous = logger.getLevel();
+        logger.setLevel(Level.ALL);
+        logger.addHandler(handler);
+        try {
+            MultiTaskContext scope = scope();
+            runInTask(scope, () -> {
+                Checkpoints.onCancellation(() -> {
+                    throw new IllegalStateException("socket already closed");
+                });
+                scope.cancellationToken().cancel();
+            });
+        } finally {
+            logger.removeHandler(handler);
+            logger.setLevel(previous);
+        }
+        assertThat(records).hasSize(1);
+        assertThat(records.get(0).getLevel()).isEqualTo(Level.FINE);
+        assertThat(records.get(0).getThrown()).hasMessage("socket already closed");
+    }
+
+    @Test
+    void outsideAScopedTaskOnCancellationRegistersNothing() {
+        AtomicBoolean closed = new AtomicBoolean();
+        Checkpoints.Registration registration = Checkpoints.onCancellation(() -> closed.set(true));
+        registration.close();
+        assertThat(closed).isFalse();
+    }
+
+    @Test
+    void aBatchFailFastClosesTheResourceOfASiblingStuckInAnUninterruptibleCall() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("io"), executor).build();
+        try {
+            CountDownLatch blocked = new CountDownLatch(1);
+            CountDownLatch released = new CountDownLatch(1);
+            TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
+                    .map(
+                            Arrays.asList(0, 1),
+                            i -> {
+                                if (i == 1) {
+                                    Uninterruptibles.awaitUninterruptibly(blocked);
+                                    throw new IllegalStateException("sibling failed");
+                                }
+                                try (Checkpoints.Registration abort = Checkpoints.onCancellation(released::countDown)) {
+                                    blocked.countDown();
+                                    // Ignores interrupts: only the abort can end this wait.
+                                    Uninterruptibles.awaitUninterruptibly(released);
+                                }
+                                Checkpoints.checkpoint();
+                                return i;
+                            },
+                            BatchOptions.timeout("io", Duration.ofSeconds(10)).closeGrace(Duration.ofSeconds(5)));
+            TerminationAssertions.assertCancelled(
+                    batch.results().get(0).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
+            assertThat(batch.executionExitConfirmed()).isTrue();
+        } finally {
+            runtime.close();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void theFailureThatFollowsAnAbortIsLoggedAtFine() throws Exception {
+        Logger logger = Logger.getLogger(ExecutionPhaseHintFuture.class.getName());
+        List<LogRecord> records = Collections.synchronizedList(new ArrayList<>());
+        Handler handler = collecting(records);
+        Level previous = logger.getLevel();
+        logger.setLevel(Level.ALL);
+        logger.addHandler(handler);
+        ExecutorService executor = Executors.newFixedThreadPool(1);
+        ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("io"), executor).build();
+        try {
+            CountDownLatch released = new CountDownLatch(1);
+            TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
+                    .map(
+                            Collections.singletonList(0),
+                            i -> {
+                                try (Checkpoints.Registration abort = Checkpoints.onCancellation(released::countDown)) {
+                                    Uninterruptibles.awaitUninterruptibly(released);
+                                }
+                                // What a client does when its socket is closed under it.
+                                throw new IllegalStateException("stream closed");
+                            },
+                            BatchOptions.timeout("io", Duration.ofMillis(100)).closeGrace(Duration.ofSeconds(5)));
+            TerminationAssertions.assertCancelled(
+                    batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            await().atMost(5, TimeUnit.SECONDS).until(() -> !records.isEmpty());
+            assertThat(records.get(0).getLevel()).isEqualTo(Level.FINE);
+            assertThat(records.get(0).getThrown()).hasMessage("stream closed");
+        } finally {
+            runtime.close();
+            executor.shutdownNow();
+            logger.removeHandler(handler);
+            logger.setLevel(previous);
+        }
+    }
+
+    // ---- wait windows ----
+
+    @Test
+    void aNonDeadlineCancellationWakesAWaitingAdapterThroughItsWindow() throws Exception {
+        MultiTaskContext scope = scope();
+        Throwable thrown = blockThenCancel(
+                scope,
+                () -> Checkpoints.checkTake(new ArrayBlockingQueue<Integer>(1)),
+                scope.cancellationToken()::cancel);
+        assertThat(thrown).isInstanceOf(CheckpointCancellation.class).hasCauseInstanceOf(InterruptedException.class);
+    }
+
+    @Test
+    void aNonDeadlineCancellationMakesATimedAdapterThrowRatherThanReportATimeout() throws Exception {
+        MultiTaskContext scope = scope();
+        Throwable thrown = blockThenCancel(
+                scope,
+                () -> Checkpoints.checkTryAcquire(new Semaphore(0), Duration.ofSeconds(20)),
+                scope.cancellationToken()::failFastCancel);
+        assertThat(thrown).isInstanceOf(CheckpointCancellation.class);
+    }
+
+    @Test
+    void anInterruptSentThroughAWindowLandsBeforeTheAdapterReturns() throws Exception {
+        MultiTaskContext scope = scope();
+        BlockingQueue<Integer> queue = new ArrayBlockingQueue<>(1);
+        CountDownLatch interruptEntered = new CountDownLatch(1);
+        CountDownLatch releaseInterrupt = new CountDownLatch(1);
+        AtomicReference<Integer> taken = new AtomicReference<>();
+        AtomicBoolean interruptedOnReturn = new AtomicBoolean();
+        AtomicBoolean returned = new AtomicBoolean();
+        HeldInterruptThread worker = new HeldInterruptThread(interruptEntered, releaseInterrupt, () -> {
+            try {
+                runInTask(scope, () -> {
+                    try {
+                        taken.set(Checkpoints.checkTake(queue));
+                    } catch (LeanCancellationException cancelled) {
+                        taken.set(-1);
+                    }
+                    returned.set(true);
+                    interruptedOnReturn.set(Thread.interrupted());
+                });
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+        worker.start();
+        await().atMost(5, TimeUnit.SECONDS).until(() -> worker.getState() == Thread.State.TIMED_WAITING);
+        // The canceller wins the window and is held between INTERRUPTING and INTERRUPTED.
+        Thread canceller = new Thread(scope.cancellationToken()::cancel);
+        canceller.start();
+        assertThat(interruptEntered.await(5, TimeUnit.SECONDS)).isTrue();
+        // The awaited event arrives while the interrupt is still in flight.
+        queue.add(7);
+        Thread.sleep(100L);
+        assertThat(returned)
+                .as("adapter returned while its window interrupt was in flight")
+                .isFalse();
+        releaseInterrupt.countDown();
+        worker.join(5000L);
+        canceller.join(5000L);
+        assertThat(returned).isTrue();
+        assertThat(interruptedOnReturn)
+                .as("the window interrupt landed inside the adapter call")
+                .isTrue();
+    }
+
+    @Test
+    void aWindowClosedBeforeTheCancellationSendsNoInterrupt() throws Exception {
+        MultiTaskContext scope = scope();
+        BlockingQueue<Integer> queue = new ArrayBlockingQueue<>(1);
+        queue.add(7);
+        AtomicBoolean interruptedLater = new AtomicBoolean();
+        runInTask(scope, () -> {
+            assertThat(Checkpoints.checkTake(queue)).isEqualTo(7);
+            Thread canceller = new Thread(scope.cancellationToken()::cancel);
+            canceller.start();
+            Uninterruptibles.joinUninterruptibly(canceller);
+            interruptedLater.set(Thread.currentThread().isInterrupted());
+        });
+        assertThat(interruptedLater).isFalse();
+    }
+
+    /** Runs {@code adapter} in a task on a new thread, cancels with {@code cancel} once it waits. */
+    private static @Nullable Throwable blockThenCancel(MultiTaskContext scope, ThrowingAdapter adapter, Runnable cancel)
+            throws Exception {
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        Thread worker = new Thread(() -> {
+            try {
+                runInTask(scope, () -> {
+                    try {
+                        adapter.call();
+                    } catch (Throwable failure) {
+                        thrown.set(failure);
+                    }
+                });
+            } catch (Exception e) {
+                thrown.set(e);
+            }
+        });
+        worker.start();
+        await().atMost(5, TimeUnit.SECONDS).until(() -> worker.getState() == Thread.State.TIMED_WAITING);
+        cancel.run();
+        worker.join(5000L);
+        assertThat(worker.isAlive()).isFalse();
+        return thrown.get();
+    }
+
+    @FunctionalInterface
+    private interface ThrowingAdapter {
+        void call() throws Exception;
+    }
+
+    /** A thread whose {@code interrupt()} holds its caller until released, then interrupts. */
+    private static final class HeldInterruptThread extends Thread {
+        private final CountDownLatch entered;
+        private final CountDownLatch release;
+
+        HeldInterruptThread(CountDownLatch entered, CountDownLatch release, Runnable body) {
+            super(body);
+            this.entered = entered;
+            this.release = release;
+        }
+
+        @Override
+        public void interrupt() {
+            entered.countDown();
+            Uninterruptibles.awaitUninterruptibly(release);
+            super.interrupt();
+        }
+    }
+
+    private static Handler collecting(List<LogRecord> records) {
+        return new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+    }
+
+    private static MultiTaskContext scope() {
+        return MultiTaskContext.resolve(MultiTaskContext.resolution(
+                BatchOptions.timeout("task", Duration.ofSeconds(30)).spec(), 1));
+    }
+
+    @SuppressWarnings("NullAway")
+    private static void runInTask(MultiTaskContext context, Runnable action) throws Exception {
+        new ScopedCallable<Void>(new TaskExecutionContext(context, 0, System.nanoTime()), () -> {
+                    action.run();
+                    return null;
+                })
+                .call();
+    }
+}

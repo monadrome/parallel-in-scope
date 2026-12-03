@@ -207,6 +207,61 @@ must also check these follow-up steps. OpenJDK `FutureTask.cancel` runs `finishC
 outer `finally` — a reference for completion notification being independent of delivery success.
 §3.3's uninterruptible waits cannot compensate for a lost completion notification.
 
+### 2.5 Checkpoints are deadline-aware and wake through their own window <a id="checkpoint-waits"></a>
+
+Interruption is supported; it is not cancellation. A scope's cancellation is the token state, and
+task code observes it at `Checkpoints`: `checkpoint()`, the blocking adapters, and
+`onCancellation` aborts. Task code needs no interruption handling to observe cancellation.
+
+Deadline (blocking adapters inside a scoped task with a finite deadline):
+
+- An adapter MUST NOT wait past the scope's deadline. It MUST read that deadline on the token's
+  own clock and MUST NOT depend on the deadline timer having run.
+- An adapter without a timeout, and `checkSleep`, MUST wait at most the remaining deadline. When
+  the deadline passes first, they MUST commit `TIMEOUT` through the existing backstop and throw the
+  cancellation acknowledgement. They have no result that can say "gave up".
+- An adapter with a timeout MUST wait at most `min(timeout, remaining deadline)` and then return
+  its ordinary timeout result (`false`, `TimeoutException`, or a still-alive thread for
+  `checkJoin`) whichever term was shorter. When the deadline expired it MUST commit `TIMEOUT`
+  before returning, so the reason stays `DEADLINE_EXCEEDED` and the next checkpoint throws. It
+  MUST NOT throw a cancellation for reaching the deadline: its type already says "gave up". An
+  interrupt that arrives because the deadline expired is reported the same way, with the flag
+  restored.
+- When a timed JDK wait returns before the token's clock reaches the deadline (a token on another
+  clock), the adapter MUST wait again for the time still left. Only an expired deadline on the
+  token's clock counts.
+- The entry check is unchanged: an already-cancelled or already-expired scope throws before any
+  wait. Without a deadline, and outside a scoped task, an adapter behaves as the JDK call.
+
+Wake (any other cancellation source):
+
+- While an adapter waits inside a scoped task, it MUST hold an interrupt window registered on the
+  execution's token. A cancellation that commits while the window is open interrupts the
+  adapter's thread through the window only.
+- The window MUST be opened before the adapter re-reads the token, and a token found committed at
+  that read MUST make the adapter throw without waiting.
+- An interrupt sent through a window MUST land on the adapter's thread before the adapter call
+  returns: the canceller publishes `INTERRUPTING` before `Thread.interrupt()` and `INTERRUPTED` in
+  `finally`, and the adapter's exit waits out `INTERRUPTING`. A window interrupt MUST NOT reach
+  code after the adapter or a later task on the same thread.
+- Translation after waking MUST go through the single policy point (§3.1). The engine's own
+  cancellation interrupt (§2.4) is unchanged; one cancellation can therefore wake an adapter
+  through both, and the user sees one exception.
+
+`Checkpoints.onCancellation(AutoCloseable)` shares the window's registration machinery: one state
+listener per execution, firing only for interrupting states, each hook at most once, and every
+hook disarmed at execution exit (`ScopedCallable`'s `finally`, before `markEnded`). An abort
+registered on an already-cancelled or already-expired scope MUST run at once on the registering
+thread and the call MUST return normally. Abort failures MUST be logged at `FINE` and MUST NOT
+change results.
+
+Rejected: time slicing (waiting in short slices and checking the token between them) — many
+details to keep right (slice size, wakeup cost, condition semantics across slices) and latency
+fixed by a constant instead of by the event; a timed adapter throwing when the deadline was the
+shorter term — a second exit path at every timed call site, while the next checkpoint already
+reports the cancellation; removing the engine's cancellation interrupt — deferred, a separate
+decision the windows make self-contained.
+
 ## 3. Per-role rules <a id="per-role-rules"></a>
 
 Interruption handling depends on the role and the interface contract; it cannot be judged by the
@@ -216,7 +271,8 @@ mere presence of `catch` or `finally`.
 
 | Situation | Action |
 |---|---|
-| Wants to respond to cancellation | Call `Checkpoints.checkpoint()`; use the `Checkpoints` wrappers for blocking operations (`checkSleep`, etc.) |
+| Wants to respond to cancellation | Call `Checkpoints.checkpoint()`; use the `Checkpoints` wrappers for blocking operations (`checkSleep`, etc.); they are deadline-aware (§2.5) |
+| Blocked in a call that ignores interruption (socket read, JDBC, synchronous HTTP) | Register `Checkpoints.onCancellation(resource)` around the call; the abort must leave the resource unusable (`close()`, OkHttp `Call.cancel()`) and must not block |
 | Caught `InterruptedException` and wants to exit | Rethrow it (`call() throws Exception` allows this), or restore the flag and return |
 | Must finish a definite wait or necessary cleanup after catching | Record the interruption; restore before completing or exiting exceptionally, sharing the original time budget (§3.3) |
 | An ordinary middle layer with no duty to keep running | Propagate, or restore and exit; must not merely log and continue ordinary business operations |

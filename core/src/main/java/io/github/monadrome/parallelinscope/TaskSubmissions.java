@@ -34,8 +34,8 @@ final class TaskSubmissions {
      * @return the prepared future, still in {@code SUBMITTED} phase
      */
     static <V> ExecutionPhaseHintFuture<V> prepare(TaskExecutionContext taskContext, Callable<V> callable) {
-        ExecutionPhaseHintFuture<V> future =
-                ExecutionPhaseHintFuture.create(wrapScoped(taskContext, callable), taskContext.executionRecord());
+        ExecutionPhaseHintFuture<V> future = ExecutionPhaseHintFuture.create(
+                wrapScoped(taskContext, callable), taskContext.executionRecord(), taskContext::cancellationAbortRan);
         future.observation(TaskObservation.forTask(taskContext, future));
         return future;
     }

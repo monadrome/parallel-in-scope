@@ -15,6 +15,30 @@
   cancelled that winner too, and the batch then read `CANCELLED`.
   Exhaustive `switch` statements over `CancellationReason.Kind` need a `QUORUM_REACHED` case.
 
+- Add `Checkpoints.onCancellation(AutoCloseable)` and `Checkpoints.Registration` (beta): close a
+  resource, such as an OkHttp `Call` (`call::cancel`), a JDBC `Statement`, or a socket, when the
+  task's scope is cancelled, to stop a call that does not respond to interruption. The abort runs
+  at most once, on the cancelling thread, for every cancellation source; it runs at once if the
+  scope is already cancelled; it ends with the registration or the task's execution. Abort
+  failures are logged at `FINE`, and a late failure from an execution whose abort ran is logged at
+  `FINE` instead of `WARNING`.
+
+### Changed
+
+- `Checkpoints` blocking adapters are deadline-aware. Inside a scope with a deadline, an adapter
+  without a timeout (`checkTake`, `checkPut`, `checkGet(future)`, `checkAwait(latch)`,
+  `checkJoin(thread)`, `checkAwaitTermination(executor)`) and `checkSleep` wait at most the
+  remaining deadline and then throw `LeanCancellationException` with the scope reading
+  `DEADLINE_EXCEEDED`, without waiting for the deadline timer. An adapter with a timeout waits the
+  shorter of its timeout and the remaining deadline and then returns its ordinary timeout result
+  (`false`, `TimeoutException`, or a still-alive thread); the deadline is recorded, so the next
+  checkpoint throws. Before, an adapter waited its full timeout unless the engine's interrupt
+  reached it, so a late timer delayed every adapter. Every other cancellation source wakes a
+  waiting adapter through an interrupt the library confines to that adapter call. Behavior without
+  a deadline, and outside a task, is unchanged. Migration: code that treated a timed adapter's
+  `false` as "the resource was busy" may now see it at the deadline as well; the next checkpoint
+  throws the cancellation, so a retry loop through `Checkpoints` stops by itself.
+
 ### Fixed
 
 - Correct the documentation of `TaskExitObservation.waitTime()`, `submitTimeNanos()`, and

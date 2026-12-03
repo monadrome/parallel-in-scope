@@ -17,6 +17,7 @@ parallel-in-scope 在以下位置**自动插入**了 checkpoint 和取消响应�
 |---|---|---|
 | 任务执行前 | `ScopedCallable` 在调用你的代码之前自动执行一次 `Checkpoints.checkpoint()` | 无需任何操作 |
 | 执行运行期间 | 取消请求向 runner 投递中断 | 使用可中断操作或客户端超时；I/O 是否响应由客户端决定 |
+| `Checkpoints` 适配器等待期间 | 等待在截止时间停止，并被其他任何取消唤醒 | 无需任何操作 |
 | 滑动窗口提交循环 | `SlidingWindowSubmitter` 在每次提交前检查取消状态，发现取消后停止提交剩余任务 | 无需任何操作 |
 
 ## 滑动窗口准备与终态
@@ -162,6 +163,56 @@ Checkpoints.checkSleep(Duration.ofSeconds(1));        // 同上，Duration 形�
 
 `Checkpoints.checkSleep()` 将 `InterruptedException` 统一转换为 `LeanCancellationException`，使得中断驱动的取消和协作式取消在异常类型上保持一致，同时避免为正常取消采集无用堆栈。
 
+## 等待在截止时间停止
+
+所有 `Checkpoints` 阻塞适配器都感知截止时间。在带截止时间的作用域内，适配器绝不会等过截止时间，并且自己读取截止时间，不依赖计时器：
+
+| 适配器 | 最多等待 | 截止时间结束等待时 |
+|---|---|---|
+| 不带超时：`checkTake`、`checkPut`、`checkGet(future)`、`checkAwait(latch)`、`checkJoin(thread)`、`checkAwaitTermination(executor)` | 剩余截止时间 | 抛出 `LeanCancellationException`；任务结果为 `DEADLINE_EXCEEDED` |
+| `checkSleep(duration)` | `duration` 与剩余截止时间中较短者 | 若截止时间提前结束睡眠则抛出 |
+| 带超时：`checkTryLock`、`checkTryAcquire`、`checkAwait(…, timeout)`、`checkGet(…, timeout)`、`checkJoin(…, timeout)`、`checkAwaitTermination(…, timeout)` | 你的超时与剩余截止时间中较短者 | 返回原本的超时结果（`false`、`TimeoutException` 或线程仍存活）。截止时间会被记录，下一个检查点抛出 |
+
+带超时的适配器不会编造结果：它的返回类型本来就能表达“放弃等待”，所以它如实返回，你的代码保留原有的出口。像 `while (!Checkpoints.checkTryLock(lock, Duration.ofMillis(100))) { … }` 这样的循环，在截止时间后的下一次调用就会停止，因为每个适配器开始时都会先检查作用域，已取消则直接抛出。
+
+等待期间到来的其他取消（兄弟任务失败、`cancelOn`、外层作用域、已决出的竞速）会立即唤醒适配器，并抛出 `LeanCancellationException`，带超时的适配器也一样。没有截止时间时，以及在任务之外，适配器与它包装的 JDK 调用行为完全相同。
+
+## 停止不响应中断的调用 {#on-cancellation}
+
+socket 读、JDBC 查询、同步 HTTP 调用不会被中断唤醒，阻塞期间检查点无法触达。用 `Checkpoints.onCancellation` 登记它阻塞所在的资源，作用域取消时库会关闭它：
+
+```java
+Call call = client.newCall(request);                  // OkHttp
+try (Checkpoints.Registration abort = Checkpoints.onCancellation(call::cancel);
+     Response response = call.execute()) {
+    return parse(response);
+}
+```
+
+```java
+try (Statement statement = connection.createStatement();
+     Checkpoints.Registration abort = Checkpoints.onCancellation(statement);
+     ResultSet rows = statement.executeQuery(sql)) {
+    return readAll(rows);
+}
+```
+
+两条规则：
+
+- **中止操作必须让资源不可再用**，就像 `close()` 和 OkHttp 的 `Call.cancel()` 那样。取消可能恰好在调用开始前到达；只能停止进行中调用的中止（多数驱动的 `Statement.cancel()`）此时什么也不做，调用随后会一直阻塞到它自己的超时。
+- **中止操作必须很快。** 它运行在取消作用域的线程上：计时器、兄弟任务、完成 `cancelOn` 源的代码，或竞速的获胜者。它还必须能在任务线程正使用该资源时安全调用。
+
+其余由库负责：
+
+- 每个取消源（包括截止时间）都会触发中止，最多一次；作用域成功时从不触发。
+- 登记时作用域若已取消，立即在你的线程上执行中止并正常返回；随后的调用会因资源已关闭而失败。
+- 中止抛出的异常以 `FINE` 记录，从不改变结果。
+- 登记在你关闭它或任务结束时失效，以先到者为准。
+- 被中止的调用随后抛出的异常以 `FINE` 记录，而不是告警。
+- 在任务之外，`onCancellation` 不登记任何东西。
+
+`onCancellation` 在 0.x 中是 beta：其形态仍可能调整。同时保留每次调用的客户端超时，最好取自 `Checkpoints.remaining()`；没有预算的调用不会被任何东西取消。
+
 ## 取消之后的日志 {#logging-after-cancellation}
 
 取消已经落定任务之后，执行再抛出异常时已没有结果可承载；内核在 `ExecutionPhaseHintFuture` 的
@@ -170,6 +221,7 @@ logger 上记录 `task '<name>' failed after cancellation` 并附原异常。级
 | 迟到异常（无 suppressed） | 级别 |
 |---|---|
 | `Checkpoints` 读到已提交的取消后抛出 | `FINE` |
+| `onCancellation` 中止已执行过的执行所抛出的任何异常 | `FINE` |
 | 本次运行中内核的取消中断唤醒 JDK 阻塞调用而抛出的原始 `InterruptedException` | `FINE` |
 | 其他：用户自建的 `CancellationException` / `LeanCancellationException`、包装后的异常、非内核引起的 `InterruptedException`、任何业务失败 | `WARNING` |
 
