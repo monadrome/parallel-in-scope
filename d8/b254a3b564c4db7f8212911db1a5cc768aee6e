@@ -1,0 +1,19 @@
+core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java
+  s_1a1374c3757c28::t_0526d15a9b98f7 436-476
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "d8b254a3b564c4db7f8212911db1a5cc768aee6e",
+  "prompts": {},
+  "sessions": {
+    "s_1a1374c3757c28": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_3065f8ed-8d95-4469-b25f-e12c06251f96",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
