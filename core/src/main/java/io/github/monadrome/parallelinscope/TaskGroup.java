@@ -959,7 +959,7 @@ final class TaskGroup<R> implements AutoCloseable {
              * like a cancellation instead of being recorded as a user failure. A spontaneous
              * CancellationException from user code with no committed framework cancellation still
              * reads USER_CODE_FAILURE. */
-            if (TokenOutcomes.causedByCancellation(member.failure)) {
+            if (TokenOutcomes.causedByCancellation(member.failure, member.future)) {
                 CancellationReason reason = memberCancellation(member, null);
                 if (reason != null) {
                     return TaskTermination.cancelled(reason);

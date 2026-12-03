@@ -102,6 +102,14 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         callable = null;
     }
 
+    /**
+     * Whether a {@link Checkpoints#onCancellation} abort of this future's execution ran; meaningful
+     * once the execution has exited, which precedes this future settling from its execution.
+     */
+    boolean cancellationAbortRan() {
+        return cancellationAbortRan.getAsBoolean();
+    }
+
     /** Kernel probe for execution-reference release; TaskGroup's test probes read it. */
     boolean callableReleased() {
         return callable == null;

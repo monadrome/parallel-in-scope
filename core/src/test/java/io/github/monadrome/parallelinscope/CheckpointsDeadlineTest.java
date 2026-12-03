@@ -257,6 +257,48 @@ class CheckpointsDeadlineTest {
         assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
     }
 
+    /**
+     * Regression: when another source commits the cancellation first, a timed adapter must throw
+     * even though the deadline has also passed by the time it handles its wake-up. The deadline
+     * lost the commit, so the wait did not end because of it.
+     */
+    @Test
+    void aTimedAdapterThrowsForAnEarlierNonDeadlineCancellationEvenIfTheDeadlineAlsoPassed() throws Exception {
+        ManualClock clock = new ManualClock();
+        MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", Duration.ofSeconds(30)).spec(), 1)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler()));
+        Thread caller = Thread.currentThread();
+        Thread canceller = new Thread(() -> {
+            org.awaitility.Awaitility.await()
+                    .atMost(5, TimeUnit.SECONDS)
+                    .until(() -> caller.getState() == Thread.State.TIMED_WAITING);
+            // The deadline passes with the timer late, so nothing records it; then fail-fast
+            // commits and its window interrupt wakes the adapter.
+            clock.advanceWithoutFiring(Duration.ofSeconds(31));
+            scope.cancellationToken().failFastCancel();
+        });
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        AtomicReference<Boolean> result = new AtomicReference<>();
+        canceller.start();
+        runInTask(scope, () -> {
+            try {
+                result.set(Checkpoints.checkTryAcquire(new Semaphore(0), LONG));
+            } catch (Throwable failure) {
+                thrown.set(failure);
+            }
+        });
+        // Both outcomes leave the interrupt flag set; clear it so the join below cannot fail.
+        Thread.interrupted();
+        canceller.join();
+        assertThat(result.get())
+                .as("timed adapter reported a timeout for a fail-fast")
+                .isNull();
+        assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.FAIL_FAST);
+    }
+
     @Test
     void aTimedAdapterWaitsAgainWhenRealTimeRunsAheadOfTheScopeClock() throws Exception {
         AtomicLong scopeNanos = new AtomicLong();

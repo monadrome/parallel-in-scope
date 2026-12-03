@@ -226,7 +226,9 @@ Deadline (blocking adapters inside a scoped task with a finite deadline):
   before returning, so the reason stays `DEADLINE_EXCEEDED` and the next checkpoint throws. It
   MUST NOT throw a cancellation for reaching the deadline: its type already says "gave up". An
   interrupt that arrives because the deadline expired is reported the same way, with the flag
-  restored.
+  restored. This holds only when the deadline is the scope's recorded cancellation (`TIMEOUT`,
+  or a propagated cancellation that originated in one): when another source committed first, the
+  adapter MUST throw that cancellation even if the deadline has also passed since.
 - When a timed JDK wait returns before the token's clock reaches the deadline (a token on another
   clock), the adapter MUST wait again for the time still left. Only an expired deadline on the
   token's clock counts.
@@ -244,13 +246,20 @@ Wake (any other cancellation source):
   returns: the canceller publishes `INTERRUPTING` before `Thread.interrupt()` and `INTERRUPTED` in
   `finally`, and the adapter's exit waits out `INTERRUPTING`. A window interrupt MUST NOT reach
   code after the adapter or a later task on the same thread.
+- If the awaited event completes while a window interrupt is in flight, the adapter MUST return
+  its result: it has already taken the element or acquired the permit or lock, and throwing would
+  lose it. The interrupt still lands before the return, and the next checkpoint throws.
 - Translation after waking MUST go through the single policy point (§3.1). The engine's own
   cancellation interrupt (§2.4) is unchanged; one cancellation can therefore wake an adapter
   through both, and the user sees one exception.
 
 `Checkpoints.onCancellation(AutoCloseable)` shares the window's registration machinery: one state
 listener per execution, firing only for interrupting states, each hook at most once, and every
-hook disarmed at execution exit (`ScopedCallable`'s `finally`, before `markEnded`). An abort
+hook disarmed at execution exit (`ScopedCallable`'s `finally`, before `markEnded`). One hook's
+failure MUST NOT keep the execution's other hooks from firing. An execution whose abort ran and
+that then fails MUST be attributed through the token like a cancellation-shaped failure: the abort
+runs before the cascade cancels the execution future, so the guarded call's resource exception can
+settle the future first, and it is the cancellation's effect, not a user failure. An abort
 registered on an already-cancelled or already-expired scope MUST run at once on the registering
 thread and the call MUST return normally. Abort failures MUST be logged at `FINE` and MUST NOT
 change results.
