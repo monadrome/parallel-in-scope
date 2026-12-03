@@ -947,7 +947,14 @@ final class TaskGroup<R> implements AutoCloseable {
                     memberCancellation(member, CancellationReason.cancelledByCaller(member.name))));
         }
         try {
-            return TaskTermination.success(Futures.getDone(member.future));
+            Object value = Futures.getDone(member.future);
+            if (TokenOutcomes.abortRan(member.future)) {
+                CancellationReason reason = memberCancellation(member, null);
+                if (reason != null) {
+                    return TaskTermination.cancelled(reason);
+                }
+            }
+            return TaskTermination.success(value);
         } catch (ExecutionException failure) {
             member.failure = failure.getCause();
             if (member.failure instanceof SubmissionException) {

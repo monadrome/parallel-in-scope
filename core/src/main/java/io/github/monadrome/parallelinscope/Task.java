@@ -136,7 +136,14 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
             return TaskTermination.cancelled(Verify.verifyNotNull(reason));
         }
         try {
-            return TaskTermination.success(Futures.getDone(delegate));
+            T value = Futures.getDone(delegate);
+            if (TokenOutcomes.abortRan(delegate)) {
+                CancellationReason reason = TokenOutcomes.cancellationReason(token, taskName, null);
+                if (reason != null) {
+                    return TaskTermination.cancelled(reason);
+                }
+            }
+            return TaskTermination.success(value);
         } catch (ExecutionException failure) {
             Throwable cause = Verify.verifyNotNull(failure.getCause());
             if (cause instanceof SubmissionException) {
