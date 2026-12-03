@@ -83,12 +83,15 @@ class CancellationHooksTest {
 
     @Test
     void anAbortRegisteredAfterTheDeadlinePassedRecordsTheTimeoutAndRunsAtOnce() throws Exception {
+        ManualClock clock = new ManualClock();
         MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
-                BatchOptions.timeout("task", Duration.ofMillis(30)).spec(), 1));
+                        BatchOptions.timeout("task", Duration.ofMillis(30)).spec(), 1)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler()));
         AtomicBoolean closed = new AtomicBoolean();
         runInTask(scope, () -> {
-            // A raw sleep is not a checkpoint: the deadline passes without being recorded.
-            Uninterruptibles.sleepUninterruptibly(60, TimeUnit.MILLISECONDS);
+            // The deadline passes with the timer late, so nothing has recorded it yet.
+            clock.advanceWithoutFiring(Duration.ofMillis(31));
             assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.RUNNING);
             Checkpoints.onCancellation(() -> closed.set(true));
         });
