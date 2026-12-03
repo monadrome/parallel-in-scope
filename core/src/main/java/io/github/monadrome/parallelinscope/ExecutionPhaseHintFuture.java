@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Verify.verifyNotNull;
 
 import com.google.common.util.concurrent.AbstractFuture;
@@ -88,7 +89,7 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             Callable<V> callable, @Nullable ExecutionRecord executionRecord, BooleanSupplier cancellationAbortRan) {
         this.callable = Objects.requireNonNull(callable, "callable cannot be null");
         this.executionRecord = executionRecord;
-        this.cancellationAbortRan = Objects.requireNonNull(cancellationAbortRan, "cancellationAbortRan cannot be null");
+        this.cancellationAbortRan = checkNotNull(cancellationAbortRan, "cancellationAbortRan cannot be null");
     }
 
     /** Nonblocking hint; cancellation is visible even while interrupt delivery is pending. */
