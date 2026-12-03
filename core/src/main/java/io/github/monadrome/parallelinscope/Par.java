@@ -333,6 +333,15 @@ public final class Par {
                         .cancellationParent(unit.cancellationToken())
                         .deadlineCeilingNanos(unit.deadlineNanos())
                         .executor(combinePar));
+        /* The combine's token has no bind of its own, so a TIMEOUT it commits itself (a checkpoint
+         * reaching the shared deadline before the batch timer) must reach the batch token, which is
+         * the one that cancels the combine and attributes it; a group member escalates the same way. */
+        CancellationToken batchToken = unit.cancellationToken();
+        terminalUnit.cancellationToken().addStateListener(state -> {
+            if (state == CancellationToken.State.TIMEOUT) {
+                batchToken.timeoutCancel();
+            }
+        });
         runtime.executorWaits().record(unit.structuralParentNode(), unit.node(), terminalUnit.node());
         TaskExecutionContext terminalContext =
                 new TaskExecutionContext(terminalUnit, 0, System.nanoTime(), executionExit.register(terminalUnit));

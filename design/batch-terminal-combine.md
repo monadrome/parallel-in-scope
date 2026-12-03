@@ -36,7 +36,11 @@ the batch combine's mechanism invariants.
   caller's own starvation-prone pool is a real executor self-loop. MUST NOT fabricate group
   memberships or arbitrary DAGs. The combine's child token gets no independent bind — its
   deadline and cascade are carried by the batch token, from the same source as the rule for
-  group members whose deadline equals the group's skipping bind.
+  group members whose deadline equals the group's skipping bind. For the same reason, a
+  `TIMEOUT` the combine's token commits itself (a checkpoint reaching the shared deadline before
+  the batch timer) MUST escalate to the batch token, as a group member's does
+  ([group deadline](task-group-cancellation.md#group-deadline)); otherwise the combine's
+  acknowledgement settles as a user failure.
 - MUST: the sliding-window cap, closeGrace bounded cleanup, and execution-exit tracking cover
   both elements and the combine (tracker slots N+1); the frozen result keeps the elements'
   `TaskBatchResult`, the combine's `ImmediateResult`, the combine's terminal observation, and
