@@ -825,14 +825,10 @@ public final class Checkpoints {
          * Whether the scope's recorded cancellation is its deadline: its own {@code TIMEOUT}, or a
          * propagated cancellation that originated in an ancestor's {@code TIMEOUT}. A fail-fast, a
          * {@code cancelOn} source, or a race decision that committed first is not, even when the
-         * deadline has also passed since; that includes an ancestor that committed one before its
-         * decision reached this token.
+         * deadline has also passed since. Call after {@link #commitExpiredDeadline}, which records
+         * an ancestor's decision that has not reached this token yet.
          */
         private static boolean deadlineIsTheCancellation(CancellationToken token) {
-            CancellationToken.State ancestor = token.ancestorCancellation();
-            if (ancestor != null && ancestor != CancellationToken.State.TIMEOUT) {
-                return false;
-            }
             return token.originState() == CancellationToken.State.TIMEOUT;
         }
 
@@ -864,7 +860,9 @@ public final class Checkpoints {
      * <p>Clock backstop: an expired deadline is cancellation even when the timer thread has not
      * committed TIMEOUT yet (GC pause, busy scheduler). Committing the timeout here keeps
      * attribution on TIMEOUT instead of letting the race read as a user failure. The read is on the
-     * token's own clock, the same domain its deadline was resolved in.
+     * token's own clock, the same domain its deadline was resolved in. When an ancestor has already
+     * committed a cancellation that has not reached this token yet, that cancellation is recorded
+     * instead.
      *
      * @param token the current token
      * @return {@code true} if the deadline has expired, whether or not this call won the commit
@@ -873,7 +871,11 @@ public final class Checkpoints {
         if (!token.deadlineExpired()) {
             return false;
         }
-        token.timeoutCancel();
+        /* An ancestor that already decided wins over this token's expired deadline: record its
+         * decision, as its propagation is about to, instead of a TIMEOUT that would replace it. */
+        if (!token.commitAncestorCancellation()) {
+            token.timeoutCancel();
+        }
         return true;
     }
 

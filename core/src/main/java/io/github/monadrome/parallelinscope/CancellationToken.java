@@ -523,6 +523,26 @@ final class CancellationToken {
     }
 
     /**
+     * Commits {@code PROPAGATED_CANCELLED} when an ancestor has already committed a cancellation
+     * whose propagation has not reached this token yet, then cancels this token's future as that
+     * propagation would. Racing the propagation is harmless: the first transition wins.
+     *
+     * <p>Used by the {@link Checkpoints} deadline backstop so that an expired deadline does not
+     * record {@code TIMEOUT} over a decision an ancestor already made.
+     *
+     * @return whether an ancestor's cancellation is now this token's state
+     */
+    boolean commitAncestorCancellation() {
+        if (state() != RUNNING || ancestorCancellation() == null) {
+            return false;
+        }
+        if (transitionTo(PROPAGATED_CANCELLED)) {
+            futureToken.cancel(true);
+        }
+        return state() == PROPAGATED_CANCELLED;
+    }
+
+    /**
      * Registers a callback invoked synchronously right after a terminal transition commits and
      * before the associated cancellation actions run.
      *
