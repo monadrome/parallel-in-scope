@@ -51,11 +51,6 @@ final class CancellationHooks {
         token.addStateListener(listener);
     }
 
-    /** The token the hooks listen on. */
-    CancellationToken token() {
-        return token;
-    }
-
     /**
      * Registers {@code abort} to be closed once on cancellation. The caller re-reads the token
      * afterwards and fires the returned registration itself when the token already committed.

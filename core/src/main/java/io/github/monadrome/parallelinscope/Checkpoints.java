@@ -428,7 +428,7 @@ public final class Checkpoints {
                 }
             }
         } catch (InterruptedException e) {
-            if (wait.interruptedByDeadline()) {
+            if (wait.absorbDeadlineInterrupt()) {
                 throw new TimeoutException("the current scope's deadline ended the wait");
             }
             throw interrupted("Cancel during future get by interruption", e);
@@ -684,7 +684,13 @@ public final class Checkpoints {
      * @param callerNanos the caller's own timeout, or {@link #UNBOUNDED} for an untimed adapter
      * @param timed whether the adapter reports an ended wait as {@code false} rather than throwing
      *     at the deadline
-     * @return {@code true} if the event happened, {@code false} if the wait ended first
+     * @param interruptedMessage the message of the exception that translates an interrupt
+     * @return {@code true} if the event happened, {@code false} if the wait ended first; for a timed
+     *     adapter also when an interrupt ended the wait at an expired deadline, with the interrupt
+     *     flag restored
+     * @throws LeanCancellationException if the scope is cancelled at entry or while waiting, if the
+     *     deadline ends an untimed wait or a sleep, or, with the {@link InterruptedException} as
+     *     cause and the flag restored, if the thread is interrupted otherwise
      */
     private static boolean awaitUntil(long callerNanos, boolean timed, Attempt attempt, String interruptedMessage) {
         Wait wait = Wait.begin(callerNanos, timed);
@@ -698,7 +704,7 @@ public final class Checkpoints {
                 }
             }
         } catch (InterruptedException e) {
-            if (wait.interruptedByDeadline()) {
+            if (wait.absorbDeadlineInterrupt()) {
                 return false;
             }
             throw interrupted(interruptedMessage, e);
@@ -765,10 +771,7 @@ public final class Checkpoints {
         long nextNanos() {
             long caller = callerDeadline == UNBOUNDED ? UNBOUNDED : Math.max(0L, callerDeadline - System.nanoTime());
             CancellationToken current = token;
-            long deadline = current == null
-                    ? UNBOUNDED
-                    : Deadlines.remaining(
-                            current.deadlineNanos(), current.ticker().read());
+            long deadline = current == null ? UNBOUNDED : current.remaining().toNanos();
             return Math.min(caller, deadline);
         }
 
@@ -802,11 +805,12 @@ public final class Checkpoints {
         }
 
         /**
-         * For a timed adapter, whether an interrupt was the deadline ending the wait; the adapter then
-         * reports an ended wait with the interrupt flag restored. Always {@code false} for an
-         * untimed adapter or a sleep, which translate the interrupt instead.
+         * For a timed adapter whose deadline has expired, treats the interrupt that ended the wait as
+         * the deadline: restores the interrupt flag, commits {@code TIMEOUT}, and returns {@code
+         * true} so the adapter reports an ended wait. Returns {@code false} and changes nothing for
+         * an untimed adapter, a sleep, or an unexpired deadline; those translate the interrupt.
          */
-        boolean interruptedByDeadline() {
+        boolean absorbDeadlineInterrupt() {
             CancellationToken current = token;
             if (!timed || current == null || !current.deadlineExpired()) {
                 return false;
