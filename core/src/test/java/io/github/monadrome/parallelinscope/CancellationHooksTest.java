@@ -273,6 +273,49 @@ class CancellationHooksTest {
         assertThat(termination.kind()).isEqualTo(TaskTermination.Kind.FAILED);
     }
 
+    /**
+     * Regression: the frozen batch result of an element whose aborted call returned a value reads
+     * the cancellation, carries no value, and does not trip the result invariants.
+     */
+    @Test
+    void aBatchElementThatReturnsAfterItsAbortFreezesAsCancelled() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(1);
+        ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("io"), executor).build();
+        try {
+            SettableFuture<Void> disconnect = SettableFuture.create();
+            CountDownLatch registered = new CountDownLatch(1);
+            Thread canceller = new Thread(() -> {
+                Uninterruptibles.awaitUninterruptibly(registered);
+                disconnect.set(null);
+            });
+            canceller.start();
+            CountDownLatch released = new CountDownLatch(1);
+            TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
+                    .map(
+                            Collections.singletonList(0),
+                            i -> {
+                                Checkpoints.onCancellation(released::countDown);
+                                registered.countDown();
+                                Uninterruptibles.awaitUninterruptibly(released);
+                                return 7;
+                            },
+                            BatchOptions.timeout("io", Duration.ofSeconds(10)).cancelOn(disconnect));
+            canceller.join();
+            ImmediateResult<Integer> element = batch.results().get(0);
+            TerminationAssertions.assertCancelled(
+                    element.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+            assertThat(element.failure()).isInstanceOf(LeanCancellationException.class);
+            assertThat(batch.completions().get(0)).isNotNull();
+            assertThat(java.util.Objects.requireNonNull(batch.completions().get(0))
+                            .result())
+                    .isNull();
+        } finally {
+            runtime.close();
+            executor.shutdownNow();
+        }
+    }
+
     /** Regression: a call that returns normally after its resource was closed is not a success. */
     @Test
     void aValueReturnedAfterAnAbortIsAttributedAsTheCancellation() throws Exception {
