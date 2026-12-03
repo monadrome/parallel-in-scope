@@ -142,7 +142,7 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
             if (cause instanceof SubmissionException) {
                 return TaskTermination.failed(FailureCause.submissionRejected(cause));
             }
-            if (TokenOutcomes.causedByCancellation(cause)) {
+            if (TokenOutcomes.causedByCancellation(cause, delegate)) {
                 CancellationReason reason = TokenOutcomes.cancellationReason(token, taskName, null);
                 if (reason != null) {
                     return TaskTermination.cancelled(reason);

@@ -790,8 +790,8 @@ public final class Checkpoints {
             if (callerLimitReached) {
                 return true;
             }
-            if (deadlineExpired) {
-                if (timed) {
+            if (current != null && deadlineExpired) {
+                if (timed && deadlineIsTheCancellation(current)) {
                     return true;
                 }
                 throw cancellation(current, "cancel during running: deadline expired", null);
@@ -805,19 +805,30 @@ public final class Checkpoints {
         }
 
         /**
-         * For a timed adapter whose deadline has expired, treats the interrupt that ended the wait as
-         * the deadline: restores the interrupt flag, commits {@code TIMEOUT}, and returns {@code
-         * true} so the adapter reports an ended wait. Returns {@code false} and changes nothing for
-         * an untimed adapter, a sleep, or an unexpired deadline; those translate the interrupt.
+         * For a timed adapter whose deadline has expired and is the recorded cancellation, treats the
+         * interrupt that ended the wait as the deadline: restores the interrupt flag and returns
+         * {@code true} so the adapter reports an ended wait. Commits {@code TIMEOUT} first when
+         * nothing has been recorded yet. Returns {@code false} for an untimed adapter, a sleep, an
+         * unexpired deadline, or a cancellation another source committed first; those translate the
+         * interrupt and throw.
          */
         boolean absorbDeadlineInterrupt() {
             CancellationToken current = token;
-            if (!timed || current == null || !current.deadlineExpired()) {
+            if (!timed || current == null || !commitExpiredDeadline(current) || !deadlineIsTheCancellation(current)) {
                 return false;
             }
             Thread.currentThread().interrupt();
-            commitExpiredDeadline(current);
             return true;
+        }
+
+        /**
+         * Whether the scope's recorded cancellation is its deadline: its own {@code TIMEOUT}, or a
+         * propagated cancellation that originated in an ancestor's {@code TIMEOUT}. A fail-fast, a
+         * {@code cancelOn} source, or a race decision that committed first is not, even when the
+         * deadline has also passed since.
+         */
+        private static boolean deadlineIsTheCancellation(CancellationToken token) {
+            return token.originState() == CancellationToken.State.TIMEOUT;
         }
 
         /** Closes the interrupt window; returns only once no window interrupt is in flight. */

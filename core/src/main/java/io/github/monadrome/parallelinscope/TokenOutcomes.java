@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CancellationException;
 import org.jspecify.annotations.Nullable;
 
@@ -72,5 +73,22 @@ final class TokenOutcomes {
      */
     static boolean causedByCancellation(@Nullable Throwable failure) {
         return failure instanceof CancellationException || failure instanceof InterruptedException;
+    }
+
+    /**
+     * Whether a settled execution's failure signals observed cancellation: the failure has a
+     * cancellation shape, or a {@link Checkpoints#onCancellation} abort of that execution ran,
+     * which is expected to make the guarded call throw whatever its resource throws when closed.
+     * Like the shape, this only decides whether the failure is attributed through the token; the
+     * reason still comes from the token.
+     *
+     * @param failure the execution's failure
+     * @param settled the settled future, inspected for an abort marker when it is the engine's
+     * @return whether to attribute {@code failure} through the token
+     */
+    static boolean causedByCancellation(@Nullable Throwable failure, ListenableFuture<?> settled) {
+        return causedByCancellation(failure)
+                || (settled instanceof ExecutionPhaseHintFuture
+                        && ((ExecutionPhaseHintFuture<?>) settled).cancellationAbortRan());
     }
 }

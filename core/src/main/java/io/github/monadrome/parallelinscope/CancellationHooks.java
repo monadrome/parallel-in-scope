@@ -105,7 +105,16 @@ final class CancellationHooks {
             return;
         }
         for (Hook hook : hooks) {
-            hook.fire();
+            /* Isolated per hook: one failed delivery (Thread.interrupt() throwing SecurityException)
+             * must not keep the remaining hooks of this execution from firing. */
+            try {
+                hook.fire();
+            } catch (Throwable failure) {
+                try {
+                    LOGGER.log(Level.WARNING, failure, () -> "cancellation hook of task '" + taskName + "' failed");
+                } catch (Throwable ignored) {
+                }
+            }
         }
     }
 

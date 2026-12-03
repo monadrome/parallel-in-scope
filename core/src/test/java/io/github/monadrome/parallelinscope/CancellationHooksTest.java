@@ -248,6 +248,77 @@ class CancellationHooksTest {
         }
     }
 
+    /**
+     * Regression: the abort runs in the commit's listener, before the cascade cancels the execution
+     * future, so the guarded call's resource failure can settle the future first. It must still be
+     * attributed as the cancellation, not as a user failure.
+     */
+    @Test
+    void aFailureCausedByAnAbortIsAttributedAsTheCancellation() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(1);
+        ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("io"), executor).build();
+        try {
+            SettableFuture<Void> disconnect = SettableFuture.create();
+            CountDownLatch registered = new CountDownLatch(1);
+            CountDownLatch closed = new CountDownLatch(1);
+            Thread canceller = new Thread(() -> {
+                Uninterruptibles.awaitUninterruptibly(registered);
+                disconnect.set(null);
+            });
+            canceller.start();
+            TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
+                    .map(
+                            Collections.singletonList(0),
+                            i -> {
+                                try (Checkpoints.Registration abort = Checkpoints.onCancellation(() -> {
+                                    closed.countDown();
+                                    // Holds the cancelling thread, and with it the cascade, while the task
+                                    // fails on the closed resource and its future settles.
+                                    Uninterruptibles.sleepUninterruptibly(300, TimeUnit.MILLISECONDS);
+                                })) {
+                                    registered.countDown();
+                                    Uninterruptibles.awaitUninterruptibly(closed);
+                                    throw new IllegalStateException("socket closed");
+                                }
+                            },
+                            BatchOptions.timeout("io", Duration.ofSeconds(10))
+                                    .cancelOn(disconnect)
+                                    .closeGrace(Duration.ofSeconds(5)));
+            canceller.join();
+            assertThat(batch.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
+            TerminationAssertions.assertScopeCancelled(
+                    batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        } finally {
+            runtime.close();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void aHookWhoseDeliveryFailsDoesNotStopTheOtherHooks() throws Exception {
+        // The order in which an execution's hooks fire is unspecified, so repeat with fresh hooks:
+        // without per-hook isolation, a run where the failing window fires first skips the abort.
+        for (int attempt = 0; attempt < 20; attempt++) {
+            CancellationToken token = CancellationToken.create();
+            CancellationHooks hooks = new CancellationHooks(token, "task");
+            AtomicBoolean closed = new AtomicBoolean();
+            AtomicReference<CancellationHooks.WaitWindow> window = new AtomicReference<>();
+            Thread refusing = new Thread(() -> window.set(hooks.openWindow())) {
+                @Override
+                public void interrupt() {
+                    throw new SecurityException("interrupt refused");
+                }
+            };
+            refusing.start();
+            refusing.join();
+            hooks.addAbort(() -> closed.set(true));
+            token.cancel();
+            assertThat(closed).as("abort fired on attempt %s", attempt).isTrue();
+            hooks.close();
+        }
+    }
+
     // ---- wait windows ----
 
     @Test
