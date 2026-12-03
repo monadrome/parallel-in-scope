@@ -505,6 +505,24 @@ final class CancellationToken {
     }
 
     /**
+     * Returns the originating state of the nearest ancestor that has committed a cancellation, or
+     * {@code null} when no ancestor has. An ancestor commits before it cancels its bound work and
+     * before its completion propagates to this token, so during that gap this token still reads
+     * {@code RUNNING} while an ancestor has already decided.
+     *
+     * @return the nearest committed ancestor's {@link #originState()}, or {@code null}
+     */
+    @Nullable
+    State ancestorCancellation() {
+        for (CancellationToken ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
+            if (ancestor.state().shouldInterruptCurrentThread()) {
+                return ancestor.originState();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Registers a callback invoked synchronously right after a terminal transition commits and
      * before the associated cancellation actions run.
      *
