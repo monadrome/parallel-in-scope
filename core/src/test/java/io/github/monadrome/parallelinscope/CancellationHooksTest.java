@@ -21,8 +21,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -387,6 +389,72 @@ class CancellationHooksTest {
             assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.FAILED);
             assertThatThrownBy(result::orThrow).isSameAs(business);
             assertThat(result.resultOf(aborted).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
+        } finally {
+            runtime.close();
+            executor.shutdownNow();
+        }
+    }
+
+    /**
+     * A group member whose abort holds the group's cancellation until the member's call has
+     * returned settles from its execution, not from the cascade. Its value, or its exception, is
+     * attributed as the cancellation.
+     */
+    @Test
+    void aGroupMemberThatSettlesAfterItsAbortIsAttributedAsTheCancellation() throws Exception {
+        TerminationAssertions.assertCancelled(
+                groupMemberAfterAbort(() -> 7), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+        TerminationAssertions.assertCancelled(
+                groupMemberAfterAbort(() -> {
+                    throw new IllegalStateException("socket closed");
+                }),
+                CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+    }
+
+    private static TaskTermination<Integer> groupMemberAfterAbort(java.util.concurrent.Callable<Integer> afterAbort)
+            throws Exception {
+        CountDownLatch memberRan = new CountDownLatch(1);
+        ThreadPoolExecutor executor =
+                new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>()) {
+                    @Override
+                    protected void afterExecute(Runnable task, @Nullable Throwable failure) {
+                        memberRan.countDown();
+                    }
+                };
+        ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("io"), executor).build();
+        try {
+            SettableFuture<Void> disconnect = SettableFuture.create();
+            CountDownLatch registered = new CountDownLatch(1);
+            CountDownLatch closed = new CountDownLatch(1);
+            AtomicBoolean settledFirst = new AtomicBoolean();
+            CountDownLatch abortReturned = new CountDownLatch(1);
+            Thread canceller = new Thread(() -> {
+                Uninterruptibles.awaitUninterruptibly(registered);
+                disconnect.set(null);
+            });
+            canceller.start();
+            TaskKey<Integer> member = TaskKey.named("member");
+            TaskGroupResult<Void> result = runtime.group("g", Duration.ofSeconds(10))
+                    .closeGrace(Duration.ofSeconds(5))
+                    .cancelOn(disconnect)
+                    .par(member, runtime.par(ParId.of("io")), () -> {
+                        try (Checkpoints.Registration abort = Checkpoints.onCancellation(() -> {
+                            closed.countDown();
+                            // Holds the commit until the member's execution has settled its future.
+                            settledFirst.set(Uninterruptibles.awaitUninterruptibly(memberRan, 5, TimeUnit.SECONDS));
+                            abortReturned.countDown();
+                        })) {
+                            registered.countDown();
+                            Uninterruptibles.awaitUninterruptibly(closed);
+                            return afterAbort.call();
+                        }
+                    })
+                    .runAll();
+            Uninterruptibles.joinUninterruptibly(canceller, 5, TimeUnit.SECONDS);
+            assertThat(abortReturned.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(settledFirst).as("the member settled before the cascade").isTrue();
+            return result.resultOf(member).termination();
         } finally {
             runtime.close();
             executor.shutdownNow();
