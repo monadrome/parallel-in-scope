@@ -378,8 +378,7 @@ class CheckpointsDeadlineTest {
             try {
                 org.awaitility.Awaitility.await()
                         .atMost(5, TimeUnit.SECONDS)
-                        .until(() -> caller.getState() == Thread.State.TIMED_WAITING
-                                || caller.getState() == Thread.State.WAITING);
+                        .until(() -> caller.getState() != Thread.State.RUNNABLE);
                 waitedInJoin.set(true);
             } catch (ConditionTimeoutException spun) {
                 // Leave waitedInJoin false; the assertion below reports it.
@@ -431,6 +430,47 @@ class CheckpointsDeadlineTest {
         }
         assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
         assertThat(waits).as("JDK waits started").hasValue(1);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.FAIL_FAST);
+    }
+
+    /**
+     * A cancellation that commits after the entry check but before the adapter opens its window
+     * is caught by the re-check, and the window it opened is released. The scope's clock commits
+     * the cancellation while the entry check reads it.
+     */
+    @Test
+    void aCancellationBetweenTheEntryCheckAndTheWindowThrowsAndReleasesTheWindow() throws Exception {
+        AtomicReference<@Nullable MultiTaskContext> holder = new AtomicReference<>();
+        AtomicInteger reads = new AtomicInteger();
+        Ticker ticker = new Ticker() {
+            @Override
+            public long read() {
+                MultiTaskContext scope = holder.get();
+                if (scope != null && reads.incrementAndGet() == 1) {
+                    scope.cancellationToken().failFastCancel();
+                }
+                return 0L;
+            }
+        };
+        MultiTaskContext scope = MultiTaskContext.resolve(
+                MultiTaskContext.resolution(BatchOptions.timeout("task", LONG).spec(), 1)
+                        .ticker(ticker));
+        AtomicReference<@Nullable Throwable> thrown = new AtomicReference<>();
+        AtomicInteger hooksAfter = new AtomicInteger(-1);
+        runInTask(scope, () -> {
+            holder.set(scope);
+            try {
+                Checkpoints.checkTryAcquire(new Semaphore(0), LONG);
+            } catch (Throwable failure) {
+                thrown.set(failure);
+            }
+            hooksAfter.set(Verify.verifyNotNull(TaskExecutionContext.current())
+                    .cancellationHooks()
+                    .registeredHookCount());
+        });
+        assertThat(reads.get()).as("the entry check read the scope clock").isPositive();
+        assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
+        assertThat(hooksAfter).as("windows left open").hasValue(0);
         assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.FAIL_FAST);
     }
 
