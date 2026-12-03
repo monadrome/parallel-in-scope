@@ -3,8 +3,8 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -31,7 +31,9 @@ final class CancellationHooks {
 
     private final CancellationToken token;
     private final String taskName;
-    private final Set<Hook> hooks = ConcurrentHashMap.newKeySet();
+    /** In registration order, so hooks fire in the order they were added. */
+    private final Queue<Hook> hooks = new ConcurrentLinkedQueue<>();
+
     private final Consumer<CancellationToken.State> listener = this::stateCommitted;
 
     /** Whether an abort of this execution has started running; see {@link #abortRan()}. */

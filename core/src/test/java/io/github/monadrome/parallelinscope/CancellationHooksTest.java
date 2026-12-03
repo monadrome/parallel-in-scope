@@ -1,8 +1,10 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -251,44 +253,90 @@ class CancellationHooksTest {
     /**
      * Regression: the abort runs in the commit's listener, before the cascade cancels the execution
      * future, so the guarded call's resource failure can settle the future first. It must still be
-     * attributed as the cancellation, not as a user failure.
+     * attributed as the cancellation, not as a user failure. The token is not bound, so no cascade
+     * exists at all: the future can only settle from its execution.
      */
     @Test
     void aFailureCausedByAnAbortIsAttributedAsTheCancellation() throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(1);
+        TaskTermination<Integer> termination = settleAfterAbort(() -> new IllegalStateException("socket closed"));
+        // An element reads the request source as its enclosing scope's cancellation.
+        TerminationAssertions.assertCancelled(termination, CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+    }
+
+    @Test
+    void anErrorAfterAnAbortStaysAFailure() throws Exception {
+        TaskTermination<Integer> termination = settleAfterAbort(() -> new AssertionError("broken invariant"));
+        assertThat(termination.kind()).isEqualTo(TaskTermination.Kind.FAILED);
+    }
+
+    /**
+     * Runs a prepared execution that registers an abort and then throws {@code failure} once the
+     * abort has closed its resource; cancels the unbound token; returns the settled termination.
+     */
+    private static TaskTermination<Integer> settleAfterAbort(java.util.function.Supplier<Throwable> failure)
+            throws Exception {
+        MultiTaskContext scope = scope();
+        CountDownLatch registered = new CountDownLatch(1);
+        CountDownLatch closed = new CountDownLatch(1);
+        ExecutionPhaseHintFuture<Integer> future =
+                TaskSubmissions.prepare(new TaskExecutionContext(scope, 0, System.nanoTime()), () -> {
+                    try (Checkpoints.Registration abort = Checkpoints.onCancellation(closed::countDown)) {
+                        registered.countDown();
+                        Uninterruptibles.awaitUninterruptibly(closed);
+                        Throwable thrown = failure.get();
+                        if (thrown instanceof Error) {
+                            throw (Error) thrown;
+                        }
+                        throw (Exception) thrown;
+                    }
+                });
+        Thread worker = new Thread(future);
+        worker.start();
+        Uninterruptibles.awaitUninterruptibly(registered);
+        // A request source, as cancelOn commits it.
+        scope.cancellationToken().cancelFromCaller();
+        worker.join(5000L);
+        assertThat(future.isDone()).isTrue();
+        assertThat(future.isCancelled())
+                .as("the future settled from its execution, not a cascade")
+                .isFalse();
+        return Task.settleTermination("task", scope.cancellationToken(), future);
+    }
+
+    /**
+     * The member whose failure triggers fail-fast keeps its failure even when a sibling's abort
+     * ran: an abort only runs after a cancellation is committed, so the aborted sibling's failure
+     * is never the trigger, and the group still reports the genuine failure.
+     */
+    @Test
+    void aGroupWithAnAbortedSiblingStillReportsTheTriggeringFailure() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
         ParRuntime runtime =
                 ParRuntime.builder().register(ParId.of("io"), executor).build();
         try {
-            SettableFuture<Void> disconnect = SettableFuture.create();
+            Par par = runtime.par(ParId.of("io"));
+            IllegalStateException business = new IllegalStateException("business failure");
             CountDownLatch registered = new CountDownLatch(1);
             CountDownLatch closed = new CountDownLatch(1);
-            Thread canceller = new Thread(() -> {
-                Uninterruptibles.awaitUninterruptibly(registered);
-                disconnect.set(null);
-            });
-            canceller.start();
-            TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
-                    .map(
-                            Collections.singletonList(0),
-                            i -> {
-                                try (Checkpoints.Registration abort = Checkpoints.onCancellation(() -> {
-                                    closed.countDown();
-                                    // Holds the cancelling thread, and with it the cascade, while the task
-                                    // fails on the closed resource and its future settles.
-                                    Uninterruptibles.sleepUninterruptibly(300, TimeUnit.MILLISECONDS);
-                                })) {
-                                    registered.countDown();
-                                    Uninterruptibles.awaitUninterruptibly(closed);
-                                    throw new IllegalStateException("socket closed");
-                                }
-                            },
-                            BatchOptions.timeout("io", Duration.ofSeconds(10))
-                                    .cancelOn(disconnect)
-                                    .closeGrace(Duration.ofSeconds(5)));
-            canceller.join();
-            assertThat(batch.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
-            TerminationAssertions.assertScopeCancelled(
-                    batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+            TaskKey<Integer> aborted = TaskKey.named("aborted");
+            TaskKey<Integer> failing = TaskKey.named("failing");
+            TaskGroupResult<Void> result = runtime.group("g", Duration.ofSeconds(10))
+                    .closeGrace(Duration.ofSeconds(5))
+                    .par(aborted, par, () -> {
+                        try (Checkpoints.Registration abort = Checkpoints.onCancellation(closed::countDown)) {
+                            registered.countDown();
+                            Uninterruptibles.awaitUninterruptibly(closed);
+                            throw new IllegalStateException("socket closed");
+                        }
+                    })
+                    .par(failing, par, () -> {
+                        Uninterruptibles.awaitUninterruptibly(registered);
+                        throw business;
+                    })
+                    .runAll();
+            assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.FAILED);
+            assertThatThrownBy(result::orThrow).isSameAs(business);
+            assertThat(result.resultOf(aborted).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
         } finally {
             runtime.close();
             executor.shutdownNow();
@@ -297,26 +345,75 @@ class CancellationHooksTest {
 
     @Test
     void aHookWhoseDeliveryFailsDoesNotStopTheOtherHooks() throws Exception {
-        // The order in which an execution's hooks fire is unspecified, so repeat with fresh hooks:
-        // without per-hook isolation, a run where the failing window fires first skips the abort.
-        for (int attempt = 0; attempt < 20; attempt++) {
-            CancellationToken token = CancellationToken.create();
-            CancellationHooks hooks = new CancellationHooks(token, "task");
-            AtomicBoolean closed = new AtomicBoolean();
-            AtomicReference<CancellationHooks.WaitWindow> window = new AtomicReference<>();
-            Thread refusing = new Thread(() -> window.set(hooks.openWindow())) {
-                @Override
-                public void interrupt() {
-                    throw new SecurityException("interrupt refused");
-                }
-            };
-            refusing.start();
-            refusing.join();
-            hooks.addAbort(() -> closed.set(true));
-            token.cancel();
-            assertThat(closed).as("abort fired on attempt %s", attempt).isTrue();
-            hooks.close();
-        }
+        CancellationToken token = CancellationToken.create();
+        CancellationHooks hooks = new CancellationHooks(token, "task");
+        AtomicReference<CancellationHooks.WaitWindow> window = new AtomicReference<>();
+        // Hooks fire in registration order: the failing window first, then the abort.
+        Thread refusing = new Thread(() -> window.set(hooks.openWindow())) {
+            @Override
+            public void interrupt() {
+                throw new SecurityException("interrupt refused");
+            }
+        };
+        refusing.start();
+        refusing.join();
+        AtomicBoolean closed = new AtomicBoolean();
+        hooks.addAbort(() -> closed.set(true));
+        token.cancel();
+        assertThat(closed).as("the abort after the failing window still fired").isTrue();
+        hooks.close();
+    }
+
+    /**
+     * Regression: an ancestor commits a fail-fast before its decision reaches the child token.
+     * A timed adapter in the child whose own deadline has also passed must throw, not report a
+     * timeout. The ancestor's state listener holds the commit before any propagation.
+     */
+    @Test
+    void aTimedAdapterThrowsForAnAncestorFailFastThatHasNotReachedItsTokenYet() throws Exception {
+        ManualClock clock = new ManualClock();
+        CancellationToken group = new CancellationToken(null, Long.MAX_VALUE, clock.ticker());
+        MultiTaskContext member = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("member", Duration.ofSeconds(30)).spec(), 1)
+                .cancellationParent(group)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler()));
+        AtomicReference<Thread> adapterThread = new AtomicReference<>();
+        CountDownLatch adapterDone = new CountDownLatch(1);
+        AtomicReference<Boolean> result = new AtomicReference<>();
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        Thread worker = new Thread(() -> {
+            adapterThread.set(Thread.currentThread());
+            try {
+                runInTask(member, () -> {
+                    try {
+                        result.set(Checkpoints.checkTryAcquire(new Semaphore(0), Duration.ofSeconds(60)));
+                    } catch (Throwable failure) {
+                        thrown.set(failure);
+                    }
+                });
+            } catch (Exception e) {
+                thrown.set(e);
+            } finally {
+                adapterDone.countDown();
+            }
+        });
+        group.addStateListener(state -> {
+            // Runs inside the group's commit, before its completion reaches the member token: the
+            // member's deadline has passed with its timer late, and the member reads RUNNING.
+            clock.advanceWithoutFiring(Duration.ofSeconds(31));
+            Verify.verify(member.cancellationToken().state() == CancellationToken.State.RUNNING);
+            Verify.verifyNotNull(adapterThread.get()).interrupt();
+            Verify.verify(Uninterruptibles.awaitUninterruptibly(adapterDone, 5, TimeUnit.SECONDS));
+        });
+        worker.start();
+        await().atMost(5, TimeUnit.SECONDS).until(() -> worker.getState() == Thread.State.TIMED_WAITING);
+        group.failFastCancel();
+        worker.join(5000L);
+        assertThat(result.get())
+                .as("timed adapter reported a timeout for the group's fail-fast")
+                .isNull();
+        assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
     }
 
     // ---- wait windows ----

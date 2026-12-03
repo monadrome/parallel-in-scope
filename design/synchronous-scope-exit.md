@@ -309,7 +309,8 @@ MUST NOT read the token (to avoid racing the cascade):
   is logged `FINE`: closing the resource under a blocked call is expected to make that call throw
   ([interruption contract](interruption-contract.md#checkpoint-waits)). The marker is written
   once at execution exit and read by the runner afterwards. For results it only makes such a
-  failure count as cancellation-shaped, so attribution reads the token; it never supplies a reason;
+  failure, when it is an `Exception`, count as cancellation-shaped, so attribution reads the token;
+  it never supplies a reason;
 - Everything else is `WARNING`: with suppressed, unmarked or wrapped cancellation exceptions,
   user-constructed `CancellationException`, and `InterruptedException` not delivered by the
   kernel.

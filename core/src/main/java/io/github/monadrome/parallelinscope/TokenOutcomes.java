@@ -77,10 +77,12 @@ final class TokenOutcomes {
 
     /**
      * Whether a settled execution's failure signals observed cancellation: the failure has a
-     * cancellation shape, or a {@link Checkpoints#onCancellation} abort of that execution ran,
-     * which is expected to make the guarded call throw whatever its resource throws when closed.
-     * Like the shape, this only decides whether the failure is attributed through the token; the
-     * reason still comes from the token.
+     * cancellation shape, or it is an {@link Exception} from an execution whose {@link
+     * Checkpoints#onCancellation} abort ran, which is expected to make the guarded call throw
+     * whatever its resource throws when closed. An {@link Error} is never treated as the abort's
+     * effect. Like the shape, this only decides whether the failure is attributed through the
+     * token, which a cancellation committed before the abort; the reason still comes from the
+     * token.
      *
      * @param failure the execution's failure
      * @param settled the settled future, inspected for an abort marker when it is the engine's
@@ -88,7 +90,8 @@ final class TokenOutcomes {
      */
     static boolean causedByCancellation(@Nullable Throwable failure, ListenableFuture<?> settled) {
         return causedByCancellation(failure)
-                || (settled instanceof ExecutionPhaseHintFuture
+                || (failure instanceof Exception
+                        && settled instanceof ExecutionPhaseHintFuture
                         && ((ExecutionPhaseHintFuture<?>) settled).cancellationAbortRan());
     }
 }

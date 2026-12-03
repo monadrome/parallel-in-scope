@@ -228,7 +228,9 @@ Deadline (blocking adapters inside a scoped task with a finite deadline):
   interrupt that arrives because the deadline expired is reported the same way, with the flag
   restored. This holds only when the deadline is the scope's recorded cancellation (`TIMEOUT`,
   or a propagated cancellation that originated in one): when another source committed first, the
-  adapter MUST throw that cancellation even if the deadline has also passed since.
+  adapter MUST throw that cancellation even if the deadline has also passed since. That includes
+  an ancestor scope that committed a non-deadline cancellation whose propagation has not reached
+  this scope's token yet.
 - When a timed JDK wait returns before the token's clock reaches the deadline (a token on another
   clock), the adapter MUST wait again for the time still left. Only an expired deadline on the
   token's clock counts.
@@ -256,10 +258,14 @@ Wake (any other cancellation source):
 `Checkpoints.onCancellation(AutoCloseable)` shares the window's registration machinery: one state
 listener per execution, firing only for interrupting states, each hook at most once, and every
 hook disarmed at execution exit (`ScopedCallable`'s `finally`, before `markEnded`). One hook's
-failure MUST NOT keep the execution's other hooks from firing. An execution whose abort ran and
-that then fails MUST be attributed through the token like a cancellation-shaped failure: the abort
-runs before the cascade cancels the execution future, so the guarded call's resource exception can
-settle the future first, and it is the cancellation's effect, not a user failure. An abort
+failure MUST NOT keep the execution's other hooks from firing. Hooks fire in registration order.
+An execution whose abort ran and that then fails with an `Exception` MUST be attributed through the
+token like a cancellation-shaped failure: the abort runs before the cascade cancels the execution
+future, so the guarded call's resource exception can settle the future first, and it is the
+cancellation's effect, not a user failure. An `Error` MUST stay a failure. Accepted residual: an
+unrelated `Exception` thrown after the abort ran is attributed as the cancellation too; the
+cancellation committed before the abort, and the cascade alone would have recorded the same
+outcome. An abort
 registered on an already-cancelled or already-expired scope MUST run at once on the registering
 thread and the call MUST return normally. Abort failures MUST be logged at `FINE` and MUST NOT
 change results.
