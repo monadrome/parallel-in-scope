@@ -176,25 +176,26 @@ class SlidingWindowSubmitterTest {
 
     @Test
     void honorsBatchParallelism() throws Exception {
-        ListeningExecutorService workers = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(3));
+        /* The initial window hands off exactly parallelism elements, and each completion hands off
+         * exactly one more while an unclaimed element remains. The pool only queues its handoffs
+         * and the test runs them one at a time on its own thread, so every count below is exact on
+         * every schedule. */
+        List<Runnable> handedOff = new ArrayList<>();
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(handedOff::add));
         try {
-            MultiTaskContext context = context(3, 1);
-            AtomicInteger active = new AtomicInteger();
-            AtomicInteger maximum = new AtomicInteger();
-            CountDownLatch release = new CountDownLatch(1);
-            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context);
+            SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(4, 2));
 
-            assertThat(submitAllWithViews(
-                                    executor,
-                                    futures(
-                                            () -> runTracked(active, maximum, release, 1),
-                                            () -> runTracked(active, maximum, release, 2),
-                                            () -> runTracked(active, maximum, release, 3)))
-                            .results())
-                    .hasSize(3);
-            assertThat(awaitMaximum(maximum, 1)).isTrue();
-            assertThat(maximum.get()).isEqualTo(1);
-            release.countDown();
+            TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3, () -> 4));
+
+            assertThat(handedOff).hasSize(2);
+            for (int ran = 0; ran < handedOff.size(); ran++) {
+                assertThat(handedOff.size() - ran).isLessThanOrEqualTo(2);
+                handedOff.get(ran).run();
+                assertThat(handedOff).hasSize(Math.min(ran + 3, 4));
+            }
+            assertThat(batch.results())
+                    .extracting(future -> future.get(1, TimeUnit.SECONDS))
+                    .containsExactly(1, 2, 3, 4);
         } finally {
             workers.shutdownNow();
         }
@@ -1017,23 +1018,5 @@ class SlidingWindowSubmitterTest {
                         .parallelism(parallelism)
                         .spec(),
                 tasks));
-    }
-
-    private static int runTracked(AtomicInteger active, AtomicInteger maximum, CountDownLatch release, int value)
-            throws InterruptedException {
-        int now = active.incrementAndGet();
-        maximum.updateAndGet(previous -> Math.max(previous, now));
-        try {
-            release.await(2, TimeUnit.SECONDS);
-            return value;
-        } finally {
-            active.decrementAndGet();
-        }
-    }
-
-    private static boolean awaitMaximum(AtomicInteger maximum, int expected) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (maximum.get() < expected && System.nanoTime() < deadline) Thread.sleep(10);
-        return maximum.get() >= expected;
     }
 }
