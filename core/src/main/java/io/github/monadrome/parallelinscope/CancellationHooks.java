@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 
+import com.google.common.annotations.VisibleForTesting;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -94,6 +95,12 @@ final class CancellationHooks {
             hook.disarm();
         }
         hooks.clear();
+    }
+
+    /** Test probe: the number of hooks still registered, to check that exit releases them. */
+    @VisibleForTesting
+    int registeredHookCount() {
+        return hooks.size();
     }
 
     private <H extends Hook> H add(H hook) {

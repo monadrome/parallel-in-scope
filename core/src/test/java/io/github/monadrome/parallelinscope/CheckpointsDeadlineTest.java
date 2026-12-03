@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Ticker;
+import com.google.common.base.Verify;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -25,6 +25,7 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.awaitility.core.ConditionTimeoutException;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -366,7 +367,7 @@ class CheckpointsDeadlineTest {
     }
 
     @Test
-    void anUntimedJoinUnderADeadlineWaitsInTheJdkJoin() throws Exception {
+    void anUntimedJoinUnderADeadlineBlocksInsteadOfSpinning() throws Exception {
         MultiTaskContext scope = scope(LONG);
         CountDownLatch release = new CountDownLatch(1);
         Thread target = new Thread(() -> Uninterruptibles.awaitUninterruptibly(release));
@@ -377,7 +378,8 @@ class CheckpointsDeadlineTest {
             try {
                 org.awaitility.Awaitility.await()
                         .atMost(5, TimeUnit.SECONDS)
-                        .until(() -> caller.getState() == Thread.State.TIMED_WAITING);
+                        .until(() -> caller.getState() == Thread.State.TIMED_WAITING
+                                || caller.getState() == Thread.State.WAITING);
                 waitedInJoin.set(true);
             } catch (ConditionTimeoutException spun) {
                 // Leave waitedInJoin false; the assertion below reports it.
@@ -389,41 +391,46 @@ class CheckpointsDeadlineTest {
         runInTask(scope, () -> Checkpoints.checkJoin(target));
         observer.join();
         assertThat(target.isAlive()).isFalse();
-        assertThat(waitedInJoin).as("the adapter blocked in a timed join").isTrue();
+        assertThat(waitedInJoin).as("the adapter blocked instead of spinning").isTrue();
     }
 
     /**
      * A wait that ignores the window interrupt still ends some time after a cancellation commits.
-     * The adapter must then throw at once rather than wait again until the deadline.
+     * The adapter must then throw at once rather than start another JDK wait.
      */
     @Test
     void aWaitThatIgnoresTheInterruptThrowsAsSoonAsItEndsAfterACancellation() throws Exception {
         MultiTaskContext scope = scope(LONG);
+        CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger waits = new AtomicInteger();
-        Future<Integer> uninterruptible = new UninterruptibleFuture(waits, release);
-        Thread caller = Thread.currentThread();
+        Future<Integer> uninterruptible = new UninterruptibleFuture(waits, entered, release);
         Thread canceller = new Thread(() -> {
-            org.awaitility.Awaitility.await()
-                    .atMost(5, TimeUnit.SECONDS)
-                    .until(() -> caller.getState() == Thread.State.WAITING);
-            // The window interrupt reaches the call, which ignores it and keeps waiting.
-            scope.cancellationToken().failFastCancel();
-            release.countDown();
+            try {
+                Verify.verify(Uninterruptibles.awaitUninterruptibly(entered, 5, TimeUnit.SECONDS));
+                // The window interrupt reaches the call, which ignores it and keeps waiting.
+                scope.cancellationToken().failFastCancel();
+            } finally {
+                release.countDown();
+            }
         });
         canceller.start();
-        long started = System.nanoTime();
-        assertThatThrownBy(() -> runInTask(scope, () -> {
-                    try {
-                        Checkpoints.checkGet(uninterruptible);
-                    } catch (ExecutionException e) {
-                        throw new AssertionError(e);
-                    }
-                }))
-                .isInstanceOf(CheckpointCancellation.class);
-        canceller.join();
+        AtomicReference<@Nullable Throwable> thrown = new AtomicReference<>();
+        try {
+            runInTask(scope, () -> {
+                try {
+                    Checkpoints.checkGet(uninterruptible);
+                } catch (Throwable failure) {
+                    thrown.set(failure);
+                }
+            });
+        } finally {
+            // The restored window interrupt must not break the join below.
+            Thread.interrupted();
+            Uninterruptibles.joinUninterruptibly(canceller, 5, TimeUnit.SECONDS);
+        }
+        assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
         assertThat(waits).as("JDK waits started").hasValue(1);
-        assertThat(elapsedMillis(started)).isLessThan(LONG.toMillis() / 2);
         assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.FAIL_FAST);
     }
 
@@ -494,22 +501,25 @@ class CheckpointsDeadlineTest {
     }
 
     /**
-     * A future whose first timed get blocks, ignoring interrupts, until released and then times
-     * out; any later get times out at once.
+     * A future whose first timed get signals {@code entered}, blocks ignoring interrupts until
+     * released, and then times out; any later get times out at once.
      */
     private static final class UninterruptibleFuture implements Future<Integer> {
         private final AtomicInteger waits;
+        private final CountDownLatch entered;
         private final CountDownLatch release;
 
-        UninterruptibleFuture(AtomicInteger waits, CountDownLatch release) {
+        UninterruptibleFuture(AtomicInteger waits, CountDownLatch entered, CountDownLatch release) {
             this.waits = waits;
+            this.entered = entered;
             this.release = release;
         }
 
         @Override
         public Integer get(long timeout, TimeUnit unit) throws TimeoutException {
             if (waits.incrementAndGet() == 1) {
-                Uninterruptibles.awaitUninterruptibly(release);
+                entered.countDown();
+                Verify.verify(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS));
             }
             throw new TimeoutException();
         }

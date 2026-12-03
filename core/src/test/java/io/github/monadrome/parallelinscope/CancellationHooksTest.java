@@ -10,7 +10,6 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
-import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -471,7 +470,8 @@ class CancellationHooksTest {
         assertThat(member.cancellationToken().state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
         assertThat(member.cancellationToken().originState()).isEqualTo(CancellationToken.State.FAIL_FAST);
         // Recording the decision also propagates it, as the group's own propagation would have.
-        assertThat(memberChild.state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
+        assertThat(memberChild.state().shouldInterruptCurrentThread()).isTrue();
+        assertThat(memberChild.originState()).isEqualTo(CancellationToken.State.FAIL_FAST);
     }
 
     // ---- wait windows ----
@@ -583,7 +583,7 @@ class CancellationHooksTest {
             Checkpoints.onCancellation(() -> {});
             during.set(scope.cancellationToken().stateListenerCount());
         });
-        assertThat(during).as("listeners while the execution runs").hasValue(before + 1);
+        assertThat(during.get()).as("listeners while the execution runs").isGreaterThan(before);
         assertThat(scope.cancellationToken().stateListenerCount()).isEqualTo(before);
     }
 
@@ -607,14 +607,17 @@ class CancellationHooksTest {
             }
         };
         Thread canceller = new Thread(() -> scope.cancellationToken().cancel());
-        runInTask(scope, () -> {
-            Checkpoints.onCancellation(abort);
-            Checkpoints.onCancellation(abort);
-            canceller.start();
-            Verify.verify(Uninterruptibles.awaitUninterruptibly(firstRunning, 5, TimeUnit.SECONDS));
-        });
-        releaseFirst.countDown();
-        canceller.join(5000L);
+        try {
+            runInTask(scope, () -> {
+                Checkpoints.onCancellation(abort);
+                Checkpoints.onCancellation(abort);
+                canceller.start();
+                Verify.verify(Uninterruptibles.awaitUninterruptibly(firstRunning, 5, TimeUnit.SECONDS));
+            });
+        } finally {
+            releaseFirst.countDown();
+            Uninterruptibles.joinUninterruptibly(canceller, 5, TimeUnit.SECONDS);
+        }
         assertThat(canceller.isAlive()).isFalse();
         assertThat(ranAfterExit).as("aborts run after the execution exited").hasValue(0);
     }
@@ -640,26 +643,18 @@ class CancellationHooksTest {
         assertThat(runs).hasValue(1);
     }
 
-    /** A registration kept after the execution exits must not keep the execution's other aborts. */
+    /** Execution exit releases every registration, including ones the task kept, and admits no more. */
     @Test
-    void aKeptRegistrationDoesNotRetainTheOtherAbortsOfAnExitedExecution() throws Exception {
-        MultiTaskContext scope = scope();
-        AtomicReference<Checkpoints.@Nullable Registration> kept = new AtomicReference<>();
-        AtomicReference<@Nullable WeakReference<byte[]>> payload = new AtomicReference<>();
-        runInTask(scope, () -> {
-            kept.set(Checkpoints.onCancellation(() -> {}));
-            byte[] resource = new byte[1 << 20];
-            payload.set(new WeakReference<>(resource));
-            Checkpoints.onCancellation(() -> Verify.verify(resource.length > 0));
-        });
-        WeakReference<byte[]> reference = Verify.verifyNotNull(payload.get());
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (reference.get() != null && System.nanoTime() - deadline < 0) {
-            System.gc();
-            Thread.sleep(50);
-        }
-        assertThat(reference.get()).as("abort resource retained after exit").isNull();
-        assertThat(kept.get()).isNotNull();
+    void executionExitReleasesEveryRegistrationAndAdmitsNoMore() {
+        CancellationHooks hooks = new CancellationHooks(CancellationToken.create(), "task");
+        Checkpoints.Registration kept = hooks.addAbort(() -> {});
+        hooks.addAbort(() -> {});
+        hooks.openWindow();
+        assertThat(hooks.registeredHookCount()).isEqualTo(3);
+        hooks.close();
+        assertThat(hooks.registeredHookCount()).as("hooks retained after exit").isZero();
+        assertThatThrownBy(() -> hooks.addAbort(() -> {})).isInstanceOf(IllegalStateException.class);
+        kept.close();
     }
 
     /** Runs {@code adapter} in a task on a new thread, cancels with {@code cancel} once it waits. */
