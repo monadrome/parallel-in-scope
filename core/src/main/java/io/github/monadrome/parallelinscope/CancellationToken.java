@@ -507,13 +507,20 @@ final class CancellationToken {
      * Registers a callback invoked synchronously right after a terminal transition commits and
      * before the associated cancellation actions run.
      *
-     * <p>Intended for {@link TaskGroup}: a group listens on a member token so a member timeout
-     * escalates to the group before cascade cancellation runs. It is not a general-purpose hook. A
-     * listener registered after the token left {@code RUNNING} is never invoked. Listener failures
-     * are logged and swallowed; they must not break cancellation.
+     * <p>Two users: {@link TaskGroup} listens on a member token so a member timeout escalates to
+     * the group before cascade cancellation runs, and {@link CancellationHooks} listens on an
+     * execution's token to fire its {@link Checkpoints} hooks. A listener whose registration
+     * completes after the commit's notification began is not invoked, so a caller that must not
+     * miss the commit re-reads {@link #state()} after registering. Listener failures are logged and
+     * swallowed; they must not break cancellation.
      */
     void addStateListener(Consumer<State> listener) {
         stateListeners.add(Objects.requireNonNull(listener, "listener cannot be null"));
+    }
+
+    /** Removes a listener added by {@link #addStateListener}; removing an absent listener does nothing. */
+    void removeStateListener(Consumer<State> listener) {
+        stateListeners.remove(listener);
     }
 
     /** Commits a terminal transition from {@code RUNNING}, notifying state listeners when it wins. */

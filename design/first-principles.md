@@ -58,7 +58,10 @@
   fabricated listener events.
 - Internal completion callbacks (token state listeners and the Guava future listeners the
   library registers) fire at most once, isolate failures, and never run inside locks. No public
-  listener SPI exists; callers observe through futures and snapshots.
+  listener SPI exists; callers observe through futures and snapshots. The one in-task exception is
+  `Checkpoints.onCancellation`: a running execution registers an abort on its own scope, it fires
+  at most once, it carries no outcome data, and it ends with the execution. It is cooperation,
+  not observation.
 
 ### Mechanism reuse
 

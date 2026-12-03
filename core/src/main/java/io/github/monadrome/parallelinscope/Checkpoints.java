@@ -1,5 +1,8 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Preconditions.checkNotNull;
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
+
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
@@ -16,23 +19,46 @@ import java.util.concurrent.locks.Lock;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Cooperative cancellation checkpoints and interruption-aware blocking operations.
+ * Cancellation checkpoints: the points where task code observes that its scope was cancelled.
  *
- * <p>Cancellation checkpoints and blocking-operation adapters check the current scoped task's
- * cancellation state before starting their operation, and a cancelled task produces a {@link
- * LeanCancellationException}. A task whose deadline has expired is treated as cancelled even if
- * the timer thread has not committed the timeout yet, so deadline enforcement never depends on
- * scheduling punctuality; the check commits the timeout itself. {@link #checkpoint()} is the
- * primary form for user code.
+ * <p>A scope is cancelled by its deadline, a failing sibling under fail-fast, a {@code cancelOn}
+ * source, an enclosing scope, or a decided race. The cancellation is recorded once on the scope,
+ * and every result reads its reason from there. Task code observes it only at a checkpoint: {@link
+ * #checkpoint()}, the blocking adapters in this class ({@code checkSleep}, {@code checkTake},
+ * {@code checkGet}, and so on), and the aborts registered with {@link #onCancellation}. A cancelled
+ * task produces a {@link LeanCancellationException}. Thread interruption is supported, and the
+ * adapters translate it, but task code needs no interruption handling to observe cancellation.
  *
- * <p>Blocking-operation adapters restore the interrupt flag and translate {@link
- * InterruptedException} into {@link LeanCancellationException}, retaining the interruption as the
- * cause.
+ * <p><b>Deadline-aware waits.</b> Inside a scoped task with a deadline, a blocking adapter never
+ * waits past that deadline, and reads it on the scope's own clock, so it does not depend on any
+ * timer firing on time:
+ *
+ * <ul>
+ *   <li>An adapter without a timeout waits at most the remaining deadline. If the deadline passes
+ *       first, it records the timeout on the scope and throws the cancellation.
+ *   <li>An adapter with a timeout waits at most the shorter of that timeout and the remaining
+ *       deadline, and then returns its ordinary timeout result ({@code false}, {@link
+ *       TimeoutException}, or a still-alive thread) whichever was shorter. If the deadline passed,
+ *       the timeout is recorded on the scope first, so the next checkpoint throws.
+ *   <li>{@link #checkSleep(Duration)} sleeps at most the remaining deadline and throws the
+ *       cancellation if the deadline cut the sleep short.
+ *   <li>Any other cancellation that arrives while an adapter waits wakes it, and the adapter throws
+ *       the cancellation, including an adapter with a timeout.
+ * </ul>
+ *
+ * <p>Every adapter first checks the scope and throws at once if it is already cancelled or its
+ * deadline has already passed. Without a deadline, and outside any scoped task, an adapter behaves
+ * as the JDK call it wraps. A timed JDK wait measures real time while a scope may run on another
+ * clock; when the wait ends before the scope's clock says the deadline passed, the adapter waits
+ * again for the time still left.
+ *
+ * <p>A waiting adapter is woken by an interrupt that the library sends to that adapter's thread
+ * only while the adapter call is in progress; the interrupt always lands before the call returns.
  *
  * <p><b>Cancellation acknowledgement.</b> An exception thrown after this class reads the current
- * token as committed, including the deadline backstop above, is the execution's acknowledgement of that
- * cancellation. The task's outcome is attributed from the token, never from the exception. When
- * the task's future has already settled as cancelled, the execution engine records an
+ * token as committed, including the deadline backstop above, is the execution's acknowledgement of
+ * that cancellation. The task's outcome is attributed from the token, never from the exception.
+ * When the task's future has already settled as cancelled, the execution engine records an
  * acknowledgement that carries no suppressed exceptions at {@link java.util.logging.Level#FINE}
  * instead of reporting it as a late failure; an acknowledgement carrying a suppressed exception,
  * for example a failing {@code close()}, is still reported at {@link
@@ -40,6 +66,9 @@ import org.jspecify.annotations.Nullable;
  * LeanCancellationException} constructed or wrapped by user code is reported like any other late
  * failure. An interrupt translated while the token is not committed is not an acknowledgement:
  * the exception has the same type and cause, and the task's outcome stays a user failure.
+ *
+ * <p>Blocking adapters restore the interrupt flag and translate {@link InterruptedException} into
+ * {@link LeanCancellationException}, retaining the interruption as the cause.
  *
  * <p>The {@code Duration} overloads of the blocking adapters convert through the same saturated
  * deadline arithmetic the execution engine uses: a positive duration past about 292 years means
@@ -50,13 +79,94 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Checkpoints {
 
+    /** Wait budget meaning "no limit"; the adapter uses the untimed JDK call when one exists. */
+    private static final long UNBOUNDED = Long.MAX_VALUE;
+
+    private static final Registration NO_REGISTRATION = () -> {};
+
     private Checkpoints() {}
+
+    /**
+     * Undoes one {@link #onCancellation} registration.
+     *
+     * <p>{@link #close()} is idempotent, thread-safe, and never throws. Closing after the abort
+     * already ran has no effect.
+     */
+    public interface Registration extends AutoCloseable {
+        /** Prevents the abort from running if it has not started yet. */
+        @Override
+        void close();
+    }
+
+    /**
+     * Closes {@code abort} once if the current task's scope is cancelled while this registration
+     * is open.
+     *
+     * <p>Beta: the shape of this method may still change in a 0.x release.
+     *
+     * <p>Use it to stop a call that does not respond to interruption, such as a socket read, a
+     * JDBC query, or an HTTP call, by closing the resource it is blocked on:
+     *
+     * <pre>{@code
+     * Call call = client.newCall(request);
+     * try (Checkpoints.Registration abort = Checkpoints.onCancellation(call::cancel);
+     *      Response response = call.execute()) {
+     *     return parse(response);
+     * }
+     * }</pre>
+     *
+     * <ul>
+     *   <li>Every cancellation source closes it: the deadline, a failing sibling, {@code cancelOn},
+     *       an enclosing scope, and a decided race. A scope that succeeds never closes it.
+     *   <li>If the scope is already cancelled, or its deadline has already passed, {@code abort} is
+     *       closed at once on the calling thread, and this method still returns normally. The
+     *       guarded call then fails on the closed resource.
+     *   <li>Otherwise {@code abort} is closed on the thread that cancels the scope: a timer, a
+     *       sibling task, the code completing a {@code cancelOn} source, or a race winner. It must be
+     *       fast and must not block; it delays the cancellation of every other task in the scope.
+     *       It must also be safe to call while the task's own thread is using the resource.
+     *   <li>{@code abort} must leave the resource unusable, as {@code close()} does. A one-shot
+     *       abort that only stops a call already in progress does nothing if the cancellation
+     *       arrives before the call starts, and the call then blocks for its own timeout.
+     *   <li>An exception thrown by {@code abort} is logged at {@link java.util.logging.Level#FINE}
+     *       and never changes the task's result.
+     *   <li>The registration ends when it is closed or when the task's execution ends, whichever
+     *       comes first; an abort that has already started may still be finishing then.
+     *   <li>After an abort has run, an exception the task's execution then exits with is logged at
+     *       {@link java.util.logging.Level#FINE} instead of being reported as a late failure,
+     *       unless it carries a suppressed exception.
+     *   <li>Outside any scoped task this method registers nothing and returns a registration whose
+     *       {@code close()} does nothing.
+     * </ul>
+     *
+     * @param abort the resource to close on cancellation; a method reference such as {@code
+     *     call::cancel} also fits
+     * @return the registration; close it when the guarded call is done
+     */
+    public static Registration onCancellation(AutoCloseable abort) {
+        checkNotNull(abort, "abort cannot be null");
+        TaskExecutionContext task = TaskExecutionContext.current();
+        if (task == null) {
+            return NO_REGISTRATION;
+        }
+        CancellationToken token = task.multiTaskContext().cancellationToken();
+        if (!token.state().shouldInterruptCurrentThread()) {
+            commitExpiredDeadline(token);
+        }
+        CancellationHooks.Abort registration = task.cancellationHooks().addAbort(abort);
+        /* Re-read after adding: a commit whose listener already ran cannot see this hook. The abort
+         * fires at most once, so a commit racing this read is harmless. */
+        if (token.state().shouldInterruptCurrentThread()) {
+            registration.fire();
+        }
+        return registration;
+    }
 
     /**
      * Checks the current scope's cancellation token unconditionally.
      *
-     * <p>This is the primary cooperative-cancellation checkpoint for user code inside a scoped
-     * task: it throws whenever the enclosing scope has been cancelled or its deadline has expired.
+     * <p>This is the primary cooperative-cancellation checkpoint for user code inside a scoped task:
+     * it throws whenever the enclosing scope has been cancelled or its deadline has expired.
      * Outside any scoped task it is a no-op; use {@link #rawCheckpoint()} when the thread's
      * interrupt status should be honored without a scope.
      *
@@ -113,157 +223,188 @@ public final class Checkpoints {
     }
 
     /**
-     * Waits until the latch reaches zero.
+     * Waits until the latch reaches zero, at most until the current scope's deadline.
      *
      * @param latch the latch to await
+     * @throws LeanCancellationException if the scope is cancelled, its deadline passes first, or the
+     *     thread is interrupted
      */
     public static void checkAwait(CountDownLatch latch) {
-        checkCancellationToken();
-        try {
-            latch.await();
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during latch await by interruption", e);
-        }
+        awaitUntil(
+                UNBOUNDED,
+                false,
+                nanos -> {
+                    if (nanos == UNBOUNDED) {
+                        latch.await();
+                        return true;
+                    }
+                    return latch.await(nanos, NANOSECONDS);
+                },
+                "Cancel during latch await by interruption");
     }
 
     /**
-     * Waits up to the given duration for the latch to reach zero.
+     * Waits up to the given duration, capped by the current scope's deadline, for the latch to reach
+     * zero.
      *
      * @param latch the latch to await
      * @param timeout the maximum time to wait
-     * @return {@code true} if the latch reached zero, or {@code false} on timeout
+     * @return {@code true} if the latch reached zero, or {@code false} when the wait ended first
      */
     public static boolean checkAwait(CountDownLatch latch, Duration timeout) {
-        checkCancellationToken();
-        return checkAwait(latch, Deadlines.saturatedNanos(timeout), TimeUnit.NANOSECONDS);
+        return checkAwait(latch, Deadlines.saturatedNanos(timeout), NANOSECONDS);
     }
 
     /**
-     * Waits up to the given timeout for the latch to reach zero.
+     * Waits up to the given timeout, capped by the current scope's deadline, for the latch to reach
+     * zero.
      *
      * @param latch the latch to await
      * @param timeout the maximum time to wait
      * @param unit the unit of {@code timeout}
-     * @return {@code true} if the latch reached zero, or {@code false} on timeout
+     * @return {@code true} if the latch reached zero, or {@code false} when the wait ended first
      */
     public static boolean checkAwait(CountDownLatch latch, long timeout, TimeUnit unit) {
-        checkCancellationToken();
-        try {
-            return latch.await(timeout, unit);
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during latch await by interruption", e);
-        }
+        return awaitUntil(
+                unit.toNanos(timeout),
+                true,
+                nanos -> latch.await(nanos, NANOSECONDS),
+                "Cancel during latch await by interruption");
     }
 
     /**
-     * Waits up to the given duration for the condition to be signaled.
-     * This is a one-shot signal adapter; it does not evaluate a predicate. Callers waiting for a
-     * state must recheck that state in a loop while holding the associated lock.
+     * Waits up to the given duration, capped by the current scope's deadline, for the condition to be
+     * signaled. This is a one-shot signal adapter; it does not evaluate a predicate. Callers waiting
+     * for a state must recheck that state in a loop while holding the associated lock.
      *
      * @param condition the condition to await
      * @param timeout the maximum time to wait
-     * @return {@code false} if the wait elapsed before being signaled; otherwise {@code true}
+     * @return {@code false} if the wait ended before being signaled; otherwise {@code true}
      */
     public static boolean checkAwait(Condition condition, Duration timeout) {
-        checkCancellationToken();
-        return checkAwait(condition, Deadlines.saturatedNanos(timeout), TimeUnit.NANOSECONDS);
+        return checkAwait(condition, Deadlines.saturatedNanos(timeout), NANOSECONDS);
     }
 
     /**
-     * Waits up to the given timeout for the condition to be signaled.
-     * This is a one-shot signal adapter; it does not evaluate a predicate. Callers waiting for a
-     * state must recheck that state in a loop while holding the associated lock.
+     * Waits up to the given timeout, capped by the current scope's deadline, for the condition to be
+     * signaled. This is a one-shot signal adapter; it does not evaluate a predicate. Callers waiting
+     * for a state must recheck that state in a loop while holding the associated lock.
      *
      * @param condition the condition to await
      * @param timeout the maximum time to wait
      * @param unit the unit of {@code timeout}
-     * @return {@code false} if the wait elapsed before being signaled; otherwise {@code true}
+     * @return {@code false} if the wait ended before being signaled; otherwise {@code true}
      */
     @SuppressWarnings("WaitNotInLoop")
     public static boolean checkAwait(Condition condition, long timeout, TimeUnit unit) {
-        checkCancellationToken();
-        try {
-            return condition.await(timeout, unit);
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during condition await by interruption", e);
-        }
+        return awaitUntil(
+                unit.toNanos(timeout),
+                true,
+                nanos -> condition.await(nanos, NANOSECONDS),
+                "Cancel during condition await by interruption");
     }
 
     /**
-     * Waits for the thread to terminate.
+     * Waits for the thread to terminate, at most until the current scope's deadline.
+     *
+     * <p>For {@code CompletableFuture.join()} or another future, use {@link #checkGet(Future)}.
      *
      * @param thread the thread whose termination to await
+     * @throws LeanCancellationException if the scope is cancelled, its deadline passes first, or the
+     *     thread is interrupted
      */
     public static void checkJoin(Thread thread) {
-        checkCancellationToken();
-        try {
-            thread.join();
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during thread join by interruption", e);
-        }
+        awaitUntil(
+                UNBOUNDED,
+                false,
+                nanos -> {
+                    if (nanos == UNBOUNDED) {
+                        thread.join();
+                    } else {
+                        NANOSECONDS.timedJoin(thread, nanos);
+                    }
+                    return !thread.isAlive();
+                },
+                "Cancel during thread join by interruption");
     }
 
     /**
-     * Waits up to the given duration for the thread to terminate.
+     * Waits up to the given duration, capped by the current scope's deadline, for the thread to
+     * terminate. As with {@link Thread#join(long)}, check {@link Thread#isAlive()} afterwards.
      *
      * @param thread the thread whose termination to await
      * @param timeout the maximum time to wait
      */
     public static void checkJoin(Thread thread, Duration timeout) {
-        checkCancellationToken();
-        checkJoin(thread, Deadlines.saturatedNanos(timeout), TimeUnit.NANOSECONDS);
+        checkJoin(thread, Deadlines.saturatedNanos(timeout), NANOSECONDS);
     }
 
     /**
-     * Waits up to the given timeout for the thread to terminate.
+     * Waits up to the given timeout, capped by the current scope's deadline, for the thread to
+     * terminate. As with {@link Thread#join(long)}, check {@link Thread#isAlive()} afterwards.
      *
      * @param thread the thread whose termination to await
      * @param timeout the maximum time to wait
      * @param unit the unit of {@code timeout}
      */
     public static void checkJoin(Thread thread, long timeout, TimeUnit unit) {
-        checkCancellationToken();
-        try {
-            unit.timedJoin(thread, timeout);
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during thread join by interruption", e);
-        }
+        awaitUntil(
+                unit.toNanos(timeout),
+                true,
+                nanos -> {
+                    NANOSECONDS.timedJoin(thread, nanos);
+                    return !thread.isAlive();
+                },
+                "Cancel during thread join by interruption");
     }
 
     /**
-     * Waits for and returns the future result.
+     * Waits for and returns the future result, at most until the current scope's deadline.
      *
      * @param <V> the future result type
      * @param future the future to await
      * @return the completed future value
      * @throws ExecutionException if the future completed exceptionally
+     * @throws LeanCancellationException if the scope is cancelled, its deadline passes first, or the
+     *     thread is interrupted
      */
     public static <V> V checkGet(Future<V> future) throws ExecutionException {
-        checkCancellationToken();
+        Wait wait = Wait.begin(UNBOUNDED, false);
         try {
-            return future.get();
+            for (; ; ) {
+                long nanos = wait.nextNanos();
+                if (nanos == UNBOUNDED) {
+                    return future.get();
+                }
+                try {
+                    return future.get(nanos, NANOSECONDS);
+                } catch (TimeoutException waitEnded) {
+                    wait.ended();
+                }
+            }
         } catch (InterruptedException e) {
             throw interrupted("Cancel during future get by interruption", e);
+        } finally {
+            wait.close();
         }
     }
 
     /**
-     * Waits up to the given duration for the future result.
+     * Waits up to the given duration, capped by the current scope's deadline, for the future result.
      *
      * @param <V> the future result type
      * @param future the future to await
      * @param timeout the maximum time to wait
      * @return the completed future value
      * @throws ExecutionException if the future completed exceptionally
-     * @throws TimeoutException if the wait timed out
+     * @throws TimeoutException if the wait ended before the future completed
      */
     public static <V> V checkGet(Future<V> future, Duration timeout) throws ExecutionException, TimeoutException {
-        checkCancellationToken();
-        return checkGet(future, Deadlines.saturatedNanos(timeout), TimeUnit.NANOSECONDS);
+        return checkGet(future, Deadlines.saturatedNanos(timeout), NANOSECONDS);
     }
 
     /**
-     * Waits up to the given timeout for the future result.
+     * Waits up to the given timeout, capped by the current scope's deadline, for the future result.
      *
      * @param <V> the future result type
      * @param future the future to await
@@ -271,197 +412,243 @@ public final class Checkpoints {
      * @param unit the unit of {@code timeout}
      * @return the completed future value
      * @throws ExecutionException if the future completed exceptionally
-     * @throws TimeoutException if the wait timed out
+     * @throws TimeoutException if the wait ended before the future completed
      */
     public static <V> V checkGet(Future<V> future, long timeout, TimeUnit unit)
             throws ExecutionException, TimeoutException {
-        checkCancellationToken();
+        Wait wait = Wait.begin(unit.toNanos(timeout), true);
         try {
-            return future.get(timeout, unit);
+            for (; ; ) {
+                try {
+                    return future.get(wait.nextNanos(), NANOSECONDS);
+                } catch (TimeoutException waitEnded) {
+                    if (wait.ended()) {
+                        throw waitEnded;
+                    }
+                }
+            }
         } catch (InterruptedException e) {
+            if (wait.interruptedByDeadline()) {
+                throw new TimeoutException("the current scope's deadline ended the wait");
+            }
             throw interrupted("Cancel during future get by interruption", e);
+        } finally {
+            wait.close();
         }
     }
 
     /**
-     * Takes the head of the queue, waiting if necessary.
+     * Takes the head of the queue, waiting if necessary, at most until the current scope's deadline.
      *
      * @param <E> the queue element type
      * @param queue the queue from which to take an element
      * @return the head of the queue
+     * @throws LeanCancellationException if the scope is cancelled, its deadline passes first, or the
+     *     thread is interrupted
      */
     public static <E> E checkTake(BlockingQueue<E> queue) {
-        checkCancellationToken();
+        Wait wait = Wait.begin(UNBOUNDED, false);
         try {
-            return queue.take();
+            for (; ; ) {
+                long nanos = wait.nextNanos();
+                if (nanos == UNBOUNDED) {
+                    return queue.take();
+                }
+                E head = queue.poll(nanos, NANOSECONDS);
+                if (head != null) {
+                    return head;
+                }
+                wait.ended();
+            }
         } catch (InterruptedException e) {
             throw interrupted("Cancel during queue take by interruption", e);
+        } finally {
+            wait.close();
         }
     }
 
     /**
-     * Adds an element to the queue, waiting for capacity if necessary.
+     * Adds an element to the queue, waiting for capacity if necessary, at most until the current
+     * scope's deadline.
      *
      * @param <E> the queue element type
      * @param queue the queue to receive the element
      * @param element the element to enqueue
+     * @throws LeanCancellationException if the scope is cancelled, its deadline passes first, or the
+     *     thread is interrupted
      */
     public static <E> void checkPut(BlockingQueue<E> queue, E element) {
-        checkCancellationToken();
-        try {
-            queue.put(element);
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during queue put by interruption", e);
-        }
+        awaitUntil(
+                UNBOUNDED,
+                false,
+                nanos -> {
+                    if (nanos == UNBOUNDED) {
+                        queue.put(element);
+                        return true;
+                    }
+                    return queue.offer(element, nanos, NANOSECONDS);
+                },
+                "Cancel during queue put by interruption");
     }
 
     /**
-     * Sleeps for the given duration.
+     * Sleeps for the given duration, but never past the current scope's deadline.
      *
      * @param duration the duration to sleep
+     * @throws LeanCancellationException if the scope is cancelled, its deadline cuts the sleep short,
+     *     or the thread is interrupted
      */
     public static void checkSleep(Duration duration) {
-        checkCancellationToken();
-        checkSleep(Deadlines.saturatedNanos(duration), TimeUnit.NANOSECONDS);
+        checkSleep(Deadlines.saturatedNanos(duration), NANOSECONDS);
     }
 
     /**
-     * Sleeps for the given duration and unit.
+     * Sleeps for the given duration and unit, but never past the current scope's deadline.
      *
      * @param duration the duration to sleep
      * @param unit the unit of {@code duration}
+     * @throws LeanCancellationException if the scope is cancelled, its deadline cuts the sleep short,
+     *     or the thread is interrupted
      */
     public static void checkSleep(long duration, TimeUnit unit) {
-        checkCancellationToken();
-        try {
-            unit.sleep(duration);
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during sleep by interruption", e);
-        }
+        /* The sleep reaching its own end is the only way out besides an exception, so the wait
+         * reports every attempt as unfinished and ends on the caller's limit. */
+        awaitUntil(
+                unit.toNanos(duration),
+                false,
+                nanos -> {
+                    NANOSECONDS.sleep(nanos);
+                    return false;
+                },
+                "Cancel during sleep by interruption");
     }
 
     /**
-     * Attempts to acquire one permit within the given duration.
+     * Attempts to acquire one permit within the given duration, capped by the current scope's
+     * deadline.
      *
      * @param semaphore the semaphore from which to acquire
      * @param timeout the maximum time to wait
-     * @return {@code true} if a permit was acquired, or {@code false} on timeout
+     * @return {@code true} if a permit was acquired, or {@code false} when the wait ended first
      */
     public static boolean checkTryAcquire(Semaphore semaphore, Duration timeout) {
-        checkCancellationToken();
-        return checkTryAcquire(semaphore, 1, Deadlines.saturatedNanos(timeout), TimeUnit.NANOSECONDS);
+        return checkTryAcquire(semaphore, 1, Deadlines.saturatedNanos(timeout), NANOSECONDS);
     }
 
     /**
-     * Attempts to acquire one permit within the given timeout.
+     * Attempts to acquire one permit within the given timeout, capped by the current scope's
+     * deadline.
      *
      * @param semaphore the semaphore from which to acquire
      * @param timeout the maximum time to wait
      * @param unit the unit of {@code timeout}
-     * @return {@code true} if a permit was acquired, or {@code false} on timeout
+     * @return {@code true} if a permit was acquired, or {@code false} when the wait ended first
      */
     public static boolean checkTryAcquire(Semaphore semaphore, long timeout, TimeUnit unit) {
-        checkCancellationToken();
         return checkTryAcquire(semaphore, 1, timeout, unit);
     }
 
     /**
-     * Attempts to acquire the permits within the given duration.
+     * Attempts to acquire the permits within the given duration, capped by the current scope's
+     * deadline.
      *
      * @param semaphore the semaphore from which to acquire
      * @param permits the number of permits to acquire
      * @param timeout the maximum time to wait
-     * @return {@code true} if the permits were acquired, or {@code false} on timeout
+     * @return {@code true} if the permits were acquired, or {@code false} when the wait ended first
      */
     public static boolean checkTryAcquire(Semaphore semaphore, int permits, Duration timeout) {
-        checkCancellationToken();
-        return checkTryAcquire(semaphore, permits, Deadlines.saturatedNanos(timeout), TimeUnit.NANOSECONDS);
+        return checkTryAcquire(semaphore, permits, Deadlines.saturatedNanos(timeout), NANOSECONDS);
     }
 
     /**
-     * Attempts to acquire the permits within the given timeout.
+     * Attempts to acquire the permits within the given timeout, capped by the current scope's
+     * deadline.
      *
      * @param semaphore the semaphore from which to acquire
      * @param permits the number of permits to acquire
      * @param timeout the maximum time to wait
      * @param unit the unit of {@code timeout}
-     * @return {@code true} if the permits were acquired, or {@code false} on timeout
+     * @return {@code true} if the permits were acquired, or {@code false} when the wait ended first
      */
     public static boolean checkTryAcquire(Semaphore semaphore, int permits, long timeout, TimeUnit unit) {
-        checkCancellationToken();
-        try {
-            return semaphore.tryAcquire(permits, timeout, unit);
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during semaphore acquisition by interruption", e);
-        }
+        return awaitUntil(
+                unit.toNanos(timeout),
+                true,
+                nanos -> semaphore.tryAcquire(permits, nanos, NANOSECONDS),
+                "Cancel during semaphore acquisition by interruption");
     }
 
     /**
-     * Attempts to acquire the lock within the given duration.
+     * Attempts to acquire the lock within the given duration, capped by the current scope's
+     * deadline.
      *
      * @param lock the lock to acquire
      * @param timeout the maximum time to wait
-     * @return {@code true} if the lock was acquired, or {@code false} on timeout
+     * @return {@code true} if the lock was acquired, or {@code false} when the wait ended first
      */
     public static boolean checkTryLock(Lock lock, Duration timeout) {
-        checkCancellationToken();
-        return checkTryLock(lock, Deadlines.saturatedNanos(timeout), TimeUnit.NANOSECONDS);
+        return checkTryLock(lock, Deadlines.saturatedNanos(timeout), NANOSECONDS);
     }
 
     /**
-     * Attempts to acquire the lock within the given timeout.
+     * Attempts to acquire the lock within the given timeout, capped by the current scope's deadline.
      *
      * @param lock the lock to acquire
      * @param timeout the maximum time to wait
      * @param unit the unit of {@code timeout}
-     * @return {@code true} if the lock was acquired, or {@code false} on timeout
+     * @return {@code true} if the lock was acquired, or {@code false} when the wait ended first
      */
     public static boolean checkTryLock(Lock lock, long timeout, TimeUnit unit) {
-        checkCancellationToken();
-        try {
-            return lock.tryLock(timeout, unit);
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during lock acquisition by interruption", e);
-        }
+        return awaitUntil(
+                unit.toNanos(timeout),
+                true,
+                nanos -> lock.tryLock(nanos, NANOSECONDS),
+                "Cancel during lock acquisition by interruption");
     }
 
     /**
-     * Waits for the executor to terminate.
+     * Waits for the executor to terminate, at most until the current scope's deadline.
      *
      * @param executor the executor whose termination to await
+     * @throws LeanCancellationException if the scope is cancelled, its deadline passes first, or the
+     *     thread is interrupted
      */
     public static void checkAwaitTermination(ExecutorService executor) {
-        checkCancellationToken();
-        checkAwaitTermination(executor, Long.MAX_VALUE, TimeUnit.NANOSECONDS);
+        awaitUntil(
+                UNBOUNDED,
+                false,
+                nanos -> executor.awaitTermination(nanos, NANOSECONDS),
+                "Cancel during executor termination wait by interruption");
     }
 
     /**
-     * Waits up to the given duration for the executor to terminate.
+     * Waits up to the given duration, capped by the current scope's deadline, for the executor to
+     * terminate.
      *
      * @param executor the executor whose termination to await
      * @param timeout the maximum time to wait
-     * @return {@code true} if the executor terminated, or {@code false} on timeout
+     * @return {@code true} if the executor terminated, or {@code false} when the wait ended first
      */
     public static boolean checkAwaitTermination(ExecutorService executor, Duration timeout) {
-        checkCancellationToken();
-        return checkAwaitTermination(executor, Deadlines.saturatedNanos(timeout), TimeUnit.NANOSECONDS);
+        return checkAwaitTermination(executor, Deadlines.saturatedNanos(timeout), NANOSECONDS);
     }
 
     /**
-     * Waits up to the given timeout for the executor to terminate.
+     * Waits up to the given timeout, capped by the current scope's deadline, for the executor to
+     * terminate.
      *
      * @param executor the executor whose termination to await
      * @param timeout the maximum time to wait
      * @param unit the unit of {@code timeout}
-     * @return {@code true} if the executor terminated, or {@code false} on timeout
+     * @return {@code true} if the executor terminated, or {@code false} when the wait ended first
      */
     public static boolean checkAwaitTermination(ExecutorService executor, long timeout, TimeUnit unit) {
-        checkCancellationToken();
-        try {
-            return executor.awaitTermination(timeout, unit);
-        } catch (InterruptedException e) {
-            throw interrupted("Cancel during executor termination wait by interruption", e);
-        }
+        return awaitUntil(
+                unit.toNanos(timeout),
+                true,
+                nanos -> executor.awaitTermination(nanos, NANOSECONDS),
+                "Cancel during executor termination wait by interruption");
     }
 
     /**
@@ -478,6 +665,164 @@ public final class Checkpoints {
     public static void propagateCancellation(Throwable ex) {
         if (ex instanceof CancellationException) throw (CancellationException) ex;
         checkCancellationToken();
+    }
+
+    /** One JDK wait attempt; returns whether the awaited event happened before the wait ended. */
+    @FunctionalInterface
+    private interface Attempt {
+        /**
+         * Waits at most {@code nanos}, or without a time limit when {@code nanos} is {@link
+         * #UNBOUNDED} and the JDK call has an untimed form.
+         */
+        boolean await(long nanos) throws InterruptedException;
+    }
+
+    /**
+     * Runs a boolean-shaped adapter: repeats {@code attempt} until it reports the event, the wait
+     * ends, or a cancellation throws.
+     *
+     * @param callerNanos the caller's own timeout, or {@link #UNBOUNDED} for an untimed adapter
+     * @param timed whether the adapter reports an ended wait as {@code false} rather than throwing
+     *     at the deadline
+     * @return {@code true} if the event happened, {@code false} if the wait ended first
+     */
+    private static boolean awaitUntil(long callerNanos, boolean timed, Attempt attempt, String interruptedMessage) {
+        Wait wait = Wait.begin(callerNanos, timed);
+        try {
+            for (; ; ) {
+                if (attempt.await(wait.nextNanos())) {
+                    return true;
+                }
+                if (wait.ended()) {
+                    return false;
+                }
+            }
+        } catch (InterruptedException e) {
+            if (wait.interruptedByDeadline()) {
+                return false;
+            }
+            throw interrupted(interruptedMessage, e);
+        } finally {
+            wait.close();
+        }
+    }
+
+    /**
+     * The budget and the interrupt window of one blocking adapter call.
+     *
+     * <p>{@link #begin} checks the scope and opens the window; {@link #nextNanos()} gives the next
+     * JDK wait; {@link #ended()} decides what a JDK wait that ran out of time means; {@link
+     * #close()} closes the window before the adapter returns.
+     */
+    private static final class Wait {
+        private final @Nullable CancellationToken token;
+        private final CancellationHooks.@Nullable WaitWindow window;
+
+        /** The caller's own limit on the {@link System#nanoTime()} clock; {@link #UNBOUNDED} for none. */
+        private final long callerDeadline;
+
+        /** Whether a deadline that ends the wait is reported as an ended wait instead of thrown. */
+        private final boolean timed;
+
+        private Wait(
+                @Nullable CancellationToken token,
+                CancellationHooks.@Nullable WaitWindow window,
+                long callerDeadline,
+                boolean timed) {
+            this.token = token;
+            this.window = window;
+            this.callerDeadline = callerDeadline;
+            this.timed = timed;
+        }
+
+        /**
+         * Starts an adapter call: throws if the scope is already cancelled or expired, then opens the
+         * interrupt window and checks the scope again, so a cancellation that commits between the
+         * first check and the window is not missed.
+         *
+         * @param callerNanos the caller's own timeout; non-positive means already elapsed
+         * @param timed whether the adapter has an ordinary timeout result
+         */
+        static Wait begin(long callerNanos, boolean timed) {
+            checkCancellationToken();
+            long callerDeadline = callerNanos == UNBOUNDED
+                    ? UNBOUNDED
+                    : callerNanos <= 0 ? System.nanoTime() : Deadlines.after(System.nanoTime(), callerNanos);
+            TaskExecutionContext task = TaskExecutionContext.current();
+            if (task == null) {
+                return new Wait(null, null, callerDeadline, timed);
+            }
+            CancellationToken token = task.multiTaskContext().cancellationToken();
+            CancellationHooks.WaitWindow window = task.cancellationHooks().openWindow();
+            if (token.state().shouldInterruptCurrentThread()) {
+                window.close();
+                throw cancellation(token, "cancel during running", null);
+            }
+            return new Wait(token, window, callerDeadline, timed);
+        }
+
+        /** The next JDK wait: the shorter of the caller's time left and the scope's deadline. */
+        long nextNanos() {
+            long caller = callerDeadline == UNBOUNDED ? UNBOUNDED : Math.max(0L, callerDeadline - System.nanoTime());
+            CancellationToken current = token;
+            long deadline = current == null
+                    ? UNBOUNDED
+                    : Deadlines.remaining(
+                            current.deadlineNanos(), current.ticker().read());
+            return Math.min(caller, deadline);
+        }
+
+        /**
+         * Decides what a JDK wait that ran out of time means.
+         *
+         * @return {@code true} when the adapter's own limit or, for a timed adapter, the deadline ended
+         *     the wait; {@code false} when the adapter should wait again
+         * @throws LeanCancellationException when the deadline ended an untimed wait or a sleep, or when
+         *     another cancellation is already committed
+         */
+        boolean ended() {
+            boolean callerLimitReached = callerDeadline != UNBOUNDED && System.nanoTime() - callerDeadline >= 0;
+            CancellationToken current = token;
+            boolean deadlineExpired = current != null && commitExpiredDeadline(current);
+            if (callerLimitReached) {
+                return true;
+            }
+            if (deadlineExpired) {
+                if (timed) {
+                    return true;
+                }
+                throw cancellation(current, "cancel during running: deadline expired", null);
+            }
+            if (current != null && current.state().shouldInterruptCurrentThread()) {
+                throw cancellation(current, "cancel during running", null);
+            }
+            /* The real-time wait ended before the scope's clock reached the deadline (a scope on
+             * another clock): wait again for the time still left. */
+            return false;
+        }
+
+        /**
+         * For a timed adapter, whether an interrupt was the deadline ending the wait; the adapter then
+         * reports an ended wait with the interrupt flag restored. Always {@code false} for an
+         * untimed adapter or a sleep, which translate the interrupt instead.
+         */
+        boolean interruptedByDeadline() {
+            CancellationToken current = token;
+            if (!timed || current == null || !current.deadlineExpired()) {
+                return false;
+            }
+            Thread.currentThread().interrupt();
+            commitExpiredDeadline(current);
+            return true;
+        }
+
+        /** Closes the interrupt window; returns only once no window interrupt is in flight. */
+        void close() {
+            CancellationHooks.WaitWindow open = window;
+            if (open != null) {
+                open.close();
+            }
+        }
     }
 
     private static void checkCancellationToken() {

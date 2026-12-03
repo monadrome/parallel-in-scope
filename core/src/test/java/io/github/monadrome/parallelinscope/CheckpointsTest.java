@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.google.common.base.Ticker;
 import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CancellationException;
@@ -17,6 +18,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -83,12 +85,23 @@ class CheckpointsTest {
 
     @Test
     void interruptAfterTheDeadlineExpiredCommitsTheTimeoutAndAcknowledgesIt() throws Exception {
+        // The scope runs on a manual clock with no timer, so the adapter's real-time wait cannot
+        // reach the deadline itself: only the interrupt, after the clock passes the deadline, ends it.
+        AtomicLong nanos = new AtomicLong();
+        Ticker ticker = new Ticker() {
+            @Override
+            public long read() {
+                return nanos.get();
+            }
+        };
         MultiTaskContext expiring = MultiTaskContext.resolve(MultiTaskContext.resolution(
-                BatchOptions.timeout("task", Duration.ofMillis(50)).spec(), 1));
-        Throwable failure = interruptBlockedTake(
-                expiring,
-                () -> await().atMost(2, TimeUnit.SECONDS)
-                        .until(() -> expiring.cancellationToken().deadlineExpired()));
+                        BatchOptions.timeout("task", Duration.ofMillis(50)).spec(), 1)
+                .ticker(ticker));
+        Throwable failure = interruptBlockedTake(expiring, () -> {
+            nanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(60));
+            assertThat(expiring.cancellationToken().deadlineExpired()).isTrue();
+            assertThat(expiring.cancellationToken().state()).isEqualTo(CancellationToken.State.RUNNING);
+        });
         assertThat(failure).isInstanceOf(CheckpointCancellation.class).hasCauseInstanceOf(InterruptedException.class);
         assertThat(expiring.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
     }
@@ -101,7 +114,10 @@ class CheckpointsTest {
         Thread caller = Thread.currentThread();
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         Thread interrupter = new Thread(() -> {
-            await().atMost(2, TimeUnit.SECONDS).until(() -> caller.getState() == Thread.State.WAITING);
+            // A take under a deadline waits with a timeout, so the parked state is TIMED_WAITING.
+            await().atMost(2, TimeUnit.SECONDS)
+                    .until(() -> caller.getState() == Thread.State.WAITING
+                            || caller.getState() == Thread.State.TIMED_WAITING);
             beforeInterrupt.run();
             caller.interrupt();
         });

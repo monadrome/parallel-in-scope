@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.google.common.base.Verify;
+import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -110,6 +111,42 @@ class LateFailureLoggingTest {
 
     @Test
     void blockingAdapterAcknowledgementAfterKernelInterruptIsNotAWarning() throws Exception {
+        // A request-source cancellation has no clock, so only an interrupt can wake the adapter;
+        // the translated interrupt is the acknowledgement's cause.
+        ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<>(1);
+        SettableFuture<Void> disconnect = SettableFuture.create();
+        CountDownLatch waiting = new CountDownLatch(1);
+        Thread canceller = new Thread(() -> {
+            try {
+                waiting.await();
+                Thread.sleep(50L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            disconnect.set(null);
+        });
+        canceller.start();
+        TaskBatchResult<Integer> batch = par.map(
+                Collections.singletonList(1),
+                i -> {
+                    waiting.countDown();
+                    return Checkpoints.checkTake(empty);
+                },
+                BatchOptions.timeout("take", Duration.ofSeconds(5))
+                        .cancelOn(disconnect)
+                        .closeGrace(Duration.ofSeconds(2)));
+        canceller.join();
+
+        TerminationAssertions.assertScopeCancelled(batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        LogRecord record = singleRecord();
+        assertThat(record.getLevel()).isEqualTo(Level.FINE);
+        assertThat(record.getThrown())
+                .isInstanceOf(CheckpointCancellation.class)
+                .hasCauseInstanceOf(InterruptedException.class);
+    }
+
+    @Test
+    void blockingAdapterReachingTheDeadlineItselfIsNotAWarning() throws Exception {
         ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<>(1);
         TaskBatchResult<Integer> batch = par.map(
                 Collections.singletonList(1),
@@ -120,9 +157,7 @@ class LateFailureLoggingTest {
                 batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         LogRecord record = singleRecord();
         assertThat(record.getLevel()).isEqualTo(Level.FINE);
-        assertThat(record.getThrown())
-                .isInstanceOf(CheckpointCancellation.class)
-                .hasCauseInstanceOf(InterruptedException.class);
+        assertThat(record.getThrown()).isInstanceOf(CheckpointCancellation.class);
     }
 
     @Test

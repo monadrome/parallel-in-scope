@@ -871,6 +871,13 @@ The batch deadline requests cancellation across the batch. HttpURLConnection's c
 timeouts bound their respective waits; the read timeout is not a deadline for the entire response.
 An execution or resource close that ignores interruption can outlive the batch's bounded cleanup.
 
+The read timeout, not the batch deadline, bounds how long an element blocked in a socket read
+survives fail-fast, `cancelOn`, or a decided `raceK`. To stop such a call the moment its scope is
+cancelled, register the resource it is blocked on with `Checkpoints.onCancellation`; see [Stop a
+call that ignores interruption](reference/cooperative-cancellation.md#on-cancellation). The
+`Checkpoints` blocking adapters already stop at the deadline and wake on every other cancellation
+by themselves.
+
 ### Metrics callbacks
 
 Aggregate on the caller from the frozen snapshots: `completions()` for a batch (input-ordered, a

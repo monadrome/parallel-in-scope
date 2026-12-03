@@ -10,6 +10,7 @@ Java `Thread.interrupt()` only interrupts blocking operations such as `sleep`, `
 |---|---|---|
 | Before task execution | `ScopedCallable` runs `Checkpoints.checkpoint()` | None |
 | While an execution runs | Cancellation requests a runner interrupt | Use interruptible operations or client timeouts; I/O response depends on the client |
+| While a `Checkpoints` adapter waits | The wait stops at the deadline and wakes on any other cancellation | None |
 | Sliding-window submission | `SlidingWindowSubmitter` stops submitting after cancellation | None |
 
 ### Sliding-window preparation
@@ -117,6 +118,74 @@ Checkpoints.checkSleep(Duration.ofSeconds(1));        // same, with a Duration
 so interruption-driven and cooperative cancellation surface as the same exception type, and a normal
 cancellation does not collect a useless stack trace.
 
+## Waits stop at the deadline
+
+Every `Checkpoints` blocking adapter is deadline-aware. Inside a task whose scope has a deadline,
+an adapter never waits past it, and it reads the deadline itself instead of relying on a timer:
+
+| Adapter | Waits at most | When the deadline ends the wait |
+|---|---|---|
+| Without a timeout: `checkTake`, `checkPut`, `checkGet(future)`, `checkAwait(latch)`, `checkJoin(thread)`, `checkAwaitTermination(executor)` | The remaining deadline | Throws `LeanCancellationException`; the task reads `DEADLINE_EXCEEDED` |
+| `checkSleep(duration)` | The shorter of `duration` and the remaining deadline | Throws if the deadline cut the sleep short |
+| With a timeout: `checkTryLock`, `checkTryAcquire`, `checkAwait(…, timeout)`, `checkGet(…, timeout)`, `checkJoin(…, timeout)`, `checkAwaitTermination(…, timeout)` | The shorter of your timeout and the remaining deadline | Returns its normal timeout result (`false`, `TimeoutException`, or a still-alive thread). The deadline is recorded, so your next checkpoint throws |
+
+An adapter with a timeout never invents a result: its type already says "gave up", so it says
+exactly that, and your code keeps the exit path it already has. A loop such as
+`while (!Checkpoints.checkTryLock(lock, Duration.ofMillis(100))) { … }` stops at its next call
+after the deadline, because every adapter first checks the scope and throws if it is already
+cancelled.
+
+Any other cancellation that arrives while an adapter waits (a failing sibling, `cancelOn`, an
+enclosing scope, a decided race) wakes it at once, and it throws `LeanCancellationException`,
+including an adapter with a timeout. Without a deadline, and outside any task, an adapter behaves
+exactly as the JDK call it wraps.
+
+## Stop a call that ignores interruption {#on-cancellation}
+
+A socket read, a JDBC query, or a synchronous HTTP call does not wake on interruption, so a
+checkpoint cannot reach it while it blocks. Register the resource it is blocked on with
+`Checkpoints.onCancellation`, and the library closes it when the scope is cancelled:
+
+```java
+Call call = client.newCall(request);                  // OkHttp
+try (Checkpoints.Registration abort = Checkpoints.onCancellation(call::cancel);
+     Response response = call.execute()) {
+    return parse(response);
+}
+```
+
+```java
+try (Statement statement = connection.createStatement();
+     Checkpoints.Registration abort = Checkpoints.onCancellation(statement);
+     ResultSet rows = statement.executeQuery(sql)) {
+    return readAll(rows);
+}
+```
+
+Two rules:
+
+- **The abort must leave the resource unusable**, as `close()` and OkHttp's `Call.cancel()` do.
+  Cancellation can arrive just before the call starts; an abort that only stops a call already in
+  progress (most drivers' `Statement.cancel()`) then does nothing, and the call blocks for its own
+  timeout.
+- **The abort must be fast.** It runs on the thread that cancels the scope: a timer, a sibling
+  task, the code completing your `cancelOn` source, or a race winner. It must also be safe to call
+  while your task's thread is using the resource.
+
+The library handles the rest:
+
+- It closes the abort at most once, for every cancellation source including the deadline, and
+  never when the scope succeeds.
+- If the scope is already cancelled when you register, it closes the abort at once on your thread
+  and returns normally; the call then fails on the closed resource.
+- An exception from the abort is logged at `FINE` and never changes the result.
+- The registration ends when you close it or when the task finishes, whichever comes first.
+- The exception the aborted call then throws is logged at `FINE`, not as a warning.
+- Outside any task, `onCancellation` registers nothing.
+
+`onCancellation` is beta in 0.x: its shape may still change. Keep a per-call client timeout as
+well, ideally from `Checkpoints.remaining()`; nothing cancels a call that has no budget.
+
 ## Logging after cancellation
 
 When cancellation has already settled a task, an execution that then exits by throwing has no result
@@ -127,6 +196,7 @@ the exception came from, never on its type:
 | Late exception, no suppressed exceptions | Level |
 |---|---|
 | Thrown by a `Checkpoints` call that read the committed cancellation | `FINE` |
+| Any exception from an execution whose `onCancellation` abort ran | `FINE` |
 | A raw `InterruptedException` from a JDK blocking call that the engine's cancellation interrupt woke on this run | `FINE` |
 | Anything else: your own `CancellationException` or `LeanCancellationException`, a wrapped one, an `InterruptedException` the engine did not cause, or any business failure | `WARNING` |
 
