@@ -146,6 +146,28 @@ class LateFailureLoggingTest {
     }
 
     @Test
+    void aBusinessFailureAfterAnAdapterWithoutAnAbortStaysAWarning() throws Exception {
+        IllegalStateException business = new IllegalStateException("business failure");
+        TaskBatchResult<Integer> batch = par.map(
+                Collections.singletonList(1),
+                i -> {
+                    // Uses an adapter (creating the execution's hooks) but registers no abort.
+                    Checkpoints.checkSleep(Duration.ofMillis(1));
+                    while (!Thread.currentThread().isInterrupted()) {
+                        Thread.onSpinWait();
+                    }
+                    throw business;
+                },
+                BatchOptions.timeout("plain", Duration.ofMillis(100)).closeGrace(Duration.ofSeconds(2)));
+
+        TerminationAssertions.assertCancelled(
+                batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        LogRecord record = singleRecord();
+        assertThat(record.getLevel()).isEqualTo(Level.WARNING);
+        assertThat(record.getThrown()).isSameAs(business);
+    }
+
+    @Test
     void blockingAdapterReachingTheDeadlineItselfIsNotAWarning() throws Exception {
         ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<>(1);
         TaskBatchResult<Integer> batch = par.map(

@@ -183,6 +183,106 @@ class CheckpointsDeadlineTest {
     }
 
     @Test
+    void untimedAdaptersUnderADeadlineReturnWhenTheEventArrivesFirst() throws Exception {
+        CountDownLatch latch = new CountDownLatch(1);
+        BlockingQueue<Integer> full = fullQueue();
+        ExecutorService finishing = Executors.newSingleThreadExecutor();
+        finishing.execute(() -> sleepQuietly(Duration.ofMillis(50)));
+        finishing.shutdown();
+        Thread helper = new Thread(() -> {
+            sleepQuietly(Duration.ofMillis(50));
+            latch.countDown();
+            full.poll();
+        });
+        helper.start();
+        MultiTaskContext scope = scope(LONG);
+        runInTask(scope, () -> {
+            Checkpoints.checkAwait(latch);
+            Checkpoints.checkPut(full, 2);
+            Checkpoints.checkAwaitTermination(finishing);
+        });
+        helper.join();
+        assertThat(full).containsExactly(2);
+        assertThat(finishing.isTerminated()).isTrue();
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.RUNNING);
+    }
+
+    @Test
+    void aTimedAdapterCalledAfterTheDeadlinePassedThrowsAtEntry() throws Exception {
+        ManualClock clock = new ManualClock();
+        MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", Duration.ofMillis(10)).spec(), 1)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler()));
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        runInTask(scope, () -> {
+            clock.advanceWithoutFiring(Duration.ofMillis(20));
+            try {
+                Checkpoints.checkTryAcquire(new Semaphore(0), LONG);
+            } catch (Throwable failure) {
+                thrown.set(failure);
+            }
+        });
+        assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+    }
+
+    @Test
+    void anInterruptThatArrivesAtAnExpiredDeadlineEndsATimedWaitWithItsTimeoutResult() throws Exception {
+        ManualClock clock = new ManualClock();
+        MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", Duration.ofMillis(10)).spec(), 1)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler()));
+        Thread caller = Thread.currentThread();
+        Thread interrupter = new Thread(() -> {
+            org.awaitility.Awaitility.await()
+                    .atMost(5, TimeUnit.SECONDS)
+                    .until(() -> caller.getState() == Thread.State.TIMED_WAITING);
+            // The deadline passes on the scope's clock with the timer late, and an interrupt then
+            // wakes the wait, as the engine's own cancellation interrupt would.
+            clock.advanceWithoutFiring(Duration.ofMillis(20));
+            caller.interrupt();
+        });
+        AtomicReference<Boolean> acquired = new AtomicReference<>();
+        AtomicReference<Boolean> flagSet = new AtomicReference<>();
+        interrupter.start();
+        runInTask(scope, () -> {
+            acquired.set(Checkpoints.checkTryAcquire(new Semaphore(0), LONG));
+            flagSet.set(Thread.interrupted());
+        });
+        interrupter.join();
+        assertThat(acquired.get()).isFalse();
+        assertThat(flagSet.get()).isTrue();
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+    }
+
+    @Test
+    void aTimedAdapterWaitsAgainWhenRealTimeRunsAheadOfTheScopeClock() throws Exception {
+        AtomicLong scopeNanos = new AtomicLong();
+        Ticker ticker = new Ticker() {
+            @Override
+            public long read() {
+                return scopeNanos.get();
+            }
+        };
+        MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", Duration.ofMillis(40)).spec(), 1)
+                .ticker(ticker));
+        Semaphore permits = new Semaphore(0);
+        Thread releaser = new Thread(() -> {
+            // Several 40 ms real-time waits end before the scope clock moves at all.
+            sleepQuietly(Duration.ofMillis(150));
+            permits.release();
+        });
+        releaser.start();
+        AtomicReference<Boolean> acquired = new AtomicReference<>();
+        runInTask(scope, () -> acquired.set(Checkpoints.checkTryAcquire(permits, LONG)));
+        releaser.join();
+        assertThat(acquired.get()).isTrue();
+    }
+
+    @Test
     void outsideAScopedTaskAdaptersBehaveAsTheJdkCall() throws Exception {
         assertThat(Checkpoints.checkTryAcquire(new Semaphore(0), Duration.ofMillis(20)))
                 .isFalse();

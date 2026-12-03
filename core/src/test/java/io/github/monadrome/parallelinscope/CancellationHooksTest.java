@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -316,18 +317,45 @@ class CancellationHooksTest {
 
     @Test
     void aWindowClosedBeforeTheCancellationSendsNoInterrupt() throws Exception {
-        MultiTaskContext scope = scope();
         BlockingQueue<Integer> queue = new ArrayBlockingQueue<>(1);
-        queue.add(7);
-        AtomicBoolean interruptedLater = new AtomicBoolean();
+        CompletableFuture<Integer> done = CompletableFuture.completedFuture(7);
+        List<ThrowingAdapter> adapters = Arrays.asList(
+                () -> {
+                    queue.add(7);
+                    assertThat(Checkpoints.checkTake(queue)).isEqualTo(7);
+                },
+                () -> assertThat(Checkpoints.checkTryAcquire(new Semaphore(1), Duration.ofSeconds(5)))
+                        .isTrue(),
+                () -> assertThat(Checkpoints.checkGet(done)).isEqualTo(7),
+                () -> assertThat(Checkpoints.checkGet(done, Duration.ofSeconds(5)))
+                        .isEqualTo(7));
+        for (ThrowingAdapter adapter : adapters) {
+            MultiTaskContext scope = scope();
+            AtomicBoolean interruptedLater = new AtomicBoolean();
+            runInTask(scope, () -> {
+                try {
+                    adapter.call();
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+                Thread canceller = new Thread(scope.cancellationToken()::cancel);
+                canceller.start();
+                Uninterruptibles.joinUninterruptibly(canceller);
+                interruptedLater.set(Thread.currentThread().isInterrupted());
+            });
+            assertThat(interruptedLater).as("a closed window sent an interrupt").isFalse();
+        }
+    }
+
+    @Test
+    void anExecutionThatUsedAnAdapterLeavesNoListenerOnItsToken() throws Exception {
+        MultiTaskContext scope = scope();
+        int before = scope.cancellationToken().stateListenerCount();
         runInTask(scope, () -> {
-            assertThat(Checkpoints.checkTake(queue)).isEqualTo(7);
-            Thread canceller = new Thread(scope.cancellationToken()::cancel);
-            canceller.start();
-            Uninterruptibles.joinUninterruptibly(canceller);
-            interruptedLater.set(Thread.currentThread().isInterrupted());
+            Checkpoints.checkSleep(Duration.ofMillis(1));
+            Checkpoints.onCancellation(() -> {});
         });
-        assertThat(interruptedLater).isFalse();
+        assertThat(scope.cancellationToken().stateListenerCount()).isEqualTo(before);
     }
 
     /** Runs {@code adapter} in a task on a new thread, cancels with {@code cancel} once it waits. */
