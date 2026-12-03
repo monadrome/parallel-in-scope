@@ -4,21 +4,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Ticker;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -324,6 +330,103 @@ class CheckpointsDeadlineTest {
         assertThat(acquired.get()).isTrue();
     }
 
+    /**
+     * The interrupt that a deadline commit on another thread sends through the window clears the
+     * flag when it ends the JDK wait; the timed adapter must set it again as it reports the timeout.
+     */
+    @Test
+    void aDeadlineCommittedOnAnotherThreadEndsATimedWaitWithTheInterruptFlagSet() throws Exception {
+        ManualClock clock = new ManualClock();
+        MultiTaskContext scope = MultiTaskContext.resolve(MultiTaskContext.resolution(
+                        BatchOptions.timeout("task", Duration.ofSeconds(10)).spec(), 1)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler()));
+        Thread caller = Thread.currentThread();
+        Thread timer = new Thread(() -> {
+            org.awaitility.Awaitility.await()
+                    .atMost(5, TimeUnit.SECONDS)
+                    .until(() -> caller.getState() == Thread.State.TIMED_WAITING);
+            // The deadline passes and TIMEOUT commits on this thread, as the deadline timer does.
+            clock.advanceWithoutFiring(Duration.ofSeconds(11));
+            scope.cancellationToken().timeoutCancel();
+        });
+        AtomicReference<Boolean> acquired = new AtomicReference<>();
+        AtomicReference<Boolean> flagSet = new AtomicReference<>();
+        timer.start();
+        runInTask(scope, () -> {
+            acquired.set(Checkpoints.checkTryAcquire(new Semaphore(0), LONG));
+            flagSet.set(Thread.interrupted());
+        });
+        timer.join();
+        assertThat(acquired.get()).isFalse();
+        assertThat(flagSet.get())
+                .as("interrupt flag after the deadline ended the wait")
+                .isTrue();
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.TIMEOUT);
+    }
+
+    @Test
+    void anUntimedJoinUnderADeadlineWaitsInTheJdkJoin() throws Exception {
+        MultiTaskContext scope = scope(LONG);
+        CountDownLatch release = new CountDownLatch(1);
+        Thread target = new Thread(() -> Uninterruptibles.awaitUninterruptibly(release));
+        target.start();
+        Thread caller = Thread.currentThread();
+        AtomicBoolean waitedInJoin = new AtomicBoolean();
+        Thread observer = new Thread(() -> {
+            try {
+                org.awaitility.Awaitility.await()
+                        .atMost(5, TimeUnit.SECONDS)
+                        .until(() -> caller.getState() == Thread.State.TIMED_WAITING);
+                waitedInJoin.set(true);
+            } catch (ConditionTimeoutException spun) {
+                // Leave waitedInJoin false; the assertion below reports it.
+            } finally {
+                release.countDown();
+            }
+        });
+        observer.start();
+        runInTask(scope, () -> Checkpoints.checkJoin(target));
+        observer.join();
+        assertThat(target.isAlive()).isFalse();
+        assertThat(waitedInJoin).as("the adapter blocked in a timed join").isTrue();
+    }
+
+    /**
+     * A wait that ignores the window interrupt still ends some time after a cancellation commits.
+     * The adapter must then throw at once rather than wait again until the deadline.
+     */
+    @Test
+    void aWaitThatIgnoresTheInterruptThrowsAsSoonAsItEndsAfterACancellation() throws Exception {
+        MultiTaskContext scope = scope(LONG);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger waits = new AtomicInteger();
+        Future<Integer> uninterruptible = new UninterruptibleFuture(waits, release);
+        Thread caller = Thread.currentThread();
+        Thread canceller = new Thread(() -> {
+            org.awaitility.Awaitility.await()
+                    .atMost(5, TimeUnit.SECONDS)
+                    .until(() -> caller.getState() == Thread.State.WAITING);
+            // The window interrupt reaches the call, which ignores it and keeps waiting.
+            scope.cancellationToken().failFastCancel();
+            release.countDown();
+        });
+        canceller.start();
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> runInTask(scope, () -> {
+                    try {
+                        Checkpoints.checkGet(uninterruptible);
+                    } catch (ExecutionException e) {
+                        throw new AssertionError(e);
+                    }
+                }))
+                .isInstanceOf(CheckpointCancellation.class);
+        canceller.join();
+        assertThat(waits).as("JDK waits started").hasValue(1);
+        assertThat(elapsedMillis(started)).isLessThan(LONG.toMillis() / 2);
+        assertThat(scope.cancellationToken().state()).isEqualTo(CancellationToken.State.FAIL_FAST);
+    }
+
     @Test
     void outsideAScopedTaskAdaptersBehaveAsTheJdkCall() throws Exception {
         assertThat(Checkpoints.checkTryAcquire(new Semaphore(0), Duration.ofMillis(20)))
@@ -388,6 +491,48 @@ class CheckpointsDeadlineTest {
     @FunctionalInterface
     private interface TimedCall {
         boolean call() throws Exception;
+    }
+
+    /**
+     * A future whose first timed get blocks, ignoring interrupts, until released and then times
+     * out; any later get times out at once.
+     */
+    private static final class UninterruptibleFuture implements Future<Integer> {
+        private final AtomicInteger waits;
+        private final CountDownLatch release;
+
+        UninterruptibleFuture(AtomicInteger waits, CountDownLatch release) {
+            this.waits = waits;
+            this.release = release;
+        }
+
+        @Override
+        public Integer get(long timeout, TimeUnit unit) throws TimeoutException {
+            if (waits.incrementAndGet() == 1) {
+                Uninterruptibles.awaitUninterruptibly(release);
+            }
+            throw new TimeoutException();
+        }
+
+        @Override
+        public Integer get() {
+            throw new UnsupportedOperationException("untimed get");
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            return false;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return false;
+        }
+
+        @Override
+        public boolean isDone() {
+            return false;
+        }
     }
 
     private static MultiTaskContext scope(Duration timeout) {

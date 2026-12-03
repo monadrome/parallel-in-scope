@@ -10,6 +10,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -429,6 +430,8 @@ class CancellationHooksTest {
                 .ticker(clock.ticker())
                 .timeoutScheduler(clock.scheduler()));
         AtomicReference<Thread> adapterThread = new AtomicReference<>();
+        CancellationToken memberChild =
+                new CancellationToken(member.cancellationToken(), Long.MAX_VALUE, clock.ticker());
         CountDownLatch adapterDone = new CountDownLatch(1);
         AtomicReference<Boolean> result = new AtomicReference<>();
         AtomicReference<Throwable> thrown = new AtomicReference<>();
@@ -467,6 +470,8 @@ class CancellationHooksTest {
         // The member records the group's decision, not its own expired deadline.
         assertThat(member.cancellationToken().state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
         assertThat(member.cancellationToken().originState()).isEqualTo(CancellationToken.State.FAIL_FAST);
+        // Recording the decision also propagates it, as the group's own propagation would have.
+        assertThat(memberChild.state()).isEqualTo(CancellationToken.State.PROPAGATED_CANCELLED);
     }
 
     // ---- wait windows ----
@@ -572,11 +577,89 @@ class CancellationHooksTest {
     void anExecutionThatUsedAnAdapterLeavesNoListenerOnItsToken() throws Exception {
         MultiTaskContext scope = scope();
         int before = scope.cancellationToken().stateListenerCount();
+        AtomicInteger during = new AtomicInteger();
         runInTask(scope, () -> {
             Checkpoints.checkSleep(Duration.ofMillis(1));
             Checkpoints.onCancellation(() -> {});
+            during.set(scope.cancellationToken().stateListenerCount());
         });
+        assertThat(during).as("listeners while the execution runs").hasValue(before + 1);
         assertThat(scope.cancellationToken().stateListenerCount()).isEqualTo(before);
+    }
+
+    /**
+     * Two aborts are still queued when the commit starts firing them. The first one blocks the
+     * commit while the execution exits; the other one must then not run.
+     */
+    @Test
+    void anAbortStillQueuedWhenTheExecutionExitsDoesNotRun() throws Exception {
+        MultiTaskContext scope = scope();
+        CountDownLatch firstRunning = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        AtomicInteger started = new AtomicInteger();
+        AtomicInteger ranAfterExit = new AtomicInteger();
+        AutoCloseable abort = () -> {
+            if (started.getAndIncrement() == 0) {
+                firstRunning.countDown();
+                Uninterruptibles.awaitUninterruptibly(releaseFirst);
+            } else {
+                ranAfterExit.incrementAndGet();
+            }
+        };
+        Thread canceller = new Thread(() -> scope.cancellationToken().cancel());
+        runInTask(scope, () -> {
+            Checkpoints.onCancellation(abort);
+            Checkpoints.onCancellation(abort);
+            canceller.start();
+            Verify.verify(Uninterruptibles.awaitUninterruptibly(firstRunning, 5, TimeUnit.SECONDS));
+        });
+        releaseFirst.countDown();
+        canceller.join(5000L);
+        assertThat(canceller.isAlive()).isFalse();
+        assertThat(ranAfterExit).as("aborts run after the execution exited").hasValue(0);
+    }
+
+    /** Each abort closes the other's registration, so exactly one of them runs. */
+    @Test
+    void aRegistrationClosedByAnotherAbortDuringTheCommitDoesNotRun() throws Exception {
+        MultiTaskContext scope = scope();
+        AtomicReference<Checkpoints.@Nullable Registration> first = new AtomicReference<>();
+        AtomicReference<Checkpoints.@Nullable Registration> second = new AtomicReference<>();
+        AtomicInteger runs = new AtomicInteger();
+        runInTask(scope, () -> {
+            first.set(Checkpoints.onCancellation(() -> {
+                runs.incrementAndGet();
+                Verify.verifyNotNull(second.get()).close();
+            }));
+            second.set(Checkpoints.onCancellation(() -> {
+                runs.incrementAndGet();
+                Verify.verifyNotNull(first.get()).close();
+            }));
+            scope.cancellationToken().cancel();
+        });
+        assertThat(runs).hasValue(1);
+    }
+
+    /** A registration kept after the execution exits must not keep the execution's other aborts. */
+    @Test
+    void aKeptRegistrationDoesNotRetainTheOtherAbortsOfAnExitedExecution() throws Exception {
+        MultiTaskContext scope = scope();
+        AtomicReference<Checkpoints.@Nullable Registration> kept = new AtomicReference<>();
+        AtomicReference<@Nullable WeakReference<byte[]>> payload = new AtomicReference<>();
+        runInTask(scope, () -> {
+            kept.set(Checkpoints.onCancellation(() -> {}));
+            byte[] resource = new byte[1 << 20];
+            payload.set(new WeakReference<>(resource));
+            Checkpoints.onCancellation(() -> Verify.verify(resource.length > 0));
+        });
+        WeakReference<byte[]> reference = Verify.verifyNotNull(payload.get());
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (reference.get() != null && System.nanoTime() - deadline < 0) {
+            System.gc();
+            Thread.sleep(50);
+        }
+        assertThat(reference.get()).as("abort resource retained after exit").isNull();
+        assertThat(kept.get()).isNotNull();
     }
 
     /** Runs {@code adapter} in a task on a new thread, cancels with {@code cancel} once it waits. */
