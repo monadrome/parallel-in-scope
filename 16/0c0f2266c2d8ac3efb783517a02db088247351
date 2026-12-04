@@ -1,0 +1,19 @@
+verification/pit-audit/2026-12-04-drop-dead-cancellation-states.md
+  s_1a1374c3757c28::t_42611dc6216049 1-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "160c0f2266c2d8ac3efb783517a02db088247351",
+  "prompts": {},
+  "sessions": {
+    "s_1a1374c3757c28": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_3065f8ed-8d95-4469-b25f-e12c06251f96",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
