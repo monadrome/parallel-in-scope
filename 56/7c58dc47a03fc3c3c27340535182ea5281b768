@@ -1,0 +1,19 @@
+adr/0014-logging-backend-boundary.md
+  s_fe70f0c8250644::t_5634f14c597d5a 114-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "567c58dc47a03fc3c3c27340535182ea5281b768",
+  "prompts": {},
+  "sessions": {
+    "s_fe70f0c8250644": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_efeeb38a-143b-48c6-a583-02737e07e637",
+        "model": "claude-fable-5.1"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
