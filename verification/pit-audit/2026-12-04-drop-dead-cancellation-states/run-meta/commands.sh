@@ -1,0 +1,5 @@
+#!/bin/sh
+# scope run (no history input)
+mvn -o -Ppitest -pl core clean test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage '-DtargetClasses=io.github.monadrome.parallelinscope.CancellationHooks*,io.github.monadrome.parallelinscope.CancellationToken,io.github.monadrome.parallelinscope.CancellationToken$*' '-DtargetTests=io.github.monadrome.parallelinscope.*' '-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS' -DtimestampedReports=false
+# focused timeout reproduction
+mvn -o -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage '-DtargetClasses=io.github.monadrome.parallelinscope.CancellationHooks*' '-DtargetTests=io.github.monadrome.parallelinscope.CheckpointsDeadlineTest,io.github.monadrome.parallelinscope.CheckpointsTest,io.github.monadrome.parallelinscope.CancellationHooksTest' '-Dmutators=NEGATE_CONDITIONALS,FALSE_RETURNS,VOID_METHOD_CALLS' '-Dpitest.timeoutConstant=15000' -DtimestampedReports=false
