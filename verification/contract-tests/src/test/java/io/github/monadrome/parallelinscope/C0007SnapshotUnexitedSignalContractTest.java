@@ -74,7 +74,7 @@ class C0007SnapshotUnexitedSignalContractTest {
 
     private static void ignoreInterruptionUntil(CountDownLatch release) {
         long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadlineNanos) {
+        while (System.nanoTime() - deadlineNanos < 0) {
             try {
                 if (release.await(1, TimeUnit.SECONDS)) {
                     return;

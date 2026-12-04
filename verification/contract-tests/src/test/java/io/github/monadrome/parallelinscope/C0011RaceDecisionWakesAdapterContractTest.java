@@ -86,7 +86,7 @@ class C0011RaceDecisionWakesAdapterContractTest {
                     .as("caller executor termination")
                     .isTrue();
         }
-        assertThat(cancellationTriggered.get()).isTrue();
+        assertThat(cancellationTriggered.get()).as("race decision trigger").isTrue();
         assertThat(System.nanoTime() - cancellationTriggeredNanos.get())
                 .as("completion after race decision")
                 .isLessThan(SECONDS.toNanos(2));
@@ -111,7 +111,7 @@ class C0011RaceDecisionWakesAdapterContractTest {
     private static void awaitWaiting(AtomicReference<Thread> threadReference) {
         long limit = System.nanoTime() + SECONDS.toNanos(10);
         Thread thread = threadReference.get();
-        while (thread != null && thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < limit) {
+        while (thread != null && thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() - limit < 0) {
             Thread.yield();
         }
         assertThat(thread).isNotNull();

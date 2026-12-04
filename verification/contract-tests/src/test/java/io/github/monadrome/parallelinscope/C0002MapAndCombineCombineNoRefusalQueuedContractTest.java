@@ -110,7 +110,7 @@ class C0002MapAndCombineCombineNoRefusalQueuedContractTest {
     private static void awaitQueueSize(ThreadPoolExecutor pool, int expected, Duration timeout)
             throws InterruptedException {
         long deadline = System.nanoTime() + timeout.toNanos();
-        while (System.nanoTime() < deadline) {
+        while (System.nanoTime() - deadline < 0) {
             if (pool.getQueue().size() == expected) {
                 return;
             }
