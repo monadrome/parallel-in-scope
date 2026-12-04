@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -47,28 +48,45 @@ class C0012FailFastClosesAbortOnSiblingThreadContractTest {
     @Timeout(60)
     void failFastClosesAbortOnSiblingThread() throws Exception {
         CountDownLatch registered = new CountDownLatch(1);
+        CountDownLatch blocked = new CountDownLatch(1);
         CountDownLatch closed = new CountDownLatch(1);
         AtomicInteger closes = new AtomicInteger();
         AtomicReference<Thread> closingThread = new AtomicReference<>();
         AtomicReference<Thread> failingThread = new AtomicReference<>();
-        TaskBatchResult<Object> result = par.map(
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        Future<TaskBatchResult<Object>> call = caller.submit(() -> par.map(
                 asList(0, 1),
                 index -> {
                     if (index == 0) {
-                        Checkpoints.onCancellation(() -> {
+                        try (Checkpoints.Registration ignored = Checkpoints.onCancellation(() -> {
                             closes.incrementAndGet();
                             closingThread.set(Thread.currentThread());
+                            blocked.countDown();
                             closed.countDown();
-                        });
-                        registered.countDown();
-                        Uninterruptibles.awaitUninterruptibly(new CountDownLatch(1));
-                        return null;
+                        })) {
+                            registered.countDown();
+                            Uninterruptibles.awaitUninterruptibly(blocked);
+                            return null;
+                        } finally {
+                            blocked.countDown();
+                        }
                     }
                     failingThread.set(Thread.currentThread());
                     await(registered);
                     throw new IllegalStateException("failure");
                 },
-                options("abort-fail-fast", Duration.ofSeconds(5)));
+                options("abort-fail-fast", Duration.ofSeconds(30))));
+        TaskBatchResult<Object> result;
+        try {
+            await(registered);
+            result = call.get(2, SECONDS);
+        } finally {
+            blocked.countDown();
+            caller.shutdownNow();
+            assertThat(caller.awaitTermination(10, SECONDS))
+                    .as("caller executor termination")
+                    .isTrue();
+        }
         await(closed);
         assertThat(closes.get()).isEqualTo(1);
         assertThat(closingThread.get()).isSameAs(failingThread.get());
