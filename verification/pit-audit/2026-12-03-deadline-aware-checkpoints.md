@@ -164,10 +164,10 @@ nonblocking limitation.
 ## Freshness
 
 The runs used `6130a33c`. The branch was later rebased onto `dev/v0.6.0` at `9c8a7855`, which
-changes only `.github/dependabot.yml`, and merged; `6130a33c` landed as `dc6c02c4`, whose tree
-differs from it only in that file. At the head that adds this note,
-`git diff dc6c02c4 HEAD -- core pom.xml .mvn scripts/run-pit-core.sh` is empty, so every PIT input
-(production code, tests, helpers, the POM, JVM configuration, and the runner script) is
+changes only `.github/dependabot.yml` relative to the branch's base `fd4157ae`, and merged;
+`6130a33c` landed as `dc6c02c4`, whose tree differs from it only in that file.
+`git diff dc6c02c4 36dd24b9 -- core pom.xml .mvn scripts/run-pit-core.sh` is empty, so every PIT
+input (production code, tests, helpers, the POM, JVM configuration, and the runner script) is
 byte-identical to the run's, and the affected scope of the rebase is empty. Later commits add only
 this record's evidence, the delivery ledger, and `verification/contract-tests/`, which no partition
 targets.
