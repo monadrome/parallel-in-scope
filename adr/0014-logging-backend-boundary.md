@@ -119,10 +119,11 @@ class-loader boundaries, and the existing log-failure isolation contract.
 >   receive it transitively, removing it in a later release breaks any of them that relied on it
 >   without declaring it. Staying on JUL adds nothing that a later migration would need to
 >   remove, so the burden of proof sits with the migration.
-> - The SLF4J 1.7/2.x binding split is a library-specific trap. Declaring 2.x leaves applications
->   on a 1.7 binding (for example Logback 1.2) with the NOP logger; declaring 1.7 and using only
->   the classic API runs against both 1.7 bindings and 2.x providers, but forgoes the 2.x fluent
->   API.
+> - The SLF4J 1.7/2.x binding split is a library-specific trap, and it is symmetric. Declaring
+>   2.x leaves applications on a 1.7 binding (for example Logback 1.2) with the NOP logger;
+>   declaring 1.7 leaves applications on a 2.x provider with it too, because the 1.7 jar cannot
+>   load providers. Code that uses only the classic API is binary-compatible with both, so the
+>   application's resolved `slf4j-api` version decides, at the cost of the 2.x fluent API.
 > - The no-provider defaults differ. With JUL, a `WARNING` record reaches stderr with no
 >   application setup; with SLF4J and no provider, nothing is emitted besides the NOP warning.
 >   Spring Boot's default configuration bridges JUL, so the bridge cost falls mainly on plain
@@ -131,5 +132,5 @@ class-loader boundaries, and the existing log-failure isolation contract.
 >   allocation, and the `Logger.log(Level, Supplier)` overload skips message construction, but
 >   the level lookup remains on every call. A new diagnostic on such a path should first be
 >   designed as a report or observation API rather than as a reason to adopt a facade; rule 3 of
->   the Decision already routes reliable facts there, and `design/first-principles.md` rules out a
->   public listener SPI.
+>   the Decision already routes reliable facts there, and
+>   [design/first-principles.md](../design/first-principles.md) rules out a public listener SPI.
