@@ -161,6 +161,15 @@ the liveness, unreachable, and count dispositions, and both rejected an earlier 
 the `Checkpoints$Wait#ended` boundary mutant, which the maintainer then accepted as a residual
 nonblocking limitation.
 
+## Freshness
+
+The runs used `6130a33c`. The branch was later rebased onto `dev/v0.6.0` at `9c8a7855`, which
+changes only `.github/dependabot.yml`. `git diff 6130a33c <head> -- core pom.xml` is empty at the
+rebased head, so every PIT input (production code, tests, helpers, and configuration) is
+byte-identical to the run's, and the affected scope of the rebase is empty. Later commits add only
+this record's evidence, the delivery ledger, and `verification/contract-tests/`, which no partition
+targets.
+
 ## Status
 
 `pass`. The `Checkpoints$Wait#ended` boundary mutant is an accepted residual limitation. Every
