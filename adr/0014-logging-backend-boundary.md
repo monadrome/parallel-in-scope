@@ -115,17 +115,21 @@ class-loader boundaries, and the existing log-failure isolation contract.
 > Note (2026-12-04): a re-evaluation of Option A confirmed the decision and added four
 > considerations a successor must weigh.
 >
-> - The two directions are not symmetric. Adding `slf4j-api` is hard to undo: once consumers
+> - The two directions are not symmetric. Adding `slf4j-api` is hard to undo: once applications
 >   receive it transitively, removing it in a later release breaks any of them that relied on it
->   without declaring it. Staying on JUL costs nothing to reverse, so the burden of proof sits
->   with the migration.
-> - The SLF4J 1.7/2.x binding split is a library-specific trap. Declaring 2.x leaves consumers on
->   a 1.7 binding (for example Logback 1.2) with the NOP logger; declaring 1.7 and using only the
->   classic API runs against both, but forgoes the 2.x fluent API, which removes much of the gain.
+>   without declaring it. Staying on JUL adds nothing that a later migration would need to
+>   remove, so the burden of proof sits with the migration.
+> - The SLF4J 1.7/2.x binding split is a library-specific trap. Declaring 2.x leaves applications
+>   on a 1.7 binding (for example Logback 1.2) with the NOP logger; declaring 1.7 and using only
+>   the classic API runs against both 1.7 bindings and 2.x providers, but forgoes the 2.x fluent
+>   API.
 > - The no-provider defaults differ. With JUL, a `WARNING` record reaches stderr with no
->   application setup; with SLF4J and no binding, nothing is emitted besides the NOP warning.
->   Spring Boot bridges JUL automatically, so the bridge cost falls mainly on plain applications.
-> - JUL's cost matters only on a per-task hot path (`LogRecord` allocation and `LogManager`
->   level lookups). `Logger.log(Level, Supplier)` closes most of that gap. A new diagnostic on
->   such a path should first be designed as a typed listener or report API, with JUL as the
->   default sink, rather than as a reason to adopt a facade; this follows rule 3 of the Decision.
+>   application setup; with SLF4J and no provider, nothing is emitted besides the NOP warning.
+>   Spring Boot's default configuration bridges JUL, so the bridge cost falls mainly on plain
+>   applications.
+> - JUL's cost matters only on a per-task hot path: an `isLoggable` guard skips the `LogRecord`
+>   allocation, and the `Logger.log(Level, Supplier)` overload skips message construction, but
+>   the level lookup remains on every call. A new diagnostic on such a path should first be
+>   designed as a report or observation API rather than as a reason to adopt a facade; rule 3 of
+>   the Decision already routes reliable facts there, and `design/first-principles.md` rules out a
+>   public listener SPI.
