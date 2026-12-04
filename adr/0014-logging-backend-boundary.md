@@ -111,3 +111,21 @@ Reopen this decision with a successor ADR only when one of the following occurs:
 
 Reopening must re-evaluate transitive dependencies, no-provider behavior, Java 8 compatibility,
 class-loader boundaries, and the existing log-failure isolation contract.
+
+> Note (2026-12-04): a re-evaluation of Option A confirmed the decision and added four
+> considerations a successor must weigh.
+>
+> - The two directions are not symmetric. Adding `slf4j-api` is hard to undo: once consumers
+>   receive it transitively, removing it in a later release breaks any of them that relied on it
+>   without declaring it. Staying on JUL costs nothing to reverse, so the burden of proof sits
+>   with the migration.
+> - The SLF4J 1.7/2.x binding split is a library-specific trap. Declaring 2.x leaves consumers on
+>   a 1.7 binding (for example Logback 1.2) with the NOP logger; declaring 1.7 and using only the
+>   classic API runs against both, but forgoes the 2.x fluent API, which removes much of the gain.
+> - The no-provider defaults differ. With JUL, a `WARNING` record reaches stderr with no
+>   application setup; with SLF4J and no binding, nothing is emitted besides the NOP warning.
+>   Spring Boot bridges JUL automatically, so the bridge cost falls mainly on plain applications.
+> - JUL's cost matters only on a per-task hot path (`LogRecord` allocation and `LogManager`
+>   level lookups). `Logger.log(Level, Supplier)` closes most of that gap. A new diagnostic on
+>   such a path should first be designed as a typed listener or report API, with JUL as the
+>   default sink, rather than as a reason to adopt a facade; this follows rule 3 of the Decision.
