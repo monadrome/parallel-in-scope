@@ -14,12 +14,20 @@ updates:
     schedule:
       interval: daily
       time: "02:00"
+    # JUnit 6 requires Java 17; this module stays on JUnit 5 (adr/0011).
+    ignore:
+      - dependency-name: org.junit.jupiter:*
+        update-types: [version-update:semver-major]
   - package-ecosystem: maven
     directory: /verification/maven-central-consumer
     target-branch: dev/v0.6.0
     schedule:
       interval: daily
       time: "02:00"
+    # JUnit 6 requires Java 17; this module stays on JUnit 5 (adr/0011).
+    ignore:
+      - dependency-name: org.junit.jupiter:*
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev/v0.6.0
