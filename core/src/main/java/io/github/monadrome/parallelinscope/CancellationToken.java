@@ -530,7 +530,9 @@ final class CancellationToken {
      * <p>Used by the {@link Checkpoints} deadline backstop so that an expired deadline does not
      * record {@code TIMEOUT} over a decision an ancestor already made.
      *
-     * @return whether an ancestor's cancellation is now this token's state
+     * @return {@code true} if an ancestor had committed a cancellation while this token was {@code
+     *     RUNNING}; this token is then no longer {@code RUNNING}, whether this call or another
+     *     transition won
      */
     boolean commitAncestorCancellation() {
         if (state() != RUNNING || ancestorCancellation() == null) {
@@ -539,7 +541,7 @@ final class CancellationToken {
         if (transitionTo(PROPAGATED_CANCELLED)) {
             futureToken.cancel(true);
         }
-        return state() == PROPAGATED_CANCELLED;
+        return true;
     }
 
     /**
