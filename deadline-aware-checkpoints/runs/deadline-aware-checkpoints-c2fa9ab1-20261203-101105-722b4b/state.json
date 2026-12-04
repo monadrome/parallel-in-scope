@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b",
+  "status": "completed",
+  "createdAt": "2026-12-03T10:11:06.381Z",
+  "updatedAt": "2026-12-03T10:36:23.817Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-12-03T10:11:06.429Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-03T10:11:06.438Z",
+            "endedAt": "2026-12-03T10:15:28.111Z",
+            "durationMs": 261434,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-03T10:15:28.143Z"
+      },
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-03T10:11:06.438Z",
+            "endedAt": "2026-12-03T10:23:12.076Z",
+            "durationMs": 725468,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-03T10:23:12.086Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-12-03T10:23:12.158Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-12-03T10:23:12.206Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-12-03T10:23:12.267Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-12-03T10:11:06.381Z",
+      "error": null
+    }
+  },
+  "eventSeq": 86
+}

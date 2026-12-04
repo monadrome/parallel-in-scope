@@ -1,0 +1,220 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "deadline-aware-checkpoints-fa980849-20261203-094641-bc9683",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-03T09:46:42.790Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints",
+    "name": "deadline-aware-checkpoints",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "b53bd330ad515ef0834465995b32470d7ac507a1",
+    "head": "fa9808496dcd3f88188a78cf8adefe9f1e62b0da",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "b53bd330ad515ef0834465995b32470d7ac507a1",
+    "to": "fa9808496dcd3f88188a78cf8adefe9f1e62b0da",
+    "label": "b53bd330..fa980849"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "13c8aededcffe34bf06e0656c48b6eb9b3345420ed6cc37fd8e9e393e27bfe5f",
+    "bytes": 153116,
+    "files": [
+      {
+        "path": ".agents/skills/contract-first-assurance/scripts/__pycache__/verify_run.cpython-312.pyc",
+        "status": "M",
+        "additions": 0,
+        "deletions": 0
+      },
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "additions": 24,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "status": "A",
+        "additions": 219,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "status": "M",
+        "additions": 18,
+        "deletions": 4
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+        "status": "M",
+        "additions": 493,
+        "deletions": 144
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "status": "M",
+        "additions": 28,
+        "deletions": 10
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "status": "M",
+        "additions": 9,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "status": "M",
+        "additions": 41,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+        "status": "A",
+        "additions": 438,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java",
+        "status": "A",
+        "additions": 396,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "status": "M",
+        "additions": 22,
+        "deletions": 6
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/LateFailureLoggingTest.java",
+        "status": "M",
+        "additions": 60,
+        "deletions": 3
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/ManualClock.java",
+        "status": "M",
+        "additions": 10,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/ParMapAndCombineTest.java",
+        "status": "M",
+        "additions": 38,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "design/batch-terminal-combine.md",
+        "status": "M",
+        "additions": 5,
+        "deletions": 1
+      },
+      {
+        "path": "design/cancellation-model.md",
+        "status": "M",
+        "additions": 13,
+        "deletions": 7
+      },
+      {
+        "path": "design/decision-log.md",
+        "status": "M",
+        "additions": 28,
+        "deletions": 0
+      },
+      {
+        "path": "design/first-principles.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 1
+      },
+      {
+        "path": "design/interruption-contract.md",
+        "status": "M",
+        "additions": 57,
+        "deletions": 1
+      },
+      {
+        "path": "design/synchronous-scope-exit.md",
+        "status": "M",
+        "additions": 7,
+        "deletions": 2
+      },
+      {
+        "path": "docs/en/reference/cooperative-cancellation.md",
+        "status": "M",
+        "additions": 70,
+        "deletions": 0
+      },
+      {
+        "path": "docs/en/user-guide.md",
+        "status": "M",
+        "additions": 7,
+        "deletions": 0
+      },
+      {
+        "path": "docs/zh/reference/cooperative-cancellation.md",
+        "status": "M",
+        "additions": 52,
+        "deletions": 0
+      },
+      {
+        "path": "scripts/run-pit-core.sh",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 32,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "cbd24b05199f4951c1a42331b3fefd718dff292360f144fa1ef138d9c8abe6e7",
+    "bytes": 2933,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "53c45ba7e0928cdeeac313365e2cd0ccfa3665cac0a931de2df1f21a87285d95",
+    "bytes": 6580
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "fa9808496dcd3f88188a78cf8adefe9f1e62b0da",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-03T10:36:51.648Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints",
+    "name": "deadline-aware-checkpoints",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "head": "c3aefc425a34cff861bae6990974f898c0188bdf",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "to": "c3aefc425a34cff861bae6990974f898c0188bdf",
+    "label": "c2fa9ab1..c3aefc42"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "186f1d43d2501923ed7e752985c9e59d879931325edf89fc14c95ce5ee826c1c",
+    "bytes": 22400,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "status": "M",
+        "additions": 5,
+        "deletions": 3
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "status": "M",
+        "additions": 18,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+        "status": "M",
+        "additions": 6,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java",
+        "status": "M",
+        "additions": 8,
+        "deletions": 5
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+        "status": "M",
+        "additions": 147,
+        "deletions": 50
+      },
+      {
+        "path": "design/interruption-contract.md",
+        "status": "M",
+        "additions": 11,
+        "deletions": 5
+      },
+      {
+        "path": "design/synchronous-scope-exit.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "89f5721672ab888409239708b0c743913d7b54c4916f8e36c0caab6de36ab1e8",
+    "bytes": 1289,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "3f1cd0a13b14583222672144005108bce0a2ce1a2b2da8075785136213224a3b",
+    "bytes": 4670
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "c3aefc425a34cff861bae6990974f898c0188bdf",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b",
+  "agent": "codex",
+  "attempt": 1,
+  "startedAt": "2026-12-03T10:11:06.438Z",
+  "endedAt": "2026-12-03T10:15:28.111Z",
+  "durationMs": 261434,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "codex",
+    "args": [
+      "exec",
+      "-C",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b/snapshot",
+      "--sandbox",
+      "read-only",
+      "--add-dir",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b/agent-output/codex/attempt-1",
+      "--output-last-message",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b/agent-output/codex/attempt-1/last-message.json",
+      "--model",
+      "kimi-code-cn/k3.1-pro",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from fa9808496dcd3f88188a78cf8adefe9f1e62b0da to c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Round 2 review context: fixes for round 1 of deadline-aware checkpoints\n\nRange: fa980849..c2fa9ab1 (one fix commit). Full change: b53bd330..c2fa9ab1. Implementer: Claude.\nRead-only review.\n\nSettled in round 1 (do not re-raise unless the fix is wrong or incomplete):\n- C01 confirmed: timed adapter absorbed an earlier non-deadline cancellation once the deadline also\n  passed. Fix: Wait.ended()/absorbDeadlineInterrupt() report a timeout only when\n  token.originState() == TIMEOUT.\n- C02 confirmed: abort runs in the commit listener before the cascade; the resource exception could\n  settle the execution future as FAILED(USER_CODE_FAILURE). Fix: TokenOutcomes.causedByCancellation\n  (failure, future) treats a failure of an execution whose abort ran as cancellation-shaped (Task and\n  TaskGroup attribution); the reason still comes from the token.\n- C03 rejected by design: an adapter whose event completed while its window interrupt is in flight\n  returns its result (element/permit already taken); now in interruption-contract.md §2.5.\n- C04 confirmed: one hook's failed interrupt skipped other hooks. Fix: per-hook isolation.\n\nAttack surfaces for this round:\n- Is originState() the right test for \"the deadline is the recorded cancellation\" for nested scopes,\n  group members (member TIMEOUT escalated to the group), and the mapAndCombine combine token?\n- Does the abort marker attribution create a false CANCELLED: e.g. an abort that ran, then a real\n  business failure unrelated to the abort; an abort that ran for a token whose cancellation lost to\n  a recorded member failure; success paths. Is the marker visible to the settling thread (happens-\n  before from ScopedCallable's finally to the future's settlement and settle listeners)?\n- Batch settle-pin attribution (design/batch-settle-attribution.md) and group classification paths.\n- Tests: do the three new regression tests fail for the right reason without their fix.\n- Contract text added in interruption-contract.md §2.5 and synchronous-scope-exit.md vs code.\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b/snapshot"
+  },
+  "stdoutPath": "logs/codex-attempt-1.stdout.log",
+  "stderrPath": "logs/codex-attempt-1.stderr.log",
+  "messagePath": "agent-output/codex/attempt-1/last-message.json",
+  "worktreeModified": false,
+  "system": {
+    "agent": "codex",
+    "version": "codex-cli 0.169.0",
+    "provider": "kimi-code-cn",
+    "model": "kimi-code-cn/k3.1-pro",
+    "revision": null,
+    "effort": null
+  },
+  "budgetDropped": 0,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 136214,
+    "cost": null,
+    "currency": null
+  },
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "The deadline-origin check and per-hook isolation are consistent with the intended fixes, but the new abort-based attribution is too broad in group classification. In particular, it can convert a real failure that won fail-fast into a cancellation and discard the group's recorded business failure.",
+  "findings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "lineStart": 962,
+      "lineEnd": 966,
+      "title": "Abort attribution can erase a group's recorded fail-fast failure",
+      "trigger": "A fail-fast group has at least two members. Member A registers an abort with Checkpoints.onCancellation. Member B fails first with a genuine business exception, committing FAIL_FAST on the group token. A's abort runs and A exits with any exception, such as an independent validation failure or the resource-closed exception; A settles before the cascade cancels its future.",
+      "consequence": "A is frozen as CANCELLED instead of FAILED. Since failedTask() finds no failed member, deriveScopeTermination reports the whole group as CANCELLED/ABORTED_BY_FAIL_FAST, and orThrow() throws CancellationException rather than B's actual business exception. The triggering failure is lost from the public result.",
+      "evidence": "TokenOutcomes.causedByCancellation now returns true for every throwable once the future's abort marker is set (core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java:89-92). TaskGroup.classifyMemberTermination consequently returns TaskTermination.cancelled for A (core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java:962-966), leaving B as the only FAILED member but B was already cancelled by A's earlier declaration-order-independent race only if B is not the failing member; with B genuinely failing, failedTask() would find B. More generally, when the aborting member itself triggers fail-fast with an arbitrary failure, no FAILED member remains: failedTask() returns null (core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java:1088-1100), and deriveScopeTermination falls through to the group token's FAIL_FAST cancellation (core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java:1052-1081).",
+      "severity": "P1",
+      "confidence": 0.82,
+      "suggestedFix": "Do not let the abort marker override attribution for an arbitrary failure when that member's own exception is the fail-fast trigger. Distinguish the abort-caused settle race from an independent business failure, or preserve the first genuine member failure for group scope termination instead of reclassifying all abort-marked failures as cancellations.",
+      "id": "codex:0",
+      "reviewer": "codex",
+      "attempt": 1
+    }
+  ],
+  "rawFindings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "lineStart": 962,
+      "lineEnd": 966,
+      "title": "Abort attribution can erase a group's recorded fail-fast failure",
+      "trigger": "A fail-fast group has at least two members. Member A registers an abort with Checkpoints.onCancellation. Member B fails first with a genuine business exception, committing FAIL_FAST on the group token. A's abort runs and A exits with any exception, such as an independent validation failure or the resource-closed exception; A settles before the cascade cancels its future.",
+      "consequence": "A is frozen as CANCELLED instead of FAILED. Since failedTask() finds no failed member, deriveScopeTermination reports the whole group as CANCELLED/ABORTED_BY_FAIL_FAST, and orThrow() throws CancellationException rather than B's actual business exception. The triggering failure is lost from the public result.",
+      "evidence": "TokenOutcomes.causedByCancellation now returns true for every throwable once the future's abort marker is set (core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java:89-92). TaskGroup.classifyMemberTermination consequently returns TaskTermination.cancelled for A (core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java:962-966), leaving B as the only FAILED member but B was already cancelled by A's earlier declaration-order-independent race only if B is not the failing member; with B genuinely failing, failedTask() would find B. More generally, when the aborting member itself triggers fail-fast with an arbitrary failure, no FAILED member remains: failedTask() returns null (core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java:1088-1100), and deriveScopeTermination falls through to the group token's FAIL_FAST cancellation (core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java:1052-1081).",
+      "severity": "P1",
+      "confidence": 0.82,
+      "suggestedFix": "Do not let the abort marker override attribution for an arbitrary failure when that member's own exception is the fail-fast trigger. Distinguish the abort-caused settle race from an independent business failure, or preserve the first genuine member failure for group scope termination instead of reclassifying all abort-marked failures as cancellations."
+    }
+  ],
+  "error": null
+}

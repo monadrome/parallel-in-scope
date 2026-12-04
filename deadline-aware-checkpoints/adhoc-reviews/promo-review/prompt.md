@@ -1,0 +1,7 @@
+Read-only independent review in the parallel-in-scope repository (current directory, branch feat/deadline-aware-checkpoints).
+Review exactly the commit range 977abef5..8e9a3aec (`git diff 977abef5..8e9a3aec`, `git log 977abef5..8e9a3aec`):
+1. d7a7b152: the PIT record verification/pit-audit/2026-12-03-deadline-aware-checkpoints.md marks the Checkpoints$Wait#ended caller-limit boundary mutant as accepted by the maintainer (decision given 2026-12-03) and sets status pass. Check the record stays internally consistent and follows verification/pit.md.
+2. 8e9a3aec: promotes four assurance candidates into verification/contract-tests/ as C-0010..C-0013. You are an independent reviewer; read verification/contract-tests/AGENTS.md and follow its review rules. Check each test against its contract and those rules: naming, metadata, determinism (latches, no sleeps as synchronization, bounded waits, cleanup in finally), that it asserts observable public behavior, and that it would fail if the contracted behavior broke.
+The gitignored assurance run is at .contract-first-assurance/2026-12-03-deadline-aware-checkpoints/ (contract.md has the source contracts C-007, C-011, C-013).
+Do not modify files. Do NOT quote test source code in your output: the implementer must not read the suite. Reference findings by file and line only, with a one-sentence description.
+Output format: findings as `- [blocking|non-blocking] path:line — description`, or `None`. Last line exactly `VERDICT: APPROVE` or `VERDICT: REJECT`.

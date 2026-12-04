@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "deadline-aware-checkpoints-fa980849-20261203-094641-bc9683",
+  "agent": "codex",
+  "attempt": 1,
+  "startedAt": "2026-12-03T09:46:42.848Z",
+  "endedAt": "2026-12-03T09:55:40.733Z",
+  "durationMs": 537523,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "codex",
+    "args": [
+      "exec",
+      "-C",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-fa980849-20261203-094641-bc9683/snapshot",
+      "--sandbox",
+      "read-only",
+      "--add-dir",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-fa980849-20261203-094641-bc9683/agent-output/codex/attempt-1",
+      "--output-last-message",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-fa980849-20261203-094641-bc9683/agent-output/codex/attempt-1/last-message.json",
+      "--model",
+      "kimi-code-cn/k3.1-pro",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from b53bd330ad515ef0834465995b32470d7ac507a1 to fa9808496dcd3f88188a78cf8adefe9f1e62b0da. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-fa980849-20261203-094641-bc9683/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-fa980849-20261203-094641-bc9683/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Review context: deadline-aware checkpoints and Checkpoints.onCancellation\n\nRange: b53bd330..HEAD on branch feat/deadline-aware-checkpoints (parallel-in-scope, Java 8 library,\nGuava + TransmittableThreadLocal). Implementer: Claude. Review read-only.\n\n## What changed\n- `Checkpoints` blocking adapters are deadline-aware. Untimed adapters and `checkSleep` wait at most\n  the remaining scope deadline (token's own clock) and then commit TIMEOUT and throw the cancellation\n  acknowledgement. Timed adapters wait min(timeout, remaining deadline) and return their ordinary\n  timeout result (false / TimeoutException / still-alive thread); on an expired deadline they commit\n  TIMEOUT first. A real-time wait ending before the token clock reaches the deadline re-arms.\n- Waiting adapters hold a per-call interrupt \"wait window\" (`CancellationHooks.WaitWindow`): a\n  non-deadline cancellation interrupts the adapter's thread only inside the call; the adapter's exit\n  waits out an in-flight interrupt.\n- New public `Checkpoints.onCancellation(AutoCloseable)` + `Checkpoints.Registration` (beta): closes\n  the resource once on cancellation; runs inline if already cancelled/expired and returns normally;\n  failures logged FINE; removed at execution exit; late failures after an abort log at FINE.\n- `Par.mapAndCombine`: a TIMEOUT the combine's child token commits itself escalates to the batch token.\n- The engine's own cancellation interrupt is unchanged.\n\n## Contracts to diff line by line against the code\n- design/interruption-contract.md §2.5 (new) and §3.1 task-code table\n- design/synchronous-scope-exit.md late-failure levels (new abort shape)\n- design/batch-terminal-combine.md (combine TIMEOUT escalation)\n- design/cancellation-model.md (sources list, cooperation row), design/first-principles.md carve-out\n\n## Attack surfaces\n- Interleavings: entry check vs window open vs commit; listener iteration (CopyOnWriteArrayList\n  snapshot after CAS) vs hook add (ConcurrentHashMap key set); window fire vs close; abort fire vs\n  Registration.close vs execution-exit disarm; interrupt flag state after each adapter exit path.\n- Timed adapter at the deadline: the engine's cancellation interrupt can race the timed wait's own\n  return; both must give the timeout result, not a throw. Untimed adapters must always throw.\n- Clock domains: token Ticker vs System.nanoTime; manual clocks in tests.\n- Leaks: listener per execution on shared batch tokens; hooks after exit; window interrupt reaching\n  later code or the next task on a pooled thread; inline (direct-executor) executions.\n- Test quality: are races tested deterministically; do tests prove what their names say.\n- Java 8 API only in core/src/main; generics/nullness (NullAway, JSpecify).\n- Refactor commit 8918f4f2 must be behavior-preserving; settled refactoring-review findings R1-R8\n  are in .agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/report.md.\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-fa980849-20261203-094641-bc9683/snapshot"
+  },
+  "stdoutPath": "logs/codex-attempt-1.stdout.log",
+  "stderrPath": "logs/codex-attempt-1.stderr.log",
+  "messagePath": "agent-output/codex/attempt-1/last-message.json",
+  "worktreeModified": false,
+  "system": {
+    "agent": "codex",
+    "version": "codex-cli 0.169.0",
+    "provider": "kimi-code-cn",
+    "model": "kimi-code-cn/k3.1-pro",
+    "revision": null,
+    "effort": null
+  },
+  "budgetDropped": 0,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 128844,
+    "cost": null,
+    "currency": null
+  },
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "审查了阻塞适配器的截止时间与中断窗口、取消回调生命周期以及 combine 的 TIMEOUT 升级逻辑，发现定时适配器在截止时间与其他取消状态竞争时会返回错误的普通超时结果。",
+  "findings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "lineStart": 786,
+      "lineEnd": 820,
+      "title": "过期截止时间会掩盖先提交的非截止时间取消",
+      "trigger": "定时适配器等待期间，fail-fast、cancelOn 或父作用域先提交取消；在线程处理唤醒中断之前，或 JDK 等待正常超时返回之前，token 时钟又越过截止时间。例如 FAIL_FAST 在第 9ms 提交、截止时间为 10ms、适配器在第 11ms 才处理 InterruptedException。",
+      "consequence": "checkTryAcquire、checkTryLock、checkAwait、checkJoin、checkAwaitTermination 等返回 false，checkGet 抛出 TimeoutException，而不是抛出已提交取消的确认异常；任务可能继续执行超时分支、返回回退值或产生副作用，违反“非截止时间取消唤醒定时适配器后必须抛出”的契约。",
+      "evidence": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:789 和 core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:819 调用 commitExpiredDeadline；该方法在 core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:856-861 即使 timeoutCancel 因 FAIL_FAST/CANCELLED 已先提交而失败也返回 true。随后 core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:793-796 直接报告普通超时，core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:813-820 也仅检查 deadlineExpired 就吸收中断，没有核对最终取消来源。",
+      "severity": "P1",
+      "confidence": 0.96,
+      "suggestedFix": "在 ended() 和 absorbDeadlineInterrupt() 中，截止时间到期后先执行 TIMEOUT 回退提交，再检查 token 的最终 originState()；只有 TIMEOUT 才返回普通超时结果。若先提交的是 FAIL_FAST、CANCELLED、PROPAGATED_CANCELLED 或其他非 TIMEOUT 状态，应分别走 cancellation() 或 interrupted()，不能吸收该取消。",
+      "id": "codex:0",
+      "reviewer": "codex",
+      "attempt": 1
+    }
+  ],
+  "rawFindings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "lineStart": 786,
+      "lineEnd": 820,
+      "title": "过期截止时间会掩盖先提交的非截止时间取消",
+      "trigger": "定时适配器等待期间，fail-fast、cancelOn 或父作用域先提交取消；在线程处理唤醒中断之前，或 JDK 等待正常超时返回之前，token 时钟又越过截止时间。例如 FAIL_FAST 在第 9ms 提交、截止时间为 10ms、适配器在第 11ms 才处理 InterruptedException。",
+      "consequence": "checkTryAcquire、checkTryLock、checkAwait、checkJoin、checkAwaitTermination 等返回 false，checkGet 抛出 TimeoutException，而不是抛出已提交取消的确认异常；任务可能继续执行超时分支、返回回退值或产生副作用，违反“非截止时间取消唤醒定时适配器后必须抛出”的契约。",
+      "evidence": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:789 和 core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:819 调用 commitExpiredDeadline；该方法在 core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:856-861 即使 timeoutCancel 因 FAIL_FAST/CANCELLED 已先提交而失败也返回 true。随后 core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:793-796 直接报告普通超时，core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java:813-820 也仅检查 deadlineExpired 就吸收中断，没有核对最终取消来源。",
+      "severity": "P1",
+      "confidence": 0.96,
+      "suggestedFix": "在 ended() 和 absorbDeadlineInterrupt() 中，截止时间到期后先执行 TIMEOUT 回退提交，再检查 token 的最终 originState()；只有 TIMEOUT 才返回普通超时结果。若先提交的是 FAIL_FAST、CANCELLED、PROPAGATED_CANCELLED 或其他非 TIMEOUT 状态，应分别走 cancellation() 或 interrupted()，不能吸收该取消。"
+    }
+  ],
+  "error": null
+}

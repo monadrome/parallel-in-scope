@@ -1,0 +1,70 @@
+{
+  "version": "complexity-metrics/v1",
+  "stage": "gray-evaluation",
+  "purpose": "attention-routing evidence; not a quality score or CI gate",
+  "base": "b53bd330ad515ef0834465995b32470d7ac507a1",
+  "head": "6f7b259be870863e14bacfbdb1d8405c4bf3f218",
+  "scope": "core/src/main/java/io/github/monadrome/parallelinscope",
+  "thresholds": {
+    "cyclomatic": 10,
+    "codeLines": 80,
+    "maxNesting": 4,
+    "deltaCyclomatic": 2,
+    "deltaCodeLines": 10,
+    "deltaMaxNesting": 1
+  },
+  "summary": {
+    "methods": 164,
+    "touchedCandidates": 1,
+    "injectedCandidates": 1
+  },
+  "candidates": [
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+      "symbol": "Par#executeCombined(Collection<T> elements, Function<T, Callable<R>> callableMapper, MultiTaskContext unit, BatchOptions options, Par combinePar, Combiner<List<@Nullable R>, C> combiner)",
+      "startLine": 316,
+      "endLine": 408,
+      "cyclomatic": 9,
+      "cyclomaticParts": {
+        "if": 5,
+        "loop": 0,
+        "case": 0,
+        "catch": 0,
+        "ternary": 2,
+        "boolean": 1
+      },
+      "codeLines": 84,
+      "maxNesting": 2,
+      "nestingPath": "if>if",
+      "status": "modified",
+      "base": {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "symbol": "Par#executeCombined(Collection<T> elements, Function<T, Callable<R>> callableMapper, MultiTaskContext unit, BatchOptions options, Par combinePar, Combiner<List<@Nullable R>, C> combiner)",
+        "startLine": 316,
+        "endLine": 399,
+        "cyclomatic": 8,
+        "cyclomaticParts": {
+          "if": 4,
+          "loop": 0,
+          "case": 0,
+          "catch": 0,
+          "ternary": 2,
+          "boolean": 1
+        },
+        "codeLines": 78,
+        "maxNesting": 2,
+        "nestingPath": "if>if"
+      },
+      "delta": {
+        "cyclomatic": 1,
+        "codeLines": 6,
+        "maxNesting": 0
+      },
+      "triggers": [
+        "head.codeLines>=threshold"
+      ]
+    }
+  ],
+  "omittedCandidates": 0,
+  "status": "completed"
+}

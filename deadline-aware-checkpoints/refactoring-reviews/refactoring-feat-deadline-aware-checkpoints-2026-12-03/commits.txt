@@ -1,0 +1,3 @@
+6f7b259b fix: escalate a combine's own deadline commit to the batch token
+4a239d94 fix: use checkNotNull and add CancellationHooks to PIT batch C
+c030df67 feat: make checkpoints deadline-aware and add Checkpoints.onCancellation

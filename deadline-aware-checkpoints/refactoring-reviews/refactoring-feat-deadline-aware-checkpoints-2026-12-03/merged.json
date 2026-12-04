@@ -1,0 +1,461 @@
+{
+  "agents": [
+    {
+      "id": "M",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "C-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "D-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "S-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "V-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "T-1",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    }
+  ],
+  "findings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "symbol": "Checkpoints.Wait#nextNanos",
+      "refactoring": "Reuse the existing CancellationToken.remaining() helper instead of recombining deadlineNanos() and ticker()",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "\u8ba9\u671f\u9650\u4e0e\u6240\u5c5e\u65f6\u949f\u7684\u914d\u5bf9\u7ee7\u7eed\u7531 CancellationToken \u7edf\u4e00\u62e5\u6709\uff0c\u907f\u514d\u7b49\u5f85\u9002\u914d\u5668\u4e0e ExecutionExitTracker \u7b49\u8c03\u7528\u65b9\u91cd\u590d\u540c\u4e00\u8ba1\u7b97\uff0c\u4e5f\u964d\u4f4e\u672a\u6765\u671f\u9650\u8bed\u4e49\u8c03\u6574\u65f6\u9057\u6f0f\u67d0\u4e00\u5904\u7684\u98ce\u9669\u3002"
+      ],
+      "behaviorRisks": [
+        "\u5fc5\u987b\u4fdd\u6301\u4f7f\u7528 token \u81ea\u8eab\u65f6\u949f\u3001\u7ed3\u679c\u4e0d\u4e3a\u8d1f\uff0c\u4ee5\u53ca\u65e0\u671f\u9650\u65f6 Long.MAX_VALUE \u4e0d\u88ab\u5f53\u524d\u65f6\u949f\u8bfb\u6570\u4fb5\u8680\u3002"
+      ],
+      "guardingTests": [
+        "CheckpointsDeadlineTest",
+        "CheckpointsRemainingTest",
+        "CheckpointsTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R1"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+      "symbol": "CancellationHooks#token",
+      "refactoring": "Remove Dead Code",
+      "rules": [
+        "M06"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "\u8be5\u8bbf\u95ee\u5668\u6ca1\u6709\u8c03\u7528\u65b9\uff1b\u5220\u9664\u5b83\u53ef\u4fdd\u6301 token \u5c01\u88c5\uff0c\u907f\u514d\u4e3a\u5185\u90e8\u72b6\u6001\u4fdd\u7559\u65e0\u7528\u9014\u7684\u6d45\u63a5\u53e3\u3002"
+      ],
+      "behaviorRisks": [
+        "none"
+      ],
+      "guardingTests": [
+        "CancellationHooksTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M06"
+        }
+      ],
+      "flags": [],
+      "id": "R2"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "symbol": "Checkpoints#awaitUntil",
+      "refactoring": "Extract Function: generalize `awaitUntil` into a value-returning template (parameterize the existing `Attempt` over its result type, with `TimeoutException` as the \"wait ended\" signal) and call it from `checkGet(Future)`, `checkGet(Future, long, TimeUnit)` and `checkTake`",
+      "rules": [
+        "S03"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "\u8be5\u53d8\u66f4\u6dfb\u52a0\u4e86\u4e00\u4e2a\u9aa8\u67b6\uff1a`Wait.begin` -> `for(;;) { attempt(wait.nextNanos()); wait.ended() }` -> `catch (InterruptedException) { if (wait.interruptedByDeadline()) ...; throw interrupted(...) }` -> `finally { wait.close() }`\u3002\u8be5\u9aa8\u67b6\u5b58\u5728\u4e8e `awaitUntil` \u4e2d\uff0c\u5e76\u4e14\u5728\u8be5\u53d8\u66f4\u91cd\u5199\u7684\u4e09\u4e2a\u503c\u8fd4\u56de\u9002\u914d\u5668\u4e2d\u9010\u884c\u91cd\u590d\uff08`checkGet(Future)` \u548c `checkTake` \u662f\u76f8\u540c\u7684\u65e0\u9650\u5faa\u73af\uff09\u3002\u7a97\u53e3\u534f\u8bae\u8bc1\u660e\uff08nextNanos \u5728\u6bcf\u6b21\u5c1d\u8bd5\u524d\uff0c\u5728\u8017\u5c3d\u7684\u7b49\u5f85\u540e\u63d0\u4ea4 `ended()`\uff0c\u5728\u8f6c\u6362\u524d\u8fdb\u884c\u6807\u5fd7\u6062\u590d\uff0c\u5728\u6bcf\u6b21\u9000\u51fa\u65f6\u5173\u95ed\uff09\u73b0\u5728\u5fc5\u987b\u5e76\u884c\u4fdd\u6301\u56db\u6b21\uff1b\u4f7f\u7528\u4e00\u4e2a\u6a21\u677f\u53ef\u4ee5\u5c06\u8bc1\u660e\u7edf\u4e00\u5728\u4e00\u4e2a\u5730\u65b9\uff0c\u5e76\u4e14\u672a\u6765\u7684\u4fee\u590d\uff08\u4f8b\u5982\u6062\u590d\u548c\u63d0\u4ea4\u7684\u987a\u5e8f\uff09\u4e0d\u4f1a\u9057\u6f0f\u3002"
+      ],
+      "behaviorRisks": [
+        "\u5fc5\u987b\u4fdd\u6301\uff1a\u5b9a\u65f6 `checkGet` \u5728\u8c03\u7528\u8005\u81ea\u5df1\u7684\u8d85\u65f6\u65f6\u95f4\u8f83\u77ed\u65f6\u91cd\u65b0\u629b\u51fa JDK \u81ea\u8eab\u7684 `TimeoutException`\uff0c\u5e76\u5728\u622a\u6b62\u65e5\u671f\u4e2d\u65ad\u7ed3\u675f\u7b49\u5f85\u65f6\u629b\u51fa `new TimeoutException(\"the current scope's deadline ended the wait\")` \u5e76\u6062\u590d\u4e2d\u65ad\u6807\u5fd7\uff1b\u65e0\u9650\u65f6\u7684 `checkGet(Future)`/`checkTake` \u5728\u622a\u6b62\u65e5\u671f\u5230\u8fbe\u65f6\u629b\u51fa `LeanCancellationException` \u4e14\u7edd\u4e0d\u8fd4\u56de \"ended\"\uff1b`future.get()` \u8fd4\u56de\u7684 `null` \u662f\u7ed3\u679c\uff0c\u800c\u4e0d\u662f\u7ed3\u675f\u4fe1\u53f7\uff1b`ExecutionException` \u539f\u6837\u4f20\u64ad\uff1b`wait.close()` \u5728\u6bcf\u6b21\u9000\u51fa\u65f6\u8fd0\u884c\uff1b\u53e6\u4e00\u4e2a\u65f6\u949f\u4e0a\u7684\u4ee4\u724c\u91cd\u65b0\u7b49\u5f85\u3002"
+      ],
+      "guardingTests": [
+        "CancellationHooksTest",
+        "CheckpointsCancelledEntryTest",
+        "CheckpointsDeadlineTest",
+        "CheckpointsOutcomeTest",
+        "CheckpointsTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "S-1",
+          "rule": "S03"
+        }
+      ],
+      "flags": [],
+      "id": "R3"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "symbol": "Checkpoints.Wait#interruptedByDeadline",
+      "refactoring": "\u91cd\u547d\u540d\uff08\u4f8b\u5982\u6539\u4e3a `absorbDeadlineInterrupt`\uff09\uff0c\u4ee5\u4fbf\u8c03\u7528\u5904\u80fd\u6e05\u6670\u9605\u8bfb\uff1b\u534f\u8bae\u4fdd\u6301\u539f\u6837\uff0c\u4e0d\u62c6\u5206",
+      "rules": [
+        "S01"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "\u8c03\u7528\u5904 `if (wait.interruptedByDeadline()) return false;` \u8bfb\u8d77\u6765\u50cf\u662f\u4e00\u4e2a\u7eaf\u8c13\u8bcd\uff0c\u4f46\u8be5\u65b9\u6cd5\u540c\u65f6\u4e5f\u8c03\u7528\u4e86 `Thread.currentThread().interrupt()` \u5e76\u5728\u4ee4\u724c\u4e0a\u6267\u884c\u4e86 `commitExpiredDeadline`\u3002\u4e24\u8005\u6839\u636e R1\uff08\u4e2d\u65ad\u6807\u5fd7\uff09\u548c\u7c7b\u5951\u7ea6\uff08\u201c\u5728\u4f5c\u7528\u57df\u4e0a\u8bb0\u5f55\u8d85\u65f6\u201d\uff09\u90fd\u662f\u53ef\u89c2\u5bdf\u7684\uff1b\u5176 Javadoc\uff08\u201c\u9002\u914d\u5668\u7136\u540e\u62a5\u544a\u4e00\u4e2a\u7b49\u5f85\u7ed3\u675f\uff0c\u4e2d\u65ad\u6807\u5fd7\u5df2\u6062\u590d\u201d\uff09\u5c06\u526f\u4f5c\u7528\u5f52\u4e8e\u9002\u914d\u5668\u800c\u4e0d\u662f\u65b9\u6cd5\u3002\u9879\u76ee\u7ea6\u5b9a\u89c4\u5b9a\u5e94\u901a\u8fc7\u540d\u79f0\u8868\u8fbe\u884c\u4e3a\uff0c`ended()` \u81f3\u5c11\u901a\u8fc7 `@throws` \u8bb0\u5f55\u4e86\u5176\u63d0\u4ea4\uff1b\u800c\u8fd9\u4e2a\u540d\u79f0\u9690\u85cf\u4e86\u5b83\uff0c\u8fd9\u4f7f\u5f97 `awaitUntil` \u4ee5\u53ca\u53d1\u73b0 1 \u4e2d\u63d0\u5230\u7684\u4e09\u4e2a\u5185\u8054\u526f\u672c\u4e2d\u7684\u7ed3\u5c3e\u903b\u8f91\u53d8\u5f97\u66f4\u96be\u5ba1\u67e5\u3002"
+      ],
+      "behaviorRisks": [
+        "\u65e0\uff0c\u8d85\u51fa\u4e86\u4fdd\u6301\u786e\u5207\u8bed\u53e5\u987a\u5e8f\u7684\u8303\u56f4\uff1a\u5728 `commitExpiredDeadline` \u4e4b\u524d\u6062\u590d\u6807\u5fd7\uff0c\u4ee5\u53ca `!timed || token == null || !deadlineExpired()` \u5b88\u536b\uff08\u65e0\u65f6\u9650\u9002\u914d\u5668\u603b\u662f\u8fd4\u56de false \u5e76\u8fdb\u884c\u8f6c\u6362\uff09\u3002"
+      ],
+      "guardingTests": [
+        "CancellationHooksTest",
+        "CheckpointsDeadlineTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "S-1",
+          "rule": "S01"
+        }
+      ],
+      "flags": [],
+      "id": "R4"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "symbol": "Checkpoints",
+      "refactoring": "Move Comment",
+      "rules": [
+        "V04"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "The class Javadoc restates the cross-method deadline, interrupt-window, cancellation-acknowledgement, and late-failure protocols already owned by design/interruption-contract.md and the synchronous-exit contract. Move maintainer-only mechanics beside Wait and the abort machinery, with local pointers to those canonical contracts, while retaining the user-visible adapter contract here; this reduces drift between independently maintained protocol descriptions."
+      ],
+      "behaviorRisks": [
+        "Preserve every distinct public guarantee: timed versus untimed deadline outcomes, timeout commitment, interrupt delivery and restoration, cancellation acknowledgement, and FINE versus WARNING late-failure logging."
+      ],
+      "guardingTests": [
+        "CancellationHooksTest",
+        "CheckpointsDeadlineTest",
+        "LateFailureLoggingTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "V-1",
+          "rule": "V04"
+        }
+      ],
+      "flags": [],
+      "id": "R5"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "symbol": "Checkpoints#awaitUntil",
+      "refactoring": "Complete Declaration Javadoc",
+      "rules": [
+        "V05"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "The new internal declaration describes repetition and its boolean result but omits the exception type thrown by Wait.begin, Wait.ended, and interrupt translation, as well as the distinct interrupt-flag outcome when a timed wait ends at the deadline. Completing those contracts lets callers and maintainers reason about exits without tracing the Wait implementation."
+      ],
+      "behaviorRisks": [
+        "None; document the existing LeanCancellationException paths, translated interruption cause, restored interrupt flag, and timed-deadline false result exactly as implemented."
+      ],
+      "guardingTests": [
+        "CancellationHooksTest",
+        "CheckpointsDeadlineTest",
+        "CheckpointsTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "V-1",
+          "rule": "V05"
+        }
+      ],
+      "flags": [],
+      "id": "R6"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+      "symbol": "CancellationHooksTest#anAbortRegisteredAfterTheDeadlinePassedRecordsTheTimeoutAndRunsAtOnce",
+      "refactoring": "Replace Temp with Query on the test clock: resolve the scope through `MultiTaskContext.resolution(...).ticker(clock.ticker()).timeoutScheduler(clock.scheduler())` with a `ManualClock`, and replace `Uninterruptibles.sleepUninterruptibly(60, MILLISECONDS)` with `clock.advanceWithoutFiring(Duration.ofMillis(31))`",
+      "rules": [
+        "T03"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "The test pins that `onCancellation` reads the deadline on the token's own clock and not the timer (\u00a72.5: \"MUST NOT depend on the deadline timer having run\"). `advanceWithoutFiring` is the fixture's documented model of a late timer, so the precondition the comment states in prose (\"the deadline passes without being recorded\") becomes an explicit, deterministic input instead of a wall-clock race between a 30 ms deadline and a 60 ms sleep. The test stops costing 60 ms of real time per run, cannot go vacuous on a coarse `nanoTime`, and reads like its siblings (`CheckpointsTest#interruptAfterTheDeadlineExpiredCommitsTheTimeoutAndAcknowledgesIt`), so a future change to the backstop (`commitExpiredDeadline`) is seen through the same seam in every test that covers it."
+      ],
+      "behaviorRisks": [
+        "Test-only. Keep the timer unfired (unbound token plus `advanceWithoutFiring`) so `state() == RUNNING` still holds before registration and the `commitExpiredDeadline` backstop, not a timer commit, is the path under test; the abort must still run synchronously on the registering thread (`closed` is read right after `runInTask` returns). Assertions stay identical."
+      ],
+      "guardingTests": [
+        "CancellationHooksTest",
+        "CheckpointsTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "T-1",
+          "rule": "T03"
+        }
+      ],
+      "flags": [],
+      "id": "R7"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+      "symbol": "CancellationHooksTest#runInTask",
+      "refactoring": "Extract Function into one package-private test helper (for example a static `runInTask(MultiTaskContext, Runnable)` beside `TerminationAssertions`/`PreparedStates`) and point `CancellationHooksTest`, `CheckpointsDeadlineTest`, and `CheckpointsTest` at it",
+      "rules": [
+        "T04"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "The identical `new ScopedCallable<Void>(new TaskExecutionContext(context, 0, System.nanoTime()), \u2026).call()` body now exists in four test classes; this change added two of them (`CancellationHooksTest`, `CheckpointsDeadlineTest`) to the pre-existing `CheckpointsTest` and `CheckpointsRemainingTest` copies. The helper is load-bearing: `ScopedCallable.call()` is the only seam that runs execution exit, and this change moved `closeCancellationHooks()` into that exit, which `aForgottenRegistrationEndsWhenTheExecutionEnds` depends on. A single helper lets the next change to the `TaskExecutionContext`/`ScopedCallable` construction (or to where exit disarm lives) be made once, and keeps the `@SuppressWarnings(\"NullAway\")` justification in one place instead of drifting (one copy carries a comment, three do not). The `scope(Duration)` resolution helper repeats the same way across `CheckpointsDeadlineTest`, `CheckpointsRemainingTest`, and this class and can ride along."
+      ],
+      "behaviorRisks": [
+        "Test-only. The shared helper must keep running the action through `ScopedCallable.call()` on the caller thread so execution-exit hook disarm, context restore, and the `AssertionError`/exception propagation of each caller stay as they are; the `void` versus `Void` return difference is immaterial. `CheckpointsRemainingTest`'s copy is out-of-diff and may stay."
+      ],
+      "guardingTests": [
+        "CancellationHooksTest",
+        "CheckpointsDeadlineTest",
+        "CheckpointsRemainingTest",
+        "CheckpointsTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "T-1",
+          "rule": "T04"
+        }
+      ],
+      "flags": [],
+      "id": "R8"
+    }
+  ],
+  "conflicts": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "symbol": "Checkpoints#awaitUntil",
+      "ids": [
+        "R3",
+        "R6"
+      ]
+    }
+  ],
+  "uncovered": [
+    {
+      "lens": "C",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java"
+      ],
+      "codeLines": 326
+    },
+    {
+      "lens": "D",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java"
+      ],
+      "codeLines": 137
+    },
+    {
+      "lens": "S",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java"
+      ],
+      "codeLines": 137
+    },
+    {
+      "lens": "V",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java"
+      ],
+      "codeLines": 137
+    },
+    {
+      "lens": "T",
+      "shard": 2,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java"
+      ],
+      "codeLines": 263
+    },
+    {
+      "lens": "C",
+      "shard": 3,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java"
+      ],
+      "codeLines": 263
+    },
+    {
+      "lens": "D",
+      "shard": 3,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java"
+      ],
+      "codeLines": 50
+    },
+    {
+      "lens": "S",
+      "shard": 3,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java"
+      ],
+      "codeLines": 50
+    },
+    {
+      "lens": "V",
+      "shard": 3,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java"
+      ],
+      "codeLines": 50
+    },
+    {
+      "lens": "T",
+      "shard": 3,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/LateFailureLoggingTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ManualClock.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParMapAndCombineTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java"
+      ],
+      "codeLines": 96
+    },
+    {
+      "lens": "C",
+      "shard": 4,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java"
+      ],
+      "codeLines": 134
+    },
+    {
+      "lens": "C",
+      "shard": 5,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/LateFailureLoggingTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ManualClock.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParMapAndCombineTest.java"
+      ],
+      "codeLines": 95
+    },
+    {
+      "lens": "C",
+      "shard": 6,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java"
+      ],
+      "codeLines": 43
+    }
+  ],
+  "totals": {
+    "findings": 8,
+    "byTier": {
+      "T0": 4,
+      "T1": 4,
+      "T2": 0
+    },
+    "incompleteAgents": 0,
+    "notPinnedAgents": 0
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-03T10:36:51.641Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints",
+    "name": "deadline-aware-checkpoints",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "head": "c3aefc425a34cff861bae6990974f898c0188bdf",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "to": "c3aefc425a34cff861bae6990974f898c0188bdf",
+    "label": "c2fa9ab1..c3aefc42"
+  },
+  "objective": {
+    "subject": "fix: close round-2 review findings in deadline-aware checkpoints",
+    "body": "Round 2 review (llm-review-bench run\ndeadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b; seats\ncodex:kimi-code-cn/k3.1-pro and kiro:gpt-5.6-sol):\n\n- kiro:0 (confirmed): an ancestor that committed fail-fast before its\n  decision reached the child token was invisible to a timed adapter whose\n  own deadline had passed; the adapter reported a timeout. The deadline now\n  counts as the recorded cancellation only when no ancestor committed a\n  non-deadline cancellation (CancellationToken.ancestorCancellation()).\n  Regression: CancellationHooksTest#aTimedAdapterThrowsForAnAncestorFailFast...\n- kiro:1 (confirmed in part): the abort marker made any failure count as\n  the cancellation's effect. An Error now stays a failure. An unrelated\n  Exception after an abort is still attributed as the cancellation, as an\n  accepted residual recorded in the contract: the cancellation committed\n  before the abort, and the cascade alone records the same outcome.\n  Regression: CancellationHooksTest#anErrorAfterAnAbortStaysAFailure\n- kiro:2 (confirmed): the abort-attribution test relied on a 300 ms sleep.\n  It now runs a prepared execution on an unbound token, so the future can\n  only settle from its execution. Reverse-verified.\n- kiro:3 (confirmed): the hook-isolation test depended on hash iteration\n  order. Hooks are now kept in registration order (ConcurrentLinkedQueue)\n  and the test fires a failing window before an abort, once.\n- codex:0 (rejected): an abort only runs after a cancellation is\n  committed, so an aborted member's failure is never the fail-fast trigger,\n  and the group still reports the triggering failure. Covered by\n  CancellationHooksTest#aGroupWithAnAbortedSiblingStillReportsTheTriggeringFailure.\n\nMUST: a timed adapter reports a timeout only when neither the token nor an\nancestor recorded a non-deadline cancellation first.\nMUST: an Error from an execution whose abort ran stays a failure.\nMUST: hooks fire in registration order."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "186f1d43d2501923ed7e752985c9e59d879931325edf89fc14c95ce5ee826c1c",
+    "bytes": 22400,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "status": "M",
+        "additions": 5,
+        "deletions": 3
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "status": "M",
+        "additions": 18,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+        "status": "M",
+        "additions": 6,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java",
+        "status": "M",
+        "additions": 8,
+        "deletions": 5
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+        "status": "M",
+        "additions": 147,
+        "deletions": 50
+      },
+      {
+        "path": "design/interruption-contract.md",
+        "status": "M",
+        "additions": 11,
+        "deletions": 5
+      },
+      {
+        "path": "design/synchronous-scope-exit.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "89f5721672ab888409239708b0c743913d7b54c4916f8e36c0caab6de36ab1e8",
+    "bytes": 1289,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "c3aefc425a34cff861bae6990974f898c0188bdf",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

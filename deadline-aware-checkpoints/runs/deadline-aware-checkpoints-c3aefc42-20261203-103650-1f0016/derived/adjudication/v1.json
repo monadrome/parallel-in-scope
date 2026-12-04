@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-12-03T10:54:01.641Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro-implementer",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced by the ancestor regression test once it asserts the member state; fixed by commitAncestorCancellation in the backstop",
+      "confidence": 1
+    },
+    {
+      "clusterId": "C02",
+      "verdict": "rejected",
+      "goldLabelIds": [],
+      "rationale": "Per-token first-wins: a middle token that recorded its own TIMEOUT keeps it and its descendants inherit it; the root's later propagation is a no-op on the middle. Stated in interruption-contract.md section 2.5",
+      "confidence": 0.85
+    },
+    {
+      "clusterId": "C03",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "The ordering promise was too strong; removed from the contract, isolation unchanged",
+      "confidence": 1
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016",
+  "agent": "kiro",
+  "attempt": 1,
+  "startedAt": "2026-12-03T10:36:51.705Z",
+  "endedAt": "2026-12-03T10:43:26.016Z",
+  "durationMs": 394059,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "kiro-cli",
+    "args": [
+      "chat",
+      "--v3",
+      "--no-interactive",
+      "--trust-all-tools",
+      "--model",
+      "gpt-5.6-sol",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3 to c3aefc425a34cff861bae6990974f898c0188bdf. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Round 3 review context: fixes for round 2 of deadline-aware checkpoints\n\nRange: c2fa9ab1..c3aefc42 (one fix commit). Full change: b53bd330..c3aefc42. Implementer: Claude.\nRead-only review. Settled in rounds 1-2 (re-raise only if a fix is wrong or incomplete):\n- Timed adapters report a timeout only when the deadline is the recorded cancellation: token\n  originState() == TIMEOUT and no ancestor committed a non-deadline cancellation\n  (CancellationToken.ancestorCancellation()).\n- An Exception from an execution whose onCancellation abort ran is attributed through the token;\n  an Error stays a failure; an unrelated Exception after the abort is an accepted, documented\n  residual (cancellation already committed before the abort).\n- Hooks fire in registration order (ConcurrentLinkedQueue), each isolated.\n- An adapter whose event completes while its window interrupt is in flight returns its result (by\n  design, documented).\n- An aborted member's failure cannot be a fail-fast trigger (abort only runs after a commit).\n\nAttack surfaces this round: ancestorCancellation() correctness and cost (walk per wait end), races\nbetween ancestor commit and child backstop commit, ConcurrentLinkedQueue removal during iteration,\ndeterminism of the three rewritten tests, contract text vs code.\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/snapshot"
+  },
+  "stdoutPath": "logs/kiro-attempt-1.stdout.log",
+  "stderrPath": "logs/kiro-attempt-1.stderr.log",
+  "messagePath": null,
+  "worktreeModified": false,
+  "system": {
+    "agent": "kiro",
+    "version": "kiro-cli 3.8.1",
+    "provider": "kiro",
+    "model": "gpt-5.6-sol",
+    "revision": null,
+    "effort": null
+  },
+  "budgetDropped": 0,
+  "usage": null,
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "The Error-attribution fix is sound, but two concurrency guarantees remain incomplete: a nearer timeout can mask a non-deadline cancellation higher in the token tree, and the FIFO queue does not preserve hook order when registration races cancellation delivery.",
+  "findings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "lineStart": 517,
+      "lineEnd": 520,
+      "title": "Nearest timeout masks a higher non-deadline cancellation",
+      "trigger": "In a three-level token tree, the root commits FAIL_FAST and pauses before propagation; the middle token then commits TIMEOUT, followed by the leaf token's deadline backstop while a timed adapter ends.",
+      "consequence": "The leaf adapter reports its ordinary timeout result instead of throwing cancellation, allowing nested work to follow the timeout path even though an ancestor had already committed fail-fast.",
+      "evidence": "CancellationToken.java:517-520 returns immediately for the nearest cancelling ancestor, so the middle TIMEOUT hides the root FAIL_FAST. Checkpoints.java:832-836 therefore accepts the leaf TIMEOUT. This contradicts design/interruption-contract.md:229-233, which excludes a timeout result when an ancestor has committed a non-deadline cancellation before propagation reaches the current token.",
+      "severity": "P1",
+      "confidence": 0.98,
+      "suggestedFix": "Traverse the complete ancestor chain and detect any committed non-TIMEOUT origin instead of returning at the nearest TIMEOUT. Add a root-FAIL_FAST, middle-TIMEOUT, leaf-TIMEOUT regression test.",
+      "id": "kiro:0",
+      "reviewer": "kiro",
+      "attempt": 1
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+      "lineStart": 34,
+      "lineEnd": 35,
+      "title": "Racing registration can fire a later hook first",
+      "trigger": "Hook H1 is already registered; the task enqueues H2 while another thread commits cancellation, and the task observes the terminal token before the cancelling thread reaches stateCommitted().",
+      "consequence": "H2 runs immediately on the registering thread before H1 runs on the cancelling thread, violating registration order and potentially closing dependent resources in the wrong order.",
+      "evidence": "The ConcurrentLinkedQueue only orders the iteration at CancellationHooks.java:109-113. Checkpoints.java:156-160 independently calls H2.fire() after its post-registration state read, while CancellationToken.java:552-565 publishes the terminal state before listener delivery. Thus the direct fire can overtake earlier queue entries despite the guarantee in design/interruption-contract.md:258-269.",
+      "severity": "P2",
+      "confidence": 0.95,
+      "suggestedFix": "Route listener delivery and the post-registration terminal path through one serialized FIFO drain so a newly registered hook cannot fire while an earlier armed hook remains pending. Add a latch-controlled cancellation/registration race test that records callback order.",
+      "id": "kiro:1",
+      "reviewer": "kiro",
+      "attempt": 1
+    }
+  ],
+  "rawFindings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "lineStart": 517,
+      "lineEnd": 520,
+      "title": "Nearest timeout masks a higher non-deadline cancellation",
+      "trigger": "In a three-level token tree, the root commits FAIL_FAST and pauses before propagation; the middle token then commits TIMEOUT, followed by the leaf token's deadline backstop while a timed adapter ends.",
+      "consequence": "The leaf adapter reports its ordinary timeout result instead of throwing cancellation, allowing nested work to follow the timeout path even though an ancestor had already committed fail-fast.",
+      "evidence": "CancellationToken.java:517-520 returns immediately for the nearest cancelling ancestor, so the middle TIMEOUT hides the root FAIL_FAST. Checkpoints.java:832-836 therefore accepts the leaf TIMEOUT. This contradicts design/interruption-contract.md:229-233, which excludes a timeout result when an ancestor has committed a non-deadline cancellation before propagation reaches the current token.",
+      "severity": "P1",
+      "confidence": 0.98,
+      "suggestedFix": "Traverse the complete ancestor chain and detect any committed non-TIMEOUT origin instead of returning at the nearest TIMEOUT. Add a root-FAIL_FAST, middle-TIMEOUT, leaf-TIMEOUT regression test."
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+      "lineStart": 34,
+      "lineEnd": 35,
+      "title": "Racing registration can fire a later hook first",
+      "trigger": "Hook H1 is already registered; the task enqueues H2 while another thread commits cancellation, and the task observes the terminal token before the cancelling thread reaches stateCommitted().",
+      "consequence": "H2 runs immediately on the registering thread before H1 runs on the cancelling thread, violating registration order and potentially closing dependent resources in the wrong order.",
+      "evidence": "The ConcurrentLinkedQueue only orders the iteration at CancellationHooks.java:109-113. Checkpoints.java:156-160 independently calls H2.fire() after its post-registration state read, while CancellationToken.java:552-565 publishes the terminal state before listener delivery. Thus the direct fire can overtake earlier queue entries despite the guarantee in design/interruption-contract.md:258-269.",
+      "severity": "P2",
+      "confidence": 0.95,
+      "suggestedFix": "Route listener delivery and the post-registration terminal path through one serialized FIFO drain so a newly registered hook cannot fire while an earlier armed hook remains pending. Add a latch-controlled cancellation/registration race test that records callback order."
+    }
+  ],
+  "error": null
+}

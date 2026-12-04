@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "llm-review-bench/run/v1",
+  "runId": "deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-03T10:36:51.662Z",
+  "tool": {
+    "name": "llm-review-bench",
+    "version": "0.1.0"
+  },
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints",
+    "name": "deadline-aware-checkpoints"
+  },
+  "commits": {
+    "base": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "head": "c3aefc425a34cff861bae6990974f898c0188bdf",
+    "fixCommit": null
+  },
+  "config": {
+    "systems": [
+      {
+        "agent": "codex",
+        "version": "codex-cli 0.169.0",
+        "provider": "kimi-code-cn",
+        "model": "kimi-code-cn/k3.1-pro",
+        "revision": null,
+        "effort": null,
+        "command": null,
+        "extraArgs": [],
+        "fixture": null
+      },
+      {
+        "agent": "kiro",
+        "version": "kiro-cli 3.8.1",
+        "provider": "kiro",
+        "model": "gpt-5.6-sol",
+        "revision": null,
+        "effort": null,
+        "command": null,
+        "extraArgs": [],
+        "fixture": null
+      }
+    ],
+    "budget": 20,
+    "concurrency": 3,
+    "timeouts": {
+      "totalSeconds": 2900,
+      "reviewSeconds": 2400,
+      "adjudicationSeconds": 300,
+      "cleanupSeconds": 60,
+      "killGraceSeconds": 10
+    },
+    "maxOutputBytes": 8388608
+  },
+  "paths": {
+    "inputsDir": "inputs",
+    "snapshotDir": "snapshot",
+    "reviewsDir": "reviews",
+    "logsDir": "logs",
+    "derivedDir": "derived",
+    "reportsDir": "reports"
+  },
+  "hashes": {
+    "contextSha256": "89f5721672ab888409239708b0c743913d7b54c4916f8e36c0caab6de36ab1e8",
+    "contextJsonSha256": "3f1cd0a13b14583222672144005108bce0a2ce1a2b2da8075785136213224a3b",
+    "diffSha256": "186f1d43d2501923ed7e752985c9e59d879931325edf89fc14c95ce5ee826c1c",
+    "caseManifestSha256": "8a97f2438ba3a9a6b6e8e02ecca91cd169308bfac154e11fc1403c94cf7c6b30",
+    "promptSha256": "b349ae88771b33a8ae77fefd237d4f5efba9fa9f4221d0263ced1fe71ade09f1"
+  },
+  "promptPath": "inputs/prompt.md"
+}

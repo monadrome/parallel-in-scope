@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b",
+  "version": 2,
+  "createdAt": "2026-12-03T10:36:23.729Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0"
+      ],
+      "note": "abort attribution erases a group's triggering failure"
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "kiro:0"
+      ],
+      "note": "ancestor fail-fast not yet propagated hidden from timed adapter"
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "kiro:1"
+      ],
+      "note": "abort marker turns unrelated failures into cancellations"
+    },
+    {
+      "clusterId": "C04",
+      "findingIds": [
+        "kiro:2"
+      ],
+      "note": "abort-attribution regression test relies on a sleep"
+    },
+    {
+      "clusterId": "C05",
+      "findingIds": [
+        "kiro:3"
+      ],
+      "note": "hook-isolation test depends on hash iteration order"
+    }
+  ]
+}

@@ -1,0 +1,386 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java b/core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java
+index 63d6a0cb..0e227441 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java
+@@ -3,8 +3,8 @@ package io.github.monadrome.parallelinscope;
+ import static com.google.common.base.Preconditions.checkNotNull;
+ import static com.google.common.base.Preconditions.checkState;
+ 
+-import java.util.Set;
+-import java.util.concurrent.ConcurrentHashMap;
++import java.util.Queue;
++import java.util.concurrent.ConcurrentLinkedQueue;
+ import java.util.concurrent.atomic.AtomicInteger;
+ import java.util.function.Consumer;
+ import java.util.logging.Level;
+@@ -31,7 +31,9 @@ final class CancellationHooks {
+ 
+     private final CancellationToken token;
+     private final String taskName;
+-    private final Set<Hook> hooks = ConcurrentHashMap.newKeySet();
++    /** In registration order, so hooks fire in the order they were added. */
++    private final Queue<Hook> hooks = new ConcurrentLinkedQueue<>();
++
+     private final Consumer<CancellationToken.State> listener = this::stateCommitted;
+ 
+     /** Whether an abort of this execution has started running; see {@link #abortRan()}. */
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java b/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
+index 667bb157..09178e2e 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java
+@@ -504,6 +504,24 @@ final class CancellationToken {
+         return s;
+     }
+ 
++    /**
++     * Returns the originating state of the nearest ancestor that has committed a cancellation, or
++     * {@code null} when no ancestor has. An ancestor commits before it cancels its bound work and
++     * before its completion propagates to this token, so during that gap this token still reads
++     * {@code RUNNING} while an ancestor has already decided.
++     *
++     * @return the nearest committed ancestor's {@link #originState()}, or {@code null}
++     */
++    @Nullable
++    State ancestorCancellation() {
++        for (CancellationToken ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
++            if (ancestor.state().shouldInterruptCurrentThread()) {
++                return ancestor.originState();
++            }
++        }
++        return null;
++    }
++
+     /**
+      * Registers a callback invoked synchronously right after a terminal transition commits and
+      * before the associated cancellation actions run.
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java b/core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java
+index a30f2225..3854d266 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java
+@@ -825,9 +825,14 @@ public final class Checkpoints {
+          * Whether the scope's recorded cancellation is its deadline: its own {@code TIMEOUT}, or a
+          * propagated cancellation that originated in an ancestor's {@code TIMEOUT}. A fail-fast, a
+          * {@code cancelOn} source, or a race decision that committed first is not, even when the
+-         * deadline has also passed since.
++         * deadline has also passed since; that includes an ancestor that committed one before its
++         * decision reached this token.
+          */
+         private static boolean deadlineIsTheCancellation(CancellationToken token) {
++            CancellationToken.State ancestor = token.ancestorCancellation();
++            if (ancestor != null && ancestor != CancellationToken.State.TIMEOUT) {
++                return false;
++            }
+             return token.originState() == CancellationToken.State.TIMEOUT;
+         }
+ 
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java b/core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java
+index 42936d41..04b7d7c3 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java
+@@ -77,10 +77,12 @@ final class TokenOutcomes {
+ 
+     /**
+      * Whether a settled execution's failure signals observed cancellation: the failure has a
+-     * cancellation shape, or a {@link Checkpoints#onCancellation} abort of that execution ran,
+-     * which is expected to make the guarded call throw whatever its resource throws when closed.
+-     * Like the shape, this only decides whether the failure is attributed through the token; the
+-     * reason still comes from the token.
++     * cancellation shape, or it is an {@link Exception} from an execution whose {@link
++     * Checkpoints#onCancellation} abort ran, which is expected to make the guarded call throw
++     * whatever its resource throws when closed. An {@link Error} is never treated as the abort's
++     * effect. Like the shape, this only decides whether the failure is attributed through the
++     * token, which a cancellation committed before the abort; the reason still comes from the
++     * token.
+      *
+      * @param failure the execution's failure
+      * @param settled the settled future, inspected for an abort marker when it is the engine's
+@@ -88,7 +90,8 @@ final class TokenOutcomes {
+      */
+     static boolean causedByCancellation(@Nullable Throwable failure, ListenableFuture<?> settled) {
+         return causedByCancellation(failure)
+-                || (settled instanceof ExecutionPhaseHintFuture
++                || (failure instanceof Exception
++                        && settled instanceof ExecutionPhaseHintFuture
+                         && ((ExecutionPhaseHintFuture<?>) settled).cancellationAbortRan());
+     }
+ }
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java
+index 9294a900..98ef9cc5 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java
+@@ -1,8 +1,10 @@
+ package io.github.monadrome.parallelinscope;
+ 
+ import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ import static org.awaitility.Awaitility.await;
+ 
++import com.google.common.base.Verify;
+ import com.google.common.collect.ImmutableList;
+ import com.google.common.util.concurrent.Futures;
+ import com.google.common.util.concurrent.ListenableFuture;
+@@ -251,44 +253,90 @@ class CancellationHooksTest {
+     /**
+      * Regression: the abort runs in the commit's listener, before the cascade cancels the execution
+      * future, so the guarded call's resource failure can settle the future first. It must still be
+-     * attributed as the cancellation, not as a user failure.
++     * attributed as the cancellation, not as a user failure. The token is not bound, so no cascade
++     * exists at all: the future can only settle from its execution.
+      */
+     @Test
+     void aFailureCausedByAnAbortIsAttributedAsTheCancellation() throws Exception {
+-        ExecutorService executor = Executors.newFixedThreadPool(1);
++        TaskTermination<Integer> termination = settleAfterAbort(() -> new IllegalStateException("socket closed"));
++        // An element reads the request source as its enclosing scope's cancellation.
++        TerminationAssertions.assertCancelled(termination, CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
++    }
++
++    @Test
++    void anErrorAfterAnAbortStaysAFailure() throws Exception {
++        TaskTermination<Integer> termination = settleAfterAbort(() -> new AssertionError("broken invariant"));
++        assertThat(termination.kind()).isEqualTo(TaskTermination.Kind.FAILED);
++    }
++
++    /**
++     * Runs a prepared execution that registers an abort and then throws {@code failure} once the
++     * abort has closed its resource; cancels the unbound token; returns the settled termination.
++     */
++    private static TaskTermination<Integer> settleAfterAbort(java.util.function.Supplier<Throwable> failure)
++            throws Exception {
++        MultiTaskContext scope = scope();
++        CountDownLatch registered = new CountDownLatch(1);
++        CountDownLatch closed = new CountDownLatch(1);
++        ExecutionPhaseHintFuture<Integer> future =
++                TaskSubmissions.prepare(new TaskExecutionContext(scope, 0, System.nanoTime()), () -> {
++                    try (Checkpoints.Registration abort = Checkpoints.onCancellation(closed::countDown)) {
++                        registered.countDown();
++                        Uninterruptibles.awaitUninterruptibly(closed);
++                        Throwable thrown = failure.get();
++                        if (thrown instanceof Error) {
++                            throw (Error) thrown;
++                        }
++                        throw (Exception) thrown;
++                    }
++                });
++        Thread worker = new Thread(future);
++        worker.start();
++        Uninterruptibles.awaitUninterruptibly(registered);
++        // A request source, as cancelOn commits it.
++        scope.cancellationToken().cancelFromCaller();
++        worker.join(5000L);
++        assertThat(future.isDone()).isTrue();
++        assertThat(future.isCancelled())
++                .as("the future settled from its execution, not a cascade")
++                .isFalse();
++        return Task.settleTermination("task", scope.cancellationToken(), future);
++    }
++
++    /**
++     * The member whose failure triggers fail-fast keeps its failure even when a sibling's abort
++     * ran: an abort only runs after a cancellation is committed, so the aborted sibling's failure
++     * is never the trigger, and the group still reports the genuine failure.
++     */
++    @Test
++    void aGroupWithAnAbortedSiblingStillReportsTheTriggeringFailure() throws Exception {
++        ExecutorService executor = Executors.newFixedThreadPool(2);
+         ParRuntime runtime =
+                 ParRuntime.builder().register(ParId.of("io"), executor).build();
+         try {
+-            SettableFuture<Void> disconnect = SettableFuture.create();
++            Par par = runtime.par(ParId.of("io"));
++            IllegalStateException business = new IllegalStateException("business failure");
+             CountDownLatch registered = new CountDownLatch(1);
+             CountDownLatch closed = new CountDownLatch(1);
+-            Thread canceller = new Thread(() -> {
+-                Uninterruptibles.awaitUninterruptibly(registered);
+-                disconnect.set(null);
+-            });
+-            canceller.start();
+-            TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
+-                    .map(
+-                            Collections.singletonList(0),
+-                            i -> {
+-                                try (Checkpoints.Registration abort = Checkpoints.onCancellation(() -> {
+-                                    closed.countDown();
+-                                    // Holds the cancelling thread, and with it the cascade, while the task
+-                                    // fails on the closed resource and its future settles.
+-                                    Uninterruptibles.sleepUninterruptibly(300, TimeUnit.MILLISECONDS);
+-                                })) {
+-                                    registered.countDown();
+-                                    Uninterruptibles.awaitUninterruptibly(closed);
+-                                    throw new IllegalStateException("socket closed");
+-                                }
+-                            },
+-                            BatchOptions.timeout("io", Duration.ofSeconds(10))
+-                                    .cancelOn(disconnect)
+-                                    .closeGrace(Duration.ofSeconds(5)));
+-            canceller.join();
+-            assertThat(batch.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
+-            TerminationAssertions.assertScopeCancelled(
+-                    batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
++            TaskKey<Integer> aborted = TaskKey.named("aborted");
++            TaskKey<Integer> failing = TaskKey.named("failing");
++            TaskGroupResult<Void> result = runtime.group("g", Duration.ofSeconds(10))
++                    .closeGrace(Duration.ofSeconds(5))
++                    .par(aborted, par, () -> {
++                        try (Checkpoints.Registration abort = Checkpoints.onCancellation(closed::countDown)) {
++                            registered.countDown();
++                            Uninterruptibles.awaitUninterruptibly(closed);
++                            throw new IllegalStateException("socket closed");
++                        }
++                    })
++                    .par(failing, par, () -> {
++                        Uninterruptibles.awaitUninterruptibly(registered);
++                        throw business;
++                    })
++                    .runAll();
++            assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.FAILED);
++            assertThatThrownBy(result::orThrow).isSameAs(business);
++            assertThat(result.resultOf(aborted).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
+         } finally {
+             runtime.close();
+             executor.shutdownNow();
+@@ -297,26 +345,75 @@ class CancellationHooksTest {
+ 
+     @Test
+     void aHookWhoseDeliveryFailsDoesNotStopTheOtherHooks() throws Exception {
+-        // The order in which an execution's hooks fire is unspecified, so repeat with fresh hooks:
+-        // without per-hook isolation, a run where the failing window fires first skips the abort.
+-        for (int attempt = 0; attempt < 20; attempt++) {
+-            CancellationToken token = CancellationToken.create();
+-            CancellationHooks hooks = new CancellationHooks(token, "task");
+-            AtomicBoolean closed = new AtomicBoolean();
+-            AtomicReference<CancellationHooks.WaitWindow> window = new AtomicReference<>();
+-            Thread refusing = new Thread(() -> window.set(hooks.openWindow())) {
+-                @Override
+-                public void interrupt() {
+-                    throw new SecurityException("interrupt refused");
+-                }
+-            };
+-            refusing.start();
+-            refusing.join();
+-            hooks.addAbort(() -> closed.set(true));
+-            token.cancel();
+-            assertThat(closed).as("abort fired on attempt %s", attempt).isTrue();
+-            hooks.close();
+-        }
++        CancellationToken token = CancellationToken.create();
++        CancellationHooks hooks = new CancellationHooks(token, "task");
++        AtomicReference<CancellationHooks.WaitWindow> window = new AtomicReference<>();
++        // Hooks fire in registration order: the failing window first, then the abort.
++        Thread refusing = new Thread(() -> window.set(hooks.openWindow())) {
++            @Override
++            public void interrupt() {
++                throw new SecurityException("interrupt refused");
++            }
++        };
++        refusing.start();
++        refusing.join();
++        AtomicBoolean closed = new AtomicBoolean();
++        hooks.addAbort(() -> closed.set(true));
++        token.cancel();
++        assertThat(closed).as("the abort after the failing window still fired").isTrue();
++        hooks.close();
++    }
++
++    /**
++     * Regression: an ancestor commits a fail-fast before its decision reaches the child token.
++     * A timed adapter in the child whose own deadline has also passed must throw, not report a
++     * timeout. The ancestor's state listener holds the commit before any propagation.
++     */
++    @Test
++    void aTimedAdapterThrowsForAnAncestorFailFastThatHasNotReachedItsTokenYet() throws Exception {
++        ManualClock clock = new ManualClock();
++        CancellationToken group = new CancellationToken(null, Long.MAX_VALUE, clock.ticker());
++        MultiTaskContext member = MultiTaskContext.resolve(MultiTaskContext.resolution(
++                        BatchOptions.timeout("member", Duration.ofSeconds(30)).spec(), 1)
++                .cancellationParent(group)
++                .ticker(clock.ticker())
++                .timeoutScheduler(clock.scheduler()));
++        AtomicReference<Thread> adapterThread = new AtomicReference<>();
++        CountDownLatch adapterDone = new CountDownLatch(1);
++        AtomicReference<Boolean> result = new AtomicReference<>();
++        AtomicReference<Throwable> thrown = new AtomicReference<>();
++        Thread worker = new Thread(() -> {
++            adapterThread.set(Thread.currentThread());
++            try {
++                runInTask(member, () -> {
++                    try {
++                        result.set(Checkpoints.checkTryAcquire(new Semaphore(0), Duration.ofSeconds(60)));
++                    } catch (Throwable failure) {
++                        thrown.set(failure);
++                    }
++                });
++            } catch (Exception e) {
++                thrown.set(e);
++            } finally {
++                adapterDone.countDown();
++            }
++        });
++        group.addStateListener(state -> {
++            // Runs inside the group's commit, before its completion reaches the member token: the
++            // member's deadline has passed with its timer late, and the member reads RUNNING.
++            clock.advanceWithoutFiring(Duration.ofSeconds(31));
++            Verify.verify(member.cancellationToken().state() == CancellationToken.State.RUNNING);
++            Verify.verifyNotNull(adapterThread.get()).interrupt();
++            Verify.verify(Uninterruptibles.awaitUninterruptibly(adapterDone, 5, TimeUnit.SECONDS));
++        });
++        worker.start();
++        await().atMost(5, TimeUnit.SECONDS).until(() -> worker.getState() == Thread.State.TIMED_WAITING);
++        group.failFastCancel();
++        worker.join(5000L);
++        assertThat(result.get())
++                .as("timed adapter reported a timeout for the group's fail-fast")
++                .isNull();
++        assertThat(thrown.get()).isInstanceOf(CheckpointCancellation.class);
+     }
+ 
+     // ---- wait windows ----
+diff --git a/design/interruption-contract.md b/design/interruption-contract.md
+index 99daf839..cf9a3d67 100644
+--- a/design/interruption-contract.md
++++ b/design/interruption-contract.md
+@@ -228,7 +228,9 @@ Deadline (blocking adapters inside a scoped task with a finite deadline):
+   interrupt that arrives because the deadline expired is reported the same way, with the flag
+   restored. This holds only when the deadline is the scope's recorded cancellation (`TIMEOUT`,
+   or a propagated cancellation that originated in one): when another source committed first, the
+-  adapter MUST throw that cancellation even if the deadline has also passed since.
++  adapter MUST throw that cancellation even if the deadline has also passed since. That includes
++  an ancestor scope that committed a non-deadline cancellation whose propagation has not reached
++  this scope's token yet.
+ - When a timed JDK wait returns before the token's clock reaches the deadline (a token on another
+   clock), the adapter MUST wait again for the time still left. Only an expired deadline on the
+   token's clock counts.
+@@ -256,10 +258,14 @@ Wake (any other cancellation source):
+ `Checkpoints.onCancellation(AutoCloseable)` shares the window's registration machinery: one state
+ listener per execution, firing only for interrupting states, each hook at most once, and every
+ hook disarmed at execution exit (`ScopedCallable`'s `finally`, before `markEnded`). One hook's
+-failure MUST NOT keep the execution's other hooks from firing. An execution whose abort ran and
+-that then fails MUST be attributed through the token like a cancellation-shaped failure: the abort
+-runs before the cascade cancels the execution future, so the guarded call's resource exception can
+-settle the future first, and it is the cancellation's effect, not a user failure. An abort
++failure MUST NOT keep the execution's other hooks from firing. Hooks fire in registration order.
++An execution whose abort ran and that then fails with an `Exception` MUST be attributed through the
++token like a cancellation-shaped failure: the abort runs before the cascade cancels the execution
++future, so the guarded call's resource exception can settle the future first, and it is the
++cancellation's effect, not a user failure. An `Error` MUST stay a failure. Accepted residual: an
++unrelated `Exception` thrown after the abort ran is attributed as the cancellation too; the
++cancellation committed before the abort, and the cascade alone would have recorded the same
++outcome. An abort
+ registered on an already-cancelled or already-expired scope MUST run at once on the registering
+ thread and the call MUST return normally. Abort failures MUST be logged at `FINE` and MUST NOT
+ change results.
+diff --git a/design/synchronous-scope-exit.md b/design/synchronous-scope-exit.md
+index 22c283e9..602a0ba0 100644
+--- a/design/synchronous-scope-exit.md
++++ b/design/synchronous-scope-exit.md
+@@ -309,7 +309,8 @@ MUST NOT read the token (to avoid racing the cascade):
+   is logged `FINE`: closing the resource under a blocked call is expected to make that call throw
+   ([interruption contract](interruption-contract.md#checkpoint-waits)). The marker is written
+   once at execution exit and read by the runner afterwards. For results it only makes such a
+-  failure count as cancellation-shaped, so attribution reads the token; it never supplies a reason;
++  failure, when it is an `Exception`, count as cancellation-shaped, so attribution reads the token;
++  it never supplies a reason;
+ - Everything else is `WARNING`: with suppressed, unmarked or wrapped cancellation exceptions,
+   user-constructed `CancellationException`, and `InterruptedException` not delivered by the
+   kernel.

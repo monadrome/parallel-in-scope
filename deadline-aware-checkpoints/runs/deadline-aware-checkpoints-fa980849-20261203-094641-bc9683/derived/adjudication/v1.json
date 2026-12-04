@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "deadline-aware-checkpoints-fa980849-20261203-094641-bc9683",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-12-03T10:10:33.588Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro-implementer",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced by CheckpointsDeadlineTest#aTimedAdapterThrowsForAnEarlierNonDeadlineCancellationEvenIfTheDeadlineAlsoPassed (false returned without the fix); fixed in c2fa9ab1",
+      "confidence": 1
+    },
+    {
+      "clusterId": "C02",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced by CancellationHooksTest#aFailureCausedByAnAbortIsAttributedAsTheCancellation (FAILED without the fix); fixed in c2fa9ab1 by attributing abort-run executions through the token",
+      "confidence": 1
+    },
+    {
+      "clusterId": "C03",
+      "verdict": "rejected",
+      "goldLabelIds": [],
+      "rationale": "Intended: the adapter already took the element or permit, so throwing would lose it; the interrupt lands before return and the next checkpoint throws. Now stated in interruption-contract.md section 2.5 and covered by anInterruptSentThroughAWindowLandsBeforeTheAdapterReturns",
+      "confidence": 0.9
+    },
+    {
+      "clusterId": "C04",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Reproduced by CancellationHooksTest#aHookWhoseDeliveryFailsDoesNotStopTheOtherHooks (abort skipped without isolation); fixed in c2fa9ab1",
+      "confidence": 1
+    }
+  ]
+}

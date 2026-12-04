@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-03T10:11:06.352Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints",
+    "name": "deadline-aware-checkpoints",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "fa9808496dcd3f88188a78cf8adefe9f1e62b0da",
+    "head": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "fa9808496dcd3f88188a78cf8adefe9f1e62b0da",
+    "to": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "label": "fa980849..c2fa9ab1"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "1421772f3ebd8de86f21ecbf74f1835a6db3138e5887e3487f367472f05cd747",
+    "bytes": 19929,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "status": "M",
+        "additions": 10,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+        "status": "M",
+        "additions": 19,
+        "deletions": 8
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "status": "M",
+        "additions": 8,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Task.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java",
+        "status": "M",
+        "additions": 18,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+        "status": "M",
+        "additions": 71,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java",
+        "status": "M",
+        "additions": 42,
+        "deletions": 0
+      },
+      {
+        "path": "design/interruption-contract.md",
+        "status": "M",
+        "additions": 11,
+        "deletions": 2
+      },
+      {
+        "path": "design/synchronous-scope-exit.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "c2084eaa243caa17a9036959e587d5a0483cf9390e1496989fb9ab748a4a2d41",
+    "bytes": 2029,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "be6f41e76b0820935a8c4e2a6d29b02072b4ca1605048547d1b4863a8b491274",
+    "bytes": 5277
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

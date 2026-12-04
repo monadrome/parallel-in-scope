@@ -1,0 +1,562 @@
+{
+  "version": 1,
+  "baseRef": "origin/dev/v0.6.0",
+  "base": "b53bd330ad515ef0834465995b32470d7ac507a1",
+  "head": "6f7b259be870863e14bacfbdb1d8405c4bf3f218",
+  "rulesSource": "base",
+  "configKeysFromHead": [],
+  "evaluation": {
+    "stage": "gray-evaluation",
+    "purpose": "attention-routing evidence; not a quality score or CI gate",
+    "complexity": {
+      "version": "complexity-metrics/v1",
+      "stage": "gray-evaluation",
+      "purpose": "attention-routing evidence; not a quality score or CI gate",
+      "base": "b53bd330ad515ef0834465995b32470d7ac507a1",
+      "head": "6f7b259be870863e14bacfbdb1d8405c4bf3f218",
+      "scope": "core/src/main/java/io/github/monadrome/parallelinscope",
+      "thresholds": {
+        "cyclomatic": 10,
+        "codeLines": 80,
+        "maxNesting": 4,
+        "deltaCyclomatic": 2,
+        "deltaCodeLines": 10,
+        "deltaMaxNesting": 1
+      },
+      "summary": {
+        "methods": 164,
+        "touchedCandidates": 1,
+        "injectedCandidates": 1
+      },
+      "candidates": [
+        {
+          "path": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+          "symbol": "Par#executeCombined(Collection<T> elements, Function<T, Callable<R>> callableMapper, MultiTaskContext unit, BatchOptions options, Par combinePar, Combiner<List<@Nullable R>, C> combiner)",
+          "startLine": 316,
+          "endLine": 408,
+          "cyclomatic": 9,
+          "cyclomaticParts": {
+            "if": 5,
+            "loop": 0,
+            "case": 0,
+            "catch": 0,
+            "ternary": 2,
+            "boolean": 1
+          },
+          "codeLines": 84,
+          "maxNesting": 2,
+          "nestingPath": "if>if",
+          "status": "modified",
+          "base": {
+            "path": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+            "symbol": "Par#executeCombined(Collection<T> elements, Function<T, Callable<R>> callableMapper, MultiTaskContext unit, BatchOptions options, Par combinePar, Combiner<List<@Nullable R>, C> combiner)",
+            "startLine": 316,
+            "endLine": 399,
+            "cyclomatic": 8,
+            "cyclomaticParts": {
+              "if": 4,
+              "loop": 0,
+              "case": 0,
+              "catch": 0,
+              "ternary": 2,
+              "boolean": 1
+            },
+            "codeLines": 78,
+            "maxNesting": 2,
+            "nestingPath": "if>if"
+          },
+          "delta": {
+            "cyclomatic": 1,
+            "codeLines": 6,
+            "maxNesting": 0
+          },
+          "triggers": [
+            "head.codeLines>=threshold"
+          ]
+        }
+      ],
+      "omittedCandidates": 0,
+      "status": "completed"
+    }
+  },
+  "required": true,
+  "reason": "15 code file(s), 1232 changed code line(s)",
+  "totals": {
+    "codeFiles": 15,
+    "codeLines": 1232
+  },
+  "files": [
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+      "class": "main",
+      "codeLines": 134,
+      "commentLines": 61
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "class": "main",
+      "codeLines": 3,
+      "commentLines": 11
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "class": "main",
+      "codeLines": 326,
+      "commentLines": 279
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "class": "main",
+      "codeLines": 17,
+      "commentLines": 19
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+      "class": "main",
+      "codeLines": 6,
+      "commentLines": 3
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+      "class": "main",
+      "codeLines": 1,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+      "class": "main",
+      "codeLines": 22,
+      "commentLines": 14
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java",
+      "class": "main",
+      "codeLines": 4,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+      "class": "test",
+      "codeLines": 360,
+      "commentLines": 17
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java",
+      "class": "test",
+      "codeLines": 263,
+      "commentLines": 10
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+      "class": "test",
+      "codeLines": 25,
+      "commentLines": 3
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/LateFailureLoggingTest.java",
+      "class": "test",
+      "codeLines": 37,
+      "commentLines": 2
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/ManualClock.java",
+      "class": "test",
+      "codeLines": 5,
+      "commentLines": 4
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/ParMapAndCombineTest.java",
+      "class": "test",
+      "codeLines": 28,
+      "commentLines": 8
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java",
+      "class": "test",
+      "codeLines": 1,
+      "commentLines": 0
+    }
+  ],
+  "skippedFiles": [
+    {
+      "path": ".agents/skills/contract-first-assurance/scripts/__pycache__/verify_run.cpython-312.pyc",
+      "reason": "not a code path"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/batch-terminal-combine.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/cancellation-model.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/decision-log.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/first-principles.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/interruption-contract.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/synchronous-scope-exit.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/en/reference/cooperative-cancellation.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/en/user-guide.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "docs/zh/reference/cooperative-cancellation.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "scripts/run-pit-core.sh",
+      "reason": "not a code path"
+    },
+    {
+      "path": "verification/race-claims/claims.json",
+      "reason": "not a code path"
+    }
+  ],
+  "lenses": [
+    "M",
+    "C",
+    "D",
+    "S",
+    "V",
+    "T"
+  ],
+  "mode": "sharded",
+  "agents": [
+    {
+      "id": "M",
+      "lenses": [
+        "M"
+      ],
+      "shard": null,
+      "wholeDiff": true,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/LateFailureLoggingTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ManualClock.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParMapAndCombineTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java"
+      ],
+      "codeLines": 1232,
+      "budget": 3,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/M/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/M/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/M/findings.json"
+    },
+    {
+      "id": "C-1",
+      "lenses": [
+        "C"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java"
+      ],
+      "codeLines": 360,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "diff": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/C-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/C-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/C-1/findings.json"
+    },
+    {
+      "id": "D-1",
+      "lenses": [
+        "D"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java"
+      ],
+      "codeLines": 326,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/D-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/D-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/D-1/findings.json"
+    },
+    {
+      "id": "S-1",
+      "lenses": [
+        "S"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java"
+      ],
+      "codeLines": 326,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "diff": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/S-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/S-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/S-1/findings.json"
+    },
+    {
+      "id": "V-1",
+      "lenses": [
+        "V"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java"
+      ],
+      "codeLines": 326,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/V-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/V-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/V-1/findings.json"
+    },
+    {
+      "id": "T-1",
+      "lenses": [
+        "T"
+      ],
+      "shard": 1,
+      "wholeDiff": false,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java"
+      ],
+      "codeLines": 360,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "diff": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/T-1/diff.patch",
+      "brief": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/T-1/brief.md",
+      "findings": ".agents/reviews/refactoring-feat-deadline-aware-checkpoints-2026-12-03/agents/T-1/findings.json"
+    }
+  ],
+  "uncovered": [
+    {
+      "lens": "C",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java"
+      ],
+      "codeLines": 326
+    },
+    {
+      "lens": "D",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java"
+      ],
+      "codeLines": 137
+    },
+    {
+      "lens": "S",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java"
+      ],
+      "codeLines": 137
+    },
+    {
+      "lens": "V",
+      "shard": 2,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java"
+      ],
+      "codeLines": 137
+    },
+    {
+      "lens": "T",
+      "shard": 2,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java"
+      ],
+      "codeLines": 263
+    },
+    {
+      "lens": "C",
+      "shard": 3,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java"
+      ],
+      "codeLines": 263
+    },
+    {
+      "lens": "D",
+      "shard": 3,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java"
+      ],
+      "codeLines": 50
+    },
+    {
+      "lens": "S",
+      "shard": 3,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java"
+      ],
+      "codeLines": 50
+    },
+    {
+      "lens": "V",
+      "shard": 3,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ScopedCallable.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java"
+      ],
+      "codeLines": 50
+    },
+    {
+      "lens": "T",
+      "shard": 3,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/LateFailureLoggingTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ManualClock.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParMapAndCombineTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/PublicApiSurfaceTest.java"
+      ],
+      "codeLines": 96
+    },
+    {
+      "lens": "C",
+      "shard": 4,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java"
+      ],
+      "codeLines": 134
+    },
+    {
+      "lens": "C",
+      "shard": 5,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/LateFailureLoggingTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ManualClock.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParMapAndCombineTest.java"
+      ],
+      "codeLines": 95
+    },
+    {
+      "lens": "C",
+      "shard": 6,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskExecutionContext.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java"
+      ],
+      "codeLines": 43
+    }
+  ],
+  "limits": {
+    "singleAgentMaxLines": 80,
+    "perLensMaxLines": 400,
+    "shardLines": 200,
+    "minShardLines": 40,
+    "maxAgents": 6,
+    "findingBudget": 12,
+    "singleAgentBudget": 8,
+    "minBudgetPerAgent": 2,
+    "wholeDiffLensMinBudget": 3,
+    "refactorGrowthRatio": 0.3,
+    "maxAcceptedFindings": 5
+  }
+}

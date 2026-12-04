@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "llm-review-bench/review/v1",
+  "runId": "deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016",
+  "agent": "codex",
+  "attempt": 1,
+  "startedAt": "2026-12-03T10:36:51.705Z",
+  "endedAt": "2026-12-03T10:42:29.932Z",
+  "durationMs": 337980,
+  "exitCode": 0,
+  "timedOut": false,
+  "command": {
+    "file": "codex",
+    "args": [
+      "exec",
+      "-C",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/snapshot",
+      "--sandbox",
+      "read-only",
+      "--add-dir",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/agent-output/codex/attempt-1",
+      "--output-last-message",
+      "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/agent-output/codex/attempt-1/last-message.json",
+      "--model",
+      "kimi-code-cn/k3.1-pro",
+      "You are one independent reviewer in the llm-review-bench benchmark.\n\nReview the change from c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3 to c3aefc425a34cff861bae6990974f898c0188bdf. The current working directory is a\nread-only git worktree snapshot at the head commit. The unified diff is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/inputs/diff.patch;\nthe shared context is at /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/inputs/context.md. Do not modify the snapshot. Do not read\nbenchmark gold labels, adjudication records, or other reviewers' output.\n\nReturn exactly one JSON object and nothing else (no Markdown fences, no prose):\n\n{\n  \"summary\": \"one short paragraph describing the review\",\n  \"findings\": [\n    {\n      \"file\": \"repository-relative/path.ext\",\n      \"lineStart\": 123,\n      \"lineEnd\": 130,\n      \"title\": \"short defect title\",\n      \"trigger\": \"concrete input, interleaving, or condition that reaches the defect\",\n      \"consequence\": \"observable failure or contract violation\",\n      \"evidence\": \"code path with file:line references\",\n      \"severity\": \"P0|P1|P2|P3\",\n      \"confidence\": 0.0,\n      \"suggestedFix\": \"actionable fix\"\n    }\n  ]\n}\n\nRules:\n- Report only defects introduced or materially exposed by this change.\n- Every finding must have a concrete trigger and a user-observable consequence.\n- Cite repository-relative files and the line range in the head snapshot.\n- confidence is a number from 0 to 1.\n- At most 20 findings. Return {\"summary\":\"...\",\"findings\":[]} when you find\n  nothing; do not return an empty response or prose.\n- Do not include shell commands, patches, or hidden reasoning outside the JSON object.\n\n## Shared context (verbatim, immutable)\n\n# Round 3 review context: fixes for round 2 of deadline-aware checkpoints\n\nRange: c2fa9ab1..c3aefc42 (one fix commit). Full change: b53bd330..c3aefc42. Implementer: Claude.\nRead-only review. Settled in rounds 1-2 (re-raise only if a fix is wrong or incomplete):\n- Timed adapters report a timeout only when the deadline is the recorded cancellation: token\n  originState() == TIMEOUT and no ancestor committed a non-deadline cancellation\n  (CancellationToken.ancestorCancellation()).\n- An Exception from an execution whose onCancellation abort ran is attributed through the token;\n  an Error stays a failure; an unrelated Exception after the abort is an accepted, documented\n  residual (cancellation already committed before the abort).\n- Hooks fire in registration order (ConcurrentLinkedQueue), each isolated.\n- An adapter whose event completes while its window interrupt is in flight returns its result (by\n  design, documented).\n- An aborted member's failure cannot be a fail-fast trigger (abort only runs after a commit).\n\nAttack surfaces this round: ancestorCancellation() correctness and cost (walk per wait end), races\nbetween ancestor commit and child backstop commit, ConcurrentLinkedQueue removal during iteration,\ndeterminism of the three rewritten tests, contract text vs code.\n"
+    ],
+    "cwd": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints/.review-benchmark/runs/deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016/snapshot"
+  },
+  "stdoutPath": "logs/codex-attempt-1.stdout.log",
+  "stderrPath": "logs/codex-attempt-1.stderr.log",
+  "messagePath": "agent-output/codex/attempt-1/last-message.json",
+  "worktreeModified": false,
+  "system": {
+    "agent": "codex",
+    "version": "codex-cli 0.169.0",
+    "provider": "kimi-code-cn",
+    "model": "kimi-code-cn/k3.1-pro",
+    "revision": null,
+    "effort": null
+  },
+  "budgetDropped": 0,
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 100106,
+    "cost": null,
+    "currency": null
+  },
+  "parseWarnings": [],
+  "status": "completed",
+  "summary": "本轮修复仍有两处祖先取消与 deadline backstop 的竞态遗漏：子令牌会先提交 TIMEOUT 再检查祖先，导致最终取消原因错误；多层级场景下，最近祖先的 TIMEOUT 还会掩盖更远的非 deadline 取消，使 timed adapter 错报普通超时。",
+  "findings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "lineStart": 815,
+      "lineEnd": 818,
+      "title": "deadline backstop 抢先提交子令牌 TIMEOUT，覆盖祖先的非 deadline 归因",
+      "trigger": "子令牌仍 reads RUNNING 且自身 deadline 已过期、timer 尚未运行时，祖先先提交 FAIL_FAST 或 CANCELLED，但传播尚未到达子令牌；此时 timed adapter 被中断或结束等待。",
+      "consequence": "adapter 虽按新逻辑抛出取消异常，但子令牌已不可逆地提交 TIMEOUT，后续祖先传播无法获胜，用户最终看到 DEADLINE_EXCEEDED，而不是 ABORTED_BY_FAIL_FAST 或 CANCELLED_BY_PARENT_SCOPE。",
+      "evidence": "absorbDeadlineInterrupt() 在 Checkpoints.java:815-818 先调用 commitExpiredDeadline()，后者在 Checkpoints.java:872-877 无条件执行 token.timeoutCancel()；timeoutCancel() 在 CancellationToken.java:454-457 将子令牌从 RUNNING 提交为 TIMEOUT。之后 deadlineIsTheCancellation() 才发现祖先非 deadline 取消。传播在 CancellationToken.java:602-609 只能迁移仍处 RUNNING 的子令牌，因此无法纠正；TaskGroup.java:978-983 又明确把 member TIMEOUT 归为 deadlineExceeded。新增的 CancellationHooksTest.java:401-416 只断言异常类型，没有断言最终 token 或 CancellationReason，因而遗漏该结果。ended() 的 Checkpoints.java:786-797 也有相同顺序。",
+      "severity": "P1",
+      "confidence": 0.97,
+      "suggestedFix": "在子令牌 deadline backstop 提交前解析并传播已经提交的祖先取消，并使该检查与并发祖先提交保持正确的先后语义；不能让已存在非 deadline 祖先决定时子令牌再最终提交 TIMEOUT。扩展回归测试，断言最终 token 状态及 TaskTermination.cancellationReason()，而不只断言抛出 CheckpointCancellation。",
+      "id": "codex:0",
+      "reviewer": "codex",
+      "attempt": 1
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "lineStart": 516,
+      "lineEnd": 520,
+      "title": "最近祖先的 TIMEOUT 会掩盖更远祖先的非 deadline 取消",
+      "trigger": "存在 root → middle → leaf 的多层令牌树；middle 已提交 TIMEOUT，或处于源自 TIMEOUT 的 PROPAGATED_CANCELLED，随后 root 提交 FAIL_FAST/CANCELLED 且其传播被延迟；leaf 的 deadline 同时过期并结束 timed wait。",
+      "consequence": "ancestorCancellation() 在最近的 middle 处提前返回 TIMEOUT，deadlineIsTheCancellation() 因此返回 true，timed adapter 返回 false、TimeoutException 或 still-alive 等普通超时结果，而不是抛出 root 已提交的非 deadline 取消。",
+      "evidence": "CancellationToken.java:516-520 找到第一个 interrupting ancestor 后立即返回其 originState()，不继续检查更高祖先；若 middle 是 TIMEOUT，其 originState() 在 CancellationToken.java:497-504 直接返回 TIMEOUT。Checkpoints.java:831-836 因此跳过非 deadline 判定并允许 deadline 结果。嵌套 scope 会实际形成这种多层 parent 链，例如 MultiTaskContext.java:203-207 为每个 unit 创建子令牌，TaskGroup.java:643-653 又在其下创建 member 令牌。",
+      "severity": "P2",
+      "confidence": 0.95,
+      "suggestedFix": "检查完整的祖先链，只要任一已提交祖先的 originating state 是非 deadline 取消就返回非 deadline 结果，不能在最近一个 TIMEOUT 祖先处停止；增加三层令牌树回归，覆盖中间 TIMEOUT、root FAIL_FAST/CANCELLED 且 root 传播尚未到达的场景。",
+      "id": "codex:1",
+      "reviewer": "codex",
+      "attempt": 1
+    }
+  ],
+  "rawFindings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+      "lineStart": 815,
+      "lineEnd": 818,
+      "title": "deadline backstop 抢先提交子令牌 TIMEOUT，覆盖祖先的非 deadline 归因",
+      "trigger": "子令牌仍 reads RUNNING 且自身 deadline 已过期、timer 尚未运行时，祖先先提交 FAIL_FAST 或 CANCELLED，但传播尚未到达子令牌；此时 timed adapter 被中断或结束等待。",
+      "consequence": "adapter 虽按新逻辑抛出取消异常，但子令牌已不可逆地提交 TIMEOUT，后续祖先传播无法获胜，用户最终看到 DEADLINE_EXCEEDED，而不是 ABORTED_BY_FAIL_FAST 或 CANCELLED_BY_PARENT_SCOPE。",
+      "evidence": "absorbDeadlineInterrupt() 在 Checkpoints.java:815-818 先调用 commitExpiredDeadline()，后者在 Checkpoints.java:872-877 无条件执行 token.timeoutCancel()；timeoutCancel() 在 CancellationToken.java:454-457 将子令牌从 RUNNING 提交为 TIMEOUT。之后 deadlineIsTheCancellation() 才发现祖先非 deadline 取消。传播在 CancellationToken.java:602-609 只能迁移仍处 RUNNING 的子令牌，因此无法纠正；TaskGroup.java:978-983 又明确把 member TIMEOUT 归为 deadlineExceeded。新增的 CancellationHooksTest.java:401-416 只断言异常类型，没有断言最终 token 或 CancellationReason，因而遗漏该结果。ended() 的 Checkpoints.java:786-797 也有相同顺序。",
+      "severity": "P1",
+      "confidence": 0.97,
+      "suggestedFix": "在子令牌 deadline backstop 提交前解析并传播已经提交的祖先取消，并使该检查与并发祖先提交保持正确的先后语义；不能让已存在非 deadline 祖先决定时子令牌再最终提交 TIMEOUT。扩展回归测试，断言最终 token 状态及 TaskTermination.cancellationReason()，而不只断言抛出 CheckpointCancellation。"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "lineStart": 516,
+      "lineEnd": 520,
+      "title": "最近祖先的 TIMEOUT 会掩盖更远祖先的非 deadline 取消",
+      "trigger": "存在 root → middle → leaf 的多层令牌树；middle 已提交 TIMEOUT，或处于源自 TIMEOUT 的 PROPAGATED_CANCELLED，随后 root 提交 FAIL_FAST/CANCELLED 且其传播被延迟；leaf 的 deadline 同时过期并结束 timed wait。",
+      "consequence": "ancestorCancellation() 在最近的 middle 处提前返回 TIMEOUT，deadlineIsTheCancellation() 因此返回 true，timed adapter 返回 false、TimeoutException 或 still-alive 等普通超时结果，而不是抛出 root 已提交的非 deadline 取消。",
+      "evidence": "CancellationToken.java:516-520 找到第一个 interrupting ancestor 后立即返回其 originState()，不继续检查更高祖先；若 middle 是 TIMEOUT，其 originState() 在 CancellationToken.java:497-504 直接返回 TIMEOUT。Checkpoints.java:831-836 因此跳过非 deadline 判定并允许 deadline 结果。嵌套 scope 会实际形成这种多层 parent 链，例如 MultiTaskContext.java:203-207 为每个 unit 创建子令牌，TaskGroup.java:643-653 又在其下创建 member 令牌。",
+      "severity": "P2",
+      "confidence": 0.95,
+      "suggestedFix": "检查完整的祖先链，只要任一已提交祖先的 originating state 是非 deadline 取消就返回非 deadline 结果，不能在最近一个 TIMEOUT 祖先处停止；增加三层令牌树回归，覆盖中间 TIMEOUT、root FAIL_FAST/CANCELLED 且 root 传播尚未到达的场景。"
+    }
+  ],
+  "error": null
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "llm-review-bench/gold/v1",
+  "runId": "deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b",
+  "version": 1,
+  "createdAt": "2026-12-03T10:23:12.141Z",
+  "status": "open-world",
+  "case": {
+    "fixCommit": null,
+    "base": "fa9808496dcd3f88188a78cf8adefe9f1e62b0da",
+    "head": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3"
+  },
+  "provenance": {
+    "source": "live",
+    "confirmedBy": null,
+    "note": "live review has no gold labels"
+  },
+  "labels": [],
+  "excludedFixScope": []
+}

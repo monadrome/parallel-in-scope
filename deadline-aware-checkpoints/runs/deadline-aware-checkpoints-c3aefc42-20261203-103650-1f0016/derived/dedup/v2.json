@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "deadline-aware-checkpoints-c3aefc42-20261203-103650-1f0016",
+  "version": 2,
+  "createdAt": "2026-12-03T10:54:01.615Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0"
+      ],
+      "note": "backstop records TIMEOUT over an ancestor's earlier decision"
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "codex:1",
+        "kiro:0"
+      ],
+      "note": "nearest TIMEOUT ancestor masks a farther non-deadline cancellation"
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "kiro:1"
+      ],
+      "note": "hook registered during a commit can fire before an earlier hook"
+    }
+  ]
+}

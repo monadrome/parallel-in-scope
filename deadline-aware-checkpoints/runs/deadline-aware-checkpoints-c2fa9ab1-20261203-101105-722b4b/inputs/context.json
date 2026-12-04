@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "deadline-aware-checkpoints-c2fa9ab1-20261203-101105-722b4b",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-03T10:11:06.343Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints",
+    "name": "deadline-aware-checkpoints",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "fa9808496dcd3f88188a78cf8adefe9f1e62b0da",
+    "head": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "fa9808496dcd3f88188a78cf8adefe9f1e62b0da",
+    "to": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "label": "fa980849..c2fa9ab1"
+  },
+  "objective": {
+    "subject": "fix: close adversarial-review findings in deadline-aware checkpoints",
+    "body": "Round 1 review (llm-review-bench run\ndeadline-aware-checkpoints-fa980849-20261203-094641-bc9683; seats\ncodex:kimi-code-cn/k3.1-pro and kiro:gpt-5.6-sol):\n\n- codex:0 / kiro:2 (confirmed): a timed adapter treated an expired deadline\n  as the outcome even when fail-fast, cancelOn, a race decision, or a\n  non-timeout parent cancellation had committed first, and returned its\n  timeout result. Wait.ended() and absorbDeadlineInterrupt() now report a\n  timeout only when the token's origin state is TIMEOUT. Regression:\n  CheckpointsDeadlineTest#aTimedAdapterThrowsForAnEarlierNonDeadline...\n- kiro:0 (confirmed): an abort runs in the commit's listener before the\n  cascade cancels the execution future, so the guarded call's resource\n  exception could settle the future first and read FAILED(USER_CODE_FAILURE).\n  An execution whose abort ran now counts as cancellation-shaped, so\n  attribution reads the token (Task.settleTermination, group members).\n  Regression: CancellationHooksTest#aFailureCausedByAnAbortIs...\n- kiro:3 (confirmed): one hook's failed interrupt delivery skipped the\n  execution's other hooks. Each hook now fires in isolation. Regression:\n  CancellationHooksTest#aHookWhoseDeliveryFailsDoesNotStopTheOtherHooks\n- kiro:1 (rejected by design, now written into the contract): an adapter\n  whose awaited event completes while its window interrupt is in flight\n  returns the result, because it already took the element or permit;\n  throwing would lose it. The interrupt lands before the return and the next\n  checkpoint throws (CancellationHooksTest#anInterruptSentThroughAWindow...).\n\nMUST: a timed adapter reports a timeout only when the deadline is the\nrecorded cancellation; otherwise it throws the earlier cancellation.\nMUST: an adapter whose event completes during an in-flight window\ninterrupt returns its result.\nMUST: one hook's failure does not keep the other hooks from firing.\nMUST: a failure of an execution whose abort ran is attributed through the\ntoken like a cancellation-shaped failure."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "1421772f3ebd8de86f21ecbf74f1835a6db3138e5887e3487f367472f05cd747",
+    "bytes": 19929,
+    "files": [
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+        "status": "M",
+        "additions": 10,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
+        "status": "M",
+        "additions": 19,
+        "deletions": 8
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+        "status": "M",
+        "additions": 8,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/Task.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TokenOutcomes.java",
+        "status": "M",
+        "additions": 18,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationHooksTest.java",
+        "status": "M",
+        "additions": 71,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsDeadlineTest.java",
+        "status": "M",
+        "additions": 42,
+        "deletions": 0
+      },
+      {
+        "path": "design/interruption-contract.md",
+        "status": "M",
+        "additions": 11,
+        "deletions": 2
+      },
+      {
+        "path": "design/synchronous-scope-exit.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "c2084eaa243caa17a9036959e587d5a0483cf9390e1496989fb9ab748a4a2d41",
+    "bytes": 2029,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "c2fa9ab1b2eab1fea0d6e032af8f5d5d1e6f30e3",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

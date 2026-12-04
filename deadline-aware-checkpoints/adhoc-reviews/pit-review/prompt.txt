@@ -1,0 +1,9 @@
+You are an independent reviewer of mutation-testing dispositions. Repository: /Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/deadline-aware-checkpoints (Java 8 library), revision 6130a33c. Read the PIT record verification/pit-audit/2026-12-03-deadline-aware-checkpoints.md, the raw XML under verification/pit-audit/2026-12-03-deadline-aware-checkpoints/reports/, the policy verification/pit.md, and the production source under core/src/main/java/io/github/monadrome/parallelinscope/ (Checkpoints.java, CancellationHooks.java, CancellationToken.java, ExecutionPhaseHintFuture.java, TaskSubmissions.java, TaskGroup.java). Do not run Maven or modify files.
+
+Check each disposition on new lines:
+1. Each TIMED_OUT labelled "expected mutation-induced liveness failure": is the stated liveness mechanism correct for that mutant in the source, and is the mutant reproduced as TIMED_OUT in focused-timeouts.xml (or KILLED in focused-taskgroup.xml)?
+2. Each "equivalent" SURVIVED: is the equivalence proof correct for all contract-permitted inputs and interleavings? Name any input or interleaving where original and mutant behave observably differently.
+3. The "unreachable" SURVIVED: is the factory really unused by production code?
+4. Do the counts in the record match the XML, and is any non-KILLED entry on a changed line left without a disposition?
+
+Report only concrete problems, each with the mutant, why the disposition is wrong or unproven, severity (blocking / non-blocking), and the fix. Then give a one-line verdict per category: approved / not approved. Be concise.

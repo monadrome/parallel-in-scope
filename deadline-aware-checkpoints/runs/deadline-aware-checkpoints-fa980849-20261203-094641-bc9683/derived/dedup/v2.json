@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "deadline-aware-checkpoints-fa980849-20261203-094641-bc9683",
+  "version": 2,
+  "createdAt": "2026-12-03T10:10:33.557Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0",
+        "kiro:2"
+      ],
+      "note": "timed adapter absorbs an earlier non-deadline cancellation once the deadline also passed"
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "kiro:0"
+      ],
+      "note": "abort before cascade lets the resource exception settle the future as a user failure"
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "kiro:1"
+      ],
+      "note": "adapter returns its result while a window interrupt is in flight"
+    },
+    {
+      "clusterId": "C04",
+      "findingIds": [
+        "kiro:3"
+      ],
+      "note": "one hook's failed interrupt skips the remaining hooks"
+    }
+  ]
+}
