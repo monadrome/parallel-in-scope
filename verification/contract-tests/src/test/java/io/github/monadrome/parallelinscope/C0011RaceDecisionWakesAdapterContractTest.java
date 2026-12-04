@@ -10,6 +10,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +52,7 @@ class C0011RaceDecisionWakesAdapterContractTest {
         AtomicReference<Thread> adapterThread = new AtomicReference<>();
         SignallingLatch blocker = new SignallingLatch(adapterEntered, adapterThread);
         AtomicLong cancellationTriggeredNanos = new AtomicLong();
+        AtomicBoolean cancellationTriggered = new AtomicBoolean();
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         ExecutorService caller = Executors.newSingleThreadExecutor();
         Future<BatchRaceResult<String>> call = caller.submit(() -> par.raceK(
@@ -69,6 +71,7 @@ class C0011RaceDecisionWakesAdapterContractTest {
                     await(adapterEntered);
                     awaitWaiting(adapterThread);
                     cancellationTriggeredNanos.set(System.nanoTime());
+                    cancellationTriggered.set(true);
                     return "winner";
                 },
                 options("race-adapter", Duration.ofSeconds(30))));
@@ -83,7 +86,7 @@ class C0011RaceDecisionWakesAdapterContractTest {
                     .as("caller executor termination")
                     .isTrue();
         }
-        assertThat(cancellationTriggeredNanos.get()).isPositive();
+        assertThat(cancellationTriggered.get()).isTrue();
         assertThat(System.nanoTime() - cancellationTriggeredNanos.get())
                 .as("completion after race decision")
                 .isLessThan(SECONDS.toNanos(2));
