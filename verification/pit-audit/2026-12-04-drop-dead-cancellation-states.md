@@ -24,6 +24,9 @@ a window interrupt that escapes its adapter call.
 - Scope run at `9ca91f95`, focused run at `bbb22702`; production, tests, and configuration are
   identical at both (`9ca91f95` adds only this record). JDK 25.0.4.1, PIT 1.30.2, no history
   input. Commands: `2026-12-04-drop-dead-cancellation-states/run-meta/commands.sh`.
+- The branch was then rebased onto `dev/v0.6.0` at `408cd6a1`, which adds only
+  `adr/0014-logging-backend-boundary.md`; `9ca91f95` became `160c0f22`, and
+  `git diff 9ca91f95 160c0f22 -- core pom.xml .mvn scripts/run-pit-core.sh` is empty.
 
 ## Results
 
