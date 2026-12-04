@@ -1,0 +1,19 @@
+verification/pit-audit/2026-12-03-deadline-aware-checkpoints.md
+  s_1a1374c3757c28::t_c7196683dd3357 1-69,71-111,113-121,125-160,163-165,168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "fe38a6946fc661d57ca18a226358f7d64f9b3d50",
+  "prompts": {},
+  "sessions": {
+    "s_1a1374c3757c28": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_3065f8ed-8d95-4469-b25f-e12c06251f96",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0010EnclosingCancellationWakesNestedAdapterContractTest.java
+  s_dd655c49db6e01::t_e16438cb6d647f 1-11,15-50,55-56,59-65,67-76,80-81,98-112,126-129,149,84,124,148
+  s_b6d92218d0a19f::t_8ff6331de998c7 113-115,116-120,122-123
+  s_b6d92218d0a19f::t_10a7cb73ac7e59 12-14,51,54,57-58,66,77,79,82-83,85-97,121,125,131-133,135,137-138,140-143,145-147
+  s_b6d92218d0a19f::t_0acb7c354c88f3 52-53
+  s_b6d92218d0a19f::t_92edec3811daf4 78
+  s_b6d92218d0a19f::t_c1ed6f7c0e1e83 134,136,139,144
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0012FailFastClosesAbortOnSiblingThreadContractTest.java
+  s_dd655c49db6e01::t_e962e2e8f21197 1-11,13-50,52-55,58-60,62-63,65,73-77,90-114,80,89
+  s_b6d92218d0a19f::t_64017e68f9d37e 12,56-57,78-79,81-88
+  s_b6d92218d0a19f::t_04c8eccc2bb71f 51
+  s_b6d92218d0a19f::t_2e7b59a783825e 61,64,66-72
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0011RaceDecisionWakesAdapterContractTest.java
+  s_dd655c49db6e01::t_f1eafb27bf90e7 1-10,14-49,54,57-61,63-68,72-73,90-104,118-121,141,76,116,140
+  s_b6d92218d0a19f::t_b38fca79a303f0 105-107,108-112,114-115
+  s_b6d92218d0a19f::t_eb4947fdc0f50b 11-13,50,53,55-56,62,69,71,74-75,77-89,113,117,123-125,127,129-130,132-135,137-139
+  s_b6d92218d0a19f::t_4176fd529e1b0f 51-52
+  s_b6d92218d0a19f::t_d280359e920385 70
+  s_b6d92218d0a19f::t_bcc6102aebea87 126,128,131,136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "9c3af06b1adb7972d678f80e27d5cebf766bce5b",
+  "prompts": {},
+  "sessions": {
+    "s_b6d92218d0a19f": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_dbe26fde-e38e-44d6-9bea-8ee29e52a19c",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_dd655c49db6e01": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_41a91725-cf13-473a-8a0b-be8b930e005e",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
