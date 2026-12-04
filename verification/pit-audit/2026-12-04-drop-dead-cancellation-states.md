@@ -51,8 +51,10 @@ The removed `set(DONE)` has no mutation site left.
 
 ### On unchanged lines
 
-Each entry matches, by class, method, mutator, and description, a disposition in
-`2026-12-03-deadline-aware-checkpoints.md`, whose arguments do not depend on the two edited lines.
+Each entry except the `WaitWindow#close` spin-condition timeout matches, by class, method, mutator,
+and description, a disposition in `2026-12-03-deadline-aware-checkpoints.md`, whose arguments do not
+depend on the two edited lines. That timeout is dispositioned here from the source and the focused
+run.
 
 - `SURVIVED`, **equivalent**: `Checkpoints#awaitUntil` (`TRUE_RETURNS` on `return true`,
   `FALSE_RETURNS` on both `return false`; constant for the same constant); `Checkpoints$Wait#begin`
