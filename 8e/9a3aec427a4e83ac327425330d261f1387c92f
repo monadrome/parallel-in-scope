@@ -1,0 +1,25 @@
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0013OutsideRegistrationAndNullAbortContractTest.java
+  s_dd655c49db6e01::t_26a7fa057ba57d 1-23
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0011RaceDecisionWakesAdapterContractTest.java
+  s_dd655c49db6e01::t_f1eafb27bf90e7 1-90
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0012FailFastClosesAbortOnSiblingThreadContractTest.java
+  s_dd655c49db6e01::t_e962e2e8f21197 1-96
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0010EnclosingCancellationWakesNestedAdapterContractTest.java
+  s_dd655c49db6e01::t_e16438cb6d647f 1-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "8e9a3aec427a4e83ac327425330d261f1387c92f",
+  "prompts": {},
+  "sessions": {
+    "s_dd655c49db6e01": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_41a91725-cf13-473a-8a0b-be8b930e005e",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
