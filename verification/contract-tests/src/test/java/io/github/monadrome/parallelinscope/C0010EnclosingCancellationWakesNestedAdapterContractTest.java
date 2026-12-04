@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +53,7 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
         AtomicReference<Thread> adapterThread = new AtomicReference<>();
         SignallingLatch blocker = new SignallingLatch(adapterEntered, adapterThread);
         AtomicLong cancellationTriggeredNanos = new AtomicLong();
+        AtomicBoolean cancellationTriggered = new AtomicBoolean();
         AtomicReference<TaskBatchResult<Object>> nestedResult = new AtomicReference<>();
         AtomicReference<Throwable> nestedThrown = new AtomicReference<>();
         ExecutorService caller = Executors.newSingleThreadExecutor();
@@ -77,6 +79,7 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
                     await(adapterEntered);
                     awaitWaiting(adapterThread);
                     cancellationTriggeredNanos.set(System.nanoTime());
+                    cancellationTriggered.set(true);
                     throw new IllegalStateException("outer failure");
                 },
                 options("outer-failure", Duration.ofSeconds(30))));
@@ -91,7 +94,7 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
                     .as("caller executor termination")
                     .isTrue();
         }
-        assertThat(cancellationTriggeredNanos.get()).isPositive();
+        assertThat(cancellationTriggered.get()).isTrue();
         assertThat(System.nanoTime() - cancellationTriggeredNanos.get())
                 .as("completion after enclosing cancellation")
                 .isLessThan(SECONDS.toNanos(2));
