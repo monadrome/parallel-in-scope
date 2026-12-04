@@ -407,7 +407,7 @@
     }
   ],
   "interventions": {
-    "asks": 1,
+    "asks": 2,
     "corrections": 1
   },
   "usage": {
@@ -415,5 +415,5 @@
     "cost": null,
     "currency": null
   },
-  "notes": "PIT and assurance blocked on one caller-limit boundary mutant awaiting maintainer disposition"
+  "notes": "Maintainer accepted the caller-limit boundary mutant as residual (PIT pass); assurance candidates promoted as C-0010..C-0013 in a follow-up PR"
 }
