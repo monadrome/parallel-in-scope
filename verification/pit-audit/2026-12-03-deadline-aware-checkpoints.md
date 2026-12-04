@@ -109,7 +109,7 @@ statuses stay `TIMED_OUT`.
   another transition had committed), so `timeoutCancel()`'s `transitionTo(TIMEOUT)` fails and does
   nothing.
 
-### `SURVIVED`: unresolved gap
+### `SURVIVED`: accepted residual limitation
 
 - `Checkpoints$Wait#ended`, `System.nanoTime() - callerDeadline >= 0` changed to `> 0` (the caller's
   own limit). The mutant differs only when the clock reading equals the limit exactly: the original
@@ -119,8 +119,9 @@ statuses stay `TIMED_OUT`.
   `true` under the mutant. No test can force the equal reading, because caller timeouts are measured
   on `System.nanoTime()` with no seam. The original matches the JDK's timed waits, which treat zero
   remaining time as elapsed. Impact: a one-tick timing boundary of a caller's own timeout, with no
-  effect on deadlines (read on the scope's clock) or attribution. Next action: a maintainer
-  disposition (accept as a residual nonblocking limitation, or add a caller-clock seam).
+  effect on deadlines (read on the scope's clock) or attribution. The maintainer accepted it as a
+  residual nonblocking limitation on 2026-12-03, rejecting a caller-clock seam in `Checkpoints` as
+  test-only API for a one-tick boundary.
 
 ### `SURVIVED`: unreachable through supported paths
 
@@ -157,11 +158,12 @@ Disposition: unchanged by this change, which neither adds nor removes their evid
 Two independent reviewers (Kimi k3.1-pro and GPT-5.6-sol), different families from the implementer
 (Claude), checked every disposition on a modified line against the source and the XML. Both approved
 the liveness, unreachable, and count dispositions, and both rejected an earlier equivalence claim for
-the `Checkpoints$Wait#ended` boundary mutant, which this record now lists as an unresolved gap.
+the `Checkpoints$Wait#ended` boundary mutant, which the maintainer then accepted as a residual
+nonblocking limitation.
 
 ## Status
 
-`blocked`, pending the maintainer disposition of the `Checkpoints$Wait#ended` boundary mutant. Every
+`pass`. The `Checkpoints$Wait#ended` boundary mutant is an accepted residual limitation. Every
 other mutant on a modified line is `KILLED`, an expected mutation-induced liveness failure with a
 focused reproduction, a proven equivalent, or unreachable through supported paths. The
 unchanged-line entries keep their earlier dispositions.
