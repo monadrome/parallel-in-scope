@@ -1,0 +1,33 @@
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0010EnclosingCancellationWakesNestedAdapterContractTest.java
+  s_b6d92218d0a19f::t_92edec3811daf4 78
+  s_b6d92218d0a19f::t_0acb7c354c88f3 52-53
+  s_b6d92218d0a19f::t_10a7cb73ac7e59 12-14,51,54,57-58,66,77,79,82-97,131-133,135,137-138,140-143,145-147
+  s_b6d92218d0a19f::t_8ff6331de998c7 116-125
+  s_b6d92218d0a19f::t_c1ed6f7c0e1e83 134,136,139,144
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0011RaceDecisionWakesAdapterContractTest.java
+  s_b6d92218d0a19f::t_bcc6102aebea87 126,128,131,136
+  s_b6d92218d0a19f::t_eb4947fdc0f50b 11-13,50,53,55-56,62,69,71,74-89,123-125,127,129-130,132-135,137-139
+  s_b6d92218d0a19f::t_d280359e920385 70
+  s_b6d92218d0a19f::t_b38fca79a303f0 108-117
+  s_b6d92218d0a19f::t_4176fd529e1b0f 51-52
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0012FailFastClosesAbortOnSiblingThreadContractTest.java
+  s_b6d92218d0a19f::t_64017e68f9d37e 12,56-57,78-89
+  s_b6d92218d0a19f::t_04c8eccc2bb71f 51
+  s_b6d92218d0a19f::t_2e7b59a783825e 61,64,66-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "5f2f5218cbb86eb56c8fbbc388871f9ce10f4b7a",
+  "prompts": {},
+  "sessions": {
+    "s_b6d92218d0a19f": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_dbe26fde-e38e-44d6-9bea-8ee29e52a19c",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
