@@ -499,7 +499,7 @@
       "claim": "A cancellation that commits after an adapter's entry check but before its window's listener can observe it is not lost: the adapter re-reads the token after opening the window and throws instead of waiting.",
       "method": "code-proof",
       "note": "Gap justification: the window sits between the entry check and the token read in Wait.begin; no deterministic test pauses there.",
-      "proof": "Wait.begin opens the window (adding it to the execution's hooks, whose token listener is already registered) and then reads token.state(). A commit ordered before that read is seen by the read, and the adapter throws without waiting. A commit ordered after it runs the listener, whose iteration of the ConcurrentHashMap key set starts after the CAS and so observes the window added before the read; the listener interrupts through the window. Either way the cancellation reaches the adapter."
+      "proof": "Wait.begin opens the window (adding it to the execution's hooks, whose token listener is already registered) and then reads token.state(). A commit ordered before that read is seen by the read, and the adapter throws without waiting. A commit ordered after it runs the listener, whose iteration of the hooks ConcurrentLinkedQueue starts after the CAS; the queue's weakly consistent iterator reflects every element added before the iterator was created, so it observes the window added before the read; the listener interrupts through the window. Either way the cancellation reaches the adapter."
     },
     {
       "id": "abort-reread-after-register",
