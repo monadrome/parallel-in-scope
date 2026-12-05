@@ -1,0 +1,23 @@
+adr/0014-logging-backend-boundary.md
+  s_3dee3fd666a1ce::t_88e7e7cc502a73 137-154
+docs/en/reference/diagnostics.md
+  s_3dee3fd666a1ce::t_88e7e7cc502a73 44-95
+docs/zh/reference/diagnostics.md
+  s_3dee3fd666a1ce::t_88e7e7cc502a73 35-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "1b0a8619938311be0d341c41eb2a45990e45d997",
+  "prompts": {},
+  "sessions": {
+    "s_3dee3fd666a1ce": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_63226f15-3cb1-47e4-a796-7905be2e97b2",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
