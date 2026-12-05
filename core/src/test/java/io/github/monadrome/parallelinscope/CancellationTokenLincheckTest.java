@@ -19,6 +19,10 @@ import org.junit.jupiter.api.Timeout;
  * invariant that must hold in every interleaving: the winning transition is exactly one terminal
  * state, bound work is cancelled either by the winning transition or by the bind callback, and a
  * state listener observes the terminal transition exactly once.
+ *
+ * <p>The request-link race runs under the relaxed Java Memory Model: its two sides each publish one
+ * field and then read the other side's, which only {@code volatile} keeps from both reading stale
+ * values.
  */
 @SuppressWarnings("FutureReturnValueIgnored")
 @Timeout(120)
@@ -33,7 +37,7 @@ public class CancellationTokenLincheckTest {
 
     @Test
     void cancelRacingBindAlwaysCancelsBoundWork() {
-        Lincheck.runConcurrentTest(10_000, () -> {
+        Lincheck.runConcurrentTest(10_000, LincheckModels.sequentialConsistency(), () -> {
             CancellationToken token = CancellationToken.create();
             SettableFuture<Void> submission = SettableFuture.create();
             AtomicInteger notifications = new AtomicInteger();
@@ -56,7 +60,7 @@ public class CancellationTokenLincheckTest {
 
     @Test
     void parentCancelRacingChildBindAlwaysCancelsChildWork() {
-        Lincheck.runConcurrentTest(10_000, () -> {
+        Lincheck.runConcurrentTest(10_000, LincheckModels.sequentialConsistency(), () -> {
             PreparedStates.TokenPair tokens = PreparedStates.parentChild();
             CancellationToken parent = tokens.parent();
             CancellationToken child = tokens.child();
@@ -77,6 +81,33 @@ public class CancellationTokenLincheckTest {
             assertState("task", verifyNotNull(bound.get()).isCancelled());
             assertState("submission", submission.isCancelled());
             assertState("child listener notifications " + notifications.get(), notifications.get() == 1);
+        });
+    }
+
+    /*
+     * cancelOn publishes its link and then reads the state; the commit CASes the state and then reads
+     * the link. Without a happens-before edge between the link write and the commit's read, both
+     * sides can miss each other, and the link survives the commit. A later signal then reports the
+     * token as cancelled by its caller although the explicit cancel() won.
+     */
+    @Test
+    void cancelOnRacingCommitAlwaysSeversTheLink() {
+        Lincheck.runConcurrentTest(10_000, LincheckModels.relaxedJava(), () -> {
+            CancellationToken token = CancellationToken.create();
+            SettableFuture<Void> signal = SettableFuture.create();
+            AtomicReference<CancellationToken.RequestCancellationLink> link = new AtomicReference<>();
+
+            Thread linker = new Thread(() -> link.set(token.cancelOn(signal)));
+            Thread canceller = new Thread(() -> token.cancel());
+            linker.start();
+            canceller.start();
+            join(linker);
+            join(canceller);
+            signal.set(null);
+
+            verifyNotNull(link.get());
+            assertState("token state " + token.state(), token.state() == CancellationToken.State.CANCELLED);
+            assertState("cancelled by caller after a losing request link", !token.cancelledByCaller());
         });
     }
 
