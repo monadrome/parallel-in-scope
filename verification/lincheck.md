@@ -50,7 +50,7 @@ snapshot tracker then fails on JDK module access while walking Mockito's
 dispatcher. A fresh fork that never loads Mockito avoids the interaction.
 
 The POM also pins `byte-buddy`/`byte-buddy-agent` to the version Mockito 5.24
-declares. Lincheck 3.7's transitive 1.14.12 does not recognize the JDK 25
+declares. Lincheck 4.0's transitive 1.14.12 does not recognize the JDK 25
 class-file version and otherwise breaks Mockito's inline mock maker even in the
 default execution.
 
