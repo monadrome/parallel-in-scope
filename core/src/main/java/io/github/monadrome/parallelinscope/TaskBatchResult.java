@@ -41,9 +41,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class TaskBatchResult<T> {
     private final String batchName;
-    private final List<ImmediateResult<T>> results;
+    private final ImmutableList<ImmediateResult<T>> results;
     private final List<@Nullable TaskExitObservation<T>> completions;
-    private final Map<String, Integer> unexitedExecutions;
+    private final ImmutableMap<String, Integer> unexitedExecutions;
     private final ScopeTermination termination;
 
     TaskBatchResult(
@@ -73,7 +73,7 @@ public final class TaskBatchResult<T> {
     }
 
     /** Terminal values or failures in input order. */
-    public List<ImmediateResult<T>> results() {
+    public ImmutableList<ImmediateResult<T>> results() {
         return results;
     }
 
@@ -96,7 +96,7 @@ public final class TaskBatchResult<T> {
     }
 
     /** Executions whose exit was not confirmed at return, counted by task name. */
-    public Map<String, Integer> unexitedExecutions() {
+    public ImmutableMap<String, Integer> unexitedExecutions() {
         return unexitedExecutions;
     }
 
@@ -154,7 +154,7 @@ public final class TaskBatchResult<T> {
     }
 
     /** Counts task-level termination branches without conflating cancellation causes. */
-    public Map<TaskTermination.Kind, Integer> terminationKindCounts() {
+    public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
         EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
         for (ImmediateResult<T> result : results) {
             counts.merge(result.termination().kind(), 1, Integer::sum);

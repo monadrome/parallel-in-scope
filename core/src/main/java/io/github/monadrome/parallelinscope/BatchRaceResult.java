@@ -6,7 +6,6 @@ import com.google.common.collect.ImmutableMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -36,23 +35,23 @@ import org.jspecify.annotations.Nullable;
 public final class BatchRaceResult<T> {
 
     private final String batchName;
-    private final List<ImmediateResult<T>> results;
+    private final ImmutableList<ImmediateResult<T>> results;
     private final List<@Nullable TaskExitObservation<T>> completions;
-    private final Map<String, Integer> unexitedExecutions;
+    private final ImmutableMap<String, Integer> unexitedExecutions;
     private final ScopeTermination termination;
-    private final List<Integer> winnerIndices;
+    private final ImmutableList<Integer> winnerIndices;
 
     BatchRaceResult(TaskBatchResult<T> elements, ScopeTermination termination, List<Integer> winnerIndices) {
         this.batchName = elements.batchName();
         this.results = elements.results();
         this.completions = elements.completions();
-        this.unexitedExecutions = ImmutableMap.copyOf(elements.unexitedExecutions());
+        this.unexitedExecutions = elements.unexitedExecutions();
         this.termination = Verify.verifyNotNull(termination, "race termination is derived before freezing");
         this.winnerIndices = ImmutableList.copyOf(winnerIndices);
     }
 
     /** Terminal values or failures of every candidate, in input order. */
-    public List<ImmediateResult<T>> results() {
+    public ImmutableList<ImmediateResult<T>> results() {
         return results;
     }
 
@@ -75,7 +74,7 @@ public final class BatchRaceResult<T> {
     }
 
     /** Executions whose exit was not confirmed at return, counted by task name. */
-    public Map<String, Integer> unexitedExecutions() {
+    public ImmutableMap<String, Integer> unexitedExecutions() {
         return unexitedExecutions;
     }
 
@@ -84,7 +83,7 @@ public final class BatchRaceResult<T> {
      * holds exactly {@code k} distinct positions; an unsuccessful race holds the successes it
      * accepted before it stopped, possibly none.
      */
-    public List<Integer> winnerIndices() {
+    public ImmutableList<Integer> winnerIndices() {
         return winnerIndices;
     }
 

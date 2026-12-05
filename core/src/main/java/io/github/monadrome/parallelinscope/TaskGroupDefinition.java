@@ -77,7 +77,7 @@ final class TaskGroupDefinition {
     }
 
     /** The plain members in declaration order. */
-    List<Slot> members() {
+    ImmutableList<Slot> members() {
         return members;
     }
 

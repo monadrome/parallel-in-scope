@@ -10,7 +10,6 @@ import com.google.common.util.concurrent.MoreExecutors;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -71,8 +70,8 @@ class ExecutorWaitGraphTest {
                 Long.MAX_VALUE);
     }
 
-    private static List<Set<ParId>> ids(String... names) {
-        List<Set<ParId>> ids = new ArrayList<>();
+    private static List<ImmutableSet<ParId>> ids(String... names) {
+        List<ImmutableSet<ParId>> ids = new ArrayList<>();
         for (String name : names) {
             ids.add(ImmutableSet.of(ParId.of(name)));
         }
@@ -195,9 +194,9 @@ class ExecutorWaitGraphTest {
 
     @Test
     void aComponentRequiresACycleWithOneWitnessPerWait() {
-        ImmutableList<Set<ParId>> cycle = ImmutableList.<Set<ParId>>of(ImmutableSet.of(ParId.of("a")));
+        ImmutableList<ImmutableSet<ParId>> cycle = ImmutableList.of(ImmutableSet.of(ParId.of("a")));
         assertThatThrownBy(() -> new ExecutorWaitReport.Component(
-                        ImmutableSet.of(), cycle, ImmutableList.<Set<ParId>>of(), ImmutableList.<String>of()))
+                        ImmutableSet.of(), cycle, ImmutableList.<ImmutableSet<ParId>>of(), ImmutableList.<String>of()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("needs a cycle");
         assertThatThrownBy(() -> new ExecutorWaitReport.Component(

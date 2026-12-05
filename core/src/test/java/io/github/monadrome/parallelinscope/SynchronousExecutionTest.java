@@ -112,6 +112,7 @@ class SynchronousExecutionTest {
     }
 
     @Test
+    @SuppressWarnings("DoNotCall") // asserts the runtime guard behind the immutable type
     void groupExposesNonNullCombineNamedResultsAndExecutionIdentity() throws Exception {
         TaskKey<Integer> left = TaskKey.named("left");
         TaskKey<Integer> right = TaskKey.named("right");
