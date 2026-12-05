@@ -52,9 +52,10 @@ By default, available real CLIs on `PATH` are auto-selected; fixtures are never 
 Select seats from what runs on this machine today, not from a fixed model list. A full review
 needs two reviewer seats whose model families differ from the implementer's and from each
 other ([review procedure](../project-delivery/references/review.md)); a lightweight review needs
-one seat that differs from the implementer. Both also meet the review-score threshold in that
-procedure when the host registry defines scores. Done when every seat has a concrete, pinned model
-whose family is known and whose smoke prompt answered, and the seats meet that threshold.
+one seat that differs from the implementer. Both also meet the review-strength requirement in that
+procedure (score sum or seat count) when the host registry defines scores. Done when every seat has
+a concrete, pinned model whose family is known and whose smoke prompt answered, and the seats meet
+that requirement.
 
 When the host has a model registry (for example a user-level `llm-aware` skill) that records
 each model's family, channel, and recent availability, take steps 1-3 from it and its

@@ -13,12 +13,16 @@ the reviewer seat, say so and mark the review accordingly instead of silently
 running a same-model review.
 
 - When the host model registry (for example the user-level `llm-aware` skill) assigns review
-  scores, the seats' summed scores must exceed its threshold for the change: one threshold for
+  scores, the seats must meet its strength requirement for the change: one threshold for
   a code change (as defined in `verification/delivery-ledger.md`), one for any other change.
-  Each model counts once, a seat in the implementer's model family scores 0, and the
-  implementer's own model never takes a seat. Add seats until the sum exceeds the threshold, on
-  top of the seat counts below; when available seats cannot reach it, record the review as
-  blocked.
+  Each model counts once, a seat in the implementer's model family scores 0 (the registry's
+  exceptions, such as opus and haiku, apply), and the implementer's own model never takes a
+  seat. The requirement is met when the seats' summed scores exceed the score threshold, or,
+  when the registry also defines a seat-count threshold, when the number of valid seats
+  reaches it (an equal count qualifies). A valid seat is a distinct model that scores above 0.
+  This gate decides only the strength requirement and is additional to the seat and family
+  requirements below, which still apply in full. Add seats until one path is met; when available
+  seats cannot meet either path, record the review as blocked on this ground.
 - A mechanical or documentation-only change uses a lightweight review of the diff,
   referenced paths, cited commands, and route classification. It does not require
   the full adversarial review unless another route also applies.
