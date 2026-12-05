@@ -202,17 +202,6 @@ _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str
     {(f"{_CORE_TESTS}ScopeTerminationTest.java", "V2", "accumulatorRejectsASuccessPrimaryTermination")}
 )
 
-# Unpinned refactoring-review detectors are marked rather than refused (opt-in --require-pinned); the
-# three cases asserting the refusal are replaced by tests of the marking and the opt-in refusal.
-_UNPINNED_MARKING_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
-    ("scripts/tests/test_refactoring_review.py", "V2", name)
-    for name in (
-        "MergeTest.test_findings_without_a_valid_seat_are_not_evidence",
-        "DetectTest.test_detect_refuses_unpinned_or_seatless_detectors",
-        "DetectTest.test_merge_excludes_detectors_whose_latest_attempt_was_unpinned",
-    )
-)
-
 # The agent workflow moved to the maintainer's private workflow repository together with the
 # tests of its engines and skill scripts (refactoring-review, llm-review-bench, the assurance
 # verifier and its promoted regressions, the review-explainer page checker), which run there now.
@@ -247,7 +236,6 @@ _WORKFLOW_SEPARATION_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
 
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     _WORKFLOW_SEPARATION_EXCEPTIONS
-    | _UNPINNED_MARKING_EXCEPTIONS
     | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
     | _TASK_STATE_REMOVAL_EXCEPTIONS
@@ -256,27 +244,6 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     | _GLOBAL_SLOT_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ALIAS_REMOVAL_EXCEPTIONS
     | _ENQUEUED_REMOVAL_EXCEPTIONS
-    | frozenset(
-    ("scripts/tests/test_verify_run.py", "V2", f"VerifyRunAcceptedExceptionTest.{method}")
-    for method in (
-        "test_accepts_status_allowed_by_adapter",
-        "test_rejects_status_not_allowed_by_adapter",
-        "test_rejects_missing_adapter_policy",
-        "test_accepts_pass_without_exceptions",
-        "test_rejects_missing_final_gate",
-        "test_rejects_duplicate_final_gate",
-        "test_rejects_failing_final_gate",
-        "test_rejects_pass_with_accepted_exceptions_without_exceptions",
-        "test_rejects_pass_with_unreported_exceptions",
-        "test_rejects_content_after_final_gate",
-        "test_rejects_non_pass_required_gate",
-        "test_rejects_status_checks_mismatch",
-        "test_rejects_v1_schema",
-        "test_rejects_non_utf8_report",
-        "test_rejects_empty_required_gates_and_checks",
-        "test_rejects_adapter_required_gate_mismatch",
-    )
-    )
 )
 NON_EXCEPTIBLE_RULES = frozenset({"V6"})
 

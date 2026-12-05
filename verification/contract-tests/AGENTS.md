@@ -14,7 +14,10 @@ The implementation agent works from that report and the owning contract rather t
 
 ## Module conventions
 
-The `contract-first-assurance` promotion phase owns eligibility and audit artifacts for additions.
+The promotion step of Contract-Derived Verification
+([delivery rules](../../contributing/delivery.md#contract-derived-verification)) decides which
+candidates are eligible and keeps the audit artifacts for each addition; the contributor's workflow
+carries it out.
 Assign the next unused four-digit contract ID. Name the class `Cnnnn<Subject>ContractTest`, put
 `@Tag("C-nnnn")` immediately above it, and keep the two IDs equal. Contract IDs are unique across
 classes; one class may contain several tests for its contract. Every class must have at least one
