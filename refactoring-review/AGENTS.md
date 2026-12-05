@@ -61,7 +61,9 @@ fix the lens file in a separate change.
   one exception: config keys the base lacks are taken from the head and listed in the plan's
   `configKeysFromHead`, so a change can add a setting the script needs without changing any
   existing value.
-- Changing [config.json](config.json), the templates, or the script requires
-  `python3 -m unittest discover -s scripts -t scripts`; changing the Markdown requires
-  `python3 scripts/check-doc-refs.py` and `python3 scripts/check-local-links.py`.
+- Changing [config.json](config.json) or the templates requires running the engine's own tests
+  against this directory and a `plan` on a sample committed diff, both in the contributor's
+  workflow, plus `python3 scripts/check-project-baseline.py` when `defaultBase` changes; changing
+  the Markdown requires `python3 scripts/check-doc-refs.py` and
+  `python3 scripts/check-local-links.py`.
 - Cite code by symbol, never by line number, and never by commit hash.

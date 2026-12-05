@@ -84,8 +84,8 @@ restrictive gate wins. If the task crosses into a gated route, stop and reclassi
 | User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, and review applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, contract-derived verification, PIT, or any gate; use it to skip a PR that rule 1 or another route requires |
 | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
 | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
-| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer` | Leave a design decision unrecorded or outside the PR |
-| Cancellation, interruption, deadline, visibility, context propagation, executor binding, or queue behavior | State invariants/interleavings; test every race using shared fixtures; run registered race-claim checks, full suite, and adversarial review | Treat compilation or one green run as proof |
+| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer`; contract-derived verification per the [delivery rules](contributing/delivery.md#contract-derived-verification) | Leave a design decision unrecorded or outside the PR |
+| Cancellation, interruption, deadline, visibility, context propagation, executor binding, or queue behavior | State invariants/interleavings; test every race using shared fixtures; run registered race-claim checks, full suite, and adversarial review; contract-derived verification per the [delivery rules](contributing/delivery.md#contract-derived-verification) | Treat compilation or one green run as proof |
 | Documentation/site only | Check diff, referenced paths and commands; run `python3 scripts/check-doc-refs.py`; lightweight independent review | Run Java tests or formatting unless another route applies |
 | Dependency/build | Patch/minor: dependency audit (`python3 scripts/check-dependency-updates.py`), `mvn test`, local runtime-consumer matrix. New dependency or major upgrade: the same checks on a PR, flagged under `Needs maintainer` | Push a new dependency or major upgrade directly to the development line |
 | Release, snapshot, merge into `main`, or issue-runner delivery | Maintainer action, or `design/issue-automation.md` for the runner | Initiate, push, or merge outside that route |
@@ -142,8 +142,9 @@ before editing that content.
 Every non-empty change gets an independent review before delivery: a reviewer other than the
 author covers the complete diff, including metadata. An agent-authored change is reviewed on a
 different model family than its author. A failed, timed-out, or unreadable review is blocked,
-not clean; confirmed findings are fixed in follow-up commits and re-reviewed. The project does
-not prescribe review tooling.
+not clean; confirmed findings are fixed in follow-up commits and re-reviewed. A code change gets
+the refactoring review in the [delivery rules](contributing/delivery.md) first. The project
+does not prescribe review tooling.
 
 ## Adversarial Review
 

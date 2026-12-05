@@ -49,8 +49,12 @@ delete its branch once the pushed tip contains the change.
 - Behavior-changing commits or PR descriptions list every contract MUST/MUST NOT added or
   changed. Verification/workflow contract commits use explicit `MUST:` and `MUST NOT:` body
   lines. No changed contract section may be silently omitted.
-- **Refactoring commits:** behavior-preserving refactors found after a behavior commit land as
-  separate `refactor:` commits with unchanged test assertions.
+- **Refactoring review:** a code change gets one refactoring-review pass after its behavior
+  commit and before independent review, against the rules in `refactoring-review/`; its
+  `AGENTS.md` defines applicability, detector scope, and the run report. Documentation-only and
+  comment-only diffs do not count. Accepted behavior-preserving refactors land as separate
+  `refactor:` commits with unchanged test assertions; those commits do not trigger another pass.
+  The engine that runs the pass comes from the contributor's workflow.
 - **Committed-tree preflight:** after the initial commit, inspect the exact committed tree.
   For code changes, run every CI/CD job reproducible
   locally, regardless of the selected task route: documentation, Maven, runtime-consumer,
@@ -64,6 +68,54 @@ delete its branch once the pushed tip contains the change.
   Analysis drafts are temporary inputs; commit them only when explicitly requested, under
   `design/analysis/`. Harvest conclusions before deleting them. Dormant proposals live under
   `design/archive/proposal/` and are not default reading.
+
+## Contract-Derived Verification
+
+The public API/documented-contract and concurrency routes need verification derived from the
+contract independently of the implementation: a fresh context that sees only the frozen contract
+and the public API writes candidate tests, and they run against the real implementation. How the
+run is carried out belongs to the contributor's workflow; eligible regressions are promoted into
+`verification/contract-tests/` under its `AGENTS.md`.
+
+Classify the semantic effect of the complete diff, not its number of files, lines, or methods.
+
+**Run required** when any condition holds:
+
+- observable behavior or requirements change, including preconditions, outcomes, exceptions,
+  ordering, lifecycle, resource ownership, cancellation, deadline, context, executor, queue,
+  visibility, or interleaving semantics;
+- implementation changes affect those behaviors or a shared mechanism behind them, including
+  behavior-preserving refactors of concurrency-sensitive code;
+- test or oracle changes weaken, remove, or replace evidence for those behaviors;
+- the implementing or reviewing model identifies an unresolved contract gap, inadequate
+  behavioral evidence, possible silent false success, or another reason independent
+  contract-derived verification would add signal.
+
+**Skip eligible** only when none of them holds. Examples include a mechanical public method
+signature change with unchanged behavioral and concurrency semantics,
+documentation edits that leave library requirements unchanged, or agent-workflow edits that
+change neither library runtime contracts nor their behavioral evidence. A signature change that
+alters overload resolution, nullability, callback semantics, or any other observable contract is
+not mechanical.
+
+Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
+holds in the initial commit message, or in the PR description when an existing PR carries the
+work; when the delivery is recorded in the ledger, copy the same disposition into its note. The
+independent reviewer records confirmation against the complete diff. If the author or the
+reviewer cannot establish that no required condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
+required**; an unreviewed or unrecorded skip does not satisfy the gate.
+
+A required run has no waiver. It runs after the initial commit, so its frozen scope is committed.
+A run that cannot finish is reported blocked with its exact cause. A run passes only on its own
+final pass verdict; a failed, blocked, inconclusive, or missing result does not pass. An earlier
+run remains valid after later commits only when its frozen scope still covers the semantic diff
+and every later change is independently confirmed skip-eligible; otherwise rerun it, and never
+rewrite its frozen inputs to make an old result cover a new head.
+
+Running this verification for every mechanical API or documentation edit was rejected because
+its cost buys no new behavioral evidence. Letting diff size or the implementer alone waive the
+run was rejected because small semantic changes can be high-risk and correlated implementation
+and test assumptions are the blind spot this gate addresses.
 
 ## Delivery And CI
 
@@ -107,7 +159,8 @@ delete its branch once the pushed tip contains the change.
      `git range-diff <old base>..<old head> <new base>..<new head>` to show what the resolution
      changed, and rerun the checks of every applicable route.
   4. Rerun the checks whose inputs the incoming commits changed. Head-bound results such as PIT
-     and assurance are not fresh after a rebase unless their own freshness rules say so. Any
+     and contract-derived assurance runs are not fresh after a rebase unless their own freshness
+     rules say so. Any
      unpushed commit made after a conflict review, such as a fix for a failed check, returns to
      step 3, so the review covers the head that is pushed.
   5. Rerun the ownership check on the final head; stop on failure. Push with

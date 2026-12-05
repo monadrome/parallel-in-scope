@@ -12,11 +12,10 @@ The raw evidence stays where the tools write it: llm-review-bench runs under
 `.review-benchmark/runs/` or `.agents/reviews/`, refactoring-review runs under
 `.agents/reviews/`, PIT reports under build output such as
 `core/target/pit-reports/mutations.xml` and archived per [PIT
-verification](pit.md) before cleanup. Review run directories are different:
-delivery commits their audit records (raw logs, agent output, and snapshots
-excluded) with matching gold to the `llm-ledger` branch before removing the
-worktree (the maintainer workflow archives them there), so the review
-audit trail survives cleanup. The record still copies the counts at delivery
+verification](pit.md) before cleanup. Review run directories may be archived
+by the contributor's workflow (the maintainer's commits their audit records,
+without raw logs, agent output, or snapshots, to the `llm-ledger` branch) so
+the review audit trail survives worktree cleanup. The record still copies the counts at delivery
 time.
 
 `scripts/process-metrics.py` writes and reads the records. Its tests are

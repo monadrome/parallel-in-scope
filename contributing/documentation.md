@@ -125,7 +125,8 @@ merge into contract rules, and rejected or downgraded findings with their reason
 [decision-log.md](../design/decision-log.md); reverse verifications, PIT classifications, and round
 transcripts are not archived — the commit message records the round's outcome.
 Baseline reading for later review rounds: read the decision-log and the document body first.
-How the review itself runs belongs to the contributor's workflow (root `AGENTS.md`, Review).
+How the review itself runs belongs to the contributor's workflow (Independent Review and
+Adversarial Review in the root `AGENTS.md`).
 
 ## Document maintenance principles
 

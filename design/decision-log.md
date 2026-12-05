@@ -760,6 +760,21 @@ contracts were condensed; the retained findings became rules in those contracts.
 
 The remaining verification tasks are in [BACKLOG.md](../BACKLOG.md).
 
+### Agent workflow kept out of the repository (2026-12-05, maintainer decision)
+
+The maintainer's skills, the refactoring-review engine, and the review benchmark CLI with its
+contract (formerly `design/llm-review-benchmark.md`) live in a private workflow repository that
+installs into checkouts through ignored paths. The repository keeps the rules and gates every
+workflow must satisfy: `refactoring-review/`, `contributing/`, `verification/`, the scripts, and
+CI. The benchmark's own decisions and rejected alternatives moved with its contract.
+
+- Tracking the skills was rejected: it pointed every contributor at one workflow and forced every
+  worktree to carry it.
+- A committed hook for local extensions was rejected: each harness already reads an untracked
+  local instruction file.
+- Moving the refactoring-review rules with the engine was rejected: the engine reads them from
+  the review base commit, which needs them tracked here, and other contributors benefit from them.
+
 ## Harvested analysis inputs
 
 ### Commit-date rewrite not pursued (2026-11-15)
