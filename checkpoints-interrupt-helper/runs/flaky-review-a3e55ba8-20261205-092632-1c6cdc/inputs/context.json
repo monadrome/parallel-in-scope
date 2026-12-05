@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "flaky-review-a3e55ba8-20261205-092632-1c6cdc",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T09:26:33.285Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/flaky-review",
+    "name": "flaky-review",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "00f66d116d8901f5c7d91340615af16280fad195",
+    "head": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "00f66d116d8901f5c7d91340615af16280fad195",
+    "to": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "label": "00f66d11..a3e55ba8"
+  },
+  "objective": {
+    "subject": "test: stop two timing races in the interruptBlockedTake helper",
+    "body": "CI failed once in interruptAfterTheDeadlineExpiredCommitsTheTimeoutAndAcknowledgesIt\n(InterruptedException from interrupter.join). Reproduced with a 500-run loop\nunder CPU load: 8 failures before the fix, 0 in 1000 runs after.\n\n- The checkpoint restores the interrupt flag, and Thread.join throws on a set\n  flag while the interrupter thread is still finishing; clear the flag before\n  joining as well as after.\n- The test's 50 ms deadline made the adapter's real-time wait last 50 ms, so a\n  slow first run could wake inside the gap between the clock advance and the\n  interrupt and throw \"deadline expired\" with no InterruptedException cause. Use\n  a 30 s deadline and advance 31 s, as the test's own comment intends.\n- Wait for the caller to be parked inside the queue, not in any wait, before\n  acting, and allow 10 s under load.\n\nassurance: SKIPPED (test-helper timing only; no library behaviour or oracle\nchanges).\n\nreview: SKIPPED (maintainer said ff; three review seats timed out on provider errors)."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "57de05fd7617b495500c5c1a65ee81cdf3c5c6230739984256793eaa8bb58b75",
+    "bytes": 3846,
+    "files": [
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "status": "M",
+        "additions": 17,
+        "deletions": 7
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "5fbe51462e5e82a70e7146b68c03deae6e1be03e5d0fcdb9cf30072c84bd5925",
+    "bytes": 1489,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

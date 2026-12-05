@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "fix-interrupt-helper-543bf254-20261205-095247-30867a",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T09:52:49.477Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/fix-interrupt-helper",
+    "name": "fix-interrupt-helper",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "faaa754de8f8df9d91373e614053cd71f3748b09",
+    "head": "543bf254ee2cf7798ac89e964d9a171362e14c39",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "faaa754de8f8df9d91373e614053cd71f3748b09",
+    "to": "543bf254ee2cf7798ac89e964d9a171362e14c39",
+    "label": "faaa754d..543bf254"
+  },
+  "objective": {
+    "subject": "test: make the interruptBlockedTake helper survive late interrupts and failures",
+    "body": "Review of a3e55ba8 found three remaining helper races. All are test-only.\n\n- The cancel callback and the helper's explicit interrupt can both reach the\n  caller, so a late second interrupt could still abort the cleanup join. Join\n  uninterruptibly; the interrupter's last action is its interrupt, so none is\n  pending once it has ended.\n- A failure in the interrupter (a timed-out await or a failed callback\n  assertion) skipped the interrupt and stranded the caller until its deadline,\n  now 30 s. Interrupt in a finally block and rethrow the failure from the\n  caller thread.\n- The cleanup could leave a running interrupter behind. Assert it ended.\n\nVerified with a 500-run loop of each helper user under CPU load: 1000 passes,\n0 failures. PIT on Checkpoints*, CancellationHooks* and CancellationToken*\nover the a3e55ba8 head shows the same 215 killed, 7 survived and 15 timed out\nas before that commit.\n\nassurance: pending reviewer confirmation of the skip (test-helper hardening;\nno library behaviour or oracle change)."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "99321a153190c974581a451fed99dc3141f66b5cb6a942e6ebe6b4e8227a600c",
+    "bytes": 4338,
+    "files": [
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "status": "M",
+        "additions": 29,
+        "deletions": 15
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "0084b6633e20825ba45015bfcac159d7d28a0492038cee7853bacb94e6a7c7fc",
+    "bytes": 1747,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "543bf254ee2cf7798ac89e964d9a171362e14c39",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

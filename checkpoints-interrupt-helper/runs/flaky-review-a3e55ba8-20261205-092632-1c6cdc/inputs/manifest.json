@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "flaky-review-a3e55ba8-20261205-092632-1c6cdc",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T09:26:33.293Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/flaky-review",
+    "name": "flaky-review",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "00f66d116d8901f5c7d91340615af16280fad195",
+    "head": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "00f66d116d8901f5c7d91340615af16280fad195",
+    "to": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "label": "00f66d11..a3e55ba8"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "57de05fd7617b495500c5c1a65ee81cdf3c5c6230739984256793eaa8bb58b75",
+    "bytes": 3846,
+    "files": [
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "status": "M",
+        "additions": 17,
+        "deletions": 7
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "5fbe51462e5e82a70e7146b68c03deae6e1be03e5d0fcdb9cf30072c84bd5925",
+    "bytes": 1489,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "3c98f410bc3aa1b587aeb270bc825c0a51aad66b2c4eaa4a40980ba8bc6db09a",
+    "bytes": 2648
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

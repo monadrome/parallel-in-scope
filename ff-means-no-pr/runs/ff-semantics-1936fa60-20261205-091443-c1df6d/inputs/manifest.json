@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "ff-semantics-1936fa60-20261205-091443-c1df6d",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T09:14:44.119Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/ff-semantics",
+    "name": "ff-semantics",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "head": "1936fa609a4ceafa4235da44f5d9dc8332c8018e",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "to": "1936fa609a4ceafa4235da44f5d9dc8332c8018e",
+    "label": "419ff551..1936fa60"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "f1a3658c82c88e7f8416d6a1e65fa912e5de1389dbf1bd56d5ee13d65b02c216",
+    "bytes": 4285,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "02c85b85571787f18c35d7f593fd013a5376dec134077ae211bb2988c501fe6e",
+    "bytes": 1233,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "dba51114ae641d29541f62119f565b083f1f7cb02d53fcdd5979cf780dca5b9a",
+    "bytes": 2549
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "1936fa609a4ceafa4235da44f5d9dc8332c8018e",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

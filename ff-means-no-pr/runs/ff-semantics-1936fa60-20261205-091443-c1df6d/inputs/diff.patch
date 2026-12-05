@@ -1,0 +1,47 @@
+diff --git a/.agents/skills/project-delivery/references/workflow.md b/.agents/skills/project-delivery/references/workflow.md
+index 283bd572..5a24d497 100644
+--- a/.agents/skills/project-delivery/references/workflow.md
++++ b/.agents/skills/project-delivery/references/workflow.md
+@@ -88,7 +88,8 @@ evidence, then remove the worktree and delete its branch:
+ 
+ ## Delivery And CI
+ 
+-- **Direct development delivery** (changes the root `AGENTS.md` Delivery path sends directly):
++- **Direct development delivery** (changes the root `AGENTS.md` Delivery path sends directly, and
++  any change the user delivers with `ff` except one that Delivery path rule 1 sends through a PR):
+   rebase onto the freshly fetched development tip, rerun
+   checks whose inputs incoming commits changed, and fast-forward push. On rejection, repeat
+   from the rebase. Root approvals still govern releases, deployment, and `main` integration.
+@@ -99,8 +100,8 @@ evidence, then remove the worktree and delete its branch:
+   branch and the pull request. Only the maintainer pushes such a change directly; an agent does not,
+   and no approval it records in a commit body changes that.
+ - **Core-code PR, named branch, or existing PR:** push a separate branch when the root
+-  `AGENTS.md` Delivery path requires a PR, the user names a branch, or an open PR already carries
+-  the work. Update the PR description and verification for its final
++  `AGENTS.md` Delivery path requires a PR and the user did not say `ff`, the user names a branch, or
++  an open PR already carries the work. Update the PR description and verification for its final
+   commits with the [pull-request skill](../../pull-request/SKILL.md). Contributors without write
+   access open a PR per `CONTRIBUTING.md`.
+ - **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip.
+diff --git a/AGENTS.md b/AGENTS.md
+index 392d1ff2..47d7355e 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -44,7 +44,7 @@ Follow each pointer when its stated condition applies; leave other references un
+ A request for analysis authorizes analysis, not applying its proposals; documentation sync is
+ the one standing exception (Current Development Line).
+ 
+-For **every modification** outside the `ff` route, use the project-level
++For **every modification**, including one delivered with `ff`, use the project-level
+ [project-delivery skill](.agents/skills/project-delivery/SKILL.md) before editing. It owns the
+ delivery sequence and its completion criteria. Read-only questions use the subject routes only.
+ Required project skills are tracked in `.worktreeinclude.yaml`. A new worktree must pass its
+@@ -83,7 +83,7 @@ restrictive gate wins. If the task crosses into a gated route, stop and reclassi
+ 
+ | Request shape | Route | Do not |
+ |---|---|---|
+-| User says `ff` for a quick fix or simple change | Edit directly, narrow check for the touched files, commit; skip proposals, workflows, and independent/adversarial review. If the change enters a gated row below, stop and say so | Use `ff` on your own initiative or to bypass a gate the user did not waive |
++| User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, review, and ledger step applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, assurance, PIT, or any gate; use it for a change that Delivery path rule 1 sends through a PR |
+ | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
+ | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
+ | Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md); decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer` | Leave a design decision unrecorded or outside the PR |

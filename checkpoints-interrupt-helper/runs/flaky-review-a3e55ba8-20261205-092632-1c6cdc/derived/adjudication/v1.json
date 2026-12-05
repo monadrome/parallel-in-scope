@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "flaky-review-a3e55ba8-20261205-092632-1c6cdc",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-12-05T09:48:50.086Z",
+  "judge": {
+    "kind": "agent",
+    "name": "main-agent",
+    "model": "claude-sonnet-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "neutral",
+      "goldLabelIds": [],
+      "rationale": "True that the new test never reaches the poll-timeout branch, but PIT over Checkpoints*, CancellationHooks*, CancellationToken* at a3e55ba8 gave the same 215/7/15 raw counts as before and no mutant lost its killer; CheckpointsDeadlineTest#aRealTimeWaitThatEndsBeforeTheScopeClockReachesTheDeadlineWaitsAgain covers the branch.",
+      "confidence": 0.8
+    },
+    {
+      "clusterId": "C02",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Read CheckpointsTest at a3e55ba8: interruptAfterTheTokenCommittedIsAnAcknowledgement cancels the token (hook interrupts the caller) and the helper interrupts again; the helper cleared the flag before an interruptible join. Fixed in d62807f5 with joinUninterruptibly.",
+      "confidence": 0.9
+    },
+    {
+      "clusterId": "C03",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "An exception in await or beforeInterrupt skipped caller.interrupt() and left the caller in a 30 s take (seen once in a loop run). Fixed in d62807f5 with a finally interrupt and rethrow.",
+      "confidence": 0.9
+    },
+    {
+      "clusterId": "C04",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "join(2000) did not verify termination while the await could last 10 s. Fixed in d62807f5.",
+      "confidence": 0.8
+    }
+  ]
+}

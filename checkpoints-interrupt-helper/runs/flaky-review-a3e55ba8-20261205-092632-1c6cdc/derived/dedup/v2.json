@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "flaky-review-a3e55ba8-20261205-092632-1c6cdc",
+  "version": 2,
+  "createdAt": "2026-12-05T09:48:50.041Z",
+  "method": "imported",
+  "note": "imported: agent adjudication",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0"
+      ],
+      "note": "deadline test no longer drives the empty-poll branch"
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "kiro:0"
+      ],
+      "note": "late second interrupt can abort the cleanup join"
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "kiro:1"
+      ],
+      "note": "interrupter failure strands the caller"
+    },
+    {
+      "clusterId": "C04",
+      "findingIds": [
+        "kiro:2"
+      ],
+      "note": "stale interrupter after the bounded join"
+    }
+  ]
+}

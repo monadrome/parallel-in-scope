@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "ff-semantics-e388165f-20261205-091905-65f695",
+  "version": 1,
+  "createdAt": "2026-12-05T09:20:49.520Z",
+  "method": "identity",
+  "note": "each finding is its own cluster; semantic deduplication requires explicit clusters input",
+  "clusters": []
+}

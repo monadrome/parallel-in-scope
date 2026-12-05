@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "ff-semantics-e388165f-20261205-092325-22a5b9",
+  "status": "completed",
+  "createdAt": "2026-12-05T09:23:29.706Z",
+  "updatedAt": "2026-12-05T09:24:49.723Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T09:23:29.758Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-05T09:23:29.765Z",
+            "endedAt": "2026-12-05T09:24:02.777Z",
+            "durationMs": 32587,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-05T09:24:02.869Z"
+      },
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-05T09:23:29.765Z",
+            "endedAt": "2026-12-05T09:24:49.478Z",
+            "durationMs": 79340,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-05T09:24:49.496Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T09:24:49.575Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T09:24:49.634Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T09:24:49.702Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-12-05T09:23:29.706Z",
+      "error": null
+    }
+  },
+  "eventSeq": 24
+}

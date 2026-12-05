@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "ff-semantics-1936fa60-20261205-091443-c1df6d",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T09:14:44.112Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/ff-semantics",
+    "name": "ff-semantics",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "head": "1936fa609a4ceafa4235da44f5d9dc8332c8018e",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "to": "1936fa609a4ceafa4235da44f5d9dc8332c8018e",
+    "label": "419ff551..1936fa60"
+  },
+  "objective": {
+    "subject": "docs: define ff as delivery without a PR, not as a reduced gate set",
+    "body": "The ff row told agents to skip workflows and independent or adversarial\nreview. The maintainer's meaning is narrower: ff drops only the PR that\nDelivery path rule 2 requires for core executable or test code.\n\nMUST: A change delivered with ff follows the project-delivery skill and every\nroute, check, review, assurance, PIT and ledger step of its own route.\nMUST: ff replaces only the PR that Delivery path rule 2 requires.\nMUST NOT: Treat ff as waiving a review, an assurance run or skip confirmation,\nPIT, or a ledger record.\nMUST NOT: Use ff for a change that Delivery path rule 1 sends through a PR\n(protected paths, issue runner, contributors without write access,\nPermissions-routed changes, a direct low-level concurrency primitive, Chinese\nmaintainer content).\nMUST NOT: Use ff on the agent's own initiative."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "f1a3658c82c88e7f8416d6a1e65fa912e5de1389dbf1bd56d5ee13d65b02c216",
+    "bytes": 4285,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "02c85b85571787f18c35d7f593fd013a5376dec134077ae211bb2988c501fe6e",
+    "bytes": 1233,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "1936fa609a4ceafa4235da44f5d9dc8332c8018e",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

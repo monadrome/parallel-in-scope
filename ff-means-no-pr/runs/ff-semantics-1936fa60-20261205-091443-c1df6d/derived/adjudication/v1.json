@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "ff-semantics-1936fa60-20261205-091443-c1df6d",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-12-05T09:22:58.535Z",
+  "judge": {
+    "kind": "agent",
+    "name": "main-agent",
+    "model": "claude-sonnet-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "confirmed",
+      "goldLabelIds": [],
+      "rationale": "Read workflow.md at 1936fa60: the ff clause in the Core-code PR bullet applied to every Delivery path requirement and the direct-delivery bullet excluded only rule 1, contradicting the AGENTS.md ff row. Fixed by e388165f.",
+      "confidence": 1
+    }
+  ]
+}

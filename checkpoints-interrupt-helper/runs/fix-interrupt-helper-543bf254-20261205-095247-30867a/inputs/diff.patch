@@ -1,0 +1,72 @@
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java
+index 3769231a..6807aa3f 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java
+@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ import static org.awaitility.Awaitility.await;
+ 
+ import com.google.common.base.Ticker;
++import com.google.common.util.concurrent.Uninterruptibles;
+ import java.time.Duration;
+ import java.util.Arrays;
+ import java.util.concurrent.ArrayBlockingQueue;
+@@ -115,18 +116,25 @@ class CheckpointsTest {
+     private static Throwable interruptBlockedTake(MultiTaskContext context, Runnable beforeInterrupt) throws Exception {
+         Thread caller = Thread.currentThread();
+         AtomicReference<Throwable> thrown = new AtomicReference<>();
++        AtomicReference<Throwable> interrupterFailure = new AtomicReference<>();
+         Thread interrupter = new Thread(() -> {
+-            // A take under a deadline waits with a timeout, so the parked state is TIMED_WAITING.
+-            // The queue frame shows the caller is parked in the take, not in an unrelated wait such
+-            // as class loading, which would let the interrupt arrive before the take starts.
+-            await().atMost(10, TimeUnit.SECONDS)
+-                    .until(() -> (caller.getState() == Thread.State.WAITING
+-                                    || caller.getState() == Thread.State.TIMED_WAITING)
+-                            && Arrays.stream(caller.getStackTrace())
+-                                    .anyMatch(
+-                                            frame -> frame.getClassName().equals(ArrayBlockingQueue.class.getName())));
+-            beforeInterrupt.run();
+-            caller.interrupt();
++            try {
++                // A take under a deadline waits with a timeout, so the parked state is TIMED_WAITING.
++                // The queue frame shows the caller is parked in the take, not in an unrelated wait
++                // such as class loading, which would let the interrupt arrive before the take starts.
++                await().atMost(10, TimeUnit.SECONDS)
++                        .until(() -> (caller.getState() == Thread.State.WAITING
++                                        || caller.getState() == Thread.State.TIMED_WAITING)
++                                && Arrays.stream(caller.getStackTrace())
++                                        .anyMatch(frame ->
++                                                frame.getClassName().equals(ArrayBlockingQueue.class.getName())));
++                beforeInterrupt.run();
++            } catch (Throwable failure) {
++                interrupterFailure.set(failure);
++            } finally {
++                // Always release the caller: a failure above must not leave it parked until its deadline.
++                caller.interrupt();
++            }
+         });
+         interrupter.start();
+         try {
+@@ -138,12 +146,18 @@ class CheckpointsTest {
+                 }
+             });
+         } finally {
+-            // The checkpoint restores the interrupt flag, and join() throws on a set flag while the
+-            // interrupter is still finishing: clear it before joining, and again for a late interrupt.
+-            Thread.interrupted();
+-            interrupter.join(2000L);
++            // The checkpoint restores the interrupt flag and the cancel callback may have interrupted
++            // the caller too, so an interruptible join could be aborted by an early or a late
++            // interrupt. The interrupter's last action is its interrupt, so once it has ended none
++            // is pending and the flag can be cleared.
++            Uninterruptibles.joinUninterruptibly(interrupter, 20, TimeUnit.SECONDS);
+             Thread.interrupted();
+         }
++        assertThat(interrupter.isAlive()).as("the interrupter has finished").isFalse();
++        Throwable failure = interrupterFailure.get();
++        if (failure != null) {
++            throw new AssertionError("the interrupter failed before it interrupted the caller", failure);
++        }
+         return verifyNotNull(thrown.get());
+     }
+ 

@@ -1,0 +1,1 @@
+{"agent":"all","summary":"The modified helper keeps the interrupter's hand-built interrupt protocol, now with failure capture and a bounded uninterruptible join. The added synchronization uses appropriate existing mechanisms, and no behavior-preserving concurrency or test-structure refactoring qualifies within the diff.","findings":[]}

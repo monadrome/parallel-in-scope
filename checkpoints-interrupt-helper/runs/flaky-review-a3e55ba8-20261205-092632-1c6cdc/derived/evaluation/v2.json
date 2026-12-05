@@ -1,0 +1,192 @@
+{
+  "schemaVersion": "llm-review-bench/evaluation/v1",
+  "runId": "flaky-review-a3e55ba8-20261205-092632-1c6cdc",
+  "version": 2,
+  "createdAt": "2026-12-05T09:48:50.131Z",
+  "inputs": {
+    "dedupVersion": 2,
+    "adjudicationVersion": 1,
+    "goldVersion": 1,
+    "reviews": [
+      {
+        "agent": "codex",
+        "attempt": 1,
+        "sha256": "2719f62f6c70ec7e5e20b2b5bcf9ff210909149bbc8ac59920541e143e77085d"
+      },
+      {
+        "agent": "kiro",
+        "attempt": 1,
+        "sha256": "1133842535e9d3f73e263db252cf9c4155b04ed382da3288d6430162b8542780"
+      }
+    ]
+  },
+  "case": {
+    "mode": "live",
+    "source": "commit",
+    "rerunOf": null,
+    "openWorld": true,
+    "base": "00f66d116d8901f5c7d91340615af16280fad195",
+    "head": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "fixCommit": null,
+    "goldStatus": "open-world",
+    "goldEligibleLabels": 0
+  },
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 79882,
+    "systemsWithUsage": 1,
+    "systemsTotal": 2,
+    "costsByCurrency": []
+  },
+  "systems": {
+    "codex": {
+      "identity": {
+        "agent": "codex",
+        "version": "codex-cli 0.169.0",
+        "provider": "kimi-code-cn",
+        "model": "kimi-code-cn/k3.1-pro",
+        "revision": null,
+        "effort": "high"
+      },
+      "status": "completed",
+      "durationMs": 177628,
+      "attempts": 1,
+      "timeout": false,
+      "findings": {
+        "total": 1,
+        "adjudicated": 1,
+        "confirmed": 0,
+        "rejected": 0,
+        "neutral": 1,
+        "uncertain": 0,
+        "pending": 0
+      },
+      "rates": {
+        "confirmed": 0,
+        "rejected": 0,
+        "neutral": 1,
+        "uncertain": 0
+      },
+      "recall": {
+        "knownFix": null,
+        "knownFixHits": null,
+        "knownFixEligible": null,
+        "regression": null,
+        "regressionHits": null,
+        "regressionEligible": null,
+        "reason": "open-world case: no gold labels"
+      },
+      "goldHits": [],
+      "usage": {
+        "inputTokens": null,
+        "outputTokens": null,
+        "totalTokens": 79882,
+        "cost": null,
+        "currency": null
+      },
+      "error": null
+    },
+    "kiro": {
+      "identity": {
+        "agent": "kiro",
+        "version": "kiro-cli 3.8.2",
+        "provider": "kiro",
+        "model": "gpt-5.6-sol",
+        "revision": null,
+        "effort": null
+      },
+      "status": "completed",
+      "durationMs": 462445,
+      "attempts": 1,
+      "timeout": false,
+      "findings": {
+        "total": 3,
+        "adjudicated": 3,
+        "confirmed": 3,
+        "rejected": 0,
+        "neutral": 0,
+        "uncertain": 0,
+        "pending": 0
+      },
+      "rates": {
+        "confirmed": 1,
+        "rejected": 0,
+        "neutral": 0,
+        "uncertain": 0
+      },
+      "recall": {
+        "knownFix": null,
+        "knownFixHits": null,
+        "knownFixEligible": null,
+        "regression": null,
+        "regressionHits": null,
+        "regressionEligible": null,
+        "reason": "open-world case: no gold labels"
+      },
+      "goldHits": [],
+      "usage": null,
+      "error": null
+    }
+  },
+  "union": {
+    "clusters": {
+      "total": 4,
+      "adjudicated": 4,
+      "confirmed": 3,
+      "rejected": 0,
+      "neutral": 1,
+      "uncertain": 0,
+      "pending": 0
+    },
+    "findings": {
+      "total": 4,
+      "adjudicated": 4,
+      "confirmed": 3,
+      "rejected": 0,
+      "neutral": 1,
+      "uncertain": 0,
+      "pending": 0
+    },
+    "rates": {
+      "confirmed": 0.75,
+      "rejected": 0,
+      "neutral": 0.25,
+      "uncertain": 0
+    },
+    "findingRates": {
+      "confirmed": 0.75,
+      "rejected": 0,
+      "neutral": 0.25,
+      "uncertain": 0
+    },
+    "recall": {
+      "knownFix": null,
+      "knownFixHits": null,
+      "knownFixEligible": null,
+      "regression": null,
+      "regressionHits": null,
+      "regressionEligible": null,
+      "reason": "open-world case: no gold labels"
+    },
+    "goldHits": []
+  },
+  "aggregate": {
+    "micro": {
+      "confirmed": 0.75,
+      "rejected": 0,
+      "neutral": 0.25,
+      "uncertain": 0
+    },
+    "macro": {
+      "confirmed": 0.5,
+      "rejected": 0,
+      "neutral": 0.5,
+      "uncertain": 0
+    },
+    "systemsAdjudicated": 2
+  },
+  "notes": [
+    "open-world case: no gold labels and no recall values"
+  ]
+}

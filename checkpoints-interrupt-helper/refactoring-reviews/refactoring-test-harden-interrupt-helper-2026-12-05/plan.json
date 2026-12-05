@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "baseRef": "origin/dev/v0.6.0",
+  "base": "33b701a1361604fd0478fc135dce148e6d056bf2",
+  "head": "d62807f587c6563674e05ca0712d8c945db1db13",
+  "rulesSource": "base",
+  "configKeysFromHead": [],
+  "evaluation": {
+    "stage": "gray-evaluation",
+    "purpose": "attention-routing evidence; not a quality score or CI gate",
+    "complexity": {
+      "version": "complexity-metrics/v1",
+      "stage": "gray-evaluation",
+      "purpose": "attention-routing evidence; not a quality score or CI gate",
+      "base": "33b701a1361604fd0478fc135dce148e6d056bf2",
+      "head": "d62807f587c6563674e05ca0712d8c945db1db13",
+      "scope": "core/src/main/java/io/github/monadrome/parallelinscope",
+      "thresholds": {
+        "cyclomatic": 10,
+        "codeLines": 80,
+        "maxNesting": 4,
+        "deltaCyclomatic": 2,
+        "deltaCodeLines": 10,
+        "deltaMaxNesting": 1
+      },
+      "summary": {
+        "methods": 0,
+        "touchedCandidates": 0,
+        "injectedCandidates": 0
+      },
+      "candidates": [],
+      "omittedCandidates": 0,
+      "status": "completed"
+    }
+  },
+  "required": true,
+  "reason": "1 code file(s), 19 changed code line(s)",
+  "totals": {
+    "codeFiles": 1,
+    "codeLines": 19
+  },
+  "files": [
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+      "class": "test",
+      "codeLines": 19,
+      "commentLines": 11
+    }
+  ],
+  "skippedFiles": [],
+  "lenses": [
+    "C",
+    "T"
+  ],
+  "mode": "single",
+  "agents": [
+    {
+      "id": "all",
+      "lenses": [
+        "C",
+        "T"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java"
+      ],
+      "codeLines": 19,
+      "budget": 8,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/interruption-contract.md",
+        "adr/0012-contract-and-implementation-comment-layers.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-test-harden-interrupt-helper-2026-12-05/agents/all/diff.patch",
+      "brief": ".agents/reviews/refactoring-test-harden-interrupt-helper-2026-12-05/agents/all/brief.md",
+      "findings": ".agents/reviews/refactoring-test-harden-interrupt-helper-2026-12-05/agents/all/findings.json"
+    }
+  ],
+  "uncovered": [],
+  "limits": {
+    "singleAgentMaxLines": 80,
+    "perLensMaxLines": 400,
+    "shardLines": 200,
+    "minShardLines": 40,
+    "maxAgents": 6,
+    "findingBudget": 12,
+    "singleAgentBudget": 8,
+    "minBudgetPerAgent": 2,
+    "wholeDiffLensMinBudget": 3,
+    "refactorGrowthRatio": 0.3,
+    "maxAcceptedFindings": 5
+  }
+}

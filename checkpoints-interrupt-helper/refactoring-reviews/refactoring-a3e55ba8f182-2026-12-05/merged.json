@@ -1,0 +1,28 @@
+{
+  "agents": [
+    {
+      "id": "all",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    }
+  ],
+  "findings": [],
+  "conflicts": [],
+  "uncovered": [],
+  "totals": {
+    "findings": 0,
+    "byTier": {
+      "T0": 0,
+      "T1": 0,
+      "T2": 0
+    },
+    "incompleteAgents": 0,
+    "notPinnedAgents": 0
+  }
+}

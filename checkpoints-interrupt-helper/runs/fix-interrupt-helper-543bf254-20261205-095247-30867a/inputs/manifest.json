@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "fix-interrupt-helper-543bf254-20261205-095247-30867a",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T09:52:49.554Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/fix-interrupt-helper",
+    "name": "fix-interrupt-helper",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "faaa754de8f8df9d91373e614053cd71f3748b09",
+    "head": "543bf254ee2cf7798ac89e964d9a171362e14c39",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "faaa754de8f8df9d91373e614053cd71f3748b09",
+    "to": "543bf254ee2cf7798ac89e964d9a171362e14c39",
+    "label": "faaa754d..543bf254"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "99321a153190c974581a451fed99dc3141f66b5cb6a942e6ebe6b4e8227a600c",
+    "bytes": 4338,
+    "files": [
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java",
+        "status": "M",
+        "additions": 29,
+        "deletions": 15
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "0084b6633e20825ba45015bfcac159d7d28a0492038cee7853bacb94e6a7c7fc",
+    "bytes": 1747,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "de834c4ac567c9ec27ebd06a44e3c85ee5e374c02abdcbed0af9b70712128756",
+    "bytes": 2704
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "543bf254ee2cf7798ac89e964d9a171362e14c39",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "ff-semantics-1936fa60-20261205-091443-c1df6d",
+  "version": 2,
+  "createdAt": "2026-12-05T09:22:58.494Z",
+  "method": "imported",
+  "note": "imported: agent adjudication: all four findings state the same mechanism, ff skipping a PR required by rule 1 or another route through the workflow.md clauses",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0",
+        "codex:1",
+        "kiro:0",
+        "kiro:1"
+      ],
+      "note": "workflow.md Direct development delivery and Core-code PR clauses let ff skip PRs that rule 1 or another route requires"
+    }
+  ]
+}

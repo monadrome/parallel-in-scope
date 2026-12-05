@@ -1,0 +1,65 @@
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java
+index 1e72ec69..3769231a 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsTest.java
+@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
+ 
+ import com.google.common.base.Ticker;
+ import java.time.Duration;
++import java.util.Arrays;
+ import java.util.concurrent.ArrayBlockingQueue;
+ import java.util.concurrent.CancellationException;
+ import java.util.concurrent.CompletableFuture;
+@@ -85,8 +86,9 @@ class CheckpointsTest {
+ 
+     @Test
+     void interruptAfterTheDeadlineExpiredCommitsTheTimeoutAndAcknowledgesIt() throws Exception {
+-        // The scope runs on a manual clock with no timer, so the adapter's real-time wait cannot
+-        // reach the deadline itself: only the interrupt, after the clock passes the deadline, ends it.
++        // The scope runs on a manual clock with no timer. The adapter's real-time wait lasts as long
++        // as the deadline's remaining time, so a long deadline keeps that wait from ending on its
++        // own, even on a slow machine: only the interrupt, after the clock passes the deadline, ends it.
+         AtomicLong nanos = new AtomicLong();
+         Ticker ticker = new Ticker() {
+             @Override
+@@ -95,10 +97,10 @@ class CheckpointsTest {
+             }
+         };
+         MultiTaskContext expiring = MultiTaskContext.resolve(MultiTaskContext.resolution(
+-                        BatchOptions.timeout("task", Duration.ofMillis(50)).spec(), 1)
++                        BatchOptions.timeout("task", Duration.ofSeconds(30)).spec(), 1)
+                 .ticker(ticker));
+         Throwable failure = interruptBlockedTake(expiring, () -> {
+-            nanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(60));
++            nanos.addAndGet(TimeUnit.SECONDS.toNanos(31));
+             assertThat(expiring.cancellationToken().deadlineExpired()).isTrue();
+             assertThat(expiring.cancellationToken().state()).isEqualTo(CancellationToken.State.RUNNING);
+         });
+@@ -115,9 +117,14 @@ class CheckpointsTest {
+         AtomicReference<Throwable> thrown = new AtomicReference<>();
+         Thread interrupter = new Thread(() -> {
+             // A take under a deadline waits with a timeout, so the parked state is TIMED_WAITING.
+-            await().atMost(2, TimeUnit.SECONDS)
+-                    .until(() -> caller.getState() == Thread.State.WAITING
+-                            || caller.getState() == Thread.State.TIMED_WAITING);
++            // The queue frame shows the caller is parked in the take, not in an unrelated wait such
++            // as class loading, which would let the interrupt arrive before the take starts.
++            await().atMost(10, TimeUnit.SECONDS)
++                    .until(() -> (caller.getState() == Thread.State.WAITING
++                                    || caller.getState() == Thread.State.TIMED_WAITING)
++                            && Arrays.stream(caller.getStackTrace())
++                                    .anyMatch(
++                                            frame -> frame.getClassName().equals(ArrayBlockingQueue.class.getName())));
+             beforeInterrupt.run();
+             caller.interrupt();
+         });
+@@ -131,6 +138,9 @@ class CheckpointsTest {
+                 }
+             });
+         } finally {
++            // The checkpoint restores the interrupt flag, and join() throws on a set flag while the
++            // interrupter is still finishing: clear it before joining, and again for a late interrupt.
++            Thread.interrupted();
+             interrupter.join(2000L);
+             Thread.interrupted();
+         }

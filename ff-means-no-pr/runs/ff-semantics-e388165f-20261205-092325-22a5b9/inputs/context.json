@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "ff-semantics-e388165f-20261205-092325-22a5b9",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T09:23:29.616Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/ff-semantics",
+    "name": "ff-semantics",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "head": "e388165fdde44e1bfdc45141abe84a20336a28e0",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "to": "e388165fdde44e1bfdc45141abe84a20336a28e0",
+    "label": "419ff551..e388165f"
+  },
+  "objective": {
+    "subject": "docs: limit ff to the PR that Delivery path rule 2 requires",
+    "body": "Review found the first wording let ff skip PRs that rule 1 or another\nroute requires, and made the workflow.md clauses contradict the ff row.\n\nMUST: ff replaces only the PR that Delivery path rule 2 requires for\nexecutable code or test logic under core/.\nMUST NOT: Read the direct-delivery or core-code PR clauses of workflow.md\nas letting ff skip a PR that rule 1 or another route requires."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "81fffefcffc95bef793e0864fc9f843584ebc1038d2fec2d618d85a779a026ec",
+    "bytes": 4297,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "4cb3f0453f0503f6078f9da566608fb41b26125075be88af2e88673d81a22b01",
+    "bytes": 662,
+    "source": "provided"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "e388165fdde44e1bfdc45141abe84a20336a28e0",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}
