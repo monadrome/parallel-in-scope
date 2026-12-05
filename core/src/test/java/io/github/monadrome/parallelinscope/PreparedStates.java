@@ -37,6 +37,12 @@ final class PreparedStates {
         return new TokenPair(parent, new CancellationToken(parent));
     }
 
+    /** A resolved single-task scope with a 30-second deadline and no bound work, as a running task sees it. */
+    static MultiTaskContext singleTaskScope(String name) {
+        return MultiTaskContext.resolve(MultiTaskContext.resolution(
+                BatchOptions.timeout(name, Duration.ofSeconds(30)).spec(), 1));
+    }
+
     /** Binds the token to one never-completing task future and returns it. */
     static <T> SettableFuture<T> bindSingleton(
             CancellationToken token, ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {

@@ -12,9 +12,48 @@ Use Lincheck for cancellation, publication, and handoff windows that a repeated
 `Thread` start/join race can miss. Current coverage:
 
 - `CancellationToken`: cancel vs. bind, and parent-cancel vs. child-bind with a
-  bound task and submission canceller.
+  bound task and submission canceller; `cancelOn` vs. a commit under the
+  relaxed memory model.
+- `Checkpoints`: an `onCancellation` abort and a blocking adapter's wait window
+  registered while the scope commits a cancellation.
 - Each invocation builds fresh state; the assertion is an invariant that must
   hold in every schedule, not a snapshot of one expected trace.
+
+## Settings
+
+Configure every test with the fluent setters of `LincheckSettings`, through the
+shared `LincheckModels` factory in the core test package, for example
+`new LincheckSettings().strategy(new ModelChecking().memoryModel(...))`. Do not
+use the Kotlin builder lambda or the convenience overloads that take a memory
+model or no settings. Add a new combination to `LincheckModels` instead of
+building settings inline in a test.
+
+## Memory models
+
+`LincheckModels.sequentialConsistency()` explores interleavings only: every
+field behaves as if it were `volatile`. `LincheckModels.relaxedJava()` also
+explores reads of stale values that the Java Memory Model allows, so it can show
+that a `volatile` or an atomic is required. Use the relaxed model for a
+handshake in which each side writes its own field and then reads the other
+side's, such as `cancelOn` against the commit. Its race claim
+(`cancel-on-link-publication-is-volatile`) removes the `volatile`: the test fails
+under the relaxed model and still passes under sequential consistency.
+
+The relaxed model runs on Lincheck 4.0's event-structure search, which never
+times out a timed park and does not wake a park spuriously. Code that leaves a
+park only through its timeout hangs under it. This rules out the runner exit in
+`ExecutionPhaseHintFuture.run()`, which polls `interruptDeliveryInProgress`
+with `parkNanos`: under the relaxed model the unchanged code is reported as a
+deadlock. Under sequential consistency the same test passes, but it also passed
+with the exit wait removed, so it was not added; the existing mutation-backed
+`ExecutionPhaseHintFutureTest` remains the evidence for that window.
+`enablePartialOrderReduction()` selects the same search and has the same
+limitation.
+
+The existing bind tests stay on sequential consistency. They also pass under
+the relaxed model in a fraction of the time, but switching would change the
+search behind the 10,000-invocation rule below, so it needs its own
+deliberate-break proof first.
 
 Do not model the whole executor or group lifecycle in Lincheck. The operation
 surface is too large and the timeout machinery adds real-time behavior that the
