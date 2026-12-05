@@ -889,7 +889,7 @@ try {
 
 <section class="feat" id="f25" data-feature="F25">
   <h3><span class="fid">F25</span>执行器等待报告：发现死锁风险</h3>
-  <p>每个运行时都常开地记录注册的池之间“谁同步等待谁”：池 A 里的任务代码对池 B 调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，就记一条 A → B 的等待。记录的等待第一次成环（包括池等待自己）时，运行时在自有线程上打一条 JUL <code>WARNING</code>。<code>executorWaitReport().cyclicComponents()</code> 随时可读，每个分量给出 <code>members()</code> 和一个具体的 <code>cycle()</code>，执行器用其全部 <code>ParId</code> 的集合表示；<code>toString()</code> 只打印计数。报告在运行时整个生命周期内累积，是结构性风险信号，不是死锁证明。它看不到直接提交给池的任务、锁、未注册的执行器，以及没有声明生产者 <code>Par</code> 的收养 future。测试里让被测代码跑在专用运行时上再断言。</p>
+  <p>每个运行时都常开地记录注册的池之间“谁同步等待谁”：池 A 里的任务代码对池 B 调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，就记一条 A → B 的等待。记录的等待第一次成环（包括池等待自己）时，运行时在自有线程上打一条 SLF4J <code>WARN</code>。<code>executorWaitReport().cyclicComponents()</code> 随时可读，每个分量给出 <code>members()</code> 和一个具体的 <code>cycle()</code>，执行器用其全部 <code>ParId</code> 的集合表示；<code>toString()</code> 只打印计数。报告在运行时整个生命周期内累积，是结构性风险信号，不是死锁证明。它看不到直接提交给池的任务、锁、未注册的执行器，以及没有声明生产者 <code>Par</code> 的收养 future。测试里让被测代码跑在专用运行时上再断言。</p>
   <figure>
     <svg viewBox="0 0 660 210" role="img" aria-label="执行器等待图：io 与 cpu 互相等待成环，report 自环，http 与 api 指向 io 不成环">
       <defs>

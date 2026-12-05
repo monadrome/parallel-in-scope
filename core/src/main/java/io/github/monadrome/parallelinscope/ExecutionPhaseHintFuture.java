@@ -13,9 +13,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Shared runnable future with execution-phase hints for single tasks, batches, and groups.
@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements RunnableFuture<V> {
 
-    private static final Logger LOGGER = Logger.getLogger(ExecutionPhaseHintFuture.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(ExecutionPhaseHintFuture.class);
 
     /** Cleared permanently when the execution exits or becomes ineligible to run. */
     private volatile @Nullable Callable<V> callable;
@@ -144,11 +144,13 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         } catch (Throwable failure) {
             if (failure instanceof Error) {
                 try {
-                    LOGGER.log(
-                            Level.SEVERE,
-                            failure,
-                            () -> "executor handoff threw an Error; task '" + taskLabel()
-                                    + "' never reached a worker and is failed as a submission failure");
+                    if (LOGGER.isErrorEnabled()) {
+                        LOGGER.error(
+                                "executor handoff threw an Error; task '{}' never reached a worker and is failed as"
+                                        + " a submission failure",
+                                taskLabel(),
+                                failure);
+                    }
                 } catch (Throwable ignored) {
                 }
             }
@@ -251,10 +253,13 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         } catch (Throwable failure) {
             if (!setException(failure) && isCancelled()) {
                 try {
-                    LOGGER.log(
-                            lateFailureLevel(failure),
-                            failure,
-                            () -> "task '" + taskLabel() + "' failed after cancellation");
+                    if (acknowledgesCancellation(failure)) {
+                        if (LOGGER.isDebugEnabled()) {
+                            LOGGER.debug("task '{}' failed after cancellation", taskLabel(), failure);
+                        }
+                    } else if (LOGGER.isWarnEnabled()) {
+                        LOGGER.warn("task '{}' failed after cancellation", taskLabel(), failure);
+                    }
                 } catch (Throwable ignored) {
                 }
             }
@@ -279,34 +284,33 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
     }
 
     /**
-     * Chooses the level for an execution failure that arrived after this future settled as cancelled.
+     * Decides whether an execution failure that arrived after this future settled as cancelled is
+     * the execution's acknowledgement of that cancellation, logged at debug level, rather than a late
+     * failure, logged at warn level.
      *
-     * <p>Returns {@link Level#FINE} for exactly three shapes, all with no suppressed exceptions: a
+     * <p>Returns {@code true} for exactly three shapes, all with no suppressed exceptions: a
      * {@link CheckpointCancellation}, which only {@link Checkpoints} constructs after reading a
      * committed token; any failure of an execution whose {@link Checkpoints#onCancellation} abort
      * ran, which the abort is expected to cause; and an {@link InterruptedException} thrown on this
      * run after this future's cancellation interrupt was delivered to it, with the thread's
      * interrupt flag clear. Every other failure, including an unmarked or wrapped cancellation
      * exception, any failure carrying a suppressed exception, and an {@code InterruptedException}
-     * without this run's delivery, returns {@link Level#WARNING}. Must be called on the runner
+     * without this run's delivery, returns {@code false}. Must be called on the runner
      * thread from {@link #run()}.
      *
      * @param failure the late failure; the original object is logged at either level
-     * @return {@link Level#FINE} for a cancellation acknowledgement, else {@link Level#WARNING}
+     * @return {@code true} for a cancellation acknowledgement, else {@code false}
      */
-    private Level lateFailureLevel(Throwable failure) {
+    private boolean acknowledgesCancellation(Throwable failure) {
         if (failure.getSuppressed().length != 0) {
-            return Level.WARNING;
+            return false;
         }
         if (failure instanceof CheckpointCancellation || cancellationAbortRan.getAsBoolean()) {
-            return Level.FINE;
+            return true;
         }
-        if (failure instanceof InterruptedException
+        return failure instanceof InterruptedException
                 && cancellationInterruptDelivered
-                && !Thread.currentThread().isInterrupted()) {
-            return Level.FINE;
-        }
-        return Level.WARNING;
+                && !Thread.currentThread().isInterrupted();
     }
 
     /** Names the task and its phase hint while the future is pending. */

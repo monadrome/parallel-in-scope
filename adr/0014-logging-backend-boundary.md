@@ -1,12 +1,13 @@
 # ADR 0014: Core logging stays on JUL; backend integration is the application's responsibility
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-11-08
 - Decision scope: the core library's logging API, logging backend dependencies, and the
   application-side integration boundary
 - Stability: stable
 - Category: non-core
 - Supersedes: None
+- Superseded by: [ADR 0017](0017-slf4j-core-logging.md) (core logging moves to `slf4j-api`)
 
 ## Context
 
