@@ -206,9 +206,9 @@ try (Statement statement = connection.createStatement();
 
 - 每个取消源（包括截止时间）都会触发中止，最多一次；作用域成功时从不触发。
 - 登记时作用域若已取消，立即在你的线程上执行中止并正常返回；随后的调用会因资源已关闭而失败。
-- 中止抛出的异常以 `FINE` 记录，从不改变结果。
+- 中止抛出的异常以 `DEBUG` 记录，从不改变结果。
 - 登记在你关闭它或任务结束时失效，以先到者为准。
-- 被中止的调用随后抛出的异常以 `FINE` 记录，而不是告警。
+- 被中止的调用随后抛出的异常以 `DEBUG` 记录，而不是告警。
 - 在任务之外，`onCancellation` 不登记任何东西。
 
 `onCancellation` 在 0.x 中是 beta：其形态仍可能调整。同时保留每次调用的客户端超时，最好取自 `Checkpoints.remaining()`；没有预算的调用不会被任何东西取消。
@@ -220,12 +220,12 @@ logger 上记录 `task '<name>' failed after cancellation` 并附原异常。级
 
 | 迟到异常（无 suppressed） | 级别 |
 |---|---|
-| `Checkpoints` 读到已提交的取消后抛出 | `FINE` |
-| `onCancellation` 中止已执行过的执行所抛出的任何异常 | `FINE` |
-| 本次运行中内核的取消中断唤醒 JDK 阻塞调用而抛出的原始 `InterruptedException` | `FINE` |
-| 其他：用户自建的 `CancellationException` / `LeanCancellationException`、包装后的异常、非内核引起的 `InterruptedException`、任何业务失败 | `WARNING` |
+| `Checkpoints` 读到已提交的取消后抛出 | `DEBUG` |
+| `onCancellation` 中止已执行过的执行所抛出的任何异常 | `DEBUG` |
+| 本次运行中内核的取消中断唤醒 JDK 阻塞调用而抛出的原始 `InterruptedException` | `DEBUG` |
+| 其他：用户自建的 `CancellationException` / `LeanCancellationException`、包装后的异常、非内核引起的 `InterruptedException`、任何业务失败 | `WARN` |
 
-带 suppressed 的迟到异常（典型是 try-with-resources 中 `close()` 失败）一律 `WARNING`，并附带
+带 suppressed 的迟到异常（典型是 try-with-resources 中 `close()` 失败）一律 `WARN`，并附带
 suppressed。日志级别不改变结果：取消次数读 `terminationKindCounts()` 或 `TaskTermination`，不要数告警条数。
 
 scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型的 `LeanCancellationException`，cause 为

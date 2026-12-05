@@ -178,9 +178,9 @@ The library handles the rest:
   never when the scope succeeds.
 - If the scope is already cancelled when you register, it closes the abort at once on your thread
   and returns normally; the call then fails on the closed resource.
-- An exception from the abort is logged at `FINE` and never changes the result.
+- An exception from the abort is logged at `DEBUG` and never changes the result.
 - The registration ends when you close it or when the task finishes, whichever comes first.
-- The exception the aborted call then throws is logged at `FINE`, not as a warning.
+- The exception the aborted call then throws is logged at `DEBUG`, not as a warning.
 - Outside any task, `onCancellation` registers nothing.
 
 `onCancellation` is beta in 0.x: its shape may still change. Keep a per-call client timeout as
@@ -195,13 +195,13 @@ the exception came from, never on its type:
 
 | Late exception, no suppressed exceptions | Level |
 |---|---|
-| Thrown by a `Checkpoints` call that read the committed cancellation | `FINE` |
-| Any exception from an execution whose `onCancellation` abort ran | `FINE` |
-| A raw `InterruptedException` from a JDK blocking call that the engine's cancellation interrupt woke on this run | `FINE` |
-| Anything else: your own `CancellationException` or `LeanCancellationException`, a wrapped one, an `InterruptedException` the engine did not cause, or any business failure | `WARNING` |
+| Thrown by a `Checkpoints` call that read the committed cancellation | `DEBUG` |
+| Any exception from an execution whose `onCancellation` abort ran | `DEBUG` |
+| A raw `InterruptedException` from a JDK blocking call that the engine's cancellation interrupt woke on this run | `DEBUG` |
+| Anything else: your own `CancellationException` or `LeanCancellationException`, a wrapped one, an `InterruptedException` the engine did not cause, or any business failure | `WARN` |
 
 Any late exception carrying a suppressed exception, typically a failing `close()` in
-try-with-resources, stays a `WARNING` with the suppressed failure attached. The log level never
+try-with-resources, stays a `WARN` with the suppressed failure attached. The log level never
 changes the result: read cancellation counts from `terminationKindCounts()` or `TaskTermination`, not from
 the number of warnings.
 

@@ -80,7 +80,7 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   [cancellation propagation contract](cancellation-propagation.md#every-framework-cancellation-interrupts)): the member future is a
   library-owned mirror, and when the mirror is cancelled it cancels the source with
   `wasInterrupted()` in `afterDone`. A source's listener throwing when cancelled (including an
-  `Error`) MUST only be logged `WARNING` and MUST NOT escape into the group's cancellation
+  `Error`) MUST only be logged `WARN` and MUST NOT escape into the group's cancellation
   cascade or cleanup: the cascade cancels bound futures one by one, and an escaping `Error`
   would leave the remaining members never cancelled — with the token already terminal, the
   deadline no longer firing, and `runAll()` hanging forever. A throwing listener also makes

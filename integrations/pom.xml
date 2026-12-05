@@ -22,6 +22,7 @@
              Resilience4j 2.x and Spring 6.x require Java 17. -->
         <maven.compiler.release>8</maven.compiler.release>
         <parallel-in-scope.version>0.6.0-SNAPSHOT</parallel-in-scope.version>
+        <slf4j.version>2.0.20</slf4j.version>
         <resilience4j.version>1.7.1</resilience4j.version>
         <sentinel.version>1.8.10</sentinel.version>
         <spring.version>5.3.39</spring.version>
@@ -34,6 +35,20 @@
             <groupId>io.github.monadrome</groupId>
             <artifactId>parallel-in-scope</artifactId>
             <version>${parallel-in-scope.version}</version>
+        </dependency>
+        <!-- The samples log through SLF4J, as the library does. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+        <!-- Logging backend for the library's SLF4J calls: this module is an application,
+             so it binds a provider; the library itself carries none. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>${slf4j.version}</version>
+            <scope>runtime</scope>
         </dependency>
 
         <dependency>
