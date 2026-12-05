@@ -40,8 +40,9 @@ clear the interrupt flag and ends before existing borrowed-thread restoration.
 The same handshake records the delivery for the late-failure log. Only after it reads a
 non-null runner, and only after `interrupt()` returns normally, the cancelling thread writes the
 future's own volatile `cancellationInterruptDelivered` flag, before it clears the in-progress
-flag. On the late-failure path the runner first waits for the in-progress flag to clear, then
-reads the marker. Interrupt synchronizes-with the runner's detection (JLS 17.4.4), and the
+flag. The runner retains a late failure, runs its exit cleanup and the existing wait for the
+in-progress flag, and only then reads the marker and logs. Waiting before the cleanup was rejected
+(2026-12-05 review): a custom `interrupt()` that waits for the runner's cleanup would deadlock. Interrupt synchronizes-with the runner's detection (JLS 17.4.4), and the
 in-progress flag was set before the interrupt, so a runner woken by this delivery sees it in
 progress and reads the marker only after it is final; a cancellation that reads a null runner
 writes nothing, and a refused delivery (`interrupt()` throws) leaves the marker false, so an

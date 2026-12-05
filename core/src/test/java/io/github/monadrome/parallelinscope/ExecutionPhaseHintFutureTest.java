@@ -143,6 +143,96 @@ public class ExecutionPhaseHintFutureTest {
         assertThat(submitting.isAlive()).isFalse();
     }
 
+    /**
+     * A custom {@code interrupt()} that, after delivering, waits until the runner has released its
+     * callable must not deadlock with a task that fails after the interrupt: the runner's cleanup
+     * precedes its wait for the delivery, and the late failure is classified only after both.
+     */
+    @Test
+    public void anInterruptThatWaitsForRunnerCleanupDoesNotDeadlockALateFailure() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        AtomicReference<ExecutionPhaseHintFuture<Void>> holder = new AtomicReference<>();
+        AtomicBoolean cleanupSeen = new AtomicBoolean();
+        ExecutionPhaseHintFuture<Void> future = ExecutionPhaseHintFuture.create(() -> {
+            entered.countDown();
+            new CountDownLatch(1).await();
+            return null;
+        });
+        holder.set(future);
+        Thread worker = new Thread(future) {
+            @Override
+            public void interrupt() {
+                super.interrupt();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (!verifyNotNull(holder.get()).callableReleased() && System.nanoTime() < deadline) {
+                    Thread.yield();
+                }
+                cleanupSeen.set(verifyNotNull(holder.get()).callableReleased());
+            }
+        };
+        worker.setDaemon(true);
+        Thread canceller = new Thread(() -> future.cancel(true));
+        canceller.setDaemon(true);
+        worker.start();
+        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+        canceller.start();
+        canceller.join(10_000);
+        worker.join(10_000);
+        assertThat(canceller.isAlive()).isFalse();
+        assertThat(worker.isAlive()).isFalse();
+        assertThat(cleanupSeen)
+                .as("the runner released its callable while delivery was open")
+                .isTrue();
+        assertThat(future.phase()).isEqualTo(ExecutionPhase.TERMINAL);
+    }
+
+    /**
+     * A completion listener that throws out of the handoff rejection must not suppress the
+     * handoff {@code Error}'s diagnostic.
+     */
+    @Test
+    public void aThrowingSettlementStillLogsTheHandoffError() throws Exception {
+        java.util.logging.Logger logger = java.util.logging.Logger.getLogger(ExecutionPhaseHintFuture.class.getName());
+        java.util.List<java.util.logging.LogRecord> records =
+                java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.util.logging.Handler capture = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        logger.addHandler(capture);
+        try {
+            ExecutionPhaseHintFuture<Integer> future = ExecutionPhaseHintFuture.create(() -> 1);
+            future.addListener(
+                    () -> {
+                        throw new AssertionError("listener broken");
+                    },
+                    MoreExecutors.directExecutor());
+            AssertionError handoff = new AssertionError("handoff broken");
+            try {
+                future.submitPrepared(command -> {
+                    throw handoff;
+                });
+            } catch (Throwable listenerFailure) {
+                // A throwing direct listener may escape the settlement; the diagnostic must not.
+            }
+            assertThat(future.isDone()).isTrue();
+            assertThat(records).anySatisfy(record -> {
+                assertThat(record.getLevel()).isEqualTo(java.util.logging.Level.SEVERE);
+                assertThat(record.getThrown()).isSameAs(handoff);
+            });
+        } finally {
+            logger.removeHandler(capture);
+        }
+    }
+
     @Test
     public void failedInterruptDeliveryDoesNotStrandTheRunner() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);

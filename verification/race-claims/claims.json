@@ -112,14 +112,14 @@
     {
       "id": "kernel-delivery-flag-after-interrupt",
       "protocol": "ExecutionPhaseHintFuture interrupt delivery",
-      "claim": "interruptTask writes cancellationInterruptDelivered only after reading a non-null runner and after interrupt() returns normally, and the late-failure path waits for interruptDeliveryInProgress to clear before reading it, so a runner woken by that interrupt reads true, a run whose delivery was refused or never attempted reads false.",
+      "claim": "run() classifies a late failure only after it has released the callable, withdrawn the runner, and waited for any interrupt delivery to finish, and interruptTask writes cancellationInterruptDelivered only after interrupt() returns, so a runner woken by that interrupt reads true and a run whose delivery was refused or never attempted reads false.",
       "method": "mutation",
-      "note": "LateFailureLoggingTest#theRunnerClassifiesTheInterruptOnlyAfterDeliveryReturns holds the worker's interrupt() open after super.interrupt(); without the wait the runner logs inside the held window. #anIndependentInterruptAfterARefusedDeliveryStaysAWarning covers the write-after-interrupt order (registered as kernel-delivery-flag-written-after-interrupt).",
+      "note": "LateFailureLoggingTest#theRunnerClassifiesTheInterruptOnlyAfterDeliveryReturns holds interrupt() open after super.interrupt() until the worker is seen parked in awaitInterruptDelivery or a record appears; classifying before the wait publishes the record first, deterministically.",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
       "mutations": [
         {
-          "find": "            if (!setException(failure) && isCancelled()) {\n                awaitInterruptDelivery();\n",
-          "replace": "            if (!setException(failure) && isCancelled()) {\n"
+          "find": "            awaitInterruptDelivery();\n            /* Classified only now",
+          "replace": "            if (lateFailure != null) {\n                logLateFailure(lateFailure);\n                lateFailure = null;\n            }\n            awaitInterruptDelivery();\n            /* Classified only now"
         }
       ],
       "tests": "LateFailureLoggingTest",

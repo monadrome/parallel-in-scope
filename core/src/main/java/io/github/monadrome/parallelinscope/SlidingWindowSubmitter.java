@@ -290,10 +290,13 @@ final class SlidingWindowSubmitter<V> {
                     // Catching Throwable, not RuntimeException | Error: a hostile executor can
                     // sneak a checked failure through generics erasure, and every handoff failure
                     // must reach the same shared-verdict settlement.
-                    failRemainingAsSubmissionFailures(tasks, index, failure);
-                    initialFailure = failure;
-                    settleFailure(failure);
-                    logHandoffError(failure, index, "the initial window");
+                    try {
+                        failRemainingAsSubmissionFailures(tasks, index, failure);
+                        initialFailure = failure;
+                        settleFailure(failure);
+                    } finally {
+                        logHandoffError(failure, index, "the initial window");
+                    }
                     return false;
                 }
                 return true;
@@ -314,9 +317,12 @@ final class SlidingWindowSubmitter<V> {
             } catch (Throwable failure) {
                 // Same Throwable audit as the initial window; this catch runs on the completing
                 // element's thread, which must not take an escaped failure.
-                abandonRemaining(tasks, results, index, failure);
-                settleFailure(failure);
-                logHandoffError(failure, index, "the sliding-window refill");
+                try {
+                    abandonRemaining(tasks, results, index, failure);
+                    settleFailure(failure);
+                } finally {
+                    logHandoffError(failure, index, "the sliding-window refill");
+                }
                 return false;
             }
         }
