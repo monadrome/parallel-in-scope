@@ -13,6 +13,7 @@ demo (消费者) → parallel-in-scope (发布版本)
 ```
 
 - **允许**: demo 依赖 parallel-in-scope 的发布版本（Maven Central）
+- **允许**: demo 在运行时依赖 `slf4j-simple`，作为库日志的 SLF4J provider
 - **禁止**: demo 依赖 parallel-in-scope 的源代码
 - **禁止**: parallel-in-scope 依赖 demo
 
@@ -137,5 +138,5 @@ package demo.basic;
 ## 维护指南
 
 1. **添加新示例**: 创建在 `src/main/java/demo/basic/`、`src/main/java/demo/advanced/` 或 `src/main/java/demo/integration/` 包下
-2. **更新依赖**: 只更新 parallel-in-scope 的版本号
+2. **更新依赖**: 更新 parallel-in-scope 的版本号；`slf4j-simple` 与库所依赖的 `slf4j-api` 保持同一条版本线
 3. **架构验证**: 定期运行 `mvn clean compile` 确保不违反约束
