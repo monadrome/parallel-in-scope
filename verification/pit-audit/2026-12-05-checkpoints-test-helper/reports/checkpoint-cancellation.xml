@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mutations partial="true">
+<mutation detected='true' status='KILLED' numberOfTestsRun='32'><sourceFile>CheckpointCancellation.java</sourceFile><mutatedClass>io.github.monadrome.parallelinscope.CheckpointCancellation</mutatedClass><mutatedMethod>acknowledge</mutatedMethod><methodDescription>(Ljava/lang/String;Ljava/lang/Throwable;)Lio/github/monadrome/parallelinscope/CheckpointCancellation;</methodDescription><lineNumber>37</lineNumber><mutator>org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator</mutator><indexes><index>11</index></indexes><blocks><block>1</block></blocks><killingTest>io.github.monadrome.parallelinscope.LateFailureLoggingTest.[engine:junit-jupiter]/[class:io.github.monadrome.parallelinscope.LateFailureLoggingTest]/[method:blockingAdapterAcknowledgementAfterKernelInterruptIsNotAWarning()]</killingTest><description>negated conditional</description></mutation>
+</mutations>

@@ -7,7 +7,10 @@ test `interruptAfterTheDeadlineExpiredCommitsTheTimeoutAndAcknowledgesIt` is the
 test for mutants in `Checkpoints#interrupted` and `Checkpoints#checkTake`, so mutation evidence may
 have moved ("Tests or helpers that ... change mutation evidence", `verification/pit.md`).
 
-- Target classes: `Checkpoints*`, `CancellationHooks*`, `CancellationToken`, `CancellationToken$*`.
+- Target classes: `Checkpoints*`, `CancellationHooks*`, `CancellationToken`, `CancellationToken$*`, plus a
+  second partition for `CheckpointCancellation*`. That class is not matched by `Checkpoints*`, and its
+  `acknowledge` mutant was recorded as killed by the edited `interruptAfterTheTokenCommittedIsAnAcknowledgement`
+  (`2026-11-04/reports/initial-p0034.xml`).
 - Target tests: `io.github.monadrome.parallelinscope.*` (the core suite), minus the `pitest`
   profile's `excludedTestClasses` `*LincheckTest`: Lincheck attaches its own instrumentation agent
   and cannot run under PIT, so `CancellationTokenLincheckTest` checked no mutant. It passes in the
@@ -26,6 +29,7 @@ have moved ("Tests or helpers that ... change mutation evidence", `verification/
 | Run | XML | Mutants | Raw statuses |
 | --- | --- | ---: | --- |
 | scope at `d62807f5` | `reports/scope.xml` | 237 | 213 KILLED, 7 SURVIVED, 17 TIMED_OUT |
+| `CheckpointCancellation*` at `d62807f5` | `reports/checkpoint-cancellation.xml` | 1 | 1 KILLED |
 | baseline (2026-12-04) | that record's `reports/scope.xml` | 237 | 215 KILLED, 7 SURVIVED, 15 TIMED_OUT |
 
 The same 237 mutants appear in both runs. Mutant by mutant, the only status changes are two
