@@ -1,0 +1,27 @@
+core/src/test/java/io/github/monadrome/parallelinscope/CancellationTokenLincheckTest.java
+  s_306482dddf53a3::t_c9fb7328af22af 40,63,95
+core/src/test/java/io/github/monadrome/parallelinscope/LincheckModels.java
+  s_306482dddf53a3::t_c9fb7328af22af 16-22
+core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
+  s_306482dddf53a3::t_c9fb7328af22af 86
+core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java
+  s_306482dddf53a3::t_c9fb7328af22af 24,47
+verification/lincheck.md
+  s_306482dddf53a3::t_2c1a514a2f1562 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "9fb7bee79a1782e35df07a29f8c6befdfc6d2394",
+  "prompts": {},
+  "sessions": {
+    "s_306482dddf53a3": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_7f042080-9ce6-4b7d-8c83-131d03f08819",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
