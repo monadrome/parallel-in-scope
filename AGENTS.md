@@ -23,8 +23,7 @@ The standalone `blocking-queues` implementation and tests belong to its separate
   1. Protected paths, issue-runner sessions, and contributors without write access keep their PR
      rules (Delivery And CI in [workflow](.agents/skills/project-delivery/references/workflow.md)).
      A change that Permissions routes through a PR takes one too, and so does any change that
-     introduces or changes a direct low-level concurrency primitive (Design Decisions) or edits
-     existing Chinese maintainer content.
+     introduces or changes a direct low-level concurrency primitive (Design Decisions).
   2. A change that edits executable code or test logic under `core/` goes through a pull request,
      together with the documentation paired with it. An edit that touches only Javadoc or comments
      is not such a change.
@@ -33,9 +32,8 @@ The standalone `blocking-queues` implementation and tests belong to its separate
      documentation, including Javadoc- or comment-only edits under `core/`, and also skills,
      instructions, unprotected scripts, `demo/`, `integrations/`, and build files.
 - Documentation sync is standing authorization: when documentation is stale or out of sync with
-  the code or with other documents, update it without waiting for a change request. Edits to
-  existing Chinese maintainer content go through a PR (Documentation Audiences in
-  [documentation maintenance](.agents/skills/project-delivery/references/documentation.md)).
+  the code or with other documents, update it without waiting for a change request, including
+  existing Chinese content.
 
 ## Context Loading
 
@@ -136,8 +134,8 @@ confirms it at PR review. The ordered ladder is in `refactoring-review/lenses/co
 For implementation or review of code or prose, read
 [code/prose conventions](.agents/skills/project-delivery/references/conventions.md): it owns
 Javadoc/comment layers, spelling, Java naming, nullability, checks,
-logging, and public API evolution. For documentation language and the approval boundary around
-existing Chinese maintainer content, read Documentation Audiences in
+logging, and public API evolution. For documentation language, including existing Chinese
+content, read Documentation Audiences in
 [documentation maintenance](.agents/skills/project-delivery/references/documentation.md)
 before editing that content.
 

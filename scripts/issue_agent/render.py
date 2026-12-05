@@ -15,7 +15,7 @@ ROUTE_TEXT = {
 REASON_TEXT = {
     "direction": "an open design choice needs a maintainer decision",
     "public-api": "it changes a public API or documented contract whose shape is not pinned yet",
-    "sensitive": "it touches dependencies, deletions, release or credential handling, or a primitive AGENTS.md reserves for confirmation",
+    "sensitive": "it touches dependencies, deletions, release or credential handling, or a low-level concurrency primitive AGENTS.md routes to maintainer review",
     "needs-info": "the report lacks what a fix needs",
     "resolved": "the current code already resolves or supersedes it",
     "duplicate": "another issue covers it",

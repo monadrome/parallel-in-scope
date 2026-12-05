@@ -34,8 +34,8 @@ Java-specific bullets apply only to Java.
   Respelled public members need changelog entries that name the replacement.
   Preserve third-party names and original spellings in dated records (released
   changelogs, published migration guides, accepted ADRs).
-- For documentation language, including code/proper-name/historical exceptions and approval
-  before changing existing Chinese maintainer content, read Documentation Audiences in
+- For documentation language, including code/proper-name/historical exceptions and existing
+  Chinese content, read Documentation Audiences in
   [documentation maintenance](documentation.md) before writing or editing that content.
 - Accessors use the bare `x()` style everywhere (`token.state()`, `event.result()`);
   do not introduce `getX()`/`isX()` forms. Methods implementing JDK or
