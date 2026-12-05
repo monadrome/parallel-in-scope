@@ -157,6 +157,19 @@ sessions and jdtls).
    PIT, since the patch is unchanged) and CI. Conflicts, post-rerun gate failures, or
    inconclusive conclusions all go to a human.
 
+Two project gates are outside the runner, because their tooling belongs to each contributor's
+workflow rather than the repository (`contributing/delivery.md`):
+
+- Contract-derived verification: triage routes concurrency-route issues to a human
+  (`sensitive`), and the implementing agent stops with `needs-decision` when its change is
+  run required. Otherwise the PR description ends with the `assurance: SKIPPED` disposition, and
+  the independent re-review reports a missing line or a run-required condition as `major`, which
+  returns the change to the agent and, unresolved, to a human.
+- Refactoring review: the runner does not run it, and the agent's report says so. Runner PRs
+  therefore merge without that pass. Requiring a human merge for every code change was rejected
+  for now because it would end unattended merging of code; the maintainer may reverse this by
+  adding the pass to a contributor workflow the runner invokes.
+
 Path policy:
 
 - Forbidden (stop immediately, do not push): suspected secret files; suspected credentials in
