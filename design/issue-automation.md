@@ -88,8 +88,10 @@ issue text is an injection carrier.
   Interactive agents carry these on a PR with `Needs maintainer` items; the runner merges its own
   PRs, so it hands them to a human instead. It also covers issues whose fix changes observable
   library behavior, every `bug` fix included, because Contract-Derived Verification classifies
-  them as run required and that run is outside the runner (§6). The runner therefore takes
-  documentation, test-only, tooling, and mechanical changes with unchanged behavior.
+  them as run required and that run is outside the runner (§6). Behavior-preserving refactors of
+  concurrency-sensitive code and test changes that weaken or replace behavioral evidence are run
+  required too. The runner therefore takes documentation, tooling, added tests, and mechanical
+  changes for which no run-required condition holds.
 - Triage does not close issues and does not apply `duplicate`; suspected duplicates are only
   hinted in a comment.
 
