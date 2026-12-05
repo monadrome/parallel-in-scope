@@ -4,6 +4,7 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.collect.ImmutableSet;
 import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.ClosingFuture;
 import com.google.common.util.concurrent.FluentFuture;
@@ -1007,7 +1008,7 @@ class TaskGroupAdoptedFutureTest {
         assertThat(values).containsExactly("outer");
         List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
-        assertThat(cycles.get(0).cycle()).containsExactly(Collections.singleton(ParId.of("io")));
+        assertThat(cycles.get(0).cycle()).containsExactly(ImmutableSet.of(ParId.of("io")));
         assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1, witnesses=1]");
         assertThat(cycles.get(0).witnesses())
                 .singleElement()

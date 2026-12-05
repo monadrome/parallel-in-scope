@@ -5,8 +5,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
-import java.util.List;
-import java.util.Set;
 
 /**
  * Immutable snapshot of the executor waits-for structure a {@link ParRuntime} has observed.
@@ -53,7 +51,7 @@ public final class ExecutorWaitReport {
      *
      * @return the cyclic components; empty when no wait cycle has been observed
      */
-    public List<Component> cyclicComponents() {
+    public ImmutableList<Component> cyclicComponents() {
         return cyclicComponents;
     }
 
@@ -77,14 +75,14 @@ public final class ExecutorWaitReport {
      */
     public static final class Component {
         private final ImmutableSet<ExecutorIdentity> identities;
-        private final ImmutableList<Set<ParId>> members;
-        private final ImmutableList<Set<ParId>> cycle;
+        private final ImmutableList<ImmutableSet<ParId>> members;
+        private final ImmutableList<ImmutableSet<ParId>> cycle;
         private final ImmutableList<String> witnesses;
 
         Component(
                 ImmutableSet<ExecutorIdentity> identities,
-                ImmutableList<Set<ParId>> members,
-                ImmutableList<Set<ParId>> cycle,
+                ImmutableList<ImmutableSet<ParId>> members,
+                ImmutableList<ImmutableSet<ParId>> cycle,
                 ImmutableList<String> witnesses) {
             checkArgument(!cycle.isEmpty(), "a cyclic component needs a cycle");
             checkArgument(
@@ -107,7 +105,7 @@ public final class ExecutorWaitReport {
          *
          * @return each member executor as its registered ids
          */
-        public List<Set<ParId>> members() {
+        public ImmutableList<ImmutableSet<ParId>> members() {
             return members;
         }
 
@@ -118,7 +116,7 @@ public final class ExecutorWaitReport {
          *
          * @return the executors of the cycle as their registered ids
          */
-        public List<Set<ParId>> cycle() {
+        public ImmutableList<ImmutableSet<ParId>> cycle() {
             return cycle;
         }
 

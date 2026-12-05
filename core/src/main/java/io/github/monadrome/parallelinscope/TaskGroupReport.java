@@ -7,7 +7,6 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.EnumMap;
-import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import org.jspecify.annotations.Nullable;
@@ -20,7 +19,7 @@ final class TaskGroupReport {
     private final long endTimeNanos;
     private final long deadlineNanos;
     private final @Nullable String failedTaskName;
-    private final Map<String, TaskExitObservation<?>> members;
+    private final ImmutableMap<String, TaskExitObservation<?>> members;
     private final @Nullable TaskExitObservation<?> terminal;
     private final ScopeTermination termination;
 
@@ -77,7 +76,7 @@ final class TaskGroupReport {
     }
 
     /** Returns each member's terminal snapshot, keyed by registered member name. */
-    Map<String, TaskExitObservation<?>> members() {
+    ImmutableMap<String, TaskExitObservation<?>> members() {
         return members;
     }
 
@@ -128,7 +127,7 @@ final class TaskGroupReport {
      *
      * @return the immutable termination count map, empty for an empty group
      */
-    Map<TaskTermination.Kind, Integer> terminationKindCounts() {
+    ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
         EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
         for (TaskExitObservation<?> member : members.values()) {
             counts.merge(member.termination().kind(), 1, Integer::sum);

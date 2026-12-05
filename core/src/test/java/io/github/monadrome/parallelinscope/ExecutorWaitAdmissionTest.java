@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -69,8 +68,8 @@ class ExecutorWaitAdmissionTest {
         return runtime;
     }
 
-    private static List<Set<ParId>> ids(String... names) {
-        List<Set<ParId>> ids = new ArrayList<>();
+    private static List<ImmutableSet<ParId>> ids(String... names) {
+        List<ImmutableSet<ParId>> ids = new ArrayList<>();
         for (String name : names) {
             ids.add(ImmutableSet.of(ParId.of(name)));
         }

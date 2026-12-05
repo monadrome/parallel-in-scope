@@ -122,7 +122,7 @@ cooperative interruption into arbitrary I/O having stopped.
 |---|---|
 | Par.map | Synchronous TaskBatchResult<T> |
 | Each group stage.runAll | Synchronous TaskGroupResult<R>, keeping the one-shot, creating-thread, and stage guards |
-| Batch.results | Input-ordered List<ImmediateResult<T>> |
+| Batch.results | Input-ordered ImmutableList<ImmediateResult<T>> |
 | Batch.termination | ScopeTermination three-state snapshot and a single primary cause |
 | Group.results / resultOf / resultAt | Untyped terminal containers by name/position |
 | Group.resultOf(TaskKey) | Immediate member or terminal container read by the original declaration key's object identity; rules in the [group declaration contract](group-one-shot-api-refactor-codex.md#typed-declaration-keys) |
