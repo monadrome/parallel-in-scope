@@ -102,14 +102,15 @@ not mechanical.
 Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
 holds in the initial commit message, or in the PR description when an existing PR carries the
 work; when the delivery is recorded in the ledger, copy the same disposition into its note. The
-independent reviewer records the confirmation against the complete diff in the review record
-the change keeps (the PR's review comment, or the review run report for a direct delivery). If the author or the
+independent reviewer records the confirmation against the complete diff in a review comment on
+the pull request that carries the change (both routes deliver through one). If the author or the
 reviewer cannot establish that no required condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
 required**; an unreviewed or unrecorded skip does not satisfy the gate.
 
 A required run has no waiver. It runs after the initial commit, so its frozen scope is committed.
-A run that cannot finish after a retry is reported blocked with its exact cause and listed for
-the maintainer; it keeps its blocked status. A run passes only on its own
+A run that an external blocker keeps from finishing after a retry is reported blocked with its
+exact cause and listed for the maintainer, and keeps its blocked status; a run that fails on the
+change is fixed, never handed off. A run passes only on its own
 final pass verdict; a failed, blocked, inconclusive, or missing result does not pass. An earlier
 run remains valid after later commits only when its frozen scope still covers the semantic diff
 and every later change is independently confirmed skip-eligible; otherwise rerun it, and never
