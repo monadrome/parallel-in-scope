@@ -1,0 +1,19 @@
+ledger/2026-12-04-test-lincheck-4-jmm.json
+  s_306482dddf53a3::t_e5f4ea0bac0c43 1-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "6903dfcc51c07303e3962990ac1a48f44a008e28",
+  "prompts": {},
+  "sessions": {
+    "s_306482dddf53a3": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_7f042080-9ce6-4b7d-8c83-131d03f08819",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
