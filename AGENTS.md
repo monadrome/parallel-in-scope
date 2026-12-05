@@ -42,7 +42,7 @@ Follow each pointer when its stated condition applies; leave other references un
 A request for analysis authorizes analysis, not applying its proposals; documentation sync is
 the one standing exception (Current Development Line).
 
-For **every modification** outside the `ff` route, use the project-level
+For **every modification**, including one delivered with `ff`, use the project-level
 [project-delivery skill](.agents/skills/project-delivery/SKILL.md) before editing. It owns the
 delivery sequence and its completion criteria. Read-only questions use the subject routes only.
 Required project skills are tracked in `.worktreeinclude.yaml`. A new worktree must pass its
@@ -81,7 +81,7 @@ restrictive gate wins. If the task crosses into a gated route, stop and reclassi
 
 | Request shape | Route | Do not |
 |---|---|---|
-| User says `ff` for a quick fix or simple change | Edit directly, narrow check for the touched files, commit; skip proposals, workflows, and independent/adversarial review. If the change enters a gated row below, stop and say so | Use `ff` on your own initiative or to bypass a gate the user did not waive |
+| User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, review, and ledger step applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, assurance, PIT, or any gate; use it for a change that Delivery path rule 1 sends through a PR |
 | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
 | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
 | Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md); decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer` | Leave a design decision unrecorded or outside the PR |
