@@ -1,0 +1,27 @@
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0017SelfWaitExecutorReportContractTest.java
+  s_522ff43e693f16::t_a751425d3ab47e 58,72-73,110,113,121,125
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0016GroupResultMapsContractTest.java
+  s_522ff43e693f16::t_a751425d3ab47e 59,65,73-76,121,125
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0014BatchResultCollectionsContractTest.java
+  s_522ff43e693f16::t_a751425d3ab47e 50-51,61-63,65,129,132,140,144
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0018CombinedBatchUnexitedExecutionsContractTest.java
+  s_522ff43e693f16::t_a751425d3ab47e 49,58-60,97,101
+verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0015SuccessfulRaceCollectionsContractTest.java
+  s_522ff43e693f16::t_a751425d3ab47e 49-50,54-56,111,114,122,126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "6b779c5719601c40d96d20546bc110165d374b13",
+  "prompts": {},
+  "sessions": {
+    "s_522ff43e693f16": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_eb41d84c-2d9a-4737-af42-f899d414b55c",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
