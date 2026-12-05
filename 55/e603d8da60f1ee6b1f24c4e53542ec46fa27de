@@ -1,0 +1,19 @@
+verification/contract-tests/pom.xml
+  s_4739154e7a0721::t_1f99f408de8e22 30-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "55e603d8da60f1ee6b1f24c4e53542ec46fa27de",
+  "prompts": {},
+  "sessions": {
+    "s_4739154e7a0721": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_b25ee798-8cbe-4266-a2bf-d0149eef1659",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
