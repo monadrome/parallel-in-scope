@@ -160,18 +160,9 @@ final class TaskObservation<T> {
         try {
             sink.setException(snapshotFailure);
         } catch (Throwable listenerFailure) {
-            logQuietly(listenerFailure);
+            logQuietly("an observation listener failed", listenerFailure);
         }
-        logSnapshotFailureQuietly(snapshotFailure);
-    }
-
-    /** Reports a snapshot that could not be built; like {@link #logQuietly}, it cannot throw. */
-    @SuppressWarnings("EmptyCatch")
-    private static void logSnapshotFailureQuietly(Throwable snapshotFailure) {
-        try {
-            LOGGER.error("a task observation snapshot could not be built", snapshotFailure);
-        } catch (Throwable ignored) {
-        }
+        logQuietly("a task observation snapshot could not be built", snapshotFailure);
     }
 
     /**
@@ -182,14 +173,18 @@ final class TaskObservation<T> {
         try {
             sink.set(snapshot);
         } catch (Throwable failure) {
-            logQuietly(failure);
+            logQuietly("an observation listener failed", failure);
         }
     }
 
-    /** A caller-supplied logging backend must not be able to break the path it is only observing. */
-    private static void logQuietly(Throwable failure) {
+    /**
+     * Logs {@code failure} at error level and never throws: a caller-supplied logging backend must
+     * not be able to break the path it is only observing.
+     */
+    @SuppressWarnings("EmptyCatch")
+    private static void logQuietly(String message, Throwable failure) {
         try {
-            LOGGER.error("an observation listener failed", failure);
+            LOGGER.error(message, failure);
         } catch (Throwable ignored) {
         }
     }
