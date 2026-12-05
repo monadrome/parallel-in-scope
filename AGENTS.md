@@ -133,8 +133,8 @@ confirms it at PR review. The ordered ladder is in `refactoring-review/lenses/co
 
 For implementation or review of code or prose, read
 [code/prose conventions](.agents/skills/project-delivery/references/conventions.md): it owns
-Javadoc/comment layers, spelling, Java naming, nullability, checks,
-logging, and public API evolution. For documentation language, including existing Chinese
+Javadoc/comment layers, spelling, Java naming, nullability, immutability and declared types,
+checks, logging, and public API evolution. For documentation language, including existing Chinese
 content, read Documentation Audiences in
 [documentation maintenance](.agents/skills/project-delivery/references/documentation.md)
 before editing that content.

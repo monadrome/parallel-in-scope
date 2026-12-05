@@ -50,6 +50,17 @@ Java-specific bullets apply only to Java.
 - Do not annotate local variables with `@Nullable`; NullAway tracks local
   nullness through control flow. `@Nullable` on nested type uses, such as a
   collection's element type, remains valid.
+- Prefer immutable data: `final` classes with `final` fields, and Guava immutable
+  collections (`ImmutableList`, `ImmutableSet`, `ImmutableMap`) built with `copyOf`
+  or a builder, over `Collections.unmodifiable*` wrappers, which remain views of a
+  collection its owner can still mutate.
+- Declare return types and fields as the most specific type whose contract adds or
+  changes a behavior callers rely on: `ImmutableList` rather than `List`,
+  `ListenableFuture` rather than `Future`. Implementation-only subtypes that add no
+  such guarantee (`ArrayList`, a concrete future class) stay behind the interface.
+  Parameters accept the most general type the method needs (`Iterable`,
+  `Collection`, `Future`). Apply this to new and touched declarations; changing an
+  existing public signature follows the public API rules below.
 - Logging goes through JUL (`java.util.logging.Logger`).
 - Runtime checks follow Guava's conditional-failure taxonomy: caller violations
   use `Preconditions.checkArgument` for arguments, `checkState` for state, and
