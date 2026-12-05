@@ -112,10 +112,10 @@ once; if that also fails, post the draft and say in your report that the pass di
 ## 5. Post and confirm
 
 - New PR: `gh pr create --base <development line> --head <branch> --title <title> --body-file <file>`,
-  with `--draft` while any required gate (assurance, a required review, CI) is pending, failing, or
-  inconclusive. Mark it ready (`gh pr ready <n>`) once every required gate passed, was validly
-  skipped, or is a terminal blocked handoff (project-delivery step 4) listed under
-  `Needs maintainer`.
+  with `--draft` while any required gate (assurance, a required review, CI) lacks a completion
+  disposition (Authority And Stops in the [project-delivery skill](../project-delivery/SKILL.md)).
+  Mark it ready (`gh pr ready <n>`) once every required gate has one: pass, a valid skip, or a
+  terminal blocked handoff listed under `Needs maintainer`.
   Without write access, omit `--head` so `gh` pushes to your fork and targets the upstream
   development line.
 - Existing PR: just before posting, read `gh pr view <n> --json title,body,updatedAt` again. Post
@@ -138,8 +138,8 @@ When the development line moved, follow PR rebase in Delivery And CI in
 pushed, and its new head's CI watched; any other branch is reported as behind. After new commits, a gate result, a pushed rebase, or a review round, update
 the goal if the scope moved, `New` (a rebase can make an item no longer new), the
 commit map, the verification table, the evidence SHAs, and the open asks; reconcile the draft
-state with the step 5 rule (`gh pr ready <n> --undo` when a required gate is pending, failing, or
-inconclusive again, `gh pr ready <n>` once each has a completion disposition); then post, comment if
+state with the step 5 rule (`gh pr ready <n> --undo` whenever a required gate lacks a completion
+disposition, `gh pr ready <n>` once each has one); then post, comment if
 reviewed, read back, and run the [pr-brief skill](../pr-brief/SKILL.md) again. Before `gh pr ready <n>` or asking for merge, reread the whole body
 against the final range so it still describes what the PR does.
 

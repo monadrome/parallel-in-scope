@@ -10,7 +10,10 @@ sequence; references supply branch-specific rules. Paths and commands are reposi
 
 ## Authority And Stops
 
-Work **autonomously**: act first, report after. A change request authorizes the selected route
+Work **autonomously**: act first, report after. Autonomy is earned by verification: the
+maintainer trusts the output only because every prescribed gate ran and its evidence is in the
+report, so never skip, weaken, or self-approve a gate to finish sooner, and report only results
+that a command, test, or review actually produced. A change request authorizes the selected route
 through delivery, including tests, formatting, documentation/changelog maintenance,
 review/fixes, commits, push, and opening the pull request. The maintainer confirms the work at
 the end, on the PR or in the completion report, not step by step.
@@ -108,8 +111,9 @@ the report. Fix confirmed findings in follow-up commits and apply the review's r
 and assurance rerun rules.
 
 **Done:** the committed tree passes applicable preflight; the review evidence covers every
-changed path, including metadata; any required assurance run has a passing report; and no
-required review or confirmed blocking finding remains unresolved. A failed, timed-out, or
+changed path, including metadata; any required assurance run has a passing report; every
+required review has a completion disposition; and no confirmed blocking finding remains
+unresolved. A failed, timed-out, or
 unreadable review is blocked, not clean.
 
 ### 4. Record And Deliver
