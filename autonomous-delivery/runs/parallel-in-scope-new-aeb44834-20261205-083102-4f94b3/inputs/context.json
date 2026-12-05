@@ -1,0 +1,165 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "parallel-in-scope-new-aeb44834-20261205-083102-4f94b3",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:31:02.930Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "head": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "to": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "label": "a3e55ba8..aeb44834"
+  },
+  "objective": {
+    "subject": "docs: close the remaining approval gates found in review",
+    "body": "Review of 9fbb8e71 (Kimi k3.1-pro, GPT-5.6-sol) found approval gates\nand completion rules the first commit missed. All nine findings are\nconfirmed and fixed here:\n\n- Kimi C0: step 3 and 4 Done criteria still made any blocked gate\n  block completion. A terminal blocked handoff now completes delivery.\n- Kimi C1: a low-level concurrency primitive could reach the\n  development line by direct push. Such changes now always take a PR.\n- Sol 0: promotion was given the test generator's minimal package. It\n  now gets the run artifacts and regression-suite access it needs.\n- Sol 1: the assurance bundle still paused on API choices and external\n  blockers. The host policy now decides first, and an exhausted blocker\n  ends the phase BLOCKED. Bundle 1.5.2 -> 1.5.3.\n- Sol 2: design/AGENTS.md still pointed at a maintainer-direction gate.\n- Sol 3: dependency-audit still asked before majors and new\n  dependencies. They now go on a PR with Needs maintainer items.\n- Sol 4: the concurrency lens still required human confirmation.\n- Sol 5: a failing or inconclusive gate could mark a PR ready. Ready\n  now needs pass, valid skip, or a terminal blocked handoff.\n- Sol 6: review-explainer had a line-count trigger. It now runs for\n  every PR that changes executable code or test logic under core/.\n\nEdits to existing Chinese maintainer content also move from a prior\napproval to a PR with Needs maintainer items.\n\nMUST: a required gate blocked after retries, recorded under Needs\nmaintainer and in the watch list, completes delivery with its real\nblocked status.\nMUST: changes introducing or changing a direct low-level concurrency\nprimitive, and edits to existing Chinese maintainer content, reach the\ndevelopment line only through a PR.\nMUST: a PR stays draft while a required gate is pending, failing, or\ninconclusive.\nMUST NOT: the assurance bundle wait on a decision the host policy says\nto decide and record, or on an external blocker after the retries."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "09a5ab6d0ede91b8e9cd5476c946c6adc9f1815958aca62d2cbfabfe70147bae",
+    "bytes": 35037,
+    "files": [
+      {
+        "path": ".agents/skills/assurance-report/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-diff/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-extract/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/SKILL.md",
+        "status": "M",
+        "additions": 9,
+        "deletions": 5
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/adapters/vformation.yaml",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/evals/evals.json",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/package.yaml",
+        "status": "M",
+        "additions": 6,
+        "deletions": 6
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/references/reproducible-runs.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/dependency-audit/SKILL.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 4
+      },
+      {
+        "path": ".agents/skills/isolated-test-generation/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 51,
+        "deletions": 18
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/assurance.md",
+        "status": "M",
+        "additions": 10,
+        "deletions": 0
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/documentation.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 3
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 8,
+        "deletions": 4
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 26,
+        "deletions": 15
+      },
+      {
+        "path": "design/AGENTS.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "integrations/AGENTS.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "refactoring-review/lenses/concurrency.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "verification/delivery-ledger.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "234e357f6ba01333c033d1d09daeafcf93903097d6ce9e5d563439c479b3275b",
+    "bytes": 5056,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

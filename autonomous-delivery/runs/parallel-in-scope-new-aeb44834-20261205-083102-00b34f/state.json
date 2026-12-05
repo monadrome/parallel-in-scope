@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "parallel-in-scope-new-aeb44834-20261205-083102-00b34f",
+  "status": "completed",
+  "createdAt": "2026-12-05T08:31:02.976Z",
+  "updatedAt": "2026-12-05T08:38:43.736Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T08:31:03.025Z",
+      "error": null
+    },
+    "reviews": {
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-05T08:31:03.045Z",
+            "endedAt": "2026-12-05T08:38:43.225Z",
+            "durationMs": 459848,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-05T08:38:43.247Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T08:38:43.433Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T08:38:43.658Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T08:38:43.718Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-12-05T08:31:02.976Z",
+      "error": null
+    }
+  },
+  "eventSeq": 45
+}

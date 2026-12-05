@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "parallel-in-scope-new-94af6ebe-20261205-084329-6411ff",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:43:29.963Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "head": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "to": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "label": "aeb44834..94af6ebe"
+  },
+  "objective": {
+    "subject": "docs: give delivery one completion disposition and align the stragglers",
+    "body": "Round 2 review (Kimi k3.1-pro, GPT-5.6-sol) of a3e55ba8..b0ff68d1.\n\nConfirmed and fixed:\n- Kimi C0, C2 and Sol 0: CI monitoring, assurance routing, and the step\n  Done criteria each still declared a blocked gate incomplete. Authority\n  And Stops now defines one completion disposition (pass, valid skip, or\n  terminal blocked handoff) that every Done criterion uses; a check that\n  fails on the change is fixed, never handed off.\n- Kimi C3 and Sol 4: dependency-audit still forbade baseline changes and\n  labelled majors \"needs a decision\". Both now go on a PR.\n- Sol 1: an existing PR was never returned to draft. Refresh now\n  reconciles the draft state.\n- Sol 2: edits to existing Chinese maintainer content matched the\n  direct-push delivery rule. Delivery rule 1 now sends them to a PR.\n- Sol 3: the assurance entry still allowed waiting on an external\n  blocker.\n- Sol 5: documentation maintenance still required a proposal for every\n  contract change. Single-PR changes now record the decision in the live\n  contract.\n\nRejected in substance, wording aligned:\n- Kimi C1 (issue runner should take sensitive issues): the runner merges\n  its own PRs, so the PR is not a maintainer confirmation point there.\n  Triage keeps routing them to a human; its prompt and contract now say\n  why instead of citing the retired confirmation rule.\n\nMUST: every required check, review, and assurance run ends in pass, a\nvalid skip, or a terminal blocked handoff before delivery completes.\nMUST: a PR returns to draft whenever a required gate is pending,\nfailing, or inconclusive again.\nMUST NOT: a check that fails on the change be handed off as blocked.\nMUST NOT: the issue runner take sensitive, public-API, or\ndirection-open issues."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "bc0e5b4bd1e3f602435074254e56269cdfaf54f012fdcd958323bdbdb85dbe75",
+    "bytes": 14042,
+    "files": [
+      {
+        "path": ".agents/skills/contract-first-assurance/SKILL.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 3
+      },
+      {
+        "path": ".agents/skills/dependency-audit/SKILL.md",
+        "status": "M",
+        "additions": 6,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 10,
+        "deletions": 7
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/assurance.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/documentation.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 1
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "design/issue-automation.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 2
+      },
+      {
+        "path": "scripts/issue_agent/prompts/triage.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "764f2a6515fd5373bb9b39e4d0b8aa42fd706513438e2010d72a62eda9bb1dd4",
+    "bytes": 4296,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "parallel-in-scope-new-9fbb8e71-20261205-082108-b3c90a",
+  "version": 1,
+  "createdAt": "2026-12-05T08:26:31.515Z",
+  "method": "identity",
+  "note": "each finding is its own cluster; semantic deduplication requires explicit clusters input",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "kiro:0"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C02",
+      "findingIds": [
+        "kiro:1"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C03",
+      "findingIds": [
+        "kiro:2"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C04",
+      "findingIds": [
+        "kiro:3"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C05",
+      "findingIds": [
+        "kiro:4"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C06",
+      "findingIds": [
+        "kiro:5"
+      ],
+      "note": null
+    },
+    {
+      "clusterId": "C07",
+      "findingIds": [
+        "kiro:6"
+      ],
+      "note": null
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "parallel-in-scope-new-9fbb8e71-20261205-082108-b3c90a",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:21:09.535Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "head": "9fbb8e710b3b515b4099749c6798a7f7e0446155",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "to": "9fbb8e710b3b515b4099749c6798a7f7e0446155",
+    "label": "a3e55ba8..9fbb8e71"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "6ab673cd26fd221bf6c86f21be16683f2795b3c4b070ae618601ef990656f5f4",
+    "bytes": 20076,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 43,
+        "deletions": 15
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/assurance.md",
+        "status": "M",
+        "additions": 9,
+        "deletions": 0
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 7,
+        "deletions": 4
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 23,
+        "deletions": 13
+      },
+      {
+        "path": "integrations/AGENTS.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "verification/delivery-ledger.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "d2c07fbbdef5c4252aabf410f6540350434adb20dd40bc7b59bdbcd89efd3572",
+    "bytes": 3939,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "3ee4dceb9a9b46e6e07221388b5a108cea8e386a9fd5afbb275fc87dedb1f84c",
+    "bytes": 3950
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "9fbb8e710b3b515b4099749c6798a7f7e0446155",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

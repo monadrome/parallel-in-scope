@@ -1,0 +1,166 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "parallel-in-scope-new-aeb44834-20261205-083102-4f94b3",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:31:02.938Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "head": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "to": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "label": "a3e55ba8..aeb44834"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "09a5ab6d0ede91b8e9cd5476c946c6adc9f1815958aca62d2cbfabfe70147bae",
+    "bytes": 35037,
+    "files": [
+      {
+        "path": ".agents/skills/assurance-report/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-diff/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-extract/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/SKILL.md",
+        "status": "M",
+        "additions": 9,
+        "deletions": 5
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/adapters/vformation.yaml",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/evals/evals.json",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/package.yaml",
+        "status": "M",
+        "additions": 6,
+        "deletions": 6
+      },
+      {
+        "path": ".agents/skills/contract-first-assurance/references/reproducible-runs.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/dependency-audit/SKILL.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 4
+      },
+      {
+        "path": ".agents/skills/isolated-test-generation/SKILL.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 51,
+        "deletions": 18
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/assurance.md",
+        "status": "M",
+        "additions": 10,
+        "deletions": 0
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/documentation.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 3
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 8,
+        "deletions": 4
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 26,
+        "deletions": 15
+      },
+      {
+        "path": "design/AGENTS.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "integrations/AGENTS.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "refactoring-review/lenses/concurrency.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "verification/delivery-ledger.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "234e357f6ba01333c033d1d09daeafcf93903097d6ce9e5d563439c479b3275b",
+    "bytes": 5056,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "013a5ec6fc1f94d60f661e5657561ae543107f578a069027cdfdb077b423ddae",
+    "bytes": 6253
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

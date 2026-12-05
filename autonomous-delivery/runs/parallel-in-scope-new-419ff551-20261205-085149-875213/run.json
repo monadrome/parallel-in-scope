@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/run/v1",
+  "runId": "parallel-in-scope-new-419ff551-20261205-085149-875213",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:51:50.492Z",
+  "tool": {
+    "name": "llm-review-bench",
+    "version": "0.1.0"
+  },
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new"
+  },
+  "commits": {
+    "base": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "head": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "fixCommit": null
+  },
+  "config": {
+    "systems": [
+      {
+        "agent": "kiro",
+        "version": "kiro-cli 3.8.2",
+        "provider": "kiro",
+        "model": "gpt-5.6-sol",
+        "revision": null,
+        "effort": null,
+        "command": null,
+        "extraArgs": [],
+        "fixture": null
+      }
+    ],
+    "budget": 20,
+    "concurrency": 3,
+    "timeouts": {
+      "totalSeconds": 1500,
+      "reviewSeconds": 1200,
+      "adjudicationSeconds": 300,
+      "cleanupSeconds": 60,
+      "killGraceSeconds": 10
+    },
+    "maxOutputBytes": 8388608
+  },
+  "paths": {
+    "inputsDir": "inputs",
+    "snapshotDir": "snapshot",
+    "reviewsDir": "reviews",
+    "logsDir": "logs",
+    "derivedDir": "derived",
+    "reportsDir": "reports"
+  },
+  "hashes": {
+    "contextSha256": "5cf1b39a2c22069ac0204f23dd2cc750bf1c726bb344ff49de4c26b51d224bc2",
+    "contextJsonSha256": "b91cc437a3a6cb243e2a23f106089c8bcffc1d56b16cec5b428caa40bbb33447",
+    "diffSha256": "7512c7142695e19c73c7940e12002124293c4a4a3f5451a48ea84087596daf4b",
+    "caseManifestSha256": "1c09ddf1ae12b32db24d78fc2fd23198342b37aaee32297fa38f2def533cc26f",
+    "promptSha256": "2fcfebb223593f66c76593962eaf6ffc4e415e8d1d42481a88f66fd982d9d71b"
+  },
+  "promptPath": "inputs/prompt.md"
+}

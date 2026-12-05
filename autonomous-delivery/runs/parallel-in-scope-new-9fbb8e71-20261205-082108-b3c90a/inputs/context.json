@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "parallel-in-scope-new-9fbb8e71-20261205-082108-b3c90a",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:21:09.525Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "head": "9fbb8e710b3b515b4099749c6798a7f7e0446155",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "to": "9fbb8e710b3b515b4099749c6798a7f7e0446155",
+    "label": "a3e55ba8..9fbb8e71"
+  },
+  "objective": {
+    "subject": "docs: make agent delivery autonomous with confirmation at the PR",
+    "body": "The maintainer asked on 2026-12-05 for agents to work end to end\nwithout step-by-step confirmation: act first, report after, and leave\nconfirmation to the pull request or the completion report.\n\nAgents now decide open design choices (public API shape, contract\nsemantics, concurrency protocols, low-level primitives), record each\ndecision with its rejected alternatives, and list it under Needs\nmaintainer on the PR. New dependencies, major upgrades, baseline\nchanges, and workflow edits go through a PR instead of a prior ask.\nRequired assurance runs without asking and has no waiver; a gate that\ncannot finish is recorded blocked and the delivery continues. A final\nreport step gives the watch list and, for core logic PRs, the\nreview-explainer page.\n\nMUST: agents run every prescribed step, including the steps that launch\nseparate agents (review seats, refactoring detectors, assurance test\ngeneration and promotion), without asking.\nMUST: each decision made on the maintainer's behalf, and each blocked\ngate, appears under Needs maintainer with its effect and how to reverse\nit.\nMUST: new dependencies, major upgrades, build JDK or Java 8 baseline\nchanges, and workflow or mkdocs requirements edits reach the\ndevelopment line only through a PR.\nMUST: delivery ends with a completion report carrying the watch list,\nplus the review-explainer page path for PRs with core logic.\nMUST NOT: agents merge pull requests, release, tag snapshots, merge\ninto main, run mvn deploy, send messages outside the session, delete\nothers' files or commits, or commit secrets.\nMUST NOT: agents wait for permission to run, or for a waiver of, a\nprescribed gate."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "6ab673cd26fd221bf6c86f21be16683f2795b3c4b070ae618601ef990656f5f4",
+    "bytes": 20076,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 43,
+        "deletions": 15
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/assurance.md",
+        "status": "M",
+        "additions": 9,
+        "deletions": 0
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 7,
+        "deletions": 4
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 23,
+        "deletions": 13
+      },
+      {
+        "path": "integrations/AGENTS.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": "verification/delivery-ledger.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "d2c07fbbdef5c4252aabf410f6540350434adb20dd40bc7b59bdbcd89efd3572",
+    "bytes": 3939,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "9fbb8e710b3b515b4099749c6798a7f7e0446155",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

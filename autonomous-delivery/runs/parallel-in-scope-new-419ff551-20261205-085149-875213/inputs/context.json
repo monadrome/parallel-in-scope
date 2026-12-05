@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "parallel-in-scope-new-419ff551-20261205-085149-875213",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:51:50.469Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "head": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "to": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "label": "94af6ebe..419ff551"
+  },
+  "objective": {
+    "subject": "docs: tie autonomy to verification and close round-3 findings",
+    "body": "Round 3 review (Kimi k3.1-pro, GPT-5.6-sol) of aeb44834..94af6ebe.\n\nConfirmed and fixed:\n- Kimi C0: step 3 still required every review resolved, so a terminally\n  blocked review could not complete. It now needs a completion\n  disposition.\n- Sol 1: a PR with a nonterminal blocked gate matched neither draft\n  rule. Draft state now follows \"lacks a completion disposition\".\n- Sol 3: the ready rule pointed to step 4 for the handoff definition;\n  it now links Authority And Stops.\n\nMaintainer direction 2026-12-05: verification is what makes agent output\ntrustworthy. Authority And Stops now states that autonomy depends on\nevery prescribed gate running with its evidence reported.\n\nOpen, not fixed (pre-existing issue-runner behavior, unchanged here):\n- Sol 0: triage routes a public API issue whose shape the issue pins to\n  the agent, and the runner can merge it.\n- Sol 2: triage does not route edits to existing Chinese maintainer\n  content as sensitive.\n\nMUST: agents report only results a command, test, or review produced.\nMUST NOT: agents skip, weaken, or self-approve a gate to finish sooner."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "7512c7142695e19c73c7940e12002124293c4a4a3f5451a48ea84087596daf4b",
+    "bytes": 4092,
+    "files": [
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 7,
+        "deletions": 3
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 6,
+        "deletions": 6
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "5cf1b39a2c22069ac0204f23dd2cc750bf1c726bb344ff49de4c26b51d224bc2",
+    "bytes": 3203,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

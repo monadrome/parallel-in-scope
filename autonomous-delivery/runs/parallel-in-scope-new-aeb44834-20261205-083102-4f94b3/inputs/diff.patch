@@ -1,0 +1,527 @@
+diff --git a/.agents/skills/assurance-report/SKILL.md b/.agents/skills/assurance-report/SKILL.md
+index d78a1cc3..0f0cb12a 100644
+--- a/.agents/skills/assurance-report/SKILL.md
++++ b/.agents/skills/assurance-report/SKILL.md
+@@ -1,7 +1,7 @@
+ ---
+ name: assurance-report
+ description: Independent verification report: aggregates contracts, tests, reverse verification, and implementation improvement suggestions. Invoked only by the contract-first-assurance main entry or explicitly by the user.
+-version: "1.5.2"
++version: "1.5.3"
+ disable-model-invocation: true
+ ---
+ # Assurance Report
+diff --git a/.agents/skills/contract-diff/SKILL.md b/.agents/skills/contract-diff/SKILL.md
+index 259df671..9e761384 100644
+--- a/.agents/skills/contract-diff/SKILL.md
++++ b/.agents/skills/contract-diff/SKILL.md
+@@ -1,7 +1,7 @@
+ ---
+ name: contract-diff
+ description: Contract diff merging: compares candidate tests, existing tests, and real-implementation results, identifying contract gaps and behavioral-evidence differences. Invoked only by the contract-first-assurance main entry or explicitly by the user.
+-version: "1.5.2"
++version: "1.5.3"
+ disable-model-invocation: true
+ ---
+ # Contract Diff
+diff --git a/.agents/skills/contract-extract/SKILL.md b/.agents/skills/contract-extract/SKILL.md
+index 8010ce8f..d9c29240 100644
+--- a/.agents/skills/contract-extract/SKILL.md
++++ b/.agents/skills/contract-extract/SKILL.md
+@@ -1,7 +1,7 @@
+ ---
+ name: contract-extract
+ description: Contract extraction: organizes frozen, executable behavioral contracts from a PR or worktree changes. Invoked only by the contract-first-assurance main entry or explicitly by the user.
+-version: "1.5.2"
++version: "1.5.3"
+ disable-model-invocation: true
+ ---
+ # Contract Extract
+diff --git a/.agents/skills/contract-first-assurance/SKILL.md b/.agents/skills/contract-first-assurance/SKILL.md
+index eaf16be8..c140b575 100644
+--- a/.agents/skills/contract-first-assurance/SKILL.md
++++ b/.agents/skills/contract-first-assurance/SKILL.md
+@@ -2,7 +2,7 @@
+ name: contract-first-assurance
+ description: Contract-first independent verification workflow. Use when the user asks to independently verify a PR, generate tests from contracts, check behavioral gaps between implementation and requirements, re-check cancellation/concurrency/lifecycle semantics, or produce an auditable verification report; can also be invoked manually via /contract-first-assurance. Freezes the contract first, then generates candidate tests in an isolated context, and classifies verification results on the real implementation.
+ compatibility: Requires git, an isolated worktree, and a fresh agent context; repository build and mutation commands come from the host adapter.
+-version: "1.5.2"
++version: "1.5.3"
+ ---
+ 
+ # Contract-First Independent Assurance
+@@ -425,13 +425,17 @@ Once the skill is invoked:
+ - report results and open items once at the end.
+ 
+ Do not repeatedly confirm with the user over routine implementation choices, test corrections,
+-formatting, log archiving, or failure classification. Only these may pause for a decision:
++formatting, log archiving, or failure classification. The host's autonomy policy decides first:
++when it says to decide and record, decide, record the choice and its alternatives in the report,
++and continue. Without such a policy, only these may pause for a decision:
+ 
+ - multiple reasonable directions for a public API shape or contract semantics;
+ - adding a dependency, changing the build baseline, releasing, merging main, or sending
+-  external messages;
+-- an external environment still blocked after the prescribed retries, with no meaningful
+-  evidence producible.
++  external messages.
++
++An external environment still blocked after the prescribed retries, with no meaningful evidence
++producible, ends the affected phase `BLOCKED`; finish the report and return it rather than
++waiting.
+ 
+ ## Final artifacts
+ 
+diff --git a/.agents/skills/contract-first-assurance/adapters/vformation.yaml b/.agents/skills/contract-first-assurance/adapters/vformation.yaml
+index 366737e1..e1bb1ac8 100644
+--- a/.agents/skills/contract-first-assurance/adapters/vformation.yaml
++++ b/.agents/skills/contract-first-assurance/adapters/vformation.yaml
+@@ -1,5 +1,5 @@
+ name: vformation
+-version: 1.5.2
++version: 1.5.3
+ workspace_root: repository-root
+ base_ref: origin/dev/v0.6.0
+ artifact_root: .contract-first-assurance
+diff --git a/.agents/skills/contract-first-assurance/evals/evals.json b/.agents/skills/contract-first-assurance/evals/evals.json
+index 69c14204..86889c9c 100644
+--- a/.agents/skills/contract-first-assurance/evals/evals.json
++++ b/.agents/skills/contract-first-assurance/evals/evals.json
+@@ -1,6 +1,6 @@
+ {
+   "skill_name": "contract-first-assurance",
+-  "version": "1.5.2",
++  "version": "1.5.3",
+   "evals": [
+     {
+       "id": 1,
+diff --git a/.agents/skills/contract-first-assurance/package.yaml b/.agents/skills/contract-first-assurance/package.yaml
+index 27257863..b02a41b5 100644
+--- a/.agents/skills/contract-first-assurance/package.yaml
++++ b/.agents/skills/contract-first-assurance/package.yaml
+@@ -1,6 +1,6 @@
+ package:
+   name: contract-first-assurance
+-  version: 1.5.2
++  version: 1.5.3
+   schema: 1
+   entrypoint: SKILL.md
+   layout: sibling-skills
+@@ -9,16 +9,16 @@ package:
+ components:
+   - path: ../contract-extract
+     kind: phase
+-    version: 1.5.2
++    version: 1.5.3
+   - path: ../isolated-test-generation
+     kind: phase
+-    version: 1.5.2
++    version: 1.5.3
+   - path: ../contract-diff
+     kind: phase
+-    version: 1.5.2
++    version: 1.5.3
+   - path: ../assurance-report
+     kind: phase
+-    version: 1.5.2
++    version: 1.5.3
+ 
+ references:
+   invocation: references/invocation-modes.md
+@@ -29,7 +29,7 @@ references:
+ host_adapters:
+   - path: adapters/vformation.yaml
+     applies_to: parallel-in-scope
+-    version: 1.5.2
++    version: 1.5.3
+ 
+ runtime:
+   required:
+diff --git a/.agents/skills/contract-first-assurance/references/reproducible-runs.md b/.agents/skills/contract-first-assurance/references/reproducible-runs.md
+index 7e8a5a3e..0edf7dd7 100644
+--- a/.agents/skills/contract-first-assurance/references/reproducible-runs.md
++++ b/.agents/skills/contract-first-assurance/references/reproducible-runs.md
+@@ -15,10 +15,10 @@ manifest has this shape:
+   "schemaVersion": "contract-assurance-run/v2",
+   "runId": "2026-11-12-example",
+   "createdAt": "2026-11-12T12:00:00Z",
+-  "package": {"name": "contract-first-assurance", "version": "1.5.2"},
++  "package": {"name": "contract-first-assurance", "version": "1.5.3"},
+   "adapter": {
+     "name": "vformation",
+-    "version": "1.5.2",
++    "version": "1.5.3",
+     "requiredGates": ["full-suite", "consumer", "pit", "independent-review", "docs"],
+     "acceptedDispositions": {
+       "EXPECTED_MUTATION_LIVENESS": {
+diff --git a/.agents/skills/dependency-audit/SKILL.md b/.agents/skills/dependency-audit/SKILL.md
+index 7f3773de..37e8b25b 100644
+--- a/.agents/skills/dependency-audit/SKILL.md
++++ b/.agents/skills/dependency-audit/SKILL.md
+@@ -36,12 +36,12 @@ description: Triage the monthly dependency audit. Use when the user asks about o
+      raise the Java baseline.
+ 4. Render the triage table in the output format below. Keep the script's
+    `current`, `latest`, and `delta` values; add an `assessment` column.
+-5. Group upgrade proposals by patch, minor, and major. Major upgrades require a
+-   user decision before any edit.
++5. Group upgrade proposals by patch, minor, and major.
+ 6. Apply "Safe to upgrade now" items in the audited POMs without asking, as the
+    root `AGENTS.md` Permissions section allows, and deliver them like any other
+    change. Majors, minimum-Java changes, new dependencies, workflows, and
+-   `mkdocs/requirements.txt` still need explicit user approval.
++   `mkdocs/requirements.txt` that the assessment supports go on a PR, with each
++   item's effect, compatibility risk, and reversal under `Needs maintainer`.
+ 7. If a lookup fails twice, mark the item `unknown`. Never guess a version.
+ 
+ ## Output format
+@@ -68,4 +68,4 @@ End with three short sections:
+ - Do not upgrade a major dependency just because it is newer; check the Java 8
+   contract and the CI `runtime-consumer` matrix.
+ - The audit reports; the root `AGENTS.md` Permissions section decides which
+-  upgrades proceed without asking.
++  upgrades land directly and which go through a PR.
+diff --git a/.agents/skills/isolated-test-generation/SKILL.md b/.agents/skills/isolated-test-generation/SKILL.md
+index 15d2ccfc..0bbcab42 100644
+--- a/.agents/skills/isolated-test-generation/SKILL.md
++++ b/.agents/skills/isolated-test-generation/SKILL.md
+@@ -1,7 +1,7 @@
+ ---
+ name: isolated-test-generation
+ description: Isolated test generation: generates candidate tests solely from the frozen contract and sanitized APIs. Invoked only by the contract-first-assurance main entry or explicitly by the user.
+-version: "1.5.2"
++version: "1.5.3"
+ disable-model-invocation: true
+ ---
+ # Isolated Test Generation
+diff --git a/.agents/skills/project-delivery/SKILL.md b/.agents/skills/project-delivery/SKILL.md
+index 03bb265f..3fbaff7c 100644
+--- a/.agents/skills/project-delivery/SKILL.md
++++ b/.agents/skills/project-delivery/SKILL.md
+@@ -10,25 +10,43 @@ sequence; references supply branch-specific rules. Paths and commands are reposi
+ 
+ ## Authority And Stops
+ 
+-A change request authorizes the selected route through delivery, including tests, formatting,
+-documentation/changelog maintenance, review/fixes, commits, and push. Settle implementation
+-choices within that scope; design for the best end state in `0.x`, recording breaks in the
+-changelog rather than selecting for compatibility or migration cost.
+-
+-Stop for an undecided public API, contract, concurrency protocol, or unnamed large refactor;
+-an approval required by root Permissions or Design Decisions; an outward action not prescribed
+-by the selected route; or an unremovable blocker. Merging a development pull request requires
+-explicit maintainer authorization; only the documented issue runner may merge through its own
+-gates. Finish independent work, then ask once with each open decision, its recommendation, and
+-its effect. Analysis alone authorizes no edits beyond the documentation sync in the root `AGENTS.md`.
++Work **autonomously**: act first, report after. A change request authorizes the selected route
++through delivery, including tests, formatting, documentation/changelog maintenance,
++review/fixes, commits, push, and opening the pull request. The maintainer confirms the work at
++the end, on the PR or in the completion report, not step by step.
++
++**Decide** every choice the request leaves open, including public API shape, contract
++semantics, a concurrency protocol, and the use of low-level concurrency primitives: apply
++`design/first-principles.md` and the owning contracts, design for the best end state in `0.x`
++(recording breaks in the changelog rather than selecting for compatibility or migration cost),
++record the decision and its rejected alternatives in the owning contract or the PR's Decisions
++section, and continue. Each decision a maintainer might want to reverse becomes a `Needs
++maintainer` item on the PR: a review item stating its effect and how to undo it, not a blocker.
++Changes that root Permissions routes through a PR (new dependencies, major upgrades, baseline
++changes, workflow edits) take that PR in the same way. Ask before starting only when the request
++has no reasonable reading; ask once, then proceed.
++
++Prescribed steps run without asking, including the ones that launch separate agents: review
++seats, refactoring-review detectors, and assurance test generation and promotion. A
++prescribed gate that cannot complete is recorded `blocked` with its exact cause while the rest of
++the work continues; it never waits for permission to run or to be waived.
++
++**Hard stops**, the only actions left to the maintainer: merging a pull request (only the
++documented issue runner merges through its own gates), releases, snapshot tags, merging into
++`main`, `mvn deploy`, messages outside the session, deleting others' untracked or out-of-scope
++files or commits, and committing secrets. Stop for an unremovable blocker only after the retries
++below, and keep finishing independent work. Do not start an unrequested large refactor; record it
++as a suggestion. Analysis alone authorizes no edits beyond the documentation sync in the root
++`AGENTS.md`.
+ 
+ Retry after addressing the cause, or once for a known transient. Report an unchanged repeated
+ failure. If the environment denies a prescribed action, report the exact command rather than
+-working around the denial. After the same user correction twice, propose a preventive rule;
+-permission/gate changes require maintainer approval and cannot widen their originating task.
++working around the denial. After the same user correction twice, propose a preventive rule; a
++permission or gate change lands only through a PR that lists it under `Needs maintainer`, and it
++cannot widen its originating task.
+ 
+-For a non-mechanical code delivery, track failed required checks, decision stops, and user
+-corrections as they occur for the ledger.
++For a non-mechanical code delivery, track failed required checks, decisions made for the
++maintainer, and user corrections as they occur for the ledger.
+ 
+ ## Delivery Steps
+ 
+@@ -84,8 +102,9 @@ the report. Fix confirmed findings in follow-up commits and apply the review's r
+ and assurance rerun rules.
+ 
+ **Done:** the committed tree passes applicable preflight; the review evidence covers every
+-changed path, including metadata; any required assurance run has a passing report; and no
+-required review or confirmed blocking finding remains unresolved. A failed, timed-out, or
++changed path, including metadata; any required assurance run has a passing report or a
++terminal `BLOCKED` handoff (below); and no required review or confirmed blocking finding remains
++unresolved. A failed, timed-out, or
+ unreadable review is blocked, not clean.
+ 
+ ### 4. Record And Deliver
+@@ -104,9 +123,23 @@ existing PR, an external contributor, or the unattended issue runner, as applica
+ and passing, and every check has its own pass/fail/blocked/inconclusive/skipped status with
+ a reason for each non-pass. Behavior tests, external consumers, review, mutation coverage, and
+ assurance are distinct results; any required assurance run has a passing report, and every skip
+-is independently confirmed. Required pending or blocked checks mean delivery remains incomplete.
++is independently confirmed. A required check that is pending, failing, or inconclusive keeps
++delivery incomplete. A **terminal blocked handoff** completes it: a required gate that stays
++blocked after the retries, recorded with its exact cause under `Needs maintainer` and in the
++report's watch list, with its real `blocked` status kept.
+ 
+ Use the existing dependency-audit, refactoring-review, and multi-review skills only when the
+ selected route calls for them. Assurance remains a separately versioned bundle whose routing
+ is owned by [assurance routing](references/assurance.md); this skill must not copy its
+ algorithms or host-adapter assumptions.
++
++### 5. Report
++
++End with one completion report: the PR or pushed commit, each gate's status with a reason for
++every non-pass, and a **watch list**: every decision made on the maintainer's behalf, every
++`Needs maintainer` item, and every blocked gate with its cause. For every PR that changes
++executable code or test logic under `core/`, also produce the
++[review-explainer](../review-explainer/SKILL.md) page and give its path, so the maintainer can
++learn the new concepts before reading the diff.
++
++**Done:** the maintainer can confirm or reverse the delivery from the report alone.
+diff --git a/.agents/skills/project-delivery/references/assurance.md b/.agents/skills/project-delivery/references/assurance.md
+index 8a610b9b..f9c23136 100644
+--- a/.agents/skills/project-delivery/references/assurance.md
++++ b/.agents/skills/project-delivery/references/assurance.md
+@@ -46,6 +46,16 @@ Independent review and assurance evidence gathering may overlap, but the report
+ until its required review evidence exists. Confirmed fixes follow both the review re-review
+ rules and the rerun rules below.
+ 
++A required run is a prescribed step: start it without asking, and there is no waiver. Its
++fresh-context roles each run as a separate CLI session on a pinned model, chosen as for review
++seats, which satisfies the bundle's fresh-context rule. Isolated test generation starts with only
++the bundle's frozen input package. Promotion, when the implementer runs the assurance, starts in
++a fresh session with the frozen run artifacts and the access the bundle's promotion phase needs:
++the verification worktree, the resolved regression suite, and its configured checks. An accepted exception's approval comes from the independent review, so it needs no
++maintainer step. When the run cannot finish (no fresh context available, an external blocker
++after retries), record `BLOCKED` with its exact cause, list it under `Needs maintainer`, and
++continue the delivery; the maintainer weighs it at the final confirmation.
++
+ ## Passing A Required Run
+ 
+ Run the bundle against the frozen base, head, and change scope, then run its `verify_run.py`.
+diff --git a/.agents/skills/project-delivery/references/documentation.md b/.agents/skills/project-delivery/references/documentation.md
+index a2da4a96..ed9ba3e2 100644
+--- a/.agents/skills/project-delivery/references/documentation.md
++++ b/.agents/skills/project-delivery/references/documentation.md
+@@ -23,9 +23,9 @@ including `AGENTS.md`, `design/`, `adr/`, `verification/`, `refactoring-review/`
+ scripts/tooling documentation, and issue/PR templates. Code snippets, proper names, quoted external
+ text, and historical records may retain their language when translation would change meaning.
+ This rule does not require translating existing Chinese content. If a task proposes translating, editing,
+-renaming, or deleting existing Chinese content in an agent-facing or maintainer-facing area, first
+-prepare the inventory, proposed wording, and affected-reference list for human review. Do not apply
+-that change until the user has explicitly approved it. New or maintained user-facing content
++renaming, or deleting existing Chinese content in an agent-facing or maintainer-facing area, make
++that change on a PR, never by direct push, and list its inventory, the new wording, and the affected
++references under `Needs maintainer` for the final confirmation. New or maintained user-facing content
+ for Chinese users, including `README.zh-CN.md`, `docs/zh/`, and `demo/docs/zh-CN/`, may be written in Chinese.
+ 
+ Group related contracts, ADRs, and history by subject in their existing routes where useful. Link
+diff --git a/.agents/skills/pull-request/SKILL.md b/.agents/skills/pull-request/SKILL.md
+index 9c5483fd..69743461 100644
+--- a/.agents/skills/pull-request/SKILL.md
++++ b/.agents/skills/pull-request/SKILL.md
+@@ -51,8 +51,9 @@ Done when every section you will write has its facts and each fact names its sou
+ ## 2. Check scope
+ 
+ One PR carries one concern. When the range also carries an unrelated change (a workflow or skill
+-edit riding along with an API change, for example), propose moving it to its own PR before
+-drafting. Keep it only when the maintainer says so, and give it its own row in the commit map.
++edit riding along with an API change, for example), move it to its own PR or direct delivery
++before drafting. When it cannot be separated, keep it with its own row in the commit map and a
++`Needs maintainer` item.
+ 
+ ## 3. Draft the body
+ 
+@@ -70,7 +71,7 @@ when its trigger holds.
+ | Contract changes | behavior or contract change | The MUST / MUST NOT list; otherwise one line saying no contract changes. |
+ | Compatibility and risk | public API, behavior, build, or dependency change | Who is affected (released `0.4.x` users, snapshot users, contributors), the migration, and whether a revert is clean. |
+ | Review guide | more than a few lines of logic | Reading order (the main change first), the spots to scrutinize (interleavings, ordering, replaced tests), what you are unsure about, the mechanical commits and how to read them (`git show -M` for a rename), and a commit map table when the range has more than three commits or more than one concern. |
+-| Needs maintainer | any approval or authorization is open | A checkbox per ask, each with its effect. |
++| Needs maintainer | the agent decided something on the maintainer's behalf, or a gate is blocked | A checkbox per item: the decision or blocked gate, its effect, and how to reverse it. These are review items for the final confirmation, not requests to wait for. |
+ | Related issue | core | `Closes #NN` / `Refs #NN`, or "None; this description is the record." |
+ | Verification | core | What was run and what it found, as a table. Statuses are `pass`, `fail`, `blocked`, `inconclusive`, or `skipped`, each non-pass with its reason. Add the PIT record and review seats when they ran. Run-by-run history stays in commit messages and the delivery ledger. |
+ | Evidence | durable artifacts exist | Links pinned to a commit that contains each artifact: the head SHA for repository files (contract, changelog, ledger, PIT archive), the `llm-ledger` commit SHA for archived review runs. Open every link before posting. Evidence only in gitignored or build paths is not linkable: archive it first, or say where it is and that it is not archived. |
+@@ -111,7 +112,10 @@ once; if that also fails, post the draft and say in your report that the pass di
+ ## 5. Post and confirm
+ 
+ - New PR: `gh pr create --base <development line> --head <branch> --title <title> --body-file <file>`,
+-  with `--draft` while a required gate (assurance, a required review, CI) is pending or blocked.
++  with `--draft` while any required gate (assurance, a required review, CI) is pending, failing, or
++  inconclusive. Mark it ready (`gh pr ready <n>`) once every required gate passed, was validly
++  skipped, or is a terminal blocked handoff (project-delivery step 4) listed under
++  `Needs maintainer`.
+   Without write access, omit `--head` so `gh` pushes to your fork and targets the upstream
+   development line.
+ - Existing PR: just before posting, read `gh pr view <n> --json title,body,updatedAt` again. Post
+diff --git a/AGENTS.md b/AGENTS.md
+index 12b81dab..6baa9787 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -22,6 +22,8 @@ The standalone `blocking-queues` implementation and tests belong to its separate
+ - Delivery path: the first matching rule decides how a change reaches the development line.
+   1. Protected paths, issue-runner sessions, and contributors without write access keep their PR
+      rules (Delivery And CI in [workflow](.agents/skills/project-delivery/references/workflow.md)).
++     A change that Permissions routes through a PR takes one too, and so does any change that
++     introduces or changes a direct low-level concurrency primitive (Design Decisions).
+   2. A change that edits executable code or test logic under `core/` goes through a pull request,
+      together with the documentation paired with it. An edit that touches only Javadoc or comments
+      is not such a change.
+@@ -30,8 +32,8 @@ The standalone `blocking-queues` implementation and tests belong to its separate
+      documentation, including Javadoc- or comment-only edits under `core/`, and also skills,
+      instructions, unprotected scripts, `demo/`, `integrations/`, and build files.
+ - Documentation sync is standing authorization: when documentation is stale or out of sync with
+-  the code or with other documents, update it without waiting for a change request. Existing
+-  Chinese maintainer content keeps its approval rule (Documentation Audiences in
++  the code or with other documents, update it without waiting for a change request. Edits to
++  existing Chinese maintainer content go through a PR (Documentation Audiences in
+   [documentation maintenance](.agents/skills/project-delivery/references/documentation.md)).
+ 
+ ## Context Loading
+@@ -83,14 +85,15 @@ restrictive gate wins. If the task crosses into a gated route, stop and reclassi
+ | User says `ff` for a quick fix or simple change | Edit directly, narrow check for the touched files, commit; skip proposals, workflows, and independent/adversarial review. If the change enters a gated row below, stop and say so | Use `ff` on your own initiative or to bypass a gate the user did not waive |
+ | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
+ | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
+-| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md); write/update a proposal; stop for maintainer direction | Implement before direction is settled |
++| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md); decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer` | Leave a design decision unrecorded or outside the PR |
+ | Cancellation, interruption, deadline, visibility, context propagation, executor binding, or queue behavior | State invariants/interleavings; test every race using shared fixtures; run registered race-claim checks, full suite, and adversarial review; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md) | Treat compilation or one green run as proof |
+ | Documentation/site only | Check diff, referenced paths and commands; run `python3 scripts/check-doc-refs.py`; lightweight independent review | Run Java tests or formatting unless another route applies |
+-| Dependency/build | Patch/minor: dependency-audit skill, `mvn test`, local runtime-consumer matrix | Add a dependency or take a major upgrade without asking |
++| Dependency/build | Patch/minor: dependency-audit skill, `mvn test`, local runtime-consumer matrix. New dependency or major upgrade: the same checks on a PR, flagged under `Needs maintainer` | Push a new dependency or major upgrade directly to the development line |
+ | Release, snapshot, merge into `main`, or issue-runner delivery | Maintainer action, or `design/issue-automation.md` for the runner | Initiate, push, or merge outside that route |
+ 
+-Workflow/governance contracts take the documented-contract route, with explicit maintainer
+-direction replacing a proposal. Their commits require `MUST:` and `MUST NOT:` body lines.
++Workflow/governance contracts take the documented-contract route; maintainer direction in the
++session, or a PR that lists the change under `Needs maintainer`, replaces a proposal. Their
++commits require `MUST:` and `MUST NOT:` body lines.
+ When public API/contract direction is settled in session and lands immediately, update the
+ owning contract directly rather than create a transient proposal; record rejected alternatives
+ under the documentation-maintenance decision-rationale rules.
+@@ -123,9 +126,9 @@ and convenience; prefer parameterizing existing mechanisms.
+ For new capabilities/APIs/mechanisms, apply `design/first-principles.md` before implementation.
+ 
+ Before introducing or changing direct low-level concurrency primitives (`Thread.interrupt()`,
+-`synchronized`), explain why higher-level alternatives are insufficient, present the mechanism
+-and risks, and obtain explicit human confirmation. The ordered ladder is in
+-`refactoring-review/lenses/concurrency.md`.
++`synchronized`), record in the PR's Decisions section why higher-level alternatives are
++insufficient, the mechanism, and its risks, and list it under `Needs maintainer`; the maintainer
++confirms it at PR review. The ordered ladder is in `refactoring-review/lenses/concurrency.md`.
+ 
+ ## Key Conventions
+ 
+@@ -154,8 +157,9 @@ selecting scope or reporting completion.
+ ## Verification And Completion
+ 
+ For a change request, follow the [project-delivery skill](.agents/skills/project-delivery/SKILL.md)
+-through its final completion criterion. Its steps route verification, commits, review, ledger,
+-delivery, and CI monitoring; its stop conditions preserve the approval boundaries below.
++through its final completion report. Work autonomously and report after: its Authority And Stops
++section owns which decisions the agent makes and records and the few hard stops left to the
++maintainer. Its steps route verification, commits, review, ledger, delivery, and CI monitoring.
+ 
+ ## Issue Tracking
+ 
+@@ -171,10 +175,17 @@ or replaced by this change, recording where their behavior/conclusions live. Pat
+ upgrades of dependencies/plugins in the three audited POMs require dependency-audit plus
+ passing library tests and the local runtime-consumer CI job.
+ 
+-Ask before adding dependencies/plugins, major upgrades, changing build JDK/Java 8 baseline,
+-editing `.github/workflows/` or `mkdocs/requirements.txt`, deleting others' untracked or out-of-scope
+-files, full release builds, or `mvn deploy`. Never commit secrets, `.env`, keys, or credentials.
+-A change request does not authorize releases, merging into `main`, or messages outside the session.
++Also authorized: launching the separate agents a prescribed step names (review seats,
++refactoring-review detectors, assurance test generation and promotion); workspace rules take
++precedence over a global rule against unrequested subagents.
++
++Through a PR that lists the change under `Needs maintainer`, without asking first: adding
++dependencies/plugins, major upgrades, changing the build JDK or Java 8 baseline, and editing
++`.github/workflows/` or `mkdocs/requirements.txt`.
++
++Left to the maintainer: deleting others' untracked or out-of-scope files, full release builds,
++`mvn deploy`, merging any pull request, releases, merging into `main`, and messages outside the
++session. Never commit secrets, `.env`, keys, or credentials.
+ 
+ ## Document Routes
+ 
+diff --git a/design/AGENTS.md b/design/AGENTS.md
+index 66463cff..aa888883 100644
+--- a/design/AGENTS.md
++++ b/design/AGENTS.md
+@@ -13,7 +13,8 @@ which owns the full document-maintenance principles, lifecycle, and gate-coupled
+ In particular, principle 9 owns analysis-draft handling and principle 10 places decision
+ rationale in an ADR, the owning contract's rejected alternatives, or the decision log.
+ For new capabilities/contracts, also read `first-principles.md` and `proposal-lifecycle.md`;
+-follow the root task route's maintainer-direction gate before implementation.
++follow the root task route: decide, record the decision with rejected alternatives, and implement
++on a PR whose `Needs maintainer` items carry it to the final confirmation.
+ 
+ Keep the `Live contracts` and `In-flight proposals` headings and table shapes aligned with
+ `scripts/check-design-routes.py`. No analysis or archive rows; do not load archived proposals
+diff --git a/integrations/AGENTS.md b/integrations/AGENTS.md
+index d37a5c36..7db3ccb5 100644
+--- a/integrations/AGENTS.md
++++ b/integrations/AGENTS.md
+@@ -37,8 +37,8 @@ so point Maven at this directory when running on JDK 8:
+ MAVEN_BASEDIR="$PWD" JAVA_HOME=<jdk8-home> mvn test
+ ```
+ 
+-CI does not build this module yet. Adding it to `.github/workflows/ci.yml`
+-needs maintainer approval, like every workflow edit.
++CI does not build this module yet. Adding it to `.github/workflows/ci.yml` goes through a PR
++flagged under `Needs maintainer`, like every workflow edit.
+ 
+ ## Critical Rules
+ 
+@@ -49,7 +49,8 @@ needs maintainer approval, like every workflow edit.
+ - Keep integration dependencies on their newest Java 8 release lines:
+   Resilience4j 1.7.x, Sentinel 1.8.x, Spring Framework 5.3.x. Resilience4j 2.x
+   and Spring 6.x need Java 17. Moving to them changes this module's Java
+-  baseline and needs maintainer approval. Adding a dependency also needs approval.
++  baseline; that change and any added dependency go through a PR flagged under
++  `Needs maintainer`.
+ - This POM is not one of the POMs the dependency audit reads; check its
+   versions by hand when upgrading.
+ - Acquire resilience and flow-control permits inside the task body, on the
+diff --git a/refactoring-review/lenses/concurrency.md b/refactoring-review/lenses/concurrency.md
+index 39635864..195082fd 100644
+--- a/refactoring-review/lenses/concurrency.md
++++ b/refactoring-review/lenses/concurrency.md
+@@ -30,7 +30,8 @@ must carry and the reviewer must re-check.
+    its carrier.
+ 7. **Hand-built protocols.** `wait`/`notify`, handshakes between several `volatile` flags,
+    `LockSupport` parking or spinning, direct `Thread.interrupt()`, `VarHandle`, `Unsafe`. The root
+-   `AGENTS.md` requires an explanation and human confirmation before introducing or changing these.
++   `AGENTS.md` requires a PR recording why higher-level alternatives are insufficient, the
++   mechanism, and its risks under `Needs maintainer` before introducing or changing these.
+ 
+ ## Rules
+ 
+diff --git a/verification/delivery-ledger.md b/verification/delivery-ledger.md
+index 28e041ce..dcb351f9 100644
+--- a/verification/delivery-ledger.md
++++ b/verification/delivery-ledger.md
+@@ -67,7 +67,7 @@ rest separately. Omit a flag whose evidence does not exist for the change.
+ | `reviews.refactoring` | refactoring-review run | Each merged finding's rules, tier, scope, `mechanizable` flag, and disposition from the report's Dispositions table (`applied`, `rejected`, `deferred`, `review`, `reverted`, or `unknown` when the report is missing or the cell does not start with one of these) |
+ | `gates.failures` | self-reported | Per required local check (Commands, Verification And Completion): runs that failed on this change before it passed. Count every failed run, including ones fixed within a minute |
+ | `pit` | `mutations.xml` | Raw status counts and the inconclusive count: every status other than `KILLED`, `SURVIVED`, `NO_COVERAGE`, and `NON_VIABLE`, per "Interpret every raw status" in [PIT verification](pit.md) |
+-| `interventions.asks` | self-reported | Times the agent stopped for a maintainer decision under Autonomous Completion |
++| `interventions.asks` | self-reported | Times the agent stopped to ask the maintainer (Authority And Stops in the project-delivery skill) |
+ | `interventions.corrections` | self-reported | Times the user corrected the agent's behavior or output |
+ | `usage` | harness | Implementer total tokens and cost with its currency, only when the harness reports them |
+ | `notes` | self-reported | One line of context a later reader needs |

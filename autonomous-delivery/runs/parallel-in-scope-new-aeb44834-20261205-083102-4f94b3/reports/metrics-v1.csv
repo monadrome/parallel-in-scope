@@ -1,0 +1,9 @@
+run_id,evaluation_version,layer,scope,key,mode,gold_status,open_world,system,agent,version,provider,model,effort,revision,status,duration_seconds,attempts,input_tokens,output_tokens,total_tokens,cost,currency,findings,adjudicated,confirmed,rejected,neutral,uncertain,pending,confirmed_rate,rejected_rate,neutral_rate,uncertain_rate,known_fix_recall,regression_recall,timeout,error,recall_note,cluster_id,verdict,cluster_findings,gold_labels,summary
+parallel-in-scope-new-aeb44834-20261205-083102-4f94b3,1,system,codex,codex,live,open-world,true,codex,codex,codex-cli 0.169.0,kimi-code-cn,kimi-code-cn/k3.1-pro,high,,completed,176.444,1,,,110004,,,4,0,0,0,0,0,4,,,,,,,false,,open-world case: no gold labels,,,,,
+parallel-in-scope-new-aeb44834-20261205-083102-4f94b3,1,union,clusters,union,live,open-world,true,,,,,,,,,,,,,,,,4,0,0,0,0,0,4,,,,,,,false,,open-world case: no gold labels,,,,,
+parallel-in-scope-new-aeb44834-20261205-083102-4f94b3,1,aggregate,micro,micro,live,open-world,true,,,,,,,,,,,,,,,,,,,,,,,,,,,,,false,,,,,,,
+parallel-in-scope-new-aeb44834-20261205-083102-4f94b3,1,aggregate,macro,macro,live,open-world,true,,,,,,,,,,,,,,,,,,,,,,,,,,,,,false,,,,,,,
+parallel-in-scope-new-aeb44834-20261205-083102-4f94b3,1,cluster,C01,C01,live,open-world,true,,,,,,,,pending,,,,,,,,,,,,,,,,,,,,,false,,,C01,pending,1,,codex: 阻塞 CI 仍被强制记为未完成，抵消 terminal blocked handoff
+parallel-in-scope-new-aeb44834-20261205-083102-4f94b3,1,cluster,C02,C02,live,open-world,true,,,,,,,,pending,,,,,,,,,,,,,,,,,,,,,false,,,C02,pending,1,,codex: issue runner 仍把已授权的敏感改动永久路由给人工
+parallel-in-scope-new-aeb44834-20261205-083102-4f94b3,1,cluster,C03,C03,live,open-world,true,,,,,,,,pending,,,,,,,,,,,,,,,,,,,,,false,,,C03,pending,1,,codex: BLOCKED assurance 同时被定义为可继续交付和交付未完成
+parallel-in-scope-new-aeb44834-20261205-083102-4f94b3,1,cluster,C04,C04,live,open-world,true,,,,,,,,pending,,,,,,,,,,,,,,,,,,,,,false,,,C04,pending,1,,codex: 依赖审计仍绝对禁止本次已授权通过 PR 的 JDK/基线变更

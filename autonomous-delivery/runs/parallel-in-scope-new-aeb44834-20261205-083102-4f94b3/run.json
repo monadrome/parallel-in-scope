@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "llm-review-bench/run/v1",
+  "runId": "parallel-in-scope-new-aeb44834-20261205-083102-4f94b3",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:31:02.966Z",
+  "tool": {
+    "name": "llm-review-bench",
+    "version": "0.1.0"
+  },
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new"
+  },
+  "commits": {
+    "base": "a3e55ba8f1829f9e4783ec44aca5fc943a5412a5",
+    "head": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "fixCommit": null
+  },
+  "config": {
+    "systems": [
+      {
+        "agent": "codex",
+        "version": "codex-cli 0.169.0",
+        "provider": "kimi-code-cn",
+        "model": "kimi-code-cn/k3.1-pro",
+        "revision": null,
+        "effort": "high",
+        "command": null,
+        "extraArgs": [],
+        "fixture": null
+      }
+    ],
+    "budget": 20,
+    "concurrency": 3,
+    "timeouts": {
+      "totalSeconds": 1800,
+      "reviewSeconds": 1500,
+      "adjudicationSeconds": 300,
+      "cleanupSeconds": 60,
+      "killGraceSeconds": 10
+    },
+    "maxOutputBytes": 8388608
+  },
+  "paths": {
+    "inputsDir": "inputs",
+    "snapshotDir": "snapshot",
+    "reviewsDir": "reviews",
+    "logsDir": "logs",
+    "derivedDir": "derived",
+    "reportsDir": "reports"
+  },
+  "hashes": {
+    "contextSha256": "234e357f6ba01333c033d1d09daeafcf93903097d6ce9e5d563439c479b3275b",
+    "contextJsonSha256": "013a5ec6fc1f94d60f661e5657561ae543107f578a069027cdfdb077b423ddae",
+    "diffSha256": "09a5ab6d0ede91b8e9cd5476c946c6adc9f1815958aca62d2cbfabfe70147bae",
+    "caseManifestSha256": "b92c0255d6f78104f77979b8a9fdcba5f0d4c73c22474b59e797bb714fb3a592",
+    "promptSha256": "669f28d7edbe5e90d01342bbee9ac68e74a571a9e0befdd91b5173a7b29776a2"
+  },
+  "promptPath": "inputs/prompt.md"
+}

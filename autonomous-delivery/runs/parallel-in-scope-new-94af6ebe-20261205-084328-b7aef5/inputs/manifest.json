@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "parallel-in-scope-new-94af6ebe-20261205-084328-b7aef5",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T08:43:29.937Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "head": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+    "to": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "label": "aeb44834..94af6ebe"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "bc0e5b4bd1e3f602435074254e56269cdfaf54f012fdcd958323bdbdb85dbe75",
+    "bytes": 14042,
+    "files": [
+      {
+        "path": ".agents/skills/contract-first-assurance/SKILL.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 3
+      },
+      {
+        "path": ".agents/skills/dependency-audit/SKILL.md",
+        "status": "M",
+        "additions": 6,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/project-delivery/SKILL.md",
+        "status": "M",
+        "additions": 10,
+        "deletions": 7
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/assurance.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/documentation.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 3
+      },
+      {
+        "path": ".agents/skills/project-delivery/references/workflow.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 2
+      },
+      {
+        "path": ".agents/skills/pull-request/SKILL.md",
+        "status": "M",
+        "additions": 3,
+        "deletions": 1
+      },
+      {
+        "path": "AGENTS.md",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "design/issue-automation.md",
+        "status": "M",
+        "additions": 4,
+        "deletions": 2
+      },
+      {
+        "path": "scripts/issue_agent/prompts/triage.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "8766495de1545d2e369508a14cefb7c46ddcb03125850d00338fdb3d8bbaf487",
+    "bytes": 4296,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "01e2c6ad3e75bbe32a05219151cbdbf81a09b29af7f252e43ff94780841cc7a0",
+    "bytes": 4675
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "94af6ebebe3e3126b95f30665cf6a21022b26b9c",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

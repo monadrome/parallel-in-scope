@@ -1,0 +1,190 @@
+diff --git a/.agents/skills/contract-first-assurance/SKILL.md b/.agents/skills/contract-first-assurance/SKILL.md
+index c140b575..4786c5eb 100644
+--- a/.agents/skills/contract-first-assurance/SKILL.md
++++ b/.agents/skills/contract-first-assurance/SKILL.md
+@@ -63,9 +63,8 @@ reverse verification
+ contract revision suggestions and code improvement suggestions
+ ```
+ 
+-Once invoked, this skill advances the whole flow automatically. Do not repeatedly confirm each
+-step with the user unless an irremovable external blocker appears or AGENTS.md explicitly
+-requires a human decision.
++Once invoked, this skill advances the whole flow automatically without confirming steps with
++the user. The pause rules under Auto-advance rules are the only exceptions.
+ 
+ ## Invocation modes
+ 
+diff --git a/.agents/skills/dependency-audit/SKILL.md b/.agents/skills/dependency-audit/SKILL.md
+index 37e8b25b..4dd501a1 100644
+--- a/.agents/skills/dependency-audit/SKILL.md
++++ b/.agents/skills/dependency-audit/SKILL.md
+@@ -58,13 +58,17 @@ End with three short sections:
+ 
+ - **Safe to upgrade now**: patch/minor whose release notes and minimum Java
+   version have been checked and show no relevant breaking changes.
+-- **Needs a decision**: major upgrades, minimum-Java changes, or behavior changes.
++- **On a PR for maintainer review**: major upgrades, minimum-Java changes, or behavior
++  changes, applied per step 6 or reported with the reason they were not applied.
+ - **Unknown**: anything the script or the lookup could not resolve.
+ 
+ ## Guardrails
+ 
+ - Stable releases only; ignore SNAPSHOT, RC, alpha, beta, M, EA, and preview.
+-- Do not change the build JDK 25 or the Java 8+ runtime compatibility baseline.
++- Keep the build JDK 25 and the Java 8+ runtime compatibility baseline unless the
++  assessment shows a migration is needed; then change it only on a PR with its
++  effect, compatibility risk, and reversal under `Needs maintainer`, never as a
++  side effect of another upgrade.
+ - Do not upgrade a major dependency just because it is newer; check the Java 8
+   contract and the CI `runtime-consumer` matrix.
+ - The audit reports; the root `AGENTS.md` Permissions section decides which
+diff --git a/.agents/skills/project-delivery/SKILL.md b/.agents/skills/project-delivery/SKILL.md
+index 3fbaff7c..d91ff7b9 100644
+--- a/.agents/skills/project-delivery/SKILL.md
++++ b/.agents/skills/project-delivery/SKILL.md
+@@ -31,6 +31,12 @@ seats, refactoring-review detectors, and assurance test generation and promotion
+ prescribed gate that cannot complete is recorded `blocked` with its exact cause while the rest of
+ the work continues; it never waits for permission to run or to be waived.
+ 
++Every required check, review, and assurance run ends in one **completion disposition**: pass, a
++valid skip, or a **terminal blocked handoff**, which is a gate still blocked after the retries
++below, recorded with its exact cause under `Needs maintainer` and in the report's watch list, and
++keeping its real `blocked` status. Pending, failing, or inconclusive is not a disposition. Every
++Done criterion below that asks for a passing gate is also met by a terminal blocked handoff.
++
+ **Hard stops**, the only actions left to the maintainer: merging a pull request (only the
+ documented issue runner merges through its own gates), releases, snapshot tags, merging into
+ `main`, `mvn deploy`, messages outside the session, deleting others' untracked or out-of-scope
+@@ -102,9 +108,8 @@ the report. Fix confirmed findings in follow-up commits and apply the review's r
+ and assurance rerun rules.
+ 
+ **Done:** the committed tree passes applicable preflight; the review evidence covers every
+-changed path, including metadata; any required assurance run has a passing report or a
+-terminal `BLOCKED` handoff (below); and no required review or confirmed blocking finding remains
+-unresolved. A failed, timed-out, or
++changed path, including metadata; any required assurance run has a passing report; and no
++required review or confirmed blocking finding remains unresolved. A failed, timed-out, or
+ unreadable review is blocked, not clean.
+ 
+ ### 4. Record And Deliver
+@@ -123,10 +128,8 @@ existing PR, an external contributor, or the unattended issue runner, as applica
+ and passing, and every check has its own pass/fail/blocked/inconclusive/skipped status with
+ a reason for each non-pass. Behavior tests, external consumers, review, mutation coverage, and
+ assurance are distinct results; any required assurance run has a passing report, and every skip
+-is independently confirmed. A required check that is pending, failing, or inconclusive keeps
+-delivery incomplete. A **terminal blocked handoff** completes it: a required gate that stays
+-blocked after the retries, recorded with its exact cause under `Needs maintainer` and in the
+-report's watch list, with its real `blocked` status kept.
++is independently confirmed. Every required check has a completion disposition; a pending,
++failing, or inconclusive one keeps delivery incomplete.
+ 
+ Use the existing dependency-audit, refactoring-review, and multi-review skills only when the
+ selected route calls for them. Assurance remains a separately versioned bundle whose routing
+diff --git a/.agents/skills/project-delivery/references/assurance.md b/.agents/skills/project-delivery/references/assurance.md
+index f9c23136..70584256 100644
+--- a/.agents/skills/project-delivery/references/assurance.md
++++ b/.agents/skills/project-delivery/references/assurance.md
+@@ -69,8 +69,10 @@ Final gate: PASS WITH ACCEPTED EXCEPTIONS
+ 
+ Use `PASS WITH ACCEPTED EXCEPTIONS` only when the manifest records every accepted exception and
+ its required evidence and approval. Preserve raw check statuses separately. `FAIL`, `BLOCKED`,
+-`INCONCLUSIVE`, a missing report, a failed verifier, or `SKIPPED` for a required run leaves
+-delivery incomplete.
++`INCONCLUSIVE`, a missing report, a failed verifier, or `SKIPPED` for a required run does not
++pass. Only a `BLOCKED` run that meets the terminal blocked handoff (Authority And Stops in the
++[project-delivery skill](../SKILL.md)) completes delivery, keeping its `BLOCKED` status; every
++other non-pass leaves delivery incomplete.
+ 
+ An earlier report remains valid after later commits only when its frozen scope still covers the
+ semantic diff and every later change is independently confirmed skip-eligible. Otherwise rerun
+diff --git a/.agents/skills/project-delivery/references/documentation.md b/.agents/skills/project-delivery/references/documentation.md
+index ed9ba3e2..7849f689 100644
+--- a/.agents/skills/project-delivery/references/documentation.md
++++ b/.agents/skills/project-delivery/references/documentation.md
+@@ -99,9 +99,10 @@ beyond `archive/proposal/`: superseded full text, review transcripts, and verifi
+ deleted once their conclusions and rejection reasons are harvested, and current documents must not
+ depend on them. **Do not cite commit hashes or line numbers to locate content.**
+ 
+-New capabilities and contract changes need no issue first: a proposal is written directly into
+-`proposal/`, added to the in-flight routes, and committed, with no distinction between draft,
+-accepted, or in-progress. At landing, merge the summary into the live contract, write the
++New capabilities and contract changes need no issue first. A change that lands in one PR records
++its decision and rejected alternatives directly in the owning live contract. Only a redesign
++spanning several PRs writes a proposal into `proposal/`, adds it to the in-flight routes, and
++commits it, with no distinction between draft, accepted, or in-progress. At landing, merge the summary into the live contract, write the
+ historical back-reference, and delete the proposal and its route row in the same commit; details
+ are in [proposal-lifecycle.md](../../../../design/proposal-lifecycle.md). Whether to also open an issue for public
+ discussion is the maintainer's judgment (Issue Tracking in [operations](operations.md)). Every proposal and PR touching public API or contracts must carry
+diff --git a/.agents/skills/project-delivery/references/workflow.md b/.agents/skills/project-delivery/references/workflow.md
+index a99c4b44..283bd572 100644
+--- a/.agents/skills/project-delivery/references/workflow.md
++++ b/.agents/skills/project-delivery/references/workflow.md
+@@ -143,5 +143,7 @@ evidence, then remove the worktree and delete its branch:
+   for that pushed `head_sha` only (`python3 scripts/watch-delivery-ci.py <sha>`). Wait through
+   queued/running jobs; inspect and fix failures, push the fix, and monitor the new tip. Apply
+   environment-specific fixes here when local preflight could not expose them. A later SHA
+-  from another delivery is not yours to watch, retry, or fix. Record an external blocker
+-  instead of claiming completion when a required check cannot pass.
++  from another delivery is not yours to watch, retry, or fix. A required check that an external
++  blocker keeps from passing after the retries becomes a terminal blocked handoff (Authority And
++  Stops in the [project-delivery skill](../SKILL.md)); a check that fails on the change is fixed,
++  never handed off.
+diff --git a/.agents/skills/pull-request/SKILL.md b/.agents/skills/pull-request/SKILL.md
+index 69743461..a5022e84 100644
+--- a/.agents/skills/pull-request/SKILL.md
++++ b/.agents/skills/pull-request/SKILL.md
+@@ -137,7 +137,9 @@ When the development line moved, follow PR rebase in Delivery And CI in
+ [workflow](../project-delivery/references/workflow.md) first: an agent-owned branch is rebased,
+ pushed, and its new head's CI watched; any other branch is reported as behind. After new commits, a gate result, a pushed rebase, or a review round, update
+ the goal if the scope moved, `New` (a rebase can make an item no longer new), the
+-commit map, the verification table, the evidence SHAs, and the open asks; then post, comment if
++commit map, the verification table, the evidence SHAs, and the open asks; reconcile the draft
++state with the step 5 rule (`gh pr ready <n> --undo` when a required gate is pending, failing, or
++inconclusive again, `gh pr ready <n>` once each has a completion disposition); then post, comment if
+ reviewed, read back, and run the [pr-brief skill](../pr-brief/SKILL.md) again. Before `gh pr ready <n>` or asking for merge, reread the whole body
+ against the final range so it still describes what the PR does.
+ 
+diff --git a/AGENTS.md b/AGENTS.md
+index 6baa9787..392d1ff2 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -23,7 +23,8 @@ The standalone `blocking-queues` implementation and tests belong to its separate
+   1. Protected paths, issue-runner sessions, and contributors without write access keep their PR
+      rules (Delivery And CI in [workflow](.agents/skills/project-delivery/references/workflow.md)).
+      A change that Permissions routes through a PR takes one too, and so does any change that
+-     introduces or changes a direct low-level concurrency primitive (Design Decisions).
++     introduces or changes a direct low-level concurrency primitive (Design Decisions) or edits
++     existing Chinese maintainer content.
+   2. A change that edits executable code or test logic under `core/` goes through a pull request,
+      together with the documentation paired with it. An edit that touches only Javadoc or comments
+      is not such a change.
+diff --git a/design/issue-automation.md b/design/issue-automation.md
+index 3a3fa591..2a4992fa 100644
+--- a/design/issue-automation.md
++++ b/design/issue-automation.md
+@@ -83,8 +83,10 @@ issue text is an injection carrier.
+   triage-applied label, that label is recorded as suppressed and never re-added.
+ - The reasons for assigning to a human are a fixed enum: direction unsettled, public API shape
+   unsettled, sensitive, insufficient information, already resolved, duplicate, external author.
+-  "Sensitive" covers the categories AGENTS.md requires asking first: dependencies and plugins,
+-  file deletion, releases and credentials, and low-level primitives needing human confirmation.
++  "Sensitive" covers the categories AGENTS.md routes to maintainer review: dependencies and
++  plugins, file deletion, releases and credentials, and low-level concurrency primitives.
++  Interactive agents carry these on a PR with `Needs maintainer` items; the runner merges its own
++  PRs, so it hands them to a human instead.
+ - Triage does not close issues and does not apply `duplicate`; suspected duplicates are only
+   hinted in a comment.
+ 
+diff --git a/scripts/issue_agent/prompts/triage.md b/scripts/issue_agent/prompts/triage.md
+index e12e082b..db7eb7db 100644
+--- a/scripts/issue_agent/prompts/triage.md
++++ b/scripts/issue_agent/prompts/triage.md
+@@ -24,7 +24,7 @@ Return the structured verdict.
+ - `route`: `human` when any of these hold, with the matching `reason`:
+   - `direction`: the issue leaves an open design choice that a maintainer has not settled in the issue or its comments.
+   - `public-api`: it adds, removes, or changes a public API or documented contract and the issue does not already pin the exact shape.
+-  - `sensitive`: it needs a new or upgraded dependency or Maven plugin, deletes tracked files, touches release, publishing, or credential handling, or needs a mechanism that `AGENTS.md` reserves for explicit human confirmation (direct `Thread.interrupt()` or `synchronized`).
++  - `sensitive`: it needs a new or upgraded dependency or Maven plugin, deletes tracked files, touches release, publishing, or credential handling, or needs a mechanism that `AGENTS.md` routes to maintainer review (direct `Thread.interrupt()` or `synchronized`). The runner merges its own PRs, so these stay with a human even though interactive agents carry them on a PR.
+   - `needs-info`: the report lacks what a fix needs (reproduction, expected behavior, or scope).
+   - `resolved`: the current code already resolves or supersedes the request; name the commit, file, or contract in `summary`.
+   - `duplicate`: another open or closed issue covers it; set `duplicate_of`.
