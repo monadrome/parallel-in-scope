@@ -30,8 +30,8 @@ class LocalLinksTest(GateCase):
         self.assertEqual(result.stdout.strip(), "Local documentation links: OK")
 
     def test_relocated_instruction_links_are_checked(self):
-        paths = ("core/AGENTS.md", ".agents/skills/project-delivery/SKILL.md",
-                 ".agents/skills/project-delivery/references/workflow.md")
+        paths = ("core/AGENTS.md", "contributing/delivery.md",
+                 "contributing/conventions.md")
         for path in paths:
             with self.subTest(path=path):
                 self.write(path, "# Instructions\nSee [missing](missing.md).\n")

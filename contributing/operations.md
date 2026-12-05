@@ -43,16 +43,10 @@ Read only the section matching the operation. This is not authorization to relea
   the PR description must be self-contained. Before opening or updating an
   issue, read `CONTRIBUTING.md` section "Issue maintenance" for ownership,
   direction updates, and milestone rules.
-- Write, post, and refresh PR descriptions and comments with the
-  [pull-request skill](../../pull-request/SKILL.md); it owns the description's sections and
-  the comment shape.
-- Before a drafted PR description is posted for review, run it through a ZCode
-  pass that optimizes it for a general reader and drops unnecessary detail:
-  each verification states what was run and what it found, and run-by-run
-  counts, round-by-round history, and tool idiosyncrasies stay in the commit
-  messages, the change's `design/` document, the review run directory, or the
-  delivery ledger rather than the description. Honest statuses and the links
-  to the evidence survive the pass.
+- PR descriptions follow the sections of `.github/pull_request_template.md`.
+  Each verification states what was run and what it found; run-by-run counts
+  and round-by-round history belong in commit messages, the change's `design/`
+  document, or the delivery ledger rather than the description.
 - Issues may opt into the agent runner. Triage suggests `priority/*`, a type,
   and `agent/eligible` or `needs-decision`; a maintainer's `agent/ready`
   authorizes a run and `needs-decision` vetoes one. The runner is optional:

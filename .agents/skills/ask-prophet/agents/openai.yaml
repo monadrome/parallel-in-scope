@@ -1,7 +1,0 @@
-interface:
-  display_name: "Ask Prophet"
-  short_description: "Ask Fable one open question through kiro-cli and save the answer"
-  default_prompt: "Use $ask-prophet to ask Fable an open question about this repository."
-
-policy:
-  allow_implicit_invocation: false

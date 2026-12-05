@@ -9,7 +9,9 @@ change also removed the tests or their assertions.
 
 The gate scans Java tests under every `src/test` directory, Python
 `test_*.py` files under `scripts`, and TypeScript `*.test.ts` files under
-`tools/llm-review-bench/test`.
+`tools/llm-review-bench/test`. That TypeScript path is empty since the review bench moved to the
+maintainer's private workflow repository with the engine and skill-script tests; the rules stay
+so a returning bench is covered again.
 
 | Rule | Violation |
 |---|---|

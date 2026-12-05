@@ -167,8 +167,8 @@ Path policy:
   `needs-decision`, and pushed by the maintainer personally. The runner's token should also
   lack the `workflow` scope, so GitHub rejects such pushes as a backstop.
 - Human-merge-required: deletions or renames, `.github/`, `.mvn/`, `pom.xml`, new ADRs,
-  `scripts/` (the runner and gate scripts), `.agents/skills/project-delivery/` (the mandatory
-  delivery instructions and references), `verification/verification-integrity.md` (the
+  `scripts/` (the runner and gate scripts), `contributing/` (the mandatory
+  delivery rules and references), `.agents/` (the development-line baseline), `verification/verification-integrity.md` (the
   protected integrity contract), any `AGENTS.md`/`CLAUDE.md`, and this document. An agent must
   not loosen its own guardrails, rewrite its gates, or rewrite its own instructions unattended.
   Other `design/` documents stay outside this list, because a contract change must land in the

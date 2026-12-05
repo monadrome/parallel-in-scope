@@ -9,8 +9,8 @@ Reference styles that silently rot or force chained edits are rejected:
 - wording that sends the reader to git history for content.
 
 The repository keeps only the current view: retired material is harvested into
-live documents and deleted. See the "Documentation References" section of the
-.agents/skills/project-delivery/references/documentation.md.
+live documents and deleted. See the "Documentation References" section of
+contributing/documentation.md.
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ SCAN_FILES = {
     "todo.md",
 }
 SCAN_PREFIXES = (
-    ".agents/skills/project-delivery/",
     ".github/",
     "adr/",
+    "contributing/",
     "demo/",
     "design/",
     "docs/",

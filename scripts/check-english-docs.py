@@ -8,7 +8,7 @@ navigation that links it must say so.
 
 English locations are paths with an ``en`` component, ``.en.md``/``_en.md`` files, and the
 agent-facing documentation areas (``design/``, ``adr/``, ``verification/``,
-``refactoring-review/``, ``.agents/skills/``). Frozen or input subtrees are exempt:
+``refactoring-review/``, ``contributing/``). Frozen or input subtrees are exempt:
 ``design/archive/`` (frozen archived proposals), ``design/analysis/`` (analysis inputs, not live
 documents), and ``verification/pit-audit/`` (dated audit records).
 """
@@ -21,7 +21,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 HAN = re.compile(r"[㐀-鿿]")
 HTML_LANG = re.compile(r"<html\b[^>]*\blang\s*=\s*[\"']([^\"']+)[\"']", re.IGNORECASE)
-AGENT_FACING_DOCS = ("design", "adr", "verification", "refactoring-review")
+AGENT_FACING_DOCS = ("design", "adr", "verification", "refactoring-review", "contributing")
 EXEMPT_SUBTREES = (
     ("design", "archive"),
     ("design", "analysis"),
@@ -37,9 +37,7 @@ def is_english_location(root: Path, path: Path) -> bool:
         return False
     if "en" in parts or name.endswith(".en.md") or name.endswith("_en.md"):
         return True
-    if parts and parts[0] in AGENT_FACING_DOCS:
-        return True
-    return parts[:2] == (".agents", "skills")
+    return bool(parts) and parts[0] in AGENT_FACING_DOCS
 
 
 def declares_other_language(text: str) -> bool:

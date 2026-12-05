@@ -39,6 +39,13 @@
   a deadline, and outside a task, is unchanged. Migration: code that treated a timed adapter's
   `false` as "the resource was busy" may now see it at the deadline as well; the next checkpoint
   throws the cancellation, so a retry loop through `Checkpoints` stops by itself.
+- Contributor tooling only, no library change: the repository no longer tracks agent skills,
+  the refactoring-review engine, or the review benchmark CLI (`.agents/skills/`,
+  `scripts/refactoring-review.py`, `tools/llm-review-bench/`); each contributor brings an agent
+  workflow through untracked local instructions. The project's conventions, commands,
+  operations, documentation, and delivery rules moved to `contributing/`, and the root
+  `AGENTS.md` names gates instead of skills. The refactoring-review rules stay in
+  `refactoring-review/`.
 
 ### Fixed
 

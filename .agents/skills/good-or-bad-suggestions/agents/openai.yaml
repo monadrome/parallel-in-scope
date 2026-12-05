@@ -1,7 +1,0 @@
-interface:
-  display_name: "Good or Bad Suggestions"
-  short_description: "List ROI-ranked ideas, then deep-check the picked ones"
-  default_prompt: "Use $good-or-bad-suggestions to list ROI-ranked improvement ideas for this subject, then deep-check the numbers I pick."
-
-policy:
-  allow_implicit_invocation: false

@@ -4,8 +4,8 @@ This is the execution and acceptance policy for mutation verification. Read it
 for executable production changes (including refactors), mutation-relevant test
 or helper changes, toolchain or build/PIT configuration changes, and investigation
 of PIT results. Build configuration remains in [pom.xml](../pom.xml);
-review rules remain in Adversarial Review in the
-[review procedure](../.agents/skills/project-delivery/references/review.md).
+review requirements remain in Adversarial Review in the root
+[AGENTS.md](../AGENTS.md#adversarial-review).
 
 The default mutation scope is the core library in `core/`. Standalone consumer
 and example modules (`demo/`, `integrations/`, and
@@ -211,7 +211,7 @@ An unresolved execution failure is `blocked` or `inconclusive`, with the affecte
 scope named. A reasoned non-applicable check is `skipped`.
 
 Include this compact record in the PR or commit message; design contracts keep no PIT
-classifications ([documentation maintenance](../.agents/skills/project-delivery/references/documentation.md#design-documents)):
+classifications ([documentation maintenance](../contributing/documentation.md#design-documents)):
 
 - Applicability and contract/failure mode.
 - Production and test scope, expansion rationale, mutators, exclusions, command,

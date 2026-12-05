@@ -1,6 +1,0 @@
-interface:
-  display_name: "Assurance Report"
-  short_description: "Independent verification report"
-  default_prompt: "Use $assurance-report as part of the contract-first assurance workflow."
-policy:
-  allow_implicit_invocation: false

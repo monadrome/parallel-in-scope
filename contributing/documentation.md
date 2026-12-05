@@ -1,6 +1,6 @@
 # Documentation Maintenance
 
-Read before writing, moving, or deleting documentation, including instruction and skill files.
+Read before writing, moving, or deleting documentation, including instruction files.
 The Design Documents sections below govern `design/`; paths such as `analysis/` there are
 relative to `design/`. Other backticked repository paths are relative to the repository root.
 
@@ -82,7 +82,7 @@ are background for core behavioral decisions whose current authority sits in the
 contracts; `non-core` records (artifact/repository boundaries, testing methods, documentation
 practices, build tools, dependency policy) remain the authority for their question until
 superseded. Retired ADRs keep no full text; their conclusions and rejection reasons are in
-[decision-log.md](../../../../design/decision-log.md).
+[decision-log.md](../design/decision-log.md).
 
 This directory keeps only the current view, in four classes: **live contracts** (tracked,
 constrain current implementation), **in-flight proposals** (tracked, in `proposal/`, written but
@@ -92,7 +92,7 @@ not yet landed), **analysis drafts** (temporary inputs, deleted after harvest; c
 history analysis; agents MUST NOT load them by default, live documents MUST NOT link to or depend
 on them, and their outbound links and claims are frozen as of the archive date). Landed proposals
 are harvested into live contracts; conclusions and rejection reasons of rejected or superseded
-directions go to [decision-log.md](../../../../design/decision-log.md). The repository keeps no full-text archive
+directions go to [decision-log.md](../design/decision-log.md). The repository keeps no full-text archive
 beyond `archive/proposal/`: superseded full text, review transcripts, and verification records are
 deleted once their conclusions and rejection reasons are harvested, and current documents must not
 depend on them. **Do not cite commit hashes or line numbers to locate content.**
@@ -102,7 +102,7 @@ its decision and rejected alternatives directly in the owning live contract. Onl
 spanning several PRs writes a proposal into `proposal/`, adds it to the in-flight routes, and
 commits it, with no distinction between draft, accepted, or in-progress. At landing, merge the summary into the live contract, write the
 historical back-reference, and delete the proposal and its route row in the same commit; details
-are in [proposal-lifecycle.md](../../../../design/proposal-lifecycle.md). Whether to also open an issue for public
+are in [proposal-lifecycle.md](../design/proposal-lifecycle.md). Whether to also open an issue for public
 discussion is the maintainer's judgment (Issue Tracking in [operations](operations.md)). Every proposal and PR touching public API or contracts must carry
 concrete statements: the best user code writable before the change, the same code after, and the
 failure mode removed; breaking changes additionally carry a migration path.
@@ -122,10 +122,10 @@ Adversarial-review findings and dispositions are staged at the end of the propos
 belong to during review; when the implementation is finalized and harvested, retained findings
 merge into contract rules, and rejected or downgraded findings with their reasons condense into a
 "rejected alternatives and reasons" or "claims rejected in review" section merged into the body or
-[decision-log.md](../../../../design/decision-log.md); reverse verifications, PIT classifications, and round
+[decision-log.md](../design/decision-log.md); reverse verifications, PIT classifications, and round
 transcripts are not archived — the commit message records the round's outcome.
 Baseline reading for later review rounds: read the decision-log and the document body first.
-The process is Adversarial Review in the [review procedure](review.md).
+How the review itself runs belongs to the contributor's workflow (root `AGENTS.md`, Review).
 
 ## Document maintenance principles
 
@@ -143,7 +143,7 @@ When writing, changing, or deleting documents in this directory:
    remain the way to name a source.
 2. **Single source of truth**: a fact is written fully in exactly one place; every other place
    may only point, never restate (positive example: P1–P4's full text lives in
-   [interruption-contract.md](../../../../design/interruption-contract.md); core/AGENTS.md keeps only the
+   [interruption-contract.md](../design/interruption-contract.md); core/AGENTS.md keeps only the
    summary). A pointer must read on its own: when the target holds a single sentence, write that
    sentence at the pointer instead of building a one-line jump chain of "see somewhere, some
    line".
@@ -157,14 +157,14 @@ When writing, changing, or deleting documents in this directory:
    Every rejection or dismissal carries at least one reason, so that a future un-rejection knows
    what must be overturned; "review-contrast value only" and "superseded" do not count as
    reasons. When a tracked proposal is rejected or superseded, the conclusion and rejection
-   reasons go into [decision-log.md](../../../../design/decision-log.md) (when reopening must be closed, write an
+   reasons go into [decision-log.md](../design/decision-log.md) (when reopening must be closed, write an
    ADR per principle 10, with the log keeping a pointer) — that is a precondition for deleting
    the proposal file and its route row; it does not count as implementation landing and writes
    no landing back-reference into behavioral contracts.
 5. **Lifecycle exits are one-way**: an in-flight proposal ends as a live contract (landed), as
    decision-log residue (rejected or superseded), or as an archived dormant file under
    `archive/proposal/`; the archive standard and re-entry are defined in
-   [proposal-lifecycle.md](../../../../design/proposal-lifecycle.md). Material that no longer constrains
+   [proposal-lifecycle.md](../design/proposal-lifecycle.md). Material that no longer constrains
    implementation keeps no full text outside the archive and is deleted after harvest.
    The summary is written with the proposal and updated as the argument evolves; at landing, the
    edit merges it into the contract, writes the historical back-reference, and lands in the same
@@ -195,16 +195,16 @@ When writing, changing, or deleting documents in this directory:
    it must pass `scripts/check-local-links.py`. Deleted after harvesting, with no full text kept
    elsewhere.
 10. **Decision rationale lands in exactly one place by nature**, with pointers elsewhere:
-    - **ADR** ([adr/](../../../../adr)): cross-module, hard-to-reverse, or reopening-closing decisions
+    - **ADR** ([adr/](../adr)): cross-module, hard-to-reverse, or reopening-closing decisions
       (artifact boundaries, core protocol orders, conclusions of the "do not reopen in reviews,
       defect triage, or refactoring proposals" kind). An ADR's decision is never rewritten: when
       the decision changes, write a successor ADR and mark the old one `Superseded`; outdated
-      non-decision content is condensed and deleted per [adr/AGENTS.md](../../../../adr/AGENTS.md). When
+      non-decision content is condensed and deleted per [adr/AGENTS.md](../adr/AGENTS.md). When
       an ADR's status or successor relationship changes, update the owning subject's route links
       in the same commit.
     - **A live contract body's "rejected alternatives" section**: trade-offs affecting a single
       contract, rewritten in place with it.
-    - **[decision-log.md](../../../../design/decision-log.md)**: the residue of rejected, superseded, or harvested
+    - **[decision-log.md](../design/decision-log.md)**: the residue of rejected, superseded, or harvested
       tracked proposals and analysis drafts (conclusions, rejection reasons, landing places); it
       prevents reopening only and does not define current behavior. When a log conclusion needs
       reopening closed, write an ADR at the same time; the log row keeps a one-sentence
@@ -221,13 +221,23 @@ When writing, changing, or deleting documents in this directory:
 
 ## Instruction Layout
 
-The root `AGENTS.md` owns task classification, approval boundaries, and loading triggers.
-The project-delivery skill owns the change workflow and its conditional references; scoped
-`AGENTS.md` files own directory-specific guidance. Keep one authoritative full rule and use
-short routing summaries elsewhere. Root section anchors remain entry points for existing links.
+The root `AGENTS.md` owns task classification, approval boundaries, loading triggers, and the
+gates each route requires. `contributing/` owns the project's conventions, commands,
+operations, documentation rules, and delivery rules; scoped `AGENTS.md` files own
+directory-specific guidance. Keep one authoritative full rule and use short routing summaries
+elsewhere. Root section anchors remain entry points for existing links.
+
+Agent workflows (skills, review tooling, delivery procedures) are not tracked. Each contributor
+brings one through the harness's untracked local instructions (for example
+`.kiro/steering/*.md` or `CLAUDE.local.md`), and every workflow must satisfy the gates the
+tracked documents name. Tracked instructions therefore name contracts, scripts, and CI jobs,
+never a skill or a file that exists only in one contributor's setup.
 
 The maintainer chose this layout to reduce mandatory startup reading without weakening gates.
 A separate skill for each checklist was rejected because it would multiply discovery and
 cross-skill navigation. Moving all policies into skills was rejected because safety and
 approval boundaries must remain visible before skill selection. Deleting safeguards merely
 to meet a line target was rejected because brevity must not change the delivery contract.
+Tracking the maintainer's skills in the repository was rejected because it pointed every
+contributor at one workflow and forced every worktree to carry it. A committed hook for local
+extensions was rejected because each harness already reads an untracked local instruction file.

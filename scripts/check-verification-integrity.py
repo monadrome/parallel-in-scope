@@ -213,8 +213,41 @@ _UNPINNED_MARKING_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     )
 )
 
+# The agent workflow moved to the maintainer's private workflow repository together with the
+# tests of its engines and skill scripts (refactoring-review, llm-review-bench, the assurance
+# verifier and its promoted regressions, the review-explainer page checker), which run there now.
+# The project baseline check stopped reading the private assurance adapter, so its adapter cases
+# moved to that repository's project check.
+_WORKFLOW_SEPARATION_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
+    (path, "V1", path)
+    for path in (
+        "scripts/tests/test_c0001_wrong_policy_field.py",
+        "scripts/tests/test_c0002_non_object_policy.py",
+        "scripts/tests/test_c0003_absolute_input_path.py",
+        "scripts/tests/test_c0004_nested_input_symlink.py",
+        "scripts/tests/test_refactoring_review.py",
+        "scripts/tests/test_review_explainer_check_page.py",
+        "scripts/tests/test_verify_run.py",
+        *(
+            f"tools/llm-review-bench/test/{name}.test.ts"
+            for name in (
+                "adapter-argv", "cli-flow", "config", "discover", "findings", "inputs", "kimi-stream",
+                "leaderboard", "live-link", "storage", "timeout-resume", "usage", "working-rerun",
+            )
+        ),
+    )
+) | frozenset(
+    ("scripts/tests/test_check_project_baseline.py", "V2", f"ProjectBaselineTest.{case}")
+    for case in (
+        "test_adapter_base_ref_accepts_quoted_scalar_and_inline_comment",
+        "test_adapter_base_ref_reports_mismatch",
+        "test_adapter_base_ref_reports_missing_declaration",
+    )
+)
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
-    _UNPINNED_MARKING_EXCEPTIONS
+    _WORKFLOW_SEPARATION_EXCEPTIONS
+    | _UNPINNED_MARKING_EXCEPTIONS
     | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
     | _TASK_STATE_REMOVAL_EXCEPTIONS

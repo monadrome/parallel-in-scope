@@ -2,7 +2,7 @@
 
 `scripts/check-java-conventions.py` fails a change that introduces a violation
 of a Java convention already written in the "Key Conventions" section of
-[code/prose conventions](../.agents/skills/project-delivery/references/conventions.md),
+[code/prose conventions](../contributing/conventions.md),
 which owns the authoritative wording; the root `AGENTS.md` routes readers there. Before this gate,
 review alone enforced these rules. The gate only reports violations a change
 adds: existing code is migrated when it is touched, as `AGENTS.md` requires,

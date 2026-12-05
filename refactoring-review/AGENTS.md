@@ -1,15 +1,17 @@
 # AGENTS.md
 
 Rule router for refactoring-review: the behavior-preserving restructuring pass that runs on every
-code change after its behavior commit and before code review (`/multi-review`). The orchestration
-steps live in `.agents/skills/refactoring-review/SKILL.md`; this directory owns the rules, and
-`scripts/refactoring-review.py` owns the deterministic parts (gate, plan, detect, merge, verify).
+code change after its behavior commit and before code review. This directory owns the rules.
+The orchestrating skill and the engine that owns the deterministic parts (gate, plan, detect,
+merge, verify) come from the contributor's workflow; an engine reads `config.json`, the lenses,
+`principles.md`, `detector-brief.md`, and `report-template.md` here from the review base commit,
+so a change cannot relax the rules that review it.
 
 ## Position In The Workflow
 
 ```
 implement -> local verification -> behavior commit -> refactoring-review -> refactor: commit(s)
-          -> code review (/multi-review over base..HEAD) -> delivery
+          -> code review (over base..HEAD) -> delivery
 ```
 
 Refactoring is a review-stage duty, not an implementation-stage one: the implementing session has

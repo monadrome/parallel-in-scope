@@ -764,7 +764,7 @@ def render_markdown(items: list[Item], meta: dict[str, str]) -> str:
         f"- Generated: `{meta['generated_at']}`",
         "- Policy: stable releases only. Major upgrades need a manual Java 8 review.",
         "- Accepted exceptions are intentional; see `scripts/dependency-audit-exceptions.json`.",
-        "- Triage: run the `dependency-audit` skill or review this issue; do not upgrade a major without a Java 8 check.",
+        "- Triage: follow the Dependency/build route in `AGENTS.md`; do not upgrade a major without a Java 8 check.",
         "",
         "## Summary",
         "",

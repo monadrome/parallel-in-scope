@@ -9,7 +9,7 @@ dated evidence that belongs in commit messages or ``verification/delivery-ledger
 names are volatile too: they change with test refactors, so a contract does not map its rules to
 tests (the tests and ``verification/race-claims/claims.json`` hold that mapping). See
 the "Document maintenance principles" in
-.agents/skills/project-delivery/references/documentation.md (principles 1, 5, and 7).
+contributing/documentation.md (principles 1, 5, and 7).
 
 Scope: tracked top-level ``design/*.md`` files except ``AGENTS.md``, ``decision-log.md``, and
 ``proposal-lifecycle.md``. Fenced code and HTML comments are skipped.

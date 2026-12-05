@@ -111,8 +111,8 @@ class CheckDocRefsTest(unittest.TestCase):
         self.assertEqual(len(docs.violations(self.root)), 1)
 
     def test_relocated_instructions_are_scanned(self):
-        paths = ("core/AGENTS.md", ".agents/skills/project-delivery/SKILL.md",
-                 ".agents/skills/project-delivery/references/workflow.md")
+        paths = ("core/AGENTS.md", "contributing/delivery.md",
+                 "contributing/conventions.md")
         for path in paths:
             with self.subTest(path=path):
                 self.write(path, "# Instructions\nSee Foo.java:9 and commit `abc1234`.\n")

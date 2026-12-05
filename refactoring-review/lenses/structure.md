@@ -10,7 +10,7 @@ public or protected `T2`.
 - Smell: a function, variable, field, or type whose name does not reveal what it does or holds.
 - Move: Rename. If no honest name comes, report the murky responsibility instead.
 - Suppress: names fixed by a JDK or third-party contract (`isShutdown`, `isSatisfied`); suffixes
-  defined by [code/prose conventions](../../.agents/skills/project-delivery/references/conventions.md)
+  defined by [code/prose conventions](../../contributing/conventions.md)
   (`Scope`, `Context`, `Step`, `Id`) used as defined.
 - mechanizable: no
 

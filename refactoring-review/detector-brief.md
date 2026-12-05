@@ -1,6 +1,6 @@
 # Refactoring-Review Detector Brief
 
-`scripts/refactoring-review.py plan` fills this template once per detector. Placeholders are
+The engine's `refactoring-review plan` step fills this template once per detector. Placeholders are
 double-brace names; the script fails when one is left unfilled. Everything below the rule is the
 prompt the detector receives.
 

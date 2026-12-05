@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Check that live review gates use the development line declared by the project."""
+"""Check that live review gates use the development line declared by the project.
+
+Only tracked project files are checked. A contributor's private workflow that names the
+development line verifies its own copies against ``.agents/project-baseline.json``.
+"""
 
 from __future__ import annotations
 
@@ -15,12 +19,9 @@ AGENTS = ROOT / "AGENTS.md"
 CONFIG = ROOT / "refactoring-review" / "config.json"
 JAVA_GATE = ROOT / "scripts" / "check-java-conventions.py"
 INTEGRITY_GATE = ROOT / "scripts" / "check-verification-integrity.py"
-COMPLEXITY_SKILL = ROOT / ".agents" / "skills" / "complexity-review-eval" / "SKILL.md"
 DOC = ROOT / "verification" / "java-conventions.md"
 INTEGRITY_DOC = ROOT / "verification" / "verification-integrity.md"
-ADAPTER = ROOT / ".agents" / "skills" / "contract-first-assurance" / "adapters" / "vformation.yaml"
 DEVELOPMENT_REF = re.compile(r"origin/dev/v\d+\.\d+\.\d+")
-ADAPTER_BASE = re.compile(r'''(?m)^base_ref:\s*(?:(['"])(.*?)\1|([^#\s]+))(?:\s+#.*)?\s*$''')
 
 
 def read_json(path: Path) -> dict:
@@ -77,30 +78,17 @@ def validate_gate_doc(doc_path: Path, doc_label: str, gate_label: str, descripti
 def validate_script_and_docs(upstream_ref: object, errors: list[str]) -> None:
     validate_gate_script(JAVA_GATE, "scripts/check-java-conventions.py", upstream_ref, errors)
 
-    complexity_text = COMPLEXITY_SKILL.read_text(encoding="utf-8")
-    if upstream_ref not in complexity_text:
-        errors.append(f"complexity-review-eval skill does not document {upstream_ref}")
-
     validate_gate_doc(DOC, "verification/java-conventions.md", "check-java-conventions.py",
                       "Java convention gate", upstream_ref, errors)
     validate_gate_script(INTEGRITY_GATE, "scripts/check-verification-integrity.py", upstream_ref, errors)
     validate_gate_doc(INTEGRITY_DOC, "verification/verification-integrity.md", "check-verification-integrity.py",
                       "verification integrity gate", upstream_ref, errors)
 
-    adapter_text = ADAPTER.read_text(encoding="utf-8")
-    adapter_base = ADAPTER_BASE.search(adapter_text)
-    if not adapter_base:
-        errors.append("contract-first-assurance adapter does not declare base_ref")
-    else:
-        declared_base = adapter_base.group(2) if adapter_base.group(1) else adapter_base.group(3)
-        if declared_base != upstream_ref:
-            errors.append(f"contract-first-assurance adapter declares {declared_base!r}, expected {upstream_ref!r}")
-
 
 def validate_stale_references(upstream_ref: object, errors: list[str]) -> None:
     if not isinstance(upstream_ref, str):
         return
-    live_files = (AGENTS, CONFIG, JAVA_GATE, INTEGRITY_GATE, COMPLEXITY_SKILL, DOC, INTEGRITY_DOC, ADAPTER)
+    live_files = (AGENTS, CONFIG, JAVA_GATE, INTEGRITY_GATE, DOC, INTEGRITY_DOC)
     seen: set[tuple[Path, str]] = set()
     for path in live_files:
         text = path.read_text(encoding="utf-8")
