@@ -39,8 +39,10 @@ demo, integrations samples, and the verification consumer are applications, so t
 Each class logs through `LoggerFactory.getLogger(Owner.class)`, so logger names stay the fully
 qualified class names that ADR 0014 made routable. The former JUL levels map to SLF4J levels:
 `SEVERE` → `error`, `WARNING` → `warn`, `FINE` → `debug`. Each call site keeps its level.
-Messages use SLF4J `{}` placeholders, and a call site whose arguments are costly to build guards
-the call with the level check.
+A call site that formats values into its message uses SLF4J `{}` placeholders. A runtime
+diagnostic whose text is built once, before it is handed to the announcements executor, passes
+the finished string. A call site whose arguments are costly to build guards the call with the
+level check; no current call site needs one.
 
 The logging behaviors of ADR 0014 remain in force, restated against SLF4J:
 
