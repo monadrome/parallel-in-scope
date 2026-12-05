@@ -55,10 +55,7 @@ class C0017SelfWaitExecutorReportContractTest {
 
         TaskBatchResult<Integer> outer = par.map(
                 Collections.singletonList(1),
-                value -> par.map(
-                                Collections.singletonList(2),
-                                nested -> nested,
-                                batchOptions("nested-self-wait"))
+                value -> par.map(Collections.singletonList(2), nested -> nested, batchOptions("nested-self-wait"))
                         .valuesOrThrow()
                         .get(0),
                 batchOptions("outer-self-wait"));
@@ -72,10 +69,8 @@ class C0017SelfWaitExecutorReportContractTest {
         ImmutableSet<ParId> expectedIds = ImmutableSet.of(io, alias);
         assertThat(component.members()).hasSize(1);
         assertThat(component.cycle()).hasSize(1);
-        assertImmutableList(component.members(),
-                Collections.<ImmutableSet<ParId>>singletonList(expectedIds));
-        assertImmutableList(component.cycle(),
-                Collections.<ImmutableSet<ParId>>singletonList(expectedIds));
+        assertImmutableList(component.members(), Collections.<ImmutableSet<ParId>>singletonList(expectedIds));
+        assertImmutableList(component.cycle(), Collections.<ImmutableSet<ParId>>singletonList(expectedIds));
         assertImmutableSet(component.members().get(0), expectedIds);
         assertImmutableSet(component.cycle().get(0), expectedIds);
     }
@@ -112,12 +107,10 @@ class C0017SelfWaitExecutorReportContractTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void assertListMutationsRejected(List<?> list) {
         List before = new ArrayList(list);
-        assertThatThrownBy(() -> ((List) list).add(new Object()))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((List) list).add(new Object())).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(list::clear).isInstanceOf(UnsupportedOperationException.class);
         if (!list.isEmpty()) {
-            assertThatThrownBy(() -> ((List) list).remove(0))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> ((List) list).remove(0)).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(list).isEqualTo(before);
     }
@@ -125,13 +118,11 @@ class C0017SelfWaitExecutorReportContractTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void assertSetMutationsRejected(Set<?> set) {
         Set before = new java.util.LinkedHashSet(set);
-        assertThatThrownBy(() -> ((Set) set).add(new Object()))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((Set) set).add(new Object())).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(set::clear).isInstanceOf(UnsupportedOperationException.class);
         if (!set.isEmpty()) {
             Object element = set.iterator().next();
-            assertThatThrownBy(() -> ((Set) set).remove(element))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> ((Set) set).remove(element)).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(set).isEqualTo(before);
     }

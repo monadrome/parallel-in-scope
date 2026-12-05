@@ -46,11 +46,7 @@ class C0018CombinedBatchUnexitedExecutionsContractTest {
     void combinedBatchUnexitedExecutions() {
         Par par = newRuntime(executor(2), ParId.of("combined")).defaultPar();
         BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                Arrays.asList(1, 2, 3),
-                value -> value + 1,
-                batchOptions("combined-values"),
-                par,
-                values -> {
+                Arrays.asList(1, 2, 3), value -> value + 1, batchOptions("combined-values"), par, values -> {
                     int sum = 0;
                     for (Integer value : values) {
                         sum += value;
@@ -59,10 +55,9 @@ class C0018CombinedBatchUnexitedExecutionsContractTest {
                 });
 
         assertThat(result.terminalValueOrThrow()).isEqualTo(9);
-        assertImmutableMap(result.unexitedExecutions(), new LinkedHashMap<String, Integer>(
-                result.unexitedExecutions()));
-        assertThat(result.unexitedExecutions().isEmpty())
-                .isEqualTo(result.executionExitConfirmed());
+        assertImmutableMap(
+                result.unexitedExecutions(), new LinkedHashMap<String, Integer>(result.unexitedExecutions()));
+        assertThat(result.unexitedExecutions().isEmpty()).isEqualTo(result.executionExitConfirmed());
     }
 
     private ExecutorService executor(int threads) {
@@ -99,13 +94,11 @@ class C0018CombinedBatchUnexitedExecutionsContractTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void assertMapMutationsRejected(Map<?, ?> map) {
         Map before = new LinkedHashMap(map);
-        assertThatThrownBy(() -> ((Map) map).put("added", "value"))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((Map) map).put("added", "value")).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(map::clear).isInstanceOf(UnsupportedOperationException.class);
         if (!map.isEmpty()) {
             Object key = map.keySet().iterator().next();
-            assertThatThrownBy(() -> ((Map) map).remove(key))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> ((Map) map).remove(key)).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(map).isEqualTo(before);
     }

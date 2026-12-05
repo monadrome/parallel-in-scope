@@ -47,8 +47,8 @@ class C0014BatchResultCollectionsContractTest {
     @DisplayName("CONTRACT-TDD-001 C-001 batch result collections are immutable and ordered")
     void batchResultCollections() throws Exception {
         Par par = newRuntime(executor(2), ParId.of("batch")).defaultPar();
-        TaskBatchResult<Integer> result = par.map(
-                Arrays.asList(3, 1, 2), value -> value * 10, batchOptions("batch-values"));
+        TaskBatchResult<Integer> result =
+                par.map(Arrays.asList(3, 1, 2), value -> value * 10, batchOptions("batch-values"));
 
         assertImmutableList(result.results(), new ArrayList<ImmediateResult<Integer>>(result.results()));
         assertThat(result.results()).hasSize(3);
@@ -58,13 +58,11 @@ class C0014BatchResultCollectionsContractTest {
             assertThat(element.valueOrThrow()).isEqualTo(Arrays.asList(3, 1, 2).get(index) * 10);
         }
 
-        assertImmutableMap(result.unexitedExecutions(), new LinkedHashMap<String, Integer>(
-                result.unexitedExecutions()));
-        assertThat(result.unexitedExecutions().isEmpty())
-                .isEqualTo(result.executionExitConfirmed());
+        assertImmutableMap(
+                result.unexitedExecutions(), new LinkedHashMap<String, Integer>(result.unexitedExecutions()));
+        assertThat(result.unexitedExecutions().isEmpty()).isEqualTo(result.executionExitConfirmed());
 
-        assertImmutableMap(result.terminationKindCounts(),
-                Collections.singletonMap(TaskTermination.Kind.SUCCESS, 3));
+        assertImmutableMap(result.terminationKindCounts(), Collections.singletonMap(TaskTermination.Kind.SUCCESS, 3));
         assertTerminationKindOrder(result.terminationKindCounts());
         assertThat(total(result.terminationKindCounts())).isEqualTo(3);
     }
@@ -128,12 +126,10 @@ class C0014BatchResultCollectionsContractTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void assertListMutationsRejected(List<?> list) {
         List before = new ArrayList(list);
-        assertThatThrownBy(() -> ((List) list).add(new Object()))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((List) list).add(new Object())).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(list::clear).isInstanceOf(UnsupportedOperationException.class);
         if (!list.isEmpty()) {
-            assertThatThrownBy(() -> ((List) list).remove(0))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> ((List) list).remove(0)).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(list).isEqualTo(before);
     }
@@ -141,13 +137,11 @@ class C0014BatchResultCollectionsContractTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void assertMapMutationsRejected(Map<?, ?> map) {
         Map before = new LinkedHashMap(map);
-        assertThatThrownBy(() -> ((Map) map).put("added", "value"))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((Map) map).put("added", "value")).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(map::clear).isInstanceOf(UnsupportedOperationException.class);
         if (!map.isEmpty()) {
             Object key = map.keySet().iterator().next();
-            assertThatThrownBy(() -> ((Map) map).remove(key))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> ((Map) map).remove(key)).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(map).isEqualTo(before);
     }

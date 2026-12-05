@@ -46,15 +46,14 @@ class C0015SuccessfulRaceCollectionsContractTest {
     @DisplayName("CONTRACT-TDD-003 C-003 successful race collections and nullable winners")
     void successfulRaceCollections() throws Exception {
         Par par = newRuntime(executor(3), ParId.of("race")).defaultPar();
-        BatchRaceResult<Integer> result = par.raceK(
-                2, Arrays.asList(1, 2, 3), value -> null, batchOptions("nullable-race"));
+        BatchRaceResult<Integer> result =
+                par.raceK(2, Arrays.asList(1, 2, 3), value -> null, batchOptions("nullable-race"));
 
         assertImmutableList(result.results(), new ArrayList<ImmediateResult<Integer>>(result.results()));
         assertThat(result.results()).hasSize(3);
-        assertImmutableMap(result.unexitedExecutions(), new LinkedHashMap<String, Integer>(
-                result.unexitedExecutions()));
-        assertThat(result.unexitedExecutions().isEmpty())
-                .isEqualTo(result.executionExitConfirmed());
+        assertImmutableMap(
+                result.unexitedExecutions(), new LinkedHashMap<String, Integer>(result.unexitedExecutions()));
+        assertThat(result.unexitedExecutions().isEmpty()).isEqualTo(result.executionExitConfirmed());
 
         assertImmutableList(result.winnerIndices(), new ArrayList<Integer>(result.winnerIndices()));
         assertThat(result.winnerIndices()).hasSize(2).doesNotHaveDuplicates();
@@ -109,12 +108,10 @@ class C0015SuccessfulRaceCollectionsContractTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void assertListMutationsRejected(List<?> list) {
         List before = new ArrayList(list);
-        assertThatThrownBy(() -> ((List) list).add(new Object()))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((List) list).add(new Object())).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(list::clear).isInstanceOf(UnsupportedOperationException.class);
         if (!list.isEmpty()) {
-            assertThatThrownBy(() -> ((List) list).remove(0))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> ((List) list).remove(0)).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(list).isEqualTo(before);
     }
@@ -122,13 +119,11 @@ class C0015SuccessfulRaceCollectionsContractTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void assertMapMutationsRejected(Map<?, ?> map) {
         Map before = new LinkedHashMap(map);
-        assertThatThrownBy(() -> ((Map) map).put("added", "value"))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((Map) map).put("added", "value")).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(map::clear).isInstanceOf(UnsupportedOperationException.class);
         if (!map.isEmpty()) {
             Object key = map.keySet().iterator().next();
-            assertThatThrownBy(() -> ((Map) map).remove(key))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> ((Map) map).remove(key)).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(map).isEqualTo(before);
     }

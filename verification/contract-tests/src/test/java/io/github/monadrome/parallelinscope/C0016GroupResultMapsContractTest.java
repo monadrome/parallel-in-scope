@@ -56,15 +56,13 @@ class C0016GroupResultMapsContractTest {
                 .combine(combine, par, values -> values.valueOf(first) + values.valueOf(second))
                 .runAll();
 
-        Map<String, ImmediateResult<?>> expectedResults =
-                new LinkedHashMap<String, ImmediateResult<?>>();
+        Map<String, ImmediateResult<?>> expectedResults = new LinkedHashMap<String, ImmediateResult<?>>();
         expectedResults.put("first", result.resultOf(first));
         expectedResults.put("second", result.resultOf(second));
         assertImmutableMap(result.results(), expectedResults);
         assertThat(result.results()).doesNotContainKey("total");
 
-        assertImmutableMap(result.members(), new LinkedHashMap<String, TaskExitObservation<?>>(
-                result.members()));
+        assertImmutableMap(result.members(), new LinkedHashMap<String, TaskExitObservation<?>>(result.members()));
         List<String> expectedObservationOrder = new ArrayList<String>(expectedResults.keySet());
         expectedObservationOrder.retainAll(result.members().keySet());
         assertThat(result.members().keySet()).containsExactlyElementsOf(expectedObservationOrder);
@@ -72,12 +70,10 @@ class C0016GroupResultMapsContractTest {
             assertThat(member.getValue().taskName()).isEqualTo(member.getKey());
         }
 
-        assertImmutableMap(result.unexitedExecutions(), new LinkedHashMap<String, Integer>(
-                result.unexitedExecutions()));
-        assertThat(result.unexitedExecutions().isEmpty())
-                .isEqualTo(result.executionExitConfirmed());
-        assertImmutableMap(result.terminationKindCounts(),
-                Collections.singletonMap(TaskTermination.Kind.SUCCESS, 3));
+        assertImmutableMap(
+                result.unexitedExecutions(), new LinkedHashMap<String, Integer>(result.unexitedExecutions()));
+        assertThat(result.unexitedExecutions().isEmpty()).isEqualTo(result.executionExitConfirmed());
+        assertImmutableMap(result.terminationKindCounts(), Collections.singletonMap(TaskTermination.Kind.SUCCESS, 3));
         assertTerminationKindOrder(result.terminationKindCounts());
         assertThat(result.terminalResult().valueOrThrow()).isEqualTo(5);
     }
@@ -122,13 +118,11 @@ class C0016GroupResultMapsContractTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static void assertMapMutationsRejected(Map<?, ?> map) {
         Map before = new LinkedHashMap(map);
-        assertThatThrownBy(() -> ((Map) map).put("added", "value"))
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ((Map) map).put("added", "value")).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(map::clear).isInstanceOf(UnsupportedOperationException.class);
         if (!map.isEmpty()) {
             Object key = map.keySet().iterator().next();
-            assertThatThrownBy(() -> ((Map) map).remove(key))
-                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> ((Map) map).remove(key)).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(map).isEqualTo(before);
     }
