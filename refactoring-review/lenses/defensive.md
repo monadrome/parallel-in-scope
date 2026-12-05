@@ -19,7 +19,7 @@ foreign code that makes it fire:
 - **An external caller or foreign code** (public API, user callable or listener, executor, log
   handler, unannotated JDK or third-party API, reflection): a trust boundary. Keep it, in the
   Guava taxonomy form from
-  [code/prose conventions](../../.agents/skills/project-delivery/references/conventions.md).
+  [code/prose conventions](../../contributing/conventions.md).
 - **Our own code being wrong**: an internal invariant. Keep a `Verify` only when the invariant is
   non-obvious and cheap to check; otherwise delete the check and let NullAway, constructors, and
   tests carry it.

@@ -41,10 +41,11 @@ todo/
 # Playwright MCP scratch output
 .playwright-mcp/
 
-# Local skill installs and Firecrawl fetch cache (project skills are shared and tracked)
+# Local agent workflow installs, review runs, and Firecrawl fetch cache. Only the
+# development-line baseline is tracked; skills come from each contributor's workflow.
 .agents/*
-!.agents/skills/
-!.agents/skills/**
+!.agents/project-baseline.json
+CLAUDE.local.md
 .firecrawl/
 skills-lock.json
 

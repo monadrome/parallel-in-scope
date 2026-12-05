@@ -8,7 +8,7 @@ until superseded. Accepted ADRs' unreplaced parts remain valid; partially supers
 must be read with successors; superseded records explain history, not current behavior.
 
 Before editing design documentation, read
-[documentation maintenance](../.agents/skills/project-delivery/references/documentation.md),
+[documentation maintenance](../contributing/documentation.md),
 which owns the full document-maintenance principles, lifecycle, and gate-coupled structures.
 In particular, principle 9 owns analysis-draft handling and principle 10 places decision
 rationale in an ADR, the owning contract's rejected alternatives, or the decision log.
@@ -105,7 +105,6 @@ Related decisions:
 | Document | Summary |
 |---|---|
 | [issue-automation.md](issue-automation.md) | The optional issue triage and unattended runner; read when changing the runner, its labels, or its gates |
-| [llm-review-benchmark.md](llm-review-benchmark.md) | The `/multi-review` CLI and benchmark protocol; read when changing review runs, verdicts, or metrics |
 | [proposal-lifecycle.md](proposal-lifecycle.md) | Proposal tracking, landing, and rejection; read when maintaining proposals or harvesting analysis drafts |
 
 Related decisions and engineering entries:

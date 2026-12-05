@@ -7,7 +7,7 @@ An ADR records why an important decision was made, not general documentation,
 temporary analysis, or a progress log. Which decisions belong in an ADR rather
 than a design contract's rejected-alternatives section or
 `design/decision-log.md` is defined by document maintenance principle 10 in
-[documentation maintenance](../.agents/skills/project-delivery/references/documentation.md);
+[documentation maintenance](../contributing/documentation.md);
 this file governs only the ADR format.
 
 ## File And Status Rules

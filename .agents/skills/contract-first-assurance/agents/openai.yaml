@@ -1,6 +1,0 @@
-interface:
-  display_name: "Contract-First Assurance"
-  short_description: "Independent verification of PR contracts and behavioral evidence"
-  default_prompt: "Use $contract-first-assurance to independently verify this change against an executable contract."
-policy:
-  allow_implicit_invocation: true

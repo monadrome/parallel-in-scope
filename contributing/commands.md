@@ -2,8 +2,8 @@
 
 ## Commands
 
-Run from the repository root, except the worktree skill check, which runs inside the new
-worktree before the first skill invocation there.
+Run from the repository root. These are the project's own checks; review tooling and agent
+skills are supplied by each contributor's workflow and are not part of this repository.
 
 ```bash
 mvn test -Dtest='ClassName#methodName' # targeted test; replace class and method
@@ -21,48 +21,23 @@ python3 scripts/check-local-links.py  # relative Markdown links resolve; no live
 python3 scripts/check-english-docs.py  # English locations contain no Han characters
 python3 scripts/check-java-conventions.py  # new library-source convention violations; see verification/java-conventions.md
 python3 scripts/check-verification-integrity.py  # test weakening and verification-infrastructure protection; see verification/verification-integrity.md
-python3 scripts/refactoring-review.py plan  # refactoring-review gate and detector plan for the committed change
 python3 scripts/process-metrics.py record --topic <topic> --route <route>  # delivery record; see verification/delivery-ledger.md
 python3 scripts/process-metrics.py report  # aggregate delivery records: review rounds, rule findings, gate failures
 scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # default core PIT partition; archives XML, log, monitor, metadata; verify batch coverage of changed classes
 python3 scripts/watch-delivery-ci.py <sha>  # watch the pushed tip's CI runs to a terminal result; attributes runs by head_sha
-python3 .agents/skills/contract-first-assurance/scripts/verify_package.py  # verify the versioned assurance skill bundle
-(cd .worktrees/<topic> && python3 scripts/check-worktree-skills.py)  # verify the new worktree's required skills; run there, not in the shared checkout
 python3 scripts/check-project-baseline.py  # verify the development-line baseline is consistent
-python3 .agents/skills/contract-first-assurance/scripts/verify_run.py --run-dir <run-dir>  # verify assurance inputs, logs, and hashes
 ```
-
-The `contract-first-assurance` skill is maintained as a versioned local bundle.
-Its entrypoint and four phase skills remain direct children of `.agents/skills/`
-for tool discovery; `.agents/skills/contract-first-assurance/package.yaml`
-declares their shared version and sibling dependencies. The entrypoint reads
-repository-specific build, test, and mutation commands through its host adapter,
-so it must not grow project-specific command assumptions. Run the package
-verifier after changing any member of the bundle. The current repository adapter
-is `.agents/skills/contract-first-assurance/adapters/vformation.yaml`; a future
-standalone agent-skills checkout should provide its own adapter instead of
-copying these repository paths into the portable phases.
-
-Project skills required by repository workflows are listed in
-`.worktreeinclude.yaml` and must be committed under `.agents/skills/`. The
-skill check inspects the checkout containing the script, so a run in a shared
-checkout proves nothing about the new worktree. It rejects missing, untracked,
-and symlinked skill directories; it never copies files from a parent checkout.
-This makes the Git commit the source of truth for worktree availability.
 
 Core PIT partitions go through `scripts/run-pit-core.sh`, the durable default:
 it archives each batch's `mutations.xml`, `pit.log`, `process-monitor.log`, and
 `run-meta.txt` under `<archive-dir>/batch-<name>/`. Its batch patterns are
 fixed, so confirm they cover every changed class and fall back to explicit
 `targetClasses` otherwise. Procedure, durability, and dispositions:
-[PIT verification](../../../../verification/pit.md).
+[PIT verification](../verification/pit.md).
 
 The current development line and its upstream ref are declared once in
 `.agents/project-baseline.json`. Review gates and their documentation are
 checked with `python3 scripts/check-project-baseline.py`; update that manifest
-and all reported consumers together when the development line changes.
-
-Assurance runs must keep their input snapshots, command logs, resolved commit
-IDs, package and adapter versions, and SHA-256 artifact hashes in the run
-directory. `verify_run.py` is the final reproducibility gate; a report without a
-valid `run-manifest.json` is incomplete.
+and all reported consumers together when the development line changes. A
+contributor's private workflow that hardcodes the development line keeps its own
+copy in sync.

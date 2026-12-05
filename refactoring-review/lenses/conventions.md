@@ -1,6 +1,6 @@
 # Lens V: Repository Conventions
 
-Conventions from [code/prose conventions](../../.agents/skills/project-delivery/references/conventions.md)
+Conventions from [code/prose conventions](../../contributing/conventions.md)
 that a reviewer applies by judgement to Java code the change touched. That reference is the
 source, routed by the root `AGENTS.md` Key Conventions section; this lens only states how
 a finding is formed. Most rules here are candidates for deterministic checks (R5); a rule moves out

@@ -17,11 +17,11 @@ The standalone `blocking-queues` implementation and tests belong to its separate
   upstream). On conflicts, stop and report; never discard either side to resolve them.
 - Before any development-line push, or release/snapshot/development-line maintenance, read
   Current Development Line in
-  [operations](.agents/skills/project-delivery/references/operations.md): publication safeguards,
+  [operations](contributing/operations.md): publication safeguards,
   release/example versions, and default-branch maintainer actions.
 - Delivery path: the first matching rule decides how a change reaches the development line.
   1. Protected paths, issue-runner sessions, and contributors without write access keep their PR
-     rules (Delivery And CI in [workflow](.agents/skills/project-delivery/references/workflow.md)).
+     rules (Delivery And CI in [delivery rules](contributing/delivery.md)).
      A change that Permissions routes through a PR takes one too, and so does any change that
      introduces or changes a direct low-level concurrency primitive (Design Decisions).
   2. A change that edits executable code or test logic under `core/` goes through a pull request,
@@ -29,7 +29,7 @@ The standalone `blocking-queues` implementation and tests belong to its separate
      is not such a change.
   3. Every other change is committed and pushed directly to the development line with no PR,
      unless the user asks for a PR or names a branch, or an open PR already carries it:
-     documentation, including Javadoc- or comment-only edits under `core/`, and also skills,
+     documentation, including Javadoc- or comment-only edits under `core/`, and also
      instructions, unprotected scripts, `demo/`, `integrations/`, and build files.
 - Documentation sync is standing authorization: when documentation is stale or out of sync with
   the code or with other documents, update it without waiting for a change request, including
@@ -42,12 +42,12 @@ Follow each pointer when its stated condition applies; leave other references un
 A request for analysis authorizes analysis, not applying its proposals; documentation sync is
 the one standing exception (Current Development Line).
 
-For **every modification**, including one delivered with `ff`, use the project-level
-[project-delivery skill](.agents/skills/project-delivery/SKILL.md) before editing. It owns the
-delivery sequence and its completion criteria. Read-only questions use the subject routes only.
-Required project skills are tracked in `.worktreeinclude.yaml`. A new worktree must pass its
-own skill check before invoking a skill; the script inspects the checkout that contains it, so
-run it inside that worktree (see Commands).
+For **every modification**, including one delivered with `ff`, read the
+[delivery rules](contributing/delivery.md) before editing: checkout isolation, local
+verification, commits, preflight, and delivery. Read-only questions use the subject routes only.
+This repository tracks no agent workflow: skills, review tooling, and delivery procedures come
+from each contributor's untracked local instructions, and every workflow must satisfy the gates
+named here and in the documents these routes load.
 
 ### Exploratory Design Loading
 
@@ -81,13 +81,13 @@ restrictive gate wins. If the task crosses into a gated route, stop and reclassi
 
 | Request shape | Route | Do not |
 |---|---|---|
-| User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, review, and ledger step applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, assurance, PIT, or any gate; use it to skip a PR that rule 1 or another route requires |
+| User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, and review applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, contract-derived verification, PIT, or any gate; use it to skip a PR that rule 1 or another route requires |
 | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
 | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
-| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md); decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer` | Leave a design decision unrecorded or outside the PR |
-| Cancellation, interruption, deadline, visibility, context propagation, executor binding, or queue behavior | State invariants/interleavings; test every race using shared fixtures; run registered race-claim checks, full suite, and adversarial review; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md) | Treat compilation or one green run as proof |
+| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer` | Leave a design decision unrecorded or outside the PR |
+| Cancellation, interruption, deadline, visibility, context propagation, executor binding, or queue behavior | State invariants/interleavings; test every race using shared fixtures; run registered race-claim checks, full suite, and adversarial review | Treat compilation or one green run as proof |
 | Documentation/site only | Check diff, referenced paths and commands; run `python3 scripts/check-doc-refs.py`; lightweight independent review | Run Java tests or formatting unless another route applies |
-| Dependency/build | Patch/minor: dependency-audit skill, `mvn test`, local runtime-consumer matrix. New dependency or major upgrade: the same checks on a PR, flagged under `Needs maintainer` | Push a new dependency or major upgrade directly to the development line |
+| Dependency/build | Patch/minor: dependency audit (`python3 scripts/check-dependency-updates.py`), `mvn test`, local runtime-consumer matrix. New dependency or major upgrade: the same checks on a PR, flagged under `Needs maintainer` | Push a new dependency or major upgrade directly to the development line |
 | Release, snapshot, merge into `main`, or issue-runner delivery | Maintainer action, or `design/issue-automation.md` for the runner | Initiate, push, or merge outside that route |
 
 Workflow/governance contracts take the documented-contract route; maintainer direction in the
@@ -99,8 +99,7 @@ under the documentation-maintenance decision-rationale rules.
 
 ## Commands
 
-Run from the repository root, except the worktree skill check, which runs inside the new
-worktree. Select checks by route, not by copying the whole catalog.
+Run from the repository root. Select checks by route, not by copying the whole catalog.
 
 ```bash
 mvn test -Dtest='ClassName#methodName' # targeted test
@@ -108,12 +107,11 @@ mvn test                            # full library suite
 mvn spotless:apply                  # Java changes only
 python3 scripts/check-doc-refs.py
 python3 scripts/check-local-links.py
-(cd .worktrees/<topic> && python3 scripts/check-worktree-skills.py)  # inside the new worktree
 python3 scripts/check-project-baseline.py
 ```
 
-The [command reference](.agents/skills/project-delivery/references/commands.md) owns specialized
-checks, skill-bundle maintenance, static analysis, metrics, and CI-watching commands.
+The [command reference](contributing/commands.md) owns specialized checks, static analysis,
+metrics, and CI-watching commands.
 
 ## Design Decisions
 
@@ -132,38 +130,43 @@ confirms it at PR review. The ordered ladder is in `refactoring-review/lenses/co
 ## Key Conventions
 
 For implementation or review of code or prose, read
-[code/prose conventions](.agents/skills/project-delivery/references/conventions.md): it owns
+[code/prose conventions](contributing/conventions.md): it owns
 Javadoc/comment layers, spelling, Java naming, nullability, immutability and declared types,
 checks, logging, and public API evolution. For documentation language, including existing Chinese
 content, read Documentation Audiences in
-[documentation maintenance](.agents/skills/project-delivery/references/documentation.md)
+[documentation maintenance](contributing/documentation.md)
 before editing that content.
 
 ## Independent Review
 
-For every non-empty change, read Independent Review in the
-[review procedure](.agents/skills/project-delivery/references/review.md) before commissioning
-review: different-model independence, complete diff coverage, retries, and evidence.
+Every non-empty change gets an independent review before delivery: a reviewer other than the
+author covers the complete diff, including metadata. An agent-authored change is reviewed on a
+different model family than its author. A failed, timed-out, or unreadable review is blocked,
+not clean; confirmed findings are fixed in follow-up commits and re-reviewed. The project does
+not prescribe review tooling.
 
 ## Adversarial Review
 
-For public API, documented-contract, concurrency/security-sensitive, or other high-risk changes,
-read Adversarial Review in the [review procedure](.agents/skills/project-delivery/references/review.md)
-after the initial commit. For executable production, mutation-relevant test/helper, build/PIT
-configuration changes, or investigation of a PIT result, read `verification/pit.md` before
-selecting scope or reporting completion.
+Public API, documented-contract, concurrency/security-sensitive, workflow-contract, and other
+high-risk changes also get an adversarial review after the initial commit: a reviewer tries to
+break the stated invariants, interleavings, and contract claims rather than read for style.
+For executable production, mutation-relevant test/helper, build/PIT configuration changes, or
+investigation of a PIT result, read `verification/pit.md` before selecting scope or reporting
+completion.
 
 ## Verification And Completion
 
-For a change request, follow the [project-delivery skill](.agents/skills/project-delivery/SKILL.md)
-through its final completion report. Work autonomously and report after: its Authority And Stops
-section owns which decisions the agent makes and records and the few hard stops left to the
-maintainer. Its steps route verification, commits, review, ledger, delivery, and CI monitoring.
+A change is complete when every gate its routes name has passed, has a valid skip, or is
+reported blocked with its exact cause; CI for the pushed head is terminal and passing; and the
+report names each decision made on the maintainer's behalf. Verification, commit, preflight,
+delivery, and CI-monitoring rules are in the [delivery rules](contributing/delivery.md).
+Conventional Commits and the `MUST:`/`MUST NOT:` body lines for contract changes are in
+Commit And Preflight there.
 
 ## Issue Tracking
 
 For issue/PR maintenance or a public API/contract proposal, read Issue Tracking in
-[operations](.agents/skills/project-delivery/references/operations.md); external contributors
+[operations](contributing/operations.md); external contributors
 also follow `CONTRIBUTING.md`. The optional issue runner follows `design/issue-automation.md`.
 
 ## Permissions
@@ -171,11 +174,11 @@ also follow `CONTRIBUTING.md`. The optional issue runner follows `design/issue-a
 Authorized: local tests, Java formatting, repository checks using the existing toolchain and
 installed dependencies; PIT under its verification contract; deleting tracked files retired
 or replaced by this change, recording where their behavior/conclusions live. Patch/minor
-upgrades of dependencies/plugins in the three audited POMs require dependency-audit plus
+upgrades of dependencies/plugins in the three audited POMs require the dependency audit plus
 passing library tests and the local runtime-consumer CI job.
 
-Also authorized: launching the separate agents a prescribed step names (review seats,
-refactoring-review detectors, assurance test generation and promotion); workspace rules take
+Also authorized: launching the separate agents a route requires (independent and adversarial
+reviewers, refactoring-review detectors, isolated test generation); workspace rules take
 precedence over a global rule against unrequested subagents.
 
 Through a PR that lists the change under `Needs maintainer`, without asking first: adding
@@ -194,10 +197,10 @@ Load only the matching row, then follow that document's subject-specific routes.
 |---|---|
 | Execution engine, cancellation, groups, context, extensions, proposals | `design/AGENTS.md`: match summaries; current contracts govern behavior; proposals/analysis do not |
 | Core architecture, token binding, prepared task views, interruption | `core/AGENTS.md` |
-| Documentation, instruction, or skill changes | [documentation maintenance](.agents/skills/project-delivery/references/documentation.md): audiences, references, design lifecycle, decision rationale |
+| Documentation or instruction changes | [documentation maintenance](contributing/documentation.md): audiences, references, design lifecycle, decision rationale |
 | New capability/tradeoff or reopening rejected direction | `design/first-principles.md`, `design/decision-log.md`, `docs/zh/design/philosophy.md`, `docs/zh/design/idea-graveyard.md` |
 | ADR rationale or boundary decision | `adr/AGENTS.md` and subject-linked ADRs; live behavior contracts take precedence except ADR-owned boundaries |
-| Refactoring-review | `refactoring-review/AGENTS.md` and its project skill; detectors read assigned lenses only |
+| Refactoring-review | `refactoring-review/AGENTS.md`; detectors read assigned lenses only |
 | Races or ordering claims | `verification/race-claims/README.md`; run `python3 scripts/check-race-claims.py` for registered claims |
 | Lincheck tests | `verification/lincheck.md` before changing `*LincheckTest` |
 | PIT or SpotBugs | `verification/pit.md` or `verification/spotbugs.md` before selecting/running the respective scope |
@@ -206,7 +209,7 @@ Load only the matching row, then follow that document's subject-specific routes.
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
 | Planned release work | `BACKLOG.md`; verify entries against current sources; remove landed entries |
 | Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
-| Delivery record | `verification/delivery-ledger.md` before recording a non-mechanical code delivery or changing process metrics; mechanical, skill, instruction, and documentation deliveries write no record |
+| Delivery record | `verification/delivery-ledger.md` when recording a delivery or changing process metrics |
 | Hidden contract regression promotion or maintenance | `verification/contract-tests/AGENTS.md`; other implementation routes keep the suite unread |
 | Java convention gate | `verification/java-conventions.md` when changing the gate or diagnosing a finding |
 | Verification integrity gate | `verification/verification-integrity.md` when changing tests or verification infrastructure, or diagnosing a finding |

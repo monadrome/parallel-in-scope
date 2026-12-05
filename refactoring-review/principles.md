@@ -59,7 +59,7 @@ so looping until a run comes back clean never terminates.
 After a refactoring the existing tests pass without changing their assertions, inputs, or timing.
 If a refactoring needs a test's assertion or timing to change, it changed behavior or the test was
 coupled to the implementation: revert it and record it as `T2`. Mechanical renames that follow a
-renamed symbol are the only permitted test edits; `scripts/refactoring-review.py verify` flags the
+renamed symbol are the only permitted test edits; the engine's `refactoring-review verify` step flags the
 rest.
 
 ## R9 Delete and inline before abstracting

@@ -111,6 +111,33 @@ or helper changes, and toolchain or build/PIT configuration changes, follow
 [PIT verification](verification/pit.md) for applicability, scope, commands, and
 result dispositions.
 
+## Verification and review expectations
+
+The gates are the same for every contributor, human or agent, whatever tools
+you use:
+
+- The root [AGENTS.md](AGENTS.md) classifies a change into task routes; each
+  route names the checks it needs (`mvn test`, `scripts/check-*.py`, race-claim
+  checks, PIT under [verification/pit.md](verification/pit.md)) and whether it
+  goes through a pull request.
+- Project conventions, commands, operations, documentation rules, and delivery
+  rules live in [contributing/](contributing/):
+  [conventions](contributing/conventions.md),
+  [commands](contributing/commands.md),
+  [operations](contributing/operations.md),
+  [documentation](contributing/documentation.md), and
+  [delivery](contributing/delivery.md).
+- Every change gets an independent review; high-risk changes (public API,
+  documented contracts, concurrency) also get an adversarial one. CI and the
+  integrity gate in
+  [verification/verification-integrity.md](verification/verification-integrity.md)
+  must pass on the pushed head.
+
+Coding agents are welcome. The repository tracks no agent skills or review
+tooling: bring your own workflow through your harness's untracked local
+instructions (for example `CLAUDE.local.md` or `.kiro/steering/`), and make it
+satisfy the gates above.
+
 ## Commits and pull requests
 
 - Work on a branch; do not push to `main` directly. Open a pull request

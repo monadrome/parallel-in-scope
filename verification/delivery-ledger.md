@@ -15,7 +15,7 @@ The raw evidence stays where the tools write it: llm-review-bench runs under
 verification](pit.md) before cleanup. Review run directories are different:
 delivery commits their audit records (raw logs, agent output, and snapshots
 excluded) with matching gold to the `llm-ledger` branch before removing the
-worktree (Checkout Isolation in the project-delivery workflow), so the review
+worktree (the maintainer workflow archives them there), so the review
 audit trail survives cleanup. The record still copies the counts at delivery
 time.
 
@@ -67,7 +67,7 @@ rest separately. Omit a flag whose evidence does not exist for the change.
 | `reviews.refactoring` | refactoring-review run | Each merged finding's rules, tier, scope, `mechanizable` flag, and disposition from the report's Dispositions table (`applied`, `rejected`, `deferred`, `review`, `reverted`, or `unknown` when the report is missing or the cell does not start with one of these) |
 | `gates.failures` | self-reported | Per required local check (Commands, Verification And Completion): runs that failed on this change before it passed. Count every failed run, including ones fixed within a minute |
 | `pit` | `mutations.xml` | Raw status counts and the inconclusive count: every status other than `KILLED`, `SURVIVED`, `NO_COVERAGE`, and `NON_VIABLE`, per "Interpret every raw status" in [PIT verification](pit.md) |
-| `interventions.asks` | self-reported | Times the agent stopped to ask the maintainer (Authority And Stops in the project-delivery skill) |
+| `interventions.asks` | self-reported | Times the agent stopped to ask the maintainer |
 | `interventions.corrections` | self-reported | Times the user corrected the agent's behavior or output |
 | `usage` | harness | Implementer total tokens and cost with its currency, only when the harness reports them |
 | `notes` | self-reported | One line of context a later reader needs |

@@ -41,7 +41,7 @@ Disposition is one of:
 
 One status per check (pass, fail, blocked, inconclusive, skipped) with a reason for every non-pass:
 spotless, targeted tests, full `mvn test`, `check-race-claims.py` (T1 concurrency items),
-`refactoring-review.py verify`, PIT applicability per `verification/pit.md`.
+`refactoring-review verify`, PIT applicability per `verification/pit.md`.
 
 ## Proposed checks
 

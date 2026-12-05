@@ -1,6 +1,0 @@
-interface:
-  display_name: "Isolated Test Generation"
-  short_description: "Isolated test generation"
-  default_prompt: "Use $isolated-test-generation as part of the contract-first assurance workflow."
-policy:
-  allow_implicit_invocation: false

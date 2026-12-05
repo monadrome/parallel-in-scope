@@ -80,13 +80,12 @@
     "maxAcceptedFindings": 5
   },
   "routes": [
-    {"classes": ["main", "script", "test"], "read": ["AGENTS.md#key-conventions", "AGENTS.md#design-decisions", ".agents/skills/project-delivery/references/conventions.md"]},
+    {"classes": ["main", "script", "test"], "read": ["AGENTS.md#key-conventions", "AGENTS.md#design-decisions", "contributing/conventions.md"]},
     {"pathGlobs": ["core/*"], "read": ["core/AGENTS.md"]},
     {"pathGlobs": ["core/src/main/java/io/github/monadrome/parallelinscope/*"], "read": ["design/AGENTS.md"]},
     {"pathGlobs": ["demo/*"], "read": ["demo/AGENTS.md"]},
     {"pathGlobs": ["integrations/*"], "read": ["integrations/AGENTS.md"]},
     {"pathGlobs": ["scripts/issue-agent.py", "scripts/issue_agent/*"], "read": ["design/issue-automation.md"]},
-    {"pathGlobs": ["tools/llm-review-bench/*"], "read": ["design/llm-review-benchmark.md"]},
     {"extensions": [".java"], "changedLinePattern": "interrupt|InterruptedException", "read": ["design/interruption-contract.md"]},
     {"extensions": [".java"], "commentLines": true, "read": ["adr/0012-contract-and-implementation-comment-layers.md"]}
   ],

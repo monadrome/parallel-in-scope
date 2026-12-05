@@ -117,12 +117,11 @@ class PathPolicyTest(unittest.TestCase):
         self.assertEqual(len(human), 3)
 
     def test_relocated_delivery_instructions_need_a_human(self):
-        names = ("SKILL.md", "references/commands.md", "references/conventions.md",
-                 "references/documentation.md", "references/operations.md", "references/review.md",
-                 "references/workflow.md", "references/future.md")
+        paths = ("contributing/commands.md", "contributing/conventions.md", "contributing/delivery.md",
+                 "contributing/documentation.md", "contributing/operations.md", "contributing/future.md",
+                 ".agents/project-baseline.json")
         for status in ("A", "M"):
-            for name in names:
-                path = f".agents/skills/project-delivery/{name}"
+            for path in paths:
                 with self.subTest(status=status, path=path):
                     self.assertEqual(policy.classify_paths([(status, path)]), ([], [f"{status} {path}"]))
 
