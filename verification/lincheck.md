@@ -70,7 +70,7 @@ mvn test-compile surefire:test@lincheck-test
 the excludes in every execution, so a matching class runs once in `default-test`
 and again in `lincheck-test`. For a single Lincheck run use the command above.
 
-The tests use 10,000 invocations. That is deliberate: an early probe with 5
+The tests use 10,000 invocations (`LincheckModels.INVOCATIONS`). That is deliberate: an early probe with 5
 invocations missed a lost update that 10,000 reproduced. Do not lower the count
 to make a suite faster without first proving the smaller count still finds the
 race under a deliberate break.
