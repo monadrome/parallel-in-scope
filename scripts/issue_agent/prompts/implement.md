@@ -23,6 +23,8 @@ $plan
 - Do not add or upgrade dependencies or Maven plugins, do not delete tracked files, and do not edit `.github/`, `pom.xml`, or `scripts/issue_agent/` unless the issue explicitly requires it.
 - When the issue needs a decision only a maintainer can make, or a step needs confirmation under AGENTS.md, stop and return `needs-decision` with the question instead of guessing.
 - Do not run the adversarial-review step from AGENTS.md: an independent reviewer and a fresh-copy verification run after you.
+- Do not run the refactoring review from `contributing/delivery.md`: its engine is not part of the repository. Say so in `verification`.
+- When Contract-Derived Verification in `contributing/delivery.md` classifies the change as run required, stop and return `needs-decision`: the runner cannot run it, so a maintainer carries the change. Otherwise end `summary` with `assurance: SKIPPED`, the changed scope, and the semantic reason no run-required condition holds.
 
 ## Toolchain
 
