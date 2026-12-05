@@ -54,8 +54,8 @@ expected outcomes, such as an exception that cancellation caused
 Some records, such as the executor wait warning, are written from a runtime-owned thread rather
 than the thread that caused them.
 
-With no SLF4J provider on the classpath, SLF4J prints one notice at startup and drops every
-record, including the library's warnings. Add a provider to see them. The library calls only the
+With no SLF4J provider on the classpath, SLF4J prints a warning to standard error at startup
+and drops every record, including the library's warnings. Add a provider to see them. The library calls only the
 classic SLF4J API, which the 1.7 and 2.x lines share. Keep `slf4j-api` and your provider on the
 same line: a 2.x `slf4j-api` with a 1.7-era binding, such as Logback 1.2, also drops every record.
 
