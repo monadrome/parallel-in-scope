@@ -7,7 +7,7 @@ from . import agents, labels, policy, render, schemas
 from .issues import Issue, content_hash, find_marker, format_comments, human_comments, is_trusted
 from .proc import log
 
-TRIAGE_VERSION = 1
+TRIAGE_VERSION = 2
 TRIAGE_TIMEOUT_MIN = 20
 MIN_TRIAGE_BUDGET_USD = 1.0
 

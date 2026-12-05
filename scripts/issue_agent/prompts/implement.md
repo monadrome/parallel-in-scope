@@ -24,7 +24,7 @@ $plan
 - When the issue needs a decision only a maintainer can make, or a step needs confirmation under AGENTS.md, stop and return `needs-decision` with the question instead of guessing.
 - Do not run the adversarial-review step from AGENTS.md: an independent reviewer and a fresh-copy verification run after you.
 - Do not run the refactoring review from `contributing/delivery.md`: its engine is not part of the repository. Say so in `verification`.
-- When Contract-Derived Verification in `contributing/delivery.md` classifies the change as run required, stop and return `needs-decision`: the runner cannot run it, so a maintainer carries the change. Otherwise put `assurance: SKIPPED`, the changed scope, and the semantic reason no run-required condition holds in the body of your first commit and at the end of `summary`.
+- When Contract-Derived Verification in `contributing/delivery.md` classifies the change as run required, stop and return `needs-decision`: the runner cannot run it, so a maintainer carries the change. Otherwise put `assurance: SKIPPED`, the changed scope, and the semantic reason no run-required condition holds in the body of your first commit and at the start of `summary`.
 
 ## Toolchain
 

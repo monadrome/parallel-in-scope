@@ -13,7 +13,7 @@ The bottleneck is not generating code but verifying and merging: unattended outp
 only when it can be trusted without line-by-line human reading. So this mechanism automates
 exactly two things: triage, and enforcing the verification regimen [AGENTS.md](../AGENTS.md)
 already has (tests, formatting, PIT, independent re-review) without a human in the loop. It
-lowers no existing gate.
+lowers no existing gate except the project gates §6 lists as outside the runner.
 
 - MUST NOT merge changes into any branch other than the dev line; the target branch is the
   remote's latest `dev/vX.Y.Z`.
@@ -86,7 +86,9 @@ issue text is an injection carrier.
   "Sensitive" covers the categories AGENTS.md routes to maintainer review: dependencies and
   plugins, file deletion, releases and credentials, and low-level concurrency primitives.
   Interactive agents carry these on a PR with `Needs maintainer` items; the runner merges its own
-  PRs, so it hands them to a human instead.
+  PRs, so it hands them to a human instead. It also covers issues whose fix changes
+  cancellation, interruption, deadline, visibility, context propagation, executor binding, or
+  queue behavior, because their contract-derived verification is outside the runner (§6).
 - Triage does not close issues and does not apply `duplicate`; suspected duplicates are only
   hinted in a comment.
 
@@ -157,18 +159,24 @@ sessions and jdtls).
    PIT, since the patch is unchanged) and CI. Conflicts, post-rerun gate failures, or
    inconclusive conclusions all go to a human.
 
-Two project gates are outside the runner, because their tooling belongs to each contributor's
+Three project gates are outside the runner, because their tooling belongs to each contributor's
 workflow rather than the repository (`contributing/delivery.md`):
 
 - Contract-derived verification: triage routes concurrency-route issues to a human
   (`sensitive`), and the implementing agent stops with `needs-decision` when its change is
-  run required. Otherwise the PR description ends with the `assurance: SKIPPED` disposition, and
-  the independent re-review reports a missing line or a run-required condition as `major`, which
-  returns the change to the agent and, unresolved, to a human.
+  run required. Otherwise its first commit body and the start of its summary carry the
+  `assurance: SKIPPED` disposition, so the PR description and the squash commit keep it after
+  truncation. The independent re-review reports a missing or incomplete line, a skip it cannot
+  establish, or a run-required condition as `major`; the agent cannot downgrade or reject such a
+  finding and stops with `needs-decision`.
 - Refactoring review: the runner does not run it, and the agent's report says so. Runner PRs
   therefore merge without that pass. Requiring a human merge for every code change was rejected
   for now because it would end unattended merging of code; the maintainer may reverse this by
   adding the pass to a contributor workflow the runner invokes.
+- Adversarial review: the runner does not run it for public API, documented-contract, or
+  concurrency-sensitive changes; the codex re-review is the only independent review. Triage
+  sends unsettled API shapes and concurrency-behavior issues to a human, so what remains is a
+  pinned API shape or a change outside those routes.
 
 Path policy:
 

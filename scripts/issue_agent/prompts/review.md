@@ -30,7 +30,7 @@ $diffstat
 - Interleavings: cancellation, interruption, deadline, and completion races; what another thread can observe between two steps.
 - Contract versus implementation, including Javadoc and user documentation that now drift.
 - Test quality: would each new test fail without the fix? Does it pin the boundary the issue states, or something weaker?
-- Contract-derived verification: check the description's `assurance: SKIPPED` line against Contract-Derived Verification in `contributing/delivery.md`. A missing line, or a run-required condition that holds, is a `major` finding.
+- Contract-derived verification: check the description's `assurance: SKIPPED` line against Contract-Derived Verification in `contributing/delivery.md`. A missing line, a line without the changed scope or the semantic reason, a skip you cannot establish from the diff, or a run-required condition that holds is a `major` finding.
 - Java 8 APIs only in `src/main/java`; generics and nullability (JSpecify, NullAway); the AGENTS.md conventions on interruption (P1-P4), exception messages, accessors, spelling, and inline comments.
 
 $previous
