@@ -81,7 +81,7 @@ restrictive gate wins. If the task crosses into a gated route, stop and reclassi
 
 | Request shape | Route | Do not |
 |---|---|---|
-| User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, review, and ledger step applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, assurance, PIT, or any gate; use it for a change that Delivery path rule 1 sends through a PR |
+| User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, review, and ledger step applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, assurance, PIT, or any gate; use it to skip a PR that rule 1 or another route requires |
 | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
 | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
 | Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md); decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer` | Leave a design decision unrecorded or outside the PR |
