@@ -46,8 +46,9 @@ production/test scope and rationale, raw status counts, report location, and
 dispositions with evidence. If PIT is skipped, give the applicability reason.
 
 When the routes require them (contributing/delivery.md), add a row for the
-refactoring review and one for contract-derived verification: its verdict, or
-`assurance: SKIPPED` with the changed scope and the semantic reason. -->
+refactoring review (its run report and dispositions) and one for
+contract-derived verification (its verdict, or `assurance: SKIPPED` with the
+changed scope and the semantic reason). -->
 
 ## Breaking changes
 
