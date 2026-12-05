@@ -456,9 +456,9 @@ class SlidingWindowSubmitterTest {
     }
 
     /**
-     * R6: the initial window's handoff-{@code Error} SEVERE diagnostic runs before the
-     * shared-verdict failure of the remaining elements, so a JUL handler that throws would
-     * otherwise escape {@code submitAll} with the logging failure and leave every element pending.
+     * R6: the initial window's handoff-{@code Error} SEVERE diagnostic runs after the
+     * shared-verdict failure of the remaining elements, so a logging handler that throws would
+     * otherwise escape {@code submitAll} with the logging failure instead of returning the batch.
      * The terminal publication must not depend on diagnostic success (extension contract L7). The
      * clean handler is the control: identical result path, and the SEVERE diagnostic is still
      * published with the original {@code Error} attached.
@@ -558,7 +558,7 @@ class SlidingWindowSubmitterTest {
     }
 
     /**
-     * R6 one phase later: the refill loop's handoff-{@code Error} diagnostic runs before the
+     * R6 one phase later: the refill loop's handoff-{@code Error} diagnostic runs after the
      * abandoned elements are settled, on the completing thread. A JUL handler that throws
      * must not strand those elements or replace the submission future's cause with the logging
      * failure; the batch must converge exactly as with a clean handler, and the SEVERE diagnostic
@@ -627,6 +627,68 @@ class SlidingWindowSubmitterTest {
             });
         } finally {
             submitterLogger.removeHandler(handler);
+            workers.shutdownNow();
+        }
+    }
+
+    /**
+     * An executor handoff {@code Error} settles the affected elements before its diagnostic is
+     * logged, so a logging backend that blocks cannot hold them pending. The initial-window case
+     * runs {@code submitAll} on a separate thread and reads the prepared views while the handler
+     * is held; the refill case hands the refill to a worker thread and reads the batch views.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aBlockedLogBackendDoesNotHoldAHandoffErrorUnsettled(boolean inRefill) throws Exception {
+        AtomicInteger submissions = new AtomicInteger();
+        ExecutorService pool = handoffExecutor(command -> {
+            if (inRefill && submissions.getAndIncrement() == 0) {
+                Thread worker = new Thread(command);
+                worker.setDaemon(true);
+                worker.start();
+            } else {
+                throw new AssertionError("handoff broken");
+            }
+        });
+        Logger submitterLogger = Logger.getLogger(SlidingWindowSubmitter.class.getName());
+        CountDownLatch logging = new CountDownLatch(1);
+        CountDownLatch releaseLogging = new CountDownLatch(1);
+        Handler blocking = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getMessage() != null && record.getMessage().contains("executor handoff threw an Error")) {
+                    logging.countDown();
+                    com.google.common.util.concurrent.Uninterruptibles.awaitUninterruptibly(releaseLogging);
+                }
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        submitterLogger.addHandler(blocking);
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(pool);
+        Thread submitting = null;
+        try {
+            SlidingWindowSubmitter<Integer> executor =
+                    new SlidingWindowSubmitter<>(workers, context(2, inRefill ? 1 : 2));
+            List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 1, () -> 2);
+            List<Task<Integer>> views = executor.viewsFor(tasks);
+            submitting = new Thread(() -> executor.submitAll(tasks, views));
+            submitting.setDaemon(true);
+            submitting.start();
+            assertThat(logging.await(5, TimeUnit.SECONDS)).isTrue();
+            Task<Integer> failed = views.get(inRefill ? 1 : 0);
+            assertThatThrownBy(() -> failed.get(2, TimeUnit.SECONDS))
+                    .as("the element settles while the diagnostic is still being logged")
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(SubmissionException.class);
+        } finally {
+            releaseLogging.countDown();
+            submitterLogger.removeHandler(blocking);
+            if (submitting != null) submitting.join(5000);
             workers.shutdownNow();
         }
     }

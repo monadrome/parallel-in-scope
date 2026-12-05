@@ -182,11 +182,15 @@ existing precise-restoration requirement is INV-3 in the
   tasks cannot substitute for the delivery handshake.
 - The delivery handshake MUST record "this future's cancellation interruption has been delivered
   to this run": the record is written to the future's own volatile marker only when a non-null
-  runner was read, before `Thread.interrupt()`. The interrupt and the interrupted thread's
-  detection of it synchronize (JLS 17.4.4), so a runner that throws `InterruptedException`
-  because of this interrupt necessarily reads the marker; a cancellation before the runner
-  publishes or after it is revoked does not write the marker. A future runs at most once, so the
-  marker MUST NOT be read by a later task reusing the same thread. The marker only decides the
+  runner was read, and only after `Thread.interrupt()` returns normally, before the end of
+  delivery is published. A refused delivery (`Thread.interrupt()` throws) MUST NOT write it.
+  The runner MUST wait for any registered delivery to finish before it reads the marker. The
+  interrupt and the interrupted thread's detection of it synchronize (JLS 17.4.4), and the
+  delivery registered before interrupting, so a runner that throws `InterruptedException`
+  because of this interrupt sees the delivery in progress, waits, and then reads the marker; a
+  cancellation before the runner publishes or after it is revoked does not write the marker. A
+  future runs at most once, so the marker MUST NOT be read by a later task reusing the same
+  thread. The marker only decides the
   log level of late failures ([synchronous exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup)) and
   MUST NOT participate in results or attribution. `proposal:P0034`
 

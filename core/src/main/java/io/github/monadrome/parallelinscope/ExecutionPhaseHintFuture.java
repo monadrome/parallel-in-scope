@@ -44,9 +44,11 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
 
     /**
      * Whether this future's winning {@code cancel(true)} delivered its interrupt to a published
-     * runner. Written only by {@link #interruptTask()}, before the interrupt, and read by the runner
-     * when it chooses the late-failure log level. A future runs at most once, so the flag describes
-     * that one run and never the later tasks that reuse the same thread.
+     * runner. Written only by {@link #interruptTask()}, after {@code Thread.interrupt()} returns
+     * normally, and read by the runner, after the delivery has finished, when it chooses the
+     * late-failure log level. A refused delivery ({@code interrupt()} throws) leaves it false. A
+     * future runs at most once, so the flag describes that one run and never the later tasks that
+     * reuse the same thread.
      */
     private volatile boolean cancellationInterruptDelivered;
 
@@ -142,6 +144,8 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         } catch (RejectedExecutionException rejected) {
             reject(rejected);
         } catch (Throwable failure) {
+            /* Settle first: a logging backend that blocks must not hold the future pending. */
+            reject(failure);
             if (failure instanceof Error) {
                 try {
                     LOGGER.error(
@@ -152,7 +156,6 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
                 } catch (Throwable ignored) {
                 }
             }
-            reject(failure);
         }
     }
 
@@ -250,6 +253,7 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             }
         } catch (Throwable failure) {
             if (!setException(failure) && isCancelled()) {
+                awaitInterruptDelivery();
                 try {
                     if (acknowledgesCancellation(failure)) {
                         LOGGER.debug("task '{}' failed after cancellation", taskLabel(), failure);
@@ -263,9 +267,7 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             releaseCallable();
             releaseExecution();
             runner = null;
-            while (interruptDeliveryInProgress) {
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
-            }
+            awaitInterruptDelivery();
             try {
                 SubmissionScope.restore(borrowedScope);
                 if (interruptedOnEntry) {
@@ -309,6 +311,19 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
                 && !Thread.currentThread().isInterrupted();
     }
 
+    /**
+     * Waits until no cancellation interrupt delivery is in progress. The late-failure path calls it
+     * before reading {@link #cancellationInterruptDelivered}: a delivery that woke this run's
+     * blocking call has registered before its interrupt (the interrupt synchronizes-with the woken
+     * call), so once it finishes the marker states whether {@code interrupt()} returned normally.
+     * Exit calls it again so no delivery lands after the thread's flag is restored.
+     */
+    private void awaitInterruptDelivery() {
+        while (interruptDeliveryInProgress) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+        }
+    }
+
     /** Names the task and its phase hint while the future is pending. */
     @Override
     protected @Nullable String pendingToString() {
@@ -325,8 +340,8 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         try {
             Thread executing = runner;
             if (executing != null) {
-                cancellationInterruptDelivered = true;
                 executing.interrupt();
+                cancellationInterruptDelivered = true;
             }
         } finally {
             interruptDeliveryInProgress = false;

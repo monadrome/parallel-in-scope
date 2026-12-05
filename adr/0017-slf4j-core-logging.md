@@ -114,9 +114,8 @@ classes fail to initialize too, like every other SLF4J-based library in the appl
 library does not guard the lookup with a fallback logger: that would make its logging depend on
 class-initialization order, the cost that rejected Option B. A failure-path record is logged
 synchronously inside its `catch (Throwable)`, so a throwing backend cannot change a result, but a
-blocking backend delays the thread that logs; for an executor handoff `Error` that thread is the
-thread performing the handoff (the caller for the initial window, the thread that completed the
-preceding element for a refill), and the affected element is settled only after the log call returns. The library must not rely on any provider being present, must not
+blocking backend delays the thread that logs. An executor handoff `Error` is logged only after the
+affected elements are settled, so that delay never holds a result pending. The library must not rely on any provider being present, must not
 treat an unavailable or failing backend as a task failure, and must keep test providers out of the
 published artifact.
 

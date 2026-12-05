@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.SettableFuture;
@@ -362,6 +363,92 @@ class LateFailureLoggingTest {
             single.shutdownNow();
             assertThat(single.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    /**
+     * A cancellation interrupt that the runner's {@code Thread.interrupt()} refuses was never
+     * delivered, so a later {@code InterruptedException} the execution throws on its own, with the
+     * flag clear, is an ordinary late failure and stays a {@code WARNING}.
+     */
+    @Test
+    void anIndependentInterruptAfterARefusedDeliveryStaysAWarning() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        InterruptedException independent = new InterruptedException("not caused by the delivery");
+        ExecutionPhaseHintFuture<Void> future = ExecutionPhaseHintFuture.create(() -> {
+            entered.countDown();
+            Uninterruptibles.awaitUninterruptibly(release);
+            throw independent;
+        });
+        Thread worker = new Thread(future) {
+            @Override
+            public void interrupt() {
+                throw new SecurityException("interrupt denied");
+            }
+        };
+        worker.setDaemon(true);
+        try {
+            worker.start();
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> future.cancel(true)).isInstanceOf(SecurityException.class);
+            assertThat(future.isCancelled()).isTrue();
+            release.countDown();
+            LogRecord record = singleRecord();
+            assertThat(record.getThrown()).isSameAs(independent);
+            assertThat(record.getLevel()).isEqualTo(Level.WARNING);
+        } finally {
+            release.countDown();
+            worker.join(5000);
+        }
+        assertThat(worker.isAlive()).isFalse();
+    }
+
+    /**
+     * The runner classifies a late {@code InterruptedException} only after the cancelling thread's
+     * {@code Thread.interrupt()} has returned. The worker's {@code interrupt()} wakes the execution
+     * and then holds the delivery open: no record may appear while it is held, and the record that
+     * follows is the {@code FINE} acknowledgement. A runner that read the delivery marker without
+     * waiting would log a {@code WARNING} inside the held window.
+     */
+    @Test
+    void theRunnerClassifiesTheInterruptOnlyAfterDeliveryReturns() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch delivering = new CountDownLatch(1);
+        CountDownLatch releaseDelivery = new CountDownLatch(1);
+        ExecutionPhaseHintFuture<Void> future = ExecutionPhaseHintFuture.create(() -> {
+            entered.countDown();
+            new CountDownLatch(1).await();
+            return null;
+        });
+        Thread worker = new Thread(future) {
+            @Override
+            public void interrupt() {
+                super.interrupt();
+                delivering.countDown();
+                Uninterruptibles.awaitUninterruptibly(releaseDelivery);
+            }
+        };
+        Thread canceller = new Thread(() -> future.cancel(true));
+        worker.setDaemon(true);
+        canceller.setDaemon(true);
+        try {
+            worker.start();
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            canceller.start();
+            assertThat(delivering.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(logged.await(300, TimeUnit.MILLISECONDS))
+                    .as("no late-failure record while the delivery is still in progress")
+                    .isFalse();
+            releaseDelivery.countDown();
+            LogRecord record = singleRecord();
+            assertThat(record.getThrown()).isInstanceOf(InterruptedException.class);
+            assertThat(record.getLevel()).isEqualTo(Level.FINE);
+        } finally {
+            releaseDelivery.countDown();
+            canceller.join(5000);
+            worker.join(5000);
+        }
+        assertThat(worker.isAlive()).isFalse();
     }
 
     /** Runs {@code taskCode} on a worker, cancels it with interrupt once entered, returns the logged failure. */
