@@ -51,10 +51,11 @@ Java-specific bullets apply only to Java.
   nullness through control flow. `@Nullable` on nested type uses, such as a
   collection's element type, remains valid.
 - Prefer immutable data: `final` classes with `final` fields, and Guava immutable
-  collections (`ImmutableList`, `ImmutableSet`, `ImmutableMap`) built with `copyOf`
-  or a builder, over `Collections.unmodifiable*` wrappers. A wrapper does not copy:
-  it is a read-only view that changes with its backing collection, and its declared
-  type does not tell callers it is immutable. Guava immutable collections reject
+  collections (`ImmutableList`, `ImmutableSet`, `ImmutableMap`) built with `of`,
+  `copyOf`, a builder, or `toImmutableList()`, over `Collections.unmodifiable*`
+  wrappers. A wrapper does not copy: it is a read-only view that changes with its
+  backing collection, and its declared type does not tell callers it is immutable.
+  Guava immutable collections reject
   null elements, keys, and values, so a collection whose contract allows them
   (`TaskBatchResult` completions) keeps a defensive copy wrapped with
   `Collections.unmodifiable*`.
@@ -63,8 +64,9 @@ Java-specific bullets apply only to Java.
   `ListenableFuture` rather than `Future`. Implementation-only subtypes that add no
   such guarantee (`ArrayList`, a concrete future class) stay behind the interface.
   Parameters accept the most general type the method needs (`Iterable`,
-  `Collection`, `Future`). Apply this to new and touched declarations; changing an
-  existing public signature follows the public API rules below.
+  `Collection`, `Future`). Apply this to new declarations and to existing ones whose
+  signature or implementation changes, not Javadoc-only edits; changing an existing
+  public signature follows the public API rules below.
 - Logging goes through JUL (`java.util.logging.Logger`).
 - Runtime checks follow Guava's conditional-failure taxonomy: caller violations
   use `Preconditions.checkArgument` for arguments, `checkState` for state, and
