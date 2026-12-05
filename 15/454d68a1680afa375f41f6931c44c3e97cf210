@@ -1,0 +1,29 @@
+AGENTS.md
+  s_306482dddf53a3::t_3ae06403f4fadd 25,87,90,93-95,128-130,159-161,177-187
+.agents/skills/project-delivery/references/assurance.md
+  s_306482dddf53a3::t_27b1dffbf5ad98 49-57
+verification/delivery-ledger.md
+  s_306482dddf53a3::t_1cfb4ec85da6d5 70
+.agents/skills/pull-request/SKILL.md
+  s_306482dddf53a3::t_3945d58cea9f74 54-56,74,115-117
+integrations/AGENTS.md
+  s_306482dddf53a3::t_3945d58cea9f74 40-41,52-53
+.agents/skills/project-delivery/SKILL.md
+  s_306482dddf53a3::t_1cfb4ec85da6d5 131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "15454d68a1680afa375f41f6931c44c3e97cf210",
+  "prompts": {},
+  "sessions": {
+    "s_306482dddf53a3": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_7f042080-9ce6-4b7d-8c83-131d03f08819",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
