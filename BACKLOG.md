@@ -27,7 +27,7 @@ entries harvested from reclassified proposals cite the retired proposal id.
   have to wait for delivery to finish (found by contract-first assurance in the SLF4J migration,
   2026-12-05; behavior predates it).
 - Settle an executor handoff `Error` before logging it: `ExecutionPhaseHintFuture.submitPrepared`
-  and `SlidingWindowSubmitter` log the `Error` on the admitting thread before rejecting the
+  and `SlidingWindowSubmitter` log the `Error` on the thread performing the handoff before rejecting the
   affected elements, so a blocking logging backend delays that settlement (found in the SLF4J
   migration review, 2026-12-05; behavior predates it).
 - Measure TTL capture cost, preparation retention, simultaneous timeout

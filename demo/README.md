@@ -53,7 +53,7 @@ chmod +x scripts/run-demos.sh
 
 ## 架构约束
 
-这个示例项目是完全独立的，只依赖 parallel-in-scope 构件，外加运行时作为 SLF4J provider 的 `slf4j-simple`，用来打印库的诊断日志；默认坐标解析为从代码树根目录 `mvn install` 安装的本地 `0.5.0` 构建。CI 在根项目 `install` 之后把刚构建的版本传给 demo，使 demo 始终验证当前代码树的构件，而不是 `pom.xml` 里可能落后的默认版本。
+这个示例项目是完全独立的，只依赖 parallel-in-scope 构件，外加运行时作为 SLF4J provider 的 `slf4j-simple`，用来打印库的诊断日志；默认坐标解析为 `pom.xml` 中 `parallel-in-scope.version` 指定、从代码树根目录 `mvn install` 安装的本地构建。CI 在根项目 `install` 之后把刚构建的版本传给 demo，使 demo 始终验证当前代码树的构件，而不是 `pom.xml` 里可能落后的默认版本。
 
 ### 依赖方向
 
