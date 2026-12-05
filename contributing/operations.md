@@ -25,6 +25,11 @@ Read only the section matching the operation. This is not authorization to relea
   serves a byte-identical artifact.
 - Dependabot reads `.github/dependabot.yml` from the default branch. Sync that
   file to `main` as a maintainer action; its update entries target `dev/v0.6.0`.
+- The Greetings workflow runs on `pull_request_target` and `issues`, which read
+  `.github/workflows/greetings.yml` from the default branch, so sync that file to
+  `main` as a maintainer action. GitHub blocks `pull_request_target` on public
+  repositories unless an Actions event policy allows it; without that policy every
+  pull request shows a Greetings `startup_failure`.
 
 ## Issue Tracking
 

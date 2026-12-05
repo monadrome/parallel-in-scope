@@ -1,6 +1,17 @@
 name: Greetings
 
-on: [pull_request_target, issues]
+# pull_request_target is required: a first pull request usually comes from a fork, and only this
+# event gives the job a token that can comment on it. The job checks out and runs no pull request
+# code. GitHub blocks pull_request_target on public repositories unless an Actions event policy
+# allows it, and it reads this file from the default branch, so a change here takes effect only
+# after it is synced to main.
+on:
+  pull_request_target:
+    types: [opened]
+  issues:
+    types: [opened]
+
+permissions: {}
 
 jobs:
   greeting:
@@ -11,6 +22,5 @@ jobs:
     steps:
     - uses: actions/first-interaction@v3
       with:
-        repo-token: ${{ secrets.GITHUB_TOKEN }}
-        issue-message: "👋 Thanks for opening your first issue! We appreciate your feedback. A maintainer will review it soon."
-        pr-message: "👋 Thanks for your first pull request! A maintainer will review it soon."
+        issue_message: "👋 Thanks for opening your first issue! We appreciate your feedback. A maintainer will review it soon."
+        pr_message: "👋 Thanks for your first pull request! A maintainer will review it soon."
