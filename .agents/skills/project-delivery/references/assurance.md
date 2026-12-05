@@ -69,8 +69,10 @@ Final gate: PASS WITH ACCEPTED EXCEPTIONS
 
 Use `PASS WITH ACCEPTED EXCEPTIONS` only when the manifest records every accepted exception and
 its required evidence and approval. Preserve raw check statuses separately. `FAIL`, `BLOCKED`,
-`INCONCLUSIVE`, a missing report, a failed verifier, or `SKIPPED` for a required run leaves
-delivery incomplete.
+`INCONCLUSIVE`, a missing report, a failed verifier, or `SKIPPED` for a required run does not
+pass. Only a `BLOCKED` run that meets the terminal blocked handoff (Authority And Stops in the
+[project-delivery skill](../SKILL.md)) completes delivery, keeping its `BLOCKED` status; every
+other non-pass leaves delivery incomplete.
 
 An earlier report remains valid after later commits only when its frozen scope still covers the
 semantic diff and every later change is independently confirmed skip-eligible. Otherwise rerun

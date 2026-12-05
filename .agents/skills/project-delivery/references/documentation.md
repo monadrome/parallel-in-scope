@@ -99,9 +99,10 @@ beyond `archive/proposal/`: superseded full text, review transcripts, and verifi
 deleted once their conclusions and rejection reasons are harvested, and current documents must not
 depend on them. **Do not cite commit hashes or line numbers to locate content.**
 
-New capabilities and contract changes need no issue first: a proposal is written directly into
-`proposal/`, added to the in-flight routes, and committed, with no distinction between draft,
-accepted, or in-progress. At landing, merge the summary into the live contract, write the
+New capabilities and contract changes need no issue first. A change that lands in one PR records
+its decision and rejected alternatives directly in the owning live contract. Only a redesign
+spanning several PRs writes a proposal into `proposal/`, adds it to the in-flight routes, and
+commits it, with no distinction between draft, accepted, or in-progress. At landing, merge the summary into the live contract, write the
 historical back-reference, and delete the proposal and its route row in the same commit; details
 are in [proposal-lifecycle.md](../../../../design/proposal-lifecycle.md). Whether to also open an issue for public
 discussion is the maintainer's judgment (Issue Tracking in [operations](operations.md)). Every proposal and PR touching public API or contracts must carry

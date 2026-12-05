@@ -23,7 +23,8 @@ The standalone `blocking-queues` implementation and tests belong to its separate
   1. Protected paths, issue-runner sessions, and contributors without write access keep their PR
      rules (Delivery And CI in [workflow](.agents/skills/project-delivery/references/workflow.md)).
      A change that Permissions routes through a PR takes one too, and so does any change that
-     introduces or changes a direct low-level concurrency primitive (Design Decisions).
+     introduces or changes a direct low-level concurrency primitive (Design Decisions) or edits
+     existing Chinese maintainer content.
   2. A change that edits executable code or test logic under `core/` goes through a pull request,
      together with the documentation paired with it. An edit that touches only Javadoc or comments
      is not such a change.

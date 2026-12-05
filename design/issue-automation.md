@@ -83,8 +83,10 @@ issue text is an injection carrier.
   triage-applied label, that label is recorded as suppressed and never re-added.
 - The reasons for assigning to a human are a fixed enum: direction unsettled, public API shape
   unsettled, sensitive, insufficient information, already resolved, duplicate, external author.
-  "Sensitive" covers the categories AGENTS.md requires asking first: dependencies and plugins,
-  file deletion, releases and credentials, and low-level primitives needing human confirmation.
+  "Sensitive" covers the categories AGENTS.md routes to maintainer review: dependencies and
+  plugins, file deletion, releases and credentials, and low-level concurrency primitives.
+  Interactive agents carry these on a PR with `Needs maintainer` items; the runner merges its own
+  PRs, so it hands them to a human instead.
 - Triage does not close issues and does not apply `duplicate`; suspected duplicates are only
   hinted in a comment.
 

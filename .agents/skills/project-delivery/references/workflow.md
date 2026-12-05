@@ -143,5 +143,7 @@ evidence, then remove the worktree and delete its branch:
   for that pushed `head_sha` only (`python3 scripts/watch-delivery-ci.py <sha>`). Wait through
   queued/running jobs; inspect and fix failures, push the fix, and monitor the new tip. Apply
   environment-specific fixes here when local preflight could not expose them. A later SHA
-  from another delivery is not yours to watch, retry, or fix. Record an external blocker
-  instead of claiming completion when a required check cannot pass.
+  from another delivery is not yours to watch, retry, or fix. A required check that an external
+  blocker keeps from passing after the retries becomes a terminal blocked handoff (Authority And
+  Stops in the [project-delivery skill](../SKILL.md)); a check that fails on the change is fixed,
+  never handed off.

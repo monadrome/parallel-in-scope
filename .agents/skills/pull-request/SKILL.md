@@ -137,7 +137,9 @@ When the development line moved, follow PR rebase in Delivery And CI in
 [workflow](../project-delivery/references/workflow.md) first: an agent-owned branch is rebased,
 pushed, and its new head's CI watched; any other branch is reported as behind. After new commits, a gate result, a pushed rebase, or a review round, update
 the goal if the scope moved, `New` (a rebase can make an item no longer new), the
-commit map, the verification table, the evidence SHAs, and the open asks; then post, comment if
+commit map, the verification table, the evidence SHAs, and the open asks; reconcile the draft
+state with the step 5 rule (`gh pr ready <n> --undo` when a required gate is pending, failing, or
+inconclusive again, `gh pr ready <n>` once each has a completion disposition); then post, comment if
 reviewed, read back, and run the [pr-brief skill](../pr-brief/SKILL.md) again. Before `gh pr ready <n>` or asking for merge, reread the whole body
 against the final range so it still describes what the PR does.
 

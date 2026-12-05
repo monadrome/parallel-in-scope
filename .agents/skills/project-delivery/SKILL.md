@@ -31,6 +31,12 @@ seats, refactoring-review detectors, and assurance test generation and promotion
 prescribed gate that cannot complete is recorded `blocked` with its exact cause while the rest of
 the work continues; it never waits for permission to run or to be waived.
 
+Every required check, review, and assurance run ends in one **completion disposition**: pass, a
+valid skip, or a **terminal blocked handoff**, which is a gate still blocked after the retries
+below, recorded with its exact cause under `Needs maintainer` and in the report's watch list, and
+keeping its real `blocked` status. Pending, failing, or inconclusive is not a disposition. Every
+Done criterion below that asks for a passing gate is also met by a terminal blocked handoff.
+
 **Hard stops**, the only actions left to the maintainer: merging a pull request (only the
 documented issue runner merges through its own gates), releases, snapshot tags, merging into
 `main`, `mvn deploy`, messages outside the session, deleting others' untracked or out-of-scope
@@ -102,9 +108,8 @@ the report. Fix confirmed findings in follow-up commits and apply the review's r
 and assurance rerun rules.
 
 **Done:** the committed tree passes applicable preflight; the review evidence covers every
-changed path, including metadata; any required assurance run has a passing report or a
-terminal `BLOCKED` handoff (below); and no required review or confirmed blocking finding remains
-unresolved. A failed, timed-out, or
+changed path, including metadata; any required assurance run has a passing report; and no
+required review or confirmed blocking finding remains unresolved. A failed, timed-out, or
 unreadable review is blocked, not clean.
 
 ### 4. Record And Deliver
@@ -123,10 +128,8 @@ existing PR, an external contributor, or the unattended issue runner, as applica
 and passing, and every check has its own pass/fail/blocked/inconclusive/skipped status with
 a reason for each non-pass. Behavior tests, external consumers, review, mutation coverage, and
 assurance are distinct results; any required assurance run has a passing report, and every skip
-is independently confirmed. A required check that is pending, failing, or inconclusive keeps
-delivery incomplete. A **terminal blocked handoff** completes it: a required gate that stays
-blocked after the retries, recorded with its exact cause under `Needs maintainer` and in the
-report's watch list, with its real `blocked` status kept.
+is independently confirmed. Every required check has a completion disposition; a pending,
+failing, or inconclusive one keeps delivery incomplete.
 
 Use the existing dependency-audit, refactoring-review, and multi-review skills only when the
 selected route calls for them. Assurance remains a separately versioned bundle whose routing

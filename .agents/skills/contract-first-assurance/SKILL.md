@@ -63,9 +63,8 @@ reverse verification
 contract revision suggestions and code improvement suggestions
 ```
 
-Once invoked, this skill advances the whole flow automatically. Do not repeatedly confirm each
-step with the user unless an irremovable external blocker appears or AGENTS.md explicitly
-requires a human decision.
+Once invoked, this skill advances the whole flow automatically without confirming steps with
+the user. The pause rules under Auto-advance rules are the only exceptions.
 
 ## Invocation modes
 

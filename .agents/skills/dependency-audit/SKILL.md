@@ -58,13 +58,17 @@ End with three short sections:
 
 - **Safe to upgrade now**: patch/minor whose release notes and minimum Java
   version have been checked and show no relevant breaking changes.
-- **Needs a decision**: major upgrades, minimum-Java changes, or behavior changes.
+- **On a PR for maintainer review**: major upgrades, minimum-Java changes, or behavior
+  changes, applied per step 6 or reported with the reason they were not applied.
 - **Unknown**: anything the script or the lookup could not resolve.
 
 ## Guardrails
 
 - Stable releases only; ignore SNAPSHOT, RC, alpha, beta, M, EA, and preview.
-- Do not change the build JDK 25 or the Java 8+ runtime compatibility baseline.
+- Keep the build JDK 25 and the Java 8+ runtime compatibility baseline unless the
+  assessment shows a migration is needed; then change it only on a PR with its
+  effect, compatibility risk, and reversal under `Needs maintainer`, never as a
+  side effect of another upgrade.
 - Do not upgrade a major dependency just because it is newer; check the Java 8
   contract and the CI `runtime-consumer` matrix.
 - The audit reports; the root `AGENTS.md` Permissions section decides which

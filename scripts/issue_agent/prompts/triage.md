@@ -24,7 +24,7 @@ Return the structured verdict.
 - `route`: `human` when any of these hold, with the matching `reason`:
   - `direction`: the issue leaves an open design choice that a maintainer has not settled in the issue or its comments.
   - `public-api`: it adds, removes, or changes a public API or documented contract and the issue does not already pin the exact shape.
-  - `sensitive`: it needs a new or upgraded dependency or Maven plugin, deletes tracked files, touches release, publishing, or credential handling, or needs a mechanism that `AGENTS.md` reserves for explicit human confirmation (direct `Thread.interrupt()` or `synchronized`).
+  - `sensitive`: it needs a new or upgraded dependency or Maven plugin, deletes tracked files, touches release, publishing, or credential handling, or needs a mechanism that `AGENTS.md` routes to maintainer review (direct `Thread.interrupt()` or `synchronized`). The runner merges its own PRs, so these stay with a human even though interactive agents carry them on a PR.
   - `needs-info`: the report lacks what a fix needs (reproduction, expected behavior, or scope).
   - `resolved`: the current code already resolves or supersedes the request; name the commit, file, or contract in `summary`.
   - `duplicate`: another open or closed issue covers it; set `duplicate_of`.
