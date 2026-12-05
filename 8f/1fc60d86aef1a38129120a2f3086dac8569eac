@@ -1,0 +1,29 @@
+core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
+  s_306482dddf53a3::t_5956bc2d3ea8d9 40-45
+verification/lincheck.md
+  s_306482dddf53a3::t_5956bc2d3ea8d9 15-18,22-56
+verification/race-claims/claims.json
+  s_306482dddf53a3::t_3382ef97049f1e 500-510,515-574
+core/src/test/java/io/github/monadrome/parallelinscope/LincheckModels.java
+  s_306482dddf53a3::t_5956bc2d3ea8d9 1-39
+core/src/test/java/io/github/monadrome/parallelinscope/CancellationTokenLincheckTest.java
+  s_306482dddf53a3::t_5956bc2d3ea8d9 22-25,40,63,87-110
+core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java
+  s_306482dddf53a3::t_5956bc2d3ea8d9 1-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "8f1fc60d86aef1a38129120a2f3086dac8569eac",
+  "prompts": {},
+  "sessions": {
+    "s_306482dddf53a3": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_7f042080-9ce6-4b7d-8c83-131d03f08819",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
