@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "parallel-in-scope-new-01f78e9e-20261205-033859-132ba4",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-12-05T03:52:35.317Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro-implementer",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "rejected",
+      "goldLabelIds": [],
+      "rationale": "Repeat of the settled round-1 finding. Reproduced again on the rebased head: check-race-claims.py reports wait-window-reread-after-open PROVEN and the log shows Lincheck reporting a livelock, because its managed System.nanoTime() never reaches the 30-second deadline. If a later Lincheck advanced time, each mutated invocation would wait 30 seconds and the class's @Timeout(120) would still fail the run.",
+      "confidence": 0.95
+    }
+  ]
+}

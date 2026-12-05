@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "parallel-in-scope-new-01f78e9e-20261205-033859-132ba4",
+  "version": 2,
+  "createdAt": "2026-12-05T03:52:35.281Z",
+  "method": "imported",
+  "note": "imported",
+  "clusters": [
+    {
+      "clusterId": "C01",
+      "findingIds": [
+        "codex:0"
+      ],
+      "note": "repeat of round-1 C01"
+    }
+  ]
+}

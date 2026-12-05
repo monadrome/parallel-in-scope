@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "parallel-in-scope-new-01f78e9e-20261205-033859-02f88a",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T03:39:00.506Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "e7afdb9eeeb07f557d4726d0cd3ff83da10665dc",
+    "head": "01f78e9ed2af572b7cbfac026fabe3d4ae3486d5",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "e7afdb9eeeb07f557d4726d0cd3ff83da10665dc",
+    "to": "01f78e9ed2af572b7cbfac026fabe3d4ae3486d5",
+    "label": "e7afdb9e..01f78e9e"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "bf059137f615005ce02ced6c118bf1f6c48a8d52368faec0a73b3b5880ffe9e9",
+    "bytes": 28401,
+    "files": [
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationTokenLincheckTest.java",
+        "status": "M",
+        "additions": 33,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java",
+        "status": "A",
+        "additions": 99,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/LincheckModels.java",
+        "status": "A",
+        "additions": 46,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+        "status": "M",
+        "additions": 7,
+        "deletions": 3
+      },
+      {
+        "path": "ledger/2026-12-04-test-lincheck-4-jmm.json",
+        "status": "A",
+        "additions": 173,
+        "deletions": 0
+      },
+      {
+        "path": "verification/lincheck.md",
+        "status": "M",
+        "additions": 41,
+        "deletions": 2
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 71,
+        "deletions": 7
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "ef18389139213a7b652a0996223f21205cc8fc6117e43f9c6d76ea3fff7b1c39",
+    "bytes": 2536,
+    "source": "generated"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "7b86dfd32f8be9d56ad7b48701a9571b6cf3dd0e17d23375546c57dd2e27a046",
+    "bytes": 2592
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "01f78e9ed2af572b7cbfac026fabe3d4ae3486d5",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}
