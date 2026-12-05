@@ -15,10 +15,12 @@
       "refactor!: declare immutable collection return types on public accessors",
       "refactor: delegate BatchRaceResult snapshots to its TaskBatchResult",
       "docs: list only public accessors in the immutable return-type entry",
-      "test: promote immutable-accessor contracts C-0014 to C-0018"
+      "test: promote immutable-accessor contracts C-0014 to C-0018",
+      "chore: record delivery immutable-public-accessors",
+      "test: format promoted contracts C-0014 to C-0018"
     ],
-    "files": 25,
-    "insertions": 765,
+    "files": 26,
+    "insertions": 886,
     "deletions": 73
   },
   "reviews": {
@@ -127,7 +129,8 @@
   },
   "gates": {
     "failures": {
-      "mvn test": 1
+      "mvn test": 1,
+      "hidden contract formatting": 1
     }
   },
   "pit": [
@@ -150,5 +153,5 @@
     "cost": null,
     "currency": null
   },
-  "notes": "assurance: run 2026-12-05-immutable-accessors PASS (skip rejected by Kimi review); 5 contracts promoted C-0014..C-0018; one full-suite failure was a pre-existing BatchRaceKTest timing flake"
+  "notes": "assurance: run 2026-12-05-immutable-accessors PASS (skip rejected by Kimi review); 5 contracts promoted C-0014..C-0018, later reformatted whitespace-only; one full-suite failure was a pre-existing BatchRaceKTest timing flake"
 }
