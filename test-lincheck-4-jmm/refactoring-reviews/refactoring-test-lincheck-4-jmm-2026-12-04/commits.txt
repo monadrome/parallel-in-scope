@@ -1,0 +1,1 @@
+90da9fd3 test: use lincheck 4.0 model checking for cancellation handshakes

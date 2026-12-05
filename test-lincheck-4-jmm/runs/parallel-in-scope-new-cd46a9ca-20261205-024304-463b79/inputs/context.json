@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "llm-review-bench/context/v1",
+  "runId": "parallel-in-scope-new-cd46a9ca-20261205-024304-463b79",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T02:43:04.959Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new",
+    "name": "parallel-in-scope-new",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "7b9153db0ada1327ae2672f4c3ca8087172f6e9a",
+    "head": "cd46a9cabdcfd47bf5ac3d798a657d66172fb334",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "7b9153db0ada1327ae2672f4c3ca8087172f6e9a",
+    "to": "cd46a9cabdcfd47bf5ac3d798a657d66172fb334",
+    "label": "7b9153db..cd46a9ca"
+  },
+  "objective": {
+    "subject": "refactor: share the single-task scope and lincheck invocation count",
+    "body": "Behavior-preserving refactoring-review items: PreparedStates.trackedSlot builds its unit through singleTaskScope, so the single-task topology has one construction; every Lincheck test passes LincheckModels.INVOCATIONS instead of an inline 10_000. Guarding tests: ExecutionPhaseHintFutureTest, TaskFutureTest, and the Lincheck tests; full mvn test passes."
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "ac2ad7dfd9f7b031876bb9fe42658a03f5c41f7f6646b1570b1f7350ef748fc2",
+    "bytes": 23419,
+    "files": [
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CancellationTokenLincheckTest.java",
+        "status": "M",
+        "additions": 33,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java",
+        "status": "A",
+        "additions": 99,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/LincheckModels.java",
+        "status": "A",
+        "additions": 46,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+        "status": "M",
+        "additions": 7,
+        "deletions": 3
+      },
+      {
+        "path": "verification/lincheck.md",
+        "status": "M",
+        "additions": 41,
+        "deletions": 2
+      },
+      {
+        "path": "verification/race-claims/claims.json",
+        "status": "M",
+        "additions": 71,
+        "deletions": 7
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "3119ec782cf6a54436ccdfef7e855b01940afc3f5926edb85ba3c8f5f40712e7",
+    "bytes": 2839,
+    "source": "generated"
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "cd46a9cabdcfd47bf5ac3d798a657d66172fb334",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

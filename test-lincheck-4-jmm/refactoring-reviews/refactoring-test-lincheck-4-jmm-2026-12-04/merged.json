@@ -1,0 +1,168 @@
+{
+  "agents": [
+    {
+      "id": "M",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "C",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "T",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "zcode/GLM-5.4",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    }
+  ],
+  "findings": [
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java",
+      "symbol": "CheckpointsLincheckTest#join",
+      "refactoring": "\u63d0\u53d6\u51fd\u6570\uff08\u5c06 `join` \u548c `assertState` \u79fb\u5165\u4e00\u4e2a\u5171\u4eab\u6240\u6709\u8005\uff09\u5e76\u7528\u7b26\u53f7\u5e38\u91cf\u66ff\u6362\u9b54\u6570\uff08`INVOCATIONS = 10_000`\uff09",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "\u65b0\u7684 `CheckpointsLincheckTest#join` \u548c `#assertState` \u4e0e `CancellationTokenLincheckTest#join` / `#assertState` \u5b57\u8282\u7ea7\u76f8\u540c\uff0c\u4e14\u8c03\u7528\u5f62\u5f0f `Lincheck.runConcurrentTest(10_000, LincheckModels.X(), () -> ...)` \u73b0\u5728\u51fa\u73b0\u5728\u4e24\u4e2a\u6587\u4ef6\u4e2d\uff08\u4e94\u5904\u8c03\u7528\uff09\u3002`verification/lincheck.md` \u89c4\u5b9a 10,000 \u6b21\u8c03\u7528\u662f\u6709\u610f\u4e3a\u4e4b\uff0c\u5728\u6ca1\u6709\u6545\u610f\u7834\u574f\u8bc1\u660e\u7684\u60c5\u51b5\u4e0b\u4e0d\u5f97\u51cf\u5c11\uff0c\u5e76\u5c06 `LincheckModels` \u6307\u5b9a\u4e3a `*LincheckTest` \u7c7b\u7684\u5171\u4eab\u6240\u6709\u8005\uff0c\u56e0\u6b64\u6bcf\u4e2a\u989d\u5916\u7684 Lincheck \u6d4b\u8bd5\u7c7b\u90fd\u4f1a\u518d\u6b21\u590d\u5236\u8fd9\u4e9b\u5185\u5bb9\u3002\u5c06 `LincheckModels` \u6269\u5c55\u4e3a\u5171\u4eab\u7684 Lincheck \u6d4b\u8bd5\u652f\u6301\uff08T1 \u8def\u7ebf\uff1b\u5144\u5f1f\u652f\u6301\u7c7b\u578b\u4f1a\u589e\u52a0\u4e00\u4e2a\u7c7b\u578b\uff0c\u5373 T2\uff09\u53ef\u4ee5\u4f7f\u4e2d\u65ad\u7b56\u7565\uff08\u6062\u590d\u6807\u5fd7\uff0c\u5305\u88c5\u5728 `RuntimeException` \u4e2d\uff09\u3001\u4e0d\u53d8\u5931\u8d25\u6d88\u606f\u683c\u5f0f\u548c\u8c03\u7528\u8ba1\u6570\u5b9e\u73b0\u5355\u70b9\u7f16\u8f91\u548c\u53ef\u5ba1\u8ba1\u6027\u3002"
+      ],
+      "behaviorRisks": [
+        "`join` \u5fc5\u987b\u7ee7\u7eed\u6062\u590d\u4e2d\u65ad\u6807\u5fd7\u5e76\u4ece\u573a\u666f\u7ebf\u7a0b\u91cd\u65b0\u629b\u51fa `RuntimeException(InterruptedException)`\uff1b`assertState` \u5fc5\u987b\u7ee7\u7eed\u629b\u51fa\u5e26\u6709\u76f8\u540c\u6d88\u606f\u7684 `AssertionError`\uff08Lincheck \u4e24\u8005\u5747\u6309\u539f\u6837\u62a5\u544a\uff09\uff1b\u8c03\u7528\u8ba1\u6570\u5fc5\u987b\u4fdd\u6301 10,000\uff1b\u65ad\u8a00\u3001\u8f93\u5165\u548c\u65f6\u5e8f\u5747\u4e0d\u5f97\u66f4\u6539 (R8)\u3002"
+      ],
+      "guardingTests": [
+        "CancellationTokenLincheckTest",
+        "CheckpointsLincheckTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R1"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+      "symbol": "PreparedStates#trackedSlot",
+      "refactoring": "\u91cd\u7528\u63d0\u53d6\u7684\u51fd\u6570\uff1a\u5c06 `trackedSlot` \u4e2d\u7684\u5185\u8054\u6784\u9020\u66ff\u6362\u4e3a\u5bf9 `singleTaskScope` \u7684\u8c03\u7528",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T0",
+      "scope": "in-diff",
+      "rationales": [
+        "`singleTaskScope` \u7684\u4e3b\u4f53\u6b63\u662f `trackedSlot` \u4ecd\u7136\u5185\u8054\u6784\u5efa\u7684\u8868\u8fbe\u5f0f\uff08`MultiTaskContext.resolve(MultiTaskContext.resolution(BatchOptions.timeout(name, Duration.ofSeconds(30)).spec(), 1))`\uff09\uff0c\u56e0\u6b64 single-task-scope \u62d3\u6251\u73b0\u5728\u5728 `PreparedStates` \u4e2d\u6709\u4e24\u79cd\u6784\u9020\u65b9\u5f0f\u3002\u6309\u7167 `verification/race-claims/README.md` \u7684\u89c4\u5b9a\uff0c\u8be5\u7c7b\u4e2d\u7684\u6bcf\u4e2a\u62d3\u6251\u53ea\u80fd\u6709\u4e00\u79cd\u6784\u9020\u65b9\u5f0f\uff0c\u8fd9\u6837\u4fee\u590d\u624d\u80fd\u89e6\u53ca\u6240\u6709\u4f7f\u7528\u8005\u3002\u5426\u5219\uff0c\u5bf9 deadline \u6216 task count \u7684\u66f4\u6539\u9700\u8981\u8fdb\u884c\u4e24\u6b21\uff1b\u901a\u8fc7\u59d4\u6258\uff0c\u53ea\u9700\u5728\u4e00\u4e2a\u5730\u65b9\uff08\u5373\u65b0\u7684\u8f85\u52a9\u51fd\u6570\uff09\u66f4\u6539\u5373\u53ef\u3002`windowUnit(name, 1, 1)` \u4e0d\u662f\u66ff\u4ee3\u65b9\u6848\uff0c\u56e0\u4e3a\u5b83\u8bbe\u7f6e\u4e86 `parallelism(1)`\uff0c\u800c `singleTaskScope` \u5219\u4fdd\u7559\u9ed8\u8ba4\u503c\u3002"
+      ],
+      "behaviorRisks": [
+        "\u65e0\uff1a\u8868\u8fbe\u5f0f\u76f8\u540c\uff1b`trackedSlot` \u4ecd\u7136\u4f7f\u7528\u65b0\u7684 `ExecutionExitTracker` \u6ce8\u518c\u5355\u5143\uff0c\u5e76\u6309\u524d\u8ff0\u65b9\u5f0f\u8fd4\u56de `ExecutionRecord`\u3002"
+      ],
+      "guardingTests": [
+        "ExecutionPhaseHintFutureTest",
+        "TaskFutureTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R2"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java",
+      "symbol": "PreparedStates#singleTaskScope",
+      "refactoring": "Extract Function (finish it): make `trackedSlot` build its unit through `singleTaskScope(name)` instead of repeating `MultiTaskContext.resolve(MultiTaskContext.resolution(BatchOptions.timeout(name, Duration.ofSeconds(30)).spec(), 1))` inline",
+      "rules": [
+        "T04"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "`PreparedStates` exists so that one topology has one construction and a fix reaches every consumer (its own Javadoc). The change adds the named construction for the single-task, 30-second-deadline scope but leaves the sibling `trackedSlot` with a byte-identical copy 40 lines below, so `TaskFutureTest`/`ExecutionPhaseHintFutureTest` (via `trackedSlot`) and `CheckpointsLincheckTest` (via `singleTaskScope`) share a topology only by coincidence; a future change to the fixture deadline or task count must be made twice and can silently diverge. Delegating is a one-line edit inside a file the change already modifies (R2 exception) and gives the scope one owner."
+      ],
+      "behaviorRisks": [
+        "None: `trackedSlot` keeps returning `ExecutionExitTracker.create(1).register(unit)` over the same `BatchOptions.timeout(name, 30s).spec()` with one task. Note for the applier: the deleted line carries `Duration.of`, which `scripts/refactoring-review.py verify` matches with `oracleLinePattern`; it is a relocation of the literal, not an assertion or timing change."
+      ],
+      "guardingTests": [
+        "CheckpointsLincheckTest",
+        "ExecutionPhaseHintFutureTest",
+        "TaskFutureTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "T",
+          "rule": "T04"
+        }
+      ],
+      "flags": [],
+      "id": "R3"
+    },
+    {
+      "file": "core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java",
+      "symbol": "CheckpointsLincheckTest#abortRegisteredRacingCommitRunsExactlyOnce",
+      "refactoring": "Replace Magic Number with Symbolic Constant: add `LincheckModels.INVOCATIONS = 10_000` and pass it at every `Lincheck.runConcurrentTest(...)` site (three added by this change in `CheckpointsLincheckTest` and `CancellationTokenLincheckTest#cancelOnRacingCommitAlwaysSeversTheLink`, two modified in `CancellationTokenLincheckTest`)",
+      "rules": [
+        "T04"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "`verification/lincheck.md` records that the 10,000-invocation count is deliberate (5 invocations missed a lost update) and must not be lowered without a deliberate-break proof, and it names `LincheckModels` as the single home for Lincheck configuration. With five inline literals across two classes the rule has no anchor: one test can be tuned down independently, and a deliberate-break proof that raises the count must edit every site. A constant beside the settings factory makes the count one auditable decision."
+      ],
+      "behaviorRisks": [
+        "None: the same literal value reaches every call; invocation count, assertions, and timing are unchanged. The rewritten call lines do not match `oracleLinePattern`."
+      ],
+      "guardingTests": [
+        "CancellationTokenLincheckTest",
+        "CheckpointsLincheckTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "T",
+          "rule": "T04"
+        }
+      ],
+      "flags": [],
+      "id": "R4"
+    }
+  ],
+  "conflicts": [],
+  "uncovered": [],
+  "totals": {
+    "findings": 4,
+    "byTier": {
+      "T0": 1,
+      "T1": 3,
+      "T2": 0
+    },
+    "incompleteAgents": 0,
+    "notPinnedAgents": 0
+  }
+}

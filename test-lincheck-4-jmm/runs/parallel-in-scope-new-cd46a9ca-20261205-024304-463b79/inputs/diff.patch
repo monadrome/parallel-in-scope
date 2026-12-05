@@ -1,0 +1,409 @@
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/CancellationTokenLincheckTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/CancellationTokenLincheckTest.java
+index cf46afdb..b328c9ab 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/CancellationTokenLincheckTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/CancellationTokenLincheckTest.java
+@@ -19,6 +19,10 @@ import org.junit.jupiter.api.Timeout;
+  * invariant that must hold in every interleaving: the winning transition is exactly one terminal
+  * state, bound work is cancelled either by the winning transition or by the bind callback, and a
+  * state listener observes the terminal transition exactly once.
++ *
++ * <p>The request-link race runs under the relaxed Java Memory Model: its two sides each publish one
++ * field and then read the other side's, which only {@code volatile} keeps from both reading stale
++ * values.
+  */
+ @SuppressWarnings("FutureReturnValueIgnored")
+ @Timeout(120)
+@@ -33,7 +37,7 @@ public class CancellationTokenLincheckTest {
+ 
+     @Test
+     void cancelRacingBindAlwaysCancelsBoundWork() {
+-        Lincheck.runConcurrentTest(10_000, () -> {
++        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
+             CancellationToken token = CancellationToken.create();
+             SettableFuture<Void> submission = SettableFuture.create();
+             AtomicInteger notifications = new AtomicInteger();
+@@ -56,7 +60,7 @@ public class CancellationTokenLincheckTest {
+ 
+     @Test
+     void parentCancelRacingChildBindAlwaysCancelsChildWork() {
+-        Lincheck.runConcurrentTest(10_000, () -> {
++        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
+             PreparedStates.TokenPair tokens = PreparedStates.parentChild();
+             CancellationToken parent = tokens.parent();
+             CancellationToken child = tokens.child();
+@@ -80,6 +84,33 @@ public class CancellationTokenLincheckTest {
+         });
+     }
+ 
++    /*
++     * cancelOn publishes its link and then reads the state; the commit CASes the state and then reads
++     * the link. Without a happens-before edge between the link write and the commit's read, both
++     * sides can miss each other, and the link survives the commit. A later signal then reports the
++     * token as cancelled by its caller although the explicit cancel() won.
++     */
++    @Test
++    void cancelOnRacingCommitAlwaysSeversTheLink() {
++        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.relaxedJava(), () -> {
++            CancellationToken token = CancellationToken.create();
++            SettableFuture<Void> signal = SettableFuture.create();
++            AtomicReference<CancellationToken.RequestCancellationLink> link = new AtomicReference<>();
++
++            Thread linker = new Thread(() -> link.set(token.cancelOn(signal)));
++            Thread canceller = new Thread(() -> token.cancel());
++            linker.start();
++            canceller.start();
++            join(linker);
++            join(canceller);
++            signal.set(null);
++
++            verifyNotNull(link.get());
++            assertState("token state " + token.state(), token.state() == CancellationToken.State.CANCELLED);
++            assertState("cancelled by caller after a losing request link", !token.cancelledByCaller());
++        });
++    }
++
+     private static void join(Thread thread) {
+         try {
+             thread.join();
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java
+new file mode 100644
+index 00000000..244aa6a9
+--- /dev/null
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/CheckpointsLincheckTest.java
+@@ -0,0 +1,99 @@
++package io.github.monadrome.parallelinscope;
++
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.concurrent.atomic.AtomicReference;
++import org.jetbrains.lincheck.Lincheck;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.Timeout;
++
++/**
++ * Lincheck exploration of a cancellation committing while a running task registers a cancellation
++ * hook through {@link Checkpoints}.
++ *
++ * <p>Both registrations add the hook and then re-read the token, while the commit CASes the token
++ * and then walks the registered hooks. Each invocation runs one task thread on a fresh scope
++ * against one canceller and asserts the outcome every interleaving must reach: the abort runs
++ * exactly once, and the blocking adapter ends with a cancellation instead of waiting forever.
++ */
++@Timeout(120)
++public class CheckpointsLincheckTest {
++
++    @Test
++    void abortRegisteredRacingCommitRunsExactlyOnce() {
++        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
++            MultiTaskContext scope = PreparedStates.singleTaskScope("task");
++            CancellationToken token = scope.cancellationToken();
++            AtomicInteger aborts = new AtomicInteger();
++
++            Thread canceller = new Thread(() -> token.cancel());
++            /* The task joins the canceller while its hook is still registered, so every commit lands
++             * before execution exit disarms the hook; the canceller starts first so the join waits. */
++            Thread task = new Thread(() -> runInTask(scope, () -> {
++                Checkpoints.onCancellation(aborts::incrementAndGet);
++                join(canceller);
++            }));
++            canceller.start();
++            task.start();
++            join(task);
++
++            assertState("token state " + token.state(), token.state() == CancellationToken.State.CANCELLED);
++            assertState("abort runs " + aborts.get(), aborts.get() == 1);
++        });
++    }
++
++    @Test
++    void cancelRacingWaitEntryEndsTheWait() {
++        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
++            MultiTaskContext scope = PreparedStates.singleTaskScope("task");
++            CancellationToken token = scope.cancellationToken();
++            AtomicReference<Throwable> outcome = new AtomicReference<>();
++
++            Thread task = new Thread(() -> runInTask(scope, () -> {
++                try {
++                    Checkpoints.checkAwait(new CountDownLatch(1));
++                } catch (Throwable failure) {
++                    outcome.set(failure);
++                }
++            }));
++            Thread canceller = new Thread(() -> token.cancel());
++            task.start();
++            canceller.start();
++            join(task);
++            join(canceller);
++
++            assertState("wait outcome " + outcome.get(), outcome.get() instanceof LeanCancellationException);
++        });
++    }
++
++    /*
++     * Installs a task context on the calling thread directly rather than through ScopedCallable, whose
++     * entry checkpoint would throw before the registration when the commit wins first and so hide
++     * the interleavings under test. Execution exit still closes the hooks, as ScopedCallable does.
++     */
++    private static void runInTask(MultiTaskContext scope, Runnable action) {
++        TaskExecutionContext context = new TaskExecutionContext(scope, 0, System.nanoTime());
++        TaskExecutionContext previous = TaskExecutionContext.install(context);
++        try {
++            action.run();
++        } finally {
++            context.closeCancellationHooks();
++            TaskExecutionContext.restore(previous);
++        }
++    }
++
++    private static void join(Thread thread) {
++        try {
++            thread.join();
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++            throw new RuntimeException(e);
++        }
++    }
++
++    private static void assertState(String invariant, boolean holds) {
++        if (!holds) {
++            throw new AssertionError(invariant);
++        }
++    }
++}
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/LincheckModels.java b/core/src/test/java/io/github/monadrome/parallelinscope/LincheckModels.java
+new file mode 100644
+index 00000000..9d0cff27
+--- /dev/null
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/LincheckModels.java
+@@ -0,0 +1,46 @@
++package io.github.monadrome.parallelinscope;
++
++import org.jetbrains.lincheck.LincheckSettings;
++import org.jetbrains.lincheck.LincheckSettings.MemoryModel;
++import org.jetbrains.lincheck.LincheckSettings.TestingStrategy.ModelChecking;
++
++/**
++ * Lincheck settings shared by the {@code *LincheckTest} classes, built with the fluent setters of
++ * {@link LincheckSettings} (see {@code verification/lincheck.md}).
++ *
++ * <p>Each call returns a fresh settings object, so a test that adjusts its copy does not affect
++ * another test.
++ */
++final class LincheckModels {
++
++    /**
++     * Invocations per Lincheck test. An early probe with 5 invocations missed a lost update that
++     * 10,000 reproduced; lower it only after proving the smaller count still finds the race under a
++     * deliberate break (see {@code verification/lincheck.md}).
++     */
++    static final int INVOCATIONS = 10_000;
++
++    private LincheckModels() {}
++
++    /**
++     * Model checking under sequential consistency: every execution is an interleaving of the
++     * threads' operations, and plain fields behave as if they were {@code volatile}.
++     */
++    static LincheckSettings sequentialConsistency() {
++        return new LincheckSettings().strategy(new ModelChecking());
++    }
++
++    /**
++     * Model checking under the relaxed Java Memory Model: a read may also return a write that no
++     * happens-before edge orders before it, so a missing {@code volatile} or a weaker access mode
++     * changes the explored outcomes.
++     *
++     * <p>The relaxed model runs on Lincheck's event-structure search, which never times out a
++     * timed park. Code that leaves a park only through its timeout, such as a {@code parkNanos}
++     * polling loop that no thread unparks, hangs under it; use {@link #sequentialConsistency()}
++     * for such code.
++     */
++    static LincheckSettings relaxedJava() {
++        return new LincheckSettings().strategy(new ModelChecking().memoryModel(MemoryModel.RelaxedJava));
++    }
++}
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java b/core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
+index 562745bb..f5fb738e 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/PreparedStates.java
+@@ -37,6 +37,12 @@ final class PreparedStates {
+         return new TokenPair(parent, new CancellationToken(parent));
+     }
+ 
++    /** A resolved single-task scope with a 30-second deadline and no bound work, as a running task sees it. */
++    static MultiTaskContext singleTaskScope(String name) {
++        return MultiTaskContext.resolve(MultiTaskContext.resolution(
++                BatchOptions.timeout(name, Duration.ofSeconds(30)).spec(), 1));
++    }
++
+     /** Binds the token to one never-completing task future and returns it. */
+     static <T> SettableFuture<T> bindSingleton(
+             CancellationToken token, ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
+@@ -77,9 +83,7 @@ final class PreparedStates {
+ 
+     /** One execution slot registered with its tracker, as a submitted window element carries it. */
+     static ExecutionRecord trackedSlot(String name) {
+-        MultiTaskContext unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
+-                BatchOptions.timeout(name, Duration.ofSeconds(30)).spec(), 1));
+-        return ExecutionExitTracker.create(1).register(unit);
++        return ExecutionExitTracker.create(1).register(singleTaskScope(name));
+     }
+ 
+     /**
+diff --git a/verification/lincheck.md b/verification/lincheck.md
+index 0624c02b..086166c5 100644
+--- a/verification/lincheck.md
++++ b/verification/lincheck.md
+@@ -12,10 +12,49 @@ Use Lincheck for cancellation, publication, and handoff windows that a repeated
+ `Thread` start/join race can miss. Current coverage:
+ 
+ - `CancellationToken`: cancel vs. bind, and parent-cancel vs. child-bind with a
+-  bound task and submission canceller.
++  bound task and submission canceller; `cancelOn` vs. a commit under the
++  relaxed memory model.
++- `Checkpoints`: an `onCancellation` abort and a blocking adapter's wait window
++  registered while the scope commits a cancellation.
+ - Each invocation builds fresh state; the assertion is an invariant that must
+   hold in every schedule, not a snapshot of one expected trace.
+ 
++## Settings
++
++Configure every test with the fluent setters of `LincheckSettings`, through the
++shared `LincheckModels` factory in the core test package, for example
++`new LincheckSettings().strategy(new ModelChecking().memoryModel(...))`. Do not
++use the Kotlin builder lambda or the convenience overloads that take a memory
++model or no settings. Add a new combination to `LincheckModels` instead of
++building settings inline in a test.
++
++## Memory models
++
++`LincheckModels.sequentialConsistency()` explores interleavings only: every
++field behaves as if it were `volatile`. `LincheckModels.relaxedJava()` also
++explores reads of stale values that the Java Memory Model allows, so it can show
++that a `volatile` or an atomic is required. Use the relaxed model for a
++handshake in which each side writes its own field and then reads the other
++side's, such as `cancelOn` against the commit. Its race claim
++(`cancel-on-link-publication-is-volatile`) removes the `volatile`: the test fails
++under the relaxed model and still passes under sequential consistency.
++
++The relaxed model runs on Lincheck 4.0's event-structure search, which never
++times out a timed park and does not wake a park spuriously. Code that leaves a
++park only through its timeout hangs under it. This rules out the runner exit in
++`ExecutionPhaseHintFuture.run()`, which polls `interruptDeliveryInProgress`
++with `parkNanos`: under the relaxed model the unchanged code is reported as a
++deadlock. Under sequential consistency the same test passes, but it also passed
++with the exit wait removed, so it was not added; the existing mutation-backed
++`ExecutionPhaseHintFutureTest` remains the evidence for that window.
++`enablePartialOrderReduction()` selects the same search and has the same
++limitation.
++
++The existing bind tests stay on sequential consistency. They also pass under
++the relaxed model in a fraction of the time, but switching would change the
++search behind the 10,000-invocation rule below, so it needs its own
++deliberate-break proof first.
++
+ Do not model the whole executor or group lifecycle in Lincheck. The operation
+ surface is too large and the timeout machinery adds real-time behavior that the
+ interleaving explorer does not control. Test the narrow window instead.
+@@ -31,7 +70,7 @@ mvn test-compile surefire:test@lincheck-test
+ the excludes in every execution, so a matching class runs once in `default-test`
+ and again in `lincheck-test`. For a single Lincheck run use the command above.
+ 
+-The tests use 10,000 invocations. That is deliberate: an early probe with 5
++The tests use 10,000 invocations (`LincheckModels.INVOCATIONS`). That is deliberate: an early probe with 5
+ invocations missed a lost update that 10,000 reproduced. Do not lower the count
+ to make a suite faster without first proving the smaller count still finds the
+ race under a deliberate break.
+diff --git a/verification/race-claims/claims.json b/verification/race-claims/claims.json
+index 86776959..1cafd4dc 100644
+--- a/verification/race-claims/claims.json
++++ b/verification/race-claims/claims.json
+@@ -497,17 +497,81 @@
+       "id": "wait-window-reread-after-open",
+       "protocol": "Checkpoints wait window",
+       "claim": "A cancellation that commits after an adapter's entry check but before its window's listener can observe it is not lost: the adapter re-reads the token after opening the window and throws instead of waiting.",
+-      "method": "code-proof",
+-      "note": "Gap justification: the window sits between the entry check and the token read in Wait.begin; no deterministic test pauses there.",
+-      "proof": "Wait.begin opens the window (adding it to the execution's hooks, whose token listener is already registered) and then reads token.state(). A commit ordered before that read is seen by the read, and the adapter throws without waiting. A commit ordered after it runs the listener, whose iteration of the ConcurrentHashMap key set starts after the CAS and so observes the window added before the read; the listener interrupts through the window. Either way the cancellation reaches the adapter."
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
++      "mutations": [
++        {
++          "find": "            CancellationHooks.WaitWindow window = task.cancellationHooks().openWindow();\n            if (token.state().shouldInterruptCurrentThread()) {",
++          "replace": "            CancellationHooks.WaitWindow window = task.cancellationHooks().openWindow();\n            if (false && token.state().shouldInterruptCurrentThread()) {"
++        }
++      ],
++      "tests": "CheckpointsLincheckTest#cancelRacingWaitEntryEndsTheWait",
++      "expect": "failure",
++      "note": "Lincheck model checking places the commit between the entry check and the window's addition to the execution's ConcurrentLinkedQueue of hooks; without the re-read no thread interrupts the adapter and the wait never ends. Replaces the earlier code-proof gap, which had no deterministic gate."
+     },
+     {
+       "id": "abort-reread-after-register",
+       "protocol": "Checkpoints.onCancellation",
+-      "claim": "An abort registered while its scope commits a cancellation runs exactly once: either the commit's listener sees it, or the registration's own re-read of the token fires it, and the abort's once-flag drops the second delivery.",
+-      "method": "code-proof",
+-      "note": "Gap justification: the interleaving inside the commit has no deterministic test; CancellationHooksTest covers the already-cancelled and already-expired paths.",
+-      "proof": "onCancellation adds the abort to the execution's hooks and then reads token.state(). A commit ordered before the read is seen by it and the abort fires inline; a commit ordered after it runs the listener, which observes the abort added before the read. If both happen, CancellationHooks.Abort.fire() is guarded by compareAndSet(ARMED, FIRED), so the abort runs once."
++      "claim": "An abort registered while its scope commits a cancellation is not lost: onCancellation adds the abort and then re-reads the token, so a commit whose listener ran before the add is seen by the re-read, and a commit ordered after the re-read runs the listener, which observes the abort added before it.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Checkpoints.java",
++      "mutations": [
++        {
++          "find": "        if (token.state().shouldInterruptCurrentThread()) {\n            registration.fire();\n        }",
++          "replace": "        if (false && token.state().shouldInterruptCurrentThread()) {\n            registration.fire();\n        }"
++        }
++      ],
++      "tests": "CheckpointsLincheckTest#abortRegisteredRacingCommitRunsExactlyOnce",
++      "expect": "failure",
++      "note": "Lincheck model checking explores the commit landing before, between, and after the add and the re-read; without the re-read a commit whose listener already ran leaves the abort unfired. Replaces the earlier code-proof gap, which had no deterministic gate."
++    },
++    {
++      "id": "abort-fires-once-across-listener-and-reread",
++      "protocol": "Checkpoints.onCancellation",
++      "claim": "When both the commit's listener and the registration's re-read see an abort, it still runs once: CancellationHooks.Abort.fire() claims the abort with compareAndSet(ARMED, FIRED), so the second delivery returns without closing it.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
++      "mutations": [
++        {
++          "find": "            if (!state.compareAndSet(ARMED, FIRED)) {\n                return;\n            }\n            hooks.remove(this);\n            abortRan = true;",
++          "replace": "            if (state.get() != ARMED) {\n                return;\n            }\n            state.set(FIRED);\n            hooks.remove(this);\n            abortRan = true;"
++        }
++      ],
++      "tests": "CheckpointsLincheckTest#abortRegisteredRacingCommitRunsExactlyOnce",
++      "expect": "failure",
++      "note": "The mutation splits the claim into a read and a write, so the listener and the re-read can both pass the check and close the abort twice."
++    },
++    {
++      "id": "cancel-on-link-publication-is-volatile",
++      "protocol": "CancellationToken.cancelOn",
++      "claim": "requestCancellationLink is volatile so that cancelOn's link write and the commit's state CAS cannot both be missed: cancelOn writes the link and then reads the state, while transitionTo CASes the state and then reads the link. With a plain field, both reads can return stale values under the Java Memory Model, and the link survives a commit it should have been severed by.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
++      "mutations": [
++        {
++          "find": "    private volatile @Nullable RequestCancellationLink requestCancellationLink;",
++          "replace": "    private @Nullable RequestCancellationLink requestCancellationLink;"
++        }
++      ],
++      "tests": "CancellationTokenLincheckTest#cancelOnRacingCommitAlwaysSeversTheLink",
++      "expect": "failure",
++      "note": "The test runs under Lincheck's relaxed Java Memory Model; the same mutation passes under sequential consistency, so only the relaxed model can show the volatile is required."
++    },
++    {
++      "id": "cancel-on-rereads-state-after-link",
++      "protocol": "CancellationToken.cancelOn",
++      "claim": "cancelOn reads the state after publishing its link and severs the link itself when a commit already happened, because a commit whose CAS preceded the link write read no link to sever.",
++      "method": "mutation",
++      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
++      "mutations": [
++        {
++          "find": "        requestCancellationLink = link;\n        if (state() != RUNNING) {\n            link.sever();\n        }",
++          "replace": "        requestCancellationLink = link;"
++        }
++      ],
++      "tests": "CancellationTokenLincheckTest#cancelOnRacingCommitAlwaysSeversTheLink",
++      "expect": "failure",
++      "note": "Without the re-read, a cancel() that commits before cancelOn leaves the link armed, and the later signal reports the token as cancelled by its caller."
+     }
+   ]
+ }

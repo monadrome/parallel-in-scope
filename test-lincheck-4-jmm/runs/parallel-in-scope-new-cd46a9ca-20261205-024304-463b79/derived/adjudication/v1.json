@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "llm-review-bench/adjudication/v1",
+  "runId": "parallel-in-scope-new-cd46a9ca-20261205-024304-463b79",
+  "version": 1,
+  "dedupVersion": 2,
+  "createdAt": "2026-12-05T03:01:23.108Z",
+  "judge": {
+    "kind": "agent",
+    "name": "kiro-implementer",
+    "model": "claude-opus-5.5",
+    "note": null
+  },
+  "verdicts": [
+    {
+      "clusterId": "C01",
+      "verdict": "rejected",
+      "goldLabelIds": [],
+      "rationale": "Reproduced: check-race-claims.py --id wait-window-reread-after-open reports PROVEN; target/race-claims/wait-window-reread-after-open.log shows Lincheck failing the cited test with 'All unfinished threads are in livelock'. Lincheck's managed System.nanoTime() does not advance to the 30-second deadline, so the deadline path cannot satisfy the assertion under exploration.",
+      "confidence": 0.95
+    },
+    {
+      "clusterId": "C02",
+      "verdict": "neutral",
+      "goldLabelIds": [],
+      "rationale": "Accurate description of existing harness behavior (scripts/check-race-claims.py, protected, out of diff), already documented in verification/lincheck.md. The selected class runs alone in default-test with no Mockito loaded, and the five new claims failed there on the cited assertion, so the evidence is valid; the cost is a second run of the same class.",
+      "confidence": 0.9
+    }
+  ]
+}

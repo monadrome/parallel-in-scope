@@ -1,0 +1,146 @@
+{
+  "schemaVersion": "llm-review-bench/evaluation/v1",
+  "runId": "parallel-in-scope-new-cd46a9ca-20261205-024304-463b79",
+  "version": 2,
+  "createdAt": "2026-12-05T03:01:23.128Z",
+  "inputs": {
+    "dedupVersion": 2,
+    "adjudicationVersion": 1,
+    "goldVersion": 1,
+    "reviews": [
+      {
+        "agent": "codex",
+        "attempt": 1,
+        "sha256": "25a8e6c7599d9112e5c35f631ad1c871b9305a101f50cb040d1a7f51e1420190"
+      }
+    ]
+  },
+  "case": {
+    "mode": "live",
+    "source": "commit",
+    "rerunOf": null,
+    "openWorld": true,
+    "base": "7b9153db0ada1327ae2672f4c3ca8087172f6e9a",
+    "head": "cd46a9cabdcfd47bf5ac3d798a657d66172fb334",
+    "fixCommit": null,
+    "goldStatus": "open-world",
+    "goldEligibleLabels": 0
+  },
+  "usage": {
+    "inputTokens": null,
+    "outputTokens": null,
+    "totalTokens": 144559,
+    "systemsWithUsage": 1,
+    "systemsTotal": 1,
+    "costsByCurrency": []
+  },
+  "systems": {
+    "codex": {
+      "identity": {
+        "agent": "codex",
+        "version": "codex-cli 0.169.0",
+        "provider": "kimi-code-cn",
+        "model": "kimi-code-cn/k3.1-pro",
+        "revision": null,
+        "effort": "high"
+      },
+      "status": "completed",
+      "durationMs": 310881,
+      "attempts": 1,
+      "timeout": false,
+      "findings": {
+        "total": 2,
+        "adjudicated": 2,
+        "confirmed": 0,
+        "rejected": 1,
+        "neutral": 1,
+        "uncertain": 0,
+        "pending": 0
+      },
+      "rates": {
+        "confirmed": 0,
+        "rejected": 0.5,
+        "neutral": 0.5,
+        "uncertain": 0
+      },
+      "recall": {
+        "knownFix": null,
+        "knownFixHits": null,
+        "knownFixEligible": null,
+        "regression": null,
+        "regressionHits": null,
+        "regressionEligible": null,
+        "reason": "open-world case: no gold labels"
+      },
+      "goldHits": [],
+      "usage": {
+        "inputTokens": null,
+        "outputTokens": null,
+        "totalTokens": 144559,
+        "cost": null,
+        "currency": null
+      },
+      "error": null
+    }
+  },
+  "union": {
+    "clusters": {
+      "total": 2,
+      "adjudicated": 2,
+      "confirmed": 0,
+      "rejected": 1,
+      "neutral": 1,
+      "uncertain": 0,
+      "pending": 0
+    },
+    "findings": {
+      "total": 2,
+      "adjudicated": 2,
+      "confirmed": 0,
+      "rejected": 1,
+      "neutral": 1,
+      "uncertain": 0,
+      "pending": 0
+    },
+    "rates": {
+      "confirmed": 0,
+      "rejected": 0.5,
+      "neutral": 0.5,
+      "uncertain": 0
+    },
+    "findingRates": {
+      "confirmed": 0,
+      "rejected": 0.5,
+      "neutral": 0.5,
+      "uncertain": 0
+    },
+    "recall": {
+      "knownFix": null,
+      "knownFixHits": null,
+      "knownFixEligible": null,
+      "regression": null,
+      "regressionHits": null,
+      "regressionEligible": null,
+      "reason": "open-world case: no gold labels"
+    },
+    "goldHits": []
+  },
+  "aggregate": {
+    "micro": {
+      "confirmed": 0,
+      "rejected": 0.5,
+      "neutral": 0.5,
+      "uncertain": 0
+    },
+    "macro": {
+      "confirmed": 0,
+      "rejected": 0.5,
+      "neutral": 0.5,
+      "uncertain": 0
+    },
+    "systemsAdjudicated": 1
+  },
+  "notes": [
+    "open-world case: no gold labels and no recall values"
+  ]
+}

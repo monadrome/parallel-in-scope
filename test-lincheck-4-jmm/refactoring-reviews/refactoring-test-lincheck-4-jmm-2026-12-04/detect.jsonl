@@ -1,0 +1,3 @@
+{"agent": "M", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 1, "status": "completed", "seconds": 179, "findings": 2, "progress": "agents/M/attempt-1.progress.jsonl"}
+{"agent": "C", "reviewer": "codex", "model": "kimi-code-cn/k3.1-pro", "attempt": 1, "status": "completed", "seconds": 48, "findings": 0, "progress": "agents/C/attempt-1.progress.jsonl"}
+{"agent": "T", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 1, "status": "completed", "seconds": 493, "findings": 2, "progress": "agents/T/attempt-1.progress.jsonl"}
