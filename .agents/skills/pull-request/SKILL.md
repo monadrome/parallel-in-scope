@@ -51,8 +51,9 @@ Done when every section you will write has its facts and each fact names its sou
 ## 2. Check scope
 
 One PR carries one concern. When the range also carries an unrelated change (a workflow or skill
-edit riding along with an API change, for example), propose moving it to its own PR before
-drafting. Keep it only when the maintainer says so, and give it its own row in the commit map.
+edit riding along with an API change, for example), move it to its own PR or direct delivery
+before drafting. When it cannot be separated, keep it with its own row in the commit map and a
+`Needs maintainer` item.
 
 ## 3. Draft the body
 
@@ -70,7 +71,7 @@ when its trigger holds.
 | Contract changes | behavior or contract change | The MUST / MUST NOT list; otherwise one line saying no contract changes. |
 | Compatibility and risk | public API, behavior, build, or dependency change | Who is affected (released `0.4.x` users, snapshot users, contributors), the migration, and whether a revert is clean. |
 | Review guide | more than a few lines of logic | Reading order (the main change first), the spots to scrutinize (interleavings, ordering, replaced tests), what you are unsure about, the mechanical commits and how to read them (`git show -M` for a rename), and a commit map table when the range has more than three commits or more than one concern. |
-| Needs maintainer | any approval or authorization is open | A checkbox per ask, each with its effect. |
+| Needs maintainer | the agent decided something on the maintainer's behalf, or a gate is blocked | A checkbox per item: the decision or blocked gate, its effect, and how to reverse it. These are review items for the final confirmation, not requests to wait for. |
 | Related issue | core | `Closes #NN` / `Refs #NN`, or "None; this description is the record." |
 | Verification | core | What was run and what it found, as a table. Statuses are `pass`, `fail`, `blocked`, `inconclusive`, or `skipped`, each non-pass with its reason. Add the PIT record and review seats when they ran. Run-by-run history stays in commit messages and the delivery ledger. |
 | Evidence | durable artifacts exist | Links pinned to a commit that contains each artifact: the head SHA for repository files (contract, changelog, ledger, PIT archive), the `llm-ledger` commit SHA for archived review runs. Open every link before posting. Evidence only in gitignored or build paths is not linkable: archive it first, or say where it is and that it is not archived. |
@@ -111,7 +112,9 @@ once; if that also fails, post the draft and say in your report that the pass di
 ## 5. Post and confirm
 
 - New PR: `gh pr create --base <development line> --head <branch> --title <title> --body-file <file>`,
-  with `--draft` while a required gate (assurance, a required review, CI) is pending or blocked.
+  with `--draft` only while a required gate (assurance, a required review, CI) is still running or
+  failing and being fixed. Mark it ready (`gh pr ready <n>`) once every gate is terminal, including
+  a gate recorded `blocked` with its cause under `Needs maintainer`.
   Without write access, omit `--head` so `gh` pushes to your fork and targets the upstream
   development line.
 - Existing PR: just before posting, read `gh pr view <n> --json title,body,updatedAt` again. Post

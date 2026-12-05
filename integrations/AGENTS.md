@@ -37,8 +37,8 @@ so point Maven at this directory when running on JDK 8:
 MAVEN_BASEDIR="$PWD" JAVA_HOME=<jdk8-home> mvn test
 ```
 
-CI does not build this module yet. Adding it to `.github/workflows/ci.yml`
-needs maintainer approval, like every workflow edit.
+CI does not build this module yet. Adding it to `.github/workflows/ci.yml` goes through a PR
+flagged under `Needs maintainer`, like every workflow edit.
 
 ## Critical Rules
 
@@ -49,7 +49,8 @@ needs maintainer approval, like every workflow edit.
 - Keep integration dependencies on their newest Java 8 release lines:
   Resilience4j 1.7.x, Sentinel 1.8.x, Spring Framework 5.3.x. Resilience4j 2.x
   and Spring 6.x need Java 17. Moving to them changes this module's Java
-  baseline and needs maintainer approval. Adding a dependency also needs approval.
+  baseline; that change and any added dependency go through a PR flagged under
+  `Needs maintainer`.
 - This POM is not one of the POMs the dependency audit reads; check its
   versions by hand when upgrading.
 - Acquire resilience and flow-control permits inside the task body, on the

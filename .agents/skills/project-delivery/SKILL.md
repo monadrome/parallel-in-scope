@@ -10,25 +10,43 @@ sequence; references supply branch-specific rules. Paths and commands are reposi
 
 ## Authority And Stops
 
-A change request authorizes the selected route through delivery, including tests, formatting,
-documentation/changelog maintenance, review/fixes, commits, and push. Settle implementation
-choices within that scope; design for the best end state in `0.x`, recording breaks in the
-changelog rather than selecting for compatibility or migration cost.
+Work **autonomously**: act first, report after. A change request authorizes the selected route
+through delivery, including tests, formatting, documentation/changelog maintenance,
+review/fixes, commits, push, and opening the pull request. The maintainer confirms the work at
+the end, on the PR or in the completion report, not step by step.
 
-Stop for an undecided public API, contract, concurrency protocol, or unnamed large refactor;
-an approval required by root Permissions or Design Decisions; an outward action not prescribed
-by the selected route; or an unremovable blocker. Merging a development pull request requires
-explicit maintainer authorization; only the documented issue runner may merge through its own
-gates. Finish independent work, then ask once with each open decision, its recommendation, and
-its effect. Analysis alone authorizes no edits beyond the documentation sync in the root `AGENTS.md`.
+**Decide** every choice the request leaves open, including public API shape, contract
+semantics, a concurrency protocol, and the use of low-level concurrency primitives: apply
+`design/first-principles.md` and the owning contracts, design for the best end state in `0.x`
+(recording breaks in the changelog rather than selecting for compatibility or migration cost),
+record the decision and its rejected alternatives in the owning contract or the PR's Decisions
+section, and continue. Each decision a maintainer might want to reverse becomes a `Needs
+maintainer` item on the PR: a review item stating its effect and how to undo it, not a blocker.
+Changes that root Permissions routes through a PR (new dependencies, major upgrades, baseline
+changes, workflow edits) take that PR in the same way. Ask before starting only when the request
+has no reasonable reading; ask once, then proceed.
+
+Prescribed steps run without asking, including the ones that launch separate agents: review
+seats, refactoring-review detectors, and assurance test generation and promotion. A
+prescribed gate that cannot complete is recorded `blocked` with its exact cause while the rest of
+the work continues; it never waits for permission to run or to be waived.
+
+**Hard stops**, the only actions left to the maintainer: merging a pull request (only the
+documented issue runner merges through its own gates), releases, snapshot tags, merging into
+`main`, `mvn deploy`, messages outside the session, deleting others' untracked or out-of-scope
+files or commits, and committing secrets. Stop for an unremovable blocker only after the retries
+below, and keep finishing independent work. Do not start an unrequested large refactor; record it
+as a suggestion. Analysis alone authorizes no edits beyond the documentation sync in the root
+`AGENTS.md`.
 
 Retry after addressing the cause, or once for a known transient. Report an unchanged repeated
 failure. If the environment denies a prescribed action, report the exact command rather than
-working around the denial. After the same user correction twice, propose a preventive rule;
-permission/gate changes require maintainer approval and cannot widen their originating task.
+working around the denial. After the same user correction twice, propose a preventive rule; a
+permission or gate change lands only through a PR that lists it under `Needs maintainer`, and it
+cannot widen its originating task.
 
-For a non-mechanical code delivery, track failed required checks, decision stops, and user
-corrections as they occur for the ledger.
+For a non-mechanical code delivery, track failed required checks, decisions made for the
+maintainer, and user corrections as they occur for the ledger.
 
 ## Delivery Steps
 
@@ -110,3 +128,13 @@ Use the existing dependency-audit, refactoring-review, and multi-review skills o
 selected route calls for them. Assurance remains a separately versioned bundle whose routing
 is owned by [assurance routing](references/assurance.md); this skill must not copy its
 algorithms or host-adapter assumptions.
+
+### 5. Report
+
+End with one completion report: the PR or pushed commit, each gate's status with a reason for
+every non-pass, and a **watch list**: every decision made on the maintainer's behalf, every
+`Needs maintainer` item, and every blocked gate with its cause. For a PR with more than a few
+lines of `core/` logic, also produce the [review-explainer](../review-explainer/SKILL.md) page and
+give its path, so the maintainer can learn the new concepts before reading the diff.
+
+**Done:** the maintainer can confirm or reverse the delivery from the report alone.

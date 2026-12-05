@@ -22,6 +22,7 @@ The standalone `blocking-queues` implementation and tests belong to its separate
 - Delivery path: the first matching rule decides how a change reaches the development line.
   1. Protected paths, issue-runner sessions, and contributors without write access keep their PR
      rules (Delivery And CI in [workflow](.agents/skills/project-delivery/references/workflow.md)).
+     A change that Permissions routes through a PR takes one too.
   2. A change that edits executable code or test logic under `core/` goes through a pull request,
      together with the documentation paired with it. An edit that touches only Javadoc or comments
      is not such a change.
@@ -83,14 +84,15 @@ restrictive gate wins. If the task crosses into a gated route, stop and reclassi
 | User says `ff` for a quick fix or simple change | Edit directly, narrow check for the touched files, commit; skip proposals, workflows, and independent/adversarial review. If the change enters a gated row below, stop and say so | Use `ff` on your own initiative or to bypass a gate the user did not waive |
 | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
 | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
-| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md); write/update a proposal; stop for maintainer direction | Implement before direction is settled |
+| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md); decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer` | Leave a design decision unrecorded or outside the PR |
 | Cancellation, interruption, deadline, visibility, context propagation, executor binding, or queue behavior | State invariants/interleavings; test every race using shared fixtures; run registered race-claim checks, full suite, and adversarial review; apply [assurance routing](.agents/skills/project-delivery/references/assurance.md) | Treat compilation or one green run as proof |
 | Documentation/site only | Check diff, referenced paths and commands; run `python3 scripts/check-doc-refs.py`; lightweight independent review | Run Java tests or formatting unless another route applies |
-| Dependency/build | Patch/minor: dependency-audit skill, `mvn test`, local runtime-consumer matrix | Add a dependency or take a major upgrade without asking |
+| Dependency/build | Patch/minor: dependency-audit skill, `mvn test`, local runtime-consumer matrix. New dependency or major upgrade: the same checks on a PR, flagged under `Needs maintainer` | Push a new dependency or major upgrade directly to the development line |
 | Release, snapshot, merge into `main`, or issue-runner delivery | Maintainer action, or `design/issue-automation.md` for the runner | Initiate, push, or merge outside that route |
 
-Workflow/governance contracts take the documented-contract route, with explicit maintainer
-direction replacing a proposal. Their commits require `MUST:` and `MUST NOT:` body lines.
+Workflow/governance contracts take the documented-contract route; maintainer direction in the
+session, or a PR that lists the change under `Needs maintainer`, replaces a proposal. Their
+commits require `MUST:` and `MUST NOT:` body lines.
 When public API/contract direction is settled in session and lands immediately, update the
 owning contract directly rather than create a transient proposal; record rejected alternatives
 under the documentation-maintenance decision-rationale rules.
@@ -123,9 +125,9 @@ and convenience; prefer parameterizing existing mechanisms.
 For new capabilities/APIs/mechanisms, apply `design/first-principles.md` before implementation.
 
 Before introducing or changing direct low-level concurrency primitives (`Thread.interrupt()`,
-`synchronized`), explain why higher-level alternatives are insufficient, present the mechanism
-and risks, and obtain explicit human confirmation. The ordered ladder is in
-`refactoring-review/lenses/concurrency.md`.
+`synchronized`), record in the PR's Decisions section why higher-level alternatives are
+insufficient, the mechanism, and its risks, and list it under `Needs maintainer`; the maintainer
+confirms it at PR review. The ordered ladder is in `refactoring-review/lenses/concurrency.md`.
 
 ## Key Conventions
 
@@ -154,8 +156,9 @@ selecting scope or reporting completion.
 ## Verification And Completion
 
 For a change request, follow the [project-delivery skill](.agents/skills/project-delivery/SKILL.md)
-through its final completion criterion. Its steps route verification, commits, review, ledger,
-delivery, and CI monitoring; its stop conditions preserve the approval boundaries below.
+through its final completion report. Work autonomously and report after: its Authority And Stops
+section owns which decisions the agent makes and records and the few hard stops left to the
+maintainer. Its steps route verification, commits, review, ledger, delivery, and CI monitoring.
 
 ## Issue Tracking
 
@@ -171,10 +174,17 @@ or replaced by this change, recording where their behavior/conclusions live. Pat
 upgrades of dependencies/plugins in the three audited POMs require dependency-audit plus
 passing library tests and the local runtime-consumer CI job.
 
-Ask before adding dependencies/plugins, major upgrades, changing build JDK/Java 8 baseline,
-editing `.github/workflows/` or `mkdocs/requirements.txt`, deleting others' untracked or out-of-scope
-files, full release builds, or `mvn deploy`. Never commit secrets, `.env`, keys, or credentials.
-A change request does not authorize releases, merging into `main`, or messages outside the session.
+Also authorized: launching the separate agents a prescribed step names (review seats,
+refactoring-review detectors, assurance test generation and promotion); workspace rules take
+precedence over a global rule against unrequested subagents.
+
+Through a PR that lists the change under `Needs maintainer`, without asking first: adding
+dependencies/plugins, major upgrades, changing the build JDK or Java 8 baseline, and editing
+`.github/workflows/` or `mkdocs/requirements.txt`.
+
+Left to the maintainer: deleting others' untracked or out-of-scope files, full release builds,
+`mvn deploy`, merging any pull request, releases, merging into `main`, and messages outside the
+session. Never commit secrets, `.env`, keys, or credentials.
 
 ## Document Routes
 
