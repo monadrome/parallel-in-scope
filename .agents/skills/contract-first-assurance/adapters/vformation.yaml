@@ -1,5 +1,5 @@
 name: vformation
-version: 1.5.2
+version: 1.5.3
 workspace_root: repository-root
 base_ref: origin/dev/v0.6.0
 artifact_root: .contract-first-assurance

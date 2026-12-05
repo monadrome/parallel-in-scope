@@ -36,12 +36,12 @@ description: Triage the monthly dependency audit. Use when the user asks about o
      raise the Java baseline.
 4. Render the triage table in the output format below. Keep the script's
    `current`, `latest`, and `delta` values; add an `assessment` column.
-5. Group upgrade proposals by patch, minor, and major. Major upgrades require a
-   user decision before any edit.
+5. Group upgrade proposals by patch, minor, and major.
 6. Apply "Safe to upgrade now" items in the audited POMs without asking, as the
    root `AGENTS.md` Permissions section allows, and deliver them like any other
    change. Majors, minimum-Java changes, new dependencies, workflows, and
-   `mkdocs/requirements.txt` still need explicit user approval.
+   `mkdocs/requirements.txt` that the assessment supports go on a PR, with each
+   item's effect, compatibility risk, and reversal under `Needs maintainer`.
 7. If a lookup fails twice, mark the item `unknown`. Never guess a version.
 
 ## Output format
@@ -68,4 +68,4 @@ End with three short sections:
 - Do not upgrade a major dependency just because it is newer; check the Java 8
   contract and the CI `runtime-consumer` matrix.
 - The audit reports; the root `AGENTS.md` Permissions section decides which
-  upgrades proceed without asking.
+  upgrades land directly and which go through a PR.

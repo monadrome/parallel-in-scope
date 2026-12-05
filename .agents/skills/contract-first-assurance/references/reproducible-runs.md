@@ -15,10 +15,10 @@ manifest has this shape:
   "schemaVersion": "contract-assurance-run/v2",
   "runId": "2026-11-12-example",
   "createdAt": "2026-11-12T12:00:00Z",
-  "package": {"name": "contract-first-assurance", "version": "1.5.2"},
+  "package": {"name": "contract-first-assurance", "version": "1.5.3"},
   "adapter": {
     "name": "vformation",
-    "version": "1.5.2",
+    "version": "1.5.3",
     "requiredGates": ["full-suite", "consumer", "pit", "independent-review", "docs"],
     "acceptedDispositions": {
       "EXPECTED_MUTATION_LIVENESS": {

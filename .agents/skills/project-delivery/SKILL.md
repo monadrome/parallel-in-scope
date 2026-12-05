@@ -102,8 +102,9 @@ the report. Fix confirmed findings in follow-up commits and apply the review's r
 and assurance rerun rules.
 
 **Done:** the committed tree passes applicable preflight; the review evidence covers every
-changed path, including metadata; any required assurance run has a passing report; and no
-required review or confirmed blocking finding remains unresolved. A failed, timed-out, or
+changed path, including metadata; any required assurance run has a passing report or a
+terminal `BLOCKED` handoff (below); and no required review or confirmed blocking finding remains
+unresolved. A failed, timed-out, or
 unreadable review is blocked, not clean.
 
 ### 4. Record And Deliver
@@ -122,7 +123,10 @@ existing PR, an external contributor, or the unattended issue runner, as applica
 and passing, and every check has its own pass/fail/blocked/inconclusive/skipped status with
 a reason for each non-pass. Behavior tests, external consumers, review, mutation coverage, and
 assurance are distinct results; any required assurance run has a passing report, and every skip
-is independently confirmed. Required pending or blocked checks mean delivery remains incomplete.
+is independently confirmed. A required check that is pending, failing, or inconclusive keeps
+delivery incomplete. A **terminal blocked handoff** completes it: a required gate that stays
+blocked after the retries, recorded with its exact cause under `Needs maintainer` and in the
+report's watch list, with its real `blocked` status kept.
 
 Use the existing dependency-audit, refactoring-review, and multi-review skills only when the
 selected route calls for them. Assurance remains a separately versioned bundle whose routing
@@ -133,8 +137,9 @@ algorithms or host-adapter assumptions.
 
 End with one completion report: the PR or pushed commit, each gate's status with a reason for
 every non-pass, and a **watch list**: every decision made on the maintainer's behalf, every
-`Needs maintainer` item, and every blocked gate with its cause. For a PR with more than a few
-lines of `core/` logic, also produce the [review-explainer](../review-explainer/SKILL.md) page and
-give its path, so the maintainer can learn the new concepts before reading the diff.
+`Needs maintainer` item, and every blocked gate with its cause. For every PR that changes
+executable code or test logic under `core/`, also produce the
+[review-explainer](../review-explainer/SKILL.md) page and give its path, so the maintainer can
+learn the new concepts before reading the diff.
 
 **Done:** the maintainer can confirm or reverse the delivery from the report alone.

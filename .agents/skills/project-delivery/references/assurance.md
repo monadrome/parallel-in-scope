@@ -47,10 +47,11 @@ until its required review evidence exists. Confirmed fixes follow both the revie
 rules and the rerun rules below.
 
 A required run is a prescribed step: start it without asking, and there is no waiver. Its
-fresh-context roles (isolated test generation, and promotion when the implementer runs the
-assurance) each run as a separate CLI session on a pinned model, chosen as for review seats and
-started with only the bundle's frozen input package; that satisfies the bundle's fresh-context
-rule. An accepted exception's approval comes from the independent review, so it needs no
+fresh-context roles each run as a separate CLI session on a pinned model, chosen as for review
+seats, which satisfies the bundle's fresh-context rule. Isolated test generation starts with only
+the bundle's frozen input package. Promotion, when the implementer runs the assurance, starts in
+a fresh session with the frozen run artifacts and the access the bundle's promotion phase needs:
+the verification worktree, the resolved regression suite, and its configured checks. An accepted exception's approval comes from the independent review, so it needs no
 maintainer step. When the run cannot finish (no fresh context available, an external blocker
 after retries), record `BLOCKED` with its exact cause, list it under `Needs maintainer`, and
 continue the delivery; the maintainer weighs it at the final confirmation.

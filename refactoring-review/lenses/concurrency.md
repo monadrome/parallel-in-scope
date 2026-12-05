@@ -30,7 +30,8 @@ must carry and the reviewer must re-check.
    its carrier.
 7. **Hand-built protocols.** `wait`/`notify`, handshakes between several `volatile` flags,
    `LockSupport` parking or spinning, direct `Thread.interrupt()`, `VarHandle`, `Unsafe`. The root
-   `AGENTS.md` requires an explanation and human confirmation before introducing or changing these.
+   `AGENTS.md` requires a PR recording why higher-level alternatives are insufficient, the
+   mechanism, and its risks under `Needs maintainer` before introducing or changing these.
 
 ## Rules
 

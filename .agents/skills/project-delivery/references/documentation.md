@@ -23,9 +23,9 @@ including `AGENTS.md`, `design/`, `adr/`, `verification/`, `refactoring-review/`
 scripts/tooling documentation, and issue/PR templates. Code snippets, proper names, quoted external
 text, and historical records may retain their language when translation would change meaning.
 This rule does not require translating existing Chinese content. If a task proposes translating, editing,
-renaming, or deleting existing Chinese content in an agent-facing or maintainer-facing area, first
-prepare the inventory, proposed wording, and affected-reference list for human review. Do not apply
-that change until the user has explicitly approved it. New or maintained user-facing content
+renaming, or deleting existing Chinese content in an agent-facing or maintainer-facing area, make
+that change on a PR, never by direct push, and list its inventory, the new wording, and the affected
+references under `Needs maintainer` for the final confirmation. New or maintained user-facing content
 for Chinese users, including `README.zh-CN.md`, `docs/zh/`, and `demo/docs/zh-CN/`, may be written in Chinese.
 
 Group related contracts, ADRs, and history by subject in their existing routes where useful. Link

@@ -2,7 +2,7 @@
 name: contract-first-assurance
 description: Contract-first independent verification workflow. Use when the user asks to independently verify a PR, generate tests from contracts, check behavioral gaps between implementation and requirements, re-check cancellation/concurrency/lifecycle semantics, or produce an auditable verification report; can also be invoked manually via /contract-first-assurance. Freezes the contract first, then generates candidate tests in an isolated context, and classifies verification results on the real implementation.
 compatibility: Requires git, an isolated worktree, and a fresh agent context; repository build and mutation commands come from the host adapter.
-version: "1.5.2"
+version: "1.5.3"
 ---
 
 # Contract-First Independent Assurance
@@ -425,13 +425,17 @@ Once the skill is invoked:
 - report results and open items once at the end.
 
 Do not repeatedly confirm with the user over routine implementation choices, test corrections,
-formatting, log archiving, or failure classification. Only these may pause for a decision:
+formatting, log archiving, or failure classification. The host's autonomy policy decides first:
+when it says to decide and record, decide, record the choice and its alternatives in the report,
+and continue. Without such a policy, only these may pause for a decision:
 
 - multiple reasonable directions for a public API shape or contract semantics;
 - adding a dependency, changing the build baseline, releasing, merging main, or sending
-  external messages;
-- an external environment still blocked after the prescribed retries, with no meaningful
-  evidence producible.
+  external messages.
+
+An external environment still blocked after the prescribed retries, with no meaningful evidence
+producible, ends the affected phase `BLOCKED`; finish the report and return it rather than
+waiting.
 
 ## Final artifacts
 

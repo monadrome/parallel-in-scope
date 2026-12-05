@@ -112,9 +112,10 @@ once; if that also fails, post the draft and say in your report that the pass di
 ## 5. Post and confirm
 
 - New PR: `gh pr create --base <development line> --head <branch> --title <title> --body-file <file>`,
-  with `--draft` only while a required gate (assurance, a required review, CI) is still running or
-  failing and being fixed. Mark it ready (`gh pr ready <n>`) once every gate is terminal, including
-  a gate recorded `blocked` with its cause under `Needs maintainer`.
+  with `--draft` while any required gate (assurance, a required review, CI) is pending, failing, or
+  inconclusive. Mark it ready (`gh pr ready <n>`) once every required gate passed, was validly
+  skipped, or is a terminal blocked handoff (project-delivery step 4) listed under
+  `Needs maintainer`.
   Without write access, omit `--head` so `gh` pushes to your fork and targets the upstream
   development line.
 - Existing PR: just before posting, read `gh pr view <n> --json title,body,updatedAt` again. Post
