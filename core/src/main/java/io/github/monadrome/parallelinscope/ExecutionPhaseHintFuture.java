@@ -144,16 +144,20 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         } catch (RejectedExecutionException rejected) {
             reject(rejected);
         } catch (Throwable failure) {
-            /* Settle first: a logging backend that blocks must not hold the future pending. */
-            reject(failure);
-            if (failure instanceof Error) {
-                try {
-                    LOGGER.error(
-                            "executor handoff threw an Error; task '{}' never reached a worker and is failed as"
-                                    + " a submission failure",
-                            taskLabel(),
-                            failure);
-                } catch (Throwable ignored) {
+            /* Settle first: a logging backend that blocks must not hold the future pending. The
+             * diagnostic still runs when a completion listener throws out of the settlement. */
+            try {
+                reject(failure);
+            } finally {
+                if (failure instanceof Error) {
+                    try {
+                        LOGGER.error(
+                                "executor handoff threw an Error; task '{}' never reached a worker and is failed"
+                                        + " as a submission failure",
+                                taskLabel(),
+                                failure);
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
         }
@@ -242,6 +246,7 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         Callable<V> taskCode = callable;
         boolean cancelled = isCancelled();
         boolean inlineViolation = inlineForbidden && submittingThread == Thread.currentThread();
+        Throwable lateFailure = null;
         try {
             if (inlineViolation) {
                 setException(new SubmissionException(new RejectedExecutionException(
@@ -253,21 +258,18 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             }
         } catch (Throwable failure) {
             if (!setException(failure) && isCancelled()) {
-                awaitInterruptDelivery();
-                try {
-                    if (acknowledgesCancellation(failure)) {
-                        LOGGER.debug("task '{}' failed after cancellation", taskLabel(), failure);
-                    } else {
-                        LOGGER.warn("task '{}' failed after cancellation", taskLabel(), failure);
-                    }
-                } catch (Throwable ignored) {
-                }
+                lateFailure = failure;
             }
         } finally {
             releaseCallable();
             releaseExecution();
             runner = null;
             awaitInterruptDelivery();
+            /* Classified only now: the delivery has finished, so its marker is final, and the
+             * cleanup above never waits behind a custom interrupt() that is still running. */
+            if (lateFailure != null) {
+                logLateFailure(lateFailure);
+            }
             try {
                 SubmissionScope.restore(borrowedScope);
                 if (interruptedOnEntry) {
@@ -278,6 +280,19 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             } finally {
                 phase.set(ExecutionPhase.TERMINAL);
             }
+        }
+    }
+
+    /** Logs a failure that arrived after this future settled as cancelled; never throws. */
+    @SuppressWarnings("EmptyCatch")
+    private void logLateFailure(Throwable failure) {
+        try {
+            if (acknowledgesCancellation(failure)) {
+                LOGGER.debug("task '{}' failed after cancellation", taskLabel(), failure);
+            } else {
+                LOGGER.warn("task '{}' failed after cancellation", taskLabel(), failure);
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -294,7 +309,8 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
      * interrupt flag clear. Every other failure, including an unmarked or wrapped cancellation
      * exception, any failure carrying a suppressed exception, and an {@code InterruptedException}
      * without this run's delivery, returns {@code false}. Must be called on the runner
-     * thread from {@link #run()}.
+     * thread from {@link #run()}, after the runner is withdrawn and any delivery has finished, and
+     * before the thread's entry interrupt flag is restored.
      *
      * @param failure the late failure; the original object is logged at either level
      * @return {@code true} for a cancellation acknowledgement, else {@code false}
@@ -312,11 +328,11 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
     }
 
     /**
-     * Waits until no cancellation interrupt delivery is in progress. The late-failure path calls it
-     * before reading {@link #cancellationInterruptDelivered}: a delivery that woke this run's
-     * blocking call has registered before its interrupt (the interrupt synchronizes-with the woken
-     * call), so once it finishes the marker states whether {@code interrupt()} returned normally.
-     * Exit calls it again so no delivery lands after the thread's flag is restored.
+     * Waits until no cancellation interrupt delivery is in progress. Exit calls it after
+     * withdrawing the runner, so no delivery lands after the thread's flag is restored, and before
+     * reading {@link #cancellationInterruptDelivered}: a delivery that woke this run's blocking
+     * call registered before its interrupt (the interrupt synchronizes-with the woken call), so
+     * once it finishes the marker states whether {@code interrupt()} returned normally.
      */
     private void awaitInterruptDelivery() {
         while (interruptDeliveryInProgress) {

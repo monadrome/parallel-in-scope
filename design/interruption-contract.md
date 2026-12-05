@@ -184,7 +184,9 @@ existing precise-restoration requirement is INV-3 in the
   to this run": the record is written to the future's own volatile marker only when a non-null
   runner was read, and only after `Thread.interrupt()` returns normally, before the end of
   delivery is published. A refused delivery (`Thread.interrupt()` throws) MUST NOT write it.
-  The runner MUST wait for any registered delivery to finish before it reads the marker. The
+  The runner MUST classify a late failure only after its exit cleanup and the wait for any
+  registered delivery, and before it restores the entry interrupt flag; it MUST NOT wait for
+  delivery before that cleanup, because a custom `Thread.interrupt()` may itself wait for it. The
   interrupt and the interrupted thread's detection of it synchronize (JLS 17.4.4), and the
   delivery registered before interrupting, so a runner that throws `InterruptedException`
   because of this interrupt sees the delivery in progress, waits, and then reads the marker; a

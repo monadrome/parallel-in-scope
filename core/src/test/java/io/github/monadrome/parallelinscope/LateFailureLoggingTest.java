@@ -405,10 +405,12 @@ class LateFailureLoggingTest {
 
     /**
      * The runner classifies a late {@code InterruptedException} only after the cancelling thread's
-     * {@code Thread.interrupt()} has returned. The worker's {@code interrupt()} wakes the execution
-     * and then holds the delivery open: no record may appear while it is held, and the record that
-     * follows is the {@code FINE} acknowledgement. A runner that read the delivery marker without
-     * waiting would log a {@code WARNING} inside the held window.
+     * {@code Thread.interrupt()} has returned, and only after its own cleanup. The worker's {@code
+     * interrupt()} wakes the execution and then holds the delivery open until the worker is seen
+     * parked in the exit wait for that delivery (its stack shows {@code awaitInterruptDelivery}) or
+     * a record has appeared. The callable must already be released and no record may exist at that
+     * point; after release the record is the {@code FINE} acknowledgement. A runner that classified
+     * before the wait would publish its record before it could ever be seen parked.
      */
     @Test
     void theRunnerClassifiesTheInterruptOnlyAfterDeliveryReturns() throws Exception {
@@ -436,9 +438,17 @@ class LateFailureLoggingTest {
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             canceller.start();
             assertThat(delivering.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(logged.await(300, TimeUnit.MILLISECONDS))
-                    .as("no late-failure record while the delivery is still in progress")
-                    .isFalse();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (records.isEmpty() && !parkedInDeliveryWait(worker) && System.nanoTime() < deadline) {
+                Thread.sleep(1L);
+            }
+            assertThat(records)
+                    .as("no late-failure record while the delivery is in progress")
+                    .isEmpty();
+            assertThat(parkedInDeliveryWait(worker)).isTrue();
+            assertThat(future.callableReleased())
+                    .as("cleanup ran before the wait")
+                    .isTrue();
             releaseDelivery.countDown();
             LogRecord record = singleRecord();
             assertThat(record.getThrown()).isInstanceOf(InterruptedException.class);
@@ -449,6 +459,15 @@ class LateFailureLoggingTest {
             worker.join(5000);
         }
         assertThat(worker.isAlive()).isFalse();
+    }
+
+    private static boolean parkedInDeliveryWait(Thread thread) {
+        for (StackTraceElement frame : thread.getStackTrace()) {
+            if (frame.getMethodName().equals("awaitInterruptDelivery")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Runs {@code taskCode} on a worker, cancels it with interrupt once entered, returns the logged failure. */
