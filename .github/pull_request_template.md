@@ -43,7 +43,11 @@ changes don't need Java tests — delete the rows that don't apply and say so. -
 
 <!-- For applicable changes, follow verification/pit.md. Record the PIT command,
 production/test scope and rationale, raw status counts, report location, and
-dispositions with evidence. If PIT is skipped, give the applicability reason. -->
+dispositions with evidence. If PIT is skipped, give the applicability reason.
+
+When the routes require them (contributing/delivery.md), add a row for the
+refactoring review and one for contract-derived verification: its verdict, or
+`assurance: SKIPPED` with the changed scope and the semantic reason. -->
 
 ## Breaking changes
 
