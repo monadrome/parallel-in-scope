@@ -1,0 +1,29 @@
+.agents/skills/multi-review/SKILL.md
+  s_e858d8e0656c77::t_2eb074bcae7bcb 55-58
+.agents/skills/project-delivery/references/review.md
+  s_304e3dfa6c29b8::t_1f912ce6438d3e 16,18-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "b73e22fabb1fa9d5f9a982b7cbd0123acc3ea8c1",
+  "prompts": {},
+  "sessions": {
+    "s_304e3dfa6c29b8": {
+      "agent_id": {
+        "tool": "kiro-cli",
+        "id": "c57443e8-b27d-4e8f-86b9-3a6421bf8e75",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    },
+    "s_e858d8e0656c77": {
+      "agent_id": {
+        "tool": "kiro-cli",
+        "id": "c5b0215a-4240-4663-88b5-9ea5826a209a",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
