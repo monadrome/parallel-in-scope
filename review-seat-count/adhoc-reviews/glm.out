@@ -1,0 +1,28 @@
+I now have all the evidence. Here is the review.
+
+**Review of commit `4b024896`** — read-only; no files edited.
+
+**Correction first**: my first message in this turn contained a "Medium" finding that I had written before opening the file. It was not grounded in the committed text and is withdrawn. The findings below are the only ones I stand behind.
+
+**Verified facts**
+
+- The diff adds exactly one bullet at `.agents/skills/project-delivery/references/review.md:22`.
+- The commit body carries `MUST:` (×2) and `MUST NOT:` (×2) lines. Check (3) passes.
+- "Each model counts once" (`review.md:18`) and "a valid seat is a distinct model" (`review.md:24`) block one model counting twice. Check (2), first part, passes.
+- "the implementer's own model and zero-score same-family seats do not count" (`review.md:25`) blocks counting the implementer. Check (2), second part, passes.
+
+**Findings**
+
+- **High — `review.md:22-26` vs `review.md:15-21`** — Check (4), the three-same-family loophole: it is real. A "valid seat" is defined only as *a distinct model that scores above 0*. Nothing in the new bullet requires valid seats to be in different families from each other. So for a documentation change with a GPT implementer, three GPT seats (`gpt-5.6-sol` 4 + `gpt-5.6-terra` 2 + `gpt-5.6-luna` 1, all in `models.md`) are three valid seats and the review "meets the requirement" via line 23. Under the old rule this configuration scored 0 and was blocked. The registry has the same gap, so the bullet is faithful to it, but it is not faithful to `multi-review/SKILL.md:52-54`, which requires a full review's seats to differ "from the implementer's **and from each other**". The first bullet still says "on top of the seat counts below" (`review.md:20`), which is what preserves that requirement, but the new bullet's flat "meets the requirement if either…" on line 22-23 reads as a complete, self-sufficient condition and does not repeat that subordination. Suggested fix: add "on top of the seat counts below" (or "the seats must still satisfy the family rules below") to the new bullet.
+
+- **Medium — `review.md:24-25` vs registry `SKILL.md:40,44`** — Check (1), consistency with the registry: the bullet drops the opus/haiku exception. The registry says same-family seats score 0 "（opus 和 haiku 的例外仍然成立）" and excludes 0-score seats "（同系列，opus 和 haiku 的例外除外）". The bullet says only "zero-score same-family seats do not count". The pre-existing first bullet (`review.md:18`) has the same omission, so this is inherited rather than introduced, but the new bullet is the first place where the omission has a *counting* consequence: with a Claude-opus implementer, a haiku seat counts as valid in the registry (exception) and the bullet's wording neither confirms nor denies it. Low practical impact today, since the exception works in the seat's favor and the bullet defers to the registry's score. Worth one clause: "(the registry's opus/haiku exception applies)".
+
+- **Low — `review.md:22` vs `multi-review/SKILL.md:55-57`** — `multi-review/SKILL.md:55` still reads "Both also meet the review-score threshold… Done when … the seats meet that threshold", which knows only the score-sum path. It is not wrong (the threshold can be read as including the registry's second path), but after this commit it is incomplete relative to `review.md`. Not a defect of this commit's bullet; flagging it as a follow-up doc-sync item under the standing authorization.
+
+- **Low — `review.md:26`** — "blocked only when both paths fall short" conflicts in tone with `review.md:32-34` (a reviewer that fails or times out is `blocked`, not clean) and `review.md:54-55` (full review with fewer than two distinct reviewer models is `blocked`). Read strictly, "only when" says a failed-seat or too-few-reviewers block is not permitted. The intended scope is clearly the score/seat arithmetic, but the word "only" is absolute. Suggested fix: "The review is blocked on this ground only when both paths fall short."
+
+**Verdict line follows.**
+
+The High finding is a real weakening of the two-different-families requirement that a reader can hit without noticing, and the "blocked only when" wording is a second, smaller absolute. Both are one-clause fixes.
+
+REJECT

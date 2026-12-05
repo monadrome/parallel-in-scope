@@ -1,0 +1,34 @@
+commit 4b0248963f69e0795a1cd3b491a07fc8d9811605
+Author: Eric Lin <linqinghua4@gmail.com>
+Date:   Fri Dec 4 17:46:25 2026 -0800
+
+    docs: accept a review on valid-seat count as an alternative to the score sum
+    
+    The score-sum threshold cannot be met when the implementer's family is
+    excluded and a second model wrote a fix (Kimi 3 + GLM 1 + haiku 2 = 6,
+    threshold is more than 6). Add a seat-count path.
+    
+    MUST: A review meets the requirement when the summed seat scores exceed the
+    score threshold OR the number of valid seats reaches the registry's seat-count
+    threshold (equal counts).
+    MUST: A valid seat is a distinct model scoring above 0.
+    MUST NOT: Count the implementer's own model or zero-score same-family seats
+    toward the seat count.
+    MUST NOT: Record the review as blocked while either path is met.
+
+diff --git a/.agents/skills/project-delivery/references/review.md b/.agents/skills/project-delivery/references/review.md
+index bd708ddd..c995f169 100644
+--- a/.agents/skills/project-delivery/references/review.md
++++ b/.agents/skills/project-delivery/references/review.md
+@@ -19,6 +19,11 @@ running a same-model review.
+   implementer's own model never takes a seat. Add seats until the sum exceeds the threshold, on
+   top of the seat counts below; when available seats cannot reach it, record the review as
+   blocked.
++- When the registry also defines a seat-count threshold, a review meets the requirement if either
++  the summed scores exceed the score threshold or the number of valid seats reaches the
++  seat-count threshold (equal counts). A valid seat is a distinct model that scores above 0:
++  the implementer's own model and zero-score same-family seats do not count. The review is
++  blocked only when both paths fall short.
+ - A mechanical or documentation-only change uses a lightweight review of the diff,
+   referenced paths, cited commands, and route classification. It does not require
+   the full adversarial review unless another route also applies.

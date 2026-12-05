@@ -1,0 +1,16 @@
+**首轮三项发现的闭环**
+- 替代完整评审“两系列”要求：已解决。`review.md:23-24` 明确该门只决定强度要求，"additional to the seat and family requirements below, which still apply in full"，`review.md:47-52` 的两位评审者要求不受影响。
+- 丢失 opus/haiku 例外：已解决。`review.md:18-19` 写入 "(the registry's exceptions, such as opus and haiku, apply)"，按引用采用注册表的范围（opus↔haiku 互评，sonnet 无例外）。
+- 与失败评审者 blocked 规则冲突：已解决。`review.md:24-25` 改为 "record the review as blocked on this ground"，`review.md:31-33` 的无条件 blocked 规则保留；`project-delivery/SKILL.md:89` 同样一致。
+
+**四项检查**
+- (1) 无歧义、与周边及注册表一致：通过。"exceed" 对应注册表“大于（等于不算）”；"reaches it (an equal count qualifies)" 对应“大于或等于，等于算”；"A valid seat is a distinct model that scores above 0" 对应“评审分大于 0 的不同模型”；"when the registry also defines a seat-count threshold" 使项目规则不硬编码 3。
+- (2) 同一模型重复计、计入实现者、削弱完整评审：通过。"Each model counts once" 覆盖同模型多渠道；"never takes a seat" 排除实现者；系列要求由 `review.md:23-24` 显式保留。
+- (3) 提交体 `MUST:`/`MUST NOT:`：两个提交均具备（`4b024896` 2+2，`0a593aee` 1+1），符合 `AGENTS.md:93` 与 `workflow.md:66-67`。其中一行存在漂移，见下方 Low。
+- (4) 漏洞：三个同系列席位不能构成漏洞。与实现者同系列的席位算 0，不是有效席位；与实现者不同但彼此同系列（如 GPT 实现者 + opus/sonnet/haiku）可通过强度门，但完整评审仍因评审者彼此同系列而不合格；轻量评审只要求一个不同于实现者的席位，该组合在旧规则下（10 > 3）本来就通过，未削弱。失败/超时席位由 `review.md:31-33` 无条件 blocked，"on this ground" 不覆盖它。`check-doc-refs.py` 通过。
+
+**发现**
+- Medium — `.agents/skills/multi-review/SKILL.md:55-57`："Both also meet the review-score threshold in that procedure … Done when … the seats meet that threshold" 仍只认分数和。本次改动后，`review.md` 的强度要求已是双路径；在改动自身的动机场景（Kimi 3 + GLM 1 + haiku 2 = 6，代码门槛 > 6）按字面读 `multi-review` 会走到 `:87-89` "record the review as blocked"，与 `review.md:20-25` 结论相反。文中 "in that procedure" 可让细心的读者回到规则本身，方向上也偏保守（多记 blocked，不会误记 clean），且 `review.md:72` 的停审条件（defect / contract violation / ineffective test）不涵盖它，因此不驳回；但按文档同步的常设授权应补一笔，把 "review-score threshold … that threshold" 改为 "strength requirement (score sum or seat count) … that requirement"。
+- Low — 提交 `4b024896` 正文最后一行 "MUST NOT: Record the review as blocked while either path is met." 未限定范围，与 HEAD 的 `review.md:25`（仅强度门）及 `review.md:31-33`（评审者失败即 blocked）相悖；`0a593aee` 正文以散文记录了冲突，但没有重述这条契约行。按 `review.md:65-67` 逐行对比契约行时会判为漂移。两个提交尚未推送到任何远端（`git branch -r --contains HEAD` 为空），改写 `4b024896` 的该行为 "on the strength ground" 仍可行；若不改写历史，可在后续提交正文补一行限定说明。
+
+APPROVE

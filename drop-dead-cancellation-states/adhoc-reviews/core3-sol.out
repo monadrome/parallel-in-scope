@@ -1,0 +1,2 @@
+- [non-blocking] verification/pit-audit/2026-12-04-drop-dead-cancellation-states.md:54 — “Each entry” overstates the cited prior record. Its liveness table does not disposition the previously focused-only `WaitWindow#close` negated-condition or `WaitWindow#fire` removed-`set(INTERRUPTED)` entries. Both current classifications are valid from the source and focused XML, so narrow the provenance claim without changing the pass status.
+VERDICT: APPROVE

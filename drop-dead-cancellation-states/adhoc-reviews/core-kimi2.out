@@ -1,0 +1,3 @@
+- [non-blocking] core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java:533 — Javadoc 的“while this token was RUNNING”过强：`RUNNING` 检查与 `ancestorCancellation()` 是两次独立读取；另一线程可在其间提交 `COMPLETED`、`TIMEOUT`、`FAIL_FAST` 或传播取消，使祖先取消直到第二次读取才可见。应分别描述这两次观察。实际行为仍等价：返回 `true` 后跳过的 `timeoutCancel()` 必定输掉 CAS 且无副作用，唯一调用者的可观察行为不变。
+
+VERDICT: APPROVE

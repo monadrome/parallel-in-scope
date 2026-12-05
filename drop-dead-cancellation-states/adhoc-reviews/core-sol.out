@@ -1,0 +1,3 @@
+- [non-blocking] core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java:533 — The return text treats two separate observations as overlapping. The method can read `RUNNING`, lose to `TIMEOUT`, `FAIL_FAST`, or `COMPLETED`, then observe a newly committed ancestor and return true. Describe the initial `RUNNING` observation and later ancestor decision separately.
+- [non-blocking] verification/race-claims/claims.json:502 — The proof names a `ConcurrentHashMap` key set, but `CancellationHooks.hooks` is a `ConcurrentLinkedQueue`. The conclusion remains valid, but the registered proof should cite the queue iterator’s actual visibility guarantee.
+VERDICT: APPROVE

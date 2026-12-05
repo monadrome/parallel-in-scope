@@ -1,0 +1,26 @@
+**结论**：前五项问题均已解决，未发现阻断性问题。
+
+**前几轮问题闭环**
+- 替代完整评审两族要求：已解决。`.agents/skills/project-delivery/references/review.md:23-24` 明确本门只决定强度要求，"additional to the seat and family requirements below, which still apply in full"；`.agents/skills/multi-review/SKILL.md:53-54` 的两席位族别要求未动。
+- 丢失 opus/haiku 例外：已解决。`review.md:18-19` 加回 "(the registry's exceptions, such as opus and haiku, apply)"，范围限定在计分句。
+- "blocked only when" 冲突：已解决。`review.md:24-25` 改为 "record the review as blocked on this ground"，`review.md:31-33` 失败评审者规则不变。
+- multi-review 只认分数和：已解决。`multi-review/SKILL.md:55-58` 改为 "review-strength requirement … (score sum or seat count)"。
+- 提交体 MUST NOT 未限定：已解决。末行改为 "on the strength ground while either path is met"。
+
+**四项检查**
+1. 一致性：通过。"exceed" 对应注册表 `models.md:21`（大于，等于不算）；"reaches it (an equal count qualifies)" 对应 `models.md:28`；"A valid seat is a distinct model that scores above 0" 对应 `~/.agents/skills/llm-aware/SKILL.md:43-44`；blocked 语义对应 `SKILL.md:46`。
+2. 重复计数 / 实现者 / 两族要求：通过。`review.md:18` "Each model counts once"、`:19` "never takes a seat"、`:22` "distinct model"；`review.md:23-24` 与 `multi-review/SKILL.md:55` "Both also meet" 均为叠加而非替代。
+3. 提交体：4 行 `MUST:` + 3 行 `MUST NOT:`，逐条与正文对得上，符合 `AGENTS.md:92-93`、`workflow.md:66-68`。
+4. 漏洞：三个同族席位不能过。与实现者同族记 0 分（`review.md:18`）不是有效席位；与实现者不同族但彼此同族（如 GPT 实现者 + opus/sonnet/haiku）只能过轻量评审的强度门，完整评审仍受 `multi-review/SKILL.md:53-54` "from each other" 约束；轻量评审本来就只要求一个不同于实现者的席位。失败/超时席位由 `review.md:31-33` 无条件 blocked，不受 "on this ground" 影响。
+
+**发现**
+- Low（非阻断，措辞）— `review.md:23-24`："the seat and family requirements below" 中轻量评审的"不同于实现者"要求其实在上方 `review.md:9-10` 和 `multi-review/SKILL.md:54-55`，"below" 只对完整评审的 `review.md:47-48` 成立。读者不会因此认为轻量评审免除此要求，但指向不准。
+- Info — 上游在评审期间前进到 `f5dcc71a`（lincheck 3.7→4.0），HEAD 现落后 1 个提交；`git diff origin/dev/v0.6.0..HEAD` 会带出 `core/pom.xml`、`verification/lincheck.md` 的反向差异，不属于本提交。推送前按 AGENTS.md 先 fetch 并 rebase，两边文件不相交。
+
+**非发现（已核对）**
+- 席位数路径允许三个低分异族席位（如 GLM 1 + gpt-luna 1 + haiku 2 = 4）通过代码改动的强度门：这是注册表 `models.md:28-30` 的既定语义，项目文本只是如实引用。
+- opus/haiku 例外只作用于计分，不改变完整评审的族别判定（haiku 仍是 Claude 族，不能充当两个异族席位之一），比注册表"可以互相评审"更严，与 `multi-review/SKILL.md:72-77` 的族别解析一致；此点为既有状态，非本次引入。
+
+`check-doc-refs.py`、`check-local-links.py`、`check-worktree-skills.py` 均通过；`git show HEAD` 与 `/tmp/seat-review/diff3.patch` 完全一致；工作区干净。
+
+APPROVE

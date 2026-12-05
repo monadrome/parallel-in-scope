@@ -1,0 +1,3 @@
+- **P2 — `.agents/skills/multi-review/SKILL.md:55-57`**: Reviewer selection still requires the singular “review-score threshold” and declares completion only when seats meet “that threshold.” This conflicts with `review.md:20-25`, which now permits either the score threshold or the valid-seat threshold. For example, Kimi 3 + GLM 1 + haiku 2 reaches three valid seats but does not exceed the code score threshold of 6, so the mandated `/multi-review` path can still reject the case this change intends to accept. Refer to the composite “strength requirement” instead.
+
+REJECT

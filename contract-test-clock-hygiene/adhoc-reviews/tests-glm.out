@@ -1,0 +1,19 @@
+审查结论：提交 83d0da37 只含 6 处 nanoTime 比较改写和 2 处 `.as(...)` 描述，没有其他改动。
+
+**核对结果**
+
+- 溢出安全：六处比较（C0002:113、C0003:128、C0006:75、C0007:77、C0010:124、C0011:114，均在 `verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/` 下）全部改为差值形式。时间跨度均为 10 秒（C0002 唯一调用点传 10 秒，C0003 调用点传 10，其余为字面量），远小于 2^63 ns。符号方向正确：小于 0 表示尚未到期，与旧写法在非回绕区间完全等价；仅在 deadline 本身回绕时旧写法会立即超时，新写法才按预期超时，属于修正而非削弱。
+- 超时与行为未变：只改了比较表达式，时长、`sleep` 间隔、`&&` 条件顺序（每轮仍只调用一次 `nanoTime`）、`@Timeout` 均未改动。
+- 无遗漏：父提交全套件 13 个类中恰好 6 处绝对形式比较，全部已改；提交后再次搜索 `nanoTime`/`currentTimeMillis` 的绝对比较为零。其余时间断言本来就是差值形式（C0008、C0010、C0011 的 elapsed）或计数（C0007）。
+- 描述准确：全套件仅有两个 `AtomicBoolean` 标志，即 C0010:98 与 C0011:89 的 `cancellationTriggered`，现已全部带描述。C0010 的标志由兄弟任务在抛出触发外层 fail-fast 的失败前置位，与 “enclosing cancellation trigger” 及既有的 “completion after enclosing cancellation” 一致；C0011 的标志由胜出任务在竞速裁决前置位，与 “race decision trigger” 及 “completion after race decision” 一致。`isTrue()` 保留，`.as()` 位于断言之前，描述中无 `%` 占位符。
+- 未削弱证明：没有删除或放宽任何断言，标志与时间戳来源不变。
+- 格式：项目使用 Palantir Java Format（120 列），改动后最长行 116 列，未超限。
+
+**已执行的只读检查**
+
+- `python3 scripts/check-contract-tests.py` → OK；加 `--reports` → OK。
+- 现有 Surefire 报告生成于 08:01:54，早于提交时间 08:03:20 约 90 秒，C0010/C0011 各 1 个用例通过，0 失败/错误/跳过。
+- `mvn` 与 spotless 在只读沙箱中无法运行，未重复执行。
+
+None
+VERDICT: APPROVE

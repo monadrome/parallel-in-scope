@@ -1,0 +1,5 @@
+- **HIGH — `.agents/skills/project-delivery/references/review.md:19-26`** The existing rule still requires adding seats until the score sum exceeds the threshold and marks the review blocked otherwise. The new rule says three valid seats are an alternative and blocks only when both paths fail. For Kimi 3 + GLM 1 + Haiku 2, lines 19–21 reject while lines 22–26 accept.
+
+- **HIGH — `.agents/skills/project-delivery/references/review.md:22-26`** “A review meets the requirement” and “blocked only when both paths fall short” are not limited to the registry threshold. They can be read to override the full-review family requirement in `.agents/skills/multi-review/SKILL.md:53-56`. Against a GPT implementer, three distinct Claude models have positive scores and satisfy the seat-count path, but their reviewer families do not differ from each other. The text must state that score/seat count is only the registry-threshold gate and does not replace the applicable seat and family requirements.
+
+REJECT

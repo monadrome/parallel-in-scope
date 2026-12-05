@@ -1,0 +1,4 @@
+Read-only independent review in the parallel-in-scope repository (current directory). Review `git diff 191d64ef..9ca91f95` (two commits after an approved refactor 191d64ef):
+1. bbb22702: CancellationToken#commitAncestorCancellation Javadoc @return rewording, and a race-claim proof in verification/race-claims/claims.json now citing the hooks ConcurrentLinkedQueue's weakly consistent iterator (check against CancellationHooks).
+2. 9ca91f95: a PIT record verification/pit-audit/2026-12-04-drop-dead-cancellation-states.md and its archive. Check it against verification/pit.md (compact record contents, raw statuses, every SURVIVED/TIMED_OUT disposition, equivalence proofs) and against the archived XML in reports/ (decompress nothing else needed; logs are gz).
+Do not modify files. Findings as `- [blocking|non-blocking] path:line — description`, or `None`. Last line exactly `VERDICT: APPROVE` or `VERDICT: REJECT`.

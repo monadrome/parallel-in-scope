@@ -1,0 +1,5 @@
+Adversarial read-only review in the parallel-in-scope repository (current directory). Review commit 191d64ef (`git show 191d64ef`), a behaviour-preserving refactor of concurrency code:
+1. CancellationToken#commitAncestorCancellation now returns true after the transition attempt instead of `state() == PROPAGATED_CANCELLED`. Find every caller and decide, across all interleavings (another thread committing TIMEOUT, FAIL_FAST, COMPLETED, or propagation between the RUNNING check and the transition), whether any caller's observable behaviour changes. Read Checkpoints#commitExpiredDeadline and CancellationToken#timeoutCancel/transitionTo.
+2. CancellationHooks.WaitWindow#close no longer sets DONE after the INTERRUPTING spin. Check every reader/writer of the window state (fire, disarm, close, double close, CancellationHooks.close) and the registered race claims in verification/race-claims/claims.json for the window.
+Also check the Javadoc stays accurate and the commit message is truthful. Do not modify files.
+Findings as `- [blocking|non-blocking] path:line — description`, or `None`. Last line exactly `VERDICT: APPROVE` or `VERDICT: REJECT`.
