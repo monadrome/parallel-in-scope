@@ -21,7 +21,7 @@ public class CheckpointsLincheckTest {
 
     @Test
     void abortRegisteredRacingCommitRunsExactlyOnce() {
-        Lincheck.runConcurrentTest(10_000, LincheckModels.sequentialConsistency(), () -> {
+        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
             MultiTaskContext scope = PreparedStates.singleTaskScope("task");
             CancellationToken token = scope.cancellationToken();
             AtomicInteger aborts = new AtomicInteger();
@@ -44,7 +44,7 @@ public class CheckpointsLincheckTest {
 
     @Test
     void cancelRacingWaitEntryEndsTheWait() {
-        Lincheck.runConcurrentTest(10_000, LincheckModels.sequentialConsistency(), () -> {
+        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
             MultiTaskContext scope = PreparedStates.singleTaskScope("task");
             CancellationToken token = scope.cancellationToken();
             AtomicReference<Throwable> outcome = new AtomicReference<>();

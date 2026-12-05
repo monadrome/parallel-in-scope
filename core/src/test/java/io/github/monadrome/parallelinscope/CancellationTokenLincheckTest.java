@@ -37,7 +37,7 @@ public class CancellationTokenLincheckTest {
 
     @Test
     void cancelRacingBindAlwaysCancelsBoundWork() {
-        Lincheck.runConcurrentTest(10_000, LincheckModels.sequentialConsistency(), () -> {
+        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
             CancellationToken token = CancellationToken.create();
             SettableFuture<Void> submission = SettableFuture.create();
             AtomicInteger notifications = new AtomicInteger();
@@ -60,7 +60,7 @@ public class CancellationTokenLincheckTest {
 
     @Test
     void parentCancelRacingChildBindAlwaysCancelsChildWork() {
-        Lincheck.runConcurrentTest(10_000, LincheckModels.sequentialConsistency(), () -> {
+        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.sequentialConsistency(), () -> {
             PreparedStates.TokenPair tokens = PreparedStates.parentChild();
             CancellationToken parent = tokens.parent();
             CancellationToken child = tokens.child();
@@ -92,7 +92,7 @@ public class CancellationTokenLincheckTest {
      */
     @Test
     void cancelOnRacingCommitAlwaysSeversTheLink() {
-        Lincheck.runConcurrentTest(10_000, LincheckModels.relaxedJava(), () -> {
+        Lincheck.runConcurrentTest(LincheckModels.INVOCATIONS, LincheckModels.relaxedJava(), () -> {
             CancellationToken token = CancellationToken.create();
             SettableFuture<Void> signal = SettableFuture.create();
             AtomicReference<CancellationToken.RequestCancellationLink> link = new AtomicReference<>();

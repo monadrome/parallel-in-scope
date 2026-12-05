@@ -13,6 +13,13 @@ import org.jetbrains.lincheck.LincheckSettings.TestingStrategy.ModelChecking;
  */
 final class LincheckModels {
 
+    /**
+     * Invocations per Lincheck test. An early probe with 5 invocations missed a lost update that
+     * 10,000 reproduced; lower it only after proving the smaller count still finds the race under a
+     * deliberate break (see {@code verification/lincheck.md}).
+     */
+    static final int INVOCATIONS = 10_000;
+
     private LincheckModels() {}
 
     /**
