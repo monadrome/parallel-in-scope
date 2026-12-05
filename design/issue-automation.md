@@ -86,9 +86,10 @@ issue text is an injection carrier.
   "Sensitive" covers the categories AGENTS.md routes to maintainer review: dependencies and
   plugins, file deletion, releases and credentials, and low-level concurrency primitives.
   Interactive agents carry these on a PR with `Needs maintainer` items; the runner merges its own
-  PRs, so it hands them to a human instead. It also covers issues whose fix changes
-  cancellation, interruption, deadline, visibility, context propagation, executor binding, or
-  queue behavior, because their contract-derived verification is outside the runner (§6).
+  PRs, so it hands them to a human instead. It also covers issues whose fix changes observable
+  library behavior, every `bug` fix included, because Contract-Derived Verification classifies
+  them as run required and that run is outside the runner (§6). The runner therefore takes
+  documentation, test-only, tooling, and mechanical changes with unchanged behavior.
 - Triage does not close issues and does not apply `duplicate`; suspected duplicates are only
   hinted in a comment.
 
@@ -162,21 +163,23 @@ sessions and jdtls).
 Three project gates are outside the runner, because their tooling belongs to each contributor's
 workflow rather than the repository (`contributing/delivery.md`):
 
-- Contract-derived verification: triage routes concurrency-route issues to a human
-  (`sensitive`), and the implementing agent stops with `needs-decision` when its change is
+- Contract-derived verification: triage routes behavior-changing issues to a human
+  (`sensitive`) before an implementation run is spent, and the implementing agent stops with `needs-decision` when its change is
   run required. Otherwise its first commit body and the start of its summary carry the
   `assurance: SKIPPED` disposition, so the PR description and the squash commit keep it after
   truncation. The independent re-review reports a missing or incomplete line, a skip it cannot
   establish, or a run-required condition as `major`; the agent cannot downgrade or reject such a
-  finding and stops with `needs-decision`.
+  finding and stops with `needs-decision`. Giving the runner its own contract-derived run was
+  rejected for now: it would bring the assurance tooling back into the repository. Reverse by
+  adding that run to a contributor workflow the runner invokes and narrowing the triage rule.
 - Refactoring review: the runner does not run it, and the agent's report says so. Runner PRs
   therefore merge without that pass. Requiring a human merge for every code change was rejected
   for now because it would end unattended merging of code; the maintainer may reverse this by
   adding the pass to a contributor workflow the runner invokes.
 - Adversarial review: the runner does not run it for public API, documented-contract, or
   concurrency-sensitive changes; the codex re-review is the only independent review. Triage
-  sends unsettled API shapes and concurrency-behavior issues to a human, so what remains is a
-  pinned API shape or a change outside those routes.
+  sends unsettled API shapes and behavior-changing issues to a human, so what remains is a
+  pinned, mechanical API shape.
 
 Path policy:
 
