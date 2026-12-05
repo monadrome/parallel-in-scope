@@ -41,3 +41,55 @@ failure — including an `InterruptedException` or `CancellationException` the e
 itself — and, for cancellation-attributed endings such as `DEADLINE_EXCEEDED` and
 `ABORTED_BY_FAIL_FAST`, normally a `LeanCancellationException` naming the reason. Read
 `successful()` or `termination()` to classify the task.
+
+## Library logging {#library-logging}
+
+The library logs through the JDK's `java.util.logging` (JUL) and adds no logging framework to your
+classpath. Each class logs under its fully qualified name, so every logger name starts with
+`io.github.monadrome.parallelinscope`; set the level of that prefix to route, filter, or mute all
+library records. Records use `SEVERE`, `WARNING`, and `FINE`. `FINE` marks expected outcomes, such
+as an exception that cancellation caused
+([logging after cancellation](cooperative-cancellation.md#logging-after-cancellation)).
+Some records, such as the executor wait warning, are written from a runtime-owned thread rather
+than the thread that caused them.
+
+With no configuration, JUL's console handler prints `WARNING` and `SEVERE` records to standard
+error and drops `FINE`. Logging is best effort: a failing handler never changes a task result,
+cancellation, or cleanup, but it can lose the record. Read facts you depend on from reports and
+observations, not from log lines.
+
+### Route records to SLF4J, Logback, or Log4j2 {#logging-bridge}
+
+The library installs no bridge and never reconfigures JUL. Spring Boot's default Logback setup
+already bridges JUL and keeps its levels in sync, so library records follow your Logback
+configuration with no extra step. Other applications install a bridge at startup.
+
+**SLF4J with Logback.** Add `org.slf4j:jul-to-slf4j` at the version of your `slf4j-api`, install
+the bridge once, and register Logback's level propagator:
+
+```java
+SLF4JBridgeHandler.removeHandlersForRootLogger();
+SLF4JBridgeHandler.install();
+```
+
+```xml
+<configuration>
+  <contextListener class="ch.qos.logback.classic.jul.LevelChangePropagator">
+    <resetJUL>true</resetJUL>
+  </contextListener>
+  <logger name="io.github.monadrome.parallelinscope" level="WARN"/>
+  <!-- appenders and root logger -->
+</configuration>
+```
+
+JUL filters each record by its own levels before the bridge sees it. Its root level is `INFO`, so
+without the propagator `FINE` records never reach Logback, even when the library's Logback logger
+is at `DEBUG`. The propagator copies each Logback level into JUL, so JUL builds only the records
+Logback keeps. Lowering the JUL root level to `ALL` instead also delivers `FINE`, but then JUL
+builds a record for every disabled call in every library that uses JUL. The bridge maps `SEVERE`
+to `ERROR`, `WARNING` to `WARN`, and `FINE` to `DEBUG`.
+
+**Log4j2.** Add `org.apache.logging.log4j:log4j-jul` and start the JVM with
+`-Djava.util.logging.manager=org.apache.logging.log4j.jul.LogManager`. JUL reads this property the
+first time any code uses it, so set it on the command line rather than in code. Log4j then serves
+every JUL logger, and your Log4j levels apply to library records directly.

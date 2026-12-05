@@ -134,3 +134,21 @@ class-loader boundaries, and the existing log-failure isolation contract.
 >   designed as a report or observation API rather than as a reason to adopt a facade; rule 3 of
 >   the Decision already routes reliable facts there, and
 >   [design/first-principles.md](../design/first-principles.md) rules out a public listener SPI.
+>
+> Note (2026-12-05): a request to adopt SLF4J for performance, as an optional dependency used when
+> present with JUL as the fallback, was evaluated and declined; the decision stands.
+>
+> - Performance does not motivate it. Every core log call sits on a failure or risk path (a
+>   listener, hook, or publication failure, a late exception, a wait cycle, a registration
+>   warning); none runs per task on the success path. The measurable JUL cost appears in
+>   applications that bridge JUL to SLF4J by lowering the JUL root level to `ALL`, which Logback's
+>   `LevelChangePropagator` avoids; the user documentation describes that setup under
+>   [library logging](../docs/en/reference/diagnostics.md#library-logging).
+> - Optional detection is Option B in a smaller form, with a new failure mode. The backend would
+>   depend on the classpath, so an application logs differently when an unrelated dependency
+>   brings `slf4j-api` in. A present API without a provider selects the NOP logger, so the library
+>   would have to recognize it and fall back to JUL or lose the warnings JUL prints today. Every
+>   JUL capture test would need a second mode.
+> - Its benefit is narrow. Spring Boot's default Logback setup already bridges JUL, so the gain is
+>   limited to plain applications on an SLF4J provider, where the bridge is two calls and one
+>   configuration element.
