@@ -883,7 +883,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       "runtime.close();                                 // reject new work",
       "try {",
       "    if (!runtime.awaitQuiescence(Duration.ofSeconds(30))) {",
-      "        LOGGER.warning(\"not quiescent: \" + runtime.snapshot());",
+      "        LOGGER.warn(\"not quiescent: {}\", runtime.snapshot());",
       "    }",
       "} catch (InterruptedException interrupted) {",
       "    Thread.currentThread().interrupt();          // restore; shutdown continues",
@@ -1685,9 +1685,9 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
   (function cooperativeCancellation() {
     var WORK = 24, GRACE = 10;
     var BODIES = {
-      checkpoint: { code: "for (int i = 0; i < 24_000_000; i++) {\n    if (i % 1000 == 0) {\n        Checkpoints.checkpoint();   // throws LeanCancellationException once cancelled\n    }\n    score(item, i);\n}\nreturn total;", prompt: true, logLevel: "FINE" },
+      checkpoint: { code: "for (int i = 0; i < 24_000_000; i++) {\n    if (i % 1000 == 0) {\n        Checkpoints.checkpoint();   // throws LeanCancellationException once cancelled\n    }\n    score(item, i);\n}\nreturn total;", prompt: true, logLevel: "DEBUG" },
       none: { code: "for (int i = 0; i < 24_000_000; i++) {\n    score(item, i);             // never looks at cancellation\n}\nreturn total;", prompt: false },
-      checkSleep: { code: "for (int step = 0; step < 24; step++) {\n    Checkpoints.checkSleep(Duration.ofMillis(100));   // the interrupt wakes it\n    poll(item);\n}\nreturn total;", prompt: true, logLevel: "FINE" },
+      checkSleep: { code: "for (int step = 0; step < 24; step++) {\n    Checkpoints.checkSleep(Duration.ofMillis(100));   // the interrupt wakes it\n    poll(item);\n}\nreturn total;", prompt: true, logLevel: "DEBUG" },
       swallow: { code: "for (int step = 0; step < 24; step++) {\n    try {\n        Thread.sleep(100);\n    } catch (InterruptedException ignored) {\n        // swallowed: the interrupt is lost and the loop goes on\n    }\n    poll(item);\n}\nreturn total;", prompt: false },
       propagate: { code: "for (int step = 0; step < 24; step++) {\n    try {\n        riskyOperation(item);        // InterruptedIOException is an IOException\n    } catch (IOException ex) {\n        Checkpoints.propagateCancellation(ex);   // cancellation escapes the catch\n        log.error(\"failed\", ex);\n        return defaultValue;\n    }\n}\nreturn total;", prompt: true }
     };

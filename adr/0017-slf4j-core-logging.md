@@ -44,7 +44,10 @@ the call with the level check.
 
 The logging behaviors of ADR 0014 remain in force, restated against SLF4J:
 
-1. Admission threads must not directly call the logging backend.
+1. Admission threads must not directly call the logging backend for runtime diagnostics: the
+   registration, executor-wait, and enqueue-refusal warnings go through the runtime-owned
+   announcements executor. Failure-path records (a failing listener or hook, a late failure, an
+   executor handoff `Error`) are logged on the thread that catches the failure.
 2. A logging delivery or backend failure must not change task, cancellation, or cleanup results.
 3. Logging is best effort; diagnostic information that must be read reliably must be provided
    through report or observation APIs.
@@ -103,7 +106,14 @@ version does not match its provider, for example `slf4j-api` 2.x with a Logback 
 gets the NOP logger; aligning the two is the application's task.
 
 Risks and boundaries: provider selection, version alignment, and duplicate providers are the
-application's responsibility. The library must not rely on any provider being present, must not
+application's responsibility. Each class looks up its logger once, in its static initializer, as
+it did with JUL. If the provider fails to initialize, SLF4J fails every lookup, so the library's
+classes fail to initialize too, like every other SLF4J-based library in the application. The
+library does not guard the lookup with a fallback logger: that would make its logging depend on
+class-initialization order, the cost that rejected Option B. A failure-path record is logged
+synchronously inside its `catch (Throwable)`, so a throwing backend cannot change a result, but a
+blocking backend delays the thread that logs; for an executor handoff `Error` that thread is the
+admitting thread, and the affected element is settled only after the log call returns. The library must not rely on any provider being present, must not
 treat an unavailable or failing backend as a task failure, and must keep test providers out of the
 published artifact.
 

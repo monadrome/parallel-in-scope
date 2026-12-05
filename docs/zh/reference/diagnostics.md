@@ -37,7 +37,7 @@ CancellationException；`DEADLINE_EXCEEDED`、`ABORTED_BY_FAIL_FAST` 等取消�
 
 库通过 SLF4J API（`org.slf4j:slf4j-api`）打日志，不自带任何日志后端：日志交给你的应用所用的 SLF4J provider，例如 Logback、Log4j2 的 SLF4J 绑定或 `slf4j-simple`。每个类以自己的全限定名作为 logger 名，因此所有 logger 名都以 `io.github.monadrome.parallelinscope` 开头；在你的后端里配置这个前缀，即可路由、过滤或屏蔽库的全部日志。日志只使用 `ERROR`、`WARN`、`DEBUG` 三个级别。`DEBUG` 标记预期内的结果，例如由取消引起的异常（见[取消之后的日志](cooperative-cancellation.md#logging-after-cancellation)）。部分日志（例如执行器等待告警）在运行时自有线程上写出，而不是在引发它的线程上。
 
-classpath 上没有 SLF4J provider 时，SLF4J 启动时打印一条提示，然后丢弃所有日志，包括库的告警。加上一个 provider 才能看到它们。库只调用 SLF4J 1.7 与 2.x 共有的经典 API。`slf4j-api` 和 provider 要保持同一条版本线：2.x 的 `slf4j-api` 搭配 1.7 时代的绑定（例如 Logback 1.2）同样会丢弃所有日志。
+classpath 上没有 SLF4J provider 时，SLF4J 启动时向标准错误打印一段警告，然后丢弃所有日志，包括库的告警。加上一个 provider 才能看到它们。库只调用 SLF4J 1.7 与 2.x 共有的经典 API。`slf4j-api` 和 provider 要保持同一条版本线：2.x 的 `slf4j-api` 搭配 1.7 时代的绑定（例如 Logback 1.2）同样会丢弃所有日志。
 
 日志是尽力而为的：失败的后端永远不会改变任务结果、取消或清理，但可能让这条日志丢失。需要依赖的事实请从报告和观测中读取，不要从日志行中读取。
 
