@@ -10,6 +10,7 @@
 | Resilience4j（`circuitbreaker`、`retry`） | 1.7.1 | 2.x 需要 Java 17 |
 | Sentinel（`sentinel-core`） | 1.8.10 | 1.8 最新稳定版 |
 | Spring Framework（`spring-context`） | 5.3.39 | 6.x 需要 Java 17 |
+| SLF4J（`slf4j-api`、`slf4j-simple`） | 2.0.20 | 与库所依赖的 `slf4j-api` 同一版本线；`slf4j-simple` 是样例的日志后端 |
 
 代码写法在 Resilience4j 2.x、Spring 6 / Boot 3 上相同。
 
