@@ -99,6 +99,50 @@ public class ExecutionPhaseHintFutureTest {
         assertThat(future.phase()).isEqualTo(ExecutionPhase.TERMINAL);
     }
 
+    /**
+     * An executor handoff {@code Error} rejects the future before its diagnostic is logged, so a
+     * logging backend that blocks cannot hold the future pending.
+     */
+    @Test
+    public void aBlockedLogBackendDoesNotHoldAHandoffErrorUnsettled() throws Exception {
+        java.util.logging.Logger logger = java.util.logging.Logger.getLogger(ExecutionPhaseHintFuture.class.getName());
+        CountDownLatch logging = new CountDownLatch(1);
+        CountDownLatch releaseLogging = new CountDownLatch(1);
+        java.util.logging.Handler blocking = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                if (record.getMessage() != null && record.getMessage().contains("executor handoff threw an Error")) {
+                    logging.countDown();
+                    Uninterruptibles.awaitUninterruptibly(releaseLogging);
+                }
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        logger.addHandler(blocking);
+        ExecutionPhaseHintFuture<Integer> future = ExecutionPhaseHintFuture.create(() -> 1);
+        Thread submitting = new Thread(() -> future.submitPrepared(command -> {
+            throw new AssertionError("handoff broken");
+        }));
+        submitting.setDaemon(true);
+        try {
+            submitting.start();
+            assertThat(logging.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(future.isDone())
+                    .as("the future settles while the diagnostic is still being logged")
+                    .isTrue();
+        } finally {
+            releaseLogging.countDown();
+            logger.removeHandler(blocking);
+            submitting.join(5000);
+        }
+        assertThat(submitting.isAlive()).isFalse();
+    }
+
     @Test
     public void failedInterruptDeliveryDoesNotStrandTheRunner() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);

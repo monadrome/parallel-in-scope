@@ -38,10 +38,18 @@ the exit wait. A throwing interrupt still releases the delivery flag. The wait d
 clear the interrupt flag and ends before existing borrowed-thread restoration.
 
 The same handshake records the delivery for the late-failure log. Only after it reads a
-non-null runner, and before it calls interrupt, the cancelling thread writes the future's own
-volatile `cancellationInterruptDelivered` flag. Interrupt synchronizes-with the runner's detection
-(JLS 17.4.4), so a runner that throws `InterruptedException` because of this delivery reads the
-flag; a cancellation that reads a null runner writes nothing. A future runs at most once, so the
+non-null runner, and only after `interrupt()` returns normally, the cancelling thread writes the
+future's own volatile `cancellationInterruptDelivered` flag, before it clears the in-progress
+flag. On the late-failure path the runner first waits for the in-progress flag to clear, then
+reads the marker. Interrupt synchronizes-with the runner's detection (JLS 17.4.4), and the
+in-progress flag was set before the interrupt, so a runner woken by this delivery sees it in
+progress and reads the marker only after it is final; a cancellation that reads a null runner
+writes nothing, and a refused delivery (`interrupt()` throws) leaves the marker false, so an
+independent `InterruptedException` after it stays a warning. Writing the marker before
+`interrupt()`, as the first implementation did, logged that independent exception at debug level
+when delivery was refused (rejected 2026-12-05). An override that interrupts and then throws
+leaves the marker false too, so its kernel-caused exception is logged as a warning: the marker
+errs toward the louder level when delivery is not established. A future runs at most once, so the
 flag cannot reach a later task on the same thread. The flag only selects the log level; the rule is
 in the [synchronous-exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup) and the MUST items in the interruption contract.
 

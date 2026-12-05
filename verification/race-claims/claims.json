@@ -110,12 +110,36 @@
       ]
     },
     {
-      "id": "kernel-delivery-flag-before-interrupt",
+      "id": "kernel-delivery-flag-after-interrupt",
       "protocol": "ExecutionPhaseHintFuture interrupt delivery",
-      "claim": "interruptTask writes cancellationInterruptDelivered only after reading a non-null runner and before calling interrupt(), so a runner whose JDK blocking call throws InterruptedException because of that interrupt reads the flag as true, and a run that this future never tried to interrupt reads it as false. If interrupt() itself throws, the flag stays true although delivery is not established; that gap is recorded in BACKLOG.md.",
-      "method": "code-proof",
-      "proof": "The flag write is a volatile write that precedes executing.interrupt() in program order. JLS 17.4.4: a call to interrupt() synchronizes-with any point where another thread determines it was interrupted, which includes the JDK blocking call that throws InterruptedException; the runner's later volatile read in acknowledgesCancellation therefore sees true. The write is guarded by the same non-null runner read as the delivery, so a cancellation before runner publication or after run()'s finally withdraws the runner leaves the flag false (a throwing interrupt() is the exception: the flag is already written, and delivery may or may not have happened); AbstractFuture calls interruptTask only for the single winning cancel(true), so there is one writer. The field belongs to the future, which runs at most once (phase CAS SUBMITTED to RUNNING), so a later task reusing the thread reads its own false flag. Writing after interrupt() would let a fast runner read false and log a kernel-caused InterruptedException at WARN; the window is too narrow for a deterministic mutation test.",
-      "note": "LateFailureLoggingTest#rawBlockingCallInterruptedByKernelCancellationIsNotAWarning and #kernelDeliveryDoesNotLeakToTheNextFutureOnTheSameThread fail when the flag write is removed; the write-after-interrupt ordering is not reliably observable, so this stays a code proof."
+      "claim": "interruptTask writes cancellationInterruptDelivered only after reading a non-null runner and after interrupt() returns normally, and the late-failure path waits for interruptDeliveryInProgress to clear before reading it, so a runner woken by that interrupt reads true, a run whose delivery was refused or never attempted reads false.",
+      "method": "mutation",
+      "note": "LateFailureLoggingTest#theRunnerClassifiesTheInterruptOnlyAfterDeliveryReturns holds the worker's interrupt() open after super.interrupt(); without the wait the runner logs inside the held window. #anIndependentInterruptAfterARefusedDeliveryStaysAWarning covers the write-after-interrupt order (registered as kernel-delivery-flag-written-after-interrupt).",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "            if (!setException(failure) && isCancelled()) {\n                awaitInterruptDelivery();\n",
+          "replace": "            if (!setException(failure) && isCancelled()) {\n"
+        }
+      ],
+      "tests": "LateFailureLoggingTest",
+      "expect": "failure"
+    },
+    {
+      "id": "kernel-delivery-flag-written-after-interrupt",
+      "protocol": "ExecutionPhaseHintFuture interrupt delivery",
+      "claim": "interruptTask writes cancellationInterruptDelivered after interrupt() returns, so a refused delivery leaves it false and an independent InterruptedException stays a WARN.",
+      "method": "mutation",
+      "note": "LateFailureLoggingTest#anIndependentInterruptAfterARefusedDeliveryStaysAWarning fails with the marker written before interrupt().",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "                executing.interrupt();\n                cancellationInterruptDelivered = true;",
+          "replace": "                cancellationInterruptDelivered = true;\n                executing.interrupt();"
+        }
+      ],
+      "tests": "LateFailureLoggingTest",
+      "expect": "failure"
     },
     {
       "id": "scope-termination-input-order",

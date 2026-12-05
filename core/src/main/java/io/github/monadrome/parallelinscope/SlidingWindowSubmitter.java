@@ -178,7 +178,8 @@ final class SlidingWindowSubmitter<V> {
     }
 
     /**
-     * Reports an executor handoff {@code Error} once, at the catch site that records it. Rejections
+     * Reports an executor handoff {@code Error} once, at the catch site that records it, after the
+     * affected elements are settled so a logging backend that blocks cannot hold them pending. Rejections
      * are ordinary control flow and stay quiet; an {@code Error} escaping {@code execute()} signals
      * a broken executor or a failing VM and is always worth an operator's attention. The batch path
      * never reaches {@code ExecutionPhaseHintFuture.submitPrepared}, so this is the only place the
@@ -289,10 +290,10 @@ final class SlidingWindowSubmitter<V> {
                     // Catching Throwable, not RuntimeException | Error: a hostile executor can
                     // sneak a checked failure through generics erasure, and every handoff failure
                     // must reach the same shared-verdict settlement.
-                    logHandoffError(failure, index, "the initial window");
                     failRemainingAsSubmissionFailures(tasks, index, failure);
                     initialFailure = failure;
                     settleFailure(failure);
+                    logHandoffError(failure, index, "the initial window");
                     return false;
                 }
                 return true;
@@ -313,9 +314,9 @@ final class SlidingWindowSubmitter<V> {
             } catch (Throwable failure) {
                 // Same Throwable audit as the initial window; this catch runs on the completing
                 // element's thread, which must not take an escaped failure.
-                logHandoffError(failure, index, "the sliding-window refill");
                 abandonRemaining(tasks, results, index, failure);
                 settleFailure(failure);
+                logHandoffError(failure, index, "the sliding-window refill");
                 return false;
             }
         }

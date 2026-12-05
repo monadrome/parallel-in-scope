@@ -49,6 +49,17 @@
 
 ### Fixed
 
+- Log a late `InterruptedException` as a warning when the cancellation interrupt was refused.
+  When a worker thread's `Thread.interrupt()` threw (for example a `SecurityException`), the
+  engine still recorded the interrupt as delivered, so an `InterruptedException` the task threw
+  on its own afterwards was logged at debug level as if the cancellation had caused it. The
+  delivery is now recorded only after `interrupt()` returns, and the runner reads that record
+  only after the delivery finishes.
+
+- Settle an element whose executor handoff threw an `Error` before logging the `Error`. A
+  logging backend that blocked used to hold the element, and every element failed with it,
+  pending until the log call returned.
+
 - Correct the documentation of `TaskExitObservation.waitTime()`, `submitTimeNanos()`, and
   `totalTime()`. The submit reading is taken when the library prepares the task, not when the
   executor accepts it, so `waitTime()` also counts a batch element's wait for a slot in the
