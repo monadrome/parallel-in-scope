@@ -1,0 +1,21 @@
+.agents/skills/project-delivery/SKILL.md
+  s_306482dddf53a3::t_c4211f81e84b31 13-16,114-116
+.agents/skills/pull-request/SKILL.md
+  s_306482dddf53a3::t_c4211f81e84b31 115-118,141-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "419ff551de5b86eb42887ef5ae9967754ef96b27",
+  "prompts": {},
+  "sessions": {
+    "s_306482dddf53a3": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_7f042080-9ce6-4b7d-8c83-131d03f08819",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
