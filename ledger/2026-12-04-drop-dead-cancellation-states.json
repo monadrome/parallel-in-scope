@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "process-ledger/v1",
+  "id": "2026-12-04-drop-dead-cancellation-states",
+  "date": "2026-12-04",
+  "topic": "drop-dead-cancellation-states",
+  "routes": [
+    "concurrency"
+  ],
+  "implementer": {
+    "agent": "kiro",
+    "model": "claude-sonnet-5.5"
+  },
+  "change": {
+    "commits": [
+      "refactor: drop two cancellation states no reader distinguishes",
+      "docs: tighten commitAncestorCancellation's result and the window race-claim proof",
+      "docs: archive PIT evidence for dropping dead cancellation states",
+      "docs: widen the PIT scope to Checkpoints and disclose the Lincheck exclusion",
+      "docs: narrow the PIT record's provenance claim",
+      "docs: record the PIT inputs unchanged by the rebase"
+    ],
+    "files": 12,
+    "insertions": 371,
+    "deletions": 5
+  },
+  "reviews": {
+    "adversarial": [],
+    "refactoring": []
+  },
+  "gates": {
+    "failures": {}
+  },
+  "pit": [
+    {
+      "source": "verification/pit-audit/2026-12-04-drop-dead-cancellation-states/reports/focused.xml",
+      "statuses": {
+        "KILLED": 14,
+        "SURVIVED": 1,
+        "TIMED_OUT": 3
+      },
+      "total": 18,
+      "inconclusive": 3,
+      "inconclusiveRate": 0.1667
+    },
+    {
+      "source": "verification/pit-audit/2026-12-04-drop-dead-cancellation-states/reports/scope.xml",
+      "statuses": {
+        "KILLED": 215,
+        "SURVIVED": 7,
+        "TIMED_OUT": 15
+      },
+      "total": 237,
+      "inconclusive": 15,
+      "inconclusiveRate": 0.0633
+    }
+  ],
+  "interventions": {
+    "asks": 2,
+    "corrections": 0
+  },
+  "usage": {
+    "totalTokens": null,
+    "cost": null,
+    "currency": null
+  },
+  "notes": "Behaviour-preserving cleanup of two dead cancellation states. Assurance (required for concurrency refactors) was not run: the maintainer merged without waiving or running it, so it counts as skipped. Refactoring-review was not run. Reviews (Kimi, GPT-5.6-sol, earlier also GLM, haiku) were ad hoc CLI runs, not llm-review-bench runs, so no adversarial run is recorded. The first PIT record was rejected for scope and Lincheck disclosure and rewritten."
+}
