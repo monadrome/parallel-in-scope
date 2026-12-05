@@ -1,7 +1,8 @@
 # Complexity metrics gray evaluation
 
 The complexity collector is an evaluation input to `refactoring-review`, not a build or quality
-gate. A plan records the stage as `gray-evaluation` and writes the evidence under
+gate. It ships with the refactoring-review engine in the contributor's workflow; its thresholds
+live in `refactoring-review/config.json`. A plan records the stage as `gray-evaluation` and writes the evidence under
 `evaluation.complexity`.
 
 The current scope is core production Java under `src/main/java/io/github/monadrome/parallelinscope/`;
