@@ -14,8 +14,9 @@ that a failing backend never changes a result (`adr/0017-slf4j-core-logging.md`)
   `TaskObservation*`. The `Par*` and `TaskGroup*` patterns also match `ParId`,
   `ParRuntimeSnapshot`, `TaskGroupDefinition`, `TaskGroupReport`, and `TaskGroupResult`.
   `Checkpoints` changed only in Javadoc.
-- Target tests: the seventeen core test classes that reference `java.util.logging`. Fifteen capture
-  log records, now SLF4J records routed through the test-scope `slf4j-jdk14` provider;
+- Target tests: the seventeen core test classes that reference `java.util.logging`. Fourteen capture
+  the core library's records, now SLF4J records routed through the test-scope `slf4j-jdk14`
+  provider; `AwaitAllJoinPolicyTest` captures Guava's own `AggregateFuture` JUL records; and
   `TaskGroupConvergenceTest` and `ScopeTerminationOrderTest` only mute expected Guava JUL output.
   `SynchronousExecutionTest` refers to JUL by fully qualified names rather than an import.
 - Mutators: `CONDITIONALS_BOUNDARY`, `NEGATE_CONDITIONALS`, `INCREMENTS`, `INVERT_NEGS`,
