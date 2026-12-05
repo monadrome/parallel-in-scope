@@ -1,0 +1,51 @@
+.agents/skills/dependency-audit/SKILL.md
+  s_306482dddf53a3::t_55a141282c83b6 39,43-44,71
+refactoring-review/lenses/concurrency.md
+  s_306482dddf53a3::t_55a141282c83b6 33-34
+.agents/skills/project-delivery/SKILL.md
+  s_306482dddf53a3::t_55a141282c83b6 105-107,126-129,140-143
+AGENTS.md
+  s_306482dddf53a3::t_55a141282c83b6 25-26,35-36
+.agents/skills/pull-request/SKILL.md
+  s_306482dddf53a3::t_55a141282c83b6 115-118
+.agents/skills/contract-first-assurance/evals/evals.json
+  s_306482dddf53a3::t_a4392f9b9468e1 3
+.agents/skills/contract-first-assurance/SKILL.md
+  s_306482dddf53a3::t_55a141282c83b6 5,428-430,434-438
+.agents/skills/contract-diff/SKILL.md
+  s_306482dddf53a3::t_55a141282c83b6 4
+.agents/skills/assurance-report/SKILL.md
+  s_306482dddf53a3::t_55a141282c83b6 4
+.agents/skills/contract-first-assurance/package.yaml
+  s_306482dddf53a3::t_55a141282c83b6 3,12,15,18,21,32
+.agents/skills/isolated-test-generation/SKILL.md
+  s_306482dddf53a3::t_55a141282c83b6 4
+.agents/skills/project-delivery/references/documentation.md
+  s_306482dddf53a3::t_55a141282c83b6 26-28
+.agents/skills/project-delivery/references/assurance.md
+  s_306482dddf53a3::t_55a141282c83b6 50-54
+.agents/skills/contract-extract/SKILL.md
+  s_306482dddf53a3::t_55a141282c83b6 4
+.agents/skills/contract-first-assurance/adapters/vformation.yaml
+  s_306482dddf53a3::t_55a141282c83b6 2
+.agents/skills/contract-first-assurance/references/reproducible-runs.md
+  s_306482dddf53a3::t_a4392f9b9468e1 18,21
+design/AGENTS.md
+  s_306482dddf53a3::t_55a141282c83b6 16-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "aeb44834056c9b8abe7335e512a8fcc250b1ad1e",
+  "prompts": {},
+  "sessions": {
+    "s_306482dddf53a3": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_7f042080-9ce6-4b7d-8c83-131d03f08819",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": null
+    }
+  }
+}
