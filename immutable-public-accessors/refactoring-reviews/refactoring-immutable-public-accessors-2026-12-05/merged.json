@@ -1,0 +1,182 @@
+{
+  "agents": [
+    {
+      "id": "M",
+      "status": "completed",
+      "error": null,
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "seat": "pinned",
+      "findings": 2,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "C",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "D",
+      "status": "completed",
+      "error": null,
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "seat": "pinned",
+      "findings": 1,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "S",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "V",
+      "status": "completed",
+      "error": null,
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    },
+    {
+      "id": "T",
+      "status": "completed",
+      "error": null,
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "seat": "pinned",
+      "findings": 0,
+      "budgetDropped": 0,
+      "invalid": []
+    }
+  ],
+  "findings": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+      "symbol": "BatchRaceResult#BatchRaceResult",
+      "refactoring": "Preserve Whole Object by retaining TaskBatchResult and delegating its batch snapshot accessors",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "BatchRaceResult copies batchName, results, completions, and unexitedExecutions from TaskBatchResult, so this immutable-type change had to modify both the owner and its mirror. Retaining the existing TaskBatchResult, as BatchCombinedResult already does, removes that duplicate seam and localizes future snapshot changes."
+      ],
+      "behaviorRisks": [
+        "Keep the race-specific termination and winnerIndices in BatchRaceResult. Delegation must preserve collection identity, input and null ordering, execution-exit status, and the exact winnerValuesOrThrow exception messages."
+      ],
+      "guardingTests": [
+        "BatchRaceFreezeOrderTest",
+        "BatchRaceKTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R1"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java",
+      "symbol": "TaskGroupResult#terminationKindCounts",
+      "refactoring": "Move Function by replacing the duplicate body with delegation to TaskGroupReport#terminationKindCounts",
+      "rules": [
+        "M05"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "TaskGroupResult already retains TaskGroupReport and delegates the group's other metadata to it. Both methods traverse snapshots frozen from the same MemberState terminations, so keeping one counting implementation prevents the public result and internal report from drifting."
+      ],
+      "behaviorRisks": [
+        "Preserve ImmutableMap immutability and enum iteration order, the empty-group result, and counting the optional terminal combine exactly once."
+      ],
+      "guardingTests": [
+        "SynchronousExecutionTest",
+        "TaskGroupCombineTest",
+        "TaskGroupTest",
+        "TaskKeyTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "M",
+          "rule": "M05"
+        }
+      ],
+      "flags": [],
+      "id": "R2"
+    },
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+      "symbol": "BatchRaceResult#BatchRaceResult",
+      "refactoring": "Inline the original reference",
+      "rules": [
+        "D10"
+      ],
+      "tier": "T1",
+      "scope": "in-diff",
+      "rationales": [
+        "The sole repository caller passes QuorumRace#winnerIndices(), which returns a freshly built ImmutableList. Accepting ImmutableList<Integer> and assigning it directly removes redundant normalization and makes the constructor's ownership contract easier to reason about."
+      ],
+      "behaviorRisks": [
+        "Preserve the immutable winner snapshot and its acceptance order; the source list must remain detached from the live tally."
+      ],
+      "guardingTests": [
+        "BatchRaceFreezeOrderTest",
+        "BatchRaceKTest"
+      ],
+      "mechanizable": false,
+      "sources": [
+        {
+          "agent": "D",
+          "rule": "D10"
+        }
+      ],
+      "flags": [],
+      "id": "R3"
+    }
+  ],
+  "conflicts": [
+    {
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+      "symbol": "BatchRaceResult#BatchRaceResult",
+      "ids": [
+        "R1",
+        "R3"
+      ]
+    }
+  ],
+  "uncovered": [],
+  "totals": {
+    "findings": 3,
+    "byTier": {
+      "T0": 0,
+      "T1": 3,
+      "T2": 0
+    },
+    "incompleteAgents": 0,
+    "notPinnedAgents": 0
+  }
+}

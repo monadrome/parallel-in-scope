@@ -1,0 +1,10 @@
+mvn
+-o
+-Ppitest
+-pl
+core
+test-compile
+org.pitest:pitest-maven:1.30.2:mutationCoverage
+-DtargetClasses=io.github.monadrome.parallelinscope.BatchRaceResult*,io.github.monadrome.parallelinscope.BatchCombinedResult*,io.github.monadrome.parallelinscope.ExecutorWaitReport*
+-DtargetTests=io.github.monadrome.parallelinscope.BatchRace*,io.github.monadrome.parallelinscope.ExecutorWait*,io.github.monadrome.parallelinscope.AggregateReadRuleTest*,io.github.monadrome.parallelinscope.TaskBatchResultTest*,io.github.monadrome.parallelinscope.ParMapAndCombineTest*,io.github.monadrome.parallelinscope.AwaitAllJoinPolicyTest*,io.github.monadrome.parallelinscope.BatchSettleAttributionTest*,io.github.monadrome.parallelinscope.RequestCancellationTest*,io.github.monadrome.parallelinscope.TaskBatchCleanupTest*,io.github.monadrome.parallelinscope.InterruptedResultFreezingTest*,io.github.monadrome.parallelinscope.BatchInputSnapshotTest*,assurance.immutableaccessors.*
+-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS

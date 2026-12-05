@@ -1,0 +1,13 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java b/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java
+index eb527785..861ec55a 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java
+@@ -221,7 +221,7 @@ final class ExecutorWaitGraph {
+         }
+         ImmutableList.Builder<ImmutableSet<ParId>> memberIds = ImmutableList.builder();
+         for (ExecutorIdentity member : members) {
+-            memberIds.add(aliases.get(member));
++            memberIds.add(ImmutableSet.<ParId>of());
+         }
+         return new ExecutorWaitReport.Component(
+                 ImmutableSet.copyOf(members), memberIds.build(), cycleIds.build(), witnesses.build());

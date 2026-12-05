@@ -1,0 +1,12 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java b/core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java
+index 383ba6be..be1a3a5a 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java
+@@ -153,6 +153,6 @@ public final class BatchCombinedResult<E, C> {
+      * @return unfinished execution counts by task name
+      */
+     public ImmutableMap<String, Integer> unexitedExecutions() {
+-        return elements.unexitedExecutions();
++        return ImmutableMap.of("injected", 1);
+     }
+ }

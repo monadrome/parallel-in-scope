@@ -1,0 +1,13 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java
+index d3067700..2f51f11f 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java
+@@ -159,7 +159,7 @@ public final class TaskBatchResult<T> {
+         for (ImmediateResult<T> result : results) {
+             counts.merge(result.termination().kind(), 1, Integer::sum);
+         }
+-        return Maps.immutableEnumMap(counts);
++        return ImmutableMap.of();
+     }
+ 
+     /**

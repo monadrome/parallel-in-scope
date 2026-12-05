@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "llm-review-bench/state/v1",
+  "runId": "immutable-public-accessors-083a9f22-20261205-111337-62e7b1",
+  "status": "completed",
+  "createdAt": "2026-12-05T11:13:39.102Z",
+  "updatedAt": "2026-12-05T11:24:15.867Z",
+  "steps": {
+    "case": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T11:13:39.148Z",
+      "error": null
+    },
+    "reviews": {
+      "codex": {
+        "agent": "codex",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-05T11:13:39.163Z",
+            "endedAt": "2026-12-05T11:16:35.384Z",
+            "durationMs": 175422,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/codex/attempt-1.json",
+            "logBase": "logs/codex-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-05T11:16:35.448Z"
+      },
+      "kiro": {
+        "agent": "kiro",
+        "status": "completed",
+        "attempts": [
+          {
+            "attempt": 1,
+            "status": "completed",
+            "startedAt": "2026-12-05T11:13:39.163Z",
+            "endedAt": "2026-12-05T11:22:58.062Z",
+            "durationMs": 558114,
+            "exitCode": 0,
+            "timedOut": false,
+            "error": null,
+            "recordPath": "reviews/kiro/attempt-1.json",
+            "logBase": "logs/kiro-attempt-1"
+          }
+        ],
+        "updatedAt": "2026-12-05T11:22:58.114Z"
+      }
+    },
+    "derivation": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T11:22:58.555Z",
+      "error": null
+    },
+    "evaluation": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T11:22:58.669Z",
+      "error": null
+    },
+    "report": {
+      "status": "completed",
+      "updatedAt": "2026-12-05T11:22:58.786Z",
+      "error": null
+    },
+    "cleanup": {
+      "status": "pending",
+      "updatedAt": "2026-12-05T11:13:39.102Z",
+      "error": null
+    }
+  },
+  "eventSeq": 69
+}

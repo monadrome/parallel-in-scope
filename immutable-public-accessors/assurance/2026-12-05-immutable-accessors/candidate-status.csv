@@ -1,0 +1,10 @@
+candidate_id,contract_id,initial_status,final_status,reason
+CONTRACT-TDD-001,C-001,compiled and passed,new coverage,"terminationKindCounts content/order and unexitedExecutions immutability had no existing test; reverse verification RV-001 failed as expected"
+CONTRACT-TDD-002,C-002,compiled and passed,duplicate coverage,"null preservation in valuesOrThrow already asserted by AggregateReadRuleTest and SynchronousExecutionTest with the same precondition and observation"
+CONTRACT-TDD-003,C-003,compiled and passed,new coverage,"race collection immutability and winner alignment through the delegating BatchRaceResult had no equivalent test; RV-003 failed as expected"
+CONTRACT-TDD-004,C-003,compiled and passed,duplicate coverage,"BatchRaceKTest asserts the unchecked as-is and checked CompletionException paths of winnerValuesOrThrow"
+CONTRACT-TDD-005,C-004,compiled and passed,new coverage,"group members/unexitedExecutions/terminationKindCounts immutability and combine counted once were not asserted together; RV-005 failed as expected"
+CONTRACT-TDD-006,C-006,compiled and passed,duplicate coverage,"ParRuntimeTest.exposesImmutableTopology asserts keys, lookup equivalence, and UnsupportedOperationException on pars()"
+CONTRACT-TDD-007,C-007,compiled and passed,duplicate coverage,"ExecutorWaitAdmissionTest asserts an empty cyclicComponents() without nested admission"
+CONTRACT-TDD-008,C-007,compiled and passed,new coverage,"nested ImmutableSet elements of members()/cycle() for an aliased executor were not asserted; RV-008 failed as expected"
+CONTRACT-TDD-009,C-009,compiled and passed,new coverage,"BatchCombinedResult.unexitedExecutions() had no direct assertion; RV-009 failed as expected"

@@ -1,0 +1,387 @@
+{
+  "version": 1,
+  "baseRef": "origin/dev/v0.6.0",
+  "base": "4caf266ee74715194c53e8732b44998b6b46e491",
+  "head": "e745166343f994f0f1c1f5d228a73a42b1fd1280",
+  "rulesSource": "base",
+  "configKeysFromHead": [],
+  "evaluation": {
+    "stage": "gray-evaluation",
+    "purpose": "attention-routing evidence; not a quality score or CI gate",
+    "complexity": {
+      "version": "complexity-metrics/v1",
+      "stage": "gray-evaluation",
+      "purpose": "attention-routing evidence; not a quality score or CI gate",
+      "base": "4caf266ee74715194c53e8732b44998b6b46e491",
+      "head": "e745166343f994f0f1c1f5d228a73a42b1fd1280",
+      "scope": "core/src/main/java/io/github/monadrome/parallelinscope",
+      "thresholds": {
+        "cyclomatic": 10,
+        "codeLines": 80,
+        "maxNesting": 4,
+        "deltaCyclomatic": 2,
+        "deltaCodeLines": 10,
+        "deltaMaxNesting": 1
+      },
+      "summary": {
+        "methods": 257,
+        "touchedCandidates": 0,
+        "injectedCandidates": 0
+      },
+      "candidates": [],
+      "omittedCandidates": 0,
+      "status": "completed"
+    }
+  },
+  "required": true,
+  "reason": "17 code file(s), 120 changed code line(s)",
+  "totals": {
+    "codeFiles": 17,
+    "codeLines": 120
+  },
+  "files": [
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java",
+      "class": "main",
+      "codeLines": 4,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+      "class": "main",
+      "codeLines": 15,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java",
+      "class": "main",
+      "codeLines": 4,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java",
+      "class": "main",
+      "codeLines": 16,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+      "class": "main",
+      "codeLines": 12,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+      "class": "main",
+      "codeLines": 9,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java",
+      "class": "main",
+      "codeLines": 10,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "class": "main",
+      "codeLines": 4,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java",
+      "class": "main",
+      "codeLines": 2,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java",
+      "class": "main",
+      "codeLines": 7,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java",
+      "class": "main",
+      "codeLines": 16,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitAdmissionTest.java",
+      "class": "test",
+      "codeLines": 5,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitGraphTest.java",
+      "class": "test",
+      "codeLines": 9,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java",
+      "class": "test",
+      "codeLines": 1,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/SynchronousExecutionTest.java",
+      "class": "test",
+      "codeLines": 1,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/TaskBatchResultTest.java",
+      "class": "test",
+      "codeLines": 2,
+      "commentLines": 0
+    },
+    {
+      "path": "core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupAdoptedFutureTest.java",
+      "class": "test",
+      "codeLines": 3,
+      "commentLines": 0
+    }
+  ],
+  "skippedFiles": [
+    {
+      "path": "CHANGELOG.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/synchronous-scope-exit.md",
+      "reason": "not a code path"
+    },
+    {
+      "path": "design/task-group-api-and-options.md",
+      "reason": "not a code path"
+    }
+  ],
+  "lenses": [
+    "M",
+    "C",
+    "D",
+    "S",
+    "V",
+    "T"
+  ],
+  "mode": "per-lens",
+  "agents": [
+    {
+      "id": "M",
+      "lenses": [
+        "M"
+      ],
+      "shard": null,
+      "wholeDiff": true,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitAdmissionTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitGraphTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/SynchronousExecutionTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/TaskBatchResultTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupAdoptedFutureTest.java"
+      ],
+      "codeLines": 120,
+      "budget": 3,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md"
+      ],
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "diff": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/M/diff.patch",
+      "brief": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/M/brief.md",
+      "findings": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/M/findings.json"
+    },
+    {
+      "id": "C",
+      "lenses": [
+        "C"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java"
+      ],
+      "codeLines": 25,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/C/diff.patch",
+      "brief": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/C/brief.md",
+      "findings": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/C/findings.json"
+    },
+    {
+      "id": "D",
+      "lenses": [
+        "D"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java"
+      ],
+      "codeLines": 99,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md"
+      ],
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "diff": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/D/diff.patch",
+      "brief": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/D/brief.md",
+      "findings": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/D/findings.json"
+    },
+    {
+      "id": "S",
+      "lenses": [
+        "S"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java"
+      ],
+      "codeLines": 99,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/S/diff.patch",
+      "brief": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/S/brief.md",
+      "findings": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/S/findings.json"
+    },
+    {
+      "id": "V",
+      "lenses": [
+        "V"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java",
+        "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java"
+      ],
+      "codeLines": 99,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md",
+        "design/AGENTS.md"
+      ],
+      "reviewer": "kiro",
+      "model": "gpt-5.6-sol",
+      "diff": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/V/diff.patch",
+      "brief": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/V/brief.md",
+      "findings": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/V/findings.json"
+    },
+    {
+      "id": "T",
+      "lenses": [
+        "T"
+      ],
+      "shard": null,
+      "wholeDiff": false,
+      "files": [
+        "core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitAdmissionTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitGraphTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/SynchronousExecutionTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/TaskBatchResultTest.java",
+        "core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupAdoptedFutureTest.java"
+      ],
+      "codeLines": 21,
+      "budget": 2,
+      "routes": [
+        "AGENTS.md#key-conventions",
+        "AGENTS.md#design-decisions",
+        ".agents/skills/project-delivery/references/conventions.md",
+        "core/AGENTS.md"
+      ],
+      "reviewer": "codex",
+      "model": "kimi-code-cn/k3.1-pro",
+      "diff": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/T/diff.patch",
+      "brief": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/T/brief.md",
+      "findings": ".agents/reviews/refactoring-immutable-public-accessors-2026-12-05/agents/T/findings.json"
+    }
+  ],
+  "uncovered": [],
+  "limits": {
+    "singleAgentMaxLines": 80,
+    "perLensMaxLines": 400,
+    "shardLines": 200,
+    "minShardLines": 40,
+    "maxAgents": 6,
+    "findingBudget": 12,
+    "singleAgentBudget": 8,
+    "minBudgetPerAgent": 2,
+    "wholeDiffLensMinBudget": 3,
+    "refactorGrowthRatio": 0.3,
+    "maxAcceptedFindings": 5
+  }
+}

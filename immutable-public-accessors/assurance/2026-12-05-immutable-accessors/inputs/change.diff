@@ -1,0 +1,639 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f3eb0d83..c1c91096 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -60,6 +60,29 @@
+   `observation.waitTime().compareTo(Duration.ofMillis(3)) > 0` returns exactly what
+   `observation.enqueued()` returned.
+ 
++- Collection accessors whose contents are never null now declare Guava immutable types, so the
++  signature states that they cannot change. They return the same snapshots
++  as before; no contents, ordering, or equality change:
++  `ParRuntime.pars()`, `TaskGroup.members()`, `TaskBatch.results()`, `TaskBatchResult.results()`,
++  `TaskBatchResult.unexitedExecutions()`, `TaskBatchResult.terminationKindCounts()`,
++  `BatchRaceResult.results()`, `BatchRaceResult.unexitedExecutions()`,
++  `BatchRaceResult.winnerIndices()`, `BatchCombinedResult.unexitedExecutions()`,
++  `TaskGroupResult.results()`, `TaskGroupResult.members()`, `TaskGroupResult.unexitedExecutions()`,
++  and `TaskGroupResult.terminationKindCounts()` return `ImmutableList` or `ImmutableMap`;
++  `ExecutorWaitReport.cyclicComponents()` returns `ImmutableList<Component>`, and
++  `Component.members()` and `Component.cycle()` return `ImmutableList<ImmutableSet<ParId>>`.
++  Accessors whose elements may be null keep `List`: `TaskBatchResult.completions()`,
++  `BatchRaceResult.completions()`, `TaskBatchResult.valuesOrThrow()`,
++  `BatchRaceResult.winnerValuesOrThrow()`, and `TaskBatch.valuesOrThrow()`, because Guava
++  immutable collections reject null. Migration: recompile against this release, since the
++  return-type change breaks binary compatibility. Assigning a result to `List`, `Map`, or a
++  wider type still compiles. Code that names the element type of `Component.members()` or
++  `Component.cycle()` as `Set<ParId>` inside a generic type, such as `List<Set<ParId>>` or an
++  AssertJ `containsExactly(Collections.singleton(id))`, uses `ImmutableSet<ParId>`
++  (`ImmutableSet.of(id)`) instead. Error Prone's `DoNotCall` check now flags mutation calls
++  such as `result.results().add(...)` at compile time; they always threw
++  `UnsupportedOperationException`.
++
+ ## [0.5.0] - 2026-11-30
+ 
+ ### Added
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java b/core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java
+index 4f014eef..383ba6be 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java
+@@ -3,8 +3,8 @@ package io.github.monadrome.parallelinscope;
+ import static com.google.common.base.Preconditions.checkNotNull;
+ 
+ import com.google.common.base.Verify;
++import com.google.common.collect.ImmutableMap;
+ import com.google.errorprone.annotations.CanIgnoreReturnValue;
+-import java.util.Map;
+ import java.util.concurrent.CancellationException;
+ import java.util.concurrent.CompletionException;
+ import java.util.concurrent.ExecutionException;
+@@ -152,7 +152,7 @@ public final class BatchCombinedResult<E, C> {
+      *
+      * @return unfinished execution counts by task name
+      */
+-    public Map<String, Integer> unexitedExecutions() {
++    public ImmutableMap<String, Integer> unexitedExecutions() {
+         return elements.unexitedExecutions();
+     }
+ }
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java b/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java
+index 90359a1e..880e7f28 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java
+@@ -6,7 +6,6 @@ import com.google.common.collect.ImmutableMap;
+ import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.List;
+-import java.util.Map;
+ import java.util.concurrent.CancellationException;
+ import java.util.concurrent.CompletionException;
+ import java.util.concurrent.ExecutionException;
+@@ -35,25 +34,19 @@ import org.jspecify.annotations.Nullable;
+  */
+ public final class BatchRaceResult<T> {
+ 
+-    private final String batchName;
+-    private final List<ImmediateResult<T>> results;
+-    private final List<@Nullable TaskExitObservation<T>> completions;
+-    private final Map<String, Integer> unexitedExecutions;
++    private final TaskBatchResult<T> elements;
+     private final ScopeTermination termination;
+-    private final List<Integer> winnerIndices;
++    private final ImmutableList<Integer> winnerIndices;
+ 
+-    BatchRaceResult(TaskBatchResult<T> elements, ScopeTermination termination, List<Integer> winnerIndices) {
+-        this.batchName = elements.batchName();
+-        this.results = elements.results();
+-        this.completions = elements.completions();
+-        this.unexitedExecutions = ImmutableMap.copyOf(elements.unexitedExecutions());
++    BatchRaceResult(TaskBatchResult<T> elements, ScopeTermination termination, ImmutableList<Integer> winnerIndices) {
++        this.elements = elements;
+         this.termination = Verify.verifyNotNull(termination, "race termination is derived before freezing");
+-        this.winnerIndices = ImmutableList.copyOf(winnerIndices);
++        this.winnerIndices = winnerIndices;
+     }
+ 
+     /** Terminal values or failures of every candidate, in input order. */
+-    public List<ImmediateResult<T>> results() {
+-        return results;
++    public ImmutableList<ImmediateResult<T>> results() {
++        return elements.results();
+     }
+ 
+     /** Returns the race's three-state logical termination. */
+@@ -66,17 +59,17 @@ public final class BatchRaceResult<T> {
+      * confirmed before returning.
+      */
+     public List<@Nullable TaskExitObservation<T>> completions() {
+-        return completions;
++        return elements.completions();
+     }
+ 
+     /** Whether every direct execution exited or was atomically prevented from starting at return. */
+     public boolean executionExitConfirmed() {
+-        return unexitedExecutions.isEmpty();
++        return elements.executionExitConfirmed();
+     }
+ 
+     /** Executions whose exit was not confirmed at return, counted by task name. */
+-    public Map<String, Integer> unexitedExecutions() {
+-        return unexitedExecutions;
++    public ImmutableMap<String, Integer> unexitedExecutions() {
++        return elements.unexitedExecutions();
+     }
+ 
+     /**
+@@ -84,7 +77,7 @@ public final class BatchRaceResult<T> {
+      * holds exactly {@code k} distinct positions; an unsuccessful race holds the successes it
+      * accepted before it stopped, possibly none.
+      */
+-    public List<Integer> winnerIndices() {
++    public ImmutableList<Integer> winnerIndices() {
+         return winnerIndices;
+     }
+ 
+@@ -97,6 +90,7 @@ public final class BatchRaceResult<T> {
+      * @throws CancellationException when the race ended by cancellation
+      */
+     public List<@Nullable T> winnerValuesOrThrow() {
++        String batchName = elements.batchName();
+         if (termination.kind() == ScopeTermination.Kind.FAILED) {
+             throw TaskBatchResult.selectedFailure(
+                     Verify.verifyNotNull(termination.failure()), "race '" + batchName + "' failed");
+@@ -104,6 +98,7 @@ public final class BatchRaceResult<T> {
+         if (termination.kind() == ScopeTermination.Kind.CANCELLED) {
+             throw new LeanCancellationException("race '" + batchName + "' ended with " + termination.diagnosticName());
+         }
++        List<ImmediateResult<T>> results = elements.results();
+         List<@Nullable T> values = new ArrayList<>(winnerIndices.size());
+         for (int index : winnerIndices) {
+             try {
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java b/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java
+index 35f6b304..eb527785 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java
+@@ -210,7 +210,7 @@ final class ExecutorWaitGraph {
+             Graph<ExecutorIdentity> graph,
+             Table<ExecutorIdentity, ExecutorIdentity, Wait> waits) {
+         List<ExecutorIdentity> cycle = cycleThrough(members, graph);
+-        ImmutableList.Builder<Set<ParId>> cycleIds = ImmutableList.builder();
++        ImmutableList.Builder<ImmutableSet<ParId>> cycleIds = ImmutableList.builder();
+         ImmutableList.Builder<String> witnesses = ImmutableList.builder();
+         for (int index = 0; index < cycle.size(); index++) {
+             ExecutorIdentity source = cycle.get(index);
+@@ -219,7 +219,7 @@ final class ExecutorWaitGraph {
+             Wait wait = waits.get(source, target);
+             witnesses.add(wait == null ? "" : wait.witness);
+         }
+-        ImmutableList.Builder<Set<ParId>> memberIds = ImmutableList.builder();
++        ImmutableList.Builder<ImmutableSet<ParId>> memberIds = ImmutableList.builder();
+         for (ExecutorIdentity member : members) {
+             memberIds.add(aliases.get(member));
+         }
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java b/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java
+index 4dbe479b..85107dbc 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java
+@@ -5,8 +5,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
+ 
+ import com.google.common.collect.ImmutableList;
+ import com.google.common.collect.ImmutableSet;
+-import java.util.List;
+-import java.util.Set;
+ 
+ /**
+  * Immutable snapshot of the executor waits-for structure a {@link ParRuntime} has observed.
+@@ -53,7 +51,7 @@ public final class ExecutorWaitReport {
+      *
+      * @return the cyclic components; empty when no wait cycle has been observed
+      */
+-    public List<Component> cyclicComponents() {
++    public ImmutableList<Component> cyclicComponents() {
+         return cyclicComponents;
+     }
+ 
+@@ -77,14 +75,14 @@ public final class ExecutorWaitReport {
+      */
+     public static final class Component {
+         private final ImmutableSet<ExecutorIdentity> identities;
+-        private final ImmutableList<Set<ParId>> members;
+-        private final ImmutableList<Set<ParId>> cycle;
++        private final ImmutableList<ImmutableSet<ParId>> members;
++        private final ImmutableList<ImmutableSet<ParId>> cycle;
+         private final ImmutableList<String> witnesses;
+ 
+         Component(
+                 ImmutableSet<ExecutorIdentity> identities,
+-                ImmutableList<Set<ParId>> members,
+-                ImmutableList<Set<ParId>> cycle,
++                ImmutableList<ImmutableSet<ParId>> members,
++                ImmutableList<ImmutableSet<ParId>> cycle,
+                 ImmutableList<String> witnesses) {
+             checkArgument(!cycle.isEmpty(), "a cyclic component needs a cycle");
+             checkArgument(
+@@ -107,7 +105,7 @@ public final class ExecutorWaitReport {
+          *
+          * @return each member executor as its registered ids
+          */
+-        public List<Set<ParId>> members() {
++        public ImmutableList<ImmutableSet<ParId>> members() {
+             return members;
+         }
+ 
+@@ -118,7 +116,7 @@ public final class ExecutorWaitReport {
+          *
+          * @return the executors of the cycle as their registered ids
+          */
+-        public List<Set<ParId>> cycle() {
++        public ImmutableList<ImmutableSet<ParId>> cycle() {
+             return cycle;
+         }
+ 
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java b/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
+index a13687b9..fa199814 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java
+@@ -58,9 +58,9 @@ import org.jspecify.annotations.Nullable;
+  */
+ public final class ParRuntime implements AutoCloseable {
+     private static final Logger LOGGER = Logger.getLogger(ParRuntime.class.getName());
+-    private final Map<ParId, Par> pars;
+-    private final Map<ParId, ExecutorRuntime> runtimes;
+-    private final Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
++    private final ImmutableMap<ParId, Par> pars;
++    private final ImmutableMap<ParId, ExecutorRuntime> runtimes;
++    private final ImmutableMap<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
+     private final @Nullable ParId defaultId;
+     private final ExecutorWaitGraph executorWaits;
+     private final AtomicBoolean closed = new AtomicBoolean();
+@@ -224,19 +224,19 @@ public final class ParRuntime implements AutoCloseable {
+     }
+ 
+     /** Returns the immutable id-to-entry topology; ids are the registration keys. */
+-    public Map<ParId, Par> pars() {
++    public ImmutableMap<ParId, Par> pars() {
+         return pars;
+     }
+ 
+     /** Package-private diagnostic topology for scope tests. */
+     @VisibleForTesting
+-    Map<ParId, ExecutorRuntime> runtimes() {
++    ImmutableMap<ParId, ExecutorRuntime> runtimes() {
+         return runtimes;
+     }
+ 
+     /** Package-private identity index for scope tests. */
+     @VisibleForTesting
+-    Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity() {
++    ImmutableMap<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity() {
+         return runtimesByIdentity;
+     }
+ 
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java
+index 329bd992..355a869f 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java
+@@ -7,6 +7,7 @@ import com.google.common.base.Supplier;
+ import com.google.common.base.Suppliers;
+ import com.google.common.base.Verify;
+ import com.google.common.collect.ImmutableList;
++import com.google.common.collect.ImmutableMap;
+ import com.google.common.collect.Maps;
+ import com.google.common.util.concurrent.FutureCallback;
+ import com.google.common.util.concurrent.Futures;
+@@ -37,7 +38,7 @@ import org.jspecify.annotations.Nullable;
+ final class TaskBatch<T> implements AutoCloseable {
+ 
+     private final ListenableFuture<?> submitCanceller;
+-    private final List<TaskFuture<T>> results;
++    private final ImmutableList<TaskFuture<T>> results;
+     private final ExecutionExitTracker executionExit;
+     private final @Nullable CancellationToken token;
+     private final @Nullable Duration closeGrace;
+@@ -113,7 +114,7 @@ final class TaskBatch<T> implements AutoCloseable {
+      *
+      * @return the individual result futures
+      */
+-    public List<TaskFuture<T>> results() {
++    public ImmutableList<TaskFuture<T>> results() {
+         return results;
+     }
+ 
+@@ -591,7 +592,7 @@ final class TaskBatch<T> implements AutoCloseable {
+ 
+     /** Immutable report of batch task execution state. */
+     static final class BatchReport {
+-        private final Map<TaskTermination.Kind, Integer> terminationCounts;
++        private final ImmutableMap<TaskTermination.Kind, Integer> terminationCounts;
+         private final int pending;
+         private final @Nullable Throwable firstException;
+ 
+@@ -615,7 +616,7 @@ final class TaskBatch<T> implements AutoCloseable {
+          *
+          * @return the immutable termination count map, empty when the batch had no elements
+          */
+-        public Map<TaskTermination.Kind, Integer> terminationCounts() {
++        public ImmutableMap<TaskTermination.Kind, Integer> terminationCounts() {
+             return terminationCounts;
+         }
+ 
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java
+index 10030979..d3067700 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java
+@@ -41,9 +41,9 @@ import org.jspecify.annotations.Nullable;
+  */
+ public final class TaskBatchResult<T> {
+     private final String batchName;
+-    private final List<ImmediateResult<T>> results;
++    private final ImmutableList<ImmediateResult<T>> results;
+     private final List<@Nullable TaskExitObservation<T>> completions;
+-    private final Map<String, Integer> unexitedExecutions;
++    private final ImmutableMap<String, Integer> unexitedExecutions;
+     private final ScopeTermination termination;
+ 
+     TaskBatchResult(
+@@ -73,7 +73,7 @@ public final class TaskBatchResult<T> {
+     }
+ 
+     /** Terminal values or failures in input order. */
+-    public List<ImmediateResult<T>> results() {
++    public ImmutableList<ImmediateResult<T>> results() {
+         return results;
+     }
+ 
+@@ -96,7 +96,7 @@ public final class TaskBatchResult<T> {
+     }
+ 
+     /** Executions whose exit was not confirmed at return, counted by task name. */
+-    public Map<String, Integer> unexitedExecutions() {
++    public ImmutableMap<String, Integer> unexitedExecutions() {
+         return unexitedExecutions;
+     }
+ 
+@@ -154,7 +154,7 @@ public final class TaskBatchResult<T> {
+     }
+ 
+     /** Counts task-level termination branches without conflating cancellation causes. */
+-    public Map<TaskTermination.Kind, Integer> terminationKindCounts() {
++    public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
+         EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
+         for (ImmediateResult<T> result : results) {
+             counts.merge(result.termination().kind(), 1, Integer::sum);
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java
+index 00dddbc4..d0672117 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java
+@@ -85,7 +85,7 @@ final class TaskGroup<R> implements AutoCloseable {
+ 
+     private final ImmutableList<TaskKey<?>> memberKeys;
+     private final @Nullable MemberState terminal;
+-    private final Map<String, TaskFuture<?>> members;
++    private final ImmutableMap<String, TaskFuture<?>> members;
+     private final SettableFuture<TaskGroupReport> completion = SettableFuture.create();
+ 
+     /**
+@@ -345,7 +345,7 @@ final class TaskGroup<R> implements AutoCloseable {
+      * Every plain member's future, keyed by name in declaration order. The terminal combine is not
+      * part of this map; see {@link #terminalFuture()}.
+      */
+-    public Map<String, TaskFuture<?>> members() {
++    public ImmutableMap<String, TaskFuture<?>> members() {
+         return members;
+     }
+ 
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java
+index 64fd6fe4..d445ca3e 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java
+@@ -77,7 +77,7 @@ final class TaskGroupDefinition {
+     }
+ 
+     /** The plain members in declaration order. */
+-    List<Slot> members() {
++    ImmutableList<Slot> members() {
+         return members;
+     }
+ 
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java
+index 0e5842d6..47b00083 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java
+@@ -7,7 +7,6 @@ import com.google.common.collect.ImmutableMap;
+ import com.google.common.collect.Maps;
+ import com.google.errorprone.annotations.CanIgnoreReturnValue;
+ import java.util.EnumMap;
+-import java.util.Map;
+ import java.util.concurrent.CancellationException;
+ import java.util.concurrent.CompletionException;
+ import org.jspecify.annotations.Nullable;
+@@ -20,7 +19,7 @@ final class TaskGroupReport {
+     private final long endTimeNanos;
+     private final long deadlineNanos;
+     private final @Nullable String failedTaskName;
+-    private final Map<String, TaskExitObservation<?>> members;
++    private final ImmutableMap<String, TaskExitObservation<?>> members;
+     private final @Nullable TaskExitObservation<?> terminal;
+     private final ScopeTermination termination;
+ 
+@@ -77,7 +76,7 @@ final class TaskGroupReport {
+     }
+ 
+     /** Returns each member's terminal snapshot, keyed by registered member name. */
+-    Map<String, TaskExitObservation<?>> members() {
++    ImmutableMap<String, TaskExitObservation<?>> members() {
+         return members;
+     }
+ 
+@@ -128,7 +127,7 @@ final class TaskGroupReport {
+      *
+      * @return the immutable termination count map, empty for an empty group
+      */
+-    Map<TaskTermination.Kind, Integer> terminationKindCounts() {
++    ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
+         EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
+         for (TaskExitObservation<?> member : members.values()) {
+             counts.merge(member.termination().kind(), 1, Integer::sum);
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java
+index e756013d..cf1fce28 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java
+@@ -33,13 +33,13 @@ public final class TaskGroupResult<R> {
+     private final TaskGroupReport report;
+     private final ImmutableList<String> names;
+ 
+-    private final Map<String, ImmediateResult<?>> results;
+-    private final Map<TaskKey<?>, ImmediateResult<?>> keyedResults;
+-    private final Map<String, TaskExitObservation<?>> members;
++    private final ImmutableMap<String, ImmediateResult<?>> results;
++    private final ImmutableMap<TaskKey<?>, ImmediateResult<?>> keyedResults;
++    private final ImmutableMap<String, TaskExitObservation<?>> members;
+     private final ImmediateResult<GroupValues> values;
+     private final @Nullable ImmediateResult<R> terminalResult;
+     private final @Nullable TaskExitObservation<?> terminal;
+-    private final Map<String, Integer> unexitedExecutions;
++    private final ImmutableMap<String, Integer> unexitedExecutions;
+ 
+     TaskGroupResult(
+             TaskGroupReport report,
+@@ -146,12 +146,12 @@ public final class TaskGroupResult<R> {
+     }
+ 
+     /** Every member's terminal result, in declaration order. The combine is separate. */
+-    public Map<String, ImmediateResult<?>> results() {
++    public ImmutableMap<String, ImmediateResult<?>> results() {
+         return results;
+     }
+ 
+     /** Available final member observations; an absent entry was not confirmed before return. */
+-    public Map<String, TaskExitObservation<?>> members() {
++    public ImmutableMap<String, TaskExitObservation<?>> members() {
+         return members;
+     }
+ 
+@@ -179,7 +179,7 @@ public final class TaskGroupResult<R> {
+      * ignores cancellation keeps its adopted member's slot waiting and is counted here under the
+      * member's declared name.
+      */
+-    public Map<String, Integer> unexitedExecutions() {
++    public ImmutableMap<String, Integer> unexitedExecutions() {
+         return unexitedExecutions;
+     }
+ 
+@@ -291,7 +291,7 @@ public final class TaskGroupResult<R> {
+     }
+ 
+     /** Counts task-level termination branches for members and the optional combine. */
+-    public Map<TaskTermination.Kind, Integer> terminationKindCounts() {
++    public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
+         EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
+         for (ImmediateResult<?> result : results.values()) {
+             counts.merge(result.termination().kind(), 1, Integer::sum);
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitAdmissionTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitAdmissionTest.java
+index efbb511c..8d6db3fd 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitAdmissionTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitAdmissionTest.java
+@@ -8,7 +8,6 @@ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.List;
+ import java.util.Objects;
+-import java.util.Set;
+ import java.util.concurrent.CountDownLatch;
+ import java.util.concurrent.ExecutorService;
+ import java.util.concurrent.LinkedBlockingQueue;
+@@ -69,8 +68,8 @@ class ExecutorWaitAdmissionTest {
+         return runtime;
+     }
+ 
+-    private static List<Set<ParId>> ids(String... names) {
+-        List<Set<ParId>> ids = new ArrayList<>();
++    private static List<ImmutableSet<ParId>> ids(String... names) {
++        List<ImmutableSet<ParId>> ids = new ArrayList<>();
+         for (String name : names) {
+             ids.add(ImmutableSet.of(ParId.of(name)));
+         }
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitGraphTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitGraphTest.java
+index 7ad88f6f..522f7d43 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitGraphTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitGraphTest.java
+@@ -10,7 +10,6 @@ import com.google.common.util.concurrent.MoreExecutors;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.List;
+-import java.util.Set;
+ import java.util.concurrent.ConcurrentLinkedQueue;
+ import java.util.concurrent.CyclicBarrier;
+ import java.util.concurrent.ExecutorService;
+@@ -71,8 +70,8 @@ class ExecutorWaitGraphTest {
+                 Long.MAX_VALUE);
+     }
+ 
+-    private static List<Set<ParId>> ids(String... names) {
+-        List<Set<ParId>> ids = new ArrayList<>();
++    private static List<ImmutableSet<ParId>> ids(String... names) {
++        List<ImmutableSet<ParId>> ids = new ArrayList<>();
+         for (String name : names) {
+             ids.add(ImmutableSet.of(ParId.of(name)));
+         }
+@@ -195,9 +194,9 @@ class ExecutorWaitGraphTest {
+ 
+     @Test
+     void aComponentRequiresACycleWithOneWitnessPerWait() {
+-        ImmutableList<Set<ParId>> cycle = ImmutableList.<Set<ParId>>of(ImmutableSet.of(ParId.of("a")));
++        ImmutableList<ImmutableSet<ParId>> cycle = ImmutableList.of(ImmutableSet.of(ParId.of("a")));
+         assertThatThrownBy(() -> new ExecutorWaitReport.Component(
+-                        ImmutableSet.of(), cycle, ImmutableList.<Set<ParId>>of(), ImmutableList.<String>of()))
++                        ImmutableSet.of(), cycle, ImmutableList.<ImmutableSet<ParId>>of(), ImmutableList.<String>of()))
+                 .isInstanceOf(IllegalArgumentException.class)
+                 .hasMessageContaining("needs a cycle");
+         assertThatThrownBy(() -> new ExecutorWaitReport.Component(
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java
+index af42caca..525aa8c9 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java
+@@ -806,6 +806,7 @@ class ParRuntimeTest {
+     }
+ 
+     @Test
++    @SuppressWarnings("DoNotCall") // asserts the runtime guard behind the immutable type
+     void exposesImmutableTopology() {
+         ExecutorService executor = Executors.newSingleThreadExecutor();
+         try {
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/SynchronousExecutionTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/SynchronousExecutionTest.java
+index c3ae17c8..f950485b 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/SynchronousExecutionTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/SynchronousExecutionTest.java
+@@ -112,6 +112,7 @@ class SynchronousExecutionTest {
+     }
+ 
+     @Test
++    @SuppressWarnings("DoNotCall") // asserts the runtime guard behind the immutable type
+     void groupExposesNonNullCombineNamedResultsAndExecutionIdentity() throws Exception {
+         TaskKey<Integer> left = TaskKey.named("left");
+         TaskKey<Integer> right = TaskKey.named("right");
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/TaskBatchResultTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/TaskBatchResultTest.java
+index 45847359..67d79cfa 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/TaskBatchResultTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/TaskBatchResultTest.java
+@@ -102,6 +102,7 @@ public class TaskBatchResultTest {
+     }
+ 
+     @Test
++    @SuppressWarnings("DoNotCall") // asserts the runtime guard behind the immutable type
+     public void results_areSnapshotIntoAnImmutableList() {
+         CancellationToken token = new CancellationToken();
+         List<TaskFuture<String>> mutable =
+@@ -116,6 +117,7 @@ public class TaskBatchResultTest {
+     }
+ 
+     @Test
++    @SuppressWarnings("DoNotCall") // asserts the runtime guard behind the immutable type
+     public void batchReport_defensivelyCopiesAndExposesUnmodifiableTerminationCounts() {
+         Map<TaskTermination.Kind, Integer> source = new EnumMap<>(TaskTermination.Kind.class);
+         source.put(TaskTermination.Kind.SUCCESS, 1);
+diff --git a/core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupAdoptedFutureTest.java b/core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupAdoptedFutureTest.java
+index 567d4333..49934f82 100644
+--- a/core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupAdoptedFutureTest.java
++++ b/core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupAdoptedFutureTest.java
+@@ -4,6 +4,7 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
+ import static org.assertj.core.api.Assertions.assertThat;
+ import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ 
++import com.google.common.collect.ImmutableSet;
+ import com.google.common.util.concurrent.AbstractFuture;
+ import com.google.common.util.concurrent.ClosingFuture;
+ import com.google.common.util.concurrent.FluentFuture;
+@@ -1007,7 +1008,7 @@ class TaskGroupAdoptedFutureTest {
+         assertThat(values).containsExactly("outer");
+         List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
+         assertThat(cycles).hasSize(1);
+-        assertThat(cycles.get(0).cycle()).containsExactly(Collections.singleton(ParId.of("io")));
++        assertThat(cycles.get(0).cycle()).containsExactly(ImmutableSet.of(ParId.of("io")));
+         assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1, witnesses=1]");
+         assertThat(cycles.get(0).witnesses())
+                 .singleElement()
+diff --git a/design/synchronous-scope-exit.md b/design/synchronous-scope-exit.md
+index 64860bff..763ca548 100644
+--- a/design/synchronous-scope-exit.md
++++ b/design/synchronous-scope-exit.md
+@@ -122,7 +122,7 @@ cooperative interruption into arbitrary I/O having stopped.
+ |---|---|
+ | Par.map | Synchronous TaskBatchResult<T> |
+ | Each group stage.runAll | Synchronous TaskGroupResult<R>, keeping the one-shot, creating-thread, and stage guards |
+-| Batch.results | Input-ordered List<ImmediateResult<T>> |
++| Batch.results | Input-ordered ImmutableList<ImmediateResult<T>> |
+ | Batch.termination | ScopeTermination three-state snapshot and a single primary cause |
+ | Group.results / resultOf / resultAt | Untyped terminal containers by name/position |
+ | Group.resultOf(TaskKey) | Immediate member or terminal container read by the original declaration key's object identity; rules in the [group declaration contract](group-one-shot-api-refactor-codex.md#typed-declaration-keys) |
+diff --git a/design/task-group-api-and-options.md b/design/task-group-api-and-options.md
+index 618f16f3..ba973f83 100644
+--- a/design/task-group-api-and-options.md
++++ b/design/task-group-api-and-options.md
+@@ -235,7 +235,7 @@ real success values and final times; `taskIndex()` is always 0 for group members
+ 
+ Requirements:
+ 
+-- Maps output stably in declaration order and are unmodifiable;
++- Maps output stably in declaration order and are declared as `ImmutableMap`;
+ - non-success member results always carry a throwable, and success results may be null; the
+   attribution, cancellation normalization, and group valuesResult recorded-failure-priority
+   rules are in [synchronous exit contract](synchronous-scope-exit.md#public-results) (not repeated here);

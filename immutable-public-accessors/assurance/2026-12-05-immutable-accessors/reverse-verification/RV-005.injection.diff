@@ -1,0 +1,14 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java
+index cf1fce28..d3312a66 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java
+@@ -296,9 +296,6 @@ public final class TaskGroupResult<R> {
+         for (ImmediateResult<?> result : results.values()) {
+             counts.merge(result.termination().kind(), 1, Integer::sum);
+         }
+-        if (terminalResult != null) {
+-            counts.merge(terminalResult.termination().kind(), 1, Integer::sum);
+-        }
+         return Maps.immutableEnumMap(counts);
+     }
+ 

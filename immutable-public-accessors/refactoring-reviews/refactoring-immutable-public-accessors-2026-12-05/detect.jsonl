@@ -1,0 +1,14 @@
+{"agent": "M", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 1, "status": "exit-1", "seconds": 163, "findings": null, "progress": "agents/M/attempt-1.progress.jsonl"}
+{"agent": "C", "reviewer": "codex", "model": "kimi-code-cn/k3.1-pro", "attempt": 1, "status": "completed", "seconds": 65, "findings": 0, "progress": "agents/C/attempt-1.progress.jsonl"}
+{"agent": "D", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 1, "status": "exit-1", "seconds": 177, "findings": null, "progress": "agents/D/attempt-1.progress.jsonl"}
+{"agent": "S", "reviewer": "codex", "model": "kimi-code-cn/k3.1-pro", "attempt": 1, "status": "completed", "seconds": 46, "findings": 1, "progress": "agents/S/attempt-1.progress.jsonl"}
+{"agent": "V", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 1, "status": "exit-1", "seconds": 62, "findings": null, "progress": "agents/V/attempt-1.progress.jsonl"}
+{"agent": "T", "reviewer": "codex", "model": "kimi-code-cn/k3.1-pro", "attempt": 1, "status": "completed", "seconds": 54, "findings": 0, "progress": "agents/T/attempt-1.progress.jsonl"}
+{"agent": "M", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 2, "status": "exit-1", "seconds": 11, "findings": null, "progress": "agents/M/attempt-2.progress.jsonl"}
+{"agent": "D", "reviewer": "codex", "model": "zcode/GLM-5.4", "attempt": 2, "status": "exit-1", "seconds": 11, "findings": null, "progress": "agents/D/attempt-2.progress.jsonl"}
+{"agent": "M", "reviewer": "kiro", "model": "gpt-5.6-sol", "attempt": 3, "status": "completed", "seconds": 191, "findings": 2, "progress": "agents/M/attempt-3.progress.jsonl"}
+{"agent": "C", "reviewer": "codex", "model": "kimi-code-cn/k3.1-pro", "attempt": 2, "status": "completed", "seconds": 55, "findings": 0, "progress": "agents/C/attempt-2.progress.jsonl"}
+{"agent": "D", "reviewer": "kiro", "model": "gpt-5.6-sol", "attempt": 3, "status": "completed", "seconds": 140, "findings": 1, "progress": "agents/D/attempt-3.progress.jsonl"}
+{"agent": "S", "reviewer": "codex", "model": "kimi-code-cn/k3.1-pro", "attempt": 2, "status": "completed", "seconds": 94, "findings": 0, "progress": "agents/S/attempt-2.progress.jsonl"}
+{"agent": "V", "reviewer": "kiro", "model": "gpt-5.6-sol", "attempt": 2, "status": "completed", "seconds": 100, "findings": 0, "progress": "agents/V/attempt-2.progress.jsonl"}
+{"agent": "T", "reviewer": "codex", "model": "kimi-code-cn/k3.1-pro", "attempt": 2, "status": "completed", "seconds": 58, "findings": 0, "progress": "agents/T/attempt-2.progress.jsonl"}

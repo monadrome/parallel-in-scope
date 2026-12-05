@@ -1,0 +1,13 @@
+diff --git a/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java b/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java
+index 880e7f28..0e4c3452 100644
+--- a/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java
++++ b/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java
+@@ -78,7 +78,7 @@ public final class BatchRaceResult<T> {
+      * accepted before it stopped, possibly none.
+      */
+     public ImmutableList<Integer> winnerIndices() {
+-        return winnerIndices;
++        return winnerIndices.subList(0, Math.min(1, winnerIndices.size()));
+     }
+ 
+     /**

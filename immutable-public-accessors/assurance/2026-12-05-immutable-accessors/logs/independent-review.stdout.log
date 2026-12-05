@@ -1,0 +1,29 @@
+{
+  "runId": "immutable-public-accessors-083a9f22-20261205-111337-62e7b1",
+  "base": "75a4ac53eb35f2f20c0a210f6b605e550f542143",
+  "head": "083a9f22982d4bb37ab5eeb9c523cd9ad5f851e5",
+  "seats": [
+    {
+      "agent": "codex",
+      "model": "kimi-code-cn/k3.1-pro"
+    },
+    {
+      "agent": "kiro",
+      "model": "gpt-5.6-sol"
+    }
+  ],
+  "reviews": [
+    {
+      "agent": "codex",
+      "status": "completed",
+      "findings": 0,
+      "summary": "逐项核对了集合访问器的类型声明、底层不可变快照构建、顺序与空值约束，以及 BatchRaceResult 的委托重构，并检查了测试抑制、相关调用点、CHANGELOG 和设计文档；未发现本次变更引入的具有明确触发条件和用户可观察后果的缺陷。"
+    },
+    {
+      "agent": "kiro",
+      "status": "completed",
+      "findings": 0,
+      "summary": "The narrowed return types match immutable backing values, nullable-element accessors remain List, and the BatchRaceResult delegation preserves snapshot identity and diagnostics. The full Maven test suite passed on JDK 25; I found no introduced defects."
+    }
+  ]
+}

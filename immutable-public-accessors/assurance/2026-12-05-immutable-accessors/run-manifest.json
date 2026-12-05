@@ -1,0 +1,496 @@
+{
+  "schemaVersion": "contract-assurance-run/v2",
+  "runId": "2026-12-05-immutable-accessors",
+  "createdAt": "2026-12-05T11:29:56Z",
+  "package": {
+    "name": "contract-first-assurance",
+    "version": "1.5.3"
+  },
+  "adapter": {
+    "name": "vformation",
+    "version": "1.5.3",
+    "requiredGates": [
+      "full-suite",
+      "consumer",
+      "pit",
+      "independent-review",
+      "docs",
+      "regression-tests"
+    ],
+    "acceptedDispositions": {
+      "EXPECTED_MUTATION_LIVENESS": {
+        "allowedRawStatuses": [
+          "TIMED_OUT"
+        ],
+        "requiredEvidence": [
+          "repeatable-focused-rerun",
+          "unmutated-tests-pass",
+          "complete-xml-and-logs",
+          "source-level-liveness-invariant",
+          "maintainer-or-independent-review"
+        ]
+      }
+    },
+    "regressionSuite": {
+      "path": "verification/contract-tests",
+      "regression-metadata": [
+        "python3",
+        "scripts/check-contract-tests.py"
+      ],
+      "regression-tests": [
+        "mvn",
+        "-Pcontract-tests",
+        "-pl",
+        "verification/contract-tests",
+        "-am",
+        "clean",
+        "test"
+      ],
+      "regression-execution": [
+        "python3",
+        "scripts/check-contract-tests.py",
+        "--reports",
+        "verification/contract-tests/target/surefire-reports"
+      ]
+    }
+  },
+  "workspace": {
+    "base": "75a4ac53eb35f2f20c0a210f6b605e550f542143",
+    "head": "083a9f22982d4bb37ab5eeb9c523cd9ad5f851e5",
+    "dirty": false
+  },
+  "inputs": {
+    "inputs/change.diff": "f1d8ef9fe0bb9543ef06553cc8acdb3373692ac66ae5a2be13b87c8abe339d99",
+    "inputs/build-and-output.md": "ce3da99e007ee45f3cd1717035660991da5f55af290a0308c112c45bee630f2a",
+    "inputs/design-task-group-requirements.md": "f480d5fd78a3029b5b16cca57d6dd5829f9250df2c746b194616e98ffaf4cdc0",
+    "inputs/design-synchronous-scope-exit-public-results.md": "a455969be39265507a356c56cac712e6ddc9f75a77cfef9b8251c5474cfbf495",
+    "inputs/changelog-entry.md": "304aed861c3c447b44471bdb812848591563156c0572df88bc84d3b785811c33",
+    "inputs/adapter-vformation.yaml": "ff546095f8fbe486b468d9e58f8f83d8b1899f24bee4edb7a43e2b5f94e8c62c",
+    "inputs/conventions-immutability.md": "76f76b4a8255f34ff420ec231264970c3096a5aad0e0778fd80d73a90edaafa7",
+    "inputs/api/io/github/monadrome/parallelinscope/ParRuntime.java": "5e152491ad2298883e5bb553ad8d93b6260817bbda54e64ec2f553f2d819238e",
+    "inputs/api/io/github/monadrome/parallelinscope/Combiner.java": "f3270bf6310a7cff970303575697d4575c3a8e497bfaf6720f46d80a533bafaf",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskTermination.java": "d6611705242efa7f0da5b6e3231ff5d8ee9023185e622d9a10d55fcb5666e156",
+    "inputs/api/io/github/monadrome/parallelinscope/ExecutorWaitReport.java": "8c21890fd787fc11f239296e3952e9ab6a0036ee27321c9ae41da1883ad6646a",
+    "inputs/api/io/github/monadrome/parallelinscope/GroupValues.java": "97fcd49f7f301e5f2df8fa320d9e150bb26d6630b1b0f0a979f5cea35dc44485",
+    "inputs/api/io/github/monadrome/parallelinscope/Par.java": "32d298852f6e4eccf5d4292bc3fe8ef4fa0dee395f3eeffae0812f15fa178b78",
+    "inputs/api/io/github/monadrome/parallelinscope/GroupStep.java": "dd0cc3f8d28cbd7915565f75b84e9900895d4b3ad527f7a1adbcdb191df4f1c6",
+    "inputs/api/io/github/monadrome/parallelinscope/BatchRaceResult.java": "e8cd33ed205aab229394199d58edc6d54b985f7137917c0dd3af81cd07b35061",
+    "inputs/api/io/github/monadrome/parallelinscope/BatchOptions.java": "92ced060b9662bf383f6fac479818db76ed7e60165beddcc14072722c333be4f",
+    "inputs/api/io/github/monadrome/parallelinscope/ParRuntimeSnapshot.java": "632b6f924f5aa8c824cfd32f5e021aace24a4888b8e56bc5a762f2748639f14e",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskGroupResult.java": "24d948a17acce6c58294067dfcff48dcfc1a07d9a04fac100541feb1f4e4a973",
+    "inputs/api/io/github/monadrome/parallelinscope/LeanCancellationException.java": "e59d2874f8f7807e8d7d15e4e209739c2af8589adddab3d7f2e4c5f01d15709e",
+    "inputs/api/io/github/monadrome/parallelinscope/BatchCombinedResult.java": "645c1db90671664871b88ecb50549a3ac629597a98b9ee8887af59a046709f29",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskExitObservation.java": "5ab4a46d941612e30f2c7a82a788028b699bfd7d7adba75f644fc08745582e62",
+    "inputs/api/io/github/monadrome/parallelinscope/JoinPolicy.java": "f49ae75a071a528df8371ea6aec329fdadaae5ee9ad66b940bfa62f8edc61b1c",
+    "inputs/api/io/github/monadrome/parallelinscope/GroupStart.java": "dab647ba88711ab02c4ef3480661d10a7a83596f218bc54ec6a72bc30f6bb46c",
+    "inputs/api/io/github/monadrome/parallelinscope/SubmissionAwareBlockingQueue.java": "035b186146a2e0030c56cc00a041bb7f4b6e04e0a1ffa405372ce391b3acd631",
+    "inputs/api/io/github/monadrome/parallelinscope/CancellationReason.java": "9e2ef34628a88027fc64188be70385b0fc5b69c44085f6d45192c47978a8c25e",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskOptions.java": "6aa74d44b2b848073ccb2d86d953c57d8e40d7f1c774d7ba1bf1a800dd1754fa",
+    "inputs/api/io/github/monadrome/parallelinscope/ParId.java": "fb0ad9353d1a8055d7e28f9f4c123c22b46fbc7d7f7ebf1dcbaa1d74caa754b0",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskId.java": "d38b33be2ab4dd052a503cb608cf3266b660b3a0fa2d8f5f2f0bd21e01d12664",
+    "inputs/api/io/github/monadrome/parallelinscope/ContextExecutors.java": "bf77192f02038a38d6e9defb7209fe680a14183066c790a139b50874e3695e04",
+    "inputs/api/io/github/monadrome/parallelinscope/ImmediateResult.java": "d5f2c6403f132b09aa49e5d4fc4542e279c95990b913e40a64aa5d8012f00a9b",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskBatchResult.java": "e7173522d7ad0a5d118e33073e509a59bc0b33716049168cd76114a6b52113fe",
+    "inputs/api/io/github/monadrome/parallelinscope/ScopeTermination.java": "5425ece2ad7699f13170508d649b379a5da241fb1afde5b87dd6a1efb8c5679f",
+    "inputs/api/io/github/monadrome/parallelinscope/CombinedGroupStep.java": "c43cab97287805d7966869839b9a40467c546d210c79e31e8975cad6deecf530",
+    "inputs/api/io/github/monadrome/parallelinscope/FailureCause.java": "bddc949b857792fd3c42b42fd61dcd1e674da63f770ab004d69e54358fe588ff",
+    "inputs/api/io/github/monadrome/parallelinscope/TaskKey.java": "2785271a3c96147427795c23fbef826bf85a52390c2e87487bebd30f32a61102",
+    "inputs/api/io/github/monadrome/parallelinscope/Checkpoints.java": "8ad7863d6fd0bc456a28fafaaced0f3983f69b5c5c9746df49e2b275ecac2d6f"
+  },
+  "requiredGates": [
+    "full-suite",
+    "consumer",
+    "pit",
+    "independent-review",
+    "docs",
+    "regression-tests"
+  ],
+  "checks": {
+    "full-suite": "pass",
+    "consumer": "pass",
+    "pit": "pass",
+    "independent-review": "pass",
+    "docs": "pass",
+    "regression-tests": "pass"
+  },
+  "commands": [
+    {
+      "phase": "regression-metadata",
+      "argv": [
+        "python3",
+        "scripts/check-contract-tests.py"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/regression-metadata.stdout.log",
+      "stderr": "logs/regression-metadata.stderr.log"
+    },
+    {
+      "phase": "regression-tests",
+      "argv": [
+        "mvn",
+        "-Pcontract-tests",
+        "-pl",
+        "verification/contract-tests",
+        "-am",
+        "clean",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/regression-tests.stdout.log",
+      "stderr": "logs/regression-tests.stderr.log"
+    },
+    {
+      "phase": "regression-execution",
+      "argv": [
+        "python3",
+        "scripts/check-contract-tests.py",
+        "--reports",
+        "verification/contract-tests/target/surefire-reports"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/regression-execution.stdout.log",
+      "stderr": "logs/regression-execution.stderr.log"
+    },
+    {
+      "phase": "full-suite",
+      "argv": [
+        "mvn",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/full-suite.stdout.log",
+      "stderr": "logs/full-suite.stderr.log"
+    },
+    {
+      "phase": "pit",
+      "argv": [
+        "mvn",
+        "-o",
+        "-Ppitest",
+        "-pl",
+        "core",
+        "test-compile",
+        "org.pitest:pitest-maven:1.30.2:mutationCoverage",
+        "-DtargetClasses=io.github.monadrome.parallelinscope.BatchRaceResult*,io.github.monadrome.parallelinscope.BatchCombinedResult*,io.github.monadrome.parallelinscope.ExecutorWaitReport*",
+        "-DtargetTests=io.github.monadrome.parallelinscope.BatchRace*,io.github.monadrome.parallelinscope.ExecutorWait*,io.github.monadrome.parallelinscope.AggregateReadRuleTest*,io.github.monadrome.parallelinscope.TaskBatchResultTest*,io.github.monadrome.parallelinscope.ParMapAndCombineTest*,io.github.monadrome.parallelinscope.AwaitAllJoinPolicyTest*,io.github.monadrome.parallelinscope.BatchSettleAttributionTest*,io.github.monadrome.parallelinscope.RequestCancellationTest*,io.github.monadrome.parallelinscope.TaskBatchCleanupTest*,io.github.monadrome.parallelinscope.InterruptedResultFreezingTest*,io.github.monadrome.parallelinscope.BatchInputSnapshotTest*,assurance.immutableaccessors.*",
+        "-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/pit.stdout.log",
+      "stderr": "logs/pit.stderr.log"
+    },
+    {
+      "phase": "docs",
+      "argv": [
+        "mvn",
+        "spotless:check"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/docs-spotless.stdout.log",
+      "stderr": "logs/docs-spotless.stderr.log"
+    },
+    {
+      "phase": "docs",
+      "argv": [
+        "python3",
+        "scripts/check-doc-refs.py"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/docs-refs.stdout.log",
+      "stderr": "logs/docs-refs.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dmaven.test.skip=true",
+        "-Dmaven.javadoc.skip=true",
+        "clean",
+        "install"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-install.stdout.log",
+      "stderr": "logs/consumer-install.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.6.0-SNAPSHOT",
+        "clean",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-api-1.8.stdout.log",
+      "stderr": "logs/consumer-api-1.8.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.6.0-SNAPSHOT",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-demo-1.8.stdout.log",
+      "stderr": "logs/consumer-demo-1.8.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.6.0-SNAPSHOT",
+        "clean",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-api-17.stdout.log",
+      "stderr": "logs/consumer-api-17.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.6.0-SNAPSHOT",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-demo-17.stdout.log",
+      "stderr": "logs/consumer-demo-17.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.6.0-SNAPSHOT",
+        "clean",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-api-21.stdout.log",
+      "stderr": "logs/consumer-api-21.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.6.0-SNAPSHOT",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-demo-21.stdout.log",
+      "stderr": "logs/consumer-demo-21.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.6.0-SNAPSHOT",
+        "clean",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-api-25.stdout.log",
+      "stderr": "logs/consumer-api-25.stderr.log"
+    },
+    {
+      "phase": "consumer",
+      "argv": [
+        "mvn",
+        "-o",
+        "-B",
+        "-ntp",
+        "-Dparallel-in-scope.version=0.6.0-SNAPSHOT",
+        "test"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/consumer-demo-25.stdout.log",
+      "stderr": "logs/consumer-demo-25.stderr.log"
+    },
+    {
+      "phase": "candidate-compile",
+      "argv": [
+        "mvn",
+        "-o",
+        "-q",
+        "test-compile"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/candidate-compile-1.stdout.log",
+      "stderr": "logs/candidate-compile-1.stderr.log"
+    },
+    {
+      "phase": "candidate-run",
+      "argv": [
+        "mvn",
+        "-o",
+        "test",
+        "-pl",
+        "core",
+        "-Dtest=ImmutableAccessorsContractTest",
+        "-Dsurefire.failIfNoSpecifiedTests=false"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/candidate-run-1.stdout.log",
+      "stderr": "logs/candidate-run-1.stderr.log"
+    },
+    {
+      "phase": "independent-review",
+      "argv": [
+        "node",
+        "tools/llm-review-bench/dist/cli.js",
+        "review",
+        "--base",
+        "75a4ac53eb35f2f20c0a210f6b605e550f542143",
+        "--commit",
+        "083a9f22982d4bb37ab5eeb9c523cd9ad5f851e5",
+        "--systems",
+        "systems.json",
+        "--json"
+      ],
+      "exitCode": 0,
+      "stdout": "logs/independent-review.stdout.log",
+      "stderr": "logs/independent-review.stderr.log"
+    }
+  ],
+  "promotionTargets": {
+    "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0014BatchResultCollectionsContractTest.java": "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0014BatchResultCollectionsContractTest.java",
+    "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0015SuccessfulRaceCollectionsContractTest.java": "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0015SuccessfulRaceCollectionsContractTest.java",
+    "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0016GroupResultMapsContractTest.java": "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0016GroupResultMapsContractTest.java",
+    "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0017SelfWaitExecutorReportContractTest.java": "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0017SelfWaitExecutorReportContractTest.java",
+    "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0018CombinedBatchUnexitedExecutionsContractTest.java": "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0018CombinedBatchUnexitedExecutionsContractTest.java"
+  },
+  "artifacts": {
+    "promotion-status.csv": "326caa5f978218add302a0f5b84ebe6479e679dc2ea552a10a1b60ecda29156b",
+    "logs/promotion-adaptation.diff": "4fa08d5a072ddbbfe2783079e5b79bcf530041aead94f325cf60442930ed78f1",
+    "logs/regression-metadata.stdout.log": "9a21de515e66ec0a43d98b0eddf5f7442b1a25ab7700ea2ef08b1ca19ae61678",
+    "logs/regression-metadata.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/regression-metadata.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/regression-tests.stdout.log": "25d42fbdff87ac2ff48dfdf297c1a6eec75d06ccfb2767a329185f01b6af99a3",
+    "logs/regression-tests.stderr.log": "446d3a0549a21b1f317c3592fa5df3b57bb0b47864a5ef8fef02a42db7b92a38",
+    "logs/regression-tests.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/regression-execution.stdout.log": "511c389252aa2a5a0f221f1171d6a95c574eacac71f6f4a5e13577bea637ab0f",
+    "logs/regression-execution.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/regression-execution.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "promotions/C0014BatchResultCollectionsContractTest.java": "2edbae1e8dc59464758264db7c7d52b817a0f9d35602d250b94973379ec0c67f",
+    "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0014BatchResultCollectionsContractTest.java": "2edbae1e8dc59464758264db7c7d52b817a0f9d35602d250b94973379ec0c67f",
+    "promotions/C0015SuccessfulRaceCollectionsContractTest.java": "e769dc15206b846f9481cd6c7191a9784b5d6d167b79c43055cadb74fcb234f7",
+    "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0015SuccessfulRaceCollectionsContractTest.java": "e769dc15206b846f9481cd6c7191a9784b5d6d167b79c43055cadb74fcb234f7",
+    "promotions/C0016GroupResultMapsContractTest.java": "a64fe343adda7d91cb6ceb783dc66445d78e4e40bd72d58b62633e79cd807526",
+    "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0016GroupResultMapsContractTest.java": "a64fe343adda7d91cb6ceb783dc66445d78e4e40bd72d58b62633e79cd807526",
+    "promotions/C0017SelfWaitExecutorReportContractTest.java": "7a4dc7fc81961cbf3025d7e76543a6a8882840ca5a2839e3d1213daebc41eb66",
+    "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0017SelfWaitExecutorReportContractTest.java": "7a4dc7fc81961cbf3025d7e76543a6a8882840ca5a2839e3d1213daebc41eb66",
+    "promotions/C0018CombinedBatchUnexitedExecutionsContractTest.java": "aa788ae56b61dc28f77564114e9f6a975b13e3fe344717c527e517dce9794f93",
+    "promotion-targets/verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/C0018CombinedBatchUnexitedExecutionsContractTest.java": "aa788ae56b61dc28f77564114e9f6a975b13e3fe344717c527e517dce9794f93",
+    "report.md": "d95f13819f973357740a72b72f6727ee418b23bf732127bcd34896d21b3de3bf",
+    "contract.md": "1c34795e154868c3292aeeb39cca44bbcc76e6b4d66fac400e7080b886f8ce11",
+    "candidate-status.csv": "748bc8dd0c5bd7e8d3613faff84ac819c904b1140a082799d6f6c5c747c5a563",
+    "verification-summary.md": "4f2e08be0e2c826ebf7ee34e4ff1a0ff9838eea0f9858adca06a03dc210851bc",
+    "contract-gaps.md": "85735c11e7f7671defd898e6761374ae4d503646ab874c7ebd92debbc9c047dc",
+    "candidates/SEALED.sha256": "2f19f49a94ea80229778221168836644283fb8214d3f545d895120e51de84126",
+    "candidates/plan.md": "1c2658e2041cba97dde26f7530f38c0e7e96bd9e11bc3aa1daa271212af18f89",
+    "candidates/ImmutableAccessorsContractTest.java": "450cdb8daee21417db3f34d7d83614ca53ee4da89495b47775b8e667e75531b7",
+    "reverse-verification/RV-009.stdout.log": "cd18e261ab389e864c4c3f91ac92e0a871372d3ab373ad3046b45664fe38b3bf",
+    "reverse-verification/RV-008.stderr.log": "6559e395b1eee823d19745f57038d87f4e78c2701df5ccb88479bc28607f4eaa",
+    "reverse-verification/RV-001.stdout.log": "88e5c66522abb68c362d4bcca35bf9990579b563deaaac356ec027c858bf4dc3",
+    "reverse-verification/RV-005.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "reverse-verification/RV-003.stdout.log": "d72fc30cfe7e522b0d467ab4666e1a24941f2db5f42edadc74e33c7d54d693df",
+    "reverse-verification/RV-009.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "reverse-verification/RV-005.injection.diff": "eaa420bad6198a886ccc20768645881c7dceb9ccb58a6848d39440e075e5ebcd",
+    "reverse-verification/summary.txt": "dc63a7a01395779190f2fac3240bd758e97a44d24e638d3b45985bfe1cf2ee7d",
+    "reverse-verification/RV-005.stdout.log": "6fae352afeff9824d3c7ff2f182c4bf9230348fa231288517b06ce3c2fa964f9",
+    "reverse-verification/RV-001.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "reverse-verification/RV-003.injection.diff": "0fcae99eddc9e795652b45c7dd87647d05fe684c7550bd1f14421a8dd1b9fb29",
+    "reverse-verification/RV-008.stdout.log": "5f0a9f8bbdd8afec8baaa8f945cfeff3bfb4e41377d5c8259c11834908a5b96c",
+    "reverse-verification/RV-009.injection.diff": "c26adf60cdf8baea0b20ba8dcad292b34bbfd292f3a276b8afdc52b689799c51",
+    "reverse-verification/RV-001.injection.diff": "37e5577a4ece095ce9d4759438c838fa0e695fc19cd6f53c2ed010ece6b1a38b",
+    "reverse-verification/RV-008.injection.diff": "bb20d93603774b3374f5af5219aa92b72cbb013bdbedb7e9ab140e9f8e74445f",
+    "reverse-verification/RV-003.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/consumer-demo-17.stdout.log": "7c303fbabae702e024516bda28d7dc13721f624523e27cada9608380bb04eac2",
+    "logs/full-suite.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/docs-spotless-verify-worktree.stdout.log": "ca47ec3e689f24e7bd67f675c89082139d762a4343f5d449931b701416a7498a",
+    "logs/consumer-api-1.8.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/test-generation.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/consumer-install.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/pit-mutations.xml": "bd58ea25ab94ade33ffa76c35b51d3984f7bbae6973bac873cd1c7bfc8c766f4",
+    "logs/consumer-demo-25.stdout.log": "30b367aeb8550cfad323da4718875a31376b23e037da64446f86934643891657",
+    "logs/consumer-api-1.8.stdout.log": "4314d7d7a051419310851575bad259ceb588bf8e8d442ab2329dc1f9b9ec9731",
+    "logs/consumer-demo-21.stderr.log": "67908ffbf9fe2a8aa9fd93544e122e0eb3f3be6c271d9ed96f56f8c32cd6a1db",
+    "logs/independent-review.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/docs-spotless.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/docs-spotless.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/consumer-api-25.stdout.log": "6ad2e1f3e0c60fd754148e2aac4c38916b0b9d56bb84d3d6d7fceb27c8bd32b0",
+    "logs/candidate-compile-1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/consumer-api-21.stderr.log": "2ad68eb7cef046d319e596e196dd0b507706763dd85dd82446d9804e32f39995",
+    "logs/consumer-api-21.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/pit.stdout.log": "123bdfe4e499599638e48bea4b5d1afa147dffbfd8e60d818519ffc9ed49de0e",
+    "logs/pit-round1-.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/consumer-demo-25.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/pit-round1-.stdout.log": "b523712926d1e9ff52bfac0332b710c378340cfbf53e04876e0fa346a4c99f8d",
+    "logs/consumer-api-17.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/candidate-run-1.stderr.log": "88366e81dcd05ea03006f1fe1d5d89f0a56440b83ee14204233a62c137dd471d",
+    "logs/pit.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/docs-refs.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "logs/consumer-install.stdout.log": "a9c14fd62a38ebbd877676e769877b921ab3af56e5d580533a656514da7b39b3",
+    "logs/consumer-api-17.stdout.log": "ca7a9c4e62bd3b10223e0171555737ca5eab22c8364020fd4a74b68013484c91",
+    "logs/full-suite.stderr.log": "3c8c0d8c5e70661daf126b209c028745e8379bd4acd88f21ee7ed445cbcf2d23",
+    "logs/consumer-demo-1.8.stdout.log": "e424a4cb40a8b8d13ff8488c24f87cb5675c9e8feee4ab8faec08a3eafc5e3c8",
+    "logs/test-generation.stdout.log": "cd6cb478ae6acb98f8f305fbb93eaac20336659382252be405de85b64df184c7",
+    "logs/consumer-demo-17.stderr.log": "7329db23cdee67820612cc6650e2dacd2b36adb903c5b1bdffc9ebf16a3caf47",
+    "logs/pit.argv": "26f640e5f2a53a9b0a379b1ecb8324ef3cc75522b2e2a217707015799784de33",
+    "logs/docs-spotless-verify-worktree.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/consumer-demo-21.stdout.log": "13ba095cc72667dce59967255592105f46197d0cbd602ac81eb5729fbdbd62a2",
+    "logs/consumer-demo-25.stderr.log": "4ebca9aa07a20631c31ba1e50bd6c3d4000e518c4df3204992869ecf0bf6572e",
+    "logs/consumer-api-1.8.stderr.log": "f2b19917da64929364ebd7d01eda56906f7bd1751bdd9cb7817b93f61a459d84",
+    "logs/candidate-run-1.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/docs-spotless.stdout.log": "26f16a1dcfc72e43f77931b52af458396b03915532da5d181eebc24f5bd0eaad",
+    "logs/independent-review.stdout.log": "f087e374c084ae0931b2d283bc387449be83fa6c7334cc3a3aaf4f0a16d1208d",
+    "logs/docs-spotless-verify-worktree.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "logs/pit-round1--mutations.xml": "966fd4e38b292a96dcd04c5e6aaee294d2c96efb0699138a262c7cd27de08d70",
+    "logs/docs-refs.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/pit-round1-.argv": "5abfdff58a4204f693ce20488f5540d3cb08e0c321b872fe7a6e54ac2d58792c",
+    "logs/pit-round1-.stderr.log": "e01c093396535a3c92d1a3e6d8bc7ca52ad269fa4bfc8532135ed89fbb023aba",
+    "logs/consumer-demo-1.8.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/candidate-run-1.stdout.log": "7e585c1dd9ae51f0a86c608ad5b9de442f4c12be5dfa52503c6a5d4fbf3f12a2",
+    "logs/consumer-demo-21.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/consumer-demo-17.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/consumer-api-21.stdout.log": "ce0184c10d279840e680186db7a7b3e5bbd1523ff75d675460d47d95a3e27217",
+    "logs/candidate-compile-1.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/consumer-api-25.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "logs/consumer-api-25.stderr.log": "9939fec7228a3b30a8e32ddfeb267a8969ccaae7b4eefaf1d4204d83160b2d33",
+    "logs/pit.stderr.log": "bfa3d69ac43303617d08847b490fc078e88e3442b094e146733fc0784439d64b",
+    "logs/consumer-api-17.stderr.log": "72069560a2c06a2717f8ea11a855dbbf467734ea85f6d9760a9fa52ebe8bb189",
+    "logs/consumer-install.stderr.log": "217429f3d313171bbe18f33f6ac5a921cf18124932af55a2c5c99f51be333537",
+    "logs/full-suite.stdout.log": "7a1cb86380ca79de23d3cd622d0ff3d454112aa64552b6c1bb5ff2db599a8242",
+    "logs/consumer-demo-1.8.stderr.log": "a57766b545fe521cc5b00810a1aa25c579fd950ebe3115a97c6c2c7b8207412f",
+    "logs/docs-refs.stdout.log": "972f50c61c2d961fc3f493f09960d7babd78287559b21a4b9cd8936e1e0b1b7a",
+    "logs/candidate-compile-1.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+  },
+  "finalHead": "083a9f22982d4bb37ab5eeb9c523cd9ad5f851e5",
+  "status": "pass",
+  "acceptedExceptions": []
+}

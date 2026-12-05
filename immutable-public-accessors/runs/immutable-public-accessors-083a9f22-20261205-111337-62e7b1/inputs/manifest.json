@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "immutable-public-accessors-083a9f22-20261205-111337-62e7b1",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T11:13:39.066Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/immutable-public-accessors",
+    "name": "immutable-public-accessors",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "75a4ac53eb35f2f20c0a210f6b605e550f542143",
+    "head": "083a9f22982d4bb37ab5eeb9c523cd9ad5f851e5",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "75a4ac53eb35f2f20c0a210f6b605e550f542143",
+    "to": "083a9f22982d4bb37ab5eeb9c523cd9ad5f851e5",
+    "label": "75a4ac53..083a9f22"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "f1d8ef9fe0bb9543ef06553cc8acdb3373692ac66ae5a2be13b87c8abe339d99",
+    "bytes": 33071,
+    "files": [
+      {
+        "path": "CHANGELOG.md",
+        "status": "M",
+        "additions": 23,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/BatchCombinedResult.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java",
+        "status": "M",
+        "additions": 14,
+        "deletions": 19
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitGraph.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutorWaitReport.java",
+        "status": "M",
+        "additions": 7,
+        "deletions": 9
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+        "status": "M",
+        "additions": 6,
+        "deletions": 6
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+        "status": "M",
+        "additions": 5,
+        "deletions": 4
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatchResult.java",
+        "status": "M",
+        "additions": 5,
+        "deletions": 5
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 2
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupDefinition.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupReport.java",
+        "status": "M",
+        "additions": 3,
+        "deletions": 4
+      },
+      {
+        "path": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java",
+        "status": "M",
+        "additions": 8,
+        "deletions": 8
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitAdmissionTest.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 3
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/ExecutorWaitGraphTest.java",
+        "status": "M",
+        "additions": 4,
+        "deletions": 5
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/ParRuntimeTest.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/SynchronousExecutionTest.java",
+        "status": "M",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/TaskBatchResultTest.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 0
+      },
+      {
+        "path": "core/src/test/java/io/github/monadrome/parallelinscope/TaskGroupAdoptedFutureTest.java",
+        "status": "M",
+        "additions": 2,
+        "deletions": 1
+      },
+      {
+        "path": "design/synchronous-scope-exit.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      },
+      {
+        "path": "design/task-group-api-and-options.md",
+        "status": "M",
+        "additions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "554620f49eb46a6067f1cb2f5717e1ddad449a1227a6a2a0789c39ae99a90362",
+    "bytes": 1814,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "5c7dd08319a3fe8487547a533e1176c315e1d43109ff28a46778d45b0a8238b2",
+    "bytes": 5283
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "083a9f22982d4bb37ab5eeb9c523cd9ad5f851e5",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}
