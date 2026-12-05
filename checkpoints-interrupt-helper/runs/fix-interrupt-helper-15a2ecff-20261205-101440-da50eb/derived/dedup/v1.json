@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "llm-review-bench/dedup/v1",
+  "runId": "fix-interrupt-helper-15a2ecff-20261205-101440-da50eb",
+  "version": 1,
+  "createdAt": "2026-12-05T10:16:27.054Z",
+  "method": "identity",
+  "note": "each finding is its own cluster; semantic deduplication requires explicit clusters input",
+  "clusters": []
+}

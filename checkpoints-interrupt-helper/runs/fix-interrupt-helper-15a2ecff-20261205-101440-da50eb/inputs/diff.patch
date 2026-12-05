@@ -1,0 +1,61 @@
+diff --git a/verification/pit-audit/2026-12-05-checkpoints-test-helper.md b/verification/pit-audit/2026-12-05-checkpoints-test-helper.md
+index defe89ab..4223dcd0 100644
+--- a/verification/pit-audit/2026-12-05-checkpoints-test-helper.md
++++ b/verification/pit-audit/2026-12-05-checkpoints-test-helper.md
+@@ -7,7 +7,10 @@ test `interruptAfterTheDeadlineExpiredCommitsTheTimeoutAndAcknowledgesIt` is the
+ test for mutants in `Checkpoints#interrupted` and `Checkpoints#checkTake`, so mutation evidence may
+ have moved ("Tests or helpers that ... change mutation evidence", `verification/pit.md`).
+ 
+-- Target classes: `Checkpoints*`, `CancellationHooks*`, `CancellationToken`, `CancellationToken$*`.
++- Target classes: `Checkpoints*`, `CancellationHooks*`, `CancellationToken`, `CancellationToken$*`, plus a
++  second partition for `CheckpointCancellation*`. That class is not matched by `Checkpoints*`, and its
++  `acknowledge` mutant was recorded as killed by the edited `interruptAfterTheTokenCommittedIsAnAcknowledgement`
++  (`2026-11-04/reports/initial-p0034.xml`).
+ - Target tests: `io.github.monadrome.parallelinscope.*` (the core suite), minus the `pitest`
+   profile's `excludedTestClasses` `*LincheckTest`: Lincheck attaches its own instrumentation agent
+   and cannot run under PIT, so `CancellationTokenLincheckTest` checked no mutant. It passes in the
+@@ -26,6 +29,7 @@ have moved ("Tests or helpers that ... change mutation evidence", `verification/
+ | Run | XML | Mutants | Raw statuses |
+ | --- | --- | ---: | --- |
+ | scope at `d62807f5` | `reports/scope.xml` | 237 | 213 KILLED, 7 SURVIVED, 17 TIMED_OUT |
++| `CheckpointCancellation*` at `d62807f5` | `reports/checkpoint-cancellation.xml` | 1 | 1 KILLED |
+ | baseline (2026-12-04) | that record's `reports/scope.xml` | 237 | 215 KILLED, 7 SURVIVED, 15 TIMED_OUT |
+ 
+ The same 237 mutants appear in both runs. Mutant by mutant, the only status changes are two
+diff --git a/verification/pit-audit/2026-12-05-checkpoints-test-helper/SHA256SUMS b/verification/pit-audit/2026-12-05-checkpoints-test-helper/SHA256SUMS
+index 7930f0bc..bfd1879d 100644
+--- a/verification/pit-audit/2026-12-05-checkpoints-test-helper/SHA256SUMS
++++ b/verification/pit-audit/2026-12-05-checkpoints-test-helper/SHA256SUMS
+@@ -1,5 +1,7 @@
+ c8d6e067625e76a4a03269c96ca359d42a7f9248c9a487743830517c381dfea1  reports/scope.xml
++925f236a0ca54d5722fd24979646a97abcc95542770e36a0ffbf2403b7dc0448  reports/checkpoint-cancellation.xml
+ f24682c3827c4b1e558087ea5f6c380f5c074c2c1ebfbc7b5014227d896da4f6  logs/scope.log.gz
+-cadb1ab03d04afcebe897c0a5598e4494e400d51ece4f03ef26fdf767e1ce36a  run-meta/commands.sh
++ce0bd8a97fbb56c1d7b914b9df04340f243ac7695002268826f775ff13e6a4d0  logs/checkpoint-cancellation.log.gz
++128ad091a99afef33e77cbad056d372f821e90a39e812e9062f221a4f8d47344  run-meta/commands.sh
+ 2b2c37a4559da660080413fc2e182e974d94cc40fcdbaa9406a62fb15acd4cdd  run-meta/revision
+ d41a01cb7c63cedd122f365a9431b058d35344e07c1fb9e5747b69889faad3d6  run-meta/toolchain
+diff --git a/verification/pit-audit/2026-12-05-checkpoints-test-helper/logs/checkpoint-cancellation.log.gz b/verification/pit-audit/2026-12-05-checkpoints-test-helper/logs/checkpoint-cancellation.log.gz
+new file mode 100644
+index 00000000..a6632d24
+Binary files /dev/null and b/verification/pit-audit/2026-12-05-checkpoints-test-helper/logs/checkpoint-cancellation.log.gz differ
+diff --git a/verification/pit-audit/2026-12-05-checkpoints-test-helper/reports/checkpoint-cancellation.xml b/verification/pit-audit/2026-12-05-checkpoints-test-helper/reports/checkpoint-cancellation.xml
+new file mode 100644
+index 00000000..c0b04113
+--- /dev/null
++++ b/verification/pit-audit/2026-12-05-checkpoints-test-helper/reports/checkpoint-cancellation.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<mutations partial="true">
++<mutation detected='true' status='KILLED' numberOfTestsRun='32'><sourceFile>CheckpointCancellation.java</sourceFile><mutatedClass>io.github.monadrome.parallelinscope.CheckpointCancellation</mutatedClass><mutatedMethod>acknowledge</mutatedMethod><methodDescription>(Ljava/lang/String;Ljava/lang/Throwable;)Lio/github/monadrome/parallelinscope/CheckpointCancellation;</methodDescription><lineNumber>37</lineNumber><mutator>org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator</mutator><indexes><index>11</index></indexes><blocks><block>1</block></blocks><killingTest>io.github.monadrome.parallelinscope.LateFailureLoggingTest.[engine:junit-jupiter]/[class:io.github.monadrome.parallelinscope.LateFailureLoggingTest]/[method:blockingAdapterAcknowledgementAfterKernelInterruptIsNotAWarning()]</killingTest><description>negated conditional</description></mutation>
++</mutations>
+diff --git a/verification/pit-audit/2026-12-05-checkpoints-test-helper/run-meta/commands.sh b/verification/pit-audit/2026-12-05-checkpoints-test-helper/run-meta/commands.sh
+index 41e8e76b..700f66fc 100644
+--- a/verification/pit-audit/2026-12-05-checkpoints-test-helper/run-meta/commands.sh
++++ b/verification/pit-audit/2026-12-05-checkpoints-test-helper/run-meta/commands.sh
+@@ -1,3 +1,5 @@
+ #!/bin/sh
+ # scope run (no history input), run in a worktree detached at the revision in run-meta/revision
+ mvn -o -Ppitest -pl core clean test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage '-DtargetClasses=io.github.monadrome.parallelinscope.Checkpoints*,io.github.monadrome.parallelinscope.CancellationHooks*,io.github.monadrome.parallelinscope.CancellationToken,io.github.monadrome.parallelinscope.CancellationToken$*' '-DtargetTests=io.github.monadrome.parallelinscope.*' '-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS' -DtimestampedReports=false > /tmp/pit-fix/scope.log 2>&1
++# CheckpointCancellation partition (second run, same revision, no history input)
++mvn -o -Ppitest -pl core clean test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage '-DtargetClasses=io.github.monadrome.parallelinscope.CheckpointCancellation*' '-DtargetTests=io.github.monadrome.parallelinscope.*' '-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS' -DtimestampedReports=false > /tmp/pit-cc/scope.log 2>&1

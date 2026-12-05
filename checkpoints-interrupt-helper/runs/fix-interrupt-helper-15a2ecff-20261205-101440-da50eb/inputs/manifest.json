@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "fix-interrupt-helper-15a2ecff-20261205-101440-da50eb",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T10:14:41.243Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/fix-interrupt-helper",
+    "name": "fix-interrupt-helper",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "4b16d647392d1542024750f0f5f421181341d99b",
+    "head": "15a2ecffb4cfea4c4d5897898867a4af3faf6849",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "4b16d647392d1542024750f0f5f421181341d99b",
+    "to": "15a2ecffb4cfea4c4d5897898867a4af3faf6849",
+    "label": "4b16d647..15a2ecff"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "c957cd9f990769912d483c0912b5c08b680d70e2e4d6aa5ce8b89053037e8699",
+    "bytes": 6352,
+    "files": [
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper.md",
+        "status": "M",
+        "additions": 5,
+        "deletions": 1
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/SHA256SUMS",
+        "status": "M",
+        "additions": 3,
+        "deletions": 1
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/logs/checkpoint-cancellation.log.gz",
+        "status": "A",
+        "additions": 0,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/reports/checkpoint-cancellation.xml",
+        "status": "A",
+        "additions": 4,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/run-meta/commands.sh",
+        "status": "M",
+        "additions": 2,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "560f74a0e810d0a588ffc0e5bfdac894abb0a1c4b5f89aa9e9a0a1db7d2357a2",
+    "bytes": 828,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "f50dc4cc48fd7a08811d7dda8b9dcbfe81f53490dd0874574ee16f9aeba0bbcc",
+    "bytes": 2406
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "15a2ecffb4cfea4c4d5897898867a4af3faf6849",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "llm-review-bench/case/v1",
+  "runId": "fix-interrupt-helper-4b16d647-20261205-100639-fb5b01",
+  "mode": "live",
+  "source": "commit",
+  "rerunOf": null,
+  "working": null,
+  "createdAt": "2026-12-05T10:06:41.045Z",
+  "repository": {
+    "root": "/Users/linqh/IdeaProjects/parallel-in-scope-new/.worktrees/fix-interrupt-helper",
+    "name": "fix-interrupt-helper",
+    "remote": "https://github.com/monadrome/parallel-in-scope.git"
+  },
+  "commits": {
+    "base": "543bf254ee2cf7798ac89e964d9a171362e14c39",
+    "head": "4b16d647392d1542024750f0f5f421181341d99b",
+    "fixCommit": null
+  },
+  "range": {
+    "from": "543bf254ee2cf7798ac89e964d9a171362e14c39",
+    "to": "4b16d647392d1542024750f0f5f421181341d99b",
+    "label": "543bf254..4b16d647"
+  },
+  "diff": {
+    "path": "inputs/diff.patch",
+    "sha256": "fc45c7dcc7f9b028f3b90c1bf4b22181cf948916c60afbd1129e354b1d695c45",
+    "bytes": 204156,
+    "files": [
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper.md",
+        "status": "A",
+        "additions": 61,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/SHA256SUMS",
+        "status": "A",
+        "additions": 5,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/logs/scope.log.gz",
+        "status": "A",
+        "additions": 0,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/reports/scope.xml",
+        "status": "A",
+        "additions": 240,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/run-meta/commands.sh",
+        "status": "A",
+        "additions": 3,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/run-meta/revision",
+        "status": "A",
+        "additions": 1,
+        "deletions": 0
+      },
+      {
+        "path": "verification/pit-audit/2026-12-05-checkpoints-test-helper/run-meta/toolchain",
+        "status": "A",
+        "additions": 3,
+        "deletions": 0
+      }
+    ]
+  },
+  "context": {
+    "path": "inputs/context.md",
+    "sha256": "937c9ec7ad9618f6dfd083374f503b568d2480215be6685af627ddc9e7066b14",
+    "bytes": 894,
+    "source": "provided"
+  },
+  "contextJson": {
+    "path": "inputs/context.json",
+    "sha256": "42ea0b5373e85d7b0bba46979e5dfb09b17c2123e252f6fd0dbc5b193f41119d",
+    "bytes": 2727
+  },
+  "snapshot": {
+    "path": "snapshot",
+    "head": "4b16d647392d1542024750f0f5f421181341d99b",
+    "policy": "read-only-by-policy"
+  },
+  "rulesFiles": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "README.md"
+  ]
+}
