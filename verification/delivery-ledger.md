@@ -95,14 +95,14 @@ N GitHub Actions runs and counts failed steps by workflow and job.
 
 - Gate failures and interventions are self-reported by the delivering agent.
   They are lower bounds when an agent forgets a count.
-- Reviewer quality across systems belongs to the llm-review-bench
-  `leaderboard`; the ledger only carries each run's counts so they survive the
-  run directory.
+- Reviewer quality across systems belongs to the review benchmark's own
+  leaderboard (part of the contributor's workflow); the ledger only carries each
+  run's counts so they survive the run directory.
 - Rule findings come only from refactoring-review. Adversarial review findings
   carry no rule identifier, so they count toward review yield, not the ranking.
 - A high finding count alone does not select the next mechanical check. Weigh
   it against the cost of a miss and whether the rule is decidable from source;
   the `mechanizable` count records the detector's judgment of the latter.
 - The ledger measures cost and caught findings. Defects that escaped review
-  appear only when a later fix is linked to the reviewed change through
-  llm-review-bench `link`.
+  appear only when a later fix is linked to the reviewed change in the review
+  benchmark.

@@ -51,7 +51,8 @@ delete its branch once the pushed tip contains the change.
   lines. No changed contract section may be silently omitted.
 - **Refactoring review:** a code change gets one refactoring-review pass after its behavior
   commit and before independent review, against the rules in `refactoring-review/`; its
-  `AGENTS.md` defines applicability, detector scope, and the run report. Documentation-only and
+  `AGENTS.md` and `config.json` define which paths count as code, detector scope, and the run
+  report. Documentation-only and
   comment-only diffs do not count. Accepted behavior-preserving refactors land as separate
   `refactor:` commits with unchanged test assertions; those commits do not trigger another pass.
   The engine that runs the pass comes from the contributor's workflow.
@@ -101,12 +102,14 @@ not mechanical.
 Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
 holds in the initial commit message, or in the PR description when an existing PR carries the
 work; when the delivery is recorded in the ledger, copy the same disposition into its note. The
-independent reviewer records confirmation against the complete diff. If the author or the
+independent reviewer records the confirmation against the complete diff in the review record
+the change keeps (the PR's review comment, or the review run report for a direct delivery). If the author or the
 reviewer cannot establish that no required condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
 required**; an unreviewed or unrecorded skip does not satisfy the gate.
 
 A required run has no waiver. It runs after the initial commit, so its frozen scope is committed.
-A run that cannot finish is reported blocked with its exact cause. A run passes only on its own
+A run that cannot finish after a retry is reported blocked with its exact cause and listed for
+the maintainer; it keeps its blocked status. A run passes only on its own
 final pass verdict; a failed, blocked, inconclusive, or missing result does not pass. An earlier
 run remains valid after later commits only when its frozen scope still covers the semantic diff
 and every later change is independently confirmed skip-eligible; otherwise rerun it, and never
