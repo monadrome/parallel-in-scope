@@ -14,33 +14,35 @@ that a failing backend never changes a result (`adr/0017-slf4j-core-logging.md`)
   `TaskObservation*`. The `Par*` and `TaskGroup*` patterns also match `ParId`,
   `ParRuntimeSnapshot`, `TaskGroupDefinition`, `TaskGroupReport`, and `TaskGroupResult`.
   `Checkpoints` changed only in Javadoc.
-- Target tests: the seventeen core test classes that capture log records (every test class that
-  imports `java.util.logging`); they now observe SLF4J records through the test-scope
-  `slf4j-jdk14` provider.
+- Target tests: the seventeen core test classes that reference `java.util.logging`. Fifteen capture
+  log records, now SLF4J records routed through the test-scope `slf4j-jdk14` provider;
+  `TaskGroupConvergenceTest` and `ScopeTerminationOrderTest` only mute expected Guava JUL output.
+  `SynchronousExecutionTest` refers to JUL by fully qualified names rather than an import.
 - Mutators: `CONDITIONALS_BOUNDARY`, `NEGATE_CONDITIONALS`, `INCREMENTS`, `INVERT_NEGS`,
   `NULL_RETURNS`, `FALSE_RETURNS`, `TRUE_RETURNS`, `PRIMITIVE_RETURNS`, `EMPTY_RETURNS`,
   `VOID_METHOD_CALLS`. PIT's default `avoidCallsTo` skips calls into `java.util.logging` and
   `org.slf4j`, so neither run mutates a log call itself; removal of a log call is covered instead
   by the reverse verification below.
-- Runs: the same command at head `6cce92c5` and at base `ff4f2627`, each in a worktree detached at
-  that revision, no history input, JDK 25.0.4.1, PIT 1.30.2. Later commits on the branch change
-  documentation only (`git diff 6cce92c5 HEAD -- core pom.xml .mvn` is empty), so the head run is
+- Runs: the same command at the head and base revisions in `run-meta/revision`, each in a worktree
+  detached at that revision, no history input, JDK 25.0.4.1, PIT 1.30.2. Later commits on the branch change
+  documentation only (`git diff <head revision> HEAD -- core pom.xml .mvn` is empty), so the head run is
   fresh for its inputs. Command: `2026-12-05-slf4j-logging/run-meta/commands.sh`.
 
 ## Results
 
 | Run | XML | Mutants | Raw statuses |
 | --- | --- | ---: | --- |
-| head `6cce92c5` | `reports/head.xml` | 758 | 539 KILLED, 84 SURVIVED, 109 NO_COVERAGE, 26 TIMED_OUT |
-| base `ff4f2627` | `reports/base.xml` | 757 | 534 KILLED, 86 SURVIVED, 109 NO_COVERAGE, 28 TIMED_OUT |
+| head | `reports/head.xml` | 758 | 539 KILLED, 84 SURVIVED, 109 NO_COVERAGE, 26 TIMED_OUT |
+| base | `reports/base.xml` | 757 | 534 KILLED, 86 SURVIVED, 109 NO_COVERAGE, 28 TIMED_OUT |
 
 Comparison, mutant by mutant (class, method, descriptor, mutator, description):
 
 - Mutants on lines the change touched: ten, all `KILLED`. They are six `acknowledgesCancellation`
   mutants (negated conditionals, `true` and `false` returns; all nine of the method's mutants are
   `KILLED`), killed by `LateFailureLoggingTest`; the new `if (acknowledgesCancellation(failure))`
-  branch in `run`; and the three `logQuietly` call removals in `TaskObservation`, killed by
-  `BatchSettleAttributionTest`.
+  branch in `run`; and the three `logQuietly` call removals in `TaskObservation`: two in
+  `#failPublication`, killed by `BatchSettleAttributionTest`, and one in `#publish`, killed by
+  `ExecutionPhaseHintFutureInlineTest`.
 - Mutants only at base: the six `lateFailureLevel` mutants (all `KILLED`, replaced by the
   `acknowledgesCancellation` mutants above), three message-supplier lambdas that PIT could
   replace with `""` (two `KILLED`, one `SURVIVED` in `SlidingWindowSubmitter#logHandoffError`),

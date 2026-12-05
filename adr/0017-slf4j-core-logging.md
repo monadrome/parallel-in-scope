@@ -39,10 +39,10 @@ demo, integrations samples, and the verification consumer are applications, so t
 Each class logs through `LoggerFactory.getLogger(Owner.class)`, so logger names stay the fully
 qualified class names that ADR 0014 made routable. The former JUL levels map to SLF4J levels:
 `SEVERE` → `error`, `WARNING` → `warn`, `FINE` → `debug`. Each call site keeps its level.
-A call site that formats values into its message uses SLF4J `{}` placeholders. A runtime
-diagnostic whose text is built once, before it is handed to the announcements executor, passes
-the finished string. A call site whose arguments are costly to build guards the call with the
-level check; no current call site needs one.
+A log call made directly on the thread that catches a failure formats its values with SLF4J `{}`
+placeholders. A runtime diagnostic delivered through the announcements executor passes one
+assembled string, built before the hand-off or inside the delivered task. A call site whose
+arguments are costly to build guards the call with the level check.
 
 The logging behaviors of ADR 0014 remain in force, restated against SLF4J:
 
@@ -115,7 +115,8 @@ library does not guard the lookup with a fallback logger: that would make its lo
 class-initialization order, the cost that rejected Option B. A failure-path record is logged
 synchronously inside its `catch (Throwable)`, so a throwing backend cannot change a result, but a
 blocking backend delays the thread that logs; for an executor handoff `Error` that thread is the
-admitting thread, and the affected element is settled only after the log call returns. The library must not rely on any provider being present, must not
+thread performing the handoff (the caller for the initial window, the thread that completed the
+preceding element for a refill), and the affected element is settled only after the log call returns. The library must not rely on any provider being present, must not
 treat an unavailable or failing backend as a task failure, and must keep test providers out of the
 published artifact.
 
