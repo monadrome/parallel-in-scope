@@ -1,0 +1,21 @@
+core/src/test/java/io/github/monadrome/parallelinscope/LateFailureLoggingTest.java
+  s_3dee3fd666a1ce::t_b98fbfca19ea40 368-453
+core/src/test/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitterTest.java
+  s_3dee3fd666a1ce::t_34be6960925f38 635-695
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "4eae7d9ee30f6d4d0337beb8fca2e68fa773d196",
+  "prompts": {},
+  "sessions": {
+    "s_3dee3fd666a1ce": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_63226f15-3cb1-47e4-a796-7905be2e97b2",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
