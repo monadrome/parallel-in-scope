@@ -65,9 +65,9 @@ Related decisions:
   (`TaskType`), submission-time declaration comparison, or low-CPU screening; it supersedes
   [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md) and
   [ADR 0010](../adr/0010-always-on-workload-fit-screening.md), which keep the history.
-- [ADR 0014](../adr/0014-logging-backend-boundary.md): core logging stays on JUL, and the
-  application bridges to other logging backends through configuration or a bridge; logging
-  remains best effort, with reliable diagnosis carried by the report APIs.
+- [ADR 0017](../adr/0017-slf4j-core-logging.md): core logging goes through `slf4j-api` with no
+  bundled provider; logging remains best effort, with reliable diagnosis carried by the report
+  APIs. It supersedes [ADR 0014](../adr/0014-logging-backend-boundary.md), which kept JUL.
 
 ### Cancellation and queues
 

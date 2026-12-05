@@ -141,7 +141,7 @@ The implementation must uphold, and tests must prove:
     itself and establishes its invariants on both the "value written" and "value not written"
     paths: the fan-out catches only `RuntimeException`, so an escaped `Error` skips later
     listeners and the framework's own completion (futures pending forever, a barrier that never
-    counts down). Logging on those recovery paths is guarded against a throwing JUL handler,
+    counts down). Logging on those recovery paths is guarded against a throwing logging backend,
     because convergence matters more than the diagnostic. A caller listener that blocks on the
     completion future from the convergence thread deadlocks; that risk is the caller's and is
     declared in Javadoc rather than designed around.

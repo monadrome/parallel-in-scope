@@ -20,8 +20,8 @@
   task's scope is cancelled, to stop a call that does not respond to interruption. The abort runs
   at most once, on the cancelling thread, for every cancellation source; it runs at once if the
   scope is already cancelled; it ends with the registration or the task's execution. Abort
-  failures are logged at `FINE`, and a late failure from an execution whose abort ran is logged at
-  `FINE` instead of `WARNING`. A task whose abort ran reads the scope's cancellation even if the
+  failures are logged at `DEBUG`, and a late failure from an execution whose abort ran is logged at
+  `DEBUG` instead of `WARN`. A task whose abort ran reads the scope's cancellation even if the
   aborted call then returned a value or threw an exception first; an `Error` stays a failure.
 
 ### Changed
@@ -58,6 +58,16 @@
   instead.
 
 ### Breaking changes
+
+- Log through SLF4J instead of `java.util.logging` (see `adr/0017-slf4j-core-logging.md`). The
+  library now depends on `org.slf4j:slf4j-api` and ships no provider, so its records go to your
+  application's SLF4J backend under the same logger names (`io.github.monadrome.parallelinscope.*`).
+  Levels map `SEVERE` to `ERROR`, `WARNING` to `WARN`, and `FINE` to `DEBUG`. With no SLF4J provider
+  on the classpath, the library's warnings are no longer printed to stderr: SLF4J drops them.
+  Migration: add an SLF4J provider, such as Logback or `slf4j-simple`, and move any JUL
+  configuration for the library's loggers into it. To keep the records in JUL, add
+  `org.slf4j:slf4j-jdk14` as the provider. Keep `slf4j-api` and the provider on the same line;
+  a 2.x API with a 1.7-era binding such as Logback 1.2 also drops every record.
 
 - Remove `TaskExitObservation.enqueued()`. It returned `waitTime() > 3 ms` under another name. The
   threshold was a library calibration value that could change between releases, and a `true` result

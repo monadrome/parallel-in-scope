@@ -19,8 +19,19 @@ entries harvested from reclassified proposals cite the retired proposal id.
   then pool shutdown) in user-facing docs before evaluating any fast
   stable-shutdown diagnosis; a shutdown preflight is not race elimination
   (was P0021).
+- Keep a failed interrupt out of the late-failure level: `ExecutionPhaseHintFuture#interruptTask`
+  sets `cancellationInterruptDelivered` before `Thread.interrupt()`, so if that call throws (a
+  `SecurityException` under a security manager), a later independent `InterruptedException` with
+  a clear flag is logged at `DEBUG` instead of `WARN`. A fix changes the interrupt-delivery
+  protocol and its race claim `kernel-delivery-flag-before-interrupt`; the classification would
+  have to wait for delivery to finish (found by contract-first assurance in the SLF4J migration,
+  2026-12-05; behavior predates it).
+- Settle an executor handoff `Error` before logging it: `ExecutionPhaseHintFuture.submitPrepared`
+  and `SlidingWindowSubmitter` log the `Error` on the thread performing the handoff before rejecting the
+  affected elements, so a blocking logging backend delays that settlement (found in the SLF4J
+  migration review, 2026-12-05; behavior predates it).
 - Measure TTL capture cost, preparation retention, simultaneous timeout
-  expiry, blocked JUL handlers, and cancellation-dispatch latency before
+  expiry, blocked logging backends, and cancellation-dispatch latency before
   writing performance numbers about full preparation or the sliding window;
   the window is not a global request or memory bound (was P0021).
 - Review task-group-cancellation and task-group-lifecycle for stale claims:

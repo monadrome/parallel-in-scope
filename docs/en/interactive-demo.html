@@ -290,7 +290,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       deadline nothing remains, so the wait is zero unless <code>closeGrace</code> is set. Zero grace does not wait.
       <code>executionExitConfirmed()</code> is a frozen fact at return: gate the release of shared resources on it, and
       keep task-local resources inside the execution (try-with-resources). A failure thrown after cancellation is
-      logged, at <code>FINE</code> when it only acknowledges the cancellation and at <code>WARNING</code> otherwise, and
+      logged, at <code>DEBUG</code> when it only acknowledges the cancellation and at <code>WARN</code> otherwise, and
       never changes the result.</li>
     </ul>
   </details>
@@ -644,7 +644,7 @@ ParRuntime runtime = ParRuntime.builder()
 service.handleRequest();
 assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></pre>
   <p class="note">The report accumulates for the runtime's lifetime: it is a structural risk signal, not a deadlock proof.
-  The first cycle, a self-loop included, logs one JUL <code>WARNING</code> from a runtime-owned thread. A component's
+  The first cycle, a self-loop included, logs one SLF4J <code>WARN</code> from a runtime-owned thread. A component's
   <code>toString()</code> is count-only. The report cannot see direct pool submissions, locks, unregistered executors,
   or adopted futures without a producer <code>Par</code>. <code>ParId.of(value)</code> validates once: non-null,
   non-blank, used verbatim.</p>
@@ -883,7 +883,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       "runtime.close();                                 // reject new work",
       "try {",
       "    if (!runtime.awaitQuiescence(Duration.ofSeconds(30))) {",
-      "        LOGGER.warning(\"not quiescent: \" + runtime.snapshot());",
+      "        LOGGER.warn(\"not quiescent: {}\", runtime.snapshot());",
       "    }",
       "} catch (InterruptedException interrupted) {",
       "    Thread.currentThread().interrupt();          // restore; shutdown continues",
@@ -1498,7 +1498,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       "Price price = batch.results().get(i).fold(",
       "        value -> value,                           // SUCCESS: the value, possibly null",
       "        failure -> {                              // FAILED: a FailureCause",
-      "            LOGGER.log(Level.WARNING, \"price failed for \" + sku, failure.cause());",
+      "            LOGGER.warn(\"price failed for {}\", sku, failure.cause());",
       "            return Price.UNKNOWN;",
       "        },",
       "        reason -> Price.UNKNOWN);                 // CANCELLED: a CancellationReason"
@@ -1685,9 +1685,9 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
   (function cooperativeCancellation() {
     var WORK = 24, GRACE = 10;
     var BODIES = {
-      checkpoint: { code: "for (int i = 0; i < 24_000_000; i++) {\n    if (i % 1000 == 0) {\n        Checkpoints.checkpoint();   // throws LeanCancellationException once cancelled\n    }\n    score(item, i);\n}\nreturn total;", prompt: true, logLevel: "FINE" },
+      checkpoint: { code: "for (int i = 0; i < 24_000_000; i++) {\n    if (i % 1000 == 0) {\n        Checkpoints.checkpoint();   // throws LeanCancellationException once cancelled\n    }\n    score(item, i);\n}\nreturn total;", prompt: true, logLevel: "DEBUG" },
       none: { code: "for (int i = 0; i < 24_000_000; i++) {\n    score(item, i);             // never looks at cancellation\n}\nreturn total;", prompt: false },
-      checkSleep: { code: "for (int step = 0; step < 24; step++) {\n    Checkpoints.checkSleep(Duration.ofMillis(100));   // the interrupt wakes it\n    poll(item);\n}\nreturn total;", prompt: true, logLevel: "FINE" },
+      checkSleep: { code: "for (int step = 0; step < 24; step++) {\n    Checkpoints.checkSleep(Duration.ofMillis(100));   // the interrupt wakes it\n    poll(item);\n}\nreturn total;", prompt: true, logLevel: "DEBUG" },
       swallow: { code: "for (int step = 0; step < 24; step++) {\n    try {\n        Thread.sleep(100);\n    } catch (InterruptedException ignored) {\n        // swallowed: the interrupt is lost and the loop goes on\n    }\n    poll(item);\n}\nreturn total;", prompt: false },
       propagate: { code: "for (int step = 0; step < 24; step++) {\n    try {\n        riskyOperation(item);        // InterruptedIOException is an IOException\n    } catch (IOException ex) {\n        Checkpoints.propagateCancellation(ex);   // cancellation escapes the catch\n        log.error(\"failed\", ex);\n        return defaultValue;\n    }\n}\nreturn total;", prompt: true }
     };
@@ -1865,7 +1865,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       lines.push(label + ": recorded wait " + setName(a) + " → " + setName(b) + (a === b ? " (one pool waiting on itself)" : ""));
       if (!warned && components().length) {
         warned = true;
-        lines.push("JUL WARNING, logged once from a runtime-owned thread: the recorded waits form a cycle (deadlock risk)");
+        lines.push("SLF4J WARN, logged once from a runtime-owned thread: the recorded waits form a cycle (deadlock risk)");
       }
     }
     function render() {

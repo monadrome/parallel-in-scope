@@ -39,8 +39,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
-import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Immutable application execution topology containing logical {@link Par} entries.
@@ -57,7 +58,7 @@ import org.jspecify.annotations.Nullable;
  * finish.
  */
 public final class ParRuntime implements AutoCloseable {
-    private static final Logger LOGGER = Logger.getLogger(ParRuntime.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(ParRuntime.class);
     private final Map<ParId, Par> pars;
     private final Map<ParId, ExecutorRuntime> runtimes;
     private final Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
@@ -134,7 +135,7 @@ public final class ParRuntime implements AutoCloseable {
     private static ExecutorRuntime runtimeFor(ParId id, ExecutorService executor, Announcements announcements) {
         ExecutorService introspectable = TtlUnwrap.unwrap(executor);
         if (!(introspectable instanceof ThreadPoolExecutor)) {
-            announcements.deliver(() -> LOGGER.warning("Par '" + id + "' is registered with "
+            announcements.deliver(() -> LOGGER.warn("Par '" + id + "' is registered with "
                     + executor.getClass().getName()
                     + ", which this library cannot see through:"
                     + " blocking-risk detection is disabled for it. If this executor only"
@@ -156,7 +157,7 @@ public final class ParRuntime implements AutoCloseable {
             }
         }
         if (TtlUnwrap.isWrapper(executor)) {
-            announcements.deliver(() -> LOGGER.warning("Par '" + id + "' is registered with the TTL wrapper "
+            announcements.deliver(() -> LOGGER.warn("Par '" + id + "' is registered with the TTL wrapper "
                     + executor.getClass().getName()
                     + "; register the physical pool instead. TTL capture then happens twice"
                     + " for every task: once at the executor boundary and once at prepare."));
@@ -207,7 +208,7 @@ public final class ParRuntime implements AutoCloseable {
      * Par.raceK}, or a task group's {@code runAll()} made inside a task execution — records which
      * registered executor waits
      * for which; no scope or switch is needed. When those waits first form a cycle among
-     * starvation-prone pools, the runtime also logs one JUL {@code WARNING} per cyclic component,
+     * starvation-prone pools, the runtime also logs one warning per cyclic component,
      * from a runtime-owned thread rather than the submitting one. The report accumulates for the
      * runtime's lifetime and is a structural risk signal, not a deadlock proof; see {@link
      * ExecutorWaitReport}.

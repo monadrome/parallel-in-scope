@@ -272,7 +272,7 @@ task's result. An `Error` MUST stay a failure. Accepted residual: an unrelated `
 genuine value produced after the abort ran is attributed as the cancellation too; the cancellation
 committed before the abort, and the cascade alone would have recorded the same outcome. An abort
 registered on an already-cancelled or already-expired scope MUST run at once on the registering
-thread and the call MUST return normally. Abort failures MUST be logged at `FINE` and MUST NOT
+thread and the call MUST return normally. Abort failures MUST be logged at `DEBUG` and MUST NOT
 change results.
 
 Rejected: time slicing (waiting in short slices and checking the token between them) — many

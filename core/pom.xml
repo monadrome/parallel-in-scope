@@ -63,6 +63,7 @@
         <assertj.version>3.27.7</assertj.version>
         <awaitility.version>4.4.0</awaitility.version>
         <jspecify.version>1.0.1</jspecify.version>
+        <slf4j.version>2.0.20</slf4j.version>
         <errorprone.version>2.53.0</errorprone.version>
         <nullaway.version>0.14.4</nullaway.version>
         <spotbugs.version>4.10.5.0</spotbugs.version>
@@ -130,6 +131,23 @@
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
             <version>${jspecify.version}</version>
+        </dependency>
+
+        <!-- Logging facade: slf4j-api only, never a concrete provider; the application picks
+             the backend. The library calls only the classic API, which both the 1.7 and 2.x
+             lines provide, so the application's resolved slf4j-api version decides. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+
+        <!-- Test: route SLF4J to JUL so tests capture records with a JUL Handler. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <version>${slf4j.version}</version>
+            <scope>test</scope>
         </dependency>
 
         <!-- Test: JUnit 6. Its test runtime requires Java 17; the build JDK is 25

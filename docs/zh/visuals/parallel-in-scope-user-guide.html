@@ -585,7 +585,7 @@ TaskGroupResult&lt;Page&gt; result = runtime
   <div class="code"><button type="button" class="copy">复制</button><pre><code>Price price = batch.results().get(i).fold(
         value -&gt; value,                                  <span class="cm">// SUCCESS，值可能为 null</span>
         failure -&gt; {                                     <span class="cm">// FAILED：FailureCause</span>
-            LOGGER.log(Level.WARNING, "price failed for " + sku, failure.cause());
+            LOGGER.warn("price failed for {}", sku, failure.cause());
             return Price.UNKNOWN;
         },
         reason -&gt; Price.UNKNOWN);                        <span class="cm">// CANCELLED：CancellationReason</span></code></pre></div>
@@ -636,9 +636,9 @@ if (reason != null &amp;&amp; reason.kind() == CancellationReason.Kind.DEADLINE_
   </div>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>ScopeTermination termination = batch.termination();
 if (termination.kind() == ScopeTermination.Kind.FAILED) {
-    LOGGER.log(Level.WARNING, "批次失败于 " + termination.failedTask(), termination.failure());
+    LOGGER.warn("批次失败于 {}", termination.failedTask(), termination.failure());
 } else if (termination.kind() == ScopeTermination.Kind.CANCELLED) {
-    LOGGER.info("批次以 " + termination.cancellationReason().kind() + " 结束");
+    LOGGER.info("批次以 {} 结束", termination.cancellationReason().kind());
 }</code></pre></div>
   <p class="more">详见：<a href="../user-guide/#scope-termination">作用域终止</a></p>
 </section>
@@ -835,7 +835,7 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
 
 <section class="feat" id="f22" data-feature="F22">
   <h3><span class="fid">F22</span>执行退出、有界清理与资源安全</h3>
-  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。取消之后才抛出的迟到异常只记日志、不改变结果：读到取消的 <code>Checkpoints</code> 调用或被内核取消中断唤醒的 JDK 阻塞调用记 <code>FINE</code>，其他一律 <code>WARNING</code>。</p>
+  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。取消之后才抛出的迟到异常只记日志、不改变结果：读到取消的 <code>Checkpoints</code> 调用或被内核取消中断唤醒的 JDK 阻塞调用记 <code>DEBUG</code>，其他一律 <code>WARN</code>。</p>
   <table>
     <thead><tr><th>事实</th><th>读取方式</th><th>回答的问题</th></tr></thead>
     <tbody>
@@ -858,7 +858,7 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
 if (rows.executionExitConfirmed()) {
     sharedConnection.close();                    <span class="cm">// 所有直接任务代码都已退出</span>
 } else {
-    LOGGER.warning("未确认退出: " + rows.unexitedExecutions()); <span class="cm">// 由应用继续持有并稍后清理</span>
+    LOGGER.warn("未确认退出: {}", rows.unexitedExecutions()); <span class="cm">// 由应用继续持有并稍后清理</span>
 }</code></pre></div>
   <p class="more">详见：<a href="../user-guide/#task-future-attribution">即时结果</a> · <a href="../reference/cooperative-cancellation/#logging-after-cancellation">取消之后的日志</a></p>
 </section>
@@ -876,7 +876,7 @@ if (rows.executionExitConfirmed()) {
   <div class="code"><button type="button" class="copy">复制</button><pre><code>runtime.close();                                      <span class="cm">// 拒绝新工作</span>
 try {
     if (!runtime.awaitQuiescence(Duration.ofSeconds(30))) {
-        LOGGER.warning("未静止: " + runtime.snapshot()); <span class="cm">// 诊断用，不要据此分支</span>
+        LOGGER.warn("未静止: {}", runtime.snapshot()); <span class="cm">// 诊断用，不要据此分支</span>
     }
 } catch (InterruptedException interrupted) {
     Thread.currentThread().interrupt();               <span class="cm">// 恢复标志；停机流程仍需走完</span>
@@ -889,7 +889,7 @@ try {
 
 <section class="feat" id="f25" data-feature="F25">
   <h3><span class="fid">F25</span>执行器等待报告：发现死锁风险</h3>
-  <p>每个运行时都常开地记录注册的池之间“谁同步等待谁”：池 A 里的任务代码对池 B 调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，就记一条 A → B 的等待。记录的等待第一次成环（包括池等待自己）时，运行时在自有线程上打一条 JUL <code>WARNING</code>。<code>executorWaitReport().cyclicComponents()</code> 随时可读，每个分量给出 <code>members()</code> 和一个具体的 <code>cycle()</code>，执行器用其全部 <code>ParId</code> 的集合表示；<code>toString()</code> 只打印计数。报告在运行时整个生命周期内累积，是结构性风险信号，不是死锁证明。它看不到直接提交给池的任务、锁、未注册的执行器，以及没有声明生产者 <code>Par</code> 的收养 future。测试里让被测代码跑在专用运行时上再断言。</p>
+  <p>每个运行时都常开地记录注册的池之间“谁同步等待谁”：池 A 里的任务代码对池 B 调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，就记一条 A → B 的等待。记录的等待第一次成环（包括池等待自己）时，运行时在自有线程上打一条 SLF4J <code>WARN</code>。<code>executorWaitReport().cyclicComponents()</code> 随时可读，每个分量给出 <code>members()</code> 和一个具体的 <code>cycle()</code>，执行器用其全部 <code>ParId</code> 的集合表示；<code>toString()</code> 只打印计数。报告在运行时整个生命周期内累积，是结构性风险信号，不是死锁证明。它看不到直接提交给池的任务、锁、未注册的执行器，以及没有声明生产者 <code>Par</code> 的收养 future。测试里让被测代码跑在专用运行时上再断言。</p>
   <figure>
     <svg viewBox="0 0 660 210" role="img" aria-label="执行器等待图：io 与 cpu 互相等待成环，report 自环，http 与 api 指向 io 不成环">
       <defs>

@@ -33,7 +33,8 @@ mvn -f demo/pom.xml exec:java -Dexec.mainClass=demo.integration.BatchProcessingD
 
 ## Architecture Boundary
 
-The demo depends on the published library artifact and acts as an external consumer:
+The demo depends on the published library artifact and acts as an external consumer. It also
+binds `slf4j-simple` at runtime as the SLF4J provider, so the library's diagnostics are printed:
 
 ```text
 demo -> io.github.monadrome:parallel-in-scope
