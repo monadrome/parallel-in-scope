@@ -1,0 +1,21 @@
+.agents/skills/project-delivery/references/conventions.md
+  s_7f8fbef291a528::t_5bab7c3e2ecdcb 53,57-61
+AGENTS.md
+  s_7f8fbef291a528::t_ba50ca85aafa4d 136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "68a8124bf39c0b97e7aba17d28f419a2c7cc46e0",
+  "prompts": {},
+  "sessions": {
+    "s_7f8fbef291a528": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_21de1c59-04a1-4ae0-9a82-ea6635b8a8ff",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
