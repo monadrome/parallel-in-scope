@@ -298,25 +298,25 @@ the exception object, this future's own delivery marker, and its execution's abo
 MUST NOT read the token (to avoid racing the cascade):
 - A library-origin cancellation confirmation without suppressed (thrown after `Checkpoints`
   read a committed token, see the [interruption contract](interruption-contract.md#task-code-rules)) is
-  logged `FINE`;
+  logged `DEBUG`;
 - An `InterruptedException` without suppressed, where this future's cancellation interrupt was
   delivered to this run ([interruption contract](interruption-contract.md#cancel-interrupt-delivery)) and the thread's interrupt flag is clear
-  at recording time, is logged `FINE`. A JDK blocking call clears the flag when it throws for
+  at recording time, is logged `DEBUG`. A JDK blocking call clears the flag when it throws for
   interruption; a still-set flag means this exception is not the consumption of that interrupt
   (for example, close throwing another `InterruptedException` after the execution restored the
   flag);
 - Any failure without suppressed from an execution whose `Checkpoints.onCancellation` abort ran
-  is logged `FINE`: closing the resource under a blocked call is expected to make that call throw
+  is logged `DEBUG`: closing the resource under a blocked call is expected to make that call throw
   ([interruption contract](interruption-contract.md#checkpoint-waits)). The marker is written
   once at execution exit and read by the runner afterwards. For results it makes such an
   execution's value, or its failure when that is an `Exception`, attributed through the token as
   the cancellation; it never supplies a reason;
-- Everything else is `WARNING`: with suppressed, unmarked or wrapped cancellation exceptions,
+- Everything else is `WARN`: with suppressed, unmarked or wrapped cancellation exceptions,
   user-constructed `CancellationException`, and `InterruptedException` not delivered by the
   kernel.
 
 Accepted residual risk: after kernel delivery, with the flag cleared, an independently thrown
-`InterruptedException` without suppressed is also logged `FINE`; the cancellation is already
+`InterruptedException` without suppressed is also logged `DEBUG`; the cancellation is already
 committed and the result settled at that point, so the downgrade hides no result. Rejected:
 filtering by type (would hide close failures); adding a `TaskTermination` for "the execution
 observed the cancellation" (see [interruption contract](interruption-contract.md#task-code-rules)). `proposal:P0034`

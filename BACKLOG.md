@@ -20,7 +20,7 @@ entries harvested from reclassified proposals cite the retired proposal id.
   stable-shutdown diagnosis; a shutdown preflight is not race elimination
   (was P0021).
 - Measure TTL capture cost, preparation retention, simultaneous timeout
-  expiry, blocked JUL handlers, and cancellation-dispatch latency before
+  expiry, blocked logging backends, and cancellation-dispatch latency before
   writing performance numbers about full preparation or the sliding window;
   the window is not a global request or memory bound (was P0021).
 - Review task-group-cancellation and task-group-lifecycle for stale claims:

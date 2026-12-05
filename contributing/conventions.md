@@ -67,7 +67,8 @@ Java-specific bullets apply only to Java.
   the immutable type instead. Apply this to new declarations and to existing ones
   whose signature or implementation changes, not Javadoc-only edits; changing an
   existing public signature follows the public API rules below.
-- Logging goes through JUL (`java.util.logging.Logger`).
+- Logging goes through SLF4J's classic API (`org.slf4j.Logger`, one
+  `LoggerFactory.getLogger(Owner.class)` per class); no fluent API, `Marker`, or `MDC`.
 - Runtime checks follow Guava's conditional-failure taxonomy: caller violations
   use `Preconditions.checkArgument` for arguments, `checkState` for state, and
   `checkNotNull` for nulls (prefer over `Objects.requireNonNull`); dependency and

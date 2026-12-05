@@ -344,7 +344,7 @@ capture point outside `run()` (breaks I3, problem P9). The runtime therefore det
 wrappers at registration and probes executor capabilities on the unwrapped object:
 
 - **Detection and warning**: when the supplied executor is a TTL wrapper
-  (`TtlUnwrap.isWrapper`), registration logs one `WARNING` naming the Par id, stating the
+  (`TtlUnwrap.isWrapper`), registration logs one `WARN` naming the Par id, stating the
   double-capture cost (executor boundary + prepare) and the remedy — register the physical
   pool. Double capture comes from wrapping at the user's executor boundary, which the library
   cannot control; the warning is the only remedy. The warning is emitted from `ParRuntime`'s
