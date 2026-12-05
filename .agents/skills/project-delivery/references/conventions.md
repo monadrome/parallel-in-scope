@@ -52,8 +52,12 @@ Java-specific bullets apply only to Java.
   collection's element type, remains valid.
 - Prefer immutable data: `final` classes with `final` fields, and Guava immutable
   collections (`ImmutableList`, `ImmutableSet`, `ImmutableMap`) built with `copyOf`
-  or a builder, over `Collections.unmodifiable*` wrappers, which remain views of a
-  collection its owner can still mutate.
+  or a builder, over `Collections.unmodifiable*` wrappers. A wrapper does not copy:
+  it is a read-only view that changes with its backing collection, and its declared
+  type does not tell callers it is immutable. Guava immutable collections reject
+  null elements, keys, and values, so a collection whose contract allows them
+  (`TaskBatchResult` completions) keeps a defensive copy wrapped with
+  `Collections.unmodifiable*`.
 - Declare return types and fields as the most specific type whose contract adds or
   changes a behavior callers rely on: `ImmutableList` rather than `List`,
   `ListenableFuture` rather than `Future`. Implementation-only subtypes that add no
