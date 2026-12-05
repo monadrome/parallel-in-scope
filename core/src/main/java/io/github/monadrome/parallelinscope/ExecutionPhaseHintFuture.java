@@ -144,13 +144,11 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
         } catch (Throwable failure) {
             if (failure instanceof Error) {
                 try {
-                    if (LOGGER.isErrorEnabled()) {
-                        LOGGER.error(
-                                "executor handoff threw an Error; task '{}' never reached a worker and is failed as"
-                                        + " a submission failure",
-                                taskLabel(),
-                                failure);
-                    }
+                    LOGGER.error(
+                            "executor handoff threw an Error; task '{}' never reached a worker and is failed as"
+                                    + " a submission failure",
+                            taskLabel(),
+                            failure);
                 } catch (Throwable ignored) {
                 }
             }
@@ -254,10 +252,8 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             if (!setException(failure) && isCancelled()) {
                 try {
                     if (acknowledgesCancellation(failure)) {
-                        if (LOGGER.isDebugEnabled()) {
-                            LOGGER.debug("task '{}' failed after cancellation", taskLabel(), failure);
-                        }
-                    } else if (LOGGER.isWarnEnabled()) {
+                        LOGGER.debug("task '{}' failed after cancellation", taskLabel(), failure);
+                    } else {
                         LOGGER.warn("task '{}' failed after cancellation", taskLabel(), failure);
                     }
                 } catch (Throwable ignored) {
