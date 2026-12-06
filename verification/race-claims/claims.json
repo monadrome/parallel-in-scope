@@ -296,7 +296,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
       "mutations": [
         {
-          "find": "            runner = null;\n            while (interruptDeliveryInProgress) {\n                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));\n            }\n",
+          "find": "            runner = null;\n            awaitInterruptDelivery();\n",
           "replace": "            runner = null;\n"
         }
       ],
@@ -312,8 +312,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
       "mutations": [
         {
-          "find": "        interruptDeliveryInProgress = true;\n        try {\n            Thread executing = runner;\n            if (executing != null) {\n                cancellationInterruptDelivered = true;\n                executing.interrupt();\n            }\n        } finally {\n            interruptDeliveryInProgress = false;\n        }",
-          "replace": "        interruptDeliveryInProgress = true;\n        Thread executing = runner;\n        if (executing != null) {\n            cancellationInterruptDelivered = true;\n            executing.interrupt();\n        }\n        interruptDeliveryInProgress = false;"
+          "find": "        interruptDeliveryInProgress = true;\n        try {\n            Thread executing = runner;\n            if (executing != null) {\n                executing.interrupt();\n                cancellationInterruptDelivered = true;\n            }\n        } finally {\n            interruptDeliveryInProgress = false;\n        }",
+          "replace": "        interruptDeliveryInProgress = true;\n        Thread executing = runner;\n        if (executing != null) {\n            executing.interrupt();\n            cancellationInterruptDelivered = true;\n        }\n        interruptDeliveryInProgress = false;"
         }
       ],
       "tests": "ExecutionPhaseHintFutureTest#failedInterruptDeliveryDoesNotStrandTheRunner",
