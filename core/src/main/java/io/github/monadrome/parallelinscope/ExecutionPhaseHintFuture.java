@@ -149,16 +149,21 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             try {
                 reject(failure);
             } finally {
-                if (failure instanceof Error) {
-                    try {
-                        LOGGER.error(
-                                "executor handoff threw an Error; task '{}' never reached a worker and is failed"
-                                        + " as a submission failure",
-                                taskLabel(),
-                                failure);
-                    } catch (Throwable ignored) {
-                    }
-                }
+                logHandoffError(failure);
+            }
+        }
+    }
+
+    /** Logs an executor handoff {@code Error} after settlement; never throws. */
+    private void logHandoffError(Throwable failure) {
+        if (failure instanceof Error) {
+            try {
+                LOGGER.error(
+                        "executor handoff threw an Error; task '{}' never reached a worker and is failed"
+                                + " as a submission failure",
+                        taskLabel(),
+                        failure);
+            } catch (Throwable ignored) {
             }
         }
     }
@@ -329,12 +334,13 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
 
     /**
      * Waits until no cancellation interrupt delivery is in progress. Exit calls it after
-     * withdrawing the runner, so no delivery lands after the thread's flag is restored, and before
-     * reading {@link #cancellationInterruptDelivered}: a delivery that woke this run's blocking
-     * call registered before its interrupt (the interrupt synchronizes-with the woken call), so
-     * once it finishes the marker states whether {@code interrupt()} returned normally.
+     * withdrawing the runner, before reading {@link #cancellationInterruptDelivered}, and before
+     * restoring the thread's entry interrupt state.
      */
     private void awaitInterruptDelivery() {
+        /* A delivery that woke this run's blocking call registered before its interrupt (the
+         * interrupt synchronizes-with the woken call), so once this wait finishes the marker states
+         * whether interrupt() returned normally. */
         while (interruptDeliveryInProgress) {
             LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
         }
