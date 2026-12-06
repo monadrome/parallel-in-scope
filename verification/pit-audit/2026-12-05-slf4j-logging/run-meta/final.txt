@@ -1,0 +1,17 @@
+started: 2026-12-06T04:13:27Z
+commit: d70afc3bcdf6cf5537797deb7fa53812b38b806d
+working-tree-status:
+?? tools/
+java-home: /opt/homebrew/Cellar/openjdk@25/25.0.4.1/libexec/openjdk.jdk/Contents/Home
+openjdk version "25.0.4.1" 2026-08-18
+OpenJDK Runtime Environment Homebrew (build 25.0.4.1)
+OpenJDK 64-Bit Server VM Homebrew (build 25.0.4.1, mixed mode, sharing)
+scope: changed executable classes and nested implementations; all root-package tests
+classes: io.github.monadrome.parallelinscope.AdoptedSource,io.github.monadrome.parallelinscope.AdoptedSource$*,io.github.monadrome.parallelinscope.CancellationHooks,io.github.monadrome.parallelinscope.CancellationHooks$*,io.github.monadrome.parallelinscope.CancellationToken,io.github.monadrome.parallelinscope.CancellationToken$*,io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture,io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture$*,io.github.monadrome.parallelinscope.ExecutorWaitGraph,io.github.monadrome.parallelinscope.ExecutorWaitGraph$*,io.github.monadrome.parallelinscope.Par,io.github.monadrome.parallelinscope.Par$*,io.github.monadrome.parallelinscope.ParRuntime,io.github.monadrome.parallelinscope.ParRuntime$*,io.github.monadrome.parallelinscope.SlidingWindowSubmitter,io.github.monadrome.parallelinscope.SlidingWindowSubmitter$*,io.github.monadrome.parallelinscope.TaskGroup,io.github.monadrome.parallelinscope.TaskGroup$*,io.github.monadrome.parallelinscope.TaskObservation,io.github.monadrome.parallelinscope.TaskObservation$*
+mutators: CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS
+exclusions: Checkpoints changed only in Javadoc; demo/integrations/consumer outside core PIT
+no-history-input: true
+command: mvn -o -Ppitest -pl core clean test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage -DtargetClasses=io.github.monadrome.parallelinscope.AdoptedSource\,io.github.monadrome.parallelinscope.AdoptedSource\$\*\,io.github.monadrome.parallelinscope.CancellationHooks\,io.github.monadrome.parallelinscope.CancellationHooks\$\*\,io.github.monadrome.parallelinscope.CancellationToken\,io.github.monadrome.parallelinscope.CancellationToken\$\*\,io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture\,io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture\$\*\,io.github.monadrome.parallelinscope.ExecutorWaitGraph\,io.github.monadrome.parallelinscope.ExecutorWaitGraph\$\*\,io.github.monadrome.parallelinscope.Par\,io.github.monadrome.parallelinscope.Par\$\*\,io.github.monadrome.parallelinscope.ParRuntime\,io.github.monadrome.parallelinscope.ParRuntime\$\*\,io.github.monadrome.parallelinscope.SlidingWindowSubmitter\,io.github.monadrome.parallelinscope.SlidingWindowSubmitter\$\*\,io.github.monadrome.parallelinscope.TaskGroup\,io.github.monadrome.parallelinscope.TaskGroup\$\*\,io.github.monadrome.parallelinscope.TaskObservation\,io.github.monadrome.parallelinscope.TaskObservation\$\* -DtargetTests=io.github.monadrome.parallelinscope.\* -Dmutators=CONDITIONALS_BOUNDARY\,NEGATE_CONDITIONALS\,INCREMENTS\,INVERT_NEGS\,NULL_RETURNS\,FALSE_RETURNS\,TRUE_RETURNS\,PRIMITIVE_RETURNS\,EMPTY_RETURNS\,VOID_METHOD_CALLS -Dpitest.threads=8 -Dpitest.timeoutConstant=60000 -Dpitest.timeoutFactor=1.25
+finished: 2026-12-06T04:24:13Z
+exit-status: 0
+mutations-xml-archived: true
