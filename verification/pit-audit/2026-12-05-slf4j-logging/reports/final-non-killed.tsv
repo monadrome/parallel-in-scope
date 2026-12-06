@@ -1,0 +1,57 @@
+status	class	method	line	mutator	description	indexes	oldBase	oldHead	changedLine
+SURVIVED	io.github.monadrome.parallelinscope.TaskGroup	abandonStartup	805	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/CancellationToken::cancel	5	NO_COVERAGE	NO_COVERAGE	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.TaskGroup	abandonStartup	807	VoidMethodCallMutator	removed call to java/lang/Throwable::addSuppressed	17	NO_COVERAGE	NO_COVERAGE	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.TaskGroup	abandonStartup	813	VoidMethodCallMutator	removed call to java/lang/Throwable::addSuppressed	52	NO_COVERAGE	NO_COVERAGE	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.TaskGroup	awaitExecutionExit	483	BooleanTrueReturnValsMutator	replaced boolean return with true for io/github/monadrome/parallelinscope/TaskGroup::awaitExecutionExit	54	NO_COVERAGE	NO_COVERAGE	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskGroup	bindTokens	772	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/CancellationToken$RequestCancellationLink::sever	64	NO_COVERAGE	NO_COVERAGE	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskGroup	cancelGroupAndUnfinishedMembers	910	NegateConditionalsMutator	negated conditional	16	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskGroup	cancelGroupAndUnfinishedMembers	911	NegateConditionalsMutator	negated conditional	26	SURVIVED	SURVIVED	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.TaskGroup	cancelGroupAndUnfinishedMembers	912	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/CancellationToken::cancel	33	NO_COVERAGE	NO_COVERAGE	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.TaskGroup	cancelPrepared	702	NegateConditionalsMutator	negated conditional	30	NO_COVERAGE	NO_COVERAGE	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskGroup	converge	1004	NegateConditionalsMutator	negated conditional	45	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskGroup	memberAt	521	ConditionalsBoundaryMutator	changed conditional boundary	9	NO_COVERAGE	NO_COVERAGE	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskGroup	prepare	565	NegateConditionalsMutator	negated conditional	64	SURVIVED	SURVIVED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.TaskGroup	prepare	574	NegateConditionalsMutator	negated conditional	123	TIMED_OUT	TIMED_OUT	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.TaskGroup	prepare	604	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/TaskGroup::cancelPrepared	267	NO_COVERAGE	NO_COVERAGE	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskGroup	submitPrepared	830	NegateConditionalsMutator	negated conditional	28	SURVIVED	SURVIVED	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.TaskGroup	submitPrepared	831	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/TaskGroup::submitTerminalOnce	36	NO_COVERAGE	NO_COVERAGE	False
+SURVIVED	io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture	awaitInterruptDelivery	345	VoidMethodCallMutator	removed call to java/util/concurrent/locks/LockSupport::parkNanos	12	ABSENT	ABSENT	False
+SURVIVED	io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture	claimExecution	220	BooleanTrueReturnValsMutator	replaced boolean return with true for io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture::claimExecution	22	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture	claimSubmissionFailure	204	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/TaskObservation::publishSkipped	46	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture	lambda$create$1	78	BooleanTrueReturnValsMutator	replaced boolean return with true for io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture::lambda$create$1	4	NO_COVERAGE	NO_COVERAGE	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture	run	286	VoidMethodCallMutator	removed call to java/util/concurrent/atomic/AtomicReference::set	280	ABSENT	ABSENT	False
+SURVIVED	io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture	run	279	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/SubmissionScope::restore	322,247,157	ABSENT	ABSENT	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture	run	286	VoidMethodCallMutator	removed call to java/util/concurrent/atomic/AtomicReference::set	343	ABSENT	ABSENT	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture	run	286	VoidMethodCallMutator	removed call to java/util/concurrent/atomic/AtomicReference::set	355	ABSENT	ABSENT	False
+SURVIVED	io.github.monadrome.parallelinscope.CancellationToken	commitAncestorCancellation	544	BooleanFalseReturnValsMutator	replaced boolean return with false for io/github/monadrome/parallelinscope/CancellationToken::commitAncestorCancellation	33	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.ParRuntime	awaitQuiescence	376	ConditionalsBoundaryMutator	changed conditional boundary	28	SURVIVED	SURVIVED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.ParRuntime	awaitQuiescence	381	VoidMethodCallMutator	removed call to com/google/common/util/concurrent/Monitor::leave	56,44	KILLED	KILLED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.ParRuntime	enterAdmission	443	NegateConditionalsMutator	negated conditional	7	TIMED_OUT	TIMED_OUT	False
+TIMED_OUT	io.github.monadrome.parallelinscope.ParRuntime	enterAdmission	445	NegateConditionalsMutator	negated conditional	25	TIMED_OUT	TIMED_OUT	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.ParRuntime	enterAdmission	446	NegateConditionalsMutator	negated conditional	33	NO_COVERAGE	NO_COVERAGE	False
+NO_COVERAGE	io.github.monadrome.parallelinscope.ParRuntime	enterAdmission	447	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/ParRuntime::shutdownServicesWhenAdmissionsComplete	37	NO_COVERAGE	NO_COVERAGE	False
+TIMED_OUT	io.github.monadrome.parallelinscope.ParRuntime	lambda$trackExecutions$0	516	VoidMethodCallMutator	removed call to com/google/common/util/concurrent/Monitor::leave	17	TIMED_OUT	TIMED_OUT	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	drain	269	ConditionalsBoundaryMutator	changed conditional boundary	90	SURVIVED	SURVIVED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	drain	269	ConditionalsBoundaryMutator	changed conditional boundary	94	TIMED_OUT	KILLED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	drain	258	NegateConditionalsMutator	negated conditional	21	TIMED_OUT	TIMED_OUT	False
+TIMED_OUT	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	drain	258	NegateConditionalsMutator	negated conditional	25	TIMED_OUT	TIMED_OUT	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	drain	269	NegateConditionalsMutator	negated conditional	84	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	drain	269	NegateConditionalsMutator	negated conditional	90	SURVIVED	SURVIVED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	drain	269	NegateConditionalsMutator	negated conditional	94	TIMED_OUT	TIMED_OUT	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	handoff	296	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::settleFailure	67	ABSENT	ABSENT	True
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	handoff	310	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::settleSuccess	138	ABSENT	ABSENT	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	handoff	282	BooleanTrueReturnValsMutator	replaced boolean return with true for io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::handoff	10	NO_COVERAGE	NO_COVERAGE	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	handoff	300	BooleanTrueReturnValsMutator	replaced boolean return with true for io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::handoff	98	ABSENT	ABSENT	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	handoff	311	BooleanTrueReturnValsMutator	replaced boolean return with true for io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::handoff	142	ABSENT	ABSENT	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter$RefillDriver	handoff	326	BooleanTrueReturnValsMutator	replaced boolean return with true for io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::handoff	213	ABSENT	ABSENT	False
+SURVIVED	io.github.monadrome.parallelinscope.SlidingWindowSubmitter	abandonRemaining	392	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture::skipExecution	21	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.AdoptedSource	attach	63	VoidMethodCallMutator	removed call to com/google/common/base/Verify::verify	16	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.AdoptedSource	connect	73	VoidMethodCallMutator	removed call to com/google/common/base/Verify::verify	11	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.AdoptedSource	connect	75	VoidMethodCallMutator	removed call to com/google/common/base/Verify::verify	37	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskObservation	publishSkipped	120	VoidMethodCallMutator	removed call to com/google/common/base/Verify::verify	16	SURVIVED	SURVIVED	False
+SURVIVED	io.github.monadrome.parallelinscope.TaskObservation	publishSkipped	121	VoidMethodCallMutator	removed call to io/github/monadrome/parallelinscope/TaskObservation::publish	40	SURVIVED	SURVIVED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.ParRuntime$DispatchingScheduledExecutorService	lambda$schedule$0	551	VoidMethodCallMutator	removed call to java/util/concurrent/ExecutorService::execute	6	KILLED	KILLED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.CancellationHooks$WaitWindow	close	229	NegateConditionalsMutator	negated conditional	16	KILLED	KILLED	False
+SURVIVED	io.github.monadrome.parallelinscope.CancellationHooks$WaitWindow	close	230	VoidMethodCallMutator	removed call to java/lang/Thread::yield	19	SURVIVED	SURVIVED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.CancellationHooks$WaitWindow	fire	206	NegateConditionalsMutator	negated conditional	8	KILLED	KILLED	False
+TIMED_OUT	io.github.monadrome.parallelinscope.CancellationHooks$WaitWindow	fire	214	VoidMethodCallMutator	removed call to java/util/concurrent/atomic/AtomicInteger::set	34,23	KILLED	KILLED	False

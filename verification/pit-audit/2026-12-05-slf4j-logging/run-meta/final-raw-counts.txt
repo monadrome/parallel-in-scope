@@ -1,0 +1,2 @@
+Raw status counts: {'KILLED': 624, 'NO_COVERAGE': 12, 'SURVIVED': 31, 'TIMED_OUT': 13}
+Total: 680
