@@ -63,6 +63,18 @@ entries harvested from reclassified proposals cite the retired proposal id.
 - Pin GitHub Actions revisions, align the POM SCM tag with source identity,
   and decide Automatic-Module-Name only when a real JPMS downstream exists;
   reproducibility claims need two clean rebuilds compared (was P0023).
+- Plan the docs-site move off Material for MkDocs before its end of life on
+  2027-05-05 (https://zensical.org/upcoming-changes/). Its successor, Zensical,
+  cannot build this site yet: it does not support `mkdocs-static-i18n`, which
+  builds the `en`/`zh` folders, the `zh` navigation, and the language switch
+  (https://github.com/zensical/backlog/issues/1, open as of 2026-12-06). It also
+  ignores the search plugin's `jieba_dict` settings, so check Chinese search
+  quality. Until then, keep taking 9.8.x security patches. When that backlog item
+  lands, run `zensical build` on a branch and compare both locales' pages,
+  navigation, search, and the `zh-CN` redirects. Re-check by 2027-03 at the
+  latest. If i18n support is still missing, choose between pinning the last
+  Material release, splitting the build per locale, and another multilingual
+  generator.
 - Measure before choosing any of: a shared name index for
   `TaskGroupResult`/`GroupValues` lookups, cached `terminationKindCounts`,
   member-value double-fold elimination, or derived projections for frequent
