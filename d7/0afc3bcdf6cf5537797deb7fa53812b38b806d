@@ -1,0 +1,22 @@
+design/runner-interrupt-explainer.html
+  s_dc7bb8cd3af8b8::t_509a3f42cf5662 318-320
+  s_dc7bb8cd3af8b8::t_9aca94ea2af849 404-405
+  s_dc7bb8cd3af8b8::t_b9c7a87ae2d603 363-364
+  s_dc7bb8cd3af8b8::t_13cd20a69eddeb 383-386
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "d70afc3bcdf6cf5537797deb7fa53812b38b806d",
+  "prompts": {},
+  "sessions": {
+    "s_dc7bb8cd3af8b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b35d9e03-206f-4a43-b2c0-046c457e1dd2",
+        "model": "kimi-code-cn/k3.1-pro"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
