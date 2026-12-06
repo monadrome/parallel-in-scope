@@ -29,7 +29,7 @@ Read only the section matching the operation. This is not authorization to relea
   `.github/workflows/greetings.yml` from the default branch, so sync that file to
   `main` as a maintainer action. GitHub blocks `pull_request_target` on public
   repositories unless an Actions event policy allows it; without that policy every
-  pull request shows a Greetings `startup_failure`.
+  newly opened pull request shows a Greetings `startup_failure`.
 
 ## Issue Tracking
 
