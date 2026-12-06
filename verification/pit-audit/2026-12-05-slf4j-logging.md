@@ -66,6 +66,15 @@ Six final mutants are on lines added by the PR. Five are `KILLED`; one is proven
 The equivalent survivor is the **initial-window** `settleFailure` call, not the refill call. The
 refill removal is independently killed.
 
+The table counts only new code. One more final survivor sits on a new-side line that carries moved
+code: removing `LockSupport.parkNanos` in `ExecutionPhaseHintFuture#awaitInterruptDelivery`, line
+345. `bbfe8376` extracted the existing delivery wait loop from `run()` into that method without
+changing it. The same mutant is `NO_COVERAGE` in `base.xml` (`run`, line 266) and `SURVIVED` in
+`head.xml` (`run`, line 267). Without the park, the wait becomes a busy spin that still ends when the
+delivery finishes, so no test observes it. It is not claimed equivalent. It stays an unresolved
+class-wide entry in `reports/final-dispositions.tsv`. Killing it would need a test that observes CPU
+use or scheduling while a delivery is in progress.
+
 ### Equivalence proof for initial-window `settleFailure`
 
 The initial-window catch first settles every affected element with
@@ -239,7 +248,8 @@ than passing independently of the provider.
 ## Status
 
 - **Added-line scope: pass.** Five added-line mutants are killed and the remaining survivor has an
-  explicit observable-equivalence proof. Fresh provider reverse verification also passes.
+  explicit observable-equivalence proof. The moved `awaitInterruptDelivery` park survivor is a
+  pre-existing residual, not new code. Fresh provider reverse verification also passes.
 - **Timeouts: pass with accepted exceptions, subject to the approval recorded above.** Ten are
   accepted as expected mutation-induced liveness, three are detected on rerun, and the raw statuses are
   unchanged. If the approval is withdrawn, the ten revert to `inconclusive`.
