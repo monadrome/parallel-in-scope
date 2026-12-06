@@ -1,6 +1,18 @@
 name: Greetings
 
-on: [pull_request_target, issues]
+# pull_request_target is required: a first pull request usually comes from a fork, and only this
+# event gives the job a token that can comment on it. The job checks out and runs no pull request
+# code, and the script reads only numbers and account ids from the event payload. GitHub blocks
+# pull_request_target on public repositories unless an Actions event policy allows it, and it
+# reads this file from the default branch, so a change here takes effect only after it is synced
+# to main.
+on:
+  pull_request_target:
+    types: [opened]
+  issues:
+    types: [opened]
+
+permissions: {}
 
 jobs:
   greeting:
@@ -9,8 +21,48 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-    - uses: actions/first-interaction@v3
+    # actions/first-interaction@v3 is not used: it treats an author with no earlier issue as a
+    # first-time pull request author, and it counts every earlier pull request in the repository
+    # rather than the author's own. This step greets an author only on their first item of the
+    # same kind: their first issue, or their first pull request.
+    - uses: actions/github-script@v9
       with:
-        repo-token: ${{ secrets.GITHUB_TOKEN }}
-        issue-message: "👋 Thanks for opening your first issue! We appreciate your feedback. A maintainer will review it soon."
-        pr-message: "👋 Thanks for your first pull request! A maintainer will review it soon."
+        script: |
+          const marker = '<!-- greetings:first-item -->';
+          const isPullRequest = context.eventName === 'pull_request_target';
+          const item = isPullRequest ? context.payload.pull_request : context.payload.issue;
+          const repo = { owner: context.repo.owner, repo: context.repo.repo };
+          // A login can change after the event; the account id cannot.
+          const { data: author } = await github.request('GET /user/{account_id}', { account_id: item.user.id });
+          const items = await github.paginate(github.rest.issues.listForRepo, {
+            ...repo,
+            creator: author.login,
+            state: 'all',
+            per_page: 100,
+          });
+          const earlier = items.filter((other) =>
+            other.user.id === item.user.id
+              && other.number < item.number
+              && (other.pull_request !== undefined) === isPullRequest);
+          if (earlier.length > 0) {
+            core.info(`Skipping: ${author.login} opened #${earlier[0].number} earlier`);
+            return;
+          }
+          // A rerun of this job must not greet the same item twice.
+          const comments = await github.paginate(github.rest.issues.listComments, {
+            ...repo,
+            issue_number: item.number,
+            per_page: 100,
+          });
+          if (comments.some((comment) => comment.body?.includes(marker))) {
+            core.info(`Skipping: #${item.number} is already greeted`);
+            return;
+          }
+          await github.rest.issues.createComment({
+            ...repo,
+            issue_number: item.number,
+            body: (isPullRequest
+              ? '👋 Thanks for your first pull request! A maintainer will review it soon.'
+              : '👋 Thanks for opening your first issue! We appreciate your feedback. A maintainer will review it soon.')
+              + '\n\n' + marker,
+          });
