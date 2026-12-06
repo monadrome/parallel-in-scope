@@ -1,0 +1,19 @@
+demo/pom.xml
+  s_be97af53faaa2d::t_8ebbb0d3dd3e15 95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "328765506e86fd8d04ab4b37f82d940442baca27",
+  "prompts": {},
+  "sessions": {
+    "s_be97af53faaa2d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8837a161-a1d5-4ca1-8081-3ee081abfa76",
+        "model": "ctrip-ada/claude-kr-claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
