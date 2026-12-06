@@ -1,0 +1,19 @@
+BACKLOG.md
+  s_be97af53faaa2d::t_e68d5f01fcfb1c 70-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "55159e0ed3a8fa509187ae4958ad1061f4c5fe9d",
+  "prompts": {},
+  "sessions": {
+    "s_be97af53faaa2d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8837a161-a1d5-4ca1-8081-3ee081abfa76",
+        "model": "ctrip-ada/claude-kr-claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
