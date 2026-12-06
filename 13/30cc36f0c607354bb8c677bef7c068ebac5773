@@ -1,0 +1,19 @@
+ledger/2026-12-06-ci-greetings-pull-request-target.json
+  s_0803078e85da21::t_1ad56753dc7da4 1-291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "1330cc36f0c607354bb8c677bef7c068ebac5773",
+  "prompts": {},
+  "sessions": {
+    "s_0803078e85da21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "056d503a-4cbd-41d5-89be-01ae9d38bb93",
+        "model": "ctrip-ada/claude-kr-claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
