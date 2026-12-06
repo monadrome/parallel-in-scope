@@ -1,0 +1,21 @@
+contributing/operations.md
+  s_7f8fbef291a528::t_f61af7fd992179 28-32
+.github/workflows/greetings.yml
+  s_7f8fbef291a528::t_a6d37257a9fcd7 3-14,25-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "42b99ee92be8c9b7a52eae3d65118d144ebcacc3",
+  "prompts": {},
+  "sessions": {
+    "s_7f8fbef291a528": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_21de1c59-04a1-4ae0-9a82-ea6635b8a8ff",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
