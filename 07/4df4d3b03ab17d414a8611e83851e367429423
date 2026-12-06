@@ -1,0 +1,20 @@
+verification/pit-audit/2026-12-05-slf4j-logging.md
+  s_be97af53faaa2d::t_ded6414be2c210 251-252
+  s_be97af53faaa2d::t_2684ccb98b73f6 69-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "074df4d3b03ab17d414a8611e83851e367429423",
+  "prompts": {},
+  "sessions": {
+    "s_be97af53faaa2d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8837a161-a1d5-4ca1-8081-3ee081abfa76",
+        "model": "ctrip-ada/claude-kr-claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
