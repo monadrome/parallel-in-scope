@@ -40,9 +40,11 @@ not final evidence: later commits changed executable code and tests as well as d
 | `6cce92c5` | historical head only | `reports/head.xml` | 758 | 539 KILLED, 84 SURVIVED, 109 NO_COVERAGE, 26 TIMED_OUT |
 | development base | historical comparison only | `reports/base.xml` | 757 | 534 KILLED, 86 SURVIVED, 109 NO_COVERAGE, 28 TIMED_OUT |
 
-Maven exited 0, but the final XML root is `<mutations partial="true">`. The 13 raw `TIMED_OUT`
-entries remain timeouts; neither the exit status nor PIT's detected/undetected attributes converts
-them to kills. Raw counts are also frozen in `run-meta/final-raw-counts.txt`.
+Maven exited 0. PIT's console headline `Killed 637` includes all 13 raw `TIMED_OUT` entries because
+their XML has `detected='true'`; this audit preserves them as 624 `KILLED` plus 13 `TIMED_OUT`
+rather than rewriting the raw statuses. The XML root's `<mutations partial="true">` is PIT's
+coverage-report flag, not evidence that the run was interrupted. Raw counts are also frozen in
+`run-meta/final-raw-counts.txt`.
 
 `reports/final-non-killed.tsv` preserves every non-killed identity and its old-base comparison.
 `reports/final-dispositions.tsv` adds a disposition, evidence, and next action to every one of the
