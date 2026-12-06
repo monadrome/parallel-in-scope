@@ -1,0 +1,21 @@
+verification/pit-audit/2026-12-05-slf4j-logging.md
+  s_4918b17f492122::t_0b3224fe764766 43-47
+verification/pit-audit/2026-12-05-slf4j-logging/SHA256SUMS
+  s_4918b17f492122::t_97be88bda7fe29 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "310869dff494380dc0aa7fc8cc2909c9cc8d158a",
+  "prompts": {},
+  "sessions": {
+    "s_4918b17f492122": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fe389d9-85d0-4817-b6b5-4c935d0236f8",
+        "model": "kimi-code-cn/k3.1-pro"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
