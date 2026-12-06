@@ -1,0 +1,19 @@
+adr/0017-slf4j-core-logging.md
+  s_3dee3fd666a1ce::t_259ee7d0a25c2d 1-41,44-46,51-108,117-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "605d1c7e7610145993e302ce62f0ed658cddcc5d",
+  "prompts": {},
+  "sessions": {
+    "s_3dee3fd666a1ce": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_63226f15-3cb1-47e4-a796-7905be2e97b2",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}

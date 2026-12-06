@@ -1,0 +1,21 @@
+adr/0017-slf4j-core-logging.md
+  s_3dee3fd666a1ce::t_259ee7d0a25c2d 1-41,46-48,53-110,120-135
+verification/pit-audit/2026-12-05-slf4j-logging.md
+  s_3dee3fd666a1ce::t_f05066acb3632d 1-16,21-25,29-34,37-39,46-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "4071f540dcad8515b2bd35d805f6fe7d5e933f3a",
+  "prompts": {},
+  "sessions": {
+    "s_3dee3fd666a1ce": {
+      "agent_id": {
+        "tool": "kiro-desktop",
+        "id": "sess_63226f15-3cb1-47e4-a796-7905be2e97b2",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
