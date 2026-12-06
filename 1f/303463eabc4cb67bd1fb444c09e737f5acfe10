@@ -1,0 +1,40 @@
+verification/pit-audit/2026-12-05-slf4j-logging/SHA256SUMS
+  s_dc7bb8cd3af8b8::t_3253cda7dcb5b6 3-5,8-13,17-18
+verification/pit-audit/2026-12-05-slf4j-logging/reports/final.xml
+  s_dc7bb8cd3af8b8::t_aa6e847bc7fe9b 1-683
+verification/pit-audit/2026-12-05-slf4j-logging/run-meta/final.txt
+  s_dc7bb8cd3af8b8::t_aa6e847bc7fe9b 1-17
+verification/pit-audit/2026-12-05-slf4j-logging/logs/slf4j-nop-reverse-final.log
+  s_dc7bb8cd3af8b8::t_d4e95bd234077b 1-473
+verification/pit-audit/2026-12-05-slf4j-logging/logs/handoff-restored.log
+  s_dc7bb8cd3af8b8::t_aa6e847bc7fe9b 1-1272
+verification/pit-audit/2026-12-05-slf4j-logging/reports/final-dispositions.tsv
+  s_dc7bb8cd3af8b8::t_d4e95bd234077b 1-57
+verification/pit-audit/2026-12-05-slf4j-logging.md
+  s_dc7bb8cd3af8b8::t_14f766f17f64ff 29-30
+  s_dc7bb8cd3af8b8::t_c70753b2d31bf5 5-9,11-14,16-21,23-28,31-133,137-141
+verification/pit-audit/2026-12-05-slf4j-logging/logs/slf4j-provider-restored-final.log
+  s_dc7bb8cd3af8b8::t_d4e95bd234077b 1-2500
+verification/pit-audit/2026-12-05-slf4j-logging/logs/initial-settle-failure-equivalence.log
+  s_dc7bb8cd3af8b8::t_aa6e847bc7fe9b 1-790
+verification/pit-audit/2026-12-05-slf4j-logging/run-meta/final-raw-counts.txt
+  s_dc7bb8cd3af8b8::t_aa6e847bc7fe9b 1-2
+verification/pit-audit/2026-12-05-slf4j-logging/reports/final-non-killed.tsv
+  s_dc7bb8cd3af8b8::t_aa6e847bc7fe9b 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "1f303463eabc4cb67bd1fb444c09e737f5acfe10",
+  "prompts": {},
+  "sessions": {
+    "s_dc7bb8cd3af8b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b35d9e03-206f-4a43-b2c0-046c457e1dd2",
+        "model": "kimi-code-cn/k3.1-pro"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
