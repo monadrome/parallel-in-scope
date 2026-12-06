@@ -315,7 +315,9 @@ entry state is not the same as saving an observed interruption, and it lives onl
         { who: "cancel", line: "t3", text: "Reads runner = worker." },
         { who: "cancel", line: "t5", text: "Preempted before executing.interrupt(); the delivery marker is still false." },
         { who: "worker", line: "r14", text: "A's body returns; set() loses to the cancellation." },
-        { who: "worker", line: "r23", text: "Releases task resources, then withdraws the runner.", st: { runner: "null" } },
+        { who: "worker", line: "r21", text: "Releases the task callable." },
+        { who: "worker", line: "r22", text: "Releases the execution record." },
+        { who: "worker", line: "r23", text: "Withdraws the runner.", st: { runner: "null" } },
         { who: "worker", line: "r24", text: "awaitInterruptDelivery() sees the registration and parks, still inside A's run()." },
         { who: "cancel", line: "t5", text: "executing.interrupt(): the flag lands while the worker is still in A.", st: { flag: "true" } },
         { who: "cancel", line: "t6", text: "interrupt() returned normally: records the delivery for late-failure classification.", st: { deliv: "true" } },
@@ -358,7 +360,8 @@ entry state is not the same as saving an observed interruption, and it lives onl
         { who: "worker", line: "r6", text: "Publishes A.runner = worker.", st: { runner: "worker" } },
         { who: "worker", line: "r9", text: "isCancelled() is true: the cancellation preceded the runner read, which preceded this publication." },
         { who: "worker", line: "r13", text: "The body is not called." },
-        { who: "worker", line: "r23", text: "Withdraws the runner; the wait loop sees false.", st: { runner: "null" } },
+        { who: "worker", line: "r23", text: "Withdraws the runner.", st: { runner: "null" } },
+        { who: "worker", line: "r24", text: "The delivery wait sees false and returns immediately." },
         { who: "worker", line: "r35", text: "Restores the entry state and returns.", st: { task: "next task" }, verdict: "good" }
       ],
       done: { kind: "good", text: "Nothing was delivered and the body never ran. A cancellation before run() starts moves the phase to CANCELLED_BEFORE_RUN, and run() returns at its first line." }
@@ -377,7 +380,10 @@ entry state is not the same as saving an observed interruption, and it lives onl
         { who: "worker", line: "t9", text: "finally: delivery finished, before control returns to the body.", st: { prog: "false" } },
         { who: "worker", line: "r17", text: "A's next blocking call throws InterruptedException (which clears the flag); setException loses to the cancellation.", st: { flag: "false" } },
         { who: "worker", line: "r18", text: "Retains the late failure instead of logging it inside the catch." },
-        { who: "worker", line: "r23", text: "Releases task resources, withdraws the runner, and finishes the delivery wait.", st: { runner: "null" } },
+        { who: "worker", line: "r21", text: "Releases the task callable." },
+        { who: "worker", line: "r22", text: "Releases the execution record." },
+        { who: "worker", line: "r23", text: "Withdraws the runner.", st: { runner: "null" } },
+        { who: "worker", line: "r24", text: "Delivery already finished on this thread, so the wait returns immediately." },
         { who: "worker", line: "r26", text: "logLateFailure: InterruptedException, delivery recorded, flag clear: debug." },
         { who: "worker", line: "r35", text: "Restores the entry state and returns.", st: { task: "next task" }, verdict: "good" }
       ],
@@ -395,7 +401,8 @@ entry state is not the same as saving an observed interruption, and it lives onl
         { who: "cancel", line: "t5", text: "executing.interrupt() throws on this thread. The worker is not interrupted and the marker is not written." },
         { who: "cancel", line: "t9", text: "finally: delivery finished, then the exception propagates to the canceller.", st: { prog: "false" } },
         { who: "worker", line: "r14", text: "A's body continues uninterrupted and returns; set() loses to the cancellation." },
-        { who: "worker", line: "r24", text: "Withdraws the runner; the wait loop sees false and does not hang.", st: { runner: "null" } },
+        { who: "worker", line: "r23", text: "Withdraws the runner.", st: { runner: "null" } },
+        { who: "worker", line: "r24", text: "The delivery wait sees false and returns without hanging." },
         { who: "worker", line: "r35", text: "Restores the entry state and returns; B starts with a clear flag.", st: { task: "B" }, verdict: "good" }
       ],
       done: { kind: "neutral", text: "Handoff stays safe. The delivery failure is the canceller's exception, not an InterruptedException in A; completion notification must be checked separately." }
