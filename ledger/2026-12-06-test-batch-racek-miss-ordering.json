@@ -13,31 +13,80 @@
   },
   "change": {
     "commits": [
-      "test: settle the tolerated miss before the raceK quorum"
+      "test: settle the tolerated miss before the raceK quorum",
+      "chore: record delivery test-batch-racek-miss-ordering",
+      "test: pin a tolerated raceK miss after an accepted success",
+      "test: archive the QuorumRace PIT run for the raceK miss-ordering tests"
     ],
-    "files": 1,
-    "insertions": 11,
+    "files": 7,
+    "insertions": 207,
     "deletions": 2
   },
   "reviews": {
-    "adversarial": [],
-    "refactoring": []
+    "adversarial": [
+      {
+        "runId": "batch-racek-flake-64be2a32-20261206-112939-60e104",
+        "status": "completed",
+        "systems": [
+          {
+            "agent": "claude",
+            "status": "completed",
+            "attempts": 1,
+            "durationMs": 1314159,
+            "findings": {
+              "total": 3,
+              "adjudicated": 3,
+              "confirmed": 3,
+              "rejected": 0,
+              "neutral": 0,
+              "uncertain": 0,
+              "pending": 0
+            },
+            "usage": null
+          }
+        ],
+        "clusters": {
+          "total": 3,
+          "adjudicated": 3,
+          "confirmed": 3,
+          "rejected": 0,
+          "neutral": 0,
+          "uncertain": 0,
+          "pending": 0
+        },
+        "usage": {
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": null,
+          "systemsWithUsage": 0,
+          "systemsTotal": 1,
+          "costsByCurrency": []
+        }
+      }
+    ],
+    "refactoring": [
+      {
+        "run": "refactoring-test-batch-racek-miss-ordering-2026-12-06",
+        "head": "64be2a32e1db33cacadcec31cf16fafc8bd5c89b",
+        "incompleteAgents": 0,
+        "findings": []
+      }
+    ]
   },
   "gates": {
     "failures": {}
   },
   "pit": [
     {
-      "source": "core/target/pit-reports/mutations.xml",
+      "source": "verification/pit-audit/2026-12-06-batch-racek-miss-ordering/reports/final.xml",
       "statuses": {
-        "KILLED": 19,
-        "NO_COVERAGE": 2,
-        "SURVIVED": 3,
-        "TIMED_OUT": 5
+        "KILLED": 30,
+        "NO_COVERAGE": 1,
+        "SURVIVED": 3
       },
-      "total": 29,
-      "inconclusive": 5,
-      "inconclusiveRate": 0.1724
+      "total": 34,
+      "inconclusive": 0,
+      "inconclusiveRate": 0.0
     }
   ],
   "interventions": {
@@ -49,5 +98,5 @@
     "cost": null,
     "currency": null
   },
-  "notes": "refactoring review and independent review blocked: Kimi, GLM, Kiro quotas exhausted"
+  "notes": "assurance: SKIPPED (test-only; the two tests pin both miss orders, no raceK evidence weakened); review seat Claude Sonnet 5.5 max effort, three P3 findings confirmed and fixed"
 }
