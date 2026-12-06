@@ -1,0 +1,22 @@
+verification/pit-audit/2026-12-06-batch-racek-miss-ordering/run-meta/final.txt
+  s_0803078e85da21::t_95da111ca9adb2 1-7
+verification/pit-audit/2026-12-06-batch-racek-miss-ordering.md
+  s_0803078e85da21::t_3560c2119cf4b4 52-54
+  s_0803078e85da21::t_5c84e3dd8785c2 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "678f79414ad050ca5304cfac59981d27cdf4237f",
+  "prompts": {},
+  "sessions": {
+    "s_0803078e85da21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "056d503a-4cbd-41d5-89be-01ae9d38bb93",
+        "model": "ctrip-ada/claude-kr-claude-opus-5.5"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
