@@ -114,10 +114,17 @@ class BatchRaceKTest {
         assertThat(race.completions()).hasSize(3).doesNotContainNull();
     }
 
-    /** A fast failure does not defeat the race while two successes remain reachable. */
+    /**
+     * A failure does not defeat the race while two successes remain reachable. The successes wait
+     * until the failing candidate's run has returned, so the miss settles before the quorum and
+     * cannot be cancelled with {@code QUORUM_REACHED} instead.
+     */
     @Test
     void aMissIsToleratedWhileKSuccessesRemainReachable() {
-        Par replicas = par(3);
+        pool = Executors.newFixedThreadPool(3);
+        SettleSignallingExecutor settling = new SettleSignallingExecutor(pool, 3);
+        runtime = ParRuntime.builder().register(ParId.of("pool"), settling).build();
+        Par replicas = runtime.par(ParId.of("pool"));
         IllegalStateException unavailable = new IllegalStateException("replica down");
 
         BatchRaceResult<String> race = replicas.raceK(
@@ -125,8 +132,10 @@ class BatchRaceKTest {
                 Arrays.asList("down", "b", "c"),
                 replica -> {
                     if (replica.equals("down")) {
+                        settling.markCurrentRun();
                         throw unavailable;
                     }
+                    SettleSignallingExecutor.await(settling.markedRunReturned());
                     return "reply-" + replica;
                 },
                 BatchOptions.timeout("read", TIMEOUT));
