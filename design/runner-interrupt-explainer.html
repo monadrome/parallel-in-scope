@@ -162,8 +162,8 @@ needs no migration.</p>
       </table>
       <div class="verdict neutral" id="verdict"></div>
     </div>
-    <pre class="code" id="code-interrupt"><span class="cap">ExecutionPhaseHintFuture.interruptTask() (cancelling thread)</span><span class="l" data-line="t0">@Override</span><span class="l" data-line="t0b">protected void interruptTask() {</span><span class="l" data-line="t1">    interruptDeliveryInProgress = true;</span><span class="l" data-line="t2">    try {</span><span class="l" data-line="t3">        Thread executing = runner;</span><span class="l" data-line="t4">        if (executing != null) {</span><span class="l" data-line="t5">            cancellationInterruptDelivered = true;</span><span class="l" data-line="t6">            executing.interrupt();</span><span class="l" data-line="t7">        }</span><span class="l" data-line="t8">    } finally {</span><span class="l" data-line="t9">        interruptDeliveryInProgress = false;</span><span class="l" data-line="t10">    }</span><span class="l" data-line="t11">}</span></pre>
-    <pre class="code" id="code-run"><span class="cap">ExecutionPhaseHintFuture.run() (worker thread), unrelated lines elided</span><span class="l" data-line="r0">public void run() {</span><span class="l" data-line="r1">    if (!phase.compareAndSet(ExecutionPhase.SUBMITTED, ExecutionPhase.RUNNING)) {</span><span class="l" data-line="r2">        return;</span><span class="l" data-line="r3">    }</span><span class="l" data-line="r4">    boolean interruptedOnEntry = Thread.interrupted();</span><span class="l" data-line="r5">    // ... borrowed SubmissionScope saved and cleared</span><span class="l" data-line="r6">    runner = Thread.currentThread();</span><span class="l" data-line="r7">    boolean skipped = !claimExecution();</span><span class="l" data-line="r8">    Callable&lt;V&gt; taskCode = callable;</span><span class="l" data-line="r9">    boolean cancelled = isCancelled();</span><span class="l" data-line="r10">    // ... inline guard</span><span class="l" data-line="r11">    try {</span><span class="l" data-line="r12">        // ... inline violation branch</span><span class="l" data-line="r13">        } else if (!skipped &amp;&amp; !cancelled &amp;&amp; taskCode != null) {</span><span class="l" data-line="r14">            set(taskCode.call());</span><span class="l" data-line="r15">        }</span><span class="l" data-line="r16">    } catch (Throwable failure) {</span><span class="l" data-line="r17">        if (!setException(failure) &amp;&amp; isCancelled()) {</span><span class="l" data-line="r18">            // ... debug if acknowledgesCancellation(failure), else warn</span><span class="l" data-line="r19">        }</span><span class="l" data-line="r20">    } finally {</span><span class="l" data-line="r21">        releaseCallable();</span><span class="l" data-line="r22">        releaseExecution();</span><span class="l" data-line="r23">        runner = null;</span><span class="l" data-line="r24">        while (interruptDeliveryInProgress) {</span><span class="l" data-line="r25">            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));</span><span class="l" data-line="r26">        }</span><span class="l" data-line="r27">        try {</span><span class="l" data-line="r28">            SubmissionScope.restore(borrowedScope);</span><span class="l" data-line="r29">            if (interruptedOnEntry) {</span><span class="l" data-line="r30">                Thread.currentThread().interrupt();</span><span class="l" data-line="r31">            } else {</span><span class="l" data-line="r32">                Thread.interrupted();</span><span class="l" data-line="r33">            }</span><span class="l" data-line="r34">        } finally {</span><span class="l" data-line="r35">            phase.set(ExecutionPhase.TERMINAL);</span><span class="l" data-line="r36">        }</span><span class="l" data-line="r37">    }</span><span class="l" data-line="r38">}</span></pre>
+    <pre class="code" id="code-interrupt"><span class="cap">ExecutionPhaseHintFuture.interruptTask() (cancelling thread)</span><span class="l" data-line="t0">@Override</span><span class="l" data-line="t0b">protected void interruptTask() {</span><span class="l" data-line="t1">    interruptDeliveryInProgress = true;</span><span class="l" data-line="t2">    try {</span><span class="l" data-line="t3">        Thread executing = runner;</span><span class="l" data-line="t4">        if (executing != null) {</span><span class="l" data-line="t5">            executing.interrupt();</span><span class="l" data-line="t6">            cancellationInterruptDelivered = true;</span><span class="l" data-line="t7">        }</span><span class="l" data-line="t8">    } finally {</span><span class="l" data-line="t9">        interruptDeliveryInProgress = false;</span><span class="l" data-line="t10">    }</span><span class="l" data-line="t11">}</span></pre>
+    <pre class="code" id="code-run"><span class="cap">ExecutionPhaseHintFuture.run() (worker thread), unrelated lines elided</span><span class="l" data-line="r0">public void run() {</span><span class="l" data-line="r1">    if (!phase.compareAndSet(ExecutionPhase.SUBMITTED, ExecutionPhase.RUNNING)) {</span><span class="l" data-line="r2">        return;</span><span class="l" data-line="r3">    }</span><span class="l" data-line="r4">    boolean interruptedOnEntry = Thread.interrupted();</span><span class="l" data-line="r5">    // ... borrowed SubmissionScope saved and cleared</span><span class="l" data-line="r6">    runner = Thread.currentThread();</span><span class="l" data-line="r7">    boolean skipped = !claimExecution();</span><span class="l" data-line="r8">    Callable&lt;V&gt; taskCode = callable;</span><span class="l" data-line="r9">    boolean cancelled = isCancelled();</span><span class="l" data-line="r10">    // ... inline guard</span><span class="l" data-line="r10b">    Throwable lateFailure = null;</span><span class="l" data-line="r11">    try {</span><span class="l" data-line="r12">        // ... inline violation branch</span><span class="l" data-line="r13">        } else if (!skipped &amp;&amp; !cancelled &amp;&amp; taskCode != null) {</span><span class="l" data-line="r14">            set(taskCode.call());</span><span class="l" data-line="r15">        }</span><span class="l" data-line="r16">    } catch (Throwable failure) {</span><span class="l" data-line="r17">        if (!setException(failure) &amp;&amp; isCancelled()) {</span><span class="l" data-line="r18">            lateFailure = failure;</span><span class="l" data-line="r19">        }</span><span class="l" data-line="r20">    } finally {</span><span class="l" data-line="r21">        releaseCallable();</span><span class="l" data-line="r22">        releaseExecution();</span><span class="l" data-line="r23">        runner = null;</span><span class="l" data-line="r24">        awaitInterruptDelivery();</span><span class="l" data-line="r25">        if (lateFailure != null) {</span><span class="l" data-line="r26">            logLateFailure(lateFailure);</span><span class="l" data-line="r26b">        }</span><span class="l" data-line="r27">        try {</span><span class="l" data-line="r28">            SubmissionScope.restore(borrowedScope);</span><span class="l" data-line="r29">            if (interruptedOnEntry) {</span><span class="l" data-line="r30">                Thread.currentThread().interrupt();</span><span class="l" data-line="r31">            } else {</span><span class="l" data-line="r32">                Thread.interrupted();</span><span class="l" data-line="r33">            }</span><span class="l" data-line="r34">        } finally {</span><span class="l" data-line="r35">            phase.set(ExecutionPhase.TERMINAL);</span><span class="l" data-line="r36">        }</span><span class="l" data-line="r37">    }</span><span class="l" data-line="r38">}</span></pre>
     <p class="legend" id="legend"></p>
   </div>
 </div>
@@ -208,13 +208,20 @@ handoff.</p>
 
 <h2 id="log-level">4. Late-failure log level</h2>
 <p>When the body throws after the future has already settled as cancelled,
-<code>setException(failure)</code> returns <code>false</code> and <code>run()</code> logs the failure
-at the level <code>acknowledgesCancellation(failure)</code> selects. The same handshake supplies the evidence for that choice:
+<code>setException(failure)</code> returns <code>false</code> and <code>run()</code> retains the
+failure in <code>lateFailure</code>. Its <code>finally</code> block releases the callable and
+execution record, withdraws the runner, and waits for delivery to finish; only then does
+<code>logLateFailure</code> classify the retained failure at the level
+<code>acknowledgesCancellation(failure)</code> selects. Cleanup precedes the wait so a custom
+<code>interrupt()</code> that waits for task cleanup cannot deadlock the runner, and classification
+precedes entry-state restoration.</p>
+<p>The same handshake supplies the evidence for that choice:
 <code>cancellationInterruptDelivered</code> is written only by <code>interruptTask()</code>, only
-after it read a non-null runner, and before it calls <code>interrupt()</code>. An interrupt
-synchronizes-with the interrupted thread's detection of it (JLS 17.4.4), so a runner that throws
-<code>InterruptedException</code> because of this delivery reads <code>true</code>. A cancellation
-that reads a null runner writes nothing.</p>
+after it read a non-null runner and <code>interrupt()</code> returned normally. A throwing call
+leaves it false. The cancelling thread then clears <code>interruptDeliveryInProgress</code> in
+<code>finally</code>; the runner reads the delivery marker only after its volatile wait observes
+that release, so it sees the marker's final value. A cancellation that reads a null runner writes
+nothing.</p>
 <table class="levels">
   <thead><tr><th>Late failure</th><th>Level</th></tr></thead>
   <tbody>
@@ -273,7 +280,7 @@ entry state is not the same as saving an observed interruption, and it lives onl
 <script>
 (function () {
   "use strict";
-  var HANDSHAKE_LINES = ["t1", "t2", "t5", "t8", "t9", "t10", "r24", "r25", "r26"];
+  var HANDSHAKE_LINES = ["t1", "t2", "t6", "t8", "t9", "t10", "r24"];
 
   // st: runner, prog, deliv, flag, task. Values carry over from the previous step when omitted.
   var SCENARIOS = {
@@ -291,7 +298,7 @@ entry state is not the same as saving an observed interruption, and it lives onl
         { who: "worker", line: "r23", text: "runner = null. No delivery wait.", st: { runner: "null" } },
         { who: "worker", line: "r32", text: "Restores the entry state (clears the flag) and returns." },
         { who: "worker", line: "r6", text: "The executor starts B on the same thread. B.run() publishes B's runner.", st: { task: "B" } },
-        { who: "cancel", line: "t6", text: "Resumes: executing.interrupt() hits the worker while it runs B.", st: { flag: "true" }, verdict: "bad" },
+        { who: "cancel", line: "t5", text: "Resumes: executing.interrupt() hits the worker while it runs B.", st: { flag: "true" }, verdict: "bad" },
         { who: "worker", line: "r14", text: "B's blocking call throws InterruptedException: B fails from A's cancellation.", verdict: "bad" }
       ],
       done: { kind: "bad", text: "B received A's cancellation interrupt. Clearing the runner or the flag between tasks cannot prevent this." }
@@ -306,11 +313,12 @@ entry state is not the same as saving an observed interruption, and it lives onl
         { who: "worker", line: "r14", text: "A's body runs." },
         { who: "cancel", line: "t1", text: "Deadline: cancel(true) wins. Publishes delivery in progress.", st: { prog: "true" } },
         { who: "cancel", line: "t3", text: "Reads runner = worker." },
-        { who: "cancel", line: "t5", text: "Records the delivery for the log level, then is preempted.", st: { deliv: "true" } },
+        { who: "cancel", line: "t5", text: "Preempted before executing.interrupt(); the delivery marker is still false." },
         { who: "worker", line: "r14", text: "A's body returns; set() loses to the cancellation." },
-        { who: "worker", line: "r23", text: "Withdraws the runner.", st: { runner: "null" } },
-        { who: "worker", line: "r25", text: "Sees interruptDeliveryInProgress = true and parks, still inside A's run()." },
-        { who: "cancel", line: "t6", text: "executing.interrupt(): the flag lands while the worker is still in A.", st: { flag: "true" } },
+        { who: "worker", line: "r23", text: "Releases task resources, then withdraws the runner.", st: { runner: "null" } },
+        { who: "worker", line: "r24", text: "awaitInterruptDelivery() sees the registration and parks, still inside A's run()." },
+        { who: "cancel", line: "t5", text: "executing.interrupt(): the flag lands while the worker is still in A.", st: { flag: "true" } },
+        { who: "cancel", line: "t6", text: "interrupt() returned normally: records the delivery for late-failure classification.", st: { deliv: "true" } },
         { who: "cancel", line: "t9", text: "finally: delivery finished.", st: { prog: "false" } },
         { who: "worker", line: "r32", text: "Leaves the wait and restores the entry state: clears A's leftover flag.", st: { flag: "false" } },
         { who: "worker", line: "r35", text: "Phase TERMINAL; returns. The executor starts B with a clear flag.", st: { task: "B" }, verdict: "good" }
@@ -363,12 +371,14 @@ entry state is not the same as saving an observed interruption, and it lives onl
         { who: "worker", line: "r6", text: "A.run() publishes A.runner = worker.", st: { runner: "worker", task: "A" } },
         { who: "worker", line: "r14", text: "A's body causes cancel(true) of its own future on this thread." },
         { who: "worker", line: "t1", text: "interruptTask() on the runner itself: delivery in progress.", st: { prog: "true" } },
-        { who: "worker", line: "t5", text: "Reads runner = this thread; records the delivery.", st: { deliv: "true" } },
-        { who: "worker", line: "t6", text: "Interrupts itself.", st: { flag: "true" } },
+        { who: "worker", line: "t3", text: "Reads runner = this thread." },
+        { who: "worker", line: "t5", text: "Interrupts itself.", st: { flag: "true" } },
+        { who: "worker", line: "t6", text: "The interrupt returned normally; records the delivery.", st: { deliv: "true" } },
         { who: "worker", line: "t9", text: "finally: delivery finished, before control returns to the body.", st: { prog: "false" } },
         { who: "worker", line: "r17", text: "A's next blocking call throws InterruptedException (which clears the flag); setException loses to the cancellation.", st: { flag: "false" } },
-        { who: "worker", line: "r18", text: "acknowledgesCancellation: InterruptedException, delivery recorded, flag clear: debug." },
-        { who: "worker", line: "r23", text: "Withdraws the runner; the wait loop sees false at once.", st: { runner: "null" } },
+        { who: "worker", line: "r18", text: "Retains the late failure instead of logging it inside the catch." },
+        { who: "worker", line: "r23", text: "Releases task resources, withdraws the runner, and finishes the delivery wait.", st: { runner: "null" } },
+        { who: "worker", line: "r26", text: "logLateFailure: InterruptedException, delivery recorded, flag clear: debug." },
         { who: "worker", line: "r35", text: "Restores the entry state and returns.", st: { task: "next task" }, verdict: "good" }
       ],
       done: { kind: "good", text: "Self-cancellation never needs the wait; the late InterruptedException is logged at debug." }
@@ -381,8 +391,8 @@ entry state is not the same as saving an observed interruption, and it lives onl
         { who: "worker", line: "r6", text: "A.run() publishes A.runner = worker.", st: { runner: "worker", task: "A" } },
         { who: "worker", line: "r14", text: "A's body runs." },
         { who: "cancel", line: "t1", text: "cancel(true) wins; publishes delivery in progress.", st: { prog: "true" } },
-        { who: "cancel", line: "t5", text: "Reads runner = worker; records the delivery.", st: { deliv: "true" } },
-        { who: "cancel", line: "t6", text: "executing.interrupt() throws on this thread. The worker is not interrupted." },
+        { who: "cancel", line: "t3", text: "Reads runner = worker; the delivery marker remains false." },
+        { who: "cancel", line: "t5", text: "executing.interrupt() throws on this thread. The worker is not interrupted and the marker is not written." },
         { who: "cancel", line: "t9", text: "finally: delivery finished, then the exception propagates to the canceller.", st: { prog: "false" } },
         { who: "worker", line: "r14", text: "A's body continues uninterrupted and returns; set() loses to the cancellation." },
         { who: "worker", line: "r24", text: "Withdraws the runner; the wait loop sees false and does not hang.", st: { runner: "null" } },
