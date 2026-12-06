@@ -1,0 +1,50 @@
+broad raw: {'KILLED': 624, 'NO_COVERAGE': 12, 'SURVIVED': 31, 'TIMED_OUT': 13} total 680
+focused raw: {'KILLED': 363, 'NO_COVERAGE': 9, 'SURVIVED': 25, 'TIMED_OUT': 21} total 418
+common 349; focused-only 69 {'TaskGroupReport': 23, 'ParRuntimeSnapshot': 6, 'TaskGroupResult': 34, 'TaskGroupDefinition': 6}
+
+transitions on common mutants (broad -> focused):
+  KILLED       -> KILLED       295
+  KILLED       -> SURVIVED     1
+  KILLED       -> TIMED_OUT    11
+  NO_COVERAGE  -> NO_COVERAGE  9
+  SURVIVED     -> SURVIVED     20
+  TIMED_OUT    -> KILLED       3
+  TIMED_OUT    -> TIMED_OUT    10
+
+broad TIMED_OUT -> focused status:
+  TIMED_OUT  CancellationHooks$WaitWindow#close L229 NegateConditionalsMutator idx16 [unchanged] negated conditional
+  TIMED_OUT  CancellationHooks$WaitWindow#fire L206 NegateConditionalsMutator idx8 [unchanged] negated conditional
+  TIMED_OUT  CancellationHooks$WaitWindow#fire L214 VoidMethodCallMutator idx34,23 [unchanged] removed call to java/util/concurrent/atomic/AtomicInteger::set
+  TIMED_OUT  ParRuntime#awaitQuiescence L381 VoidMethodCallMutator idx56,44 [unchanged] removed call to com/google/common/util/concurrent/Monitor::leave
+  KILLED     ParRuntime#enterAdmission L443 NegateConditionalsMutator idx7 [unchanged] negated conditional
+  TIMED_OUT  ParRuntime#enterAdmission L445 NegateConditionalsMutator idx25 [unchanged] negated conditional
+  TIMED_OUT  ParRuntime#lambda$trackExecutions$0 L516 VoidMethodCallMutator idx17 [unchanged] removed call to com/google/common/util/concurrent/Monitor::leave
+  TIMED_OUT  ParRuntime$DispatchingScheduledExecutorService#lambda$schedule$0 L551 VoidMethodCallMutator idx6 [unchanged] removed call to java/util/concurrent/ExecutorService::execute
+  TIMED_OUT  SlidingWindowSubmitter$RefillDriver#drain L258 NegateConditionalsMutator idx21 [unchanged] negated conditional
+  TIMED_OUT  SlidingWindowSubmitter$RefillDriver#drain L258 NegateConditionalsMutator idx25 [unchanged] negated conditional
+  KILLED     SlidingWindowSubmitter$RefillDriver#drain L269 ConditionalsBoundaryMutator idx94 [unchanged] changed conditional boundary
+  KILLED     SlidingWindowSubmitter$RefillDriver#drain L269 NegateConditionalsMutator idx94 [unchanged] negated conditional
+  TIMED_OUT  TaskGroup#prepare L574 NegateConditionalsMutator idx123 [unchanged] negated conditional
+
+focused non-KILLED whose broad status differs:
+  broad KILLED -> focused TIMED_OUT: ParRuntime#lambda$submitPreparedGroup$0 L320 VoidMethodCallMutator idx13 [unchanged] removed call to io/github/monadrome/parallelinscope/TaskGroup::start; broad killing test groupIdentifiersExposeConfiguredAndGeneratedValues; tests run broad 1 focused 0
+  broad KILLED -> focused TIMED_OUT: SlidingWindowSubmitter#fallbackSubmit L157 VoidMethodCallMutator idx19 [unchanged] removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter::submit; broad killing test cancelledQueuedTaskIsTheSameObjectThePoolPurgeRemoves; tests run broad 2 focused 0
+  broad KILLED -> focused TIMED_OUT: SlidingWindowSubmitter#parallelism L204 PrimitiveReturnsMutator idx6 [unchanged] replaced int return with 0 for io/github/monadrome/parallelinscope/SlidingWindowSubmitter::parallelism; broad killing test cancelledQueuedTaskIsTheSameObjectThePoolPurgeRemoves; tests run broad 2 focused 0
+  broad KILLED -> focused TIMED_OUT: SlidingWindowSubmitter#submit L176 VoidMethodCallMutator idx17 [unchanged] removed call to com/google/common/util/concurrent/ListeningExecutorService::execute; broad killing test cancelledQueuedTaskIsTheSameObjectThePoolPurgeRemoves; tests run broad 1 focused 0
+  broad KILLED -> focused TIMED_OUT: SlidingWindowSubmitter#submitAll L112 VoidMethodCallMutator idx40 [unchanged] removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::drain; broad killing test cancelledQueuedTaskIsTheSameObjectThePoolPurgeRemoves; tests run broad 2 focused 0
+  broad KILLED -> focused SURVIVED: SlidingWindowSubmitter#submitAll L115 ConditionalsBoundaryMutator idx55 [unchanged] changed conditional boundary; broad killing test installsSubmissionScopeForInitialAndSlidingWindowSubmissions; tests run broad 26 focused 252
+  broad KILLED -> focused TIMED_OUT: SlidingWindowSubmitter$RefillDriver#drain L254 NegateConditionalsMutator idx9 [unchanged] negated conditional; broad killing test cancelledQueuedTaskIsTheSameObjectThePoolPurgeRemoves; tests run broad 2 focused 0
+  broad KILLED -> focused TIMED_OUT: SlidingWindowSubmitter$RefillDriver#handoff L281 NegateConditionalsMutator idx6 [unchanged] negated conditional; broad killing test cancelledQueuedTaskIsTheSameObjectThePoolPurgeRemoves; tests run broad 2 focused 0
+  broad KILLED -> focused TIMED_OUT: SlidingWindowSubmitter$RefillDriver#handoff L288 VoidMethodCallMutator idx41 [unchanged] removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter::access$100; broad killing test cancelledQueuedTaskIsTheSameObjectThePoolPurgeRemoves; tests run broad 2 focused 0
+  broad KILLED -> focused TIMED_OUT: TaskGroup#start L742 NegateConditionalsMutator idx6 [unchanged] negated conditional; broad killing test groupIdentifiersExposeConfiguredAndGeneratedValues; tests run broad 1 focused 0
+  broad KILLED -> focused TIMED_OUT: TaskGroup#start L742 NegateConditionalsMutator idx9 [unchanged] negated conditional; broad killing test groupIdentifiersExposeConfiguredAndGeneratedValues; tests run broad 1 focused 0
+  broad KILLED -> focused TIMED_OUT: TaskGroup#start L743 VoidMethodCallMutator idx13 [unchanged] removed call to io/github/monadrome/parallelinscope/TaskGroup::completeEmpty; broad killing test groupIdentifiersExposeConfiguredAndGeneratedValues; tests run broad 1 focused 0
+
+focused-only non-KILLED (classes outside the broad change scope):
+  SURVIVED: TaskGroupDefinition#admitCancellation L76 NullReturnValsMutator idx17 [unchanged] replaced return value with null for io/github/monadrome/parallelinscope/TaskGroupDefinition::admitCancellation
+  SURVIVED: TaskGroupReport#orThrow L121 NegateConditionalsMutator idx98 [unchanged] negated conditional
+  SURVIVED: TaskGroupResult#checkIndex L326 ConditionalsBoundaryMutator idx9 [unchanged] changed conditional boundary
+  SURVIVED: TaskGroupResult#resultAt L204 VoidMethodCallMutator idx5 [unchanged] removed call to io/github/monadrome/parallelinscope/TaskGroupResult::checkIndex
+
+focused non-KILLED on PR-changed lines:
+  SURVIVED: SlidingWindowSubmitter$RefillDriver#handoff L296 VoidMethodCallMutator idx67 [PR-changed] removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::settleFailure
