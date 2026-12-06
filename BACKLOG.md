@@ -70,11 +70,11 @@ entries harvested from reclassified proposals cite the retired proposal id.
   (https://github.com/zensical/backlog/issues/1, open as of 2026-12-06). Its
   search engine replaces the Lunr-based plugin and takes the search language
   from `theme.language`, so check Chinese search quality. Until then, keep
-  taking 9.8.x security patches. When that backlog item lands, run `zensical build` on a branch and compare both locales' pages,
-  navigation, search, and the `zh-CN` redirects. Re-check by 2027-03 at the
-  latest. If i18n support is still missing, choose between pinning the last
-  Material release, splitting the build per locale, and another multilingual
-  generator.
+  taking 9.8.x security patches. When that backlog item lands, run `zensical
+  build` on a branch and compare both locales' pages, navigation, search, and
+  the `zh-CN` redirects. Re-check by 2027-03 at the latest. If i18n support is
+  still missing, choose between pinning the last Material release, splitting the
+  build per locale, and another multilingual generator.
 - Measure before choosing any of: a shared name index for
   `TaskGroupResult`/`GroupValues` lookups, cached `terminationKindCounts`,
   member-value double-fold elimination, or derived projections for frequent
