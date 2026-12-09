@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>parallel-in-scope · open decisions (2026-11-30)</title>
+<style>
+  :root {
+    --bg: #fbfbfa; --fg: #1d1d1f; --muted: #5f6368; --card: #fff; --line: #e3e3e0;
+    --a: #1a7f37; --b: #9a6700; --c: #8250df; --rec: #e8f5ec; --code: #f2f2ef; --accent: #0969da;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111317; --fg: #e6e6e6; --muted: #9aa0a6; --card: #1a1d23; --line: #2c3038;
+      --rec: #16301f; --code: #23272e; --accent: #58a6ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 -apple-system, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 0; }
+  h3 { font-size: 15px; margin: 18px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  p { margin: 6px 0; }
+  .sub { color: var(--muted); margin-bottom: 20px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; }
+  .bucket { display: inline-block; min-width: 26px; text-align: center; font-weight: 700; color: #fff; border-radius: 6px; padding: 1px 7px; }
+  .A { background: var(--a); } .B { background: var(--b); } .C { background: var(--c); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 18px 0; }
+  .head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .meta { color: var(--muted); font-size: 13px; }
+  tr.rec td { background: var(--rec); }
+  .tag { font-size: 12px; font-weight: 600; color: var(--a); }
+  .choice { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .choice label { display: block; margin: 4px 0; cursor: pointer; }
+  .choice input { margin-right: 6px; }
+  .note { font-size: 13px; color: var(--muted); }
+  #reply { width: 100%; min-height: 150px; font: 13px/1.5 ui-monospace, Menlo, monospace; background: var(--code); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+  a { color: var(--accent); }
+  ul { margin: 6px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Open decisions, ranked by ROI</h1>
+<p class="sub">Branch line <code>dev/v0.6.0</code> (origin at <code>b389cec1</code>), after the 0.5.0 release. Draft PRs
+<a href="https://github.com/monadrome/parallel-in-scope/pull/105">#105</a> and
+<a href="https://github.com/monadrome/parallel-in-scope/pull/106">#106</a> are open.
+Bucket = value × cost (A best). Pick an option in each card; the box at the bottom turns your picks into a reply you can paste back to me.</p>
+
+<table>
+  <thead><tr><th>#</th><th>Decision</th><th>Bucket</th><th>Value</th><th>Cost</th><th>My recommendation</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><a href="#d1">How to finish review on #105 and #106</a></td><td><span class="bucket A">A</span></td><td>H: unblocks both PRs</td><td>S</td><td>One more two-seat run with a narrower brief, after machine load drops</td></tr>
+    <tr><td>2</td><td><a href="#d2">Approve the integrity-gate exception in #105</a></td><td><span class="bucket A">A</span></td><td>M: required to merge #105</td><td>S</td><td>Approve</td></tr>
+    <tr><td>3</td><td><a href="#d3">Make <code>waitTime()</code> say what it measures</a></td><td><span class="bucket A">A</span></td><td>M: users read it as executor queue time</td><td>S</td><td>Javadoc and contract wording fix, as a new small PR</td></tr>
+    <tr><td>4</td><td><a href="#d4">Resolve the P0037 status contradiction</a></td><td><span class="bucket A">A</span></td><td>M: agents get conflicting routing</td><td>S</td><td>Record in the decision log that P0037 reopens FuturePath</td></tr>
+    <tr><td>5</td><td><a href="#d5">Core's <code>blocking-queues</code> dependency and <code>setCapacity()</code></a></td><td><span class="bucket B">B</span></td><td>M: one fewer runtime dependency</td><td>M: breaks 0.5.0, needs a successor ADR</td><td>Keep, and record why so it is not re-proposed</td></tr>
+    <tr><td>6</td><td><a href="#d6">The issue runner</a></td><td><span class="bucket C">C</span></td><td>L: 32 files of unused tooling</td><td>M</td><td>Keep, with a revisit trigger at the 0.6.0 release</td></tr>
+  </tbody>
+</table>
+<p class="note">Housekeeping I will do unless you object: rerun the failed <code>runtime-consumer (11)</code> job on #106 (Maven Central download error); delete the local leftover branch <code>off-purpose-followups</code>. Found, not investigated: the <code>greeting</code> workflow fails on both PRs with a Node error; fixing it edits <code>.github/workflows/</code>, which needs your approval.</p>
+
+<!-- D1 -->
+<section class="card" id="d1">
+  <div class="head"><span class="bucket A">A</span><h2>1. How to finish review on #105 and #106</h2></div>
+  <h3>Problem</h3>
+  <p>The project requires a two-seat review on different model families for public-API and documented-contract changes (<code>gpt-5.6-sol</code> + Kimi K3.1 Pro here). On #106 both seats hit the hard timeout twice, at 30 and 45 minutes, while the machine's load average reached 69 (security scanning plus other agents' Maven builds). The <code>gpt-5.6-sol</code> seat's log shows it inspecting TTL bytecode itself, re-deriving facts the probes had already settled. #105 has not been reviewed yet. The ZCode readability pass on the PR descriptions is blocked until the weekly quota resets on Wednesday.</p>
+  <h3>Options</h3>
+  <table>
+    <thead><tr><th>Option</th><th>Gain</th><th>Cost / risk</th></tr></thead>
+    <tbody>
+      <tr class="rec"><td><span class="tag">RECOMMENDED</span><br>Retry once with a narrower brief: give each reviewer the probe output as fact, tell it not to decompile, and run when the load is low</td><td>Keeps the full gate; removes the bytecode digging seen in the timed-out run</td><td>Another 30–45 min per PR; the review rules allow one rerun, so a third failure means the gate stays blocked</td></tr>
+      <tr><td>Run #105 fully; for docs-only #106, accept the completed <code>gpt-5.6-sol</code> lightweight review and waive the second seat as maintainer</td><td>#106 can merge now; it changes no MUST and no code</td><td>A waiver that the reviewer itself argued against (it classified #106 as the documented-contract route)</td></tr>
+      <tr><td>You review both PRs yourself and waive the agent seats</td><td>Fastest; you are the code owner anyway</td><td>No independent model evidence on the ledger for a breaking API change</td></tr>
+      <tr><td>Wait until Wednesday and run everything, including the ZCode pass, in one go</td><td>Every gate complete in one session</td><td>Two days of delay; the PRs may need a rebase</td></tr>
+    </tbody>
+  </table>
+  <div class="choice" data-q="D1 review">
+    <label><input type="radio" name="d1" value="retry with narrower brief" checked>Retry once with a narrower brief</label>
+    <label><input type="radio" name="d1" value="full review for #105, waive second seat for #106">Full review for #105, waive the second seat for #106</label>
+    <label><input type="radio" name="d1" value="I review both myself, waive agent seats">I review both myself</label>
+    <label><input type="radio" name="d1" value="wait until Wednesday, run all gates together">Wait until Wednesday</label>
+  </div>
+</section>
+
+<!-- D2 -->
+<section class="card" id="d2">
+  <div class="head"><span class="bucket A">A</span><h2>2. Approve the integrity-gate exception in #105</h2></div>
+  <h3>Problem</h3>
+  <p>Deleting <code>enqueued()</code> removes three tests that only pinned its 3 ms threshold, renames one, and drops seven <code>enqueued()</code> assertions. The verification-integrity gate flags all ten changes. The project's mechanism is an exact exception list in <code>scripts/check-verification-integrity.py</code>, a CODEOWNERS-protected file, so only you can approve it.</p>
+  <h3>Evidence</h3>
+  <ul>
+    <li>The new <code>_ENQUEUED_REMOVAL_EXCEPTIONS</code> names exactly the ten findings the gate reported on the change (four V2, six V4), nothing broader.</li>
+    <li>Every timing assertion in the remaining tests is unchanged.</li>
+    <li>PIT on <code>TaskExitObservation</code>: base 32 killed / 3 survived, head 28 killed / 3 survived. The four missing mutants were inside the deleted method; the three survivors are the same on both sides and sit in methods the PR does not touch.</li>
+  </ul>
+  <h3>Options</h3>
+  <table>
+    <thead><tr><th>Option</th><th>Gain</th><th>Cost / risk</th></tr></thead>
+    <tbody>
+      <tr class="rec"><td><span class="tag">RECOMMENDED</span><br>Approve as written</td><td>#105 can merge once review passes</td><td>None found: no evidence for surviving code was lost</td></tr>
+      <tr><td>Keep the tests by rewriting them against <code>waitTime()</code></td><td>No exception entry needed</td><td>The rewritten tests would duplicate existing <code>waitTime()</code> cases; V2 still fires on the renames</td></tr>
+      <tr><td>Reject and close #105</td><td><code>enqueued()</code> stays; no breaking entry in 0.6.0</td><td>Keeps a library-owned threshold that dashboards can depend on</td></tr>
+    </tbody>
+  </table>
+  <div class="choice" data-q="D2 #105 exception">
+    <label><input type="radio" name="d2" value="approve" checked>Approve</label>
+    <label><input type="radio" name="d2" value="rewrite tests against waitTime()">Rewrite the tests instead</label>
+    <label><input type="radio" name="d2" value="reject, close #105">Reject and close #105</label>
+  </div>
+</section>
+
+<!-- D3 -->
+<section class="card" id="d3">
+  <div class="head"><span class="bucket A">A</span><h2>3. Make <code>waitTime()</code> say what it measures</h2></div>
+  <h3>Problem</h3>
+  <p><code>TaskExitObservation.waitTime()</code> is documented as "the queue wait duration", and the user-guide metrics recipe sends it to a metrics backend next to <code>executionTime()</code>. It actually runs from the library's preparation reading to execution start:</p>
+  <ul>
+    <li>a batch element's reading is taken before sliding-window admission, so its wait includes waiting for a window slot (probe: 233 ms wait with a 0 ms executor gap);</li>
+    <li>a terminal combine's reading is taken with the batch or group run, so its wait includes the execution of the tasks it combines.</li>
+  </ul>
+  <p>I left both out of #105 on purpose: a Javadoc change to a public contract turns a pure removal into a contract change with its own review and assurance decision.</p>
+  <h3>Options</h3>
+  <table>
+    <thead><tr><th>Option</th><th>Gain</th><th>Cost / risk</th></tr></thead>
+    <tbody>
+      <tr class="rec"><td><span class="tag">RECOMMENDED</span><br>New small PR: correct the Javadoc of <code>submitTimeNanos()</code> and <code>waitTime()</code>, and the metrics recipe wording</td><td>Users stop building "queue time" dashboards on a number that includes window wait; no behavior change</td><td>A documented-contract PR with one lightweight-plus-full review cycle</td></tr>
+      <tr><td>Rename <code>waitTime()</code> to a name like <code>startDelay()</code></td><td>The name itself carries the meaning</td><td>Another breaking entry next to <code>enqueued()</code>; every metrics caller migrates</td></tr>
+      <tr><td>Split into separate window-wait and executor-queue-wait readings</td><td>Gives users the number they actually want</td><td>Adds a timestamp in the submission kernel: concurrency route, race tests, adversarial review. Bucket C at best</td></tr>
+      <tr><td>Leave it</td><td>No work</td><td>The misleading documentation stays</td></tr>
+    </tbody>
+  </table>
+  <div class="choice" data-q="D3 waitTime wording">
+    <label><input type="radio" name="d3" value="wording-fix PR" checked>Wording fix as a new PR</label>
+    <label><input type="radio" name="d3" value="rename waitTime()">Rename <code>waitTime()</code></label>
+    <label><input type="radio" name="d3" value="split into window wait and queue wait (write a proposal first)">Split the readings (proposal first)</label>
+    <label><input type="radio" name="d3" value="leave it">Leave it</label>
+  </div>
+</section>
+
+<!-- D4 -->
+<section class="card" id="d4">
+  <div class="head"><span class="bucket A">A</span><h2>4. Resolve the P0037 status contradiction</h2></div>
+  <h3>Problem</h3>
+  <p><code>design/AGENTS.md</code> routes P0037 (<code>FuturePath</code> staged outcome API) as an in-flight proposal, and its file was retargeted past 0.5.0 on 2026-11-30. <code>design/decision-log.md</code> ("Exhaustive result matching") says the four-way <code>fold</code> refinement "does not reopen the rejected FuturePath, visitor, or typestate directions", and that section rejects a two-step typestate chain and a step builder with every branch required. An agent reading both cannot tell whether P0037 is live or already rejected.</p>
+  <h3>Options</h3>
+  <table>
+    <thead><tr><th>Option</th><th>Gain</th><th>Cost / risk</th></tr></thead>
+    <tbody>
+      <tr class="rec"><td><span class="tag">RECOMMENDED</span><br>Keep P0037 open and add one decision-log line: P0037 reopens FuturePath by maintainer direction (date) and must answer the recorded typestate and step-builder objections</td><td>Matches what you did on 2026-11-30; the proposal inherits a clear bar to clear</td><td>One line; P0037 still has to address the old rejection reasons</td></tr>
+      <tr><td>Retire P0037: harvest it into the decision log and remove its route row</td><td>One fewer in-flight proposal; the old rejection stands</td><td>Throws away work you maintained on 2026-11-30</td></tr>
+      <tr><td>Archive P0037 as dormant under <code>design/archive/proposal/</code></td><td>Keeps the text without routing agents to it</td><td>Same reopening note still needed when it comes back</td></tr>
+    </tbody>
+  </table>
+  <div class="choice" data-q="D4 P0037">
+    <label><input type="radio" name="d4" value="keep open, record reopening in decision log" checked>Keep open and record the reopening</label>
+    <label><input type="radio" name="d4" value="retire and harvest">Retire and harvest</label>
+    <label><input type="radio" name="d4" value="archive as dormant">Archive as dormant</label>
+  </div>
+</section>
+
+<!-- D5 -->
+<section class="card" id="d5">
+  <div class="head"><span class="bucket B">B</span><h2>5. Core's <code>blocking-queues</code> dependency and <code>setCapacity()</code></h2></div>
+  <h3>Problem</h3>
+  <p><code>SubmissionAwareBlockingQueue</code> is the only core class that imports <code>io.github.monadrome.queues</code>; it uses <code>ResizableBlockingQueue</code> only to support <code>setCapacity()</code>. Every core user therefore pulls <code>blocking-queues</code> at runtime. The deep check showed a JDK <code>LinkedBlockingQueue</code> delegate behaves the same under contention (12 runs, <code>lost=0 duplicated=0</code> for both).</p>
+  <p>What changed since the deep check: 0.5.0 shipped on 2026-11-30 with <code>setCapacity()</code>, so removal now breaks released users. It also overturns a MUST in <code>design/task-group-api-and-options.md</code> ("keep their existing enqueue, dynamic-capacity, and concurrency semantics") and the dependency line of ADR 0013, which needs a successor ADR.</p>
+  <h3>Options</h3>
+  <table>
+    <thead><tr><th>Option</th><th>Gain</th><th>Cost / risk</th></tr></thead>
+    <tbody>
+      <tr class="rec"><td><span class="tag">RECOMMENDED</span><br>Keep today's design; add a decision-log entry with the reason (runtime resizing is a supported 0.5.0 capability, and the dependency is your own small artifact)</td><td>No break; stops the idea from coming back without a new fact</td><td>Core keeps one transitive runtime dependency</td></tr>
+      <tr><td>JDK delegate, delete <code>setCapacity()</code>/<code>capacity()</code>, drop the dependency (idea 11)</td><td>Core's runtime dependencies shrink to Guava and TTL; the queue implementation is the JDK's</td><td>Breaking for 0.5.0 users who resize at runtime (for example dynamic thread-pool tuning); successor ADR plus contract MUST change; full review</td></tr>
+      <tr><td>Delete only <code>setCapacity()</code>/<code>capacity()</code>, keep the dependency (idea 4)</td><td>Smaller public surface</td><td>Same break as above, and the dependency stays for no remaining reason. Not worth it</td></tr>
+    </tbody>
+  </table>
+  <p class="note">The tightest counter-argument to my recommendation: the dependency only exists because of resizing, and resizing is not part of the project's purpose. If you consider runtime queue tuning outside the library's job, pick idea 11 now; each release makes it costlier.</p>
+  <div class="choice" data-q="D5 queue dependency">
+    <label><input type="radio" name="d5" value="keep, record the decision" checked>Keep and record</label>
+    <label><input type="radio" name="d5" value="idea 11: JDK delegate, drop setCapacity and the dependency (write the proposal and successor ADR)">Idea 11 (proposal and successor ADR first)</label>
+    <label><input type="radio" name="d5" value="idea 4: drop setCapacity only">Idea 4</label>
+  </div>
+</section>
+
+<!-- D6 -->
+<section class="card" id="d6">
+  <div class="head"><span class="bucket C">C</span><h2>6. The issue runner</h2></div>
+  <h3>Problem</h3>
+  <p><code>scripts/issue-agent.py</code>, <code>scripts/issue_agent/</code>, and <code>design/issue-automation.md</code> (32 tracked files) implement an optional unattended issue-to-PR agent. Its only recorded run is from 2026-10-10 on <code>0.3.0-SNAPSHOT</code> (issue #48, cost $31.67, ended in <code>needs-decision</code>). No issue has ever carried <code>agent/working</code>, <code>agent/review</code>, or <code>agent/blocked</code>. It was still being hardened on 2026-11-28 and 2026-11-29.</p>
+  <h3>Options</h3>
+  <table>
+    <thead><tr><th>Option</th><th>Gain</th><th>Cost / risk</th></tr></thead>
+    <tbody>
+      <tr class="rec"><td><span class="tag">RECOMMENDED</span><br>Keep it, and add a revisit trigger to <code>BACKLOG.md</code>: no real run by the 0.6.0 release means archive</td><td>Respects your recent hardening work; makes the next decision automatic</td><td>Maintenance cost continues until then</td></tr>
+      <tr><td>Archive now: tag the last commit that has it, delete it from the dev line, harvest the trust-boundary rules into the decision log</td><td>Less tooling to keep in step with process changes</td><td>Rebuilding the trust-boundary design later is expensive</td></tr>
+      <tr><td>Move it to its own repository</td><td>Library repo holds library concerns only</td><td>It reads this repo's labels, skills, and gates; a split adds a cross-repo sync job</td></tr>
+    </tbody>
+  </table>
+  <div class="choice" data-q="D6 issue runner">
+    <label><input type="radio" name="d6" value="keep, add revisit trigger at 0.6.0" checked>Keep with a revisit trigger</label>
+    <label><input type="radio" name="d6" value="archive now">Archive now</label>
+    <label><input type="radio" name="d6" value="move to its own repository">Move to its own repository</label>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Your reply</h2>
+  <p class="note">Updated from your picks above. Copy it into the chat.</p>
+  <textarea id="reply" readonly></textarea>
+  <p><button id="copy">Copy</button> <span id="copied" class="note"></span></p>
+</section>
+</main>
+<script>
+  function render() {
+    const lines = ["Decisions:"];
+    document.querySelectorAll(".choice").forEach(function (box) {
+      const picked = box.querySelector("input:checked");
+      lines.push("- " + box.dataset.q + ": " + (picked ? picked.value : "(no pick)"));
+    });
+    document.getElementById("reply").value = lines.join("\n");
+  }
+  document.addEventListener("change", render);
+  document.getElementById("copy").addEventListener("click", function () {
+    const t = document.getElementById("reply");
+    t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.resolve(document.execCommand("copy")))
+      .then(function () { document.getElementById("copied").textContent = "copied"; });
+  });
+  render();
+</script>
+</body>
+</html>

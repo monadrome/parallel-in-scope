@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stopping work promptly: cooperative cancellation in parallel-in-scope</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1f; --muted: #6b6b70; --card: #ffffff; --line: #e3e1db;
+    --accent: #2f6fdb; --ok: #1f8a4c; --bad: #c4372c; --warn: #b7791f; --code: #f3f1ec; --hl: #fff4c2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --fg: #ececee; --muted: #9a9aa2; --card: #1d1d21; --line: #2e2e34;
+      --accent: #6ea0ff; --ok: #4cc27f; --bad: #ff6b5e; --warn: #e7b04a; --code: #26262b; --hl: #3a3420;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.3rem; margin: 48px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 24px 0 6px; }
+  p, li { max-width: 72ch; }
+  .lede { color: var(--muted); }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.88em; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .preview { border-left: 4px solid var(--warn); }
+  .tip { border-left: 4px solid var(--accent); }
+  .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; letter-spacing: .03em;
+         padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; margin-right: 6px; }
+  .tag.ok { color: var(--ok); } .tag.bad { color: var(--bad); } .tag.warn { color: var(--warn); } .tag.info { color: var(--accent); }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 10px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  input[type=search], button { font: inherit; font-size: .9rem; padding: 5px 12px; border-radius: 6px;
+         border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  input[type=search] { width: 100%; max-width: 360px; }
+  button { cursor: pointer; }
+  button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .yes { color: var(--ok); font-weight: 600; } .no { color: var(--bad); font-weight: 600; }
+  .slider { display: grid; grid-template-columns: 220px 1fr 80px; gap: 10px; align-items: center; margin: 8px 0; font-size: .92rem; }
+  .bar { height: 26px; border-radius: 6px; background: var(--code); position: relative; overflow: hidden; margin: 6px 0; }
+  .bar span { position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 8px;
+              font-size: .8rem; color: #fff; white-space: nowrap; transition: width .2s; }
+  .big { font-size: 1.4rem; font-weight: 700; }
+  .steps { list-style: none; padding: 0; margin: 10px 0; }
+  .steps li { padding: 6px 10px; margin: 4px 0; border-radius: 6px; background: var(--code); max-width: none; }
+  .quiz .q { margin: 14px 0; }
+  .quiz label { display: block; padding: 4px 0; cursor: pointer; }
+  .quiz .fb { font-size: .9rem; margin-top: 4px; display: none; }
+  .quiz .fb.show { display: block; }
+  .small { font-size: .88rem; color: var(--muted); }
+  ul.check { list-style: none; padding-left: 0; }
+  ul.check li { padding: 4px 0 4px 28px; position: relative; }
+  ul.check li::before { content: "✓"; position: absolute; left: 4px; color: var(--ok); font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Stopping work promptly</h1>
+<p class="lede">How cancellation reaches your task code in parallel-in-scope, how long it takes, and what
+you can do when a call ignores it. You only need the public API: <code>Par</code>, <code>BatchOptions</code>,
+groups, and <code>Checkpoints</code>.</p>
+
+<nav class="toc card">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#s1">What cancellation means here</a></li>
+    <li><a href="#s2">How your code finds out</a></li>
+    <li><a href="#s3">Which calls wake up (searchable table)</a></li>
+    <li><a href="#s4">How long until your code stops (calculator)</a></li>
+    <li><a href="#s5">Recipes that work today</a></li>
+    <li><a href="#s6">Preview: abort a blocking call with <code>onCancellation</code></a></li>
+    <li><a href="#s7">Reading the result</a></li>
+    <li><a href="#s8">Checklist and quiz</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. What cancellation means here</h2>
+
+<p>A batch (<code>map</code>, <code>mapAndCombine</code>, <code>raceK</code>) or a group (<code>runAll</code>)
+can decide to stop its unfinished tasks. These are the reasons, as they appear on the result:</p>
+
+<table>
+  <tr><th>What happened</th><th>Cancelled tasks read</th></tr>
+  <tr><td>The timeout you declared elapsed</td><td><code>DEADLINE_EXCEEDED</code></td></tr>
+  <tr><td>A sibling failed (default <code>JoinPolicy.FAIL_FAST</code>)</td><td><code>ABORTED_BY_FAIL_FAST</code></td></tr>
+  <tr><td>The future you passed to <code>cancelOn(...)</code> completed</td><td><code>CANCELLED_BY_CALLER</code></td></tr>
+  <tr><td>An enclosing scope was cancelled</td><td><code>CANCELLED_BY_PARENT_SCOPE</code></td></tr>
+  <tr><td><code>raceK</code> already has its <code>k</code> winners</td><td><code>QUORUM_REACHED</code> (the race itself succeeds)</td></tr>
+</table>
+
+<p>Java cannot stop a thread from the outside. Cancellation is <strong>cooperative</strong>, and three
+separate things happen:</p>
+
+<ol>
+  <li><strong>The library decides.</strong> The task's result is cancelled and its reason is fixed at once. This part is instant and exact.</li>
+  <li><strong>Your code is told.</strong> The worker thread is interrupted, and the next <code>Checkpoints</code> call throws.</li>
+  <li><strong>Your code stops.</strong> That only happens when your code reaches a point that notices step 2.</li>
+</ol>
+
+<div class="card tip">
+  <p><span class="tag info">KEY IDEA</span>The result can say "cancelled" while your code is still running.
+  Steps 1 and 3 can be far apart. The rest of this page is about keeping that gap short.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. How your code finds out</h2>
+
+<h3>Checkpoints in CPU-bound loops</h3>
+<pre><code>par.map(items, item -&gt; {
+    for (Chunk chunk : item.chunks()) {
+        Checkpoints.checkpoint();          // throws LeanCancellationException once cancelled
+        process(chunk);
+    }
+    return item.summary();
+}, BatchOptions.timeout("process", Duration.ofSeconds(5)));</code></pre>
+
+<p><code>checkpoint()</code> is cheap and allocates nothing while the task is not cancelled, so calling
+it once per loop iteration is fine. Outside a library task it does nothing, so shared helper code can call it safely.</p>
+
+<h3>Blocking waits through the <code>check*</code> adapters</h3>
+<pre><code>Checkpoints.checkSleep(Duration.ofMillis(200));     // instead of Thread.sleep
+Reply r = Checkpoints.checkGet(future);              // instead of future.get()
+Item next = Checkpoints.checkTake(queue);            // instead of queue.take()</code></pre>
+
+<p>Each adapter checks for cancellation before it waits, wakes up when the task is cancelled, and throws
+<code>LeanCancellationException</code>. It also restores the interrupt flag for you. The family covers
+latches, conditions, semaphores, locks (timed), thread join, and executor termination.</p>
+
+<h3>Interruption, for everything else</h3>
+<p>When a running task is cancelled, the library interrupts its thread. Any interruptible JDK call your code is
+in then throws <code>InterruptedException</code>. Calls that ignore interruption keep going. The next
+section lists which calls are which.</p>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Which calls wake up</h2>
+
+<div class="card">
+  <input type="search" id="q" placeholder="Filter, e.g. socket, lock, jdbc, queue">
+  <table id="wakeTable">
+    <thead><tr><th>Call</th><th>Wakes on cancellation?</th><th>What to do</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p class="small">"Wakes" means the JDK documents the call as responding to <code>Thread.interrupt()</code>.
+  Driver and client behaviour varies, so check their documentation.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. How long until your code stops</h2>
+
+<p>The delay between "the result is cancelled" and "your code stopped" is roughly:</p>
+<p class="big">delay ≈ max(time between checkpoints, longest call that ignores interruption)</p>
+<p>A tighter timeout doesn't shorten the second term, and neither do fail-fast, <code>cancelOn</code>,
+or a won race. Only the call's own timeout or an abort (section 6) shortens it.</p>
+
+<div class="card">
+  <div class="slider"><label for="cp">Time between checkpoints</label><input type="range" id="cp" min="0" max="2000" step="10" value="50"><span id="cpV"></span></div>
+  <div class="slider"><label for="io">Longest call that ignores interrupt</label><input type="range" id="io" min="0" max="30000" step="100" value="10000"><span id="ioV"></span></div>
+  <div class="slider"><label for="cto">Client read timeout on that call</label><input type="range" id="cto" min="0" max="30000" step="100" value="30000"><span id="ctoV"></span></div>
+  <div class="row"><label><input type="checkbox" id="hook"> The call has an abort registered with <code>onCancellation</code> (preview)</label></div>
+  <div class="bar"><span id="barCp" style="background: var(--accent)"></span></div>
+  <div class="bar"><span id="barIo" style="background: var(--bad)"></span></div>
+  <p>Estimated delay after cancellation: <span class="big" id="total"></span> <span class="small" id="why"></span></p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Recipes that work today</h2>
+
+<h3>Give every network or database call its own timeout</h3>
+<p>This is the baseline. The call's timeout, not the batch timeout, decides how long a task blocked in a
+socket read survives after its siblings are cancelled:</p>
+<pre><code>connection.setConnectTimeout(1_000);
+connection.setReadTimeout(2_000);        // bounds each read, not the whole response</code></pre>
+<p>To give the call no more than the task has left, read the remaining budget:</p>
+<pre><code>Duration budget = Checkpoints.remaining().orElse(defaultTimeout);
+if (budget.isZero()) {
+    Checkpoints.checkpoint();            // deadline spent: stop instead of calling with "0 = forever"
+}</code></pre>
+
+<h3>Use the async form of your client, and wait with <code>checkGet</code></h3>
+<p>If your client returns a <code>Future</code>, wait on it through <code>checkGet</code>. Cancellation wakes
+the wait, and you cancel the client's future on the way out:</p>
+<pre><code>par.map(ids, id -&gt; {
+    Future&lt;Reply&gt; call = client.fetchAsync(id);     // your client's async method
+    try {
+        return Checkpoints.checkGet(call);
+    } catch (LeanCancellationException cancelled) {
+        call.cancel(true);                            // ask the client to abandon the request
+        throw cancelled;                              // keep the cancellation; don't wrap it
+    } catch (ExecutionException failed) {
+        throw new CompletionException(failed.getCause());
+    }
+}, BatchOptions.timeout("fetch", Duration.ofSeconds(2)));</code></pre>
+<p class="small">Whether <code>cancel(true)</code> actually aborts the network request depends on the
+client. Check its documentation.</p>
+
+<h3>Don't swallow cancellation in broad catches</h3>
+<pre><code>} catch (IOException e) {
+    Checkpoints.propagateCancellation(e);   // rethrows if this task was cancelled
+    return fallback;                        // only a genuine I/O failure degrades
+}</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. Preview: abort a blocking call with <code>onCancellation</code></h2>
+
+<div class="card preview">
+  <p><span class="tag warn">PREVIEW</span>This API is planned for 0.6.0 and is not available yet. The name and
+  details may change before release. The recipes in section 5 work on every version.</p>
+</div>
+
+<p>Some calls can't be interrupted, but they can be aborted from another thread, for example by
+closing the statement or socket they're blocked on. <code>Checkpoints.onCancellation</code> runs your
+abort action the moment the task is cancelled, for any of the reasons in section 1:</p>
+
+<pre><code>TaskGroupResult&lt;Void&gt; result = runtime.group("report", Duration.ofSeconds(5))
+        .par(TaskKey.&lt;List&lt;Row&gt;&gt;named("rows"), dbPar, () -&gt; {
+            try (Connection c = dataSource.getConnection();
+                 Statement st = c.createStatement();
+                 Checkpoints.Registration abort =
+                         Checkpoints.onCancellation(() -&gt; closeQuietly(st))) {
+                try (ResultSet rs = st.executeQuery(REPORT_SQL)) {
+                    return readAll(rs);
+                }
+            } catch (SQLException e) {
+                Checkpoints.propagateCancellation(e);  // the aborted query lands here
+                throw e;
+            }
+        })
+        .runAll();
+
+static void closeQuietly(Statement st) {
+    try { st.close(); } catch (SQLException ignored) { }
+}</code></pre>
+
+<p>The registration sits in the same <code>try</code> as the resource. Try-with-resources closes it
+first, so the abort can't fire after the statement is closed.</p>
+
+<h3>Rules for the abort action</h3>
+<table>
+  <tr><th>Rule</th><th>Why</th></tr>
+  <tr><td><strong>Keep it short and non-blocking.</strong> Close something and return.</td>
+      <td>It runs on whichever thread triggered the cancellation: the timeout timer, a sibling task that failed
+      or won a race, or the code completing your <code>cancelOn</code> future. A slow abort delays
+      cancellation for everyone.</td></tr>
+  <tr><td><strong>Make the resource unusable</strong>: use <code>close()</code>, not a one-shot <code>cancel()</code>.</td>
+      <td>Cancellation can arrive between registering and starting the call. See the demo below.</td></tr>
+  <tr><td><strong>It runs at most once.</strong></td><td>Even when several cancellation reasons arrive together.</td></tr>
+  <tr><td><strong>Close the registration when the call is done.</strong></td>
+      <td>If you forget, it is removed when your task finishes, but closing it keeps the abort from firing on a resource you've moved on from.</td></tr>
+  <tr><td><strong>If <code>onCancellation</code> itself throws</strong>, the task is already cancelled.</td>
+      <td>Don't start the call. Your abort may already have run once.</td></tr>
+  <tr><td>Exceptions thrown by the abort are logged and ignored.</td><td>They never stop the cancellation.</td></tr>
+  <tr><td>Outside a library task, it does nothing.</td><td>Shared code can register safely.</td></tr>
+</table>
+
+<h3>Why <code>close()</code> beats <code>cancel()</code></h3>
+<div class="card">
+  <div class="row">
+    <span>Cancellation arrives</span>
+    <button data-when="during" class="sel">while the query runs</button>
+    <button data-when="before">just before the query starts</button>
+  </div>
+  <div class="row">
+    <span>Abort action uses</span>
+    <button data-abort="cancel" class="sel">Statement.cancel()</button>
+    <button data-abort="close">Statement.close()</button>
+  </div>
+  <ol class="steps" id="demo"></ol>
+</div>
+
+<h3>With <code>raceK</code></h3>
+<p>A race cancels its losers as soon as <code>k</code> replies arrive. A loser blocked in a read that
+can't be interrupted ignores that unless it registered an abort:</p>
+<pre><code>BatchRaceResult&lt;Reply&gt; race = replicaPar.raceK(2, replicas, replica -&gt; {
+    ReplicaConnection conn = replica.open();
+    try (Checkpoints.Registration abort = Checkpoints.onCancellation(conn::closeQuietly)) {
+        return conn.read(key);        // returns or fails fast once the race is decided
+    } finally {
+        conn.closeQuietly();
+    }
+}, BatchOptions.timeout("read", Duration.ofMillis(200)));
+List&lt;Reply&gt; replies = race.winnerValuesOrThrow();</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Reading the result</h2>
+
+<ul>
+  <li><strong>The reason is always on the result.</strong> Read it from <code>termination()</code> or
+  <code>terminationKindCounts()</code>. Whatever exception your code throws after cancellation,
+  the reason doesn't change.</li>
+  <li><strong>Logs after cancellation.</strong> If your code throws after its task was already cancelled, the
+  library logs it. When the exception came from a <code>Checkpoints</code> call, including
+  <code>propagateCancellation</code> in a catch block, it logs at <code>FINE</code>. Anything else logs at
+  <code>WARNING</code>. Using <code>propagateCancellation</code> in your catch blocks keeps these logs quiet.</li>
+  <li><strong>"Cancelled" doesn't mean "stopped".</strong> Before you release resources shared with the tasks,
+  check <code>executionExitConfirmed()</code>. <code>unexitedExecutions()</code> names the tasks that hadn't
+  finished by the time the call returned. Set <code>closeGrace(...)</code> to give tasks time to exit after a timeout.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Checklist and quiz</h2>
+
+<div class="card">
+  <ul class="check">
+    <li>Long CPU loops call <code>Checkpoints.checkpoint()</code> every iteration or every few.</li>
+    <li>Sleeps, waits, and <code>Future.get</code> go through the <code>check*</code> adapters.</li>
+    <li>Every network and database call has its own timeout, ideally from <code>Checkpoints.remaining()</code>.</li>
+    <li>Broad <code>catch</code> blocks call <code>Checkpoints.propagateCancellation(e)</code> first.</li>
+    <li>Calls that ignore interruption use an async client with <code>checkGet</code>, or (once available) an
+    <code>onCancellation</code> abort that closes the resource.</li>
+    <li>Shared resources are released only after <code>executionExitConfirmed()</code>.</li>
+  </ul>
+</div>
+
+<div class="quiz" id="quiz"></div>
+
+</main>
+
+<script>
+// ---------- Section 3: wake table ----------
+const WAKE = [
+  ["Thread.sleep", true, "Use Checkpoints.checkSleep"],
+  ["Object.wait", true, "Handle InterruptedException; prefer a Condition with Checkpoints.checkAwait"],
+  ["Thread.join", true, "Use Checkpoints.checkJoin"],
+  ["Future.get", true, "Use Checkpoints.checkGet"],
+  ["BlockingQueue.take / put / timed poll / timed offer", true, "Use Checkpoints.checkTake / checkPut"],
+  ["CountDownLatch.await", true, "Use Checkpoints.checkAwait"],
+  ["Condition.await (timed)", true, "Use Checkpoints.checkAwait"],
+  ["Semaphore.acquire / timed tryAcquire", true, "Use Checkpoints.checkTryAcquire"],
+  ["Lock.lockInterruptibly / timed tryLock", true, "Use Checkpoints.checkTryLock"],
+  ["ExecutorService.awaitTermination", true, "Use Checkpoints.checkAwaitTermination"],
+  ["NIO interruptible channels (SocketChannel, FileChannel)", true, "Interrupt closes the channel; reopen if you continue"],
+  ["Selector.select", true, "Wakes; check Checkpoints.checkpoint() after it returns"],
+  ["java.net.Socket input/output streams", false, "Set SO_TIMEOUT; abort by closing the socket"],
+  ["HttpURLConnection", false, "Set connect/read timeouts; or use an async client with checkGet"],
+  ["JDBC Statement.executeQuery / executeUpdate", false, "Set a query timeout; abort by closing the statement"],
+  ["java.io file streams (FileInputStream, readers)", false, "Keep reads short; checkpoint between chunks"],
+  ["synchronized blocks", false, "Keep critical sections short; prefer timed tryLock via checkTryLock"],
+  ["Lock.lock()", false, "Use timed tryLock via checkTryLock"],
+  ["Semaphore.acquireUninterruptibly", false, "Use checkTryAcquire"],
+  ["CompletableFuture.join()", false, "Use Checkpoints.checkGet(future)"],
+  ["Busy CPU loop", false, "Call Checkpoints.checkpoint() in the loop"],
+];
+const tb = document.querySelector("#wakeTable tbody");
+function renderWake() {
+  const f = document.getElementById("q").value.toLowerCase();
+  tb.innerHTML = "";
+  WAKE.filter(r => (r[0] + " " + r[2]).toLowerCase().includes(f)).forEach(([call, wakes, todo]) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><code>${call}</code></td><td class="${wakes ? "yes" : "no"}">${wakes ? "Yes" : "No"}</td><td>${todo}</td>`;
+    tb.appendChild(tr);
+  });
+}
+document.getElementById("q").oninput = renderWake;
+renderWake();
+
+// ---------- Section 4: delay calculator ----------
+const fmt = ms => ms >= 1000 ? (ms / 1000).toFixed(ms % 1000 ? 1 : 0) + " s" : ms + " ms";
+function calc() {
+  const cp = +document.getElementById("cp").value;
+  const io = +document.getElementById("io").value;
+  const cto = +document.getElementById("cto").value;
+  const hook = document.getElementById("hook").checked;
+  document.getElementById("cpV").textContent = fmt(cp);
+  document.getElementById("ioV").textContent = fmt(io);
+  document.getElementById("ctoV").textContent = cto ? fmt(cto) : "none";
+  let ioEff = cto ? Math.min(io, cto) : io;
+  let why;
+  if (hook) { ioEff = 0; why = "The abort closes the resource right away, so the blocking call fails at once."; }
+  else if (cto && cto < io) why = "The client timeout ends the blocking call early.";
+  else if (io > cp) why = "The blocking call dominates. Cancellation waits for it to return on its own.";
+  else why = "Checkpoint spacing dominates.";
+  const total = Math.max(cp, ioEff);
+  const max = 30000;
+  const b1 = document.getElementById("barCp"), b2 = document.getElementById("barIo");
+  b1.style.width = Math.max(2, cp / max * 100) + "%"; b1.textContent = "checkpoint gap " + fmt(cp);
+  b2.style.width = Math.max(2, ioEff / max * 100) + "%"; b2.textContent = "blocking call " + fmt(ioEff);
+  document.getElementById("total").textContent = "≈ " + fmt(total);
+  document.getElementById("why").textContent = why;
+}
+["cp", "io", "cto", "hook"].forEach(id => document.getElementById(id).oninput = calc);
+document.getElementById("hook").onchange = calc;
+calc();
+
+// ---------- Section 6: close vs cancel ----------
+let when = "during", abort = "cancel";
+function demo() {
+  const steps = [];
+  const action = abort === "close" ? "<code>statement.close()</code>" : "<code>statement.cancel()</code>";
+  if (when === "during") {
+    steps.push("Task registers the abort, then starts <code>executeQuery</code>");
+    steps.push("The query is running and blocked on the database");
+    steps.push("Task is cancelled; the abort runs " + action);
+    steps.push('<span class="yes">The query fails with SQLException → propagateCancellation → the task stops promptly</span>');
+  } else {
+    steps.push("Task registers the abort");
+    steps.push("Task is cancelled before the query starts; the abort runs " + action);
+    if (abort === "close") {
+      steps.push("The statement is now closed");
+      steps.push("Task calls <code>executeQuery</code>");
+      steps.push('<span class="yes">Fails at once because the statement is closed → the task stops promptly</span>');
+    } else {
+      steps.push("Nothing was running, so most drivers do nothing");
+      steps.push("Task calls <code>executeQuery</code>");
+      steps.push('<span class="no">The query runs and blocks until its own timeout. The cancellation was missed.</span>');
+    }
+  }
+  document.getElementById("demo").innerHTML = steps.map(s => `<li>${s}</li>`).join("");
+}
+document.querySelectorAll("[data-when]").forEach(b => b.onclick = () => {
+  when = b.dataset.when; document.querySelectorAll("[data-when]").forEach(x => x.classList.toggle("sel", x === b)); demo();
+});
+document.querySelectorAll("[data-abort]").forEach(b => b.onclick = () => {
+  abort = b.dataset.abort; document.querySelectorAll("[data-abort]").forEach(x => x.classList.toggle("sel", x === b)); demo();
+});
+demo();
+
+// ---------- Section 8: quiz ----------
+const QUIZ = [
+  { q: "A batch times out. One task is blocked in a socket read with a 30 s read timeout and no abort. When does that task stop?",
+    a: ["Immediately, at the batch timeout", "When the read returns or its 30 s timeout fires", "At the next checkpoint, which happens right away"],
+    c: 1, why: "A socket read ignores interruption. The batch result is cancelled at once, but the code keeps running until the read returns." },
+  { q: "You catch Exception around a fetch and return a fallback. What should the catch block do first?",
+    a: ["Log the exception", "Call Checkpoints.propagateCancellation(e)", "Clear the interrupt flag"],
+    c: 1, why: "A broad catch also catches the cancellation. propagateCancellation rethrows it, so only genuine failures fall back." },
+  { q: "Your onCancellation abort action calls a remote service to cancel the job. What's wrong?",
+    a: ["Nothing", "It may block, and it runs on the thread that triggered the cancellation, which delays everyone", "It runs twice"],
+    c: 1, why: "Keep the abort short and non-blocking. Close a local resource instead." },
+  { q: "Why should an abort action use statement.close() rather than statement.cancel()?",
+    a: ["close() is faster", "Cancellation can arrive before the query starts, and only close() still stops it", "cancel() is deprecated"],
+    c: 1, why: "Most drivers apply cancel() only to a running statement. A closed statement makes the later executeQuery fail at once." },
+  { q: "The result says CANCELLED. Is it safe to close the connection pool the tasks used?",
+    a: ["Yes, cancelled means stopped", "Only if executionExitConfirmed() is true", "Only after logging"],
+    c: 1, why: "\"Cancelled\" is decided instantly. Your code may still be running. executionExitConfirmed() tells you whether it finished." },
+];
+const qz = document.getElementById("quiz");
+QUIZ.forEach((item, qi) => {
+  const d = document.createElement("div"); d.className = "q card";
+  d.innerHTML = `<strong>${qi + 1}. ${item.q}</strong>` +
+    item.a.map((t, ai) => `<label><input type="radio" name="q${qi}" value="${ai}"> ${t}</label>`).join("") + `<div class="fb"></div>`;
+  d.querySelectorAll("input").forEach(inp => inp.onchange = () => {
+    const fb = d.querySelector(".fb"), ok = +inp.value === item.c;
+    fb.className = "fb show " + (ok ? "yes" : "no");
+    fb.innerHTML = (ok ? "Correct. " : "Not quite. ") + `<span style="font-weight:400;color:var(--fg)">${item.why}</span>`;
+  });
+  qz.appendChild(d);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>PR #122: Lincheck 4.0 tests for cancellation handshakes: what changed and what to watch</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --card: #f6f8fa; --line: #d1d9e0;
+    --accent: #0969da; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --code: #eff1f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --card: #161b22; --line: #30363d;
+      --accent: #4493f8; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --code: #1f242c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p.lead, .muted { color: var(--muted); }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre code { background: none; padding: 0; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+  nav a { text-decoration: none; color: var(--accent); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .acc { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--card); }
+  svg { width: 100%; height: auto; display: block; }
+  svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+  svg text { fill: var(--fg); font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg text.muted { fill: var(--muted); font-size: 12px; }
+  svg text.ok { fill: var(--ok); } svg text.bad { fill: var(--bad); } svg text.warn { fill: var(--warn); }
+  svg .box { fill: var(--card); stroke: var(--line); }
+  svg .life { stroke: var(--line); stroke-dasharray: 4 4; }
+  svg .msg { stroke: var(--fg); fill: none; marker-end: url(#arrow); }
+  svg .msgok { stroke: var(--ok); fill: none; marker-end: url(#arrowok); }
+  svg .msgbad { stroke: var(--bad); fill: none; marker-end: url(#arrowbad); }
+  svg .window { fill: none; stroke: var(--warn); stroke-dasharray: 3 3; }
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+  .compare h3 { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+  .checklist li { list-style: none; margin-left: -18px; }
+  .checklist li::before { content: "☐ "; color: var(--muted); }
+  .checklist li.pass::before { content: "☑ "; color: var(--ok); }
+  .checklist li.fail::before, .checklist li.blocked::before { content: "☒ "; color: var(--bad); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 50px; }
+</style>
+</head>
+<body>
+<main>
+<h1>PR #122: Lincheck 4.0 tests for cancellation handshakes</h1>
+<p class="lead">Branch <code>test/lincheck-4-jmm</code> into <code>dev/v0.6.0</code>. Base <code>e7afdb9e</code>, head <code>b17ebf2a</code>, 3 commits. Owning guide: <code>verification/lincheck.md</code>. No production code changes (<code>git diff --stat e7afdb9e..b17ebf2a -- core/src/main</code> is empty).</p>
+
+<nav>
+  <a href="#what">What it does</a>
+  <a href="#decision">The decision</a>
+  <a href="#concepts">New concepts</a>
+  <a href="#interleavings">Interleavings</a>
+  <a href="#api">Public API</a>
+  <a href="#limits">Known limits</a>
+  <a href="#workflow">Workflow lessons</a>
+  <a href="#status">Status</a>
+</nav>
+
+<svg class="defs" aria-hidden="true">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/></marker>
+    <marker id="arrowok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2da44e"/></marker>
+    <marker id="arrowbad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e5534b"/></marker>
+  </defs>
+</svg>
+
+<h2 id="what">1. What it does</h2>
+<p>The PR adds Lincheck 4.0 model-checking tests for three cancellation handshakes that had no deterministic test, one of them under the new relaxed Java Memory Model, and registers a race-claim mutation for each (<code>verification/race-claims/claims.json</code>). It also makes the fluent <code>LincheckSettings</code> setters, built in one shared <code>LincheckModels</code> class, the only way Lincheck tests are configured (<code>verification/lincheck.md</code>, Settings).</p>
+<div class="compare">
+  <div><h3>Before (base <code>CancellationTokenLincheckTest</code>)</h3><pre><code>Lincheck.runConcurrentTest(10_000, () -&gt; {
+    // default: model checking, sequential consistency
+});</code></pre></div>
+  <div><h3>After (head <code>LincheckModels</code>)</h3><pre><code>Lincheck.runConcurrentTest(
+        LincheckModels.INVOCATIONS,
+        LincheckModels.relaxedJava(), () -&gt; { ... });
+
+static LincheckSettings relaxedJava() {
+    return new LincheckSettings().strategy(new ModelChecking()
+            .memoryModel(MemoryModel.RelaxedJava));
+}</code></pre></div>
+</div>
+
+<h2 id="decision">2. The decision</h2>
+<p>Which memory model a Lincheck test runs under. <em>Sequential consistency</em> (SC) explores thread interleavings only, as if every field were <code>volatile</code>. <em>RelaxedJava</em> also lets a read return a stale value the Java Memory Model allows, so it can show that a <code>volatile</code> is required.</p>
+<svg viewBox="0 0 940 230" role="img" aria-label="Decision: pick RelaxedJava for two-sided write-then-read handshakes without timeout-only parks; otherwise sequential consistency">
+  <rect class="box" x="20" y="80" width="250" height="70" rx="10"/>
+  <text x="145" y="108" text-anchor="middle" font-weight="600">Does the code leave a park</text>
+  <text x="145" y="128" text-anchor="middle" font-weight="600">only by its timeout?</text>
+  <rect class="box" x="360" y="20" width="250" height="70" rx="10"/>
+  <text x="485" y="48" text-anchor="middle" font-weight="600">Each side writes its field,</text>
+  <text x="485" y="68" text-anchor="middle" font-weight="600">then reads the other side&#39;s?</text>
+  <rect class="box" x="690" y="10" width="230" height="50" rx="10"/>
+  <text x="805" y="40" text-anchor="middle" font-weight="600" class="ok">relaxedJava()</text>
+  <rect class="box" x="690" y="90" width="230" height="50" rx="10"/>
+  <text x="805" y="120" text-anchor="middle" font-weight="600">sequentialConsistency()</text>
+  <rect class="box" x="360" y="160" width="250" height="56" rx="10"/>
+  <text x="485" y="185" text-anchor="middle" font-weight="600" class="warn">sequentialConsistency() only</text>
+  <text x="485" y="204" text-anchor="middle" class="muted">relaxed search reports a deadlock</text>
+  <path class="msgok" d="M270,100 L358,60"/>
+  <text x="300" y="70" class="muted">no</text>
+  <path class="msgbad" d="M270,130 L358,185"/>
+  <text x="300" y="175" class="muted">yes</text>
+  <path class="msgok" d="M610,45 L688,35"/>
+  <text x="640" y="30" class="muted">yes</text>
+  <path class="msg" d="M610,70 L688,112"/>
+  <text x="640" y="105" class="muted">no</text>
+</svg>
+<table>
+  <tr><th>Rule</th><th>Detail</th><th>Source</th></tr>
+  <tr><td>Two-sided handshake uses RelaxedJava</td><td><code>cancelOn</code> vs the commit: the test fails under RelaxedJava when <code>volatile</code> is removed and passes under SC.</td><td><code>CancellationTokenLincheckTest#cancelOnRacingCommitAlwaysSeversTheLink</code>; claim <code>cancel-on-link-publication-is-volatile</code></td></tr>
+  <tr><td>Timeout-only park stays on SC</td><td>Lincheck 4.0&#39;s event-structure search (used by RelaxedJava and by <code>enablePartialOrderReduction()</code>) never times out a timed park.</td><td><code>LincheckModels#relaxedJava</code> Javadoc; <code>verification/lincheck.md</code>, Memory models</td></tr>
+  <tr><td>Existing bind tests stay on SC</td><td>They pass under RelaxedJava too, but changing the search needs its own deliberate-break proof under the 10,000-invocation rule.</td><td><code>verification/lincheck.md</code>, Memory models</td></tr>
+  <tr><td>Fluent settings only</td><td>No Kotlin builder lambda, no memory-model or settings-free convenience overloads, no inline settings in a test.</td><td><code>verification/lincheck.md</code>, Settings; MUST lines in commit <code>8f1fc60d</code></td></tr>
+</table>
+
+<h2 id="concepts">3. New concepts</h2>
+<div class="grid">
+  <div class="card">
+    <h3><span class="tag warn">review hard</span>cancelOn request-link handshake</h3>
+    <p><code>cancelOn</code> writes <code>requestCancellationLink</code>, then reads <code>state()</code> and severs the link itself if a commit already happened. <code>transitionTo</code> CASes the state, then reads the link and severs it. The test relies on <code>volatile</code> on the link field to keep both reads from seeing stale values. Observation: a surviving link makes a later signal report <code>cancelledByCaller()</code> although <code>cancel()</code> won.</p>
+    <p class="muted">Production: <code>CancellationToken#cancelOn</code>, <code>CancellationToken#transitionTo</code> (unchanged). Test: <code>CancellationTokenLincheckTest#cancelOnRacingCommitAlwaysSeversTheLink</code>. Claims <code>cancel-on-link-publication-is-volatile</code>, <code>cancel-on-rereads-state-after-link</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag warn">review hard</span>Abort registration racing a commit</h3>
+    <p><code>Checkpoints.onCancellation</code> adds the abort to the execution&#39;s hooks and then re-reads the token. The commit&#39;s listener walks the hooks. Either the listener or the re-read fires the abort; <code>compareAndSet(ARMED, FIRED)</code> in <code>CancellationHooks.Abort#fire</code> drops the second delivery. The test asserts exactly one run.</p>
+    <p class="muted">Test: <code>CheckpointsLincheckTest#abortRegisteredRacingCommitRunsExactlyOnce</code>. Claims <code>abort-reread-after-register</code> (was code-proof), <code>abort-fires-once-across-listener-and-reread</code> (new).</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag warn">review hard</span>Wait window opened during a commit</h3>
+    <p><code>Checkpoints.Wait#begin</code> checks the token, opens the window (adds it to the hooks), then reads the token again and throws if cancelled. A commit between the entry check and the window&#39;s addition is caught only by that re-read. The test asserts <code>checkAwait</code> on a latch that never counts down ends with <code>LeanCancellationException</code>.</p>
+    <p class="muted">Test: <code>CheckpointsLincheckTest#cancelRacingWaitEntryEndsTheWait</code>. Claim <code>wait-window-reread-after-open</code> (was code-proof).</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>LincheckModels</h3>
+    <p>A test-package factory returning fresh <code>LincheckSettings</code>: <code>sequentialConsistency()</code>, <code>relaxedJava()</code>, and the shared <code>INVOCATIONS</code> constant (10,000).</p>
+    <p class="muted">Defined in <code>core/src/test/java/io/github/monadrome/parallelinscope/LincheckModels.java</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>runInTask bypasses ScopedCallable</h3>
+    <p>The checkpoint tests install a <code>TaskExecutionContext</code> directly. <code>ScopedCallable</code>&#39;s entry checkpoint would throw before registration when the commit wins first and hide the interleaving. Execution exit still calls <code>closeCancellationHooks()</code>. The abort test starts the canceller before the task joins it, so the hook stays registered until the commit lands.</p>
+    <p class="muted">Defined in <code>CheckpointsLincheckTest#runInTask</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>PreparedStates.singleTaskScope</h3>
+    <p>One construction of a single-task scope with a 30-second deadline; <code>trackedSlot</code> now delegates to it (refactor commit <code>9adad6c0</code>, identical expression).</p>
+    <p class="muted">Defined in <code>PreparedStates#singleTaskScope</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>Library code</h3>
+    <p>No file under <code>core/src/main</code> changes in <code>e7afdb9e..b17ebf2a</code>. The mutations in <code>claims.json</code> are applied only in throwaway worktrees by <code>scripts/check-race-claims.py</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>Existing bind tests</h3>
+    <p><code>cancelRacingBindAlwaysCancelsBoundWork</code> and <code>parentCancelRacingChildBindAlwaysCancelsChildWork</code> keep their assertions, 10,000 invocations, and SC model checking; only the settings now come from <code>LincheckModels</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>Delivery ledger file</h3>
+    <p><code>ledger/2026-12-04-test-lincheck-4-jmm.json</code> is the generated delivery record (mechanical, written by <code>scripts/process-metrics.py</code>).</p>
+  </div>
+</div>
+
+<h2 id="interleavings">4. Interleavings</h2>
+
+<h3>4a. cancelOn vs cancel() (relaxed memory model)</h3>
+<svg viewBox="0 0 940 290" role="img" aria-label="Linker writes link then reads state; canceller CASes state then reads link; with a plain field both reads can be stale">
+  <text x="140" y="24" text-anchor="middle" font-weight="600">linker: cancelOn(signal)</text>
+  <text x="470" y="24" text-anchor="middle" font-weight="600">canceller: cancel()</text>
+  <text x="800" y="24" text-anchor="middle" font-weight="600">fields</text>
+  <line class="life" x1="140" y1="34" x2="140" y2="280"/>
+  <line class="life" x1="470" y1="34" x2="470" y2="280"/>
+  <line class="life" x1="800" y1="34" x2="800" y2="280"/>
+  <rect class="box" x="40" y="44" width="200" height="30" rx="6"/>
+  <text x="140" y="64" text-anchor="middle">write requestCancellationLink</text>
+  <path class="msg" d="M240,59 L796,59"/>
+  <rect class="box" x="370" y="84" width="200" height="30" rx="6"/>
+  <text x="470" y="104" text-anchor="middle">CAS state RUNNING→CANCELLED</text>
+  <path class="msg" d="M570,99 L796,99"/>
+  <rect class="window" x="20" y="124" width="900" height="56" rx="6"/>
+  <text x="140" y="146" text-anchor="middle">read state()</text>
+  <text x="470" y="146" text-anchor="middle">read requestCancellationLink</text>
+  <text x="470" y="170" text-anchor="middle" class="muted">the window: each side reads the other side&#39;s write</text>
+  <rect class="box" x="20" y="192" width="430" height="34" rx="6"/>
+  <text x="235" y="214" text-anchor="middle" class="bad">plain field: both stale, link survives ✗</text>
+  <rect class="box" x="470" y="192" width="450" height="34" rx="6"/>
+  <text x="695" y="214" text-anchor="middle" class="ok">volatile: one side sees the other and severs ✓</text>
+  <path class="msgbad" d="M140,236 L466,262"/>
+  <text x="200" y="272" class="bad">later signal.set → cancelledByCaller() true</text>
+</svg>
+<p>Pinned by <code>CancellationTokenLincheckTest#cancelOnRacingCommitAlwaysSeversTheLink</code> and race claims <code>cancel-on-link-publication-is-volatile</code> (remove <code>volatile</code>; fails only under RelaxedJava) and <code>cancel-on-rereads-state-after-link</code> (remove the linker&#39;s re-read).</p>
+
+<h3>4b. onCancellation abort vs commit</h3>
+<svg viewBox="0 0 940 270" role="img" aria-label="Task adds abort then re-reads token; canceller CASes then listener walks hooks; once-flag drops the second fire">
+  <text x="140" y="24" text-anchor="middle" font-weight="600">task: onCancellation(abort)</text>
+  <text x="470" y="24" text-anchor="middle" font-weight="600">canceller: cancel()</text>
+  <text x="800" y="24" text-anchor="middle" font-weight="600">hooks queue / Abort.state</text>
+  <line class="life" x1="140" y1="34" x2="140" y2="260"/>
+  <line class="life" x1="470" y1="34" x2="470" y2="260"/>
+  <line class="life" x1="800" y1="34" x2="800" y2="260"/>
+  <rect class="box" x="40" y="44" width="200" height="30" rx="6"/>
+  <text x="140" y="64" text-anchor="middle">hooks.add(abort)</text>
+  <path class="msg" d="M240,59 L796,59"/>
+  <rect class="box" x="370" y="44" width="200" height="30" rx="6"/>
+  <text x="470" y="64" text-anchor="middle">CAS state, listener walks hooks</text>
+  <rect class="window" x="20" y="88" width="900" height="44" rx="6"/>
+  <text x="140" y="115" text-anchor="middle">re-read token → fire()</text>
+  <text x="470" y="115" text-anchor="middle">listener → fire()</text>
+  <text x="800" y="115" text-anchor="middle" class="muted">both can fire</text>
+  <rect class="box" x="20" y="146" width="430" height="34" rx="6"/>
+  <text x="235" y="168" text-anchor="middle" class="ok">CAS ARMED→FIRED: abort runs once ✓</text>
+  <path class="msgok" d="M450,163 L796,163"/>
+  <rect class="box" x="20" y="192" width="430" height="34" rx="6"/>
+  <text x="235" y="214" text-anchor="middle" class="bad">check-then-set mutation: runs 2 ✗</text>
+  <rect class="box" x="470" y="192" width="450" height="34" rx="6"/>
+  <text x="695" y="214" text-anchor="middle" class="bad">no re-read + listener before add: runs 0 ✗</text>
+</svg>
+<p>Pinned by <code>CheckpointsLincheckTest#abortRegisteredRacingCommitRunsExactlyOnce</code> and race claims <code>abort-reread-after-register</code> and <code>abort-fires-once-across-listener-and-reread</code>.</p>
+
+<h3>4c. Wait window opened during a commit</h3>
+<svg viewBox="0 0 940 250" role="img" aria-label="Commit lands between entry check and window registration; the re-read after openWindow throws">
+  <text x="140" y="24" text-anchor="middle" font-weight="600">task: checkAwait(latch)</text>
+  <text x="470" y="24" text-anchor="middle" font-weight="600">canceller: cancel()</text>
+  <text x="800" y="24" text-anchor="middle" font-weight="600">hooks queue</text>
+  <line class="life" x1="140" y1="34" x2="140" y2="240"/>
+  <line class="life" x1="470" y1="34" x2="470" y2="240"/>
+  <line class="life" x1="800" y1="34" x2="800" y2="240"/>
+  <rect class="box" x="40" y="44" width="200" height="30" rx="6"/>
+  <text x="140" y="64" text-anchor="middle">entry check: RUNNING</text>
+  <rect class="window" x="20" y="84" width="900" height="44" rx="6"/>
+  <text x="470" y="111" text-anchor="middle">CAS state, listener walks hooks (window not yet added)</text>
+  <path class="msg" d="M570,106 L796,106"/>
+  <rect class="box" x="40" y="138" width="200" height="30" rx="6"/>
+  <text x="140" y="158" text-anchor="middle">openWindow()</text>
+  <path class="msg" d="M240,153 L796,153"/>
+  <rect class="box" x="20" y="182" width="430" height="34" rx="6"/>
+  <text x="235" y="204" text-anchor="middle" class="ok">re-read sees CANCELLED, throws ✓</text>
+  <rect class="box" x="470" y="182" width="450" height="34" rx="6"/>
+  <text x="695" y="204" text-anchor="middle" class="bad">no re-read: waits, nobody interrupts ✗</text>
+</svg>
+<p>Pinned by <code>CheckpointsLincheckTest#cancelRacingWaitEntryEndsTheWait</code> and race claim <code>wait-window-reread-after-open</code>. Under the mutation Lincheck reports a livelock: its managed <code>System.nanoTime()</code> does not reach the scope&#39;s 30-second deadline, and the class&#39;s <code>@Timeout(120)</code> would also fail a run whose clock did advance.</p>
+
+<h2 id="api">5. Public API</h2>
+<p>none. Every changed Java file is under <code>core/src/test</code>.</p>
+
+<h2 id="limits">6. Known limits</h2>
+<div class="grid">
+  <div class="card"><h3>Runner-exit handshake not covered</h3><p>The exit of <code>ExecutionPhaseHintFuture#run</code> polls <code>interruptDeliveryInProgress</code> with <code>parkNanos</code>. Under RelaxedJava the unchanged code is reported as a deadlock; under SC the test also passed with the exit wait removed. <code>ExecutionPhaseHintFutureTest</code> remains the evidence (<code>verification/lincheck.md</code>, Memory models).</p></div>
+  <div class="card"><h3>Hooks handshakes are SC-only</h3><p>The hooks use a <code>ConcurrentLinkedQueue</code> and an <code>AtomicInteger</code>, with no plain or <code>volatile</code> field to weaken, so those claims test ordering, not memory visibility (<code>CheckpointsLincheckTest</code>).</p></div>
+  <div class="card"><h3>Whole-lifecycle models</h3><p>Group and executor lifecycles stay out of Lincheck: the operation surface is too large and timeouts add real time (<code>verification/lincheck.md</code>, Scope).</p></div>
+</div>
+
+<h2 id="workflow">7. Workflow lessons</h2>
+<table>
+  <tr><th>Lesson</th><th>What happened</th><th>Do this</th></tr>
+  <tr><td>JDK 25 required</td><td>The default <code>java</code> (21) failed the enforcer rule before any test ran.</td><td><code>export JAVA_HOME=$(/usr/libexec/java_home -v 25)</code></td></tr>
+  <tr><td>Running one Lincheck class</td><td><code>-Dtest=</code> on <code>mvn test</code> overrides the excludes, so the class runs in both Surefire executions; the race-claim harness does this too (neutral review finding).</td><td><code>mvn test-compile surefire:test@lincheck-test -Dtest=&lt;Class&gt;</code></td></tr>
+  <tr><td>Harness reads HEAD</td><td><code>check-race-claims.py</code> mutates a worktree at <code>HEAD</code>, so uncommitted claims or tests are not measured.</td><td>Commit first, then run <code>--id</code> per claim.</td></tr>
+  <tr><td>zsh history modifiers</td><td><code>&quot;$base_ref:refs/...&quot;</code> applied zsh&#39;s <code>:r</code> modifier and broke a refspec.</td><td>Write <code>${base_ref}</code> before a colon.</td></tr>
+  <tr><td>Rebase conflict in claims.json</td><td>Another delivery rewrote the same code-proof entry; the mutation entry replaced it, and the review ran again on the rebased range.</td><td>Rerun the full registry after any rebase touching claimed files.</td></tr>
+</table>
+
+<h2 id="status">8. Status</h2>
+<ul class="checklist">
+  <li class="pass"><code>mvn test</code> (3469 default + 5 Lincheck): pass</li>
+  <li class="pass"><code>check-race-claims.py</code> full registry (33 PROVEN, 3 PROVEN_BY_REASONING, 1 PROVEN_BY_TEST): pass</li>
+  <li class="pass">spotless, Java conventions, verification integrity, doc checks: pass</li>
+  <li class="pass">Hidden contract tests: pass (status only; suite unread by policy)</li>
+  <li class="pass">Refactoring review (GLM, Kimi detectors; 3 applied, 1 deferred): pass</li>
+  <li class="pass">Adversarial review, 2 rounds (Kimi and GPT seats; no confirmed findings): pass</li>
+  <li class="pass">Remote CI (<code>CI</code>, <code>CodeQL</code>, <code>Dependency Review</code> on <code>b17ebf2a</code>): pass</li>
+  <li>PIT: skipped, <code>*LincheckTest</code> is excluded from PIT and the fixture delegation builds the same scope</li>
+  <li>Contract-first assurance: skipped, tests, registry, and docs only; no library behavior changes</li>
+  <li class="fail"><code>Greetings</code> workflow: fail, <code>startup_failure</code> on every recent PR branch, independent of this change</li>
+  <li class="blocked">ZCode readability pass: blocked, the rewrite changed a claim id, so the author&#39;s draft was posted</li>
+  <li>pr-brief: skipped, not run</li>
+  <li>Merge: pending, needs maintainer authorization</li>
+</ul>
+
+<footer>Sources at b17ebf2a: core/src/test/java/io/github/monadrome/parallelinscope/{CancellationTokenLincheckTest,CheckpointsLincheckTest,LincheckModels,PreparedStates}.java, verification/lincheck.md, verification/race-claims/claims.json, commit bodies 8f1fc60d and 9adad6c0; unchanged production sources CancellationToken.java, CancellationHooks.java, Checkpoints.java, ExecutionPhaseHintFuture.java. Generated with the review-explainer skill.</footer>
+</main>
+</body>
+</html>

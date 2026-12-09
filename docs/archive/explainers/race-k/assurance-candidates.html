@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>raceK contract-first assurance: what the 20 candidates found</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1f2328;--mut:#5d646d;--line:#d9d6cf;--card:#fff;--code:#f2f0ea;
+--new:#1a7f37;--dup:#57606a;--wrong:#bc4c00;--weak:#8250df;--accent:#0b5cad}
+@media (prefers-color-scheme:dark){:root{--bg:#15181c;--fg:#e6e8eb;--mut:#9aa3ad;--line:#30363d;--card:#1c2128;--code:#252b33;
+--new:#3fb950;--dup:#8b949e;--wrong:#f0883e;--weak:#bc8cff;--accent:#58a6ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 8px}
+h2{font-size:1.35rem;margin:48px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:1.08rem;margin:0 0 6px}
+p,li{max-width:76ch}
+.lead{color:var(--mut);font-size:1.05rem}
+code{font:0.88em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{font:0.82rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;margin:8px 0}
+pre code{background:none;padding:0}
+.del{color:var(--wrong)} .add{color:var(--new)}
+nav{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px;margin:24px 0}
+nav ol{margin:4px 0;padding-left:20px} nav a{color:var(--accent);text-decoration:none}
+.pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}
+.step{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.9rem}
+.step b{display:block;font-size:.95rem;margin-bottom:4px}
+.step .n{color:var(--accent);font-weight:700}
+@media (max-width:760px){.pipe{grid-template-columns:1fr}}
+.score{display:flex;height:34px;border-radius:8px;overflow:hidden;margin:14px 0 6px;border:1px solid var(--line)}
+.score div{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:.85rem}
+.s-dup{background:var(--dup);flex:12} .s-new{background:var(--new);flex:6} .s-weak{background:var(--weak);flex:1} .s-wrong{background:var(--wrong);flex:1}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.88rem;color:var(--mut)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
+table{border-collapse:collapse;width:100%;font-size:.9rem;margin:10px 0}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+.tag{display:inline-block;font-size:.75rem;font-weight:700;padding:1px 7px;border-radius:10px;color:#fff;white-space:nowrap}
+.t-new{background:var(--new)} .t-dup{background:var(--dup)} .t-wrong{background:var(--wrong)} .t-weak{background:var(--weak)}
+.card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--new);border-radius:10px;padding:16px 18px;margin:16px 0}
+.card.wrong{border-left-color:var(--wrong)} .card.weak{border-left-color:var(--weak)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:760px){.grid2{grid-template-columns:1fr}}
+.k{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:600;margin:10px 0 2px}
+.lesson{background:var(--code);border-radius:8px;padding:10px 14px;margin-top:10px;font-size:.93rem}
+.lesson b{color:var(--accent)}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+footer{color:var(--mut);font-size:.85rem;margin-top:48px}
+</style>
+</head>
+<body>
+<main>
+
+<h1>What 20 independent tests taught us about <code>Par.raceK</code></h1>
+<p class="lead">A different model, given only the written contract and the public API, wrote 20 tests for
+<code>raceK</code>. None found a bug. They did find six behaviors no existing test checked, one gap in the
+contract's wording, and two places where a passing test proved less than it seemed to.</p>
+
+<nav>
+<b>On this page</b>
+<ol>
+<li><a href="#how">How the run worked</a></li>
+<li><a href="#score">The scoreboard</a></li>
+<li><a href="#reverse">Reverse verification: how we know a test bites</a></li>
+<li><a href="#six">The six new findings</a></li>
+<li><a href="#odd">Three instructive non-findings</a></li>
+<li><a href="#dups">What the 12 duplicates tell you</a></li>
+<li><a href="#limits">What the run did not test, on purpose</a></li>
+<li><a href="#next">What to do with the six</a></li>
+</ol>
+</nav>
+
+<h2 id="how">1. How the run worked</h2>
+<p>The point of the run was to test the change from outside the implementer's head. Tests I write alongside
+my own code share my assumptions. A tester who never saw the code can only test what the contract says.</p>
+<div class="pipe">
+<div class="step"><span class="n">1</span><b>Freeze the contract</b>21 numbered promises (C-001 to C-032) taken from <code>design/batch-race.md</code>, Javadoc, user guide, and commit <code>MUST:</code> lines.</div>
+<div class="step"><span class="n">2</span><b>Isolated generator</b>A GPT agent got the contract and a sanitized public API only. No source, no existing tests.</div>
+<div class="step"><span class="n">3</span><b>Run on real code</b>All 20 candidates compiled into the real test tree and ran against the real implementation.</div>
+<div class="step"><span class="n">4</span><b>Classify</b>Each candidate compared with existing tests: duplicate, new coverage, or wrong assumption.</div>
+<div class="step"><span class="n">5</span><b>Reverse-verify</b>For each new test, break the code it guards and confirm the test then fails.</div>
+</div>
+<p>The generator was sealed: its output was hashed (<code>candidates/SEALED.sha256</code>) before anyone ran it,
+so nobody could quietly tune a test after seeing results.</p>
+
+<h2 id="score">2. The scoreboard</h2>
+<div class="score" aria-label="20 candidates">
+<div class="s-dup">12 duplicate</div><div class="s-new">6 new</div><div class="s-weak">1</div><div class="s-wrong">1</div>
+</div>
+<div class="legend">
+<span><span class="dot" style="background:var(--dup)"></span>Duplicate: an existing test already checks the same thing</span>
+<span><span class="dot" style="background:var(--new)"></span>New coverage, reverse-verified</span>
+<span><span class="dot" style="background:var(--weak)"></span>New, but reverse verification could not show it bites (003)</span>
+<span><span class="dot" style="background:var(--wrong)"></span>Wrong assumption (010)</span>
+</div>
+<p>Every candidate first failed to compile. The generator used <code>Stream.toList()</code>, which needs Java 16,
+while core tests compile at Java 8. One mechanical adaptation (<code>adaptation-1.diff</code>) fixed all of them
+without touching any assertion. That is a build-integration difference, not a finding.</p>
+
+<h2 id="reverse">3. Reverse verification: how we know a test bites</h2>
+<p>A new test that passes proves little by itself. It might pass no matter what the code does. So for each
+new candidate the run edited one line of production code to break exactly the promise the test is about,
+ran the test, expected it to <b>fail</b>, and then restored the source byte for byte.</p>
+<p>If the test still passes against broken code, it is not guarding that promise. This is the same idea as
+PIT mutation testing, but each mutation is hand-picked to match a contract clause.</p>
+
+<h2 id="six">4. The six new findings</h2>
+<p>None of these is a bug. Each is a behavior the code already had, which nothing would have caught if a
+later change broke it.</p>
+
+<div class="card">
+<h3><span class="tag t-new">004</span> A closed runtime rejects <code>raceK</code> <small>(C-003)</small></h3>
+<p>After <code>ParRuntime.close()</code>, calling <code>raceK</code> must throw <code>IllegalStateException</code> and run nothing.</p>
+<div class="k">Break used</div>
+<pre><code><span class="del">-  return runtime.whileOpen(() -> raceWhileOpen(k, elements, function, options));</span>
+<span class="add">+  return raceWhileOpen(k, elements, function, options);</span></code></pre>
+<div class="k">Why existing tests missed it</div>
+<p>Other entry points have closed-runtime tests (for example <code>ParRuntimeTest#rejectsNewBatchesAfterCloseWithoutClosingBorrowedExecutor</code> and <code>ParSubmitTest#submitRejectsAfterClose</code>), but <code>raceK</code> is a separate entry point with its own guard. Nobody tested that guard.</p>
+<div class="lesson"><b>Lesson:</b> each new public entry point needs its own lifecycle tests. Copying an entry point's structure does not copy its tests.</div>
+</div>
+
+<div class="card">
+<h3><span class="tag t-new">005</span> <code>parallelism &lt; k</code> still wins, and never runs more than <code>p</code> at once <small>(C-004)</small></h3>
+<p>With <code>k = 3</code> and <code>parallelism(2)</code>, the race needs all three to succeed while only two may run
+at a time. The test makes the first two wait for each other on a barrier, records peak concurrency, and asserts the
+race wins with a peak of exactly 2.</p>
+<div class="k">Break used</div>
+<pre><code><span class="del">-  this.start = Math.min(size, parallelism());</span>
+<span class="add">+  this.start = size;           // window ignores parallelism</span></code></pre>
+<div class="k">Why existing tests missed it</div>
+<p>The existing parallelism tests used either <code>k = 1</code> or an unwinnable race. A winning race that
+<em>depends</em> on the window refilling was never exercised.</p>
+<div class="lesson"><b>Lesson:</b> "parallelism limits runners, not winners" is the interesting promise. A test with <code>k = 1</code> never needs a refill, so it cannot tell whether the window works.</div>
+</div>
+
+<div class="card">
+<h3><span class="tag t-new">009</span> A checked failure comes out wrapped in <code>CompletionException</code> <small>(C-013)</small></h3>
+<p>When the deciding miss is a checked exception, <code>winnerValuesOrThrow()</code> must throw
+<code>CompletionException</code> whose cause is that same exception, by identity.</p>
+<div class="k">Break used</div>
+<pre><code><span class="del">-  throw TaskBatchResult.selectedFailure(failure, "race '" + batchName + "' failed");</span>
+<span class="add">+  throw new RuntimeException(failure);</span></code></pre>
+<div class="k">Why existing tests missed it</div>
+<p>Every existing deciding failure was an unchecked exception, which is rethrown as-is. The checked branch of the shared helper was never reached from a race.</p>
+<div class="lesson"><b>Lesson:</b> a helper reused from <code>map</code> can be correct and still be wired wrongly at the new call site. Exercise each branch of the reused helper through the new caller.</div>
+</div>
+
+<div class="card">
+<h3><span class="tag t-new">013</span> A race inside a cancelled scope reads <code>CANCELLED_BY_PARENT_SCOPE</code> <small>(C-014)</small></h3>
+<p>An outer <code>map</code> runs a task that starts an inner <code>raceK</code>. The test cancels the outer scope while the inner
+candidates are blocked. The inner race must stop as <code>CANCELLED</code> with reason <code>CANCELLED_BY_PARENT_SCOPE</code>, not the outer's own <code>CANCELLED_BY_CALLER</code>.</p>
+<div class="k">Break used</div>
+<pre><code><span class="del">-  return ScopeTermination.cancelled(TokenOutcomes.cancellationReason(raceToken, batchName, null) ...</span>
+<span class="add">+  return ScopeTermination.cancelled(CancellationReason.cancelledByCaller(batchName) ...</span></code></pre>
+<div class="k">Why existing tests missed it</div>
+<p>The existing nested tests put the race on the <em>outside</em> (race cancels nested work). Nobody had put a race on the <em>inside</em> and stopped it from above.</p>
+<div class="lesson"><b>Lesson:</b> a component sits on both sides of nesting, as the parent and as the child. Attribution has to be tested from both sides, since a diagnosis reads that reason to find who stopped the work.</div>
+</div>
+
+<div class="card">
+<h3><span class="tag t-new">018</span> A won race leaves everything outside it alone <small>(C-026)</small></h3>
+<p>After a win, the caller's <code>cancelOn</code> source, the enclosing scope, an unrelated scope, and the executor must all be untouched.
+A won race cancels its own losers and nothing else.</p>
+<div class="k">Break used</div>
+<pre><code>   transitionTo(won ? QUORUM_REACHED : FAIL_FAST);
+<span class="add">+  CancellationToken enclosing = parent;</span>
+   return () -> {
+       cancelBoundWork(allFutures);
+<span class="add">+      if (enclosing != null) enclosing.cancel();   // leak the win upward</span>
+   };</code></pre>
+<div class="k">Why existing tests missed it</div>
+<p>The tests checked that losers were cancelled. None checked that the cancellation stopped at the race's boundary.</p>
+<div class="lesson"><b>Lesson:</b> <code>QUORUM_REACHED</code> is a success that cancels things, which is new in this library. Every "cancel" promise needs a matching "and nothing beyond this" test, because the leak would look like an ordinary cancellation upstream.</div>
+</div>
+
+<div class="card">
+<h3><span class="tag t-new">020</span> The public vocabulary is what it says <small>(C-032)</small></h3>
+<p><code>CancellationReason.quorumReached(source)</code> must return kind <code>QUORUM_REACHED</code> and keep the source.</p>
+<div class="k">Break used</div>
+<pre><code><span class="del">-  return new CancellationReason(Kind.QUORUM_REACHED, source);</span>
+<span class="add">+  return new CancellationReason(Kind.CANCELLED_BY_CALLER, source);</span></code></pre>
+<div class="k">Why existing tests missed it</div>
+<p>Race tests read <code>QUORUM_REACHED</code> from losers, which the library builds internally. No test called the public factory directly.</p>
+<div class="lesson"><b>Lesson:</b> a small one, but it shows that a public factory can be unused by the library's own tests.</div>
+</div>
+
+<h2 id="odd">5. Three instructive non-findings</h2>
+
+<div class="card wrong">
+<h3><span class="tag t-wrong">010</span> The wrong assumption that exposed a contract gap</h3>
+<p>The generator expected a deciding rejection to record the executor's raw <code>RejectedExecutionException</code>.
+The code records a <code>SubmissionException</code> whose cause is that exception, the same shape every batch uses (user guide, "Execute a batch").</p>
+<p>The test was wrong, but the reason it was wrong is the finding. The frozen contract said only
+"<code>SUBMISSION_REJECTED</code> for a rejection" and never named the throwable. An outsider reading it guessed
+the simpler shape. That is gap <b>G-6</b>, now fixed by one sentence in <code>design/batch-race.md</code> (commit <code>7bb1c6b2</code>).</p>
+<div class="lesson"><b>Lesson:</b> when an independent reader's test fails on behavior you consider correct, ask whether the contract says what you think it says. A test you can call "wrong" is free review of your documentation.</div>
+</div>
+
+<div class="card weak">
+<h3><span class="tag t-weak">003</span> A passing test that could not be shown to bite</h3>
+<p>Contract C-002: <code>inheritTimeout</code> with no enclosing scope must be rejected. The test passes. But when the run
+removed that check in <code>Par.raceK</code>, the test <em>still</em> passed.</p>
+<p>The test was fine. The rule is enforced twice: once in <code>requireDeadlineSource</code> and again at admission. Remove one check and
+the other still rejects. That is gap <b>G-7</b>. No change is needed, but it matters for PIT: a surviving mutant on either site
+looks like a weak test when it is really redundancy.</p>
+<div class="lesson"><b>Lesson:</b> a surviving mutation can come from duplicate enforcement rather than a missing assertion. Before writing another test, check whether a second guard exists.</div>
+</div>
+
+<div class="card weak">
+<h3><span class="tag t-dup">017</span> A late deadline cannot be tested from outside</h3>
+<p>Contract C-024: a deadline that fires after the race was won must not change the result. The test waits past the deadline and checks the result is still
+<code>SUCCESS</code>. A mutation that derives <code>TIMEOUT</code> at freeze time survived, because at freeze time the deadline had not fired yet.</p>
+<p>From the public API, "a late deadline doesn't change a frozen result" is just "results are frozen" (C-015), so the test is a duplicate (gap <b>G-8</b>).
+The hard version, a deadline racing the decision itself, can only be observed below the public API. <code>BatchRaceFreezeOrderTest</code> covers it with internal hooks.</p>
+<div class="lesson"><b>Lesson:</b> some concurrency promises are not observable through the public API. Black-box testing has a floor, and races need white-box fixtures plus registered race claims.</div>
+</div>
+
+<h2 id="dups">6. What the 12 duplicates tell you</h2>
+<p>Duplicates sound like waste, but they carry information. Twelve times, a model that never saw my tests read the contract and
+chose the same scenario I had tested: same inputs, same window, same assertions.</p>
+<table>
+<tr><th>Candidate</th><th>Contract</th><th>Matching existing test</th></tr>
+<tr><td>001, 002</td><td>C-001 argument validation</td><td><code>BatchRaceKTest#invalidArgumentsAreRejectedBeforeAnyCandidateRuns</code>, <code>BatchInputSnapshotTest</code></td></tr>
+<tr><td>006</td><td>C-010/012/016 tolerated miss</td><td><code>#aMissIsToleratedWhileKSuccessesRemainReachable</code></td></tr>
+<tr><td>007</td><td>C-010/011 counting positions</td><td><code>#kEqualToTheInputSizeCountsSuccessfulNulls</code></td></tr>
+<tr><td>008</td><td>C-013/021 unwinnable</td><td><code>#impossibilityInterruptsBlockedCandidates</code></td></tr>
+<tr><td>011, 012</td><td>C-014 cancelOn / deadline stop</td><td><code>#aCancelOnSourceBeforeTheKthSuccessCancelsTheRace</code>, <code>#aDeadlineBeforeTheKthSuccessCancelsTheRace</code></td></tr>
+<tr><td>014</td><td>C-015/020/025 interrupt-ignoring loser</td><td><code>#anInterruptIgnoringLoserIsReportedAsUnexited</code></td></tr>
+<tr><td>015</td><td>C-020/022 no handoff after decision</td><td><code>#theDecisionClaimsNoFurtherElement</code></td></tr>
+<tr><td>016</td><td>C-023 nested direct scope</td><td><code>#anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt</code></td></tr>
+<tr><td>017</td><td>C-024 late deadline</td><td>see section 5</td></tr>
+<tr><td>019</td><td>C-030 wait graph</td><td><code>#aNestedRaceOnTheSamePoolIsAnExecutorSelfLoop</code></td></tr>
+</table>
+<p>That agreement means the contract text and the existing tests say the same thing. If the contract were vague or the tests had
+drifted, the outsider's tests would land elsewhere and fail. In other words, the duplicates measure how well the contract communicates.</p>
+<p>The gaps sit where the outsider's tests <em>didn't</em> match: the edges where my tests stopped (sections 4 and 5).</p>
+
+<h2 id="limits">7. What the run did not test, on purpose</h2>
+<p>Before generation, the run listed five points the contract leaves open and told the generator not to assert them.
+A test that pins an unspecified behavior turns an accident into a promise.</p>
+<ul>
+<li><b>Validation order:</b> which exception wins when several arguments are bad at once.</li>
+<li><b>Concurrent deciding misses:</b> which of two misses that settle together names the result.</li>
+<li><b>Observable acceptance order:</b> callers can't see "acceptance order" except through <code>winnerIndices()</code> itself, so tests use set membership.</li>
+<li><b>Cancelled-race prefix:</b> whether a success that lands just after an external stop appears in <code>winnerIndices()</code>.</li>
+<li><b>Nested checkpoint timing:</b> what a nested element that ignores interrupts but polls a checkpoint reads.</li>
+</ul>
+<p>These stay open by design. Pinning any of them would be a contract decision for you, not a test fix.</p>
+
+<h2 id="next">8. What to do with the six</h2>
+<p>The six tests now live only in the assurance run's archive
+(<code>llm-ledger: race-k/assurance/2026-12-01-race-k-final/promotions/</code>). No suite runs them yet.</p>
+<table>
+<tr><th>Option</th><th>What you keep</th><th>What you give up</th></tr>
+<tr><td><b>Add to <code>core/</code> as ordinary tests</b> (my recommendation)</td><td>Regression coverage in every <code>mvn test</code>; independent authorship</td><td>Future agents can read them, so a failure could be "fixed" by editing the test</td></tr>
+<tr><td>Promote to the hidden <code>verification/contract-tests/</code></td><td>Coverage plus the holdout property</td><td>Needs a separate, non-implementer session</td></tr>
+<tr><td>Leave them archived</td><td>Nothing in CI</td><td>Six behaviors go unguarded</td></tr>
+</table>
+<p>The holdout property matters most for tests of subtle behavior that agents are tempted to rewrite. These six check fairly simple
+boundaries, so making them visible loses little.</p>
+
+<footer>
+Source: contract-first assurance run <code>2026-12-01-race-k-final</code> at <code>9f1f9713</code>
+(<code>candidate-status.csv</code>, <code>contract-gaps.md</code>, <code>reverse-verification/results.json</code>, <code>tools/reverse.py</code>,
+<code>promotions/adapted-ParRaceKContractCandidatesTest.java</code>). Final gate: PASS WITH ACCEPTED EXCEPTIONS.
+</footer>
+</main>
+</body>
+</html>

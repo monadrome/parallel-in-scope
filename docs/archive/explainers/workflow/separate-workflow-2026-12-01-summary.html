@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Workflow 拆分：做了什么</title>
+<style>
+  :root { --fg:#1d2330; --muted:#5b6475; --line:#d8dde6; --bg:#f7f8fb; --card:#fff;
+          --blue:#2f6fde; --green:#1f9d63; --orange:#d9822b; --red:#c94040; --purple:#7b4fd6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.65 -apple-system,"PingFang SC","Helvetica Neue",sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width:980px; margin:0 auto; padding:40px 24px 64px; }
+  h1 { font-size:28px; margin:0 0 6px; }
+  .sub { color:var(--muted); margin:0 0 32px; }
+  h2 { font-size:19px; margin:40px 0 12px; display:flex; align-items:center; gap:10px; }
+  h2 .n { display:inline-grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--blue); color:#fff; font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px 22px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
+  .stat b { display:block; font-size:26px; color:var(--blue); }
+  .stat span { color:var(--muted); font-size:13px; }
+  ul { margin:6px 0; padding-left:20px; }
+  li { margin:3px 0; }
+  code { font:13px ui-monospace,Menlo,monospace; background:#eef1f6; padding:1px 5px; border-radius:4px; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; margin-left:6px; }
+  .ok { background:#e3f5ec; color:var(--green); }
+  .no { background:#fbe7e7; color:var(--red); }
+  .todo { background:#fdf0e1; color:var(--orange); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  svg text { font-family:-apple-system,"PingFang SC",sans-serif; }
+  .foot { color:var(--muted); font-size:13px; margin-top:40px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Agent Workflow 拆分：做了什么</h1>
+<p class="sub">把你的个人 agent 流程从 parallel-in-scope 搬到私有仓库，项目只保留所有贡献者都要遵守的规则。PR #125 已合并（<code>bc6b86cd</code>）。</p>
+
+<div class="grid">
+  <div class="card stat"><b>1 → 2</b><span>一个仓库拆成项目仓库 + 私有 workflow 仓库</span></div>
+  <div class="card stat"><b>18</b><span>skill 搬出项目（12 个通用、6 个项目专属）</span></div>
+  <div class="card stat"><b>11.8k 行</b><span>引擎和 review bench 源码移出项目</span></div>
+  <div class="card stat"><b>0</b><span>安装后提交进项目的流程文件</span></div>
+</div>
+
+<h2><span class="n">1</span>拆分前后</h2>
+<div class="card">
+<svg viewBox="0 0 920 330" width="100%" role="img" aria-label="拆分前后对比">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#5b6475"/></marker>
+  </defs>
+  <text x="130" y="24" text-anchor="middle" font-size="15" font-weight="600">拆分前</text>
+  <rect x="20" y="40" width="220" height="270" rx="12" fill="#fbe7e7" stroke="#c94040"/>
+  <text x="130" y="66" text-anchor="middle" font-size="14" font-weight="600">parallel-in-scope</text>
+  <g font-size="13">
+    <rect x="40" y="82" width="180" height="34" rx="6" fill="#fff" stroke="#d8dde6"/><text x="130" y="104" text-anchor="middle">库代码 + 项目规则</text>
+    <rect x="40" y="126" width="180" height="34" rx="6" fill="#fff" stroke="#c94040"/><text x="130" y="148" text-anchor="middle">.agents/skills（18 个）</text>
+    <rect x="40" y="170" width="180" height="34" rx="6" fill="#fff" stroke="#c94040"/><text x="130" y="192" text-anchor="middle">review 引擎 / bench</text>
+    <rect x="40" y="214" width="180" height="34" rx="6" fill="#fff" stroke="#c94040"/><text x="130" y="236" text-anchor="middle">个人路由 + 模型选择</text>
+    <text x="130" y="284" text-anchor="middle" fill="#c94040">个人流程混在公共仓库</text>
+  </g>
+
+  <path d="M260 175 L330 175" stroke="#5b6475" stroke-width="2" marker-end="url(#a)"/>
+
+  <text x="470" y="24" text-anchor="middle" font-size="15" font-weight="600">拆分后</text>
+  <rect x="350" y="40" width="240" height="270" rx="12" fill="#e9f0fd" stroke="#2f6fde"/>
+  <text x="470" y="66" text-anchor="middle" font-size="14" font-weight="600">parallel-in-scope（公共）</text>
+  <g font-size="13">
+    <rect x="370" y="82" width="200" height="34" rx="6" fill="#fff" stroke="#d8dde6"/><text x="470" y="104" text-anchor="middle">库代码</text>
+    <rect x="370" y="126" width="200" height="34" rx="6" fill="#fff" stroke="#2f6fde"/><text x="470" y="148" text-anchor="middle">AGENTS.md（工具中立）</text>
+    <rect x="370" y="170" width="200" height="34" rx="6" fill="#fff" stroke="#2f6fde"/><text x="470" y="192" text-anchor="middle">contributing/*.md 门禁</text>
+    <rect x="370" y="214" width="200" height="34" rx="6" fill="#fff" stroke="#2f6fde"/><text x="470" y="236" text-anchor="middle">refactoring-review/ 规则</text>
+    <rect x="370" y="258" width="200" height="34" rx="6" fill="#f0f2f6" stroke="#d8dde6" stroke-dasharray="4 3"/><text x="470" y="280" text-anchor="middle" fill="#5b6475">.agents/*（被忽略）</text>
+  </g>
+
+  <rect x="660" y="40" width="240" height="270" rx="12" fill="#efe9fb" stroke="#7b4fd6"/>
+  <text x="780" y="66" text-anchor="middle" font-size="14" font-weight="600">coding-workflow（私有）</text>
+  <g font-size="13">
+    <rect x="680" y="82" width="200" height="34" rx="6" fill="#fff" stroke="#7b4fd6"/><text x="780" y="104" text-anchor="middle">skills/（通用）</text>
+    <rect x="680" y="126" width="200" height="34" rx="6" fill="#fff" stroke="#7b4fd6"/><text x="780" y="148" text-anchor="middle">engines/</text>
+    <rect x="680" y="170" width="200" height="34" rx="6" fill="#fff" stroke="#7b4fd6"/><text x="780" y="192" text-anchor="middle">projects/&lt;name&gt;/ 适配</text>
+    <rect x="680" y="214" width="200" height="34" rx="6" fill="#fff" stroke="#7b4fd6"/><text x="780" y="236" text-anchor="middle">install.sh</text>
+    <rect x="680" y="258" width="200" height="34" rx="6" fill="#fff" stroke="#7b4fd6"/><text x="780" y="280" text-anchor="middle">docs/usage.md</text>
+  </g>
+  <path d="M680 231 C 630 231, 640 275, 592 275" fill="none" stroke="#7b4fd6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+  <text x="636" y="322" text-anchor="middle" font-size="12" fill="#7b4fd6">安装到被忽略路径</text>
+</svg>
+</div>
+
+<h2><span class="n">2</span>安装怎么工作</h2>
+<div class="card">
+<svg viewBox="0 0 920 150" width="100%" role="img" aria-label="安装流程">
+  <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#5b6475"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <rect x="10" y="40" width="160" height="64" rx="10" fill="#e9f0fd" stroke="#2f6fde"/><text x="90" y="68">git worktree add</text><text x="90" y="88" fill="#5b6475">.worktrees/&lt;topic&gt;</text>
+    <rect x="200" y="40" width="160" height="64" rx="10" fill="#efe9fb" stroke="#7b4fd6"/><text x="280" y="68">post-checkout hook</text><text x="280" y="88" fill="#5b6475">自动触发</text>
+    <rect x="390" y="40" width="160" height="64" rx="10" fill="#efe9fb" stroke="#7b4fd6"/><text x="470" y="68">install.sh</text><text x="470" y="88" fill="#5b6475">复制 skill、链接 steering</text>
+    <rect x="580" y="40" width="160" height="64" rx="10" fill="#e3f5ec" stroke="#1f9d63"/><text x="660" y="68">Kiro v3 / Claude</text><text x="660" y="88" fill="#5b6475">加载 skill 和规则</text>
+    <rect x="770" y="40" width="140" height="64" rx="10" fill="#fff" stroke="#d8dde6"/><text x="840" y="68">--check</text><text x="840" y="88" fill="#5b6475">过期 / 漏忽略</text>
+  </g>
+  <g stroke="#5b6475" stroke-width="2" marker-end="url(#b)">
+    <path d="M172 72 L196 72"/><path d="M362 72 L386 72"/><path d="M552 72 L576 72"/><path d="M742 72 L766 72"/>
+  </g>
+  <text x="460" y="135" text-anchor="middle" font-size="12" fill="#5b6475">默认复制而非软链：Kiro v3 拒绝读取指向工作区外的软链（workspace-escape）</text>
+</svg>
+</div>
+
+<h2><span class="n">3</span>关键决定</h2>
+<div class="card">
+<table>
+  <tr><th>决定</th><th>原因</th></tr>
+  <tr><td>refactoring review、契约验证仍是<b>项目门禁</b><span class="tag ok">保留</span></td><td>搬走会让其他贡献者的门禁变弱；三个评审都指出了这点</td></tr>
+  <tr><td>skill 默认<b>复制</b>安装，<code>--link</code> 可选</td><td>Kiro v3 读不了软链 skill 的 <code>references/</code></td></tr>
+  <tr><td>搬走的测试加入完整性门禁的例外</td><td>不在项目里留副本</td></tr>
+  <tr><td>Issue runner：会改变行为的 issue 在分流时<b>交给人</b><span class="tag ok">你选的</span></td><td>这类改动要跑契约验证，runner 跑不了；避免白花实现预算</td></tr>
+  <tr><td>runner 自带契约验证<span class="tag no">否决</span></td><td>会把 assurance 工具链带回项目</td></tr>
+  <tr><td>本 PR 跳过 refactoring review 和契约验证<span class="tag ok">已接受</span></td><td>改动只有删除和路径替换，不涉及库行为</td></tr>
+</table>
+</div>
+
+<h2><span class="n">4</span>评审与修复</h2>
+<div class="card">
+<svg viewBox="0 0 920 120" width="100%" role="img" aria-label="评审轮次">
+  <line x1="40" y1="60" x2="880" y2="60" stroke="#d8dde6" stroke-width="3"/>
+  <g font-size="12" text-anchor="middle">
+    <circle cx="80" cy="60" r="10" fill="#2f6fde"/><text x="80" y="35">第 1 轮</text><text x="80" y="92" fill="#5b6475">Kimi·GLM·Haiku</text>
+    <circle cx="250" cy="60" r="10" fill="#2f6fde"/><text x="250" y="35">第 2–3 轮</text><text x="250" y="92" fill="#5b6475">门禁、安装器安全</text>
+    <circle cx="420" cy="60" r="10" fill="#2f6fde"/><text x="420" y="35">PR #125 开启</text><text x="420" y="92" fill="#5b6475">CI 全绿</text>
+    <circle cx="590" cy="60" r="10" fill="#2f6fde"/><text x="590" y="35">第 4 轮</text><text x="590" y="92" fill="#5b6475">runner 的 SKIPPED 漏洞</text>
+    <circle cx="740" cy="60" r="10" fill="#2f6fde"/><text x="740" y="35">第 5 轮</text><text x="740" y="92" fill="#5b6475">GLM（Kimi 额度满）</text>
+    <circle cx="860" cy="60" r="12" fill="#1f9d63"/><text x="860" y="35">合并</text><text x="860" y="92" fill="#5b6475">bc6b86cd</text>
+  </g>
+</svg>
+<ul>
+  <li>评审始终用和实现者（Claude Opus）不同的模型。</li>
+  <li>确认的问题逐轮修复；驳回的写明理由，比如完整性门禁的修改本来就在 PR 里，会经过 code-owner 审查。</li>
+</ul>
+</div>
+
+<h2><span class="n">5</span>合并后的收尾</h2>
+<div class="card">
+<ul>
+  <li>主 checkout 快进到 <code>bc6b86cd</code>，安装 workflow，<code>--check</code> 通过（25 项）<span class="tag ok">完成</span></li>
+  <li>删除 <code>.agents/aside</code>、<code>.kiro/skills/good-or-bad-suggestions</code><span class="tag ok">完成</span></li>
+  <li>删除 <code>separate-workflow</code> worktree、分支和 12 个快照记录<span class="tag ok">完成</span></li>
+  <li>私有仓库 <code>monadrome/coding-workflow</code> 推送 <code>main</code>（推送前扫过密钥）<span class="tag ok">完成</span></li>
+  <li>给 PR 127 的 <code>slf4j-backend</code> worktree 补装 workflow，只加被忽略文件<span class="tag ok">完成</span></li>
+  <li>未跟踪的 <code>tools/</code>（34M 旧构建产物）：确认后 <code>rm -rf tools</code><span class="tag todo">待你确认</span></li>
+  <li>其他旧 worktree rebase 后运行 <code>install.sh --force</code><span class="tag todo">按需</span></li>
+</ul>
+</div>
+
+<h2><span class="n">6</span>以后怎么用</h2>
+<div class="grid">
+  <div class="card"><b>改 skill / 流程</b><ul><li>在 <code>~/IdeaProjects/agent-workflow</code> 改</li><li>跑测试、提交、推送</li><li>重新运行 <code>install.sh</code></li></ul></div>
+  <div class="card"><b>改项目门禁</b><ul><li>改 <code>AGENTS.md</code> 或 <code>contributing/*</code></li><li>走项目的提交或 PR 流程</li></ul></div>
+  <div class="card"><b>接入新项目</b><ul><li>复制 <code>projects/_template</code></li><li>用 <code>.git/info/exclude</code> 忽略安装路径</li><li><code>install.sh --project &lt;name&gt;</code></li></ul></div>
+</div>
+
+<p class="foot">详细说明：<code>~/IdeaProjects/agent-workflow/docs/usage.md</code> · 计划和发现：<code>.agents/tasks/separate-workflow-2026-12-01/plan.md</code></p>
+</main>
+</body>
+</html>

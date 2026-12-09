@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>PR #121 drop two cancellation states: what changed and what to watch</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --card: #f6f8fa; --line: #d1d9e0;
+    --accent: #0969da; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --code: #eff1f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --card: #161b22; --line: #30363d;
+      --accent: #4493f8; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --code: #1f242c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p.lead, .muted { color: var(--muted); }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre code { background: none; padding: 0; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+  nav a { text-decoration: none; color: var(--accent); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .acc { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--card); }
+  svg { width: 100%; height: auto; display: block; }
+  svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+  svg text { fill: var(--fg); font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg text.muted { fill: var(--muted); font-size: 12px; }
+  svg text.ok { fill: var(--ok); } svg text.bad { fill: var(--bad); } svg text.warn { fill: var(--warn); }
+  svg .box { fill: var(--card); stroke: var(--line); }
+  svg .life { stroke: var(--line); stroke-dasharray: 4 4; }
+  svg .msg { stroke: var(--fg); fill: none; marker-end: url(#arrow); }
+  svg .msgok { stroke: var(--ok); fill: none; marker-end: url(#arrowok); }
+  svg .msgbad { stroke: var(--bad); fill: none; marker-end: url(#arrowbad); }
+  svg .window { fill: none; stroke: var(--warn); stroke-dasharray: 3 3; }
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+  .compare h3 { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+  .checklist li { list-style: none; margin-left: -18px; }
+  .checklist li::before { content: "☐ "; color: var(--muted); }
+  .checklist li.pass::before { content: "☑ "; color: var(--ok); }
+  .checklist li.fail::before, .checklist li.blocked::before { content: "☒ "; color: var(--bad); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 50px; }
+</style>
+</head>
+<body>
+<main>
+<h1>PR #121: drop two cancellation states no reader distinguishes</h1>
+<p class="lead">Branch <code>refactor/drop-dead-cancellation-states</code>, base <code>408cd6a1</code> to head <code>d44577e5</code>, 6 commits (1 refactor, 1 Javadoc and race-claim proof, 4 PIT-record docs). Two production lines change in <code>core/src/main</code>. No live contract under <code>design/</code> and no changelog entry changes, because behaviour is unchanged.</p>
+
+<nav>
+  <a href="#what">What it does</a>
+  <a href="#decision">The decision</a>
+  <a href="#concepts">New concepts</a>
+  <a href="#interleavings">Interleavings</a>
+  <a href="#api">Public API</a>
+  <a href="#limits">Known limits</a>
+  <a href="#workflow">Workflow lessons</a>
+  <a href="#status">Status</a>
+</nav>
+
+<svg class="defs" aria-hidden="true">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8c959f"/></marker>
+    <marker id="arrowok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2da44e"/></marker>
+    <marker id="arrowbad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e5534b"/></marker>
+  </defs>
+</svg>
+
+<h2 id="what">1. What it does</h2>
+<p>A cancellation token is a small state machine. It starts in <code>RUNNING</code> and moves once, by compare-and-set (CAS), to one terminal state such as <code>TIMEOUT</code> or <code>PROPAGATED_CANCELLED</code> (an ancestor's cancellation reached it). Terminal states never change again (<code>CancellationToken#transitionTo</code>). The PR deletes two pieces of code that wrote or re-read a state after it was already decided and that no other code could tell apart. The PR says behaviour is unchanged (commit <code>41aeb081</code>), and the evidence on this page is a code argument, the PIT mutation run and the race claims, not a new test.</p>
+
+<h3>Edit 1: <code>commitAncestorCancellation</code> returns <code>true</code> instead of re-reading the state</h3>
+<div class="compare">
+  <div><h3>Before (<code>408cd6a1</code>)</h3><pre><code>if (transitionTo(PROPAGATED_CANCELLED)) {
+    futureToken.cancel(true);
+}
+return state() == PROPAGATED_CANCELLED;</code></pre></div>
+  <div><h3>After (<code>d44577e5</code>)</h3><pre><code>if (transitionTo(PROPAGATED_CANCELLED)) {
+    futureToken.cancel(true);
+}
+return true;</code></pre></div>
+</div>
+
+<h3>Edit 2: <code>WaitWindow#close</code> stops writing <code>DONE</code> after the spin</h3>
+<div class="compare">
+  <div><h3>Before</h3><pre><code>if (!state.compareAndSet(WAITING, DONE)) {
+    while (state.get() == INTERRUPTING) {
+        Thread.yield();
+    }
+    state.set(DONE);
+}
+hooks.remove(this);</code></pre></div>
+  <div><h3>After</h3><pre><code>if (!state.compareAndSet(WAITING, DONE)) {
+    while (state.get() == INTERRUPTING) {
+        Thread.yield();
+    }
+}
+hooks.remove(this);</code></pre></div>
+</div>
+<p>Source: <code>git diff 408cd6a1..d44577e5</code> on <code>CancellationToken.java</code> and <code>CancellationHooks.java</code>; commit body of <code>41aeb081</code>. The same commit range also corrects the Javadoc of both methods and one race-claim proof text (concept 3 below).</p>
+
+<h2 id="decision">2. The decision</h2>
+<p>The only caller of <code>commitAncestorCancellation</code> is the deadline backstop <code>Checkpoints.commitExpiredDeadline</code>. It runs when a checkpoint sees an expired deadline whose timer thread has not yet committed <code>TIMEOUT</code>. If an ancestor already decided to cancel, the backstop must record that decision instead of <code>TIMEOUT</code>. The caller uses the returned boolean for one thing: whether to call <code>timeoutCancel()</code>.</p>
+<svg viewBox="0 0 940 320" role="img" aria-label="Decision flow of the deadline backstop: it asks commitAncestorCancellation; true skips timeoutCancel, false calls timeoutCancel">
+  <rect class="box" x="20" y="120" width="220" height="64" rx="10"/>
+  <text x="130" y="148" text-anchor="middle" font-weight="600">commitExpiredDeadline</text>
+  <text x="130" y="168" text-anchor="middle" class="muted">deadline expired</text>
+  <rect class="box" x="300" y="120" width="250" height="64" rx="10"/>
+  <text x="425" y="148" text-anchor="middle" font-weight="600">commitAncestorCancellation()</text>
+  <text x="425" y="168" text-anchor="middle" class="muted">RUNNING and an ancestor decided?</text>
+  <rect class="box" x="300" y="236" width="250" height="64" rx="10"/>
+  <text x="425" y="264" text-anchor="middle" font-weight="600">CAS RUNNING to PROPAGATED_CANCELLED</text>
+  <text x="425" y="284" text-anchor="middle" class="muted">wins or loses; token is not RUNNING after</text>
+  <rect class="box" x="690" y="20" width="240" height="64" rx="10"/>
+  <text x="810" y="48" text-anchor="middle" font-weight="600" class="ok">returns true</text>
+  <text x="810" y="68" text-anchor="middle" class="muted">backstop skips timeoutCancel()</text>
+  <rect class="box" x="690" y="236" width="240" height="64" rx="10"/>
+  <text x="810" y="264" text-anchor="middle" font-weight="600">returns false</text>
+  <text x="810" y="284" text-anchor="middle" class="muted">backstop calls timeoutCancel()</text>
+  <path class="msg" d="M240,152 L298,152"/>
+  <path class="msg" d="M425,184 L425,234"/>
+  <text x="438" y="214" class="muted">guard passes</text>
+  <path class="msgok" d="M550,262 C640,230 620,60 688,52"/>
+  <text x="578" y="160" class="ok">new: always true here</text>
+  <path class="msg" d="M550,140 C620,200 640,250 688,262"/>
+  <text x="608" y="222" class="muted">guard fails: no</text>
+</svg>
+<table>
+  <tr><th>Rule</th><th>Detail</th><th>Source</th></tr>
+  <tr><td>Terminal states are final</td><td><code>transitionTo</code> is one CAS from <code>RUNNING</code>; once any terminal state is set no later transition succeeds.</td><td><code>CancellationToken#transitionTo</code></td></tr>
+  <tr><td><code>timeoutCancel()</code> is a no-op on a decided token</td><td>It only acts when its own <code>transitionTo(TIMEOUT)</code> succeeds, which needs <code>RUNNING</code>.</td><td><code>CancellationToken#timeoutCancel</code></td></tr>
+  <tr><td>After the guard the token is never <code>RUNNING</code> again</td><td>The method read <code>RUNNING</code> and then tried the CAS. Either it won (state is <code>PROPAGATED_CANCELLED</code>) or another transition won first (state is some other terminal state).</td><td><code>CancellationToken#commitAncestorCancellation</code></td></tr>
+  <tr><td>So the old re-read changed nothing</td><td>Old returned <code>false</code> only when another transition won. The caller then called <code>timeoutCancel()</code>, whose CAS failed. New returns <code>true</code> and skips that call. Same observable result either way.</td><td>commit <code>41aeb081</code>; PIT record, "On the modified line"</td></tr>
+  <tr><td>Only <code>INTERRUPTING</code> is ever read in the window</td><td>Readers of <code>WaitWindow.state</code> are: the <code>WAITING</code> CAS in <code>fire()</code>, <code>disarm()</code> and <code>close()</code>, and the loop condition <code>== INTERRUPTING</code>. Nothing reads <code>INTERRUPTED</code> or the post-spin <code>DONE</code>.</td><td><code>CancellationHooks$WaitWindow</code></td></tr>
+</table>
+
+<h2 id="concepts">3. New concepts</h2>
+<div class="grid">
+  <div class="card">
+    <h3><span class="tag warn">review hard</span>Result of <code>commitAncestorCancellation</code> means "an ancestor's decision applied"</h3>
+    <p>The method used to answer "did <code>PROPAGATED_CANCELLED</code> win?" It now answers "was the token still <code>RUNNING</code> with an ancestor already decided when I looked?". It relies on terminal states being final. It touches deadline-versus-cancellation attribution, which is why this is graded review hard. If a future change ever lets a token return to <code>RUNNING</code>, <code>true</code> becomes wrong.</p>
+    <p class="muted">Defined in <code>CancellationToken#commitAncestorCancellation</code>, head <code>d44577e5</code>; sole caller <code>Checkpoints#commitExpiredDeadline</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag warn">review hard</span><code>INTERRUPTED</code> and <code>DONE</code> are both final end states of a wait window</h3>
+    <p>A window ends in <code>DONE</code> (the adapter exited first) or <code>INTERRUPTED</code> (cancellation fired first). It no longer passes through <code>DONE</code> after <code>INTERRUPTED</code>. The spin that makes <code>close()</code> wait until the in-flight interrupt has landed is untouched, so the invariant "an interrupt never outlives its adapter call" is relied on, not bent. This is interrupt-confinement code, hence review hard.</p>
+    <p class="muted">Defined in <code>CancellationHooks$WaitWindow#close</code> and its class Javadoc.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>Race-claim proof now names the right collection</h3>
+    <p>The proof for claim <code>wait-window-reread-after-open</code> described the hooks as a <code>ConcurrentHashMap</code> key set. They were already a <code>ConcurrentLinkedQueue</code> at the base, so the old text was stale. The new proof argues from the queue's weakly consistent iterator: it reflects every element added before the iterator was created. Only the proof text changed, so this is a documentation correction, not a behaviour change.</p>
+    <p class="muted">Defined in <code>verification/race-claims/claims.json</code>; field in <code>CancellationHooks</code> is <code>Queue&lt;Hook&gt; hooks = new ConcurrentLinkedQueue&lt;&gt;()</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>PIT audit record (mechanical bulk)</h3>
+    <p>Nine added files under <code>verification/pit-audit/</code>: a record, two XML reports, two gzip logs, run metadata and checksums. One sample proves the pattern: the record states scope, results and a disposition per surviving mutant. Nothing in it is code that runs.</p>
+    <p class="muted">Defined in <code>verification/pit-audit/2026-12-04-drop-dead-cancellation-states.md</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>The interrupt-confinement protocol</h3>
+    <p><code>fire()</code> still wins <code>WAITING to INTERRUPTING</code> before it interrupts, publishes <code>INTERRUPTED</code> in a <code>finally</code> block, and <code>close()</code> still spins while the state is <code>INTERRUPTING</code>. Evidence: the diff touches only the line after the spin.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>Public API, the <code>DONE</code> constant, the caller, hidden contracts</h3>
+    <p>Both classes are package-private (<code>final class</code>, no <code>public</code>). <code>DONE</code> is still written by <code>disarm()</code> and by the adapter-exits-first CAS in <code>close()</code>. <code>Checkpoints#commitExpiredDeadline</code> is untouched. No file under <code>verification/contract-tests/</code> changed (0 files, unread by policy).</p>
+  </div>
+</div>
+
+<h2 id="interleavings">4. Interleavings</h2>
+<h3>A. A cancellation fires while the adapter is closing its window</h3>
+<p>Three actors: the adapter's own thread (calls <code>close()</code>), a cancelling thread (calls <code>fire()</code>), and the window's <code>AtomicInteger</code> state. The amber box is the window in which an interrupt is in flight and <code>close()</code> must not return.</p>
+<svg viewBox="0 0 940 340" role="img" aria-label="Sequence: the canceller wins WAITING to INTERRUPTING and interrupts the adapter thread while close spins; it then publishes INTERRUPTED; the old close then wrote DONE, the new close goes straight to removing the hook">
+  <text x="140" y="24" text-anchor="middle" font-weight="600">Adapter thread: close()</text>
+  <text x="470" y="24" text-anchor="middle" font-weight="600">Cancelling thread: fire()</text>
+  <text x="800" y="24" text-anchor="middle" font-weight="600">WaitWindow.state</text>
+  <line class="life" x1="140" y1="34" x2="140" y2="330"/>
+  <line class="life" x1="470" y1="34" x2="470" y2="330"/>
+  <line class="life" x1="800" y1="34" x2="800" y2="330"/>
+  <rect class="box" x="360" y="48" width="220" height="32" rx="6"/>
+  <text x="470" y="69" text-anchor="middle">CAS WAITING to INTERRUPTING</text>
+  <path class="msg" d="M580,64 L796,64"/>
+  <rect class="box" x="40" y="96" width="200" height="32" rx="6"/>
+  <text x="140" y="117" text-anchor="middle">close(): CAS to DONE fails</text>
+  <rect class="box" x="360" y="104" width="220" height="32" rx="6"/>
+  <text x="470" y="125" text-anchor="middle">waiter.interrupt()</text>
+  <path class="msg" d="M360,120 L242,120"/>
+  <rect class="window" x="20" y="146" width="250" height="84" rx="6"/>
+  <text x="145" y="172" text-anchor="middle" class="warn">spin while INTERRUPTING</text>
+  <text x="145" y="192" text-anchor="middle" class="muted">interrupt is in flight; close()</text>
+  <text x="145" y="210" text-anchor="middle" class="muted">may not return yet</text>
+  <rect class="box" x="360" y="160" width="220" height="32" rx="6"/>
+  <text x="470" y="181" text-anchor="middle">finally: set INTERRUPTED</text>
+  <path class="msg" d="M580,176 L796,176"/>
+  <rect class="box" x="40" y="244" width="200" height="30" rx="6"/>
+  <text x="140" y="264" text-anchor="middle">loop exits</text>
+  <path class="msgbad" d="M240,290 L796,290"/>
+  <text x="140" y="294" text-anchor="middle" class="bad">old: set(DONE) ✗ removed</text>
+  <path class="msgok" d="M140,312 L140,326"/>
+  <text x="470" y="318" text-anchor="middle" class="ok">new: hooks.remove(this); state stays INTERRUPTED ✓</text>
+</svg>
+<p>Pinned by race claim <code>wait-window-exit-waits-for-interrupt</code> (status PROVEN) and by <code>CancellationHooksTest#anInterruptSentThroughAWindowLandsBeforeTheAdapterReturns</code>. The removed write happens after the interrupt has already landed, so no thread observes the difference.</p>
+
+<h3>B. An ancestor decides while a checkpoint sees an expired deadline</h3>
+<p>The checkpoint thread reads <code>RUNNING</code> and sees an ancestor that already decided. Before its CAS runs, another transition (the ancestor's propagation, the timer, or a user cancel) can commit. Amber marks the gap between the read and the CAS.</p>
+<svg viewBox="0 0 940 330" role="img" aria-label="Sequence: the checkpoint reads RUNNING, another transition commits first, the checkpoint CAS fails; old code returned false so timeoutCancel ran and did nothing; new code returns true and skips it">
+  <text x="140" y="24" text-anchor="middle" font-weight="600">Checkpoint thread</text>
+  <text x="470" y="24" text-anchor="middle" font-weight="600">Other transition</text>
+  <text x="800" y="24" text-anchor="middle" font-weight="600">Token state</text>
+  <line class="life" x1="140" y1="34" x2="140" y2="320"/>
+  <line class="life" x1="470" y1="34" x2="470" y2="320"/>
+  <line class="life" x1="800" y1="34" x2="800" y2="320"/>
+  <rect class="box" x="30" y="48" width="220" height="44" rx="6"/>
+  <text x="140" y="68" text-anchor="middle">read state: RUNNING</text>
+  <text x="140" y="84" text-anchor="middle" class="muted">ancestor already decided</text>
+  <rect class="window" x="16" y="104" width="250" height="70" rx="6"/>
+  <text x="141" y="144" text-anchor="middle" class="warn">window: read to CAS</text>
+  <rect class="box" x="360" y="112" width="220" height="40" rx="6"/>
+  <text x="470" y="136" text-anchor="middle">CAS RUNNING to a terminal state</text>
+  <path class="msg" d="M580,132 L796,132"/>
+  <rect class="box" x="30" y="188" width="220" height="34" rx="6"/>
+  <text x="140" y="210" text-anchor="middle">own CAS to PROPAGATED fails</text>
+  <path class="msg" d="M250,205 L796,205"/>
+  <text x="520" y="198" class="muted">no longer RUNNING</text>
+  <path class="msgbad" d="M140,232 L140,252"/>
+  <text x="270" y="252" class="bad">old: re-read, state is not PROPAGATED, return false, then timeoutCancel() CAS fails (no-op)</text>
+  <path class="msgok" d="M140,266 L140,286"/>
+  <text x="270" y="286" class="ok">new: return true, timeoutCancel() skipped</text>
+  <text x="270" y="312" class="muted">same token state, same result for the caller</text>
+</svg>
+<p>The commit body and PIT record argue this from the code, not from a test that pauses inside the window: <code>transitionTo</code> is the only writer and is a one-shot CAS. The PIT record classifies the mutant that forces the old return value as equivalent (<code>CancellationToken#commitAncestorCancellation</code>, <code>FALSE_RETURNS</code>, SURVIVED). The existing test <code>CancellationHooksTest#aTimedAdapterThrowsForAnAncestorFailFastThatHasNotReachedItsTokenYet</code> covers the case where an ancestor's fail-fast has committed but not yet reached the child token (the situation this method resolves).</p>
+
+<h2 id="api">5. Public API</h2>
+<table>
+  <tr><th>Change</th><th>Kind</th><th>What callers must do</th></tr>
+  <tr><td><code>CancellationToken#commitAncestorCancellation</code> return value</td><td><span class="tag ok">internal, package-private</span></td><td>Nothing. The only caller is <code>Checkpoints</code> in the same package.</td></tr>
+  <tr><td><code>CancellationHooks$WaitWindow#close</code></td><td><span class="tag ok">internal, package-private</span></td><td>Nothing.</td></tr>
+  <tr><td>Public classes, docs, changelog</td><td><span class="tag ok">none</span></td><td>Nothing. No user-facing behaviour changes.</td></tr>
+</table>
+
+<h2 id="limits">6. Known limits</h2>
+<div class="grid">
+  <div class="card"><h3>Lincheck is not covered by PIT</h3><p>The PIT run excludes <code>*LincheckTest</code> because Lincheck attaches its own instrumentation agent. <code>CancellationTokenLincheckTest</code> checked no mutant. It does pass in the unmutated suite. Source: PIT record, "Applicability and scope".</p></div>
+  <div class="card"><h3>One race claim is reasoning, not a test</h3><p><code>wait-window-reread-after-open</code> and <code>abort-reread-after-register</code> are PROVEN_BY_REASONING. No deterministic test pauses inside those windows, and the claim's own note says so.</p></div>
+  <div class="card"><h3>One accepted residual mutant</h3><p><code>Checkpoints$Wait#ended</code>, <code>CONDITIONALS_BOUNDARY</code> (a one-tick boundary) survives. The maintainer accepted it on 2026-12-03 as a nonblocking limitation, and the PIT record repeats it. It is not on a line this PR changes.</p></div>
+</div>
+
+<h2 id="workflow">7. Workflow lessons</h2>
+<table>
+  <tr><th>Lesson</th><th>What happened</th><th>Do this</th></tr>
+  <tr><td>PIT freshness after a rebase</td><td>The branch was rebased onto a dev tip that only added an ADR, so the earlier PIT results still applied, but a reviewer rejected the record for not saying so.</td><td>State the proof: <code>git diff &lt;old&gt; &lt;new&gt; -- core pom.xml .mvn scripts/run-pit-core.sh</code> is empty.</td></tr>
+  <tr><td>PIT scope too narrow</td><td>The first record covered only the two edited classes. The caller and window owner live in <code>Checkpoints</code>, so a reviewer widened the scope.</td><td>Include every class that calls or opens the changed code, and disclose any excluded test family.</td></tr>
+  <tr><td>Assurance applies to behaviour-preserving concurrency refactors</td><td><code>assurance.md</code> lists "behavior-preserving refactors of concurrency-sensitive code" under "Run required" and has no skip case for tiny ones. This PR is therefore blocked on assurance.</td><td>Ask the maintainer to waive or to run it; do not classify it as skipped on your own.</td></tr>
+  <tr><td>zsh modifier trap in fetch refspecs</td><td>Writing <code>$base_ref:refs/...</code> in zsh applied the <code>:r</code> modifier and produced a garbage ref name; the fetch failed.</td><td>Write <code>${base_ref}:refs/...</code> with braces.</td></tr>
+</table>
+
+<h2 id="status">8. Status</h2>
+<ul class="checklist">
+  <li class="pass">CI on head <code>d44577e5</code>: pass, 13 checks succeeded, including the hidden-contract job (pass or fail only; its sources stay unread).</li>
+  <li class="pass">Full library suite: pass, 3471 tests, 0 failures, at <code>191d64ef</code>; later commits change only a Javadoc, a proof text and the PIT record.</li>
+  <li class="pass">PIT mutation audit: pass. Scope run 237 mutants (215 killed, 7 survived, 15 timed out); focused run 18 (14 killed, 1 survived, 3 timed out). Survivors are dispositioned in the record.</li>
+  <li class="pass">Race claims: pass. <code>wait-window-exit-waits-for-interrupt</code> PROVEN; the other two claims PROVEN_BY_REASONING.</li>
+  <li class="pass">Java conventions gate and verification-integrity gate: pass.</li>
+  <li class="pass">Independent review of the refactor: pass. Kimi and GPT-5.6-sol approved it, and both approved the PIT record after its rewrite.</li>
+  <li class="blocked">Assurance (contract-first-assurance): blocked, required by <code>assurance.md</code> for a behaviour-preserving concurrency refactor; waiver or run needs the maintainer's decision.</li>
+  <li>Refactoring-review: pending, not run yet.</li>
+  <li>Delivery ledger record: pending, written after the last implementation commit.</li>
+  <li>PR description: pending, it lists a stale last-PIT commit and a link to an older revision.</li>
+  <li>Rebase onto the current <code>dev/v0.6.0</code> tip: pending, the branch is behind it.</li>
+  <li>Merge: pending, needs the maintainer's explicit authorization after CI is green on the final tip.</li>
+</ul>
+
+<footer>Sources: <code>core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java</code>, <code>CancellationHooks.java</code>, <code>Checkpoints.java</code> at <code>d44577e5</code> (base <code>408cd6a1</code>); <code>verification/race-claims/claims.json</code>; <code>verification/pit-audit/2026-12-04-drop-dead-cancellation-states.md</code>; <code>.agents/skills/project-delivery/references/assurance.md</code>. Generated with the review-explainer skill.</footer>
+</main>
+</body>
+</html>

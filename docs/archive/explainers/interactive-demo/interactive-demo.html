@@ -1,0 +1,2020 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>parallel-in-scope interactive demo</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #f6f7f9; --fg: #1c232b; --muted: #5a6572; --card: #ffffff; --line: #d8dde4;
+  --accent: #2b6cb0; --accent-fg: #ffffff; --code-bg: #f0f2f5; --hl: #fff3c4;
+  --ok: #276749; --ok-bg: #e3f4ea; --fail: #b83232; --fail-bg: #fde8e8;
+  --cancel: #975a16; --cancel-bg: #fdf1dc; --run: #2b6cb0; --run-bg: #e4eefa;
+  --idle: #5a6572; --idle-bg: #eceff3; --warn-bg: #fff7e0; --warn-line: #e8c46a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101317; --fg: #e2e6eb; --muted: #9aa4b0; --card: #191e24; --line: #2d343c;
+    --accent: #6aa8ff; --accent-fg: #0a1220; --code-bg: #13181e; --hl: #4a3f12;
+    --ok: #7ad6a0; --ok-bg: #143022; --fail: #ff8f8f; --fail-bg: #3a1818;
+    --cancel: #f3c46d; --cancel-bg: #36290f; --run: #7ab4ff; --run-bg: #14263c;
+    --idle: #9aa4b0; --idle-bg: #232a31; --warn-bg: #2f2710; --warn-line: #8a6d1f;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); }
+code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+:not(pre) > code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin: 10px 0; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+header.top { position: sticky; top: 0; z-index: 10; background: var(--card); border-bottom: 1px solid var(--line); }
+header.top nav { max-width: 1440px; margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+header.top .brand { font-weight: 700; margin-right: auto; color: var(--fg); text-decoration: none; }
+main { max-width: 1440px; margin: 0 auto; padding: 16px 20px 60px; }
+h1 { font-size: 28px; margin: 18px 0 6px; }
+h2 { font-size: 22px; margin: 0 0 4px; }
+h3 { font-size: 16px; margin: 16px 0 6px; }
+.lead, .banner { max-width: 860px; }
+.lead { color: var(--muted); }
+section.card > p, section.card > ul.facts, section.card > details > ul.facts { max-width: 860px; }
+.banner { border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }
+section.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 22px 0; scroll-margin-top: 64px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 10px; }
+.tag { font-size: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; color: var(--muted); }
+.docs { font-size: 13px; color: var(--muted); }
+.index { columns: 3 320px; column-gap: 28px; padding-left: 0; list-style: none; margin: 8px 0 0; }
+.index li { break-inside: avoid; padding: 2px 0; }
+.fid { display: inline-block; min-width: 34px; font-weight: 600; color: var(--muted); font-size: 12px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; margin: 10px 0; }
+.controls label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); gap: 3px; }
+.controls label.inline { flex-direction: row; align-items: center; gap: 6px; }
+.controls label > code { align-self: flex-start; }
+.controls output { color: var(--fg); font-weight: 600; }
+select, button, input { font: inherit; font-size: 14px; color: var(--fg); }
+select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0, 1fr); } .index { columns: 1; } }
+.lane { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.chip { min-width: 92px; border-radius: 8px; padding: 6px 8px; border: 1px solid var(--line); background: var(--idle-bg); color: var(--idle); font-size: 12px; position: relative; }
+.chip b { display: block; font-size: 13px; color: var(--fg); }
+.chip .bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 4px; overflow: hidden; }
+.chip .bar i { display: block; height: 100%; background: var(--run); }
+.s-prepared { border-style: dashed; }
+.s-running { background: var(--run-bg); color: var(--run); border-color: var(--run); }
+.s-success { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.s-failed { background: var(--fail-bg); color: var(--fail); border-color: var(--fail); }
+.s-cancelled { background: var(--cancel-bg); color: var(--cancel); border-color: var(--cancel); }
+.s-inline { background: var(--run-bg); color: var(--run); border-color: var(--run); border-style: double; border-width: 3px; }
+.chip.unwinding::after { content: "exiting"; position: absolute; top: -8px; right: 6px; font-size: 10px; background: var(--card); border: 1px solid var(--cancel); color: var(--cancel); border-radius: 6px; padding: 0 4px; }
+.clock { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.track { position: relative; flex: 1; height: 8px; background: var(--idle-bg); border-radius: 4px; }
+.track i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 4px; }
+.track s { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--fail); }
+.log { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 190px; overflow: auto; margin: 8px 0; white-space: pre-wrap; }
+table.kv { border-collapse: collapse; width: 100%; font-size: 13px; margin: 8px 0; }
+table.kv th, table.kv td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
+table.kv th { font-weight: 600; white-space: nowrap; width: 1%; }
+table.kv td code, table.kv th code { white-space: normal; }
+.pill { display: inline-block; border-radius: 10px; padding: 0 8px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+.k-SUCCESS { color: var(--ok); } .k-FAILED { color: var(--fail); } .k-CANCELLED { color: var(--cancel); }
+.note { font-size: 13px; color: var(--muted); }
+.callout { border-left: 3px solid var(--accent); padding: 4px 10px; margin: 8px 0; font-size: 14px; }
+.codeview .ln { display: block; padding: 0 4px; border-radius: 3px; }
+.codeview .ln.on { background: var(--hl); }
+.codeview .ln.dim { opacity: .45; }
+.tree { list-style: none; padding-left: 0; margin: 6px 0; }
+.tree > li { margin: 6px 0; }
+.tree .lane { margin: 4px 0 0 26px; }
+svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+svg .node { fill: var(--card); stroke: var(--line); stroke-width: 2; }
+svg .node.prone { stroke: var(--run); }
+svg .node.cyc { stroke: var(--fail); stroke-width: 3; }
+svg .edge { fill: none; stroke: var(--muted); stroke-width: 2; }
+svg .edge.cyc { stroke: var(--fail); }
+svg .wait { fill: var(--idle-bg); stroke: var(--line); }
+svg .exec { fill: var(--run); }
+svg .axis { stroke: var(--line); }
+details { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; margin: 8px 0; }
+summary { cursor: pointer; font-weight: 600; }
+ul.facts { margin: 6px 0; padding-left: 20px; }
+ul.facts li { margin: 3px 0; }
+.cards3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 16px; }
+.cards3 > section.card { margin: 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 20px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <nav aria-label="Site">
+    <a class="brand" href="https://monadrome.github.io/parallel-in-scope/">parallel-in-scope</a>
+    <a href="https://monadrome.github.io/parallel-in-scope/">Documentation</a>
+    <a href="user-guide/">User guide</a>
+    <a href="quickstart/">Quickstart</a>
+    <a href="https://github.com/monadrome/parallel-in-scope/blob/main/CHANGELOG.md">Changelog</a>
+  </nav>
+</header>
+<main>
+<h1>parallel-in-scope interactive demo</h1>
+<p class="lead">A hands-on tour of the 0.5.0 core features: synchronous batches and one-shot groups on
+borrowed executors, deadlines, fail-fast and await-all joins, request cancellation, frozen results,
+execution exit, executor wait cycles, queue admission, and context propagation. Each section pairs a
+simulation with the Java you would write. The library is <code>io.github.monadrome:parallel-in-scope</code>;
+the <a href="quickstart/">quickstart</a> shows the dependency and a first runnable example.</p>
+<div class="banner" role="note"><strong>Simulation, not the library.</strong> Every animation on this page is a
+deterministic JavaScript model of the documented semantics. Nothing here runs the library in the browser;
+one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
+
+<section class="card" id="index" aria-labelledby="index-h">
+  <h2 id="index-h">Feature index</h2>
+  <p class="note">Every core feature, with the section that demonstrates it.</p>
+  <ul class="index">
+    <li><a href="#runtime"><span class="fid">F01</span>Composition root: <code>ParRuntime</code> and its <code>Par</code> entries</a></li>
+    <li><a href="#wait-report"><span class="fid">F02</span><code>ParId</code> logical keys vs physical pools</a></li>
+    <li><a href="#queue"><span class="fid">F03</span>Executor registration rules</a></li>
+    <li><a href="#batch"><span class="fid">F04</span>Batch: <code>Par.map</code></a></li>
+    <li><a href="#batch"><span class="fid">F05</span>Sliding-window parallelism</a></li>
+    <li><a href="#batch"><span class="fid">F06</span>Join policy: <code>FAIL_FAST</code> vs <code>AWAIT_ALL</code> (new in 0.5.0)</a></li>
+    <li><a href="#batch"><span class="fid">F07</span>Batch with terminal combine: <code>Par.mapAndCombine</code></a></li>
+    <li><a href="#group"><span class="fid">F08</span>One-shot heterogeneous task group</a></li>
+    <li><a href="#group"><span class="fid">F09</span>Typed keys and keyed reads: <code>TaskKey</code>, <code>GroupValues</code></a></li>
+    <li><a href="#group"><span class="fid">F10</span>Group terminal combine</a></li>
+    <li><a href="#group"><span class="fid">F11</span>Per-member options: <code>TaskOptions</code></a></li>
+    <li><a href="#group"><span class="fid">F12</span>Adopting in-flight futures: <code>adopt</code></a></li>
+    <li><a href="#results"><span class="fid">F13</span>Frozen per-task result: <code>ImmediateResult</code></a></li>
+    <li><a href="#results"><span class="fid">F14</span>Typed termination vocabulary</a></li>
+    <li><a href="#batch"><span class="fid">F15</span>Scope-level termination: <code>ScopeTermination</code></a></li>
+    <li><a href="#batch"><span class="fid">F16</span>Aggregate reads and the shared throw rule</a></li>
+    <li><a href="#batch"><span class="fid">F17</span>Deadlines and timeout inheritance</a></li>
+    <li><a href="#batch"><span class="fid">F18</span>Request cancellation: <code>cancelOn</code></a></li>
+    <li><a href="#nested"><span class="fid">F19</span>Nested scopes: propagation and nested reads</a></li>
+    <li><a href="#cancellation"><span class="fid">F20</span>Cooperative cancellation: <code>Checkpoints</code></a></li>
+    <li><a href="#cancellation"><span class="fid">F21</span>Caller interruption and borrowed threads</a></li>
+    <li><a href="#batch"><span class="fid">F22</span>Execution exit and bounded cleanup</a></li>
+    <li><a href="#results"><span class="fid">F23</span>Exit observations: <code>TaskExitObservation</code></a></li>
+    <li><a href="#runtime"><span class="fid">F24</span>Runtime lifecycle and shutdown</a></li>
+    <li><a href="#wait-report"><span class="fid">F25</span>Executor wait report</a></li>
+    <li><a href="#queue"><span class="fid">F26</span>Queue admission: <code>SubmissionAwareBlockingQueue</code></a></li>
+    <li><a href="#context"><span class="fid">F27</span>Context propagation (TTL) and context executors</a></li>
+    <li><a href="#results"><span class="fid">F28</span>Guava and <code>CompletableFuture</code> interop</a></li>
+    <li><a href="#operations"><span class="fid">F29</span>Operational rules and integrations</a></li>
+    <li><a href="#changes"><span class="fid">F30</span>What changed in 0.5.0</a></li>
+    <li><a href="#testing"><span class="fid">F31</span>Testing code that uses the library</a></li>
+    <li><a href="#nullness"><span class="fid">F32</span>Null-safe public API (JSpecify)</a></li>
+  </ul>
+</section>
+
+<!-- (h) Runtime lifecycle -->
+<section class="card" id="runtime" data-feature="F01 F24" aria-labelledby="runtime-h">
+  <h2 id="runtime-h">1. Runtime: build, work, close, await, shut down</h2>
+  <div class="tags"><span class="tag">F01 composition root</span><span class="tag">F24 lifecycle</span></div>
+  <p>Create one <code>ParRuntime</code> at the composition root. It maps each <code>ParId</code> to an executor it
+  borrows, hands out <code>Par</code> entries, and never shuts an executor down. There is no process-wide
+  instance: keep the runtime in your own field, or pass it or its <code>Par</code> entries to the components
+  that need them. Step through the lifecycle.</p>
+  <div class="controls">
+    <div class="btns">
+      <button type="button" id="rt-prev">Previous step</button>
+      <button type="button" id="rt-next" class="primary">Next step</button>
+      <button type="button" id="rt-reset">Restart</button>
+    </div>
+    <label class="inline"><input type="checkbox" id="rt-stuck"> one execution ignored interruption after its deadline</label>
+  </div>
+  <div class="grid2">
+    <div>
+      <pre class="codeview" aria-label="Lifecycle code"><code id="rt-code"></code></pre>
+    </div>
+    <div>
+      <h3 id="rt-title"></h3>
+      <p id="rt-text"></p>
+      <table class="kv" aria-label="Runtime state">
+        <tr><th>Runtime</th><td id="rt-state"></td></tr>
+        <tr><th>Executors</th><td id="rt-exec"></td></tr>
+        <tr><th><code>inFlight()</code></th><td id="rt-inflight"></td></tr>
+        <tr><th><code>snapshot()</code></th><td id="rt-snap"></td></tr>
+      </table>
+      <p class="note">Snapshot numbers are illustrative. <code>snapshot()</code> samples its four counters independently,
+      so it is not linearizable: log it, do not branch on it.</p>
+    </div>
+  </div>
+  <p class="docs">Docs: <a href="user-guide/#build-the-execution-topology">Build the execution topology</a> ·
+  <a href="user-guide/#application-shutdown">Application shutdown</a></p>
+</section>
+
+<!-- (a) Batch simulator -->
+<section class="card" id="batch" data-feature="F04 F05 F06 F07 F15 F16 F17 F18 F22" aria-labelledby="batch-h">
+  <h2 id="batch-h">2. Batch: <code>Par.map</code> and <code>Par.mapAndCombine</code></h2>
+  <div class="tags"><span class="tag">F04 map</span><span class="tag">F05 sliding window</span><span class="tag">F06 join policy</span><span class="tag">F07 mapAndCombine</span><span class="tag">F15 scope termination</span><span class="tag">F16 throw rule</span><span class="tag">F17 deadlines</span><span class="tag">F18 cancelOn</span><span class="tag">F22 execution exit</span></div>
+  <p><code>map</code> blocks the caller until every element has a frozen result and bounded cleanup is done. Every
+  element is prepared and bound to the deadline before submission starts; the sliding window
+  (<code>parallelism</code>) only decides when each prepared element enters the executor. The timeout is
+  mandatory: <code>BatchOptions.timeout(name, duration)</code> or <code>inheritTimeout(name)</code> inside a running task.</p>
+  <div class="controls" aria-label="Batch settings">
+    <label>Elements <output id="b-n-out">8</output><input type="range" id="b-n" min="1" max="12" value="8"></label>
+    <label><code>parallelism</code> <output id="b-par-out">3</output><input type="range" id="b-par" min="1" max="12" value="3"></label>
+    <label class="inline"><input type="checkbox" id="b-par-default"> unset (default: whole batch at once)</label>
+    <label><code>JoinPolicy</code><select id="b-join"><option value="FAIL_FAST">FAIL_FAST (default)</option><option value="AWAIT_ALL">AWAIT_ALL</option></select></label>
+    <label>Fail element<select id="b-fail"></select></label>
+    <label>Failure<select id="b-fail-kind"><option value="throw">mapper throws UncheckedIOException</option><option value="reject">executor rejects the handoff</option></select></label>
+    <label>Timeout <output id="b-timeout-out">3000 ms</output><input type="range" id="b-timeout" min="5" max="60" value="30"></label>
+    <label><code>closeGrace</code><select id="b-grace"><option value="unset">unset (remaining deadline)</option><option value="zero">Duration.ZERO</option><option value="one">Duration.ofSeconds(1)</option></select></label>
+    <label class="inline"><input type="checkbox" id="b-stuck"> element #0 blocks 2.5 s in a read that ignores interruption</label>
+    <label>Terminal combine<select id="b-combine"><option value="none">none (map)</option><option value="ok">mapAndCombine: combine succeeds</option><option value="throw">mapAndCombine: combine throws IOException</option></select></label>
+  </div>
+  <div class="controls">
+    <div class="btns">
+      <button type="button" id="b-play" class="primary">Run</button>
+      <button type="button" id="b-step">Step 100 ms</button>
+      <button type="button" id="b-reset">Reset</button>
+      <button type="button" id="b-cancel">Complete the cancelOn signal</button>
+    </div>
+    <span class="note">Element durations are fixed (300 to 700 ms; 2.5 s for the blocked read). Changing a setting resets the run.</span>
+  </div>
+  <div class="clock"><span id="b-clock" class="mono">t = 0 ms</span><div class="track" aria-hidden="true"><i id="b-track"></i><s id="b-deadline"></s></div><span id="b-window" class="mono"></span></div>
+  <div class="lane" id="b-lane" aria-live="polite"></div>
+  <div class="grid2">
+    <div>
+      <h3>Event log</h3>
+      <div class="log" id="b-log" aria-live="polite"></div>
+      <h3>Java</h3>
+      <pre><code id="b-code"></code></pre>
+    </div>
+    <div>
+      <h3>Frozen result</h3>
+      <table class="kv" id="b-result" aria-label="Batch result"></table>
+      <p class="note">The scope termination is derived from the frozen results, never from settle order: a
+      recorded failure outranks any cancellation, and the first failure in input order wins.
+      <code>failedTaskResult()</code> and <code>orThrow()</code> follow the same selection.</p>
+    </div>
+  </div>
+  <details>
+    <summary>Rules this simulation follows</summary>
+    <ul class="facts">
+      <li><strong>Input.</strong> Order is kept; null or empty input returns an empty successful result; the input is
+      shallow-copied; a null element is rejected before any element runs; a mapper may return null. The mapper is a JDK
+      <code>Function</code>, so wrap checked exceptions (for example in <code>UncheckedIOException</code>). A null
+      mapper is rejected before admission even for empty input, and a closed runtime throws
+      <code>IllegalStateException</code>.</li>
+      <li><strong>Window.</strong> <code>parallelism(n)</code> must be positive. Unset means
+      <code>Integer.MAX_VALUE</code>, capped at the batch size. After a cancellation the window stops submitting and
+      unsubmitted elements never start.</li>
+      <li><strong>FAIL_FAST</strong> (default): the first failure cancels every unfinished element, which ends
+      <code>CANCELLED</code> with <code>ABORTED_BY_FAIL_FAST</code>. <strong>AWAIT_ALL</strong>: a failure ends only its
+      element, and the window keeps going; the deadline, <code>cancelOn</code>, and an enclosing scope still cancel
+      everything. The policy is per scope and never inherited. Prefer it to catch-and-fallback in the mapper: a broad
+      <code>catch</code> also catches the cancellation a deadline or <code>cancelOn</code> delivers.</li>
+      <li><strong>Deadline.</strong> Unfinished elements end with <code>DEADLINE_EXCEEDED</code>. It is cooperative: it
+      interrupts the worker but cannot abort a blocked socket read, so give every client its own connect and read
+      timeouts.</li>
+      <li><strong>cancelOn.</strong> Completing the source in any way cancels the whole scope, the combine included, and
+      interrupts running executions; a winning source records <code>CANCELLED_BY_CALLER</code>. The library never
+      completes or cancels the source. A source that is already complete prevents every execution from starting. After
+      a normal return the link is severed, and the source can be reused for later executions.</li>
+      <li><strong>Combine.</strong> <code>mapAndCombine</code> runs the combine once, on its own <code>Par</code>, only
+      after every element succeeded, under the same deadline and cancellation. Otherwise its
+      <code>terminalResult()</code> records <code>ABORTED_BY_FAIL_FAST</code> or <code>DEADLINE_EXCEEDED</code>
+      (<code>SUBMISSION_REJECTED</code> for a rejected handoff). Its input must be non-empty.</li>
+      <li><strong>Throw rule</strong> (<code>valuesOrThrow()</code>, <code>orThrow()</code>,
+      <code>terminalValueOrThrow()</code>): an unchecked failure is rethrown as-is, a checked one is wrapped in
+      <code>CompletionException</code>, and pure cancellation throws <code>CancellationException</code>. An empty
+      <code>failedTaskResult()</code> after a pure timeout does not mean that every element succeeded.</li>
+      <li><strong>Exit.</strong> A cancellation settles the result while the execution may still be unwinding. Once every
+      result settles, cleanup waits within <code>closeGrace</code>, or the remaining deadline when it is unset. After a
+      deadline nothing remains, so the wait is zero unless <code>closeGrace</code> is set. Zero grace does not wait.
+      <code>executionExitConfirmed()</code> is a frozen fact at return: gate the release of shared resources on it, and
+      keep task-local resources inside the execution (try-with-resources). A failure thrown after cancellation is
+      logged, at <code>DEBUG</code> when it only acknowledges the cancellation and at <code>WARN</code> otherwise, and
+      never changes the result.</li>
+    </ul>
+  </details>
+  <p class="docs">Docs: <a href="user-guide/#batch">Execute a batch</a> · <a href="user-guide/#join-policy">Let every element finish</a> ·
+  <a href="user-guide/#batch-combine">Combine a batch</a> · <a href="user-guide/#scope-termination">Scope termination</a> ·
+  <a href="user-guide/#request-cancellation">Cancel when a request completes</a> · <a href="user-guide/#interruption-and-cleanup">Interruption and cleanup</a></p>
+</section>
+
+<!-- (b) Group simulator -->
+<section class="card" id="group" data-feature="F08 F09 F10 F11 F12" aria-labelledby="group-h">
+  <h2 id="group-h">3. One-shot group: <code>group(...).par(...).runAll()</code></h2>
+  <div class="tags"><span class="tag">F08 group</span><span class="tag">F09 TaskKey and GroupValues</span><span class="tag">F10 combine</span><span class="tag">F11 TaskOptions</span><span class="tag">F12 adopt</span></div>
+  <p>A group coordinates a fixed set of named, differently typed operations. One fluent chain declares every member
+  with its typed <code>TaskKey</code>, its <code>Par</code>, and a <code>Callable</code>, then <code>runAll()</code> runs it
+  once and blocks. Declaration does no submission, deadline, timer, or TTL capture: the timeout starts at
+  <code>runAll()</code>. Only the creating thread may run the chain; stale stages, a second run, a foreign
+  <code>Par</code>, and duplicate names are rejected.</p>
+  <div class="controls" aria-label="Group settings">
+    <label><code>JoinPolicy</code><select id="g-join"><option value="FAIL_FAST">FAIL_FAST (default)</option><option value="AWAIT_ALL">AWAIT_ALL</option></select></label>
+    <label>Failing member<select id="g-fail"></select></label>
+    <label class="inline"><input type="checkbox" id="g-adopt" checked> <code>.adopt(ordersKey, future)</code></label>
+    <label class="inline"><input type="checkbox" id="g-combine" checked> <code>.combine(profileKey, cpuPar, ...)</code></label>
+    <label class="inline"><input type="checkbox" id="g-timeout"> account: <code>TaskOptions.timeout(Duration.ofMillis(300))</code></label>
+  </div>
+  <div class="controls">
+    <div class="btns">
+      <button type="button" id="g-play" class="primary">Run</button>
+      <button type="button" id="g-step">Step 100 ms</button>
+      <button type="button" id="g-reset">Reset</button>
+      <button type="button" id="g-cancel-adopted">Cancel the adopted future yourself</button>
+    </div>
+    <span class="note">Group timeout 2 s. user takes 400 ms, account 700 ms, the adopted orders future 600 ms, the combine 200 ms.</span>
+  </div>
+  <div class="clock"><span id="g-clock" class="mono">t = 0 ms</span></div>
+  <div class="lane" id="g-lane" aria-live="polite"></div>
+  <div class="grid2">
+    <div>
+      <h3>Event log</h3>
+      <div class="log" id="g-log" aria-live="polite"></div>
+      <h3>Java</h3>
+      <pre><code id="g-code"></code></pre>
+    </div>
+    <div>
+      <h3>Frozen <code>TaskGroupResult</code></h3>
+      <table class="kv" id="g-result" aria-label="Group result"></table>
+    </div>
+  </div>
+  <details>
+    <summary>Rules this simulation follows</summary>
+    <ul class="facts">
+      <li><strong>Keys.</strong> <code>TaskKey.named(name)</code> binds declaration and lookup to one type, so
+      <code>resultOf(userKey)</code> is an <code>ImmediateResult&lt;User&gt;</code> without a cast, and a mismatched
+      type fails to compile. Equality is object identity: another key with the same name cannot read the slot, and an
+      unknown key throws <code>IllegalArgumentException</code>. Keys can be reused across runs and can carry generic
+      types (<code>TaskKey&lt;List&lt;Order&gt;&gt;</code>). The result type does not widen with the member count.</li>
+      <li><strong>Reads.</strong> <code>valuesOrThrow()</code> returns the keyed <code>GroupValues</code> snapshot
+      (<code>valueOf(key)</code>, <code>valueOf(name)</code>, <code>valueAt(index)</code>, <code>size()</code>);
+      <code>resultOf(name)</code> and <code>resultAt(index)</code> are the dynamic forms.</li>
+      <li><strong>Combine.</strong> <code>combine</code> and <code>combineValues</code> run once, only after every member
+      succeeded, with their own scoped execution and TTL snapshot. <code>values</code> is never null; the combine may
+      return null and still succeed. It is not part of <code>GroupValues</code>, of the name-based results, or of member
+      positions. <code>terminalResult()</code> is null only when no combine is declared. A failed combine also fails the
+      aggregated member values. A <code>ThreadPoolExecutor</code> rejection handler may not run the combine inline.</li>
+      <li><strong>TaskOptions.</strong> <code>TaskOptions.timeout(duration)</code> or <code>inheritTimeout()</code> can
+      shorten a member or combine deadline, capped by the group's. A member timeout cancels the whole group. There is no
+      member-level <code>cancelOn</code>: request cancellation belongs to the scope (<code>GroupStart.cancelOn</code>,
+      before the first member). <code>rejectEnqueue</code> is the other member option.</li>
+      <li><strong>adopt.</strong> From <code>runAll()</code> on, the group owns each adopted future and cancels it with
+      <code>cancel(true)</code> when it cancels unfinished members. Cancelling it yourself is a direct member
+      cancellation. A successful future reads <code>SUCCESS</code>, a failed one <code>FAILED</code> with its own
+      throwable. Nothing is submitted and no TTL context is replayed for an adopted member. The group never closes a
+      source's value: register resources with a <code>ClosingFuture</code> pipeline and adopt
+      <code>finishToFuture()</code>. <code>adopt(key, producerPar, future)</code> records an executor wait for the pool
+      that completes the future.</li>
+      <li><strong>Periodic futures</strong> are rejected: an <code>adopt</code> call typed with
+      <code>ListenableScheduledFuture</code> always throws <code>UnsupportedOperationException</code>, and a runtime
+      <code>RunnableScheduledFuture</code> whose <code>isPeriodic()</code> is true is rejected before the draft changes.</li>
+    </ul>
+  </details>
+  <p class="docs">Docs: <a href="user-guide/#task-group">Execute a heterogeneous task group</a> · <a href="user-guide/#adopted-futures">Adopt futures already in flight</a></p>
+</section>
+
+<!-- (i) Result explorer -->
+<section class="card" id="results" data-feature="F13 F14 F23 F28" aria-labelledby="results-h">
+  <h2 id="results-h">4. Frozen results: <code>ImmediateResult</code>, termination, exit observations</h2>
+  <div class="tags"><span class="tag">F13 ImmediateResult</span><span class="tag">F14 termination vocabulary</span><span class="tag">F23 TaskExitObservation</span><span class="tag">F28 Guava interop</span></div>
+  <p>Every element and member ends as an <code>ImmediateResult&lt;T&gt;</code>: a shallowly immutable value-or-throwable
+  container, not a <code>Future</code>. Reads never block and never consume an interrupt. Its
+  <code>termination()</code> has three branches: <code>SUCCESS</code>, <code>FAILED</code> with a
+  <code>FailureCause</code>, and <code>CANCELLED</code> with a <code>CancellationReason</code>. A termination does not
+  say whether task code ran: treat every non-success as possibly run, and confirm execution exit before compensating.</p>
+  <div class="controls">
+    <label>Termination<select id="r-pick">
+      <option value="success">SUCCESS with a value</option>
+      <option value="nullValue">SUCCESS with null</option>
+      <option value="userFailure">FAILED: USER_CODE_FAILURE</option>
+      <option value="rejected">FAILED: SUBMISSION_REJECTED</option>
+      <option value="deadline">CANCELLED: DEADLINE_EXCEEDED while running</option>
+      <option value="failFast">CANCELLED: ABORTED_BY_FAIL_FAST before start</option>
+      <option value="caller">CANCELLED: CANCELLED_BY_CALLER (cancelOn)</option>
+    </select></label>
+    <label>Wait before start <output id="r-wait-out">120 ms</output><input type="range" id="r-wait" min="0" max="500" step="10" value="120"></label>
+    <label>Execution <output id="r-exec-out">350 ms</output><input type="range" id="r-exec" min="0" max="900" step="10" value="350"></label>
+  </div>
+  <div class="grid2">
+    <div>
+      <h3>Reads on <code>ImmediateResult&lt;Price&gt;</code></h3>
+      <table class="kv" id="r-table" aria-label="ImmediateResult reads"></table>
+      <h3><code>asFuture()</code>: read-only Guava adapter</h3>
+      <table class="kv" id="r-future" aria-label="asFuture reads"></table>
+    </div>
+    <div>
+      <h3>Three-handler <code>fold</code></h3>
+      <pre class="codeview"><code id="r-fold"></code></pre>
+      <p class="note" id="r-fold-out"></p>
+      <h3><code>TaskExitObservation&lt;Price&gt;</code></h3>
+      <svg id="r-svg" viewBox="0 0 460 70" width="100%" height="70" role="img" aria-label="Submit, start and end timeline"></svg>
+      <table class="kv" id="r-obs" aria-label="TaskExitObservation reads"></table>
+    </div>
+  </div>
+  <details>
+    <summary>Vocabulary and interop</summary>
+    <ul class="facts">
+      <li><code>TaskTermination.Kind</code>: <code>SUCCESS</code>, <code>FAILED</code>, <code>CANCELLED</code>.
+      <code>FailureCause.Kind</code>: <code>USER_CODE_FAILURE</code>, <code>SUBMISSION_REJECTED</code> (an executor handoff
+      failure, keeping the original cause). <code>CancellationReason.Kind</code>: <code>CANCELLED_BY_CALLER</code>,
+      <code>CANCELLED_BY_PARENT_SCOPE</code>, <code>DEADLINE_EXCEEDED</code>, <code>ABORTED_BY_FAIL_FAST</code>,
+      <code>CANCELLED_BY_MEMBER</code>.</li>
+      <li>Fail-fast siblings read <code>CANCELLED</code>, not <code>FAILED</code>. The throwable stored for a cancellation
+      is not always a <code>CancellationException</code>; it is normally a <code>LeanCancellationException</code> naming
+      the reason.</li>
+      <li>Test doubles build results directly: <code>ImmediateResult.succeeded(value)</code>,
+      <code>ImmediateResult.failed(FailureCause.userCodeFailure(e))</code>,
+      <code>ImmediateResult.cancelled(CancellationReason.deadlineExceeded(), new TimeoutException("stub"))</code>.</li>
+      <li>Batches expose <code>completions()</code> in input order (a null entry means publication was not confirmed before
+      return); groups expose <code>members()</code> by name and <code>terminal()</code> for the combine. Observations are
+      frozen once and never change after return, so aggregate metrics on the caller.</li>
+      <li>There is no running library future to compose. Use <code>Futures.addCallback</code> or
+      <code>Futures.transform</code> on <code>asFuture()</code>, and bridge to <code>CompletableFuture</code> with a
+      listener and <code>Futures.getDone</code>. External futures enter a group through <code>adopt</code>.</li>
+    </ul>
+<pre><code>ListenableFuture&lt;Price&gt; price = batch.results().get(0).asFuture();
+CompletableFuture&lt;Price&gt; bridged = new CompletableFuture&lt;&gt;();
+price.addListener(() -&gt; {
+    try {
+        bridged.complete(Futures.getDone(price));
+    } catch (ExecutionException failure) {
+        bridged.completeExceptionally(failure.getCause());
+    }
+}, executor);</code></pre>
+  </details>
+  <p class="docs">Docs: <a href="user-guide/#task-future-attribution">Immediate results</a> ·
+  <a href="reference/diagnostics/#completion-snapshots">Final observations</a> ·
+  <a href="user-guide/#guava-and-completablefuture-interop">Guava and CompletableFuture interop</a></p>
+</section>
+
+<!-- (c) Nested scopes -->
+<section class="card" id="nested" data-feature="F19 F17" aria-labelledby="nested-h">
+  <h2 id="nested-h">5. Nested scopes: cancellation flows down, failures flow up</h2>
+  <div class="tags"><span class="tag">F19 nested scopes</span><span class="tag">F17 minimum deadline</span></div>
+  <p>A <code>map</code>, <code>mapAndCombine</code>, or <code>runAll</code> called inside a running execution inherits
+  cancellation and the minimum deadline through the execution context. Its result is already frozen when it returns,
+  so reading it never blocks.</p>
+  <div class="controls">
+    <label>Scenario<select id="n-scenario">
+      <option value="fail">inner order B2 fails</option>
+      <option value="partial">inner map uses AWAIT_ALL, B keeps partial results</option>
+      <option value="ok">everything succeeds</option>
+    </select></label>
+    <div class="btns">
+      <button type="button" id="n-prev">Previous step</button>
+      <button type="button" id="n-next" class="primary">Next step</button>
+      <button type="button" id="n-reset">Restart</button>
+    </div>
+  </div>
+  <div class="grid2">
+    <div>
+      <p id="n-text" class="callout" aria-live="polite"></p>
+      <ul class="tree" id="n-tree"></ul>
+    </div>
+    <div>
+      <pre><code id="n-code"></code></pre>
+    </div>
+  </div>
+  <h3>Minimum deadline</h3>
+  <div class="controls">
+    <label>Inner options<select id="n-inner">
+      <option value="inherit">BatchOptions.inheritTimeout("orders")</option>
+      <option value="ten">BatchOptions.timeout("orders", Duration.ofSeconds(10))</option>
+      <option value="two">BatchOptions.timeout("orders", Duration.ofSeconds(2))</option>
+    </select></label>
+    <label>Inner map starts at <output id="n-start-out">1200 ms</output><input type="range" id="n-start" min="0" max="4800" step="100" value="1200"></label>
+  </div>
+  <p id="n-deadline" aria-live="polite"></p>
+  <p class="note">Every deadline is capped by its parent's. Inheriting outside a library task fails
+  (<code>IllegalArgumentException</code> for a batch). Inside a task, <code>Checkpoints.remaining()</code> reports the budget
+  left: empty outside a task, <code>Duration.ZERO</code> once spent.</p>
+  <p class="docs">Docs: <a href="user-guide/#cancellation-and-nested-batches">Cancellation and nested batches</a> ·
+  <a href="user-guide/#nested-reads">Read nested results inside an execution</a></p>
+</section>
+
+<!-- (d) Cooperative cancellation -->
+<section class="card" id="cancellation" data-feature="F20 F21" aria-labelledby="cancellation-h">
+  <h2 id="cancellation-h">6. Cooperative cancellation and caller interruption</h2>
+  <div class="tags"><span class="tag">F20 Checkpoints</span><span class="tag">F21 caller interruption</span></div>
+  <p>Cancellation settles the result at once and requests an interrupt on the running worker. Whether the execution
+  actually stops depends on the task body: a CPU loop needs <code>Checkpoints.checkpoint()</code>, a sleep needs
+  <code>Checkpoints.checkSleep</code>, and a catch block must not swallow cancellation. Pick a body and a cancellation
+  source. The batch has <code>closeGrace(Duration.ofSeconds(1))</code>; the work takes 2.4 s.</p>
+  <div class="controls">
+    <label>Task body<select id="c-body">
+      <option value="checkpoint">CPU loop with Checkpoints.checkpoint()</option>
+      <option value="none">CPU loop without checkpoints</option>
+      <option value="checkSleep">Checkpoints.checkSleep(...)</option>
+      <option value="swallow">Thread.sleep(...) in a catch that swallows</option>
+      <option value="propagate">catch (IOException) with propagateCancellation</option>
+    </select></label>
+    <label>Batch timeout<select id="c-timeout"><option value="30">3 s (enough)</option><option value="10">1 s (fires at 1000 ms)</option></select></label>
+  </div>
+  <div class="controls">
+    <div class="btns">
+      <button type="button" id="c-play" class="primary">Run</button>
+      <button type="button" id="c-reset">Reset</button>
+      <button type="button" id="c-signal">Complete the cancelOn signal</button>
+      <button type="button" id="c-interrupt">Interrupt the waiting caller</button>
+    </div>
+  </div>
+  <div class="clock"><span id="c-clock" class="mono">t = 0 ms</span><div class="track" aria-hidden="true"><i id="c-track"></i></div></div>
+  <div class="grid2">
+    <div>
+      <table class="kv" id="c-state" aria-label="Cancellation state"></table>
+      <div class="log" id="c-log" aria-live="polite"></div>
+    </div>
+    <div><pre><code id="c-code"></code></pre></div>
+  </div>
+  <details>
+    <summary>Checkpoints API and caller-thread rules</summary>
+    <ul class="facts">
+      <li>The framework checks cancellation before every execution starts. <code>checkpoint()</code> is a no-op outside a
+      task; <code>rawCheckpoint()</code> works anywhere and honors the thread's interrupt flag without consuming it. Both
+      throw <code>LeanCancellationException</code>, a <code>CancellationException</code> without a stack trace.</li>
+      <li>Blocking adapters respond to the cancellation interrupt: <code>checkSleep</code>, <code>checkAwait</code>,
+      <code>checkJoin</code>, <code>checkGet</code>, <code>checkTake</code>, <code>checkPut</code>,
+      <code>checkTryAcquire</code>, <code>checkTryLock</code>, <code>checkAwaitTermination</code>.</li>
+      <li>In a catch block call <code>Checkpoints.propagateCancellation(ex)</code>. For a plain
+      <code>InterruptedException</code> inside a <code>Function</code>, restore the flag and rethrow it wrapped with its
+      original cause.</li>
+      <li>The waits in <code>map</code>, <code>mapAndCombine</code>, and <code>runAll</code> ignore interruption, also
+      during bounded cleanup, and restore the flag on exit. Interrupting the caller does not cancel the work: wire an
+      outside stop event into <code>cancelOn</code>. An already-interrupted caller runs normally, so check the flag first
+      if it means stop. <code>ParRuntime.awaitQuiescence</code> stays interruptible.</li>
+      <li>A direct executor or <code>CallerRunsPolicy</code> may run an execution inline on the caller; the entry
+      interrupt state is restored afterwards. A cancellation interrupt never leaks into a later task that reuses the same
+      worker thread.</li>
+    </ul>
+<pre><code>SettableFuture&lt;Void&gt; stop = SettableFuture.create();
+outerFuture.addListener(() -&gt; {
+    if (outerFuture.isCancelled()) {
+        stop.set(null);
+    }
+}, MoreExecutors.directExecutor());
+par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop));</code></pre>
+  </details>
+  <p class="docs">Docs: <a href="reference/cooperative-cancellation/">Cooperative cancellation</a> ·
+  <a href="user-guide/#interruption-and-cleanup">Interruption and cleanup</a></p>
+</section>
+
+<!-- (g) Context propagation -->
+<section class="card" id="context" data-feature="F27" aria-labelledby="context-h">
+  <h2 id="context-h">7. Context propagation: TTL capture and context executors</h2>
+  <div class="tags"><span class="tag">F27 TTL and ContextExecutors</span></div>
+  <p>Alibaba <code>TransmittableThreadLocal</code> values are captured when tasks are prepared on the calling thread and
+  replayed on the worker, then the worker's own bindings are restored. A combine gets its own snapshot. An ordinary
+  <code>ThreadLocal</code>, such as SLF4J's MDC, does not propagate.</p>
+  <div class="controls">
+    <div class="btns">
+      <button type="button" id="x-switch">Switch the caller's tenant</button>
+      <button type="button" id="x-prepare" class="primary">Prepare the batch (capture)</button>
+      <button type="button" id="x-run">Run on a worker</button>
+      <button type="button" id="x-reset">Reset</button>
+    </div>
+    <label class="inline"><input type="checkbox" id="x-bridge"> bridge MDC through a TTL inside the execution</label>
+  </div>
+  <table class="kv" id="x-table" aria-label="Context values"></table>
+  <h3>Direct callbacks: which context does a listener see?</h3>
+  <div class="controls">
+    <label>Listener executor<select id="x-exec">
+      <option value="direct">ContextExecutors.directContextExecutor()</option>
+      <option value="registration">ContextExecutors.registrationContextExecutor()</option>
+    </select></label>
+    <label>Thread that completes the future<select id="x-completer">
+      <option value="globex">worker with tenant = "globex"</option>
+      <option value="none">worker with no tenant</option>
+    </select></label>
+  </div>
+  <p id="x-listener" class="callout" aria-live="polite"></p>
+  <pre><code id="x-code"></code></pre>
+  <p class="note"><code>directContextExecutor()</code> captures the current TTL at each <code>execute</code> call (changed in
+  0.5.0), so one instance serves many call sites. <code>registrationContextExecutor()</code> captures once, when it is
+  created: make one per request context and never a global singleton. Both restore the running thread's entry bindings
+  afterwards. Capture/replay/restore does not deep-copy bound values. For OpenTelemetry, capture
+  <code>Context.current()</code> on the calling thread and make it current inside each execution.</p>
+  <p class="docs">Docs: <a href="user-guide/#integration-recipes">Integration recipes</a> (MDC, direct callbacks, OpenTelemetry)</p>
+</section>
+
+<!-- (e) Executor wait report -->
+<section class="card" id="wait-report" data-feature="F25 F02" aria-labelledby="wait-h">
+  <h2 id="wait-h">8. Executor wait report: spotting nested-pool deadlock risk</h2>
+  <div class="tags"><span class="tag">F25 executorWaitReport</span><span class="tag">F02 ParId vs pool</span></div>
+  <p>Every runtime records which registered pools synchronously wait on which: a task running on pool A that calls
+  <code>map</code>, <code>mapAndCombine</code>, or <code>runAll</code> onto pool B waits from A to B, if B is
+  starvation-prone. A <code>ParId</code> is only a lookup key: <code>io</code> and <code>http</code> below name one pool,
+  so the report shows them as one executor.</p>
+  <div class="controls">
+    <label>Calling task runs on<select id="w-from">
+      <option value="top">top-level caller (no pool)</option>
+      <option value="io">io</option><option value="http">http</option><option value="db">db</option><option value="elastic">elastic</option>
+    </select></label>
+    <label>and calls map onto<select id="w-to">
+      <option value="db">db</option><option value="io">io</option><option value="http">http</option><option value="elastic">elastic</option>
+    </select></label>
+    <div class="btns">
+      <button type="button" id="w-add" class="primary">Record the nested call</button>
+      <button type="button" id="w-preset-cycle">Preset: io → db and db → http</button>
+      <button type="button" id="w-preset-self">Preset: http task maps onto io</button>
+      <button type="button" id="w-reset">Reset report</button>
+    </div>
+  </div>
+  <div class="grid2">
+    <div>
+      <svg id="w-svg" viewBox="0 0 460 270" width="100%" role="img" aria-label="Executor wait graph"></svg>
+      <p class="note">Blue outline: starvation-prone (buffering queue). The cached pool hands off through a zero-capacity
+      queue, so waiting on it is never recorded.</p>
+    </div>
+    <div>
+      <table class="kv" id="w-table" aria-label="Wait report"></table>
+      <div class="log" id="w-log" aria-live="polite"></div>
+    </div>
+  </div>
+<pre><code>ExecutorService ioPool = Executors.newFixedThreadPool(8);
+ExecutorService dbPool = Executors.newFixedThreadPool(4);
+ExecutorService elasticPool = Executors.newCachedThreadPool();
+ParRuntime runtime = ParRuntime.builder()
+        .register(ParId.of("io"), ioPool)
+        .register(ParId.of("http"), ioPool)      // a second key for the same pool
+        .register(ParId.of("db"), dbPool)
+        .register(ParId.of("elastic"), elasticPool)
+        .build();
+
+// in a test, on a dedicated runtime:
+service.handleRequest();
+assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></pre>
+  <p class="note">The report accumulates for the runtime's lifetime: it is a structural risk signal, not a deadlock proof.
+  The first cycle, a self-loop included, logs one SLF4J <code>WARN</code> from a runtime-owned thread. A component's
+  <code>toString()</code> is count-only. The report cannot see direct pool submissions, locks, unregistered executors,
+  or adopted futures without a producer <code>Par</code>. <code>ParId.of(value)</code> validates once: non-null,
+  non-blank, used verbatim.</p>
+  <p class="docs">Docs: <a href="reference/diagnostics/#observe-nested-work">Diagnostics: observe nested work</a></p>
+</section>
+
+<!-- (f) Queue admission -->
+<section class="card" id="queue" data-feature="F26 F03" aria-labelledby="queue-h">
+  <h2 id="queue-h">9. Queue admission and executor registration</h2>
+  <div class="tags"><span class="tag">F26 SubmissionAwareBlockingQueue</span><span class="tag">F03 registration rules</span></div>
+  <p>A <code>ThreadPoolExecutor</code> offers a task to its queue before it grows past its core size. With
+  <code>SubmissionAwareBlockingQueue</code> and <code>rejectEnqueue(true)</code> the queue refuses that offer, so the pool
+  grows a thread or runs its rejection handler instead of buffering. The tasks below run long, so every worker stays
+  busy while the batch is submitted.</p>
+  <div class="controls">
+    <label>Pool<select id="q-shape"><option value="fixed">core 2, max 2 (fixed)</option><option value="grow">core 2, max 4</option></select></label>
+    <label>Queue (capacity 4)<select id="q-queue"><option value="aware">SubmissionAwareBlockingQueue</option><option value="linked">LinkedBlockingQueue</option></select></label>
+    <label class="inline"><input type="checkbox" id="q-reject" checked> <code>rejectEnqueue(true)</code></label>
+    <label>Rejection handler<select id="q-handler">
+      <option value="AbortPolicy">AbortPolicy</option>
+      <option value="CallerRunsPolicy">CallerRunsPolicy</option>
+      <option value="DiscardPolicy">DiscardPolicy</option>
+      <option value="DiscardOldestPolicy">DiscardOldestPolicy</option>
+    </select></label>
+    <label class="inline"><input type="checkbox" id="q-await"> <code>joinPolicy(JoinPolicy.AWAIT_ALL)</code></label>
+    <label>Elements <output id="q-n-out">8</output><input type="range" id="q-n" min="1" max="10" value="8"></label>
+    <div class="btns"><button type="button" id="q-submit" class="primary">Submit the batch</button></div>
+  </div>
+  <p id="q-summary" class="callout" aria-live="polite"></p>
+  <div class="lane" id="q-lane"></div>
+  <pre><code id="q-code"></code></pre>
+  <ul class="facts">
+    <li><code>build()</code> rejects a directly registered <code>ThreadPoolExecutor</code> with <code>DiscardPolicy</code> or
+    <code>DiscardOldestPolicy</code>: they drop a task without running it or throwing, so its future would never complete.
+    <code>AbortPolicy</code> (recorded as <code>SUBMISSION_REJECTED</code>) and <code>CallerRunsPolicy</code> (runs inline) are
+    fine.</li>
+    <li>Register the physical pool. An executor the library cannot see through, such as a <code>listeningDecorator</code>
+    wrapper or <code>Executors.newSingleThreadExecutor()</code>, is accepted with a warning and blocking-risk detection
+    disabled for it. A buffering queue makes a pool starvation-prone; a zero-capacity handoff (a cached pool) does not.</li>
+    <li><code>rejectEnqueue</code> defaults to <code>false</code> and is read only by <code>SubmissionAwareBlockingQueue</code>;
+    on any other queue it is inert, and the first such submission logs one warning. The general-purpose
+    <code>DrainingBlockingQueue</code> and <code>ResizableBlockingQueue</code> live in the separate
+    <code>io.github.monadrome:blocking-queues</code> artifact.</li>
+  </ul>
+  <p class="docs">Docs: <a href="reference/executor-registration/">Executor registration</a> · <a href="user-guide/#batch">Execute a batch</a> ·
+  <a href="user-guide/#general-purpose-queues">General-purpose queues</a></p>
+</section>
+
+<div class="cards3">
+<section class="card" id="operations" data-feature="F29" aria-labelledby="ops-h">
+  <h2 id="ops-h">10. Operational rules and integrations</h2>
+  <ul class="facts">
+    <li>Keep one <code>ParRuntime</code> for the application lifetime; close it at shutdown.</li>
+    <li>Executor ownership stays with the application: it shuts its pools down after <code>awaitQuiescence</code>.</li>
+    <li>The library never purges queues. Cancelled entries can hold bounded-queue capacity until you call
+    <code>ThreadPoolExecutor.purge()</code> as executor-owner maintenance.</li>
+    <li>Give each batch a stable task name and add checkpoints to long CPU work.</li>
+    <li>Use separate <code>Par</code> entries for resources that need isolation, even when both are IO-bound.</li>
+    <li>Resilience4j and Sentinel: acquire the permit inside the execution around one downstream call, do not count
+    cancellation as a downstream failure, and keep time and concurrency limits on the batch or group.</li>
+    <li>Spring: register physical <code>ThreadPoolExecutor</code> beans, and close the runtime and await quiescence in the
+    stop phase, before the executor beans are destroyed.</li>
+  </ul>
+  <p class="docs">Docs: <a href="user-guide/#operational-rules">Operational rules</a> ·
+  <a href="user-guide/#purge-cancelled-queue-entries">Purge cancelled queue entries</a> ·
+  <a href="user-guide/#resilience4j-sentinel-and-spring">Resilience4j, Sentinel, and Spring</a></p>
+</section>
+
+<section class="card" id="changes" data-feature="F30" aria-labelledby="changes-h">
+  <h2 id="changes-h">11. What changed in 0.5.0</h2>
+  <ul class="facts">
+    <li><code>JoinPolicy</code> (<code>FAIL_FAST</code>, <code>AWAIT_ALL</code>) on batches and groups.</li>
+    <li>Typed termination is the only vocabulary, with the three-handler <code>ImmediateResult.fold</code>.</li>
+    <li>Scope termination is derived from frozen results; <code>ScopeTermination</code> payload accessors are read directly.</li>
+    <li>Keyed <code>GroupValues</code> and <code>TaskGroupResult&lt;R&gt;</code>; closed <code>TaskId.Unit</code> and
+    <code>TaskId.GroupRun</code>.</li>
+    <li>Exit telemetry is named <code>TaskExitObservation</code>.</li>
+    <li><code>adopt</code> overloads typed with <code>ListenableScheduledFuture</code> throw, and periodic
+    <code>RunnableScheduledFuture</code> sources are rejected.</li>
+    <li><code>directContextExecutor()</code> captures per <code>execute</code>; <code>registrationContextExecutor()</code>
+    captures at creation.</li>
+    <li><code>SubmissionAwareBlockingQueue</code> stays in core; the general queues moved to <code>blocking-queues</code>.</li>
+    <li>No global runtime slot: hold the runtime yourself.</li>
+  </ul>
+  <p class="docs">Removed names and migration steps: <a href="https://github.com/monadrome/parallel-in-scope/blob/main/CHANGELOG.md">CHANGELOG</a></p>
+</section>
+
+<section class="card" id="testing" data-feature="F31" aria-labelledby="testing-h">
+  <h2 id="testing-h">12. Testing your code</h2>
+  <p>There is no injectable clock, by design. Inject the timeout through your component's <code>BatchOptions</code>
+  instead, and block stubs on a latch rather than sleeping.</p>
+<pre><code>PriceClient hanging = sku -&gt; {
+    Checkpoints.checkAwait(new CountDownLatch(1));
+    throw new AssertionError("released");
+};
+PriceService service = new PriceService(runtime.defaultPar(), hanging,
+        BatchOptions.timeout("price", Duration.ofMillis(50))
+                .closeGrace(Duration.ofSeconds(1)));
+assertEquals(PriceService.UNKNOWN, service.price("sku-1"));
+
+ImmediateResult&lt;String&gt; timedOut = ImmediateResult.cancelled(
+        CancellationReason.deadlineExceeded(), new TimeoutException("stub"));
+Budget production = Checkpoints::remaining;</code></pre>
+  <ul class="facts">
+    <li>Assert <code>TaskTermination.Kind.CANCELLED</code> and <code>CancellationReason.Kind.DEADLINE_EXCEEDED</code> or the
+    fallback value, never elapsed time.</li>
+    <li>Add <code>closeGrace</code> when asserting <code>executionExitConfirmed()</code>.</li>
+    <li>Read <code>Checkpoints.remaining()</code> through your own interface so a test can substitute it.</li>
+    <li>Test result consumers without a runtime by returning fixed <code>ImmediateResult</code> values.</li>
+    <li>Assert an empty <code>executorWaitReport().cyclicComponents()</code> on a dedicated runtime.</li>
+  </ul>
+  <p class="docs">Docs: <a href="testing/testing-your-code/">Testing code that uses the library</a></p>
+</section>
+
+<section class="card" id="nullness" data-feature="F32" aria-labelledby="nullness-h">
+  <h2 id="nullness-h">13. Null-safe public API</h2>
+  <p>Every core package is <code>@NullMarked</code> (JSpecify): parameters, returns, and type arguments are non-null
+  unless marked <code>@Nullable</code>. NullAway enforces this at compile time, and downstream NullAway, Kotlin, and
+  IntelliJ read the same annotations (<code>jspecify</code> is a compile-scope dependency).</p>
+<pre><code>public &lt;T, R&gt; TaskBatchResult&lt;R&gt; map(
+        @Nullable Collection&lt;T&gt; elements,
+        Function&lt;? super T, ? extends @Nullable R&gt; function,
+        BatchOptions options)
+
+public List&lt;@Nullable T&gt; valuesOrThrow()
+
+@Nullable R apply(V values) throws Exception;   // Combiner&lt;V, R&gt;</code></pre>
+  <ul class="facts">
+    <li>A null mapper or combine result is a legal success value.</li>
+    <li>A null element is rejected before any element runs.</li>
+    <li>A null input collection gives an empty successful result.</li>
+  </ul>
+  <p class="docs">Docs: <a href="reference/nullability-annotations/">Nullability annotations</a></p>
+</section>
+</div>
+</main>
+<footer>parallel-in-scope · simulation of documented semantics · <a href="https://monadrome.github.io/parallel-in-scope/">documentation</a></footer>
+<script>
+"use strict";
+(function () {
+  var TICK_MS = 100;
+  function $(id) { return document.getElementById(id); }
+  function fmt(t) { return (t * TICK_MS) + " ms"; }
+  function clear(node) { while (node.firstChild) { node.removeChild(node.firstChild); } }
+  function h(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text !== undefined && text !== null) { e.textContent = text; }
+    return e;
+  }
+  function code(text) { return h("code", null, text); }
+  // Fills a key/value table. Each row is [label, value]; a label wrapped in backticks renders as code.
+  function fillTable(table, rows) {
+    clear(table);
+    rows.forEach(function (row) {
+      var tr = h("tr");
+      var th = h("th");
+      var label = row[0];
+      if (label.charAt(0) === "`") { th.appendChild(code(label.slice(1, -1))); } else { th.textContent = label; }
+      var td = h("td");
+      var value = row[1];
+      if (value instanceof Node) { td.appendChild(value); } else { td.textContent = value; }
+      tr.appendChild(th);
+      tr.appendChild(td);
+      table.appendChild(tr);
+    });
+  }
+  function pill(kind, text) { return h("span", "pill k-" + kind, text || kind); }
+  function frag() {
+    var f = document.createDocumentFragment();
+    for (var i = 0; i < arguments.length; i++) {
+      var a = arguments[i];
+      f.appendChild(typeof a === "string" ? document.createTextNode(a) : a);
+    }
+    return f;
+  }
+  function writeLog(node, lines) {
+    node.textContent = lines.join("\n");
+    node.scrollTop = node.scrollHeight;
+  }
+  // Renders code lines with optional highlighted line indexes.
+  function renderCodeLines(node, lines, on) {
+    clear(node);
+    lines.forEach(function (line, i) {
+      var span = h("span", "ln" + (on ? (on.indexOf(i) >= 0 ? " on" : "") : ""), line || " ");
+      node.appendChild(span);
+    });
+  }
+  function chip(title, state, detail, extra) {
+    var c = h("div", "chip s-" + state + (extra && extra.unwinding ? " unwinding" : ""));
+    c.appendChild(h("b", null, title));
+    c.appendChild(h("span", null, detail));
+    if (extra && extra.progress !== undefined) {
+      var bar = h("div", "bar");
+      var fill = h("i");
+      fill.style.width = Math.round(Math.min(1, extra.progress) * 100) + "%";
+      bar.appendChild(fill);
+      c.appendChild(bar);
+    }
+    return c;
+  }
+  function stateLabel(e) {
+    if (e.state === "prepared") { return "prepared"; }
+    if (e.state === "running") { return "running"; }
+    if (e.state === "success") { return "SUCCESS"; }
+    if (e.state === "failed") { return "FAILED · " + e.cause; }
+    if (e.state === "cancelled") { return "CANCELLED · " + e.reason; }
+    if (e.state === "waiting") { return "waits for every element"; }
+    return e.state;
+  }
+  function Player(stepFn, button, isDone) {
+    var timer = null;
+    function stop() { if (timer !== null) { clearInterval(timer); timer = null; } button.textContent = "Run"; }
+    function start() {
+      if (isDone()) { return; }
+      button.textContent = "Pause";
+      timer = setInterval(function () { stepFn(); if (isDone()) { stop(); } }, 300);
+    }
+    button.addEventListener("click", function () { if (timer !== null) { stop(); } else { start(); } });
+    return { stop: stop };
+  }
+
+  /* ---------- 1. Runtime lifecycle ---------- */
+  (function runtimeStepper() {
+    var LINES = [
+      "ExecutorService ioPool = Executors.newFixedThreadPool(8);   // application-owned",
+      "ExecutorService cpuPool = Executors.newFixedThreadPool(4);",
+      "ParRuntime runtime = ParRuntime.builder()",
+      "        .register(ParId.of(\"io\"), ioPool)",
+      "        .register(ParId.of(\"cpu\"), cpuPool)",
+      "        .defaultPar(ParId.of(\"io\"))",
+      "        .build();                                // topology is now immutable",
+      "Par io = runtime.par(ParId.of(\"io\"));",
+      "TaskBatchResult<Account> batch = io.map(ids, this::fetchAccount,",
+      "        BatchOptions.timeout(\"accounts\", Duration.ofSeconds(3)).closeGrace(Duration.ofSeconds(1)));",
+      "runtime.close();                                 // reject new work",
+      "try {",
+      "    if (!runtime.awaitQuiescence(Duration.ofSeconds(30))) {",
+      "        LOGGER.warn(\"not quiescent: {}\", runtime.snapshot());",
+      "    }",
+      "} catch (InterruptedException interrupted) {",
+      "    Thread.currentThread().interrupt();          // restore; shutdown continues",
+      "} finally {",
+      "    ioPool.shutdownNow();                        // the application stops its pools",
+      "    cpuPool.shutdownNow();",
+      "}"
+    ];
+    var STEPS = [
+      { lines: [0, 1], title: "The application creates its executors",
+        text: "Executors belong to the application. The runtime will borrow them and never shut them down.",
+        rt: "not built", ex: "running (owned by the application)", snap: null },
+      { lines: [2, 3, 4], title: "register(ParId, executor)",
+        text: "Each ParId is a logical key bound to one executor. Several ids may share a pool. Registration checks the executor contract; see section 9.",
+        rt: "builder", ex: "running", snap: null },
+      { lines: [5], title: "defaultPar(ParId)",
+        text: "Optional: names the entry returned by runtime.defaultPar().",
+        rt: "builder", ex: "running", snap: null },
+      { lines: [6], title: "build()",
+        text: "The topology is immutable from here on. runtime.par(ParId.of(\"db\")) would fail because \"db\" was never registered. Pass the runtime or its Par entries to the components that need them.",
+        rt: "open", ex: "running", snap: [false, 0, 0, 0], inflight: "0" },
+      { lines: [7, 8, 9], title: "Work: map blocks while its elements run",
+        text: "During the batch the runtime counts an undrained batch and the executions that have not exited yet.",
+        rt: "open", ex: "running", snap: [false, 0, 1, 3], inflight: "1" },
+      { lines: [8, 9], title: "map returned a frozen result",
+        text: null, rt: "open", ex: "running", snap: "afterMap", inflight: "0" },
+      { lines: [10], title: "close()",
+        text: "Idempotent. New work is rejected: a map call now throws IllegalStateException. Admitted work drains; the registered executors keep running.",
+        rt: "closed", ex: "running", snap: "afterClose", inflight: "0" },
+      { lines: [11, 12, 13, 14, 15, 16], title: "awaitQuiescence(timeout)",
+        text: null, rt: "closed", ex: "running", snap: "afterAwait", inflight: "0" },
+      { lines: [17, 18, 19, 20], title: "The application shuts its executors down",
+        text: "Last, the owner stops its pools with shutdown(), shutdownNow(), or the container lifecycle.",
+        rt: "closed", ex: "shut down by the application", snap: "afterAwait", inflight: "0" }
+    ];
+    var index = 0;
+    var stuck = $("rt-stuck");
+    function snapRows(v) {
+      return "closed=" + v[0] + ", activeAdmissions=" + v[1] + ", undrainedBatches=" + v[2] + ", unexitedExecutionSignals=" + v[3];
+    }
+    function render() {
+      var s = STEPS[index];
+      var isStuck = stuck.checked;
+      renderCodeLines($("rt-code"), LINES, s.lines);
+      $("rt-title").textContent = "Step " + (index + 1) + " of " + STEPS.length + ": " + s.title;
+      var text = s.text;
+      var snap = s.snap;
+      if (snap === "afterMap") {
+        snap = [false, 0, 0, isStuck ? 1 : 0];
+        text = isStuck
+          ? "The deadline cancelled one element, which ignores interruption. map returned after closeGrace with executionExitConfirmed() false. inFlight() is already 0 although an execution is still inside user code: it is not an execution count."
+          : "Every execution exited inside the bounded cleanup, so executionExitConfirmed() is true.";
+      } else if (snap === "afterClose") {
+        snap = [true, 0, 0, isStuck ? 1 : 0];
+      } else if (snap === "afterAwait") {
+        snap = [true, 0, 0, isStuck ? 1 : 0];
+        if (index === 7) {
+          text = isStuck
+            ? "awaitQuiescence returns false when the timeout elapses with an execution still running. Log runtime.snapshot() to see why. The call is interruptible: restore the flag and finish shutdown."
+            : "awaitQuiescence returns true once every admitted execution has drained and exited. It is only meaningful after close(); a non-positive timeout performs a single check.";
+        }
+      }
+      $("rt-text").textContent = text;
+      $("rt-state").textContent = s.rt;
+      $("rt-exec").textContent = s.ex;
+      $("rt-inflight").textContent = s.inflight || "n/a";
+      $("rt-snap").textContent = snap ? snapRows(snap) : "n/a (no runtime yet)";
+      $("rt-prev").disabled = index === 0;
+      $("rt-next").disabled = index === STEPS.length - 1;
+    }
+    $("rt-prev").addEventListener("click", function () { if (index > 0) { index--; render(); } });
+    $("rt-next").addEventListener("click", function () { if (index < STEPS.length - 1) { index++; render(); } });
+    $("rt-reset").addEventListener("click", function () { index = 0; render(); });
+    stuck.addEventListener("change", render);
+    render();
+  })();
+
+  /* ---------- 2. Batch simulator ---------- */
+  (function batchSimulator() {
+    var DURATIONS = [4, 6, 3, 7, 5, 4, 6, 3, 5, 7, 4, 6];
+    var STUCK_TICKS = 25;
+    var COMBINE_TICKS = 2;
+    var ui = {
+      n: $("b-n"), par: $("b-par"), parDefault: $("b-par-default"), join: $("b-join"), fail: $("b-fail"),
+      failKind: $("b-fail-kind"), timeout: $("b-timeout"), grace: $("b-grace"), stuck: $("b-stuck"),
+      combine: $("b-combine")
+    };
+    var sim;
+    var player;
+
+    function rebuildFailOptions() {
+      var n = +ui.n.value;
+      var previous = ui.fail.value === "" ? "2" : ui.fail.value;
+      clear(ui.fail);
+      var none = h("option", null, "none");
+      none.value = "-1";
+      ui.fail.appendChild(none);
+      for (var i = 0; i < n; i++) {
+        var o = h("option", null, "element #" + i);
+        o.value = String(i);
+        ui.fail.appendChild(o);
+      }
+      ui.fail.value = (+previous < n) ? previous : "-1";
+    }
+    function config() {
+      var n = +ui.n.value;
+      return {
+        n: n, parDefault: ui.parDefault.checked, par: ui.parDefault.checked ? n : Math.min(+ui.par.value, n),
+        parValue: +ui.par.value, join: ui.join.value, fail: +ui.fail.value, failKind: ui.failKind.value,
+        timeout: +ui.timeout.value, grace: ui.grace.value, stuck: ui.stuck.checked, combine: ui.combine.value
+      };
+    }
+    function create(c) {
+      var els = [];
+      for (var i = 0; i < c.n; i++) {
+        els.push({ i: i, d: (c.stuck && i === 0) ? STUCK_TICKS : DURATIONS[i % DURATIONS.length], state: "prepared", reason: null, cause: null,
+          startAt: null, endAt: null, exitAt: null });
+      }
+      return { c: c, t: 0, els: els, next: 0, cancel: null,
+        combine: c.combine === "none" ? null : { state: "waiting", reason: null, cause: null, endAt: null, exitAt: null },
+        settledAt: null, budget: null, returnedAt: null,
+        log: ["t=0 ms  all " + c.n + " elements prepared and bound to the " + fmt(c.timeout) + " deadline; submission starts"] };
+    }
+    function log(s, msg) { s.log.push("t=" + fmt(s.t) + "  " + msg); }
+    function settled(e) { return e.state === "success" || e.state === "failed" || e.state === "cancelled"; }
+    function allSettled(s) { return s.els.every(settled) && (!s.combine || settled(s.combine)); }
+    function cancelScope(s, reason, why) {
+      if (s.cancel) { return; }
+      s.cancel = { reason: reason, t: s.t };
+      var running = 0, queued = 0;
+      s.els.forEach(function (e) {
+        if (e.state === "prepared") {
+          e.state = "cancelled"; e.reason = reason; e.exitAt = s.t; queued++;
+        } else if (e.state === "running") {
+          e.state = "cancelled"; e.reason = reason; running++;
+          e.exitAt = (s.c.stuck && e.i === 0) ? e.endAt : s.t + 1;   // the blocked read returns only at its natural end
+        }
+      });
+      if (s.combine && s.combine.state === "running") {
+        s.combine.state = "cancelled"; s.combine.reason = reason; s.combine.exitAt = s.t + 1; running++;
+      }
+      log(s, why + ": scope cancels with " + reason + "; " + running + " running execution(s) interrupted, "
+        + queued + " unsubmitted element(s) never start");
+    }
+    function tick(s) {
+      if (s.returnedAt !== null) { return; }
+      var c = s.c, t = s.t;
+      s.els.forEach(function (e) {
+        if (e.state === "running" && t >= e.endAt) {
+          e.exitAt = t;
+          if (e.i === c.fail && c.failKind === "throw") {
+            e.state = "failed"; e.cause = "USER_CODE_FAILURE";
+            log(s, "element #" + e.i + ": loadPrice throws UncheckedIOException (FAILED, USER_CODE_FAILURE)");
+            if (c.join === "FAIL_FAST") {
+              cancelScope(s, "ABORTED_BY_FAIL_FAST", "FAIL_FAST after element #" + e.i);
+            } else {
+              log(s, "AWAIT_ALL: only element #" + e.i + " ends; siblings and the window keep going");
+            }
+          } else {
+            e.state = "success";
+          }
+        }
+      });
+      if (s.combine && s.combine.state === "running" && t >= s.combine.endAt) {
+        s.combine.exitAt = t;
+        if (c.combine === "throw") {
+          s.combine.state = "failed"; s.combine.cause = "USER_CODE_FAILURE";
+          log(s, "combine throws IOException (FAILED, USER_CODE_FAILURE)");
+        } else {
+          s.combine.state = "success";
+          log(s, "combine returns the Report (SUCCESS)");
+        }
+      }
+      if (!s.cancel && t >= c.timeout && !allSettled(s)) {
+        cancelScope(s, "DEADLINE_EXCEEDED", "deadline reached");
+      }
+      if (!s.cancel) {
+        var running = s.els.filter(function (e) { return e.state === "running"; }).length;
+        while (running < c.par && s.next < c.n && !s.cancel) {
+          var e = s.els[s.next++];
+          if (e.state !== "prepared") { continue; }
+          if (e.i === c.fail && c.failKind === "reject") {
+            e.state = "failed"; e.cause = "SUBMISSION_REJECTED"; e.exitAt = t;
+            log(s, "element #" + e.i + ": the executor rejects the handoff (FAILED, SUBMISSION_REJECTED, cause RejectedExecutionException)");
+            if (c.join === "FAIL_FAST") { cancelScope(s, "ABORTED_BY_FAIL_FAST", "FAIL_FAST after element #" + e.i); }
+            continue;
+          }
+          e.state = "running"; e.startAt = t; e.endAt = t + e.d; running++;
+        }
+      }
+      if (s.combine && s.combine.state === "waiting" && s.els.every(settled)) {
+        if (!s.cancel && s.els.every(function (e) { return e.state === "success"; })) {
+          s.combine.state = "running"; s.combine.startAt = t; s.combine.endAt = t + COMBINE_TICKS;
+          log(s, "every element succeeded: the combine is submitted once, to cpuPar");
+        } else {
+          s.combine.state = "cancelled";
+          s.combine.reason = s.cancel ? s.cancel.reason : "ABORTED_BY_FAIL_FAST";
+          s.combine.exitAt = t;
+          log(s, "the combine never runs: terminalResult() records CANCELLED, " + s.combine.reason);
+        }
+      }
+      if (s.settledAt === null && allSettled(s)) {
+        s.settledAt = t;
+        if (c.grace === "unset") { s.budget = Math.max(0, c.timeout - t); }
+        else { s.budget = c.grace === "zero" ? 0 : 10; }
+        log(s, "every result is frozen; cleanup waits up to " + fmt(s.budget) + " for execution exit");
+      }
+      if (s.settledAt !== null) {
+        var exited = s.els.every(function (e) { return e.exitAt !== null && e.exitAt <= t; })
+          && (!s.combine || (s.combine.exitAt !== null && s.combine.exitAt <= t));
+        if (exited || t >= s.settledAt + s.budget) {
+          s.returnedAt = t;
+          log(s, (c.combine === "none" ? "map" : "mapAndCombine") + " returns" + (exited ? "; every execution exited" : "; cleanup budget used up with executions still running"));
+          return;
+        }
+      }
+      s.t++;
+    }
+    function unexited(s) {
+      var count = 0;
+      s.els.forEach(function (e) { if (e.exitAt === null || e.exitAt > s.returnedAt) { count++; } });
+      if (s.combine && (s.combine.exitAt === null || s.combine.exitAt > s.returnedAt)) { count++; }
+      return count;
+    }
+    function firstFailure(s) {
+      for (var i = 0; i < s.els.length; i++) { if (s.els[i].state === "failed") { return { el: s.els[i] }; } }
+      if (s.combine && s.combine.state === "failed") { return { combine: true }; }
+      return null;
+    }
+    function elementThrow(e) {
+      return e.cause === "SUBMISSION_REJECTED"
+        ? "throws the recorded rejection failure as-is (unchecked; its cause is the executor's RejectedExecutionException)"
+        : "throws element #" + e.i + "'s UncheckedIOException as-is (unchecked)";
+    }
+    function counts(s) {
+      var m = { SUCCESS: 0, FAILED: 0, CANCELLED: 0 };
+      s.els.forEach(function (e) { m[stateLabel(e).split(" ")[0]]++; });
+      var parts = [];
+      ["SUCCESS", "FAILED", "CANCELLED"].forEach(function (k) { if (m[k]) { parts.push(k + "=" + m[k]); } });
+      return "{" + parts.join(", ") + "}";
+    }
+    function resultRows(s) {
+      var c = s.c;
+      if (s.returnedAt === null) {
+        return [["Caller", (c.combine === "none" ? "map(...)" : "mapAndCombine(...)") + " is still blocking the calling thread"]];
+      }
+      var failure = firstFailure(s);
+      var allOk = s.els.every(function (e) { return e.state === "success"; }) && (!s.combine || s.combine.state === "success");
+      var term;
+      if (failure) {
+        var cause = failure.el ? failure.el.cause : "USER_CODE_FAILURE";
+        term = frag(pill("FAILED"), " failureCause().kind() = " + cause + ", failure() = "
+          + (failure.el ? (failure.el.cause === "SUBMISSION_REJECTED" ? "the rejection failure" : "UncheckedIOException from element #" + failure.el.i) : "IOException from the combine"));
+      } else if (allOk) {
+        term = frag(pill("SUCCESS"), " no payload");
+      } else {
+        term = frag(pill("CANCELLED"), " cancellationReason().kind() = " + s.cancel.reason);
+      }
+      var elementsThrow;
+      var elementFailure = failure && failure.el ? failure.el : null;
+      var elementsCancelled = s.els.some(function (e) { return e.state === "cancelled"; });
+      if (elementFailure) { elementsThrow = elementThrow(elementFailure); }
+      else if (elementsCancelled) { elementsThrow = "throws CancellationException (pure cancellation)"; }
+      else { elementsThrow = "returns " + c.n + " prices in input order"; }
+      var exitCount = unexited(s);
+      var rows = [["Returned at", fmt(s.returnedAt)], ["`termination()`", term]];
+      if (c.combine === "none") {
+        rows.push(["`valuesOrThrow()`", elementsThrow]);
+        rows.push(["`orThrow()`", elementFailure || elementsCancelled ? elementsThrow : "returns the batch"]);
+      } else {
+        var terminal;
+        if (elementFailure) { terminal = elementThrow(elementFailure) + ", because elements are checked first"; }
+        else if (s.combine.state === "failed") { terminal = "throws CompletionException wrapping the combine's IOException (checked)"; }
+        else if (s.combine.state === "cancelled") { terminal = "throws CancellationException"; }
+        else { terminal = "returns the Report"; }
+        rows.push(["`terminalValueOrThrow()`", terminal]);
+        rows.push(["`terminalResult()`", frag(pill(stateLabel(s.combine).split(" ")[0]), " " + stateLabel(s.combine).split(" · ").slice(1).join(""))]);
+        rows.push(["`batchResult().valuesOrThrow()`", elementsThrow]);
+      }
+      rows.push([c.combine === "none" ? "`terminationKindCounts()`" : "`batchResult().terminationKindCounts()`", counts(s)]);
+      var failed = s.els.filter(function (e) { return e.state === "failed"; })[0];
+      rows.push(["`failedTaskResult()`", failed ? "Optional of element #" + failed.i + " (first failure in input order)"
+        : "Optional.empty()" + (elementsCancelled ? ": no failure was recorded, which does not mean every element succeeded" : "")]);
+      rows.push(["`executionExitConfirmed()`", exitCount === 0 ? "true" : "false"]);
+      rows.push(["`unexitedExecutions()`", exitCount === 0 ? "{}" : "{prices=" + exitCount + "}"]);
+      return rows;
+    }
+    function javaCode(c) {
+      var opts = ["BatchOptions.timeout(\"prices\", Duration.ofMillis(" + (c.timeout * TICK_MS) + "))"];
+      if (!c.parDefault) { opts.push(".parallelism(" + c.parValue + ")"); }
+      if (c.join === "AWAIT_ALL") { opts.push(".joinPolicy(JoinPolicy.AWAIT_ALL)"); }
+      opts.push(".cancelOn(disconnect)");
+      if (c.grace === "zero") { opts.push(".closeGrace(Duration.ZERO)"); }
+      if (c.grace === "one") { opts.push(".closeGrace(Duration.ofSeconds(1))"); }
+      var optionText = opts[0] + opts.slice(1).map(function (o) { return "\n                " + o; }).join("");
+      var lines = ["SettableFuture<Void> disconnect = SettableFuture.create();",
+        "onClientDisconnect(() -> disconnect.set(null));", ""];
+      if (c.combine === "none") {
+        lines.push("TaskBatchResult<Price> batch = ioPar.map(");
+        lines.push("        skus, this::loadPrice,");
+        lines.push("        " + optionText + ");");
+        lines.push("List<Price> prices = batch.valuesOrThrow();");
+      } else {
+        lines.push("BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(");
+        lines.push("        skus, this::loadPrice,");
+        lines.push("        " + optionText + ",");
+        lines.push("        cpuPar, prices -> buildReport(prices));   // Combiner may throw checked exceptions");
+        lines.push("Report report = run.terminalValueOrThrow();");
+      }
+      lines.push("if (!" + (c.combine === "none" ? "batch" : "run") + ".executionExitConfirmed()) {");
+      lines.push("    // keep shared resources owned: an execution may still be running");
+      lines.push("}");
+      return lines.join("\n");
+    }
+    function render() {
+      var s = sim, c = s.c;
+      $("b-n-out").textContent = String(c.n);
+      $("b-par-out").textContent = c.parDefault ? "Integer.MAX_VALUE" : String(c.parValue);
+      ui.par.disabled = c.parDefault;
+      $("b-timeout-out").textContent = fmt(c.timeout);
+      var horizon = Math.max(c.timeout + 12, 40);
+      $("b-clock").textContent = "t = " + fmt(s.t) + " / deadline " + fmt(c.timeout);
+      $("b-track").style.width = Math.min(100, s.t / horizon * 100) + "%";
+      $("b-deadline").style.left = (c.timeout / horizon * 100) + "%";
+      var running = s.els.filter(function (e) { return e.state === "running"; }).length;
+      $("b-window").textContent = "running " + running + " / window " + (c.parDefault ? c.n + " (capped)" : c.par);
+      var lane = $("b-lane");
+      clear(lane);
+      s.els.forEach(function (e) {
+        var extra = { unwinding: e.state === "cancelled" && e.exitAt !== null && e.exitAt > s.t && e.startAt !== null };
+        if (e.state === "running") { extra.progress = (s.t - e.startAt) / e.d; }
+        lane.appendChild(chip("#" + e.i + " sku-" + e.i, e.state, stateLabel(e), extra));
+      });
+      if (s.combine) {
+        var cb = s.combine;
+        var cextra = { unwinding: cb.state === "cancelled" && cb.exitAt > s.t };
+        if (cb.state === "running") { cextra.progress = (s.t - cb.startAt) / COMBINE_TICKS; }
+        lane.appendChild(chip("combine on cpuPar", cb.state === "waiting" ? "prepared" : cb.state, stateLabel(cb), cextra));
+      }
+      writeLog($("b-log"), s.log);
+      fillTable($("b-result"), resultRows(s));
+      $("b-code").textContent = javaCode(c);
+      $("b-step").disabled = s.returnedAt !== null;
+    }
+    function reset() {
+      if (player) { player.stop(); }
+      sim = create(config());
+      render();
+    }
+    function step() { tick(sim); render(); }
+    player = Player(step, $("b-play"), function () { return sim.returnedAt !== null; });
+    $("b-step").addEventListener("click", function () { player.stop(); step(); });
+    $("b-reset").addEventListener("click", reset);
+    $("b-cancel").addEventListener("click", function () {
+      if (sim.returnedAt !== null) {
+        log(sim, "cancelOn source completed after the call returned: normal completion already severed the link, nothing changes");
+      } else if (sim.settledAt !== null) {
+        log(sim, "cancelOn source completed after every result froze: the frozen results do not change");
+      } else if (sim.cancel) {
+        log(sim, "cancelOn source completed, but " + sim.cancel.reason + " was committed first (first wins)");
+      } else {
+        cancelScope(sim, "CANCELLED_BY_CALLER", sim.t === 0 && sim.next === 0
+          ? "cancelOn source already complete before submission" : "cancelOn source completed");
+      }
+      render();
+    });
+    ui.n.addEventListener("input", function () { rebuildFailOptions(); reset(); });
+    [ui.par, ui.timeout].forEach(function (input) { input.addEventListener("input", reset); });
+    [ui.parDefault, ui.join, ui.fail, ui.failKind, ui.grace, ui.stuck, ui.combine].forEach(function (input) {
+      input.addEventListener("change", reset);
+    });
+    rebuildFailOptions();
+    reset();
+  })();
+
+  /* ---------- 3. Group simulator ---------- */
+  (function groupSimulator() {
+    var GROUP_DEADLINE_TICKS = 20;
+    var MEMBER_DEADLINE_TICKS = 3;
+    var ui = { join: $("g-join"), fail: $("g-fail"), adopt: $("g-adopt"), combine: $("g-combine"), timeout: $("g-timeout") };
+    var FAILS = {
+      user: { label: "user: loadUser throws IllegalStateException (unchecked)", ex: "IllegalStateException", checked: false },
+      account: { label: "account: loadAccount throws IOException (checked)", ex: "IOException", checked: true },
+      orders: { label: "orders: the adopted future fails with UncheckedIOException", ex: "UncheckedIOException", checked: false }
+    };
+    var sim, player;
+    function rebuildFail() {
+      var previous = ui.fail.value || "none";
+      clear(ui.fail);
+      var none = h("option", null, "none");
+      none.value = "none";
+      ui.fail.appendChild(none);
+      ["user", "account", "orders"].forEach(function (k) {
+        if (k === "orders" && !ui.adopt.checked) { return; }
+        var o = h("option", null, FAILS[k].label);
+        o.value = k;
+        ui.fail.appendChild(o);
+      });
+      ui.fail.value = (previous === "orders" && !ui.adopt.checked) ? "none" : previous;
+      if (!ui.fail.value) { ui.fail.value = "none"; }
+    }
+    function config() {
+      return { join: ui.join.value, fail: ui.fail.value, adopt: ui.adopt.checked, combine: ui.combine.checked, memberTimeout: ui.timeout.checked };
+    }
+    function create(c) {
+      var members = [
+        { name: "user", key: "userKey", where: "par on databasePar", d: 4 },
+        { name: "account", key: "accountKey", where: "par on httpPar" + (c.memberTimeout ? ", 300 ms member timeout" : ""), d: 7 }
+      ];
+      if (c.adopt) { members.push({ name: "orders", key: "ordersKey", where: "adopted future", d: 6, adopted: true }); }
+      members.forEach(function (m) { m.state = "running"; m.startAt = 0; m.reason = null; m.cause = null; m.exitAt = null; m.direct = false; });
+      return { c: c, t: 0, members: members, cancel: null, combine: c.combine ? { name: "profile", state: "waiting" } : null,
+        returnedAt: null, settledAt: null,
+        log: ["t=0 ms  runAll(): the group deadline starts now; members are submitted" + (c.adopt ? " and the group takes ownership of the adopted future" : "")] };
+    }
+    function log(s, msg) { s.log.push("t=" + fmt(s.t) + "  " + msg); }
+    function settled(m) { return m.state === "success" || m.state === "failed" || m.state === "cancelled"; }
+    function cancelGroup(s, reason, why) {
+      if (s.cancel) { return; }
+      s.cancel = { reason: reason };
+      var names = [];
+      s.members.forEach(function (m) {
+        if (m.state === "running") {
+          m.state = "cancelled"; m.reason = reason; m.exitAt = s.t + 1; names.push(m.name);
+          if (m.adopted) { log(s, "the group cancels the adopted orders future with cancel(true)"); }
+        }
+      });
+      if (s.combine && s.combine.state === "running") { s.combine.state = "cancelled"; s.combine.reason = reason; s.combine.exitAt = s.t + 1; }
+      log(s, why + ": group cancels unfinished members with " + reason + (names.length ? " (" + names.join(", ") + ")" : ""));
+    }
+    function tick(s) {
+      if (s.returnedAt !== null) { return; }
+      var c = s.c, t = s.t;
+      s.members.forEach(function (m) {
+        if (m.state !== "running") { return; }
+        if (m.name === "account" && c.memberTimeout && t >= MEMBER_DEADLINE_TICKS) {
+          m.state = "cancelled"; m.reason = "DEADLINE_EXCEEDED"; m.exitAt = t + 1;
+          log(s, "account's member deadline (300 ms) expires: account ends CANCELLED, DEADLINE_EXCEEDED");
+          cancelGroup(s, "DEADLINE_EXCEEDED", "a member timeout cancels its group under either policy");
+          return;
+        }
+        if (t >= m.d) {
+          m.exitAt = t;
+          if (c.fail === m.name) {
+            m.state = "failed"; m.cause = "USER_CODE_FAILURE";
+            log(s, m.name + " fails with " + FAILS[m.name].ex + " (FAILED, USER_CODE_FAILURE)");
+            if (c.join === "FAIL_FAST") { cancelGroup(s, "ABORTED_BY_FAIL_FAST", "FAIL_FAST after " + m.name); }
+            else { log(s, "AWAIT_ALL: the failure ends only " + m.name); }
+          } else {
+            m.state = "success";
+            log(s, m.name + " succeeds");
+          }
+        }
+      });
+      if (!s.cancel && t >= GROUP_DEADLINE_TICKS) { cancelGroup(s, "DEADLINE_EXCEEDED", "group deadline"); }
+      if (s.combine && s.combine.state === "running" && t >= s.combine.endAt) {
+        s.combine.state = "success"; s.combine.exitAt = t; log(s, "combine returns the Profile");
+      }
+      if (s.combine && s.combine.state === "waiting" && s.members.every(settled)) {
+        if (s.members.every(function (m) { return m.state === "success"; })) {
+          s.combine.state = "running"; s.combine.startAt = t; s.combine.endAt = t + 2;
+          log(s, "every member succeeded: the combine runs once on cpuPar with the keyed GroupValues");
+        } else {
+          s.combine.state = "cancelled"; s.combine.reason = s.cancel ? s.cancel.reason : "ABORTED_BY_FAIL_FAST"; s.combine.exitAt = t;
+          log(s, "the combine never runs: CANCELLED, " + s.combine.reason);
+        }
+      }
+      var all = s.members.every(settled) && (!s.combine || settled(s.combine));
+      if (all && s.settledAt === null) { s.settledAt = t; }
+      if (all) {
+        var exited = s.members.every(function (m) { return m.exitAt !== null && m.exitAt <= t; })
+          && (!s.combine || s.combine.exitAt <= t);
+        if (exited) { s.returnedAt = t; log(s, "runAll() returns the frozen TaskGroupResult"); return; }
+      }
+      s.t++;
+    }
+    function memberText(m) {
+      if (m.state === "success") { return "SUCCESS"; }
+      if (m.state === "failed") { return "FAILED · USER_CODE_FAILURE"; }
+      if (m.state === "cancelled") { return "CANCELLED · " + m.reason; }
+      if (m.state === "waiting") { return "waits for every member"; }
+      return "running";
+    }
+    function detail(m) { return m.state === "failed" ? ", failureCause() " + m.cause : m.state === "cancelled" ? ", cancellationReason() " + m.reason : ""; }
+    function scope(s) {
+      var all = s.members.concat(s.combine ? [s.combine] : []);
+      for (var i = 0; i < all.length; i++) { if (all[i].state === "failed") { return { kind: "FAILED", task: all[i] }; } }
+      if (all.every(function (m) { return m.state === "success"; })) { return { kind: "SUCCESS" }; }
+      for (var j = 0; j < all.length; j++) { if (all[j].direct) { return { kind: "CANCELLED", reason: "CANCELLED_BY_MEMBER", source: all[j].name }; } }
+      return { kind: "CANCELLED", reason: s.cancel ? s.cancel.reason : "ABORTED_BY_FAIL_FAST" };
+    }
+    function throwText(sc) {
+      if (sc.kind === "FAILED") {
+        var f = FAILS[sc.task.name];
+        return f.checked ? "throws CompletionException wrapping " + sc.task.name + "'s IOException (checked)"
+          : "throws " + sc.task.name + "'s " + f.ex + " as-is (unchecked)";
+      }
+      return "throws CancellationException (pure cancellation)";
+    }
+    function resultRows(s) {
+      if (s.returnedAt === null) { return [["Caller", "runAll() is still blocking the creating thread"]]; }
+      var c = s.c;
+      var sc = scope(s);
+      var user = s.members[0];
+      var membersOk = s.members.every(function (m) { return m.state === "success"; });
+      var rows = [["Returned at", fmt(s.returnedAt)]];
+      rows.push(["`termination()`", sc.kind === "SUCCESS" ? frag(pill("SUCCESS")) : sc.kind === "FAILED"
+        ? frag(pill("FAILED"), " failedTask() = \"" + sc.task.name + "\"")
+        : frag(pill("CANCELLED"), " " + sc.reason + (sc.source ? " (source: member \"" + sc.source + "\")" : ""))]);
+      rows.push(["`resultOf(userKey)`", frag(pill(memberText(user).split(" ")[0]), " ImmediateResult<User>" + (user.state === "success" ? " holding the User" : detail(user)))]);
+      var valuesText;
+      if (membersOk && (!s.combine || s.combine.state === "success")) {
+        valuesText = "returns GroupValues (size " + s.members.length + "); values.valueOf(userKey) is the User";
+      } else if (sc.kind === "FAILED" || s.members.some(function (m) { return m.state !== "success"; })) {
+        valuesText = throwText(sc);
+      } else {
+        valuesText = throwText(sc);
+      }
+      rows.push(["`valuesOrThrow()`", valuesText]);
+      if (c.combine) {
+        rows.push(["`terminalResult()`", frag(pill(memberText(s.combine).split(" ")[0]), s.combine.state === "success" ? " holding the Profile" : detail(s.combine))]);
+        rows.push(["`terminalValueOrThrow()`", s.combine.state === "success" ? "returns the Profile" : throwText(sc)]);
+      } else {
+        rows.push(["`terminalResult()`", "null: no combine was declared"]);
+      }
+      rows.push(["`failedTaskName()`", sc.kind === "FAILED" ? "\"" + sc.task.name + "\"" : "null"]);
+      rows.push(["`executionExitConfirmed()`", "true" + (c.adopt ? " (the adopted future settled; that is all exit means for it)" : "")]);
+      return rows;
+    }
+    function javaCode(c) {
+      var L = ["TaskKey<User> userKey = TaskKey.named(\"user\");", "TaskKey<Account> accountKey = TaskKey.named(\"account\");"];
+      if (c.adopt) { L.push("TaskKey<Orders> ordersKey = TaskKey.named(\"orders\");"); }
+      if (c.combine) { L.push("TaskKey<Profile> profileKey = TaskKey.named(\"profile\");"); }
+      L.push("");
+      L.push("TaskGroupResult<" + (c.combine ? "Profile" : "Void") + "> result = runtime");
+      L.push("        .group(\"profile\", Duration.ofSeconds(2))");
+      if (c.join === "AWAIT_ALL") { L.push("        .joinPolicy(JoinPolicy.AWAIT_ALL)"); }
+      L.push("        .par(userKey, databasePar, () -> loadUser(userId))");
+      if (c.memberTimeout) {
+        L.push("        .par(accountKey, httpPar, TaskOptions.timeout(Duration.ofMillis(300)),");
+        L.push("                () -> loadAccount(userId))");
+      } else {
+        L.push("        .par(accountKey, httpPar, () -> loadAccount(userId))");
+      }
+      if (c.adopt) { L.push("        .adopt(ordersKey, ordersClient.fetchOrders(userId))   // already in flight"); }
+      if (c.combine) {
+        L.push("        .combine(profileKey, cpuPar, values -> buildProfile(");
+        L.push("                values.valueOf(userKey), values.valueOf(accountKey)" + (c.adopt ? "," : "))"));
+        if (c.adopt) { L.push("                values.valueOf(ordersKey)))"); }
+      }
+      L.push("        .runAll();");
+      L.push("ImmediateResult<User> user = result.resultOf(userKey);");
+      L.push(c.combine ? "Profile profile = result.terminalValueOrThrow();" : "GroupValues values = result.valuesOrThrow();");
+      return L.join("\n");
+    }
+    function render() {
+      var s = sim;
+      $("g-clock").textContent = "t = " + fmt(s.t) + " / group deadline " + fmt(GROUP_DEADLINE_TICKS);
+      var lane = $("g-lane");
+      clear(lane);
+      s.members.forEach(function (m) {
+        var extra = { unwinding: m.state === "cancelled" && m.exitAt > s.t };
+        if (m.state === "running") { extra.progress = s.t / m.d; }
+        lane.appendChild(chip(m.name + " (" + m.key + ")", m.state, m.where + " · " + memberText(m), extra));
+      });
+      if (s.combine) {
+        var cb = s.combine;
+        var extra2 = {};
+        if (cb.state === "running") { extra2.progress = (s.t - cb.startAt) / 2; }
+        lane.appendChild(chip("profile (combine)", cb.state === "waiting" ? "prepared" : cb.state, "on cpuPar · " + memberText(cb), extra2));
+      }
+      writeLog($("g-log"), s.log);
+      fillTable($("g-result"), resultRows(s));
+      $("g-code").textContent = javaCode(s.c);
+      var orders = s.members.filter(function (m) { return m.adopted; })[0];
+      $("g-cancel-adopted").disabled = !orders || orders.state !== "running" || s.returnedAt !== null;
+      $("g-step").disabled = s.returnedAt !== null;
+    }
+    function reset() { if (player) { player.stop(); } sim = create(config()); render(); }
+    function step() { tick(sim); render(); }
+    player = Player(step, $("g-play"), function () { return sim.returnedAt !== null; });
+    $("g-step").addEventListener("click", function () { player.stop(); step(); });
+    $("g-reset").addEventListener("click", reset);
+    $("g-cancel-adopted").addEventListener("click", function () {
+      var orders = sim.members.filter(function (m) { return m.adopted; })[0];
+      if (!orders || orders.state !== "running") { return; }
+      orders.state = "cancelled"; orders.reason = "CANCELLED_BY_CALLER"; orders.direct = true; orders.exitAt = sim.t;
+      log(sim, "you call orders.cancel(true): a direct member cancellation; the member reads CANCELLED, CANCELLED_BY_CALLER");
+      if (sim.c.join === "FAIL_FAST") { cancelGroup(sim, "ABORTED_BY_FAIL_FAST", "FAIL_FAST after the direct cancellation"); }
+      else { log(sim, "AWAIT_ALL: the cancellation ends only orders"); }
+      render();
+    });
+    ui.adopt.addEventListener("change", function () { rebuildFail(); reset(); });
+    [ui.join, ui.fail, ui.combine, ui.timeout].forEach(function (input) { input.addEventListener("change", reset); });
+    rebuildFail();
+    reset();
+  })();
+
+  /* ---------- 4. Result explorer ---------- */
+  (function resultExplorer() {
+    var CANCEL_THROWABLE = "LeanCancellationException naming the reason (normally)";
+    var R = {
+      success: { kind: "SUCCESS", value: "Price{sku-1, 12.50}", ran: true },
+      nullValue: { kind: "SUCCESS", value: "null", ran: true },
+      userFailure: { kind: "FAILED", cause: "USER_CODE_FAILURE", failure: "UncheckedIOException: price service returned 503", ran: true },
+      rejected: { kind: "FAILED", cause: "SUBMISSION_REJECTED", failure: "the rejection failure, whose cause is the executor's RejectedExecutionException", ran: false },
+      deadline: { kind: "CANCELLED", reason: "DEADLINE_EXCEEDED", failure: CANCEL_THROWABLE, ran: true },
+      failFast: { kind: "CANCELLED", reason: "ABORTED_BY_FAIL_FAST", failure: CANCEL_THROWABLE, ran: false },
+      caller: { kind: "CANCELLED", reason: "CANCELLED_BY_CALLER", failure: CANCEL_THROWABLE, ran: true }
+    };
+    var FOLD = [
+      "Price price = batch.results().get(i).fold(",
+      "        value -> value,                           // SUCCESS: the value, possibly null",
+      "        failure -> {                              // FAILED: a FailureCause",
+      "            LOGGER.warn(\"price failed for {}\", sku, failure.cause());",
+      "            return Price.UNKNOWN;",
+      "        },",
+      "        reason -> Price.UNKNOWN);                 // CANCELLED: a CancellationReason"
+    ];
+    function durationText(ms) { return ms === 0 ? "PT0S" : "PT" + (ms / 1000) + "S"; }
+    function render() {
+      var r = R[$("r-pick").value];
+      var wait = +$("r-wait").value, exec = +$("r-exec").value;
+      $("r-wait-out").textContent = wait + " ms";
+      $("r-exec-out").textContent = exec + " ms";
+      fillTable($("r-table"), [
+        ["`termination().kind()`", frag(pill(r.kind))],
+        ["`successful()`", String(r.kind === "SUCCESS")],
+        ["`failure()`", r.kind === "SUCCESS" ? "null" : r.failure],
+        ["`failureCause()`", r.cause ? "kind() = " + r.cause + ", cause() = the original throwable" : "null"],
+        ["`cancellationReason()`", r.reason ? "kind() = " + r.reason : "null"],
+        ["`valueOrThrow()`", r.kind === "SUCCESS" ? "returns " + r.value : "throws ExecutionException whose cause is failure()"]
+      ]);
+      var getText = r.kind === "SUCCESS" ? "returns " + r.value + " immediately"
+        : r.kind === "FAILED" ? "throws ExecutionException with the stored failure as cause"
+        : "throws ExecutionException with a cancellation-exception cause";
+      fillTable($("r-future"), [
+        ["`isDone()`", "true: already done"],
+        ["`isCancelled()`", "false, even for a cancellation"],
+        ["`cancel(true)`", "false: nothing to cancel"],
+        ["`get()`", getText + "; never blocks"]
+      ]);
+      var on = r.kind === "SUCCESS" ? [1] : r.kind === "FAILED" ? [2, 3, 4, 5] : [6];
+      renderCodeLines($("r-fold"), FOLD, on);
+      $("r-fold-out").textContent = r.kind === "SUCCESS" ? "The first handler runs and returns " + r.value + "."
+        : r.kind === "FAILED" ? "The second handler runs; failure.kind() is " + r.cause + ". It logs and returns Price.UNKNOWN."
+        : "The third handler runs with reason.kind() = " + r.reason + " and returns Price.UNKNOWN.";
+      var start = r.ran ? wait : 0, end = r.ran ? wait + exec : 0;
+      var svg = $("r-svg");
+      clear(svg);
+      var ns = "http://www.w3.org/2000/svg";
+      function add(tag, attrs, text) {
+        var e = document.createElementNS(ns, tag);
+        Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+        if (text) { e.textContent = text; }
+        svg.appendChild(e);
+        return e;
+      }
+      var scale = 420 / 1400;
+      add("line", { x1: 20, y1: 40, x2: 440, y2: 40, "class": "axis" });
+      if (r.ran) {
+        add("rect", { x: 20, y: 30, width: Math.max(1, wait * scale), height: 20, "class": "wait" });
+        add("rect", { x: 20 + wait * scale, y: 30, width: Math.max(1, exec * scale), height: 20, "class": "exec" });
+        add("text", { x: 20, y: 22 }, "submit");
+        add("text", { x: 20 + wait * scale, y: 66 }, "start");
+        add("text", { x: Math.min(410, 20 + (wait + exec) * scale), y: 22 }, "end");
+      } else {
+        add("text", { x: 20, y: 22 }, "submit");
+        add("text", { x: 60, y: 66 }, "never started: start and end times are zero");
+      }
+      fillTable($("r-obs"), [
+        ["`submitTimeNanos()`", "t0, when the library prepared the task (nanosecond clock)"],
+        ["`startTimeNanos()`", r.ran ? "t0 + " + wait + " ms" : "0"],
+        ["`endTimeNanos()`", r.ran ? "t0 + " + (wait + exec) + " ms" : "0"],
+        ["`waitTime()`", r.ran ? durationText(wait) : "PT0S"],
+        ["`executionTime()`", r.ran ? durationText(exec) : "PT0S"],
+        ["`totalTime()`", r.ran ? durationText(wait + exec) : "PT0S"],
+        ["`termination()`", frag(pill(r.kind), r.reason ? " " + r.reason : r.cause ? " " + r.cause : "")]
+      ]);
+    }
+    ["r-pick", "r-wait", "r-exec"].forEach(function (id) {
+      $(id).addEventListener("input", render);
+      $(id).addEventListener("change", render);
+    });
+    render();
+  })();
+
+  /* ---------- 5. Nested scopes ---------- */
+  (function nestedScopes() {
+    var OUTER = ["A", "B", "C"];
+    function base() {
+      var st = {};
+      OUTER.forEach(function (o) {
+        st[o] = ["running", ""];
+        [1, 2, 3].forEach(function (i) { st[o + i] = ["running", ""]; });
+      });
+      st.A1 = ["success", ""];
+      return st;
+    }
+    var SCENARIOS = {
+      fail: [
+        { text: "The outer map on cpuPar runs customers A, B, and C. Each element runs an inner map of three orders on dbPar with inheritTimeout(\"orders\"). A1 has already finished.", set: {} },
+        { text: "Order B2 throws UncheckedIOException. B's inner map is FAIL_FAST, so B1 and B3 end CANCELLED with ABORTED_BY_FAIL_FAST.",
+          set: { B2: ["failed", "USER_CODE_FAILURE"], B1: ["cancelled", "ABORTED_BY_FAIL_FAST"], B3: ["cancelled", "ABORTED_BY_FAIL_FAST"] } },
+        { text: "Inside element B, valuesOrThrow() rethrows the same UncheckedIOException. No try/catch is needed: it is unchecked. Element B ends FAILED with that exception, unchanged.",
+          set: { B: ["failed", "USER_CODE_FAILURE"] } },
+        { text: "The outer map is FAIL_FAST too: elements A and C end CANCELLED with ABORTED_BY_FAIL_FAST.",
+          set: { A: ["cancelled", "ABORTED_BY_FAIL_FAST"], C: ["cancelled", "ABORTED_BY_FAIL_FAST"] } },
+        { text: "Their inner scopes inherit the cancellation: unfinished orders end CANCELLED with CANCELLED_BY_PARENT_SCOPE, reached at the next checkpoint or interruptible block. A1 stays SUCCESS.",
+          set: { A2: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"], A3: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"], C1: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"], C2: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"], C3: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"] } },
+        { text: "The outer termination() is FAILED, failedTaskResult() is element B, and reports.valuesOrThrow() throws the UncheckedIOException. Do not wrap a CancellationException in a business exception: it would read as a user-code failure.", set: {} }
+      ],
+      partial: [
+        { text: "Same tree, but each inner map declares joinPolicy(JoinPolicy.AWAIT_ALL) and the element reads results() instead of valuesOrThrow().", set: {} },
+        { text: "Order B2 fails. Under AWAIT_ALL, B1 and B3 keep running and succeed.",
+          set: { B2: ["failed", "USER_CODE_FAILURE"], B1: ["success", ""], B3: ["success", ""] } },
+        { text: "Element B folds each inner result, keeps the two prices it has, and returns a partial report: B ends SUCCESS and the outer map is not cancelled.",
+          set: { B: ["success", ""] } },
+        { text: "The other orders and elements finish normally. The outer termination() is SUCCESS.",
+          set: { A2: ["success", ""], A3: ["success", ""], C1: ["success", ""], C2: ["success", ""], C3: ["success", ""], A: ["success", ""], C: ["success", ""] } }
+      ],
+      ok: [
+        { text: "The outer map runs three customers; each runs an inner map of orders.", set: {} },
+        { text: "Every inner map returns a frozen result; valuesOrThrow() returns its orders without blocking.",
+          set: { A2: ["success", ""], A3: ["success", ""], B1: ["success", ""], B2: ["success", ""], B3: ["success", ""], C1: ["success", ""], C2: ["success", ""], C3: ["success", ""] } },
+        { text: "Every element builds its report and the outer termination() is SUCCESS.",
+          set: { A: ["success", ""], B: ["success", ""], C: ["success", ""] } }
+      ]
+    };
+    var CODE = {
+      fail: "TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {\n"
+        + "    List<Order> orders = dbPar.map(customer.orderIds(), this::loadOrder,\n"
+        + "            BatchOptions.inheritTimeout(\"orders\"))\n"
+        + "            .valuesOrThrow();                // unchecked: no try/catch\n"
+        + "    return Report.of(customer, orders);\n"
+        + "}, BatchOptions.timeout(\"reports\", Duration.ofSeconds(5)));",
+      partial: "TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {\n"
+        + "    TaskBatchResult<Order> inner = dbPar.map(customer.orderIds(), this::loadOrder,\n"
+        + "            BatchOptions.inheritTimeout(\"orders\").joinPolicy(JoinPolicy.AWAIT_ALL));\n"
+        + "    List<Order> found = new ArrayList<>();\n"
+        + "    for (ImmediateResult<Order> order : inner.results()) {\n"
+        + "        order.fold(value -> found.add(value), failure -> false, reason -> false);\n"
+        + "    }\n"
+        + "    return Report.partial(customer, found);\n"
+        + "}, BatchOptions.timeout(\"reports\", Duration.ofSeconds(5)));"
+    };
+    CODE.ok = CODE.fail;
+    var step = 0;
+    function current() { return SCENARIOS[$("n-scenario").value]; }
+    function render() {
+      var frames = current();
+      var st = base();
+      for (var i = 0; i <= step; i++) {
+        Object.keys(frames[i].set).forEach(function (k) { st[k] = frames[i].set[k]; });
+      }
+      $("n-text").textContent = "Step " + (step + 1) + " of " + frames.length + ": " + frames[step].text;
+      var tree = $("n-tree");
+      clear(tree);
+      OUTER.forEach(function (o) {
+        var li = h("li");
+        var outer = h("div", "lane");
+        var os = st[o];
+        outer.appendChild(chip("element " + o, os[0], os[0] === "running" ? "outer, on cpuPar" : (os[0].toUpperCase() + (os[1] ? " · " + os[1] : ""))));
+        li.appendChild(outer);
+        var inner = h("div", "lane");
+        [1, 2, 3].forEach(function (n) {
+          var s = st[o + n];
+          inner.appendChild(chip("order " + o + n, s[0], s[0] === "running" ? "inner, on dbPar" : (s[0].toUpperCase() + (s[1] ? " · " + s[1] : ""))));
+        });
+        li.appendChild(inner);
+        tree.appendChild(li);
+      });
+      $("n-code").textContent = CODE[$("n-scenario").value];
+      $("n-prev").disabled = step === 0;
+      $("n-next").disabled = step === frames.length - 1;
+    }
+    function renderDeadline() {
+      var start = +$("n-start").value;
+      $("n-start-out").textContent = start + " ms";
+      var remaining = 5000 - start;
+      var choice = $("n-inner").value;
+      var own = choice === "inherit" ? null : choice === "ten" ? 10000 : 2000;
+      var effective = own === null ? remaining : Math.min(own, remaining);
+      $("n-deadline").textContent = "Outer timeout 5000 ms; the inner map starts at " + start + " ms, so the outer scope has "
+        + remaining + " ms left. " + (own === null ? "inheritTimeout uses that remaining budget" : "Its own " + own + " ms timeout is capped by it")
+        + ": the inner deadline is " + effective + " ms from its start" + (own !== null && own < remaining ? " (its own timeout is tighter)." : ".");
+    }
+    $("n-prev").addEventListener("click", function () { if (step > 0) { step--; render(); } });
+    $("n-next").addEventListener("click", function () { if (step < current().length - 1) { step++; render(); } });
+    $("n-reset").addEventListener("click", function () { step = 0; render(); });
+    $("n-scenario").addEventListener("change", function () { step = 0; render(); });
+    $("n-inner").addEventListener("change", renderDeadline);
+    $("n-start").addEventListener("input", renderDeadline);
+    render();
+    renderDeadline();
+  })();
+
+  /* ---------- 6. Cooperative cancellation ---------- */
+  (function cooperativeCancellation() {
+    var WORK = 24, GRACE = 10;
+    var BODIES = {
+      checkpoint: { code: "for (int i = 0; i < 24_000_000; i++) {\n    if (i % 1000 == 0) {\n        Checkpoints.checkpoint();   // throws LeanCancellationException once cancelled\n    }\n    score(item, i);\n}\nreturn total;", prompt: true, logLevel: "DEBUG" },
+      none: { code: "for (int i = 0; i < 24_000_000; i++) {\n    score(item, i);             // never looks at cancellation\n}\nreturn total;", prompt: false },
+      checkSleep: { code: "for (int step = 0; step < 24; step++) {\n    Checkpoints.checkSleep(Duration.ofMillis(100));   // the interrupt wakes it\n    poll(item);\n}\nreturn total;", prompt: true, logLevel: "DEBUG" },
+      swallow: { code: "for (int step = 0; step < 24; step++) {\n    try {\n        Thread.sleep(100);\n    } catch (InterruptedException ignored) {\n        // swallowed: the interrupt is lost and the loop goes on\n    }\n    poll(item);\n}\nreturn total;", prompt: false },
+      propagate: { code: "for (int step = 0; step < 24; step++) {\n    try {\n        riskyOperation(item);        // InterruptedIOException is an IOException\n    } catch (IOException ex) {\n        Checkpoints.propagateCancellation(ex);   // cancellation escapes the catch\n        log.error(\"failed\", ex);\n        return defaultValue;\n    }\n}\nreturn total;", prompt: true }
+    };
+    var s, player;
+    function create() {
+      return { t: 0, timeout: +$("c-timeout").value, body: $("c-body").value, cancel: null, exitAt: null, returnedAt: null,
+        settledAt: null, callerInterrupted: false, result: null, log: ["t=0 ms  map(...) submits one element; the caller blocks"] };
+    }
+    function log(msg) { s.log.push("t=" + fmt(s.t) + "  " + msg); }
+    function cancel(reason, why) {
+      if (s.cancel || s.settledAt !== null) { return; }
+      s.cancel = reason; s.settledAt = s.t; s.result = "CANCELLED · " + reason;
+      log(why + ": the result freezes as CANCELLED, " + reason + "; the worker receives an interrupt");
+      var b = BODIES[s.body];
+      if (b.prompt) {
+        s.exitAt = s.t + 1;
+      } else {
+        s.exitAt = WORK;
+        log("the body ignores the interrupt and keeps running until it finishes at " + fmt(WORK));
+      }
+    }
+    function tick() {
+      if (s.returnedAt !== null) { return; }
+      if (!s.cancel && s.t >= s.timeout && s.t < WORK) { cancel("DEADLINE_EXCEEDED", "deadline reached"); }
+      if (!s.cancel && s.t >= WORK) {
+        s.settledAt = s.t; s.exitAt = s.t; s.result = "SUCCESS";
+        log("the body returns normally: SUCCESS");
+      }
+      if (s.exitAt !== null && s.t === s.exitAt && s.cancel) {
+        var b = BODIES[s.body];
+        if (b.prompt) {
+          log("execution exits by throwing" + (b.logLevel ? "; logged at " + b.logLevel + " as an acknowledged cancellation" : " the cancellation"));
+        } else {
+          log("execution finally exits; its late return value is discarded: the result stays frozen");
+        }
+      }
+      if (s.settledAt !== null) {
+        if (s.exitAt <= s.t || s.t >= s.settledAt + GRACE) {
+          s.returnedAt = s.t;
+          log("map returns" + (s.exitAt <= s.t ? "; executionExitConfirmed() = true" : " after closeGrace; executionExitConfirmed() = false")
+            + (s.callerInterrupted ? "; the caller's interrupt flag is still set" : ""));
+          return;
+        }
+      }
+      s.t++;
+    }
+    function render() {
+      $("c-clock").textContent = "t = " + fmt(s.t) + (s.timeout < WORK ? " / deadline " + fmt(s.timeout) : "");
+      $("c-track").style.width = Math.min(100, Math.min(s.t, s.exitAt === null ? s.t : s.exitAt) / WORK * 100) + "%";
+      var running = s.exitAt === null || s.exitAt > s.t;
+      fillTable($("c-state"), [
+        ["Element result", s.result ? frag(pill(s.result.split(" ")[0]), s.cancel ? " " + s.cancel : "") : "not settled"],
+        ["Execution", running ? "running user code" : "exited at " + fmt(s.exitAt)],
+        ["Caller", s.returnedAt === null ? "waiting in map (interruption ignored)" : "returned at " + fmt(s.returnedAt)],
+        ["Caller interrupt flag", s.callerInterrupted ? "set: map does not cancel; the flag is restored on exit" : "clear"],
+        ["`executionExitConfirmed()`", s.returnedAt === null ? "n/a" : String(s.exitAt <= s.returnedAt)]
+      ]);
+      writeLog($("c-log"), s.log);
+      $("c-code").textContent = "par.map(items, item -> {\n" + BODIES[s.body].code.replace(/^/gm, "    ")
+        + "\n}, BatchOptions.timeout(\"score\", Duration.ofSeconds(" + (s.timeout / 10) + "))\n        .cancelOn(stop)\n        .closeGrace(Duration.ofSeconds(1)));";
+    }
+    function reset() { if (player) { player.stop(); } s = create(); render(); }
+    player = Player(function () { tick(); render(); }, $("c-play"), function () { return s.returnedAt !== null; });
+    $("c-reset").addEventListener("click", reset);
+    $("c-signal").addEventListener("click", function () {
+      if (s.returnedAt !== null) { log("cancelOn completed after return: nothing changes"); }
+      else if (s.settledAt !== null) { log("cancelOn completed after the result froze: nothing changes"); }
+      else { cancel("CANCELLED_BY_CALLER", "cancelOn source completed"); }
+      render();
+    });
+    $("c-interrupt").addEventListener("click", function () {
+      if (s.returnedAt !== null) { log("the caller already returned"); render(); return; }
+      s.callerInterrupted = true;
+      log("caller thread interrupted: map keeps waiting and nothing is cancelled (wire stop events into cancelOn)");
+      render();
+    });
+    $("c-body").addEventListener("change", reset);
+    $("c-timeout").addEventListener("change", reset);
+    reset();
+  })();
+
+  /* ---------- 7. Context propagation ---------- */
+  (function contextPropagation() {
+    var st;
+    function reset() { st = { tenant: "acme", captured: null, worker: null, ran: false }; render(); }
+    function render() {
+      var bridge = $("x-bridge").checked;
+      var rows = [
+        ["Caller TTL tenant", "\"" + st.tenant + "\""],
+        ["Caller MDC traceId", "\"req-7\" (ordinary ThreadLocal)"],
+        ["Captured at preparation", st.captured === null ? "nothing yet" : "tenant = \"" + st.captured + "\""],
+        ["Worker during the execution", st.ran ? "tenant = \"" + st.captured + "\", MDC traceId = " + (bridge ? "\"req-7\" (bridged from a TTL)" : "null (MDC does not propagate)") : "not run"],
+        ["Worker after the execution", st.ran ? "its own previous bindings are restored (no tenant)" : "not run"]
+      ];
+      if (st.captured !== null && st.captured !== st.tenant) {
+        rows.push(["Note", "the caller changed its tenant after preparation; the worker still sees the captured \"" + st.captured + "\""]);
+      }
+      fillTable($("x-table"), rows);
+      $("x-run").disabled = st.captured === null;
+      var exec = $("x-exec").value, completer = $("x-completer").value;
+      var completerText = completer === "globex" ? "\"globex\"" : "no tenant";
+      $("x-listener").textContent = exec === "direct"
+        ? "directContextExecutor() captures at each execute call. Here execute is called by the completing thread, so the listener sees " + completerText
+          + ". A call site that runs execute itself, on the request thread, would see \"acme\"."
+        : "registrationContextExecutor() captured tenant \"acme\" when it was created on the request thread, so the listener sees \"acme\" even though the future completes on a thread with "
+          + completerText + ". That thread's own bindings are restored afterwards.";
+      $("x-code").textContent = exec === "direct"
+        ? "Executor activeContextExecutor = ContextExecutors.directContextExecutor();\nfuture.addListener(listener, activeContextExecutor);   // context of whoever calls execute"
+        : "Executor listenerExecutor = ContextExecutors.registrationContextExecutor();   // captures now, once\nfuture.addListener(listener, listenerExecutor);         // one instance per request context";
+    }
+    $("x-switch").addEventListener("click", function () { st.tenant = st.tenant === "acme" ? "globex" : "acme"; render(); });
+    $("x-prepare").addEventListener("click", function () { st.captured = st.tenant; st.ran = false; render(); });
+    $("x-run").addEventListener("click", function () { if (st.captured !== null) { st.ran = true; } render(); });
+    $("x-reset").addEventListener("click", reset);
+    ["x-bridge", "x-exec", "x-completer"].forEach(function (id) { $(id).addEventListener("change", render); });
+    reset();
+  })();
+
+  /* ---------- 8. Executor wait report ---------- */
+  (function waitReport() {
+    var POOLS = [
+      { id: "ioPool", ids: ["io", "http"], prone: true, x: 100, y: 80 },
+      { id: "dbPool", ids: ["db"], prone: true, x: 360, y: 80 },
+      { id: "elasticPool", ids: ["elastic"], prone: false, x: 230, y: 215 }
+    ];
+    var BY_ID = {};
+    POOLS.forEach(function (p, i) { p.ids.forEach(function (id) { BY_ID[id] = i; }); });
+    var edges, lines, warned;
+    function setName(p) { return "{" + POOLS[p].ids.join(", ") + "}"; }
+    function reset() { edges = []; lines = ["report created with the runtime; no waits recorded"]; warned = false; render(); }
+    function hasEdge(a, b) { return edges.some(function (e) { return e[0] === a && e[1] === b; }); }
+    function components() {
+      var index = 0, stack = [], idx = {}, low = {}, on = {}, out = [];
+      function strong(v) {
+        idx[v] = low[v] = index++; stack.push(v); on[v] = true;
+        edges.forEach(function (e) {
+          if (e[0] !== v) { return; }
+          var w = e[1];
+          if (idx[w] === undefined) { strong(w); low[v] = Math.min(low[v], low[w]); }
+          else if (on[w]) { low[v] = Math.min(low[v], idx[w]); }
+        });
+        if (low[v] === idx[v]) {
+          var comp = [], w2;
+          do { w2 = stack.pop(); on[w2] = false; comp.push(w2); } while (w2 !== v);
+          if (comp.length > 1 || hasEdge(v, v)) { out.push(comp.sort()); }
+        }
+      }
+      for (var v = 0; v < POOLS.length; v++) { if (idx[v] === undefined) { strong(v); } }
+      return out;
+    }
+    function cycleOf(comp) {
+      var start = comp[0];
+      if (hasEdge(start, start) && comp.length === 1) { return [start]; }
+      var path = [start], seen = {};
+      function dfs(v) {
+        seen[v] = true;
+        for (var i = 0; i < edges.length; i++) {
+          var e = edges[i];
+          if (e[0] !== v || comp.indexOf(e[1]) < 0) { continue; }
+          if (e[1] === start && path.length > 1) { return true; }
+          if (!seen[e[1]]) { path.push(e[1]); if (dfs(e[1])) { return true; } path.pop(); }
+        }
+        return false;
+      }
+      dfs(start);
+      return path;
+    }
+    function record(from, to) {
+      var label = (from === "top" ? "top-level caller" : "task on " + from) + " calls map onto " + to;
+      if (from === "top") { lines.push(label + ": no waiting pool, nothing recorded"); return; }
+      var a = BY_ID[from], b = BY_ID[to];
+      if (!POOLS[b].prone) { lines.push(label + ": " + setName(b) + " hands off through a zero-capacity queue, so it is not starvation-prone; nothing recorded"); return; }
+      if (hasEdge(a, b)) { lines.push(label + ": wait " + setName(a) + " → " + setName(b) + " already recorded"); return; }
+      edges.push([a, b]);
+      lines.push(label + ": recorded wait " + setName(a) + " → " + setName(b) + (a === b ? " (one pool waiting on itself)" : ""));
+      if (!warned && components().length) {
+        warned = true;
+        lines.push("SLF4J WARN, logged once from a runtime-owned thread: the recorded waits form a cycle (deadlock risk)");
+      }
+    }
+    function render() {
+      var comps = components();
+      var cyc = {};
+      var cycEdges = {};
+      comps.forEach(function (c) {
+        var path = cycleOf(c);
+        c.forEach(function (v) { cyc[v] = true; });
+        for (var i = 0; i < path.length; i++) { cycEdges[path[i] + ">" + path[(i + 1) % path.length]] = true; }
+      });
+      var svg = $("w-svg");
+      clear(svg);
+      var ns = "http://www.w3.org/2000/svg";
+      function add(tag, attrs, text) {
+        var e = document.createElementNS(ns, tag);
+        Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+        if (text) { e.textContent = text; }
+        svg.appendChild(e);
+        return e;
+      }
+      var defs = add("defs", {});
+      ["plain", "cyc"].forEach(function (kind) {
+        var m = document.createElementNS(ns, "marker");
+        m.setAttribute("id", "w-arrow-" + kind);
+        m.setAttribute("viewBox", "0 0 10 10");
+        m.setAttribute("refX", "9"); m.setAttribute("refY", "5");
+        m.setAttribute("markerWidth", "7"); m.setAttribute("markerHeight", "7");
+        m.setAttribute("orient", "auto-start-reverse");
+        var p = document.createElementNS(ns, "path");
+        p.setAttribute("d", "M0,0 L10,5 L0,10 z");
+        p.setAttribute("style", kind === "cyc" ? "fill: var(--fail)" : "fill: var(--muted)");
+        m.appendChild(p);
+        defs.appendChild(m);
+      });
+      var R = 42;
+      edges.forEach(function (e) {
+        var a = POOLS[e[0]], b = POOLS[e[1]];
+        var isCyc = cycEdges[e[0] + ">" + e[1]];
+        var cls = "edge" + (isCyc ? " cyc" : "");
+        var marker = "url(#w-arrow-" + (isCyc ? "cyc" : "plain") + ")";
+        if (e[0] === e[1]) {
+          add("path", { d: "M" + (a.x - 18) + "," + (a.y - R + 4) + " C" + (a.x - 50) + "," + (a.y - 100) + " " + (a.x + 50) + "," + (a.y - 100) + " " + (a.x + 18) + "," + (a.y - R + 4),
+            "class": cls, "marker-end": marker });
+          return;
+        }
+        var dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx * dx + dy * dy);
+        var ux = dx / len, uy = dy / len;
+        var nx = -uy * 18, ny = ux * 18;
+        var sx = a.x + ux * R + nx * 0.6, sy = a.y + uy * R + ny * 0.6;
+        var tx = b.x - ux * (R + 2) + nx * 0.6, ty = b.y - uy * (R + 2) + ny * 0.6;
+        var cx = (a.x + b.x) / 2 + nx * 1.6, cy = (a.y + b.y) / 2 + ny * 1.6;
+        add("path", { d: "M" + sx + "," + sy + " Q" + cx + "," + cy + " " + tx + "," + ty, "class": cls, "marker-end": marker });
+      });
+      POOLS.forEach(function (p, i) {
+        add("circle", { cx: p.x, cy: p.y, r: R, "class": "node" + (p.prone ? " prone" : "") + (cyc[i] ? " cyc" : "") });
+        add("text", { x: p.x, y: p.y - 4, "text-anchor": "middle" }, p.id);
+        add("text", { x: p.x, y: p.y + 13, "text-anchor": "middle" }, "{" + p.ids.join(", ") + "}");
+      });
+      var rows = [["`cyclicComponents()`", comps.length ? comps.length + " component(s)" : "[] (empty)"]];
+      comps.forEach(function (c, i) {
+        rows.push(["component " + (i + 1) + ": members()", "[" + c.map(setName).join(", ") + "]"]);
+        rows.push(["component " + (i + 1) + ": cycle()", cycleOf(c).map(setName).join(" → ") + " → back to the start"]);
+      });
+      rows.push(["Recorded waits", edges.length ? edges.map(function (e) { return setName(e[0]) + " → " + setName(e[1]); }).join("; ") : "none"]);
+      fillTable($("w-table"), rows);
+      writeLog($("w-log"), lines);
+    }
+    $("w-add").addEventListener("click", function () { record($("w-from").value, $("w-to").value); render(); });
+    $("w-preset-cycle").addEventListener("click", function () {
+      reset();
+      record("io", "db");
+      record("db", "http");
+      render();
+    });
+    $("w-preset-self").addEventListener("click", function () { reset(); record("http", "io"); render(); });
+    $("w-reset").addEventListener("click", reset);
+    reset();
+  })();
+
+  /* ---------- 9. Queue admission ---------- */
+  (function queueAdmission() {
+    var CAPACITY = 4;
+    function render(submitted) {
+      var shape = $("q-shape").value, queue = $("q-queue").value, reject = $("q-reject").checked;
+      var handler = $("q-handler").value, awaitAll = $("q-await").checked, n = +$("q-n").value;
+      $("q-n-out").textContent = String(n);
+      var max = shape === "fixed" ? 2 : 4;
+      var lane = $("q-lane");
+      clear(lane);
+      var queueType = queue === "aware" ? "SubmissionAwareBlockingQueue" : "LinkedBlockingQueue";
+      $("q-code").textContent = "ThreadPoolExecutor pool = new ThreadPoolExecutor(\n        2, " + max + ", 60L, TimeUnit.SECONDS,\n        new " + queueType + "<>(" + CAPACITY + "),\n        new ThreadPoolExecutor." + handler + "());\n"
+        + "ParRuntime runtime = ParRuntime.builder()\n        .register(ParId.of(\"cpu\"), pool)\n        .build();\n"
+        + "TaskBatchResult<Score> scores = runtime.par(ParId.of(\"cpu\")).map(\n        records, this::score,\n        BatchOptions.timeout(\"score\", Duration.ofSeconds(5))"
+        + (reject ? ".rejectEnqueue(true)" : "") + (awaitAll ? "\n                .joinPolicy(JoinPolicy.AWAIT_ALL)" : "") + ");";
+      if (handler === "DiscardPolicy" || handler === "DiscardOldestPolicy") {
+        $("q-summary").textContent = "ParRuntime.Builder.build() throws IllegalArgumentException: " + handler
+          + " would drop a task without running it or throwing, so its future would never complete. Nothing is submitted.";
+        return;
+      }
+      var workers = 0, queued = 0, failFast = false, tasks = [];
+      var refusing = queue === "aware" && reject;
+      for (var i = 0; i < n; i++) {
+        var t = { i: i };
+        if (failFast) {
+          t.state = "cancelled"; t.text = "never submitted · CANCELLED · ABORTED_BY_FAIL_FAST";
+        } else if (workers < 2) {
+          workers++; t.state = "running"; t.text = "core worker " + workers;
+        } else if (!refusing && queued < CAPACITY) {
+          queued++; t.state = "prepared"; t.text = "buffered in the queue (" + queued + "/" + CAPACITY + ")";
+        } else if (workers < max) {
+          workers++; t.state = "running"; t.text = "offer refused: pool grows worker " + workers;
+        } else if (handler === "AbortPolicy") {
+          t.state = "failed"; t.text = "AbortPolicy · FAILED · SUBMISSION_REJECTED";
+          if (!awaitAll) {
+            failFast = true;
+            tasks.forEach(function (p) {
+              if (p.state === "running" || p.state === "prepared") {
+                p.text = (p.state === "running" ? "was running" : "was queued") + " · CANCELLED · ABORTED_BY_FAIL_FAST";
+                p.state = "cancelled";
+              }
+            });
+          }
+        } else {
+          t.state = "inline"; t.text = "CallerRunsPolicy: runs inline on the calling thread";
+        }
+        tasks.push(t);
+      }
+      tasks.forEach(function (t) { lane.appendChild(chip("element #" + t.i, t.state, t.text)); });
+      var rejected = tasks.filter(function (t) { return t.state === "failed"; }).length;
+      var inline = tasks.filter(function (t) { return t.state === "inline"; }).length;
+      var summary = (submitted ? "Submitted " + n + " elements. " : "")
+        + "Workers: " + workers + " of " + max + "; queued: " + queued + ". ";
+      if (queue === "linked" && reject) {
+        summary += "rejectEnqueue(true) is inert on LinkedBlockingQueue: the first such submission logs one warning and tasks are buffered as usual. ";
+      } else if (refusing) {
+        summary += "The queue refused every offer, so nothing waits behind a busy worker. ";
+      }
+      if (rejected) { summary += rejected + " element(s) reached AbortPolicy and failed as SUBMISSION_REJECTED" + (awaitAll ? "; AWAIT_ALL let the others continue." : "; FAIL_FAST then cancelled the rest. "); }
+      if (inline) { summary += inline + " element(s) ran inline on the caller before waiting began; the caller's entry interrupt state is restored afterwards."; }
+      if (max === 2 && refusing && n > 2) { summary += " A fixed pool cannot grow: once it has all its workers, every refused task reaches the handler, even while a worker is about to become idle."; }
+      $("q-summary").textContent = summary;
+    }
+    $("q-submit").addEventListener("click", function () { render(true); });
+    ["q-shape", "q-queue", "q-reject", "q-handler", "q-await"].forEach(function (id) { $(id).addEventListener("change", function () { render(false); }); });
+    $("q-n").addEventListener("input", function () { render(false); });
+    render(false);
+  })();
+})();
+</script>
+</body>
+</html>

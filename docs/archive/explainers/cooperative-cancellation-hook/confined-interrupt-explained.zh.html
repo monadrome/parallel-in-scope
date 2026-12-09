@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>受限中断：你要确认的是什么</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1f; --muted: #6b6b70; --card: #ffffff; --line: #e3e1db;
+    --accent: #2f6fdb; --ok: #1f8a4c; --bad: #c4372c; --warn: #b7791f; --code: #f3f1ec; --hl: #fff4c2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --fg: #ececee; --muted: #9a9aa2; --card: #1d1d21; --line: #2e2e34;
+      --accent: #6ea0ff; --ok: #4cc27f; --bad: #ff6b5e; --warn: #e7b04a; --code: #26262b; --hl: #3a3420;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.3rem; margin: 44px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 20px 0 6px; }
+  p, li { max-width: 78ch; }
+  .lede { color: var(--muted); }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.86em; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .rule { border-left: 4px solid var(--accent); }
+  .warnc { border-left: 4px solid var(--warn); }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 10px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  button, select { font: inherit; font-size: .9rem; padding: 5px 10px; border-radius: 6px;
+         border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary, button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .wn { color: var(--warn); font-weight: 600; }
+  .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .lanes { grid-template-columns: 1fr; } }
+  .lane h3 { margin-top: 0; }
+  .prog { list-style: none; padding: 0; margin: 6px 0; font-size: .86rem; }
+  .prog li { padding: 4px 8px; margin: 3px 0; border-radius: 6px; background: var(--code); border: 1px solid transparent; max-width: none; }
+  .prog li.done { opacity: .5; }
+  .prog li.now { background: var(--hl); border-color: var(--warn); font-weight: 600; }
+  .prog li.skip { opacity: .25; text-decoration: line-through; }
+  .status { display: grid; grid-template-columns: 170px 1fr; gap: 4px 12px; font-size: .92rem; }
+  .pill { display: inline-block; padding: 0 8px; border-radius: 99px; font-size: .8rem; font-weight: 700; border: 1px solid currentColor; }
+  #log { font-family: "SF Mono", Menlo, monospace; font-size: .8rem; max-height: 240px; overflow-y: auto;
+         background: var(--code); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+  #log .A { color: var(--accent); } #log .C { color: var(--warn); } #log .E { color: var(--ok); } #log .X { color: var(--bad); font-weight: 700; }
+  svg text { font: 12px -apple-system, sans-serif; fill: var(--fg); }
+  svg .node rect { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .node.cur rect { fill: var(--hl); stroke: var(--warn); stroke-width: 2.5; }
+  svg .node.naive-hidden { opacity: .15; }
+  svg .edge { stroke: var(--muted); stroke-width: 1.4; fill: none; marker-end: url(#arr); }
+  svg .lbl { font-size: 11px; fill: var(--muted); }
+  #verdict { font-size: 1.05rem; }
+  .ask { border-left: 4px solid var(--ok); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>受限中断（confined interrupt）：你要确认的是什么</h1>
+<p class="lede">PR #118，分支 <code>feat/deadline-aware-checkpoints</code>。根目录 <code>AGENTS.md</code> 要求：新代码直接调用
+<code>Thread.interrupt()</code> 之前，必须先解释并获得人工明确确认。本页说明这次改动里唯一这样做的地方，让你亲手单步走完每种交错顺序，并列出风险。
+<a href="confined-interrupt-explained.html">English version</a></p>
+
+<h2 id="what">1. 一段话说清机制</h2>
+<p>在作用域任务里，<code>Checkpoints.check*</code> 适配器阻塞在 JDK 等待上时，会持有一个按调用创建的<b>等待窗口</b>（wait window），
+注册在该任务的取消令牌上。当另一个线程提交取消（fail-fast、<code>cancelOn</code>、竞速决出结果、超时、父作用域取消）时，
+令牌的监听器在这个提交线程上触发窗口，窗口中断适配器所在的线程。窗口的四个状态保证这个中断在适配器调用返回之前送达，
+绝不会落到调用之后运行的代码里。</p>
+
+<div class="card rule">
+<b>不变量。</b>经由窗口发出的中断，总是在该适配器调用返回之前落到适配器线程上。它永远不会到达适配器之后的用户代码，
+也不会到达同一池化线程上的下一个任务。
+</div>
+
+<p>整个机制就是这个类（<code>core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java</code>）：</p>
+<pre><code>final class WaitWindow implements Hook, AutoCloseable {
+    private static final int WAITING = 0, INTERRUPTING = 1, INTERRUPTED = 2, DONE = 3;
+    private final AtomicInteger state = new AtomicInteger(WAITING);
+    private final Thread waiter;                       // 适配器所在线程
+
+    public void fire() {                               // 取消线程，由令牌监听器调用
+        if (!state.compareAndSet(WAITING, INTERRUPTING)) return;
+        try {
+            waiter.interrupt();
+        } finally {
+            state.set(INTERRUPTED);                    // 放在 finally：SecurityException 不会让 close() 卡死
+        }
+    }
+
+    public void disarm() { state.compareAndSet(WAITING, DONE); }   // 执行退出时
+
+    public void close() {                              // 适配器线程，在适配器的 finally 里
+        if (!state.compareAndSet(WAITING, DONE)) {
+            while (state.get() == INTERRUPTING) Thread.yield();      // 中断正在投递：等它完成
+            state.set(DONE);
+        }
+        hooks.remove(this);
+    }
+}</code></pre>
+<p>适配器一侧在 <code>Checkpoints.Wait.begin</code> 里：先打开窗口，再重读令牌，这样在入口检查与打开窗口之间提交的取消不会丢失。</p>
+<pre><code>checkCancellationToken();                              // 入口检查：已取消则立即抛出
+WaitWindow window = task.cancellationHooks().openWindow();
+if (token.state().shouldInterruptCurrentThread()) {   // 注册之后再检查一次
+    window.close();
+    throw cancellation(token, "cancel during running", null);
+}
+// ... JDK 等待循环 ...  finally { window.close(); }</code></pre>
+
+<h2 id="why">2. 为什么用中断，而不是阶梯上更高层的手段</h2>
+<p>并发阶梯（<code>refactoring-review/lenses/concurrency.md</code>）要求选用能表达需求的最高一级。需求是：当一个无关线程取消作用域时，
+唤醒阻塞在 <code>CountDownLatch.await</code>、<code>Condition.await</code>、<code>Future.get</code>、<code>Thread.join</code>、
+<code>Semaphore.acquire</code>、<code>Lock.lockInterruptibly</code>、<code>ExecutorService.awaitTermination</code> 或
+<code>Thread.sleep</code> 上的线程，而这些对象归用户所有。这些 JDK 调用只因三种原因返回：事件发生、超时、中断。</p>
+<table>
+<tr><th>备选方案</th><th>为什么不满足需求</th></tr>
+<tr><td>时间分片：分成小段等待并轮询令牌</td><td>你在 2026-11-30 否决了。延迟受分片大小而非事件决定，每次等待都要额外唤醒，<code>Condition.await</code> 的语义在分片之间会变化。</td></tr>
+<tr><td>只依赖引擎现有的中断</td><td>引擎中断的是运行中的执行，而不是适配器调用。它的时机和受限性靠 runner-exit 握手保证，分散在引擎各处。适配器会继续依赖它来唤醒，若将来移除引擎中断，适配器也无法独立变化。</td></tr>
+<tr><td><code>LockSupport.unpark(waiter)</code></td><td>基于 AQS 的等待把 unpark 视为虚假唤醒，会再次 park。JDK 调用不会返回。</td></tr>
+<tr><td>操作用户的同步器（countDown、release、signal）</td><td>会改变用户对象的状态；对 <code>Thread.join</code>、外部的 <code>Future</code>、或由其他线程计数的 latch 根本做不到。</td></tr>
+<tr><td>把每种原语包成库自己的类型</td><td>用户得替换他们已经在传的 JDK 类型。为同样的结果付出很大的 API 代价。</td></tr>
+</table>
+<p>所以第 7 级原语是必需的。窗口把它限制得很窄：一个 <code>AtomicInteger</code> 状态机（第 5 级）决定能否发出中断，
+且目标只能是适配器自己的这次调用。</p>
+
+<h2 id="sim">3. 自己单步走一遍</h2>
+<p>两个线程共享一个窗口。按任意顺序点击两个线程的单步按钮，或加载预设。<b>朴素</b>模式把四状态窗口换成两状态
+（<code>WAITING</code>/<code>DONE</code>，取消线程先检查 <code>WAITING</code> 再中断），用来展示多出的状态所防止的泄漏。</p>
+
+<div class="card">
+  <div class="row">
+    <b>窗口：</b>
+    <button id="mActual" class="sel" onclick="setMode('actual')">实际（4 状态）</button>
+    <button id="mNaive" onclick="setMode('naive')">朴素（2 状态）</button>
+    <span style="flex:1"></span>
+    <button onclick="reset()">重置</button>
+  </div>
+  <div class="row">
+    <b>预设：</b>
+    <select id="preset">
+      <option value="">— 选择 —</option>
+      <option value="first">适配器先于取消完成</option>
+      <option value="during">适配器等待期间发生取消</option>
+      <option value="race">取消与适配器退出竞争（两种模式都试试）</option>
+      <option value="gap">取消发生在入口检查与打开窗口之间</option>
+    </select>
+    <button onclick="loadPreset()">加载</button>
+    <button id="playNext" onclick="playNext()" disabled>播放下一步</button>
+    <button id="playAll" onclick="playAll()" disabled>全部播放</button>
+    <span id="presetInfo" class="lede"></span>
+  </div>
+</div>
+
+<div class="lanes">
+  <div class="card lane">
+    <h3>适配器线程 <span class="lede">（任务本身，例如 <code>checkAwait(latch)</code>）</span></h3>
+    <ol class="prog" id="progA"></ol>
+    <div class="row">
+      <button class="primary" id="stepA" onclick="stepA()">适配器：单步</button>
+      <button id="stepE" onclick="stepE()">等待的事件发生</button>
+    </div>
+  </div>
+  <div class="card lane">
+    <h3>取消线程 <span class="lede">（例如一个失败的兄弟任务）</span></h3>
+    <ol class="prog" id="progC"></ol>
+    <div class="row">
+      <button class="primary" id="stepC" onclick="stepC()">取消方：单步</button>
+    </div>
+  </div>
+</div>
+
+<div class="lanes">
+  <div class="card">
+    <h3 style="margin-top:0">共享状态</h3>
+    <div class="status">
+      <span>令牌</span><span id="sToken"></span>
+      <span>窗口状态</span><span id="sWin"></span>
+      <span>适配器线程中断标志</span><span id="sFlag"></span>
+      <span>等待的事件</span><span id="sEvent"></span>
+      <span>适配器调用结果</span><span id="sResult"></span>
+    </div>
+    <p id="verdict"></p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">窗口状态机</h3>
+    <svg viewBox="0 0 420 200" width="100%" role="img" aria-label="窗口状态机">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+      <path class="edge" d="M110,40 L300,40"/><text class="lbl" x="150" y="32">close() / disarm()：CAS</text>
+      <path class="edge" d="M60,58 L60,128"/><text class="lbl" x="66" y="98">fire()：CAS</text>
+      <path class="edge" d="M110,150 L190,150"/><text class="lbl" x="118" y="142">interrupt()</text>
+      <path class="edge" d="M300,140 L345,60"/><text class="lbl" x="330" y="110">close()</text>
+      <g class="node" id="nWAITING"><rect x="10" y="22" width="100" height="36" rx="8"/><text x="60" y="45" text-anchor="middle">WAITING</text></g>
+      <g class="node" id="nDONE"><rect x="300" y="22" width="100" height="36" rx="8"/><text x="350" y="45" text-anchor="middle">DONE</text></g>
+      <g class="node" id="nINTERRUPTING"><rect x="5" y="132" width="110" height="36" rx="8"/><text x="60" y="155" text-anchor="middle">INTERRUPTING</text></g>
+      <g class="node" id="nINTERRUPTED"><rect x="190" y="132" width="110" height="36" rx="8"/><text x="245" y="155" text-anchor="middle">INTERRUPTED</text></g>
+      <text class="lbl" x="10" y="192">处于 INTERRUPTING 时 close() 自旋，因此中断投递途中它无法返回。</text>
+    </svg>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">事件日志</h3>
+  <div id="log"></div>
+</div>
+
+<h3>值得注意的地方</h3>
+<ul>
+  <li><b>竞争预设，实际模式：</b>JDK 等待刚返回，取消线程就赢得了 CAS。适配器的 <code>close()</code> 自旋到中断送达为止，
+    所以适配器返回 <code>true</code>，同时中断标志被置位。这个标志只因作用域已取消才被置位；下一个检查点会抛出，
+    而引擎自己的取消中断也会置同一个标志。</li>
+  <li><b>竞争预设，朴素模式：</b>取消线程读到 <code>WAITING</code>，适配器关闭窗口并返回，随后中断落到池化线程上的下一个任务，
+    而那个任务从未被取消。在实际模式下，同样的点击顺序到不了这个状态：要么取消线程的 CAS 失败（不发中断），要么适配器等待。</li>
+  <li><b>间隙预设：</b>监听器找不到可触发的窗口，但适配器在 <code>openWindow()</code> 之后的重读发现了取消，不等待直接抛出。</li>
+</ul>
+
+<h2 id="risks">4. 风险，直说</h2>
+<table>
+<tr><th>风险</th><th>影响</th><th>界限或缓解</th></tr>
+<tr><td>一次取消产生两次中断</td><td>引擎仍会中断运行中的执行；窗口再发一次。</td><td>两者被 <code>Checkpoints</code> 里同一处转换消费；用户只看到一个 <code>LeanCancellationException</code>。</td></tr>
+<tr><td><code>close()</code> 用 <code>Thread.yield()</code> 自旋</td><td>取消线程处在 CAS 与 <code>set(INTERRUPTED)</code> 之间时，适配器线程忙等。</td><td>这段区间只有一次 <code>Thread.interrupt()</code> 调用。如果取消线程恰好在此被调度出去，自旋会持续到它再次运行。<code>set(INTERRUPTED)</code> 在 <code>finally</code> 里，抛异常的 <code>interrupt()</code> 也不会让它卡死。</td></tr>
+<tr><td>成功返回后中断标志仍置位</td><td>即竞争预设：适配器返回结果，同时标志被置位。</td><td>只发生在作用域已取消时。与现在一样，执行器所有者在任务之间清除标志（<code>design/interruption-contract.md</code> §3.5）。</td></tr>
+<tr><td>忽略中断的等待</td><td>窗口无法让它返回（外部 future、<code>Condition.await</code> 之后重新获取监视器）。</td><td>等待一结束适配器就抛出取消。由 <code>CheckpointsDeadlineTest#aWaitThatIgnoresTheInterruptThrowsAsSoonAsItEndsAfterACancellation</code> 覆盖。</td></tr>
+<tr><td>投递失败（<code>SecurityException</code>）</td><td>该窗口没有被中断。</td><td>每个 hook 在各自的 try/catch 中触发，并以 <code>WARNING</code> 记录日志；其他 hook 照常触发。</td></tr>
+<tr><td>由取消线程执行 hook</td><td>中断投递发生在令牌提交内部，在任何执行提交的线程上。</td><td>每个打开的窗口只做一次 CAS 和一次 <code>interrupt()</code>；窗口不运行用户代码。</td></tr>
+</table>
+<p>窗口不处理的情况：截止时间（deadline）。截止时间从不需要中断，因为每个适配器本来就最多等待剩余时间，然后在自己线程上做决定。
+如果计时线程在定时适配器等待期间提交了 <code>TIMEOUT</code>，窗口仍会触发；适配器把这个中断当作自己的截止时间，返回普通的超时结果，并恢复中断标志
+（<code>CheckpointsDeadlineTest#aDeadlineCommittedOnAnotherThreadEndsATimedWaitWithTheInterruptFlagSet</code>）。</p>
+
+<h2 id="evidence">5. 证据</h2>
+<ul>
+  <li>竞态声明：<code>python3 scripts/check-race-claims.py --fresh</code> 通过，其中包括窗口的两条已登记声明
+    <code>wait-window-exit-waits-for-interrupt</code> 和 <code>wait-window-reread-after-open</code>。</li>
+  <li><code>CheckpointsDeadlineTest</code> 与 <code>CancellationHooksTest</code> 中的确定性交错测试，包括
+    <code>aCancellationBetweenTheEntryCheckAndTheWindowThrowsAndReleasesTheWindow</code>。</li>
+  <li>Kimi k3.1-pro 和 GPT-5.6-sol 的三轮对抗评审（与 Claude 实现者属于不同系列）。</li>
+  <li>PIT：窗口所改行上的每个变异体都已被杀死或已有处置，见
+    <code>verification/pit-audit/2026-12-03-deadline-aware-checkpoints.md</code>。</li>
+</ul>
+
+<h2 id="ask">6. 需要你做的决定</h2>
+<div class="card ask">
+<p><b>确认：</b>本次改动可以在 <code>CancellationHooks.WaitWindow.fire()</code> 中直接调用 <code>Thread.interrupt()</code>，
+由上面的四状态窗口约束，并接受第 4 节列出的风险。</p>
+<p><b>确认的效果：</b>PR #118 的最后一道设计关卡解除；合并仍需你另行授权。</p>
+<p><b>拒绝的效果：</b>非截止时间的取消将重新只能通过引擎的中断唤醒适配器。截止时间感知的等待和 <code>onCancellation</code>
+与此无关，会保留。</p>
+</div>
+
+</main>
+<script>
+const A_STEPS = [
+  ['entry',  '入口检查：读取令牌'],
+  ['open',   'openWindow()：注册，状态 WAITING'],
+  ['recheck','重读令牌'],
+  ['wait',   'JDK 等待（latch.await）'],
+  ['close',  'finally：window.close()'],
+  ['ret',    '适配器调用返回或抛出'],
+  ['after',  '本线程之后的代码（池中下一个任务）'],
+];
+const C_STEPS_ACTUAL = [
+  ['commit', '在令牌上提交取消'],
+  ['cas',    '监听器：fire()：CAS WAITING → INTERRUPTING'],
+  ['intr',   'waiter.interrupt()'],
+  ['pub',    'finally：置为 INTERRUPTED'],
+  ['end',    '监听器结束'],
+];
+const C_STEPS_NAIVE = [
+  ['commit', '在令牌上提交取消'],
+  ['cas',    '监听器：读取 state == WAITING？'],
+  ['intr',   'waiter.interrupt()'],
+  ['end',    '监听器结束'],
+];
+
+let mode = 'actual', S, queue = [], presetMode = null;
+
+function reset(keepQueue) {
+  S = { token: 'RUNNING', win: 'NONE', flag: false, event: false, a: 0, c: 0,
+        aSkip: new Set(), cSkip: new Set(), result: '—', pendingThrow: null, woke: false,
+        leak: false, log: [] };
+  if (!keepQueue) { queue = []; document.getElementById('presetInfo').textContent = ''; }
+  render();
+}
+function cSteps() { return mode === 'actual' ? C_STEPS_ACTUAL : C_STEPS_NAIVE; }
+function setMode(m) {
+  mode = m;
+  document.getElementById('mActual').classList.toggle('sel', m === 'actual');
+  document.getElementById('mNaive').classList.toggle('sel', m === 'naive');
+  reset();
+}
+function log(who, msg) { S.log.push([who, msg]); }
+function cancelled() { return S.token === 'CANCELLED'; }
+
+function stepA() {
+  const id = A_STEPS[S.a][0];
+  if (id === 'entry') {
+    if (cancelled()) { log('A', '入口检查看到 CANCELLED：立即抛出，不开窗口'); S.pendingThrow = 'ack';
+      S.aSkip = new Set(['open','recheck','wait','close']); S.a = 5; return finishA(); }
+    log('A', '入口检查：令牌 RUNNING'); S.a = 1;
+  } else if (id === 'open') {
+    S.win = 'WAITING'; log('A', '窗口已注册，状态 WAITING'); S.a = 2;
+  } else if (id === 'recheck') {
+    if (cancelled()) { log('A', '重读看到 CANCELLED：关闭窗口并抛出，不等待');
+      S.pendingThrow = 'ack'; S.aSkip.add('wait'); S.a = 4; }
+    else { log('A', '重读：令牌 RUNNING'); S.a = 3; }
+  } else if (id === 'wait') {
+    if (S.flag) { S.flag = false; S.woke = true;
+      log('A', 'InterruptedException：被中断唤醒（标志被消费）');
+      S.pendingThrow = cancelled() ? 'ack' : 'unmarked'; S.a = 4; }
+    else if (S.event) { S.result = 'true'; log('A', 'latch 归零：等待返回 true'); S.a = 4; }
+    else { log('A', '阻塞中：需要事件或中断'); }
+  } else if (id === 'close') {
+    if (mode === 'naive') { S.win = 'DONE'; log('A', 'close()：置为 DONE'); S.a = 5; }
+    else if (S.win === 'WAITING') { S.win = 'DONE'; log('A', 'close()：CAS WAITING → DONE 成功'); S.a = 5; }
+    else if (S.win === 'INTERRUPTING') { log('A', 'close()：CAS 失败，状态 INTERRUPTING：Thread.yield() 自旋'); }
+    else { log('A', 'close()：CAS 失败，状态 INTERRUPTED：中断已送达，置为 DONE'); S.win = 'DONE'; S.a = 5; }
+  } else if (id === 'ret') {
+    return finishA();
+  } else if (id === 'after') {
+    log('A', '之后的代码继续运行'); 
+  }
+  render();
+}
+function finishA() {
+  if (S.pendingThrow === 'ack' || S.pendingThrow === 'unmarked') {
+    if (S.woke) { S.flag = true; }
+    S.result = S.pendingThrow === 'ack'
+      ? '抛出 LeanCancellationException（取消确认）' + (S.woke ? '，标志已恢复' : '')
+      : '抛出未标记的 LeanCancellationException（来源不明的中断）';
+  } else if (S.result === 'true') {
+    S.result = '返回 true' + (S.flag ? '，中断标志已置位（作用域已取消；下一个检查点会抛出）' : '');
+  }
+  log('A', '适配器调用结束：' + S.result);
+  S.a = 6; render();
+}
+function stepE() { S.event = true; log('E', '另一个线程对 latch 执行 countDown'); render(); }
+
+function stepC() {
+  const steps = cSteps(), id = steps[S.c][0];
+  if (id === 'commit') { S.token = 'CANCELLED'; log('C', '令牌提交 CANCELLED；监听器在本线程运行'); S.c = 1; }
+  else if (id === 'cas') {
+    if (mode === 'actual') {
+      if (S.win === 'WAITING') { S.win = 'INTERRUPTING'; log('C', 'fire()：CAS WAITING → INTERRUPTING 成功'); S.c = 2; }
+      else { log('C', S.win === 'NONE' ? '尚未注册窗口：没有可触发的' : 'fire()：CAS 失败（状态 ' + S.win + '）：不发中断');
+        S.cSkip = new Set(['intr','pub']); S.c = 4; }
+    } else {
+      if (S.win === 'WAITING') { log('C', '读到 WAITING：将要中断'); S.c = 2; }
+      else { log('C', S.win === 'NONE' ? '尚未注册窗口' : '读到 ' + S.win + '：不发中断'); S.cSkip = new Set(['intr']); S.c = 3; }
+    }
+  } else if (id === 'intr') {
+    if (S.a === 6) { S.leak = true; S.flag = true;
+      log('X', '中断在适配器返回之后才送达：下一个、未被取消的任务被中断。不变量被破坏。'); }
+    else { S.flag = true; log('C', '中断在适配器调用仍在进行时送达'); }
+    S.c = 3;
+  } else if (id === 'pub') { S.win = 'INTERRUPTED'; log('C', '置为 INTERRUPTED'); S.c = 4; }
+  render();
+}
+
+function aBlocked() {
+  return A_STEPS[S.a][0] === 'wait' && !S.flag && !S.event;
+}
+function render() {
+  const pa = document.getElementById('progA'); pa.innerHTML = '';
+  A_STEPS.forEach(([id, t], i) => { const li = document.createElement('li'); li.textContent = t;
+    li.className = S.aSkip.has(id) ? 'skip' : i < S.a ? 'done' : i === S.a ? 'now' : ''; pa.appendChild(li); });
+  const pc = document.getElementById('progC'); pc.innerHTML = '';
+  cSteps().forEach(([id, t], i) => { const li = document.createElement('li'); li.textContent = t;
+    li.className = S.cSkip.has(id) ? 'skip' : i < S.c ? 'done' : i === S.c ? 'now' : ''; pc.appendChild(li); });
+  const endC = cSteps().length - 1;
+  document.getElementById('stepA').disabled = S.a >= 6 || queue.length > 0;
+  document.getElementById('stepA').textContent = aBlocked() ? '适配器：阻塞中' : (A_STEPS[S.a][0] === 'close' && S.win === 'INTERRUPTING' && mode === 'actual') ? '适配器：自旋' : '适配器：单步';
+  document.getElementById('stepC').disabled = S.c >= endC || queue.length > 0;
+  document.getElementById('stepE').disabled = S.event || queue.length > 0;
+  const pill = (t, c) => `<span class="pill" style="color:var(--${c})">${t}</span>`;
+  document.getElementById('sToken').innerHTML = S.token === 'RUNNING' ? pill('RUNNING','muted') : pill('CANCELLED','bad');
+  document.getElementById('sWin').innerHTML = S.win === 'NONE' ? '<span class="lede">未打开</span>' : pill(S.win, S.win === 'DONE' ? 'ok' : S.win === 'WAITING' ? 'accent' : 'warn');
+  document.getElementById('sFlag').innerHTML = S.flag ? pill('已置位', S.leak ? 'bad' : 'warn') : pill('未置位','muted');
+  document.getElementById('sEvent').textContent = S.event ? '已发生' : '尚未发生';
+  document.getElementById('sResult').textContent = S.a === 6 ? S.result : '进行中';
+  ['WAITING','INTERRUPTING','INTERRUPTED','DONE'].forEach(n => {
+    const g = document.getElementById('n' + n);
+    g.classList.toggle('cur', S.win === n);
+    g.classList.toggle('naive-hidden', mode === 'naive' && (n === 'INTERRUPTING' || n === 'INTERRUPTED'));
+  });
+  const v = document.getElementById('verdict');
+  if (S.leak) v.innerHTML = '<span class="bad">泄漏：一个中断到达了适配器调用之后的代码。</span>';
+  else if (S.a === 6 && S.c >= endC) v.innerHTML = '<span class="ok">两个线程都已结束。没有中断逃出适配器调用。</span>';
+  else if (S.a === 6) v.innerHTML = '<span class="wn">适配器已返回；取消线程仍在运行。继续单步它，看它的中断能落到哪里。</span>';
+  else v.innerHTML = '';
+  const lg = document.getElementById('log');
+  lg.innerHTML = S.log.map(([w, m]) => `<div class="${w}">${{A:'适配器',C:'取消方',E:'事件  ',X:'泄漏  '}[w]} │ ${m}</div>`).join('');
+  lg.scrollTop = lg.scrollHeight;
+  document.getElementById('playNext').disabled = queue.length === 0;
+  document.getElementById('playAll').disabled = queue.length === 0;
+}
+
+const PRESETS = {
+  first:  { seq: 'AAAEAAACC', info: '适配器先关闭窗口；随后取消线程的 CAS 失败。' },
+  during: { seq: 'AAACCCCAAA', info: '中断唤醒 JDK 等待；适配器抛出取消确认。' },
+  race:   { seq: 'AAAEACCAACCAA', info: '等待刚返回，取消线程就读到 WAITING。实际模式：close() 等待中断送达。朴素模式：中断泄漏。' },
+  gap:    { seq: 'ACCAAAA', info: '监听器没有可触发的窗口；openWindow() 之后的重读捕获了取消。' },
+};
+function loadPreset() {
+  const p = PRESETS[document.getElementById('preset').value]; if (!p) return;
+  reset(); queue = p.seq.split(''); document.getElementById('presetInfo').textContent = p.info; render();
+}
+function playNext() {
+  const w = queue.shift(); if (!w) return;
+  const hold = queue.slice(); queue = [];
+  if (w === 'A') { if (S.a < 6) stepA(); } else if (w === 'C') { if (S.c < cSteps().length - 1) stepC(); } else stepE();
+  queue = hold; render();
+}
+function playAll() { while (queue.length) playNext(); }
+reset();
+</script>
+</body>
+</html>

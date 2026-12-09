@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>Immutable collection return types: what changed and what to watch</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --card: #f6f8fa; --line: #d1d9e0;
+    --accent: #0969da; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --code: #eff1f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --card: #161b22; --line: #30363d;
+      --accent: #4493f8; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --code: #1f242c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p.lead, .muted { color: var(--muted); }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre code { background: none; padding: 0; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+  nav a { text-decoration: none; color: var(--accent); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .acc { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--card); }
+  svg { width: 100%; height: auto; display: block; }
+  svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+  svg text { fill: var(--fg); font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg text.muted { fill: var(--muted); font-size: 12px; }
+  svg .box { fill: var(--card); stroke: var(--line); }
+  svg .msgok { stroke: var(--ok); fill: none; marker-end: url(#arrowok); }
+  svg .msgbad { stroke: var(--warn); fill: none; marker-end: url(#arrowbad); }
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+  .compare h3 { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+  .checklist li { list-style: none; margin-left: -18px; }
+  .checklist li::before { content: "☐ "; color: var(--muted); }
+  .checklist li.pass::before { content: "☑ "; color: var(--ok); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 50px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Immutable collection return types</h1>
+<p class="lead">Branch immutable-public-accessors, base 75a4ac53 to head 4a9ab10e, 8 commits. Live contracts: CHANGELOG.md (Unreleased, Breaking changes), design/synchronous-scope-exit.md (Public results), design/task-group-api-and-options.md (Requirements).</p>
+
+<nav>
+  <a href="#what">What it does</a>
+  <a href="#decision">The decision</a>
+  <a href="#concepts">New concepts</a>
+  <a href="#interleavings">Interleavings</a>
+  <a href="#api">Public API</a>
+  <a href="#limits">Known limits</a>
+  <a href="#workflow">Workflow lessons</a>
+  <a href="#status">Status</a>
+</nav>
+
+<svg class="defs" aria-hidden="true">
+  <defs>
+    <marker id="arrowok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2da44e"/></marker>
+    <marker id="arrowbad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#bf8700"/></marker>
+  </defs>
+</svg>
+
+<h2 id="what">1. What it does</h2>
+<p>Result accessors that already returned Guava immutable snapshots now say so in their return type, so callers and Error Prone can see that the collection never changes. Accessors whose elements may be null keep <code>List</code>, because Guava immutable collections reject null (source: commit c5eb99fc body, CHANGELOG.md Unreleased entry).</p>
+<div class="compare">
+  <div><h3>Before</h3><pre><code>Map&lt;TaskTermination.Kind, Integer&gt; counts =
+    result.terminationKindCounts();
+// immutable only according to the Javadoc;
+// counts.put(...) compiles and throws at run time</code></pre></div>
+  <div><h3>After</h3><pre><code>ImmutableMap&lt;TaskTermination.Kind, Integer&gt; counts =
+    result.terminationKindCounts();
+// the type states immutability; Error Prone DoNotCall
+// rejects counts.put(...) at compile time</code></pre></div>
+</div>
+
+<h2 id="decision">2. The decision</h2>
+<svg viewBox="0 0 940 200" role="img" aria-label="Each accessor declares an immutable type unless its elements may be null">
+  <rect class="box" x="280" y="70" width="300" height="64" rx="10"/>
+  <text x="430" y="98" text-anchor="middle" font-weight="600">Collection accessor</text>
+  <text x="430" y="119" text-anchor="middle" class="muted">may an element, key, or value be null?</text>
+  <rect class="box" x="660" y="10" width="270" height="60" rx="10"/>
+  <text x="795" y="45" text-anchor="middle" font-weight="600">no: ImmutableList / ImmutableMap</text>
+  <rect class="box" x="660" y="130" width="270" height="60" rx="10"/>
+  <text x="795" y="165" text-anchor="middle" font-weight="600">yes: keep List</text>
+  <path class="msgok" d="M580,90 C620,65 630,45 658,40"/>
+  <path class="msgbad" d="M580,120 C620,145 630,160 658,162"/>
+</svg>
+<table>
+  <tr><th>Rule</th><th>Detail</th><th>Source</th></tr>
+  <tr><td>Return and field types</td><td>Declare the most specific type whose contract adds a behavior callers rely on.</td><td><code>.agents/skills/project-delivery/references/conventions.md</code></td></tr>
+  <tr><td>Null-bearing collections</td><td>Keep a defensive copy wrapped with <code>Collections.unmodifiableList</code>.</td><td><code>TaskBatchResult</code> constructor, <code>completions</code> field</td></tr>
+  <tr><td>Stored parameters</td><td>A package-private parameter stored without copying takes the immutable type.</td><td><code>BatchRaceResult</code> constructor (commit 083a9f22)</td></tr>
+</table>
+
+<h2 id="concepts">3. New concepts</h2>
+<div class="grid">
+  <div class="card">
+    <h3><span class="tag acc">new</span>Immutable declared return types</h3>
+    <p>Fifteen public accessors now return <code>ImmutableList</code>, <code>ImmutableMap</code>, or <code>ImmutableList&lt;ImmutableSet&lt;ParId&gt;&gt;</code>. Each backing field was already the same Guava instance, so values, order, and equality are unchanged.</p>
+    <p class="muted">Defined in <code>TaskBatchResult</code>, <code>BatchRaceResult</code>, <code>TaskGroupResult</code>, <code>BatchCombinedResult</code>, <code>ExecutorWaitReport</code>, <code>ParRuntime</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>BatchRaceResult delegates to its TaskBatchResult</h3>
+    <p>The race result keeps the batch result and reads <code>results</code>, <code>completions</code>, <code>unexitedExecutions</code>, and the batch name from it instead of copying each field. The accessors return the same instances as before.</p>
+    <p class="muted">Defined in <code>BatchRaceResult</code> (commit 083a9f22, refactoring-review R1 and R3).</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>Nested ImmutableSet in the wait report</h3>
+    <p><code>Component.members()</code> and <code>cycle()</code> now name <code>ImmutableSet&lt;ParId&gt;</code> as the element type. Generic invariance means code that wrote <code>List&lt;Set&lt;ParId&gt;&gt;</code> must change; this is why the assurance skip was rejected.</p>
+    <p class="muted">Defined in <code>ExecutorWaitReport.Component</code>; built in <code>ExecutorWaitGraph</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>Null-bearing accessors</h3>
+    <p><code>TaskBatchResult.completions()</code>, <code>BatchRaceResult.completions()</code>, <code>TaskBatchResult.valuesOrThrow()</code>, and <code>BatchRaceResult.winnerValuesOrThrow()</code> keep <code>List</code>; evidence: <code>AggregateReadRuleTest</code> and <code>SynchronousExecutionTest</code> assert null values.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>Runtime immutability checks in tests</h3>
+    <p>Four tests keep their <code>UnsupportedOperationException</code> assertions under <code>@SuppressWarnings("DoNotCall")</code>; evidence: <code>ParRuntimeTest.exposesImmutableTopology</code>, <code>TaskBatchResultTest</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>Hidden contract suite</h3>
+    <p>Five files under the hidden contract suite are unread by policy; the hidden-contract job passed locally.</p>
+  </div>
+</div>
+
+<h2 id="interleavings">4. Interleavings</h2>
+<p>none. The change alters declared types and one constructor's field layout; no ordering, wait, or thread handoff changed.</p>
+
+<h2 id="api">5. Public API</h2>
+<table>
+  <tr><th>Change</th><th>Kind</th><th>What callers must do</th></tr>
+  <tr><td><code>TaskBatchResult</code>, <code>BatchRaceResult</code>, <code>TaskGroupResult</code>, <code>BatchCombinedResult</code>, <code>ParRuntime.pars()</code> return types</td><td><span class="tag warn">source-affecting</span></td><td>Recompile; assignments to <code>List</code> or <code>Map</code> still compile.</td></tr>
+  <tr><td><code>ExecutorWaitReport.Component.members()</code> and <code>cycle()</code></td><td><span class="tag warn">source-affecting</span></td><td>Replace <code>Set&lt;ParId&gt;</code> element types with <code>ImmutableSet&lt;ParId&gt;</code>.</td></tr>
+</table>
+
+<h2 id="limits">6. Known limits</h2>
+<div class="grid">
+  <div class="card"><h3>Null-bearing results stay List</h3><p>Guava immutable collections reject null, and task results may be null; an Optional wrapper or a custom immutable list was not considered worth a new type.</p></div>
+  <div class="card"><h3>Binary compatibility</h3><p>Return-type changes break compiled consumers; <code>0.x</code> allows this with a changelog migration note, so no bridge methods were added.</p></div>
+</div>
+
+<h2 id="workflow">7. Workflow lessons</h2>
+<table>
+  <tr><th>Lesson</th><th>What happened</th><th>Do this</th></tr>
+  <tr><td>Narrowing breaks DoNotCall tests</td><td>Error Prone rejected runtime UnsupportedOperationException assertions once the static type became immutable.</td><td>Suppress <code>DoNotCall</code> on the test method; Error Prone follows locals, so a supertype variable does not help.</td></tr>
+  <tr><td>Check visibility before listing API</td><td>The first changelog listed accessors of package-private <code>TaskGroup</code> and <code>TaskBatch</code>.</td><td>List only members of public types; the assurance generator caught it.</td></tr>
+  <tr><td>Build JDK</td><td>The enforcer rejects builds below JDK 25.</td><td>Set <code>JAVA_HOME</code> to JDK 25 before Maven.</td></tr>
+</table>
+
+<h2 id="status">8. Status</h2>
+<ul class="checklist">
+  <li class="pass">full test suite: pass</li>
+  <li class="pass">refactoring-review: pass</li>
+  <li class="pass">adversarial review: pass</li>
+  <li class="pass">contract-first assurance: pass</li>
+  <li class="pass">PIT: pass</li>
+  <li class="pass">runtime consumer: pass</li>
+  <li class="pass">documentation checks: pass</li>
+  <li class="pass">remote CI: pass</li>
+  <li>Greetings workflow: blocked, startup_failure on every recent PR, unrelated to this change</li>
+</ul>
+
+<footer>Sources: CHANGELOG.md, design/synchronous-scope-exit.md, design/task-group-api-and-options.md, core/src/main/java/io/github/monadrome/parallelinscope/ (BatchRaceResult, TaskBatchResult, TaskGroupResult, BatchCombinedResult, ExecutorWaitReport, ExecutorWaitGraph, ParRuntime). Generated with the review-explainer skill.</footer>
+</main>
+</body>
+</html>

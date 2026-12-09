@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The confined interrupt: what you are confirming</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1f; --muted: #6b6b70; --card: #ffffff; --line: #e3e1db;
+    --accent: #2f6fdb; --ok: #1f8a4c; --bad: #c4372c; --warn: #b7791f; --code: #f3f1ec; --hl: #fff4c2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --fg: #ececee; --muted: #9a9aa2; --card: #1d1d21; --line: #2e2e34;
+      --accent: #6ea0ff; --ok: #4cc27f; --bad: #ff6b5e; --warn: #e7b04a; --code: #26262b; --hl: #3a3420;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.3rem; margin: 44px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 20px 0 6px; }
+  p, li { max-width: 78ch; }
+  .lede { color: var(--muted); }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.86em; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .rule { border-left: 4px solid var(--accent); }
+  .warnc { border-left: 4px solid var(--warn); }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 10px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  button, select { font: inherit; font-size: .9rem; padding: 5px 10px; border-radius: 6px;
+         border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary, button.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .wn { color: var(--warn); font-weight: 600; }
+  .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .lanes { grid-template-columns: 1fr; } }
+  .lane h3 { margin-top: 0; }
+  .prog { list-style: none; padding: 0; margin: 6px 0; font-size: .86rem; }
+  .prog li { padding: 4px 8px; margin: 3px 0; border-radius: 6px; background: var(--code); border: 1px solid transparent; max-width: none; }
+  .prog li.done { opacity: .5; }
+  .prog li.now { background: var(--hl); border-color: var(--warn); font-weight: 600; }
+  .prog li.skip { opacity: .25; text-decoration: line-through; }
+  .status { display: grid; grid-template-columns: 170px 1fr; gap: 4px 12px; font-size: .92rem; }
+  .pill { display: inline-block; padding: 0 8px; border-radius: 99px; font-size: .8rem; font-weight: 700; border: 1px solid currentColor; }
+  #log { font-family: "SF Mono", Menlo, monospace; font-size: .8rem; max-height: 240px; overflow-y: auto;
+         background: var(--code); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+  #log .A { color: var(--accent); } #log .C { color: var(--warn); } #log .E { color: var(--ok); } #log .X { color: var(--bad); font-weight: 700; }
+  svg text { font: 12px -apple-system, sans-serif; fill: var(--fg); }
+  svg .node rect { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  svg .node.cur rect { fill: var(--hl); stroke: var(--warn); stroke-width: 2.5; }
+  svg .node.naive-hidden { opacity: .15; }
+  svg .edge { stroke: var(--muted); stroke-width: 1.4; fill: none; marker-end: url(#arr); }
+  svg .lbl { font-size: 11px; fill: var(--muted); }
+  #verdict { font-size: 1.05rem; }
+  .ask { border-left: 4px solid var(--ok); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The confined interrupt: what you are confirming</h1>
+<p class="lede">PR #118, branch <code>feat/deadline-aware-checkpoints</code>. Root <code>AGENTS.md</code> requires an
+explanation and explicit human confirmation before new code calls <code>Thread.interrupt()</code> directly. This page
+explains the one place the change does that, lets you step through every interleaving, and lists the risks.
+<a href="confined-interrupt-explained.zh.html">中文版</a></p>
+
+<h2 id="what">1. The mechanism in one paragraph</h2>
+<p>While a <code>Checkpoints.check*</code> adapter blocks in a JDK wait inside a scoped task, it holds a per-call
+<b>wait window</b> registered on the task's cancellation token. When another thread commits a cancellation
+(fail-fast, <code>cancelOn</code>, a race decision, a timeout, a parent's cancel), the token's listener fires the
+window on that committing thread, and the window interrupts the adapter's thread. The window's four states make
+sure that interrupt lands before the adapter call returns, never in code that runs after it.</p>
+
+<div class="card rule">
+<b>Invariant.</b> An interrupt sent through a window always lands on the adapter's thread before that adapter call
+returns. It can never reach user code after the adapter, or a later task on the same pooled thread.
+</div>
+
+<p>The whole mechanism is this class (<code>core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java</code>):</p>
+<pre><code>final class WaitWindow implements Hook, AutoCloseable {
+    private static final int WAITING = 0, INTERRUPTING = 1, INTERRUPTED = 2, DONE = 3;
+    private final AtomicInteger state = new AtomicInteger(WAITING);
+    private final Thread waiter;                       // the adapter's thread
+
+    public void fire() {                               // cancelling thread, from the token listener
+        if (!state.compareAndSet(WAITING, INTERRUPTING)) return;
+        try {
+            waiter.interrupt();
+        } finally {
+            state.set(INTERRUPTED);                    // in finally: a SecurityException cannot strand close()
+        }
+    }
+
+    public void disarm() { state.compareAndSet(WAITING, DONE); }   // execution exit
+
+    public void close() {                              // adapter thread, in the adapter's finally
+        if (!state.compareAndSet(WAITING, DONE)) {
+            while (state.get() == INTERRUPTING) Thread.yield();      // interrupt in flight: wait it out
+            state.set(DONE);
+        }
+        hooks.remove(this);
+    }
+}</code></pre>
+<p>And the adapter side, in <code>Checkpoints.Wait.begin</code>: open the window, then re-read the token, so a
+cancellation that committed between the entry check and the window is not missed.</p>
+<pre><code>checkCancellationToken();                              // entry check: throws if already cancelled
+WaitWindow window = task.cancellationHooks().openWindow();
+if (token.state().shouldInterruptCurrentThread()) {   // re-check after registering
+    window.close();
+    throw cancellation(token, "cancel during running", null);
+}
+// ... JDK wait loop ...  finally { window.close(); }</code></pre>
+
+<h2 id="why">2. Why an interrupt, and not something higher on the ladder</h2>
+<p>The concurrency ladder (<code>refactoring-review/lenses/concurrency.md</code>) asks for the highest rung that can
+express the requirement. The requirement: wake a thread blocked in <code>CountDownLatch.await</code>,
+<code>Condition.await</code>, <code>Future.get</code>, <code>Thread.join</code>, <code>Semaphore.acquire</code>,
+<code>Lock.lockInterruptibly</code>, <code>ExecutorService.awaitTermination</code>, or <code>Thread.sleep</code>, on an
+object the user owns, when an unrelated thread cancels the scope. Those JDK calls return for exactly three reasons:
+the event, the timeout, or an interrupt.</p>
+<table>
+<tr><th>Alternative</th><th>Why it does not meet the requirement</th></tr>
+<tr><td>Time slicing: wait in short slices and poll the token</td><td>Rejected by you on 2026-11-30. Latency is bounded by the slice instead of the event, every wait costs wakeups, and <code>Condition.await</code> semantics change across slices.</td></tr>
+<tr><td>Rely on the engine's existing interrupt alone</td><td>The engine interrupts the running execution, not the adapter call. Its timing and confinement are guaranteed by the runner-exit handshake, which is spread across the engine. The adapters would keep depending on it to wake, and could not change if the engine interrupt is ever removed.</td></tr>
+<tr><td><code>LockSupport.unpark(waiter)</code></td><td>AQS-based waits treat an unpark as spurious and park again. The JDK call does not return.</td></tr>
+<tr><td>Signal the user's synchronizer (count down, release, signal)</td><td>Changes the user's object state; impossible for <code>Thread.join</code>, a foreign <code>Future</code>, or a latch other threads count.</td></tr>
+<tr><td>Wrap every primitive in library types</td><td>Users would have to replace the JDK types they already pass in. Large API cost for the same result.</td></tr>
+</table>
+<p>So the rung-7 primitive is necessary. The window keeps it narrow: one <code>AtomicInteger</code> state machine (rung 5)
+decides whether the interrupt may be sent, and only the adapter's own call can be its target.</p>
+
+<h2 id="sim">3. Step through it yourself</h2>
+<p>Two threads share one window. Click either thread's step button in any order you like, or load a preset. The
+<b>naive</b> mode replaces the four-state window with a two-state one (<code>WAITING</code>/<code>DONE</code>, where
+the canceller checks <code>WAITING</code> and then interrupts) to show the leak the extra states prevent.</p>
+
+<div class="card">
+  <div class="row">
+    <b>Window:</b>
+    <button id="mActual" class="sel" onclick="setMode('actual')">Actual (4 states)</button>
+    <button id="mNaive" onclick="setMode('naive')">Naive (2 states)</button>
+    <span style="flex:1"></span>
+    <button onclick="reset()">Reset</button>
+  </div>
+  <div class="row">
+    <b>Presets:</b>
+    <select id="preset">
+      <option value="">— choose —</option>
+      <option value="first">Adapter finishes before the cancellation</option>
+      <option value="during">Cancellation while the adapter waits</option>
+      <option value="race">Cancellation races the adapter's exit (try both modes)</option>
+      <option value="gap">Cancellation between entry check and window</option>
+    </select>
+    <button onclick="loadPreset()">Load</button>
+    <button id="playNext" onclick="playNext()" disabled>Play next step</button>
+    <button id="playAll" onclick="playAll()" disabled>Play all</button>
+    <span id="presetInfo" class="lede"></span>
+  </div>
+</div>
+
+<div class="lanes">
+  <div class="card lane">
+    <h3>Adapter thread <span class="lede">(the task, e.g. <code>checkAwait(latch)</code>)</span></h3>
+    <ol class="prog" id="progA"></ol>
+    <div class="row">
+      <button class="primary" id="stepA" onclick="stepA()">Adapter: step</button>
+      <button id="stepE" onclick="stepE()">Awaited event happens</button>
+    </div>
+  </div>
+  <div class="card lane">
+    <h3>Cancelling thread <span class="lede">(e.g. a failing sibling)</span></h3>
+    <ol class="prog" id="progC"></ol>
+    <div class="row">
+      <button class="primary" id="stepC" onclick="stepC()">Canceller: step</button>
+    </div>
+  </div>
+</div>
+
+<div class="lanes">
+  <div class="card">
+    <h3 style="margin-top:0">Shared state</h3>
+    <div class="status">
+      <span>Token</span><span id="sToken"></span>
+      <span>Window state</span><span id="sWin"></span>
+      <span>Adapter interrupt flag</span><span id="sFlag"></span>
+      <span>Awaited event</span><span id="sEvent"></span>
+      <span>Adapter call result</span><span id="sResult"></span>
+    </div>
+    <p id="verdict"></p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Window state machine</h3>
+    <svg viewBox="0 0 420 200" width="100%" role="img" aria-label="window state machine">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+      <path class="edge" d="M110,40 L300,40"/><text class="lbl" x="150" y="32">close() / disarm(): CAS</text>
+      <path class="edge" d="M60,58 L60,128"/><text class="lbl" x="66" y="98">fire(): CAS</text>
+      <path class="edge" d="M110,150 L190,150"/><text class="lbl" x="118" y="142">interrupt()</text>
+      <path class="edge" d="M300,140 L345,60"/><text class="lbl" x="330" y="110">close()</text>
+      <g class="node" id="nWAITING"><rect x="10" y="22" width="100" height="36" rx="8"/><text x="60" y="45" text-anchor="middle">WAITING</text></g>
+      <g class="node" id="nDONE"><rect x="300" y="22" width="100" height="36" rx="8"/><text x="350" y="45" text-anchor="middle">DONE</text></g>
+      <g class="node" id="nINTERRUPTING"><rect x="5" y="132" width="110" height="36" rx="8"/><text x="60" y="155" text-anchor="middle">INTERRUPTING</text></g>
+      <g class="node" id="nINTERRUPTED"><rect x="190" y="132" width="110" height="36" rx="8"/><text x="245" y="155" text-anchor="middle">INTERRUPTED</text></g>
+      <text class="lbl" x="10" y="192">close() spins while INTERRUPTING, so it cannot return during an interrupt in flight.</text>
+    </svg>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-top:0">Event log</h3>
+  <div id="log"></div>
+</div>
+
+<h3>What to notice</h3>
+<ul>
+  <li><b>Race preset, actual mode:</b> the canceller wins the CAS just after the JDK wait returned. The adapter's
+    <code>close()</code> spins until the interrupt has landed, so the adapter returns <code>true</code> with the flag set.
+    That flag is set only because the scope is cancelled; the next checkpoint throws, and the engine's own
+    cancellation interrupt would set the same flag.</li>
+  <li><b>Race preset, naive mode:</b> the canceller reads <code>WAITING</code>, the adapter closes and returns, and the
+    interrupt then lands in the next task on the pooled thread, which was never cancelled. In actual mode the same
+    clicks cannot reach that state: either the canceller's CAS fails (no interrupt) or the adapter waits.</li>
+  <li><b>Gap preset:</b> the listener found no window to fire, but the adapter's re-check after
+    <code>openWindow()</code> sees the cancellation and throws without waiting.</li>
+</ul>
+
+<h2 id="risks">4. Risks, stated plainly</h2>
+<table>
+<tr><th>Risk</th><th>Effect</th><th>Bound or mitigation</th></tr>
+<tr><td>Two interrupts for one cancellation</td><td>The engine still interrupts running executions; the window adds a second one.</td><td>Both are consumed by the same translation in <code>Checkpoints</code>; the user sees one <code>LeanCancellationException</code>.</td></tr>
+<tr><td><code>close()</code> spins with <code>Thread.yield()</code></td><td>The adapter thread busy-waits while the canceller is between its CAS and <code>set(INTERRUPTED)</code>.</td><td>The span is one <code>Thread.interrupt()</code> call. If the canceller is descheduled there, the spin lasts until it runs again. <code>set(INTERRUPTED)</code> is in <code>finally</code>, so a throwing <code>interrupt()</code> cannot strand it.</td></tr>
+<tr><td>Interrupt flag set after a successful return</td><td>The race preset: the adapter returns its result with the flag set.</td><td>Only when the scope is already cancelled. The executor owner clears the flag between tasks (<code>design/interruption-contract.md</code> §3.5), as today.</td></tr>
+<tr><td>A wait that ignores interrupts</td><td>The window cannot make it return (a foreign future, a monitor re-acquire after <code>Condition.await</code>).</td><td>The adapter throws the cancellation as soon as the wait ends. Covered by <code>CheckpointsDeadlineTest#aWaitThatIgnoresTheInterruptThrowsAsSoonAsItEndsAfterACancellation</code>.</td></tr>
+<tr><td>Delivery failure (<code>SecurityException</code>)</td><td>That window is not interrupted.</td><td>Each hook fires in its own try/catch and logs at <code>WARNING</code>; other hooks still fire.</td></tr>
+<tr><td>The cancelling thread runs the hook</td><td>Interrupt delivery happens inside the token commit, on whichever thread commits.</td><td>The work is one CAS and one <code>interrupt()</code> per open window; no user code runs for a window.</td></tr>
+</table>
+<p>Not covered by the window: deadlines. A deadline never needs the interrupt, because every adapter already waits
+at most the remaining time and then decides on its own thread. If a timer thread commits <code>TIMEOUT</code> while a
+timed adapter waits, the window still fires; the adapter treats that interrupt as its deadline, returns its ordinary
+timeout result, and restores the flag
+(<code>CheckpointsDeadlineTest#aDeadlineCommittedOnAnotherThreadEndsATimedWaitWithTheInterruptFlagSet</code>).</p>
+
+<h2 id="evidence">5. Evidence</h2>
+<ul>
+  <li>Race claims: <code>python3 scripts/check-race-claims.py --fresh</code> passes, including the window's two registered claims <code>wait-window-exit-waits-for-interrupt</code> and <code>wait-window-reread-after-open</code>.</li>
+  <li>Deterministic interleaving tests in <code>CheckpointsDeadlineTest</code> and <code>CancellationHooksTest</code>, including
+    <code>aCancellationBetweenTheEntryCheckAndTheWindowThrowsAndReleasesTheWindow</code>.</li>
+  <li>Three adversarial review rounds by Kimi k3.1-pro and GPT-5.6-sol (different families from the Claude implementer).</li>
+  <li>PIT: every mutant on the window's modified lines is killed or dispositioned in
+    <code>verification/pit-audit/2026-12-03-deadline-aware-checkpoints.md</code>.</li>
+</ul>
+
+<h2 id="ask">6. The decision</h2>
+<div class="card ask">
+<p><b>Confirm:</b> the change may call <code>Thread.interrupt()</code> directly in <code>CancellationHooks.WaitWindow.fire()</code>,
+guarded by the four-state window above, with the risks in §4 accepted.</p>
+<p><b>Effect of confirming:</b> the last design gate on PR #118 is cleared; merge still needs your separate authorization.</p>
+<p><b>Effect of declining:</b> non-deadline cancellation would again wake adapters only through the engine's interrupt.
+The deadline-aware waits and <code>onCancellation</code> are independent and would stay.</p>
+</div>
+
+</main>
+<script>
+const A_STEPS = [
+  ['entry',  'Entry check: read the token'],
+  ['open',   'openWindow(): register, state WAITING'],
+  ['recheck','Re-read the token'],
+  ['wait',   'JDK wait (latch.await)'],
+  ['close',  'finally: window.close()'],
+  ['ret',    'Adapter call returns or throws'],
+  ['after',  'Later code on this thread (next pooled task)'],
+];
+const C_STEPS_ACTUAL = [
+  ['commit', 'Commit the cancellation on the token'],
+  ['cas',    'Listener: fire(): CAS WAITING → INTERRUPTING'],
+  ['intr',   'waiter.interrupt()'],
+  ['pub',    'finally: set INTERRUPTED'],
+  ['end',    'Listener done'],
+];
+const C_STEPS_NAIVE = [
+  ['commit', 'Commit the cancellation on the token'],
+  ['cas',    'Listener: read state == WAITING?'],
+  ['intr',   'waiter.interrupt()'],
+  ['end',    'Listener done'],
+];
+
+let mode = 'actual', S, queue = [], presetMode = null;
+
+function reset(keepQueue) {
+  S = { token: 'RUNNING', win: 'NONE', flag: false, event: false, a: 0, c: 0,
+        aSkip: new Set(), cSkip: new Set(), result: '—', pendingThrow: null, woke: false,
+        leak: false, log: [] };
+  if (!keepQueue) { queue = []; document.getElementById('presetInfo').textContent = ''; }
+  render();
+}
+function cSteps() { return mode === 'actual' ? C_STEPS_ACTUAL : C_STEPS_NAIVE; }
+function setMode(m) {
+  mode = m;
+  document.getElementById('mActual').classList.toggle('sel', m === 'actual');
+  document.getElementById('mNaive').classList.toggle('sel', m === 'naive');
+  reset();
+}
+function log(who, msg) { S.log.push([who, msg]); }
+function cancelled() { return S.token === 'CANCELLED'; }
+
+function stepA() {
+  const id = A_STEPS[S.a][0];
+  if (id === 'entry') {
+    if (cancelled()) { log('A', 'entry check sees CANCELLED: throws at once, no window'); S.pendingThrow = 'ack';
+      S.aSkip = new Set(['open','recheck','wait','close']); S.a = 5; return finishA(); }
+    log('A', 'entry check: token RUNNING'); S.a = 1;
+  } else if (id === 'open') {
+    S.win = 'WAITING'; log('A', 'window registered, state WAITING'); S.a = 2;
+  } else if (id === 'recheck') {
+    if (cancelled()) { log('A', 're-check sees CANCELLED: close the window and throw, without waiting');
+      S.pendingThrow = 'ack'; S.aSkip.add('wait'); S.a = 4; }
+    else { log('A', 're-check: token RUNNING'); S.a = 3; }
+  } else if (id === 'wait') {
+    if (S.flag) { S.flag = false; S.woke = true;
+      log('A', 'InterruptedException: woken by the interrupt (flag consumed)');
+      S.pendingThrow = cancelled() ? 'ack' : 'unmarked'; S.a = 4; }
+    else if (S.event) { S.result = 'true'; log('A', 'latch reached zero: wait returns true'); S.a = 4; }
+    else { log('A', 'blocked: needs the event or an interrupt'); }
+  } else if (id === 'close') {
+    if (mode === 'naive') { S.win = 'DONE'; log('A', 'close(): set DONE'); S.a = 5; }
+    else if (S.win === 'WAITING') { S.win = 'DONE'; log('A', 'close(): CAS WAITING → DONE wins'); S.a = 5; }
+    else if (S.win === 'INTERRUPTING') { log('A', 'close(): CAS fails, state INTERRUPTING: Thread.yield() and spin'); }
+    else { log('A', 'close(): CAS fails, state INTERRUPTED: the interrupt has landed, set DONE'); S.win = 'DONE'; S.a = 5; }
+  } else if (id === 'ret') {
+    return finishA();
+  } else if (id === 'after') {
+    log('A', 'later code keeps running'); 
+  }
+  render();
+}
+function finishA() {
+  if (S.pendingThrow === 'ack' || S.pendingThrow === 'unmarked') {
+    if (S.woke) { S.flag = true; }
+    S.result = S.pendingThrow === 'ack'
+      ? 'throws LeanCancellationException (cancellation acknowledgement)' + (S.woke ? ', flag restored' : '')
+      : 'throws unmarked LeanCancellationException (interrupt of unknown origin)';
+  } else if (S.result === 'true') {
+    S.result = 'returns true' + (S.flag ? ', interrupt flag set (scope is cancelled; the next checkpoint throws)' : '');
+  }
+  log('A', 'adapter call ends: ' + S.result);
+  S.a = 6; render();
+}
+function stepE() { S.event = true; log('E', 'another thread counts the latch down'); render(); }
+
+function stepC() {
+  const steps = cSteps(), id = steps[S.c][0];
+  if (id === 'commit') { S.token = 'CANCELLED'; log('C', 'token commits CANCELLED; listener runs on this thread'); S.c = 1; }
+  else if (id === 'cas') {
+    if (mode === 'actual') {
+      if (S.win === 'WAITING') { S.win = 'INTERRUPTING'; log('C', 'fire(): CAS WAITING → INTERRUPTING wins'); S.c = 2; }
+      else { log('C', S.win === 'NONE' ? 'no window registered yet: nothing to fire' : 'fire(): CAS fails (state ' + S.win + '): no interrupt');
+        S.cSkip = new Set(['intr','pub']); S.c = 4; }
+    } else {
+      if (S.win === 'WAITING') { log('C', 'reads WAITING: will interrupt'); S.c = 2; }
+      else { log('C', S.win === 'NONE' ? 'no window registered yet' : 'reads ' + S.win + ': no interrupt'); S.cSkip = new Set(['intr']); S.c = 3; }
+    }
+  } else if (id === 'intr') {
+    if (S.a === 6) { S.leak = true; S.flag = true;
+      log('X', 'interrupt lands AFTER the adapter returned: the next, uncancelled task is interrupted. Invariant broken.'); }
+    else { S.flag = true; log('C', 'interrupt delivered while the adapter call is still in progress'); }
+    S.c = 3;
+  } else if (id === 'pub') { S.win = 'INTERRUPTED'; log('C', 'set INTERRUPTED'); S.c = 4; }
+  render();
+}
+
+function aBlocked() {
+  return A_STEPS[S.a][0] === 'wait' && !S.flag && !S.event;
+}
+function render() {
+  const pa = document.getElementById('progA'); pa.innerHTML = '';
+  A_STEPS.forEach(([id, t], i) => { const li = document.createElement('li'); li.textContent = t;
+    li.className = S.aSkip.has(id) ? 'skip' : i < S.a ? 'done' : i === S.a ? 'now' : ''; pa.appendChild(li); });
+  const pc = document.getElementById('progC'); pc.innerHTML = '';
+  cSteps().forEach(([id, t], i) => { const li = document.createElement('li'); li.textContent = t;
+    li.className = S.cSkip.has(id) ? 'skip' : i < S.c ? 'done' : i === S.c ? 'now' : ''; pc.appendChild(li); });
+  const endC = cSteps().length - 1;
+  document.getElementById('stepA').disabled = S.a >= 6 || queue.length > 0;
+  document.getElementById('stepA').textContent = aBlocked() ? 'Adapter: blocked' : (A_STEPS[S.a][0] === 'close' && S.win === 'INTERRUPTING' && mode === 'actual') ? 'Adapter: spin' : 'Adapter: step';
+  document.getElementById('stepC').disabled = S.c >= endC || queue.length > 0;
+  document.getElementById('stepE').disabled = S.event || queue.length > 0;
+  const pill = (t, c) => `<span class="pill" style="color:var(--${c})">${t}</span>`;
+  document.getElementById('sToken').innerHTML = S.token === 'RUNNING' ? pill('RUNNING','muted') : pill('CANCELLED','bad');
+  document.getElementById('sWin').innerHTML = S.win === 'NONE' ? '<span class="lede">not open</span>' : pill(S.win, S.win === 'DONE' ? 'ok' : S.win === 'WAITING' ? 'accent' : 'warn');
+  document.getElementById('sFlag').innerHTML = S.flag ? pill('set', S.leak ? 'bad' : 'warn') : pill('clear','muted');
+  document.getElementById('sEvent').textContent = S.event ? 'happened' : 'not yet';
+  document.getElementById('sResult').textContent = S.a === 6 ? S.result : 'in progress';
+  ['WAITING','INTERRUPTING','INTERRUPTED','DONE'].forEach(n => {
+    const g = document.getElementById('n' + n);
+    g.classList.toggle('cur', S.win === n);
+    g.classList.toggle('naive-hidden', mode === 'naive' && (n === 'INTERRUPTING' || n === 'INTERRUPTED'));
+  });
+  const v = document.getElementById('verdict');
+  if (S.leak) v.innerHTML = '<span class="bad">Leak: an interrupt reached code after the adapter call.</span>';
+  else if (S.a === 6 && S.c >= endC) v.innerHTML = '<span class="ok">Both threads finished. No interrupt escaped the adapter call.</span>';
+  else if (S.a === 6) v.innerHTML = '<span class="wn">Adapter returned; the canceller is still running. Step it and watch where its interrupt can land.</span>';
+  else v.innerHTML = '';
+  const lg = document.getElementById('log');
+  lg.innerHTML = S.log.map(([w, m]) => `<div class="${w}">${{A:'adapter  ',C:'canceller',E:'event    ',X:'LEAK     '}[w]} │ ${m}</div>`).join('');
+  lg.scrollTop = lg.scrollHeight;
+  document.getElementById('playNext').disabled = queue.length === 0;
+  document.getElementById('playAll').disabled = queue.length === 0;
+}
+
+const PRESETS = {
+  first:  { seq: 'AAAEAAACC', info: 'The adapter closes its window first; the canceller\'s CAS then fails.' },
+  during: { seq: 'AAACCCCAAA', info: 'Interrupt wakes the JDK wait; the adapter throws the acknowledgement.' },
+  race:   { seq: 'AAAEACCAACCAA', info: 'The canceller reads WAITING right after the wait returned. Actual: close() waits for the interrupt. Naive: the interrupt leaks.' },
+  gap:    { seq: 'ACCAAAA', info: 'The listener has nothing to fire; the re-check after openWindow() catches it.' },
+};
+function loadPreset() {
+  const p = PRESETS[document.getElementById('preset').value]; if (!p) return;
+  reset(); queue = p.seq.split(''); document.getElementById('presetInfo').textContent = p.info; render();
+}
+function playNext() {
+  const w = queue.shift(); if (!w) return;
+  const hold = queue.slice(); queue = [];
+  if (w === 'A') { if (S.a < 6) stepA(); } else if (w === 'C') { if (S.c < cSteps().length - 1) stepC(); } else stepE();
+  queue = hold; render();
+}
+function playAll() { while (queue.length) playNext(); }
+reset();
+</script>
+</body>
+</html>

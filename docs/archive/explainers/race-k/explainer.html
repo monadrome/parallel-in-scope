@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Par.raceK: what changed and what to watch</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --card: #f6f8fa; --line: #d1d9e0;
+    --accent: #0969da; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --code: #eff1f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --card: #161b22; --line: #30363d;
+      --accent: #4493f8; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --code: #1f242c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre code { background: none; padding: 0; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+  nav a { text-decoration: none; color: var(--accent); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; margin-right: 6px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .acc { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--card); }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--fg); font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  svg .muted { fill: var(--muted); font-size: 12px; }
+  svg .box { fill: var(--card); stroke: var(--line); }
+  svg .life { stroke: var(--line); stroke-dasharray: 4 4; }
+  svg .msg { stroke: var(--fg); fill: none; marker-end: url(#arrow); }
+  svg .msgok { stroke: var(--ok); fill: none; marker-end: url(#arrowok); }
+  svg .msgbad { stroke: var(--bad); fill: none; marker-end: url(#arrowbad); }
+  svg .note { fill: none; stroke: var(--warn); stroke-dasharray: 3 3; }
+  .tabs { display: flex; gap: 6px; margin: 8px 0 0; }
+  .tabs button { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 13px; }
+  .tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .panel { display: none; } .panel.on { display: block; }
+  ul.tight li { margin: 4px 0; }
+  .checklist li { list-style: none; margin-left: -18px; }
+  .checklist li::before { content: "☐ "; color: var(--muted); }
+  .checklist li.done::before { content: "☑ "; color: var(--ok); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 50px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1><code>Par.raceK</code>: what changed and what to watch</h1>
+<p class="lead">Branch <code>feat/race-k</code> in <code>.worktrees/race-k</code>, three commits on top of <code>origin/dev/v0.6.0</code>. Landed from proposal P0040; the live contract is <code>design/batch-race.md</code>.</p>
+
+<nav>
+  <a href="#what">What it does</a>
+  <a href="#decision">The decision</a>
+  <a href="#concepts">New concepts</a>
+  <a href="#bug">The freeze bug</a>
+  <a href="#api">Public API</a>
+  <a href="#limits">Known limits</a>
+  <a href="#workflow">Workflow lessons</a>
+  <a href="#pending">Still pending</a>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="what">1. What it does</h2>
+
+<p>You have <em>n</em> interchangeable candidates, such as replicas of the same record, and need <em>k</em> replies. <code>raceK</code> returns as soon as <em>k</em> of them have succeeded and cancels the rest, interrupting any that are running.</p>
+
+<div class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-panel="before">Before (map + cancelOn)</button>
+  <button role="tab" aria-selected="false" data-panel="after">After (raceK)</button>
+</div>
+<div class="panel on" id="before">
+<pre><code>ArrayBlockingQueue&lt;Reply&gt; firstTwo = new ArrayBlockingQueue&lt;&gt;(2);
+SettableFuture&lt;Void&gt; enough = SettableFuture.create();
+TaskBatchResult&lt;Reply&gt; batch = io.map(replicas, replica -&gt; {
+    Reply reply = readReplica(replica);
+    if (firstTwo.offer(reply) &amp;&amp; firstTwo.remainingCapacity() == 0) {
+        enough.set(null);          // cancels the whole batch, <b>including this element</b>
+    }
+    return reply;
+}, options.cancelOn(enough));
+// The 2nd winner reads CANCELLED_BY_CALLER, the batch reads CANCELLED,
+// and orThrow() throws on a race that was actually won.</code></pre>
+</div>
+<div class="panel" id="after">
+<pre><code>BatchRaceResult&lt;Reply&gt; race = io.raceK(2, replicas, this::readReplica,
+        BatchOptions.timeout("read", Duration.ofMillis(200)));
+List&lt;Reply&gt; replies = race.winnerValuesOrThrow();   // exactly two, in acceptance order
+race.winnerIndices();            // which input positions won
+race.results();                  // every candidate's own outcome, input order
+race.executionExitConfirmed();   // did interrupted losers actually exit?</code></pre>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="decision">2. The decision</h2>
+
+<p>Every candidate's settled outcome is counted once. A failure, rejection, or cancellation is a <em>miss</em>. The race continues while <code>successes + undecided ≥ k</code>.</p>
+
+<svg viewBox="0 0 940 230" role="img" aria-label="Race decision state diagram">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+    <marker id="arrowok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2da44e"/></marker>
+    <marker id="arrowbad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e5534b"/></marker>
+  </defs>
+  <rect class="box" x="330" y="80" width="230" height="70" rx="10"/>
+  <text x="445" y="108" text-anchor="middle" font-weight="600">Race open</text>
+  <text x="445" y="130" text-anchor="middle" class="muted">successes + undecided ≥ k</text>
+
+  <rect class="box" x="690" y="10" width="240" height="64" rx="10"/>
+  <text x="810" y="36" text-anchor="middle" font-weight="600">Won → SUCCESS</text>
+  <text x="810" y="57" text-anchor="middle" class="muted">losers: QUORUM_REACHED</text>
+
+  <rect class="box" x="690" y="150" width="240" height="70" rx="10"/>
+  <text x="810" y="176" text-anchor="middle" font-weight="600">Unwinnable → FAILED / CANCELLED</text>
+  <text x="810" y="197" text-anchor="middle" class="muted">the deciding miss's own cause;</text>
+  <text x="810" y="212" text-anchor="middle" class="muted">rest: ABORTED_BY_FAIL_FAST</text>
+
+  <rect class="box" x="10" y="150" width="250" height="70" rx="10"/>
+  <text x="135" y="176" text-anchor="middle" font-weight="600">Stopped → CANCELLED</text>
+  <text x="135" y="197" text-anchor="middle" class="muted">deadline / cancelOn / parent</text>
+  <text x="135" y="212" text-anchor="middle" class="muted">keeps that source's attribution</text>
+
+  <path class="msgok" d="M560,95 C620,70 640,50 688,44"/>
+  <text x="590" y="58" class="muted">k-th success</text>
+  <path class="msgbad" d="M560,135 C620,160 640,180 688,184"/>
+  <text x="575" y="190" class="muted">miss makes k unreachable</text>
+  <path class="msg" d="M330,135 C300,160 290,175 262,184" style="color:var(--fg)"/>
+  <text x="200" y="128" class="muted">commits first</text>
+  <path class="msg" d="M380,80 C360,30 520,30 500,78" style="color:var(--fg)"/>
+  <text x="445" y="26" text-anchor="middle" class="muted">success &lt; k, or a tolerated miss</text>
+</svg>
+
+<table>
+  <tr><th>Rule</th><th>Detail</th></tr>
+  <tr><td>"First" means</td><td>The order the race accepts settled outcomes, not input order or timestamps.</td></tr>
+  <tr><td><code>k</code> counts</td><td>Positions. Equal values, repeated inputs, and <code>null</code> returns each count.</td></tr>
+  <tr><td>One decision</td><td>The token's first-wins transition decides. No later event changes the frozen winners or termination.</td></tr>
+  <tr><td>After decision</td><td>No new element is handed off; unfinished ones are cancelled with interruption; unstarted ones never enter the function.</td></tr>
+  <tr><td><code>parallelism</code></td><td>Limits concurrent candidates, not winners. <code>parallelism &lt; k</code> is valid.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="concepts">3. New concepts to pay attention to</h2>
+
+<div class="grid">
+  <div class="card">
+    <h3><span class="tag warn">review hard</span>A success that still interrupts</h3>
+    <p>The new token state <code>QUORUM_REACHED</code> means the scope <b>succeeded</b>, yet <code>shouldInterruptCurrentThread()</code> is true. Before, "interrupt the children" always implied failure or cancellation.</p>
+    <p class="muted">Code that reads token state must now treat "is it a success" and "should work stop" as separate questions.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag warn">review hard</span>The outcome commits the token</h3>
+    <p>Ordinary <code>bind</code>: the token waits on <code>allAsList</code> and commits in its callback. <code>bindRace</code>: the deciding thread commits the token, cancels the losers, <em>then</em> completes the race.</p>
+    <p class="muted">Two commit patterns now share one body, <code>bindOutcome</code>.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>Acceptance order</h3>
+    <p><code>winnerIndices()</code> and <code>winnerValuesOrThrow()</code> are the first results ordered by when the library accepted each outcome. <code>results()</code> stays in input order.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>Order-dependent termination</h3>
+    <p>A batch names "the first failure in input order", decided from frozen data only. A failed race names <b>the miss that made k impossible</b>, which depends on settle order.</p>
+    <p class="muted">A deliberate difference from <code>map</code>, following the proposal.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag acc">new</span>One extra freeze wait</h3>
+    <p><code>TaskBatch.finishRace</code> waits for the race to finish deciding after all elements settled. It is bounded, but it is a new wait in a path that used to have none after settle. See section 4.</p>
+  </div>
+  <div class="card">
+    <h3><span class="tag ok">unchanged</span>Everything else</h3>
+    <p><code>map</code>, <code>mapAndCombine</code>, <code>runAll</code>, and groups keep their own bind outcomes. 3,409 tests pass and all 26 race claims hold.</p>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="bug">4. The freeze bug, and why the extra wait exists</h2>
+
+<p>The first version failed about once in 50 rounds with <code>race token RUNNING committed no cancellation</code>. The cause is listener order on one element's settle record.</p>
+
+<svg viewBox="0 0 940 330" role="img" aria-label="Sequence diagram of the freeze race">
+  <text x="140" y="24" text-anchor="middle" font-weight="600">Settling thread</text>
+  <text x="470" y="24" text-anchor="middle" font-weight="600">Freezing thread (caller)</text>
+  <text x="800" y="24" text-anchor="middle" font-weight="600">Token</text>
+  <line class="life" x1="140" y1="34" x2="140" y2="320"/>
+  <line class="life" x1="470" y1="34" x2="470" y2="320"/>
+  <line class="life" x1="800" y1="34" x2="800" y2="320"/>
+
+  <rect class="box" x="60" y="50" width="160" height="34" rx="6"/>
+  <text x="140" y="72" text-anchor="middle">element succeeds</text>
+
+  <rect class="box" x="60" y="100" width="160" height="34" rx="6"/>
+  <text x="140" y="122" text-anchor="middle">settle record set</text>
+  <path class="msg" d="M220,117 L466,117" style="color:var(--fg)"/>
+  <text x="340" y="110" text-anchor="middle" class="muted">wakes the freeze</text>
+
+  <rect class="note" x="20" y="146" width="250" height="70" rx="6"/>
+  <text x="145" y="170" text-anchor="middle" class="muted">window: race listener on the same</text>
+  <text x="145" y="187" text-anchor="middle" class="muted">record has not run yet, so the</text>
+  <text x="145" y="204" text-anchor="middle" class="muted">token is still RUNNING</text>
+
+  <rect class="box" x="370" y="150" width="200" height="34" rx="6"/>
+  <text x="470" y="172" text-anchor="middle" class="bad">old: read token now ✗</text>
+  <path class="msgbad" d="M570,167 L796,167"/>
+  <text x="690" y="160" text-anchor="middle" class="muted">RUNNING</text>
+
+  <rect class="box" x="370" y="200" width="200" height="34" rx="6"/>
+  <text x="470" y="222" text-anchor="middle" class="ok">new: wait for race ✓</text>
+
+  <rect class="box" x="60" y="240" width="160" height="34" rx="6"/>
+  <text x="140" y="262" text-anchor="middle">race decides</text>
+  <path class="msgok" d="M220,257 L796,257"/>
+  <text x="560" y="250" text-anchor="middle" class="muted">commit QUORUM_REACHED, cancel losers</text>
+
+  <path class="msgok" d="M220,295 L466,295"/>
+  <text x="340" y="288" text-anchor="middle" class="muted">race completes → freeze proceeds</text>
+</svg>
+
+<p>Two fixes work together:</p>
+<ul class="tight">
+  <li><b>The race commits before it completes:</b> a completed race implies a committed token, whichever transition won.</li>
+  <li><b>The freeze waits for the race:</b> it never reads a token the race has not finished deciding.</li>
+</ul>
+<p><code>BatchRaceFreezeOrderTest</code> pins this window on purpose. A gate listener on the settle record holds the settling thread inside the window while the freeze runs, so removing the wait fails every time, not 1 run in 50. The race claim <code>race-freeze-awaits-decision</code> is <span class="ok">PROVEN</span> against it.</p>
+
+<!-- ============================================================ -->
+<h2 id="api">5. Public API changes</h2>
+<table>
+  <tr><th>Change</th><th>Kind</th><th>What users must do</th></tr>
+  <tr><td><code>Par.raceK(k, elements, function, options)</code></td><td><span class="tag ok">additive</span></td><td>Nothing</td></tr>
+  <tr><td><code>BatchRaceResult</code></td><td><span class="tag ok">additive</span></td><td>Nothing</td></tr>
+  <tr><td><code>CancellationReason.Kind.QUORUM_REACHED</code>, <code>quorumReached(String)</code></td><td><span class="tag warn">source-affecting</span></td><td>Exhaustive <code>switch</code> over <code>Kind</code> needs a new case (in changelog)</td></tr>
+  <tr><td><code>raceK</code> rejects null or empty input</td><td><span class="tag acc">differs from map</span></td><td><code>map</code> returns an empty result instead</td></tr>
+  <tr><td><code>raceK</code> rejects <code>JoinPolicy.AWAIT_ALL</code></td><td><span class="tag acc">my choice</span></td><td>The race already decides when the batch ends</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="limits">6. Known limits</h2>
+<div class="grid">
+  <div class="card"><h3>No delayed hedging</h3><p>All candidates are admitted at once. "Start a second attempt only after 50 ms" still belongs in the client. This covers only part of the original replica use case.</p></div>
+  <div class="card"><h3>Batch only</h3><p>No race across group members or adopted futures. That needs different winner identities and ownership rules, so it is a separate proposal.</p></div>
+  <div class="card"><h3>Cancelled race prefix</h3><p>On a cancelled race, <code>winnerIndices()</code> can include a success that settled after the deadline committed but before the cancellation reached it. Documented, but may surprise users.</p></div>
+  <div class="card"><h3>No thread kill</h3><p>A loser that ignores interruption keeps running. With <code>closeGrace(ZERO)</code>, <code>executionExitConfirmed()</code> is false and <code>unexitedExecutions()</code> names it.</p></div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="workflow">7. Workflow lessons from this session</h2>
+<table>
+  <tr><th>Lesson</th><th>What happened</th><th>Do this</th></tr>
+  <tr><td>Never check out a dev-line branch in a worktree</td><td>A worktree held <code>dev/v0.6.0</code>, so the main checkout couldn't switch to it. Another session also committed <code>b389cec1</code> into it mid-task.</td><td>Always use <code>.worktrees/&lt;topic&gt;</code> on a topic branch. Now fixed: <code>feat/race-k</code>.</td></tr>
+  <tr><td>Race-claim mutations match exact text</td><td>Re-indenting <code>bind</code> silently broke the <code>cancel-commit-before-cancel</code> find-text.</td><td>After touching registered code, check every <code>find</code> still matches exactly once.</td></tr>
+  <tr><td><code>check-race-claims.py</code> runs at HEAD</td><td>The new test showed <code>UNPROVEN</code> until it was committed.</td><td>Commit tests before using them as claim evidence.</td></tr>
+  <tr><td>Tracked <code>.pyc</code> file</td><td>Running the script unit tests modified a tracked <code>verify_run.cpython-312.pyc</code>; I reverted it.</td><td>Consider adding <code>__pycache__/</code> to <code>.gitignore</code>.</td></tr>
+  <tr><td>JDK 25 required</td><td>The shell default isn't 25; the enforcer fails the build.</td><td><code>export JAVA_HOME=$(/usr/libexec/java_home -v 25)</code></td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="pending">8. Status</h2>
+<ul class="checklist">
+  <li class="done">Implementation, user guide (en/zh), contract, changelog</li>
+  <li class="done">Full suite: 3,409 tests, 0 failures</li>
+  <li class="done">Race-claim matrix: 26 claims, 2 new, all hold</li>
+  <li class="done">Docs gates, spotless, Java 8 bytecode, javadoc, hidden-contract job (pass/fail only)</li>
+  <li class="done">Reverse verification: deliberate breaks caught by the tests</li>
+  <li>Refactoring-review</li>
+  <li>Independent + adversarial review on a different model</li>
+  <li>Contract-first assurance run (marked required)</li>
+  <li>PIT mutation testing on changed production code</li>
+  <li>Delivery ledger entry</li>
+  <li>Rebase + fast-forward into <code>dev/v0.6.0</code>, push, CI watch (runtime-consumer, static analysis)</li>
+</ul>
+
+<footer>Generated for the <code>feat/race-k</code> review. Sources: <code>design/batch-race.md</code>, <code>CancellationToken.java</code>, <code>QuorumRace.java</code>, <code>TaskBatch.java</code>, <code>BatchRaceKTest.java</code>, <code>BatchRaceFreezeOrderTest.java</code>.</footer>
+</main>
+<script>
+  document.querySelectorAll('.tabs button').forEach(function (button) {
+    button.addEventListener('click', function () {
+      document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', 'false'); });
+      document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('on'); });
+      button.setAttribute('aria-selected', 'true');
+      document.getElementById(button.dataset.panel).classList.add('on');
+    });
+  });
+</script>
+</body>
+</html>

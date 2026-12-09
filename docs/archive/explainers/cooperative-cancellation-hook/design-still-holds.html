@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why the cancellation-hook design still holds on dev/v0.6.0</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1f; --muted: #6b6b70; --card: #ffffff; --line: #e3e1db;
+    --accent: #2f6fdb; --ok: #1f8a4c; --bad: #c4372c; --warn: #b7791f; --code: #f3f1ec;
+    --hl: #fff4c2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --fg: #ececee; --muted: #9a9aa2; --card: #1d1d21; --line: #2e2e34;
+      --accent: #6ea0ff; --ok: #4cc27f; --bad: #ff6b5e; --warn: #e7b04a; --code: #26262b;
+      --hl: #3a3420;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.3rem; margin: 48px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 24px 0 6px; }
+  p, li { max-width: 72ch; }
+  .lede { color: var(--muted); }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.88em; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .claim { border-left: 4px solid var(--accent); }
+  .finding { border-left: 4px solid var(--warn); }
+  .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; letter-spacing: .03em;
+         padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; margin-right: 6px; }
+  .tag.ok { color: var(--ok); } .tag.bad { color: var(--bad); } .tag.warn { color: var(--warn); }
+  nav.toc { font-size: .92rem; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 10px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  button, select { font: inherit; font-size: .9rem; padding: 5px 12px; border-radius: 6px;
+                   border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .steps { list-style: none; padding: 0; margin: 12px 0; counter-reset: s; }
+  .steps li { counter-increment: s; padding: 8px 10px 8px 40px; position: relative; border-radius: 6px;
+              margin: 4px 0; border: 1px solid transparent; opacity: .45; transition: all .2s; max-width: none; }
+  .steps li::before { content: counter(s); position: absolute; left: 10px; top: 8px; width: 20px; height: 20px;
+                      border-radius: 50%; background: var(--line); color: var(--fg); font-size: .75rem;
+                      display: flex; align-items: center; justify-content: center; font-weight: 600; }
+  .steps li.done { opacity: 1; }
+  .steps li.now { opacity: 1; background: var(--hl); border-color: var(--warn); }
+  .steps li .who { color: var(--muted); font-size: .85rem; }
+  .steps li.hook::before { background: var(--accent); color: #fff; }
+  .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .lane { border: 1px dashed var(--line); border-radius: 8px; padding: 8px 10px; min-height: 60px; }
+  .lane h4 { margin: 0 0 6px; font-size: .85rem; color: var(--muted); font-weight: 600; }
+  .ev { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px; border-radius: 5px;
+        background: var(--code); font-family: "SF Mono", Menlo, monospace; font-size: .8rem; }
+  .ev.on { background: var(--accent); color: #fff; }
+  .outcome { font-weight: 600; }
+  .outcome.ok { color: var(--ok); } .outcome.bad { color: var(--bad); } .outcome.warn { color: var(--warn); }
+  tr.sel td { background: var(--hl); }
+  tr.clickable { cursor: pointer; }
+  .quiz .q { margin: 14px 0; }
+  .quiz label { display: block; padding: 4px 0; cursor: pointer; }
+  .quiz .fb { font-size: .9rem; margin-top: 4px; display: none; }
+  .quiz .fb.show { display: block; }
+  .small { font-size: .88rem; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Why the cancellation-hook design still holds on <code>dev/v0.6.0</code></h1>
+<p class="lede">A walk through the three-sentence claim from the re-analysis: what each sentence means,
+how it was checked, and why it matters for <code>Checkpoints.onCancellation</code>. Checking it line by
+line also turned up two gaps in the handoff. Both are fixed now, and the last two sections cover them.</p>
+
+<nav class="toc card">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#s1">The claim, in one picture</a></li>
+    <li><a href="#s2">Sentence 1: four files are byte-identical</a></li>
+    <li><a href="#s3">Sentence 2: listeners run after the CAS and before any cascade</a></li>
+    <li><a href="#s4">Sentence 3: the attachment point and §4 decisions stand</a></li>
+    <li><a href="#s5">Gap 1: listeners also hear <code>COMPLETED</code></a></li>
+    <li><a href="#s6">Gap 2: register and commit can interleave (try the simulator)</a></li>
+    <li><a href="#s7">Check yourself</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. The claim, in one picture</h2>
+
+<div class="card claim">
+  <p><span class="tag ok">CLAIM</span>The design still holds. <code>Checkpoints</code>, <code>ScopedCallable</code>,
+  <code>TaskExecutionContext</code>, and <code>ExecutionPhaseHintFuture</code> are byte-identical to v0.5.0.
+  <code>CancellationToken.transitionTo</code> still notifies listeners after the CAS and before any cascade,
+  on every path including the new <code>bindRace</code>. The token-listener attachment point and all §4
+  decisions stand.</p>
+</div>
+
+<p>The proposed hook is a small object that sits between two parts of the library that already exist:</p>
+
+<svg viewBox="0 0 820 250" width="100%" role="img" aria-label="Where the hook sits">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g font-family="-apple-system, sans-serif" font-size="13" fill="currentColor" style="color: var(--fg)">
+    <!-- decision layer -->
+    <rect x="10" y="20" width="250" height="210" rx="10" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+    <text x="22" y="42" font-weight="600" fill="var(--accent)">Decision layer (changed in v0.6.0)</text>
+    <text x="22" y="66">CancellationToken</text>
+    <text x="22" y="86" fill="var(--muted)" font-size="12">transitionTo(state): CAS, then</text>
+    <text x="22" y="102" fill="var(--muted)" font-size="12">notifyStateListeners(state)</text>
+    <text x="22" y="126">Sources that commit:</text>
+    <text x="22" y="144" fill="var(--muted)" font-size="12">deadline timer · fail-fast · cancelOn</text>
+    <text x="22" y="160" fill="var(--muted)" font-size="12">parent link · checkpoint backstop</text>
+    <text x="22" y="176" fill="var(--accent)" font-size="12">NEW: raceK (QUORUM_REACHED)</text>
+    <text x="22" y="206">Then: cancelBoundWork → cascade</text>
+
+    <!-- hook -->
+    <rect x="300" y="80" width="220" height="90" rx="10" fill="var(--hl)" stroke="var(--warn)" stroke-width="1.5"/>
+    <text x="316" y="104" font-weight="600">Proposed hook</text>
+    <text x="316" y="124" font-size="12">Checkpoints.onCancellation(r)</text>
+    <text x="316" y="142" font-size="12" fill="var(--muted)">= a state listener on the</text>
+    <text x="316" y="158" font-size="12" fill="var(--muted)">current execution's token</text>
+
+    <!-- execution layer -->
+    <rect x="560" y="20" width="250" height="210" rx="10" fill="none" stroke="var(--ok)" stroke-width="1.5"/>
+    <text x="572" y="42" font-weight="600" fill="var(--ok)">Execution + cooperation layer</text>
+    <text x="572" y="60" font-weight="600" fill="var(--ok)">(byte-identical)</text>
+    <text x="572" y="86">Checkpoints</text>
+    <text x="572" y="106">ScopedCallable</text>
+    <text x="572" y="126">TaskExecutionContext</text>
+    <text x="572" y="146">ExecutionPhaseHintFuture</text>
+    <text x="572" y="176" fill="var(--muted)" font-size="12">finds the current token,</text>
+    <text x="572" y="192" fill="var(--muted)" font-size="12">marks exit, delivers interrupt</text>
+
+    <line x1="262" y1="115" x2="298" y2="115" stroke="currentColor" marker-end="url(#ar)"/>
+    <text x="266" y="108" font-size="11" fill="var(--muted)">fires</text>
+    <line x1="558" y1="135" x2="522" y2="135" stroke="currentColor" marker-end="url(#ar)"/>
+    <text x="526" y="128" font-size="11" fill="var(--muted)">registers</text>
+  </g>
+</svg>
+
+<p>The hook depends on two things. The right side has to locate the current token and run cleanup at
+execution exit. The left side has to call listeners at a predictable moment. If neither side changed
+in a way the hook relies on, the design carries over. Sentences 1 and 2 check one side each.</p>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Sentence 1: four files are byte-identical</h2>
+
+<p>"Byte-identical" is a mechanical fact, checked with one command:</p>
+<pre><code>git diff --quiet dev/v0.5.0 HEAD -- \
+  core/src/main/java/io/github/monadrome/parallelinscope/{Checkpoints,ScopedCallable,TaskExecutionContext,ExecutionPhaseHintFuture}.java \
+  &amp;&amp; echo IDENTICAL
+# → IDENTICAL</code></pre>
+
+<p>Each file holds one fact the hook design reads, so "identical" means each fact still holds:</p>
+
+<table>
+  <tr><th>File</th><th>What the hook relies on</th><th>Where in the handoff</th></tr>
+  <tr><td><code>Checkpoints</code></td>
+      <td>The single policy point <code>checkCancellationToken()</code>, the deadline backstop, and
+      <code>cancellation(...)</code>, which marks an acknowledgement only for a committed token. The hook must reuse these, not copy them.</td>
+      <td>§4.2 items 1–2</td></tr>
+  <tr><td><code>ScopedCallable</code></td>
+      <td>The <code>finally</code> in <code>call()</code> is the execution-exit point. That is where the kernel drops a forgotten registration.</td>
+      <td>§4.2 item 6</td></tr>
+  <tr><td><code>TaskExecutionContext</code></td>
+      <td>One instance per execution, held in a <code>ThreadLocal</code>. That is where the per-execution registration list lives.</td>
+      <td>§5.2</td></tr>
+  <tr><td><code>ExecutionPhaseHintFuture</code></td>
+      <td><code>interruptTask()</code>, the fallback attachment point, and the runner-interrupt handshake the default choice stays out of.</td>
+      <td>§4.3 fallback</td></tr>
+</table>
+
+<p class="small">What this sentence does not prove: that the callers of these files behave the same.
+<code>SlidingWindowSubmitter</code> and <code>TaskBatch</code> changed for <code>raceK</code>. They hand
+every race candidate the shared batch token, the same as for <code>map</code>, so the hook's view of
+"the current token" is unchanged.</p>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Sentence 2: listeners run after the CAS and before any cascade</h2>
+
+<p>This is the timing the hook depends on. Here is the whole method at the base commit:</p>
+
+<pre><code>private boolean transitionTo(State terminal) {
+    if (!state.compareAndSet(RUNNING, terminal)) {   // ① first-wins decision
+        return false;                                 //    losers change nothing
+    }
+    ParentCancellationLink link = parentCancellationLink;
+    if (link != null) link.releaseChild();            // ② let the parent forget us
+    RequestCancellationLink cancellation = requestCancellationLink;
+    if (cancellation != null) {                       // ③ detach the cancelOn source
+        cancellation.sever();
+        requestCancellationLink = null;
+    }
+    notifyStateListeners(terminal);                   // ④ listeners (the hook) run HERE
+    return true;
+}                                                     // ⑤ caller cascades only after return</code></pre>
+
+<p>Step ⑤ holds because the cascade is never inside <code>transitionTo</code>. Every caller follows the
+same pattern: <code>if (transitionTo(X)) { cascade }</code>. Pick a call site and step through it:</p>
+
+<div class="card">
+  <div class="row">
+    <label for="site">Call site:</label>
+    <select id="site"></select>
+  </div>
+  <div class="small" id="siteNote"></div>
+  <ol class="steps" id="steps"></ol>
+  <div class="row">
+    <button id="prev">◀ Back</button>
+    <button id="next" class="primary">Next step ▶</button>
+    <button id="reset">Reset</button>
+  </div>
+</div>
+
+<h3>Why "after the CAS" matters</h3>
+<p>The CAS makes the commit first-wins: exactly one source succeeds, and only the winner reaches step ④.
+That gives the hook "at most once per commit" without any lock. It also means a listener never sees a
+state that later changes.</p>
+
+<h3>Why "before any cascade" matters</h3>
+<p>The cascade cancels futures and interrupts runners. Since the hook runs first, it can close a socket
+before or alongside the interrupt, and never after a sibling has already been torn down. For
+<code>raceK</code> this is stricter than it needs to be. <code>design/batch-race.md</code> requires child
+tokens to learn of the decision before any loser is interrupted, and a listener runs before both, so the
+hook cannot disturb that ordering.</p>
+
+<p class="small">One caveat, recorded in §4.2 item 4: for a group member, the member's own token commits
+through <code>ParentCancellationLink.parentFinished()</code>. That happens in a listener on the parent's
+future, after the parent token's cascade has started. A member's hook can therefore run after a
+sibling's interrupt. The contract promises "at most once, promptly", not a particular order relative to the interrupt.</p>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. Sentence 3: the attachment point and §4 decisions stand</h2>
+
+<p>Sentence 3 follows from 1 and 2. Here is the default and its fallback, and why the default still wins:</p>
+
+<table>
+  <tr><th></th><th>Token listener (default)</th><th><code>interruptTask()</code> (fallback)</th></tr>
+  <tr><td>Fires for</td><td>Every committed state on this execution's token, including <code>QUORUM_REACHED</code></td><td>Only when the engine interrupts this runner</td></tr>
+  <tr><td>Thread</td><td>The committing thread (timer, sibling, winner, caller, self)</td><td>The cascading thread</td></tr>
+  <tr><td>Touches proven code</td><td>No. Reuses <code>addStateListener</code></td><td>Yes. Runs inside the runner-interrupt handshake window</td></tr>
+  <tr><td><code>raceK</code> order</td><td>Before child tokens and interrupts</td><td>After child tokens are notified</td></tr>
+  <tr><td>Changed by v0.6.0?</td><td>Gained one source; mechanism unchanged</td><td>Unchanged</td></tr>
+</table>
+
+<p>The §4 decisions (surface, semantics, rejected alternatives) only depend on facts that sentences 1 and 2
+re-confirmed. <code>raceK</code> added one source, one thread, and three tests. It changed no decision.</p>
+
+<div class="card finding">
+  <p><span class="tag warn">HONEST CORRECTION</span>Sentence 3 was too strong. Checking sentence 2
+  line by line exposed two facts the original §4.2 got wrong. They don't change the attachment point,
+  but they do change two semantics rules and add one. Each is a direct consequence of "the hook is a
+  state listener", so they would have bitten on v0.5.0 too.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Gap 1: listeners also hear <code>COMPLETED</code></h2>
+
+<p>Look at the first call site in the stepper: <code>joinOutcome</code>'s <code>onSuccess</code> calls
+<code>transitionTo(COMPLETED)</code>. That runs the same step ④. A plain state listener would therefore
+run the user's abort action when the scope <em>succeeds</em>.</p>
+
+<pre><code>// Wrong: aborts on success too
+token.addStateListener(state -&gt; hook.run());
+
+// Right (handoff §4.2 item 3)
+token.addStateListener(state -&gt; {
+    if (state.shouldInterruptCurrentThread()) {   // false for RUNNING and COMPLETED only
+        fireOnce();
+    }
+});</code></pre>
+
+<p>Would it happen in practice? For a batch, every element has already exited before the shared token
+reaches <code>COMPLETED</code>, and exit removes registrations. So the bug would be latent. A group member
+token is less clear-cut, and the filter costs one comparison. The handoff now requires the filter and adds
+test 18 for it.</p>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. Gap 2: register and commit can interleave</h2>
+
+<p>The original handoff said a listener added after the token leaves <code>RUNNING</code> is never invoked,
+so a registration that loses the race can simply throw "and never run the hook". The second half does not
+hold. <code>stateListeners</code> is a <code>CopyOnWriteArrayList</code>. Its iterator takes a snapshot
+when iteration <em>starts</em>, which is step ④, after the CAS. A listener added between the CAS and
+step ④ is in the snapshot.</p>
+
+<p>Two threads, five events. <strong>R</strong> is the task registering a hook, <strong>C</strong> is a
+source committing cancellation:</p>
+<ul>
+  <li><code>R1</code> check state · <code>R2</code> add listener · <code>R3</code> re-read state</li>
+  <li><code>C1</code> CAS to terminal · <code>C2</code> snapshot the listener list and notify</li>
+</ul>
+<p>There are 10 possible interleavings. Click a row to see it, and toggle the re-read to see why it exists.</p>
+
+<div class="card">
+  <div class="row">
+    <label><input type="checkbox" id="reread" checked> Re-read after adding (R3)</label>
+    <label><input type="checkbox" id="once" checked> Once-flag on the hook</label>
+  </div>
+  <div class="lanes">
+    <div class="lane"><h4>R: task thread calling onCancellation</h4><div id="laneR"></div></div>
+    <div class="lane"><h4>C: committing thread</h4><div id="laneC"></div></div>
+  </div>
+  <table id="ilv">
+    <thead><tr><th>#</th><th>Order</th><th>Hook ran?</th><th><code>onCancellation</code></th><th>Verdict</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p class="small" id="ilvNote"></p>
+</div>
+
+<h3>What the simulator shows</h3>
+<ul>
+  <li><strong>Without the re-read</strong>, the order <code>C1 C2 R2</code> (after <code>R1</code> passed) is a
+  lost wakeup. The listener misses the snapshot, the call returns normally, and the task then blocks
+  in a call nobody will abort. That's why the re-read is required.</li>
+  <li><strong>With the re-read</strong>, the bad cases go away, but <code>R2 C1 C2 R3</code> runs the hook
+  <em>and</em> throws. That is harmless (the guarded call never starts), but the contract cannot promise "never runs".
+  The handoff now says: when <code>onCancellation</code> throws, the hook ran at most once and may have run.</li>
+  <li><strong>The once-flag</strong> (<code>ARMED → FIRED</code> or <code>ARMED → DISARMED</code>, one CAS
+  wins) keeps "at most once" true when the listener, <code>close()</code>, the re-read path, and exit
+  removal race each other.</li>
+</ul>
+
+<h3>The window the library cannot close</h3>
+<p>One more ordering is outside the simulator: the commit lands <em>after</em> <code>onCancellation</code>
+returns and <em>before</em> the guarded call starts. The hook then runs on an idle resource:</p>
+
+<div class="card">
+  <div class="row">
+    <button data-abort="cancel">Hook uses Statement.cancel()</button>
+    <button data-abort="close">Hook uses Statement.close()</button>
+  </div>
+  <ol class="steps" id="abortSteps">
+    <li class="done">Task: <code>onCancellation(hook)</code> returns normally</li>
+    <li class="done">Deadline commits <code>TIMEOUT</code>; hook runs on the timer thread</li>
+    <li class="done" id="abortA">…</li>
+    <li class="done">Task: <code>statement.executeQuery(sql)</code></li>
+    <li class="done" id="abortB">…</li>
+  </ol>
+</div>
+
+<p>Most drivers apply <code>Statement.cancel()</code> only to a statement that is currently running,
+so it is a <strong>one-shot</strong> abort. <code>close()</code> is <strong>sticky</strong>: the resource
+stays unusable. The handoff now requires that hooks make the resource unusable (§4.2 item 10) and that
+the primary example use a sticky abort. The same window already exists between any
+<code>checkpoint()</code> and the next uninterruptible call, so this is not new risk. The library just
+has to say it plainly.</p>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Check yourself</h2>
+
+<div class="quiz" id="quiz"></div>
+
+<details>
+  <summary>Sources used for this page</summary>
+  <ul class="small">
+    <li><code>core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java</code> at
+    <code>b53bd330</code>: <code>transitionTo</code>, <code>notifyStateListeners</code>, <code>bindOutcome</code>,
+    <code>joinOutcome</code>, <code>bindRace</code>, <code>cancel</code>, <code>timeoutCancel</code>,
+    <code>failFastCancel</code>, <code>ParentCancellationLink.parentFinished</code>, <code>State.shouldInterruptCurrentThread</code>.</li>
+    <li><code>git diff dev/v0.5.0 HEAD</code> for the four identical files and the changed token files.</li>
+    <li><code>design/batch-race.md</code> for the child-tokens-before-interrupt order.</li>
+    <li>The handoff, <code>HANDOFF.md</code> in this folder, §3 and §4.2, revised alongside this page.</li>
+  </ul>
+</details>
+
+</main>
+
+<script>
+// ---------- Section 3: call-site stepper ----------
+const SITES = [
+  { name: "joinOutcome · onSuccess → COMPLETED", who: "last element's completion thread",
+    note: "A normal successful settle. Listeners run with COMPLETED; there is no cascade. See Gap 1.",
+    cascade: null, state: "COMPLETED" },
+  { name: "joinOutcome · onFailure → FAIL_FAST", who: "failing sibling's completion thread",
+    note: "Default join policy: one failure decides the scope.", cascade: "cancelBoundWork(allFutures)", state: "FAIL_FAST" },
+  { name: "bindRace · commitDecisionWith → QUORUM_REACHED / FAIL_FAST", who: "k-th winner's (or deciding miss's) completion thread",
+    note: "New in v0.6.0. The race completes and child tokens are notified first; then the returned Runnable runs cancelBoundWork.",
+    cascade: "race completes → futureToken → child tokens → cancelBoundWork(allFutures)", state: "QUORUM_REACHED" },
+  { name: "bindOutcome · already-expired deadline → TIMEOUT", who: "the thread calling bind (admission)",
+    note: "Deadline already spent when the scope is bound. Nothing has run yet, so no execution has registered a hook.",
+    cascade: "cancelBoundWork(allFutures); futureToken.setException(...)", state: "TIMEOUT" },
+  { name: "bindOutcome · timer action → TIMEOUT", who: "the runtime's deadline scheduler",
+    note: "if (transitionTo(TIMEOUT) || losingTimerCascades) cancelBoundWork(...). A race passes losingTimerCascades = false.",
+    cascade: "cancelBoundWork(allFutures)", state: "TIMEOUT" },
+  { name: "cancel() / cancelFromCaller() → CANCELLED", who: "the cancelOn source's completing thread",
+    note: "Request cancellation. cancelFromCaller sets a flag and calls cancel().", cascade: "futureToken.cancel(true)", state: "CANCELLED" },
+  { name: "timeoutCancel() → TIMEOUT", who: "timer, group escalation, or the task itself via the checkpoint backstop",
+    note: "Also the backstop path: a Checkpoints call that sees an expired deadline commits it on the task's own thread.",
+    cascade: "futureToken.cancel(true)", state: "TIMEOUT" },
+  { name: "failFastCancel() → FAIL_FAST", who: "group member failure handling",
+    note: "Commits FAIL_FAST before cancelling.", cascade: "futureToken.cancel(true)", state: "FAIL_FAST" },
+  { name: "ParentCancellationLink.parentFinished() → PROPAGATED_CANCELLED", who: "the parent future's completion thread",
+    note: "A child token (nested scope or group member) learns its parent ended. This runs inside the parent's cascade, so the child's listeners can run after a sibling's interrupt.",
+    cascade: "child.futureToken.cancel(true)", state: "PROPAGATED_CANCELLED" },
+];
+
+const siteSel = document.getElementById("site");
+SITES.forEach((s, i) => { const o = document.createElement("option"); o.value = i; o.textContent = s.name; siteSel.appendChild(o); });
+let step = 0;
+function buildSteps() {
+  const s = SITES[siteSel.value];
+  document.getElementById("siteNote").textContent = s.note;
+  const items = [
+    [`Source decides to commit <code>${s.state}</code>`, s.who, ""],
+    ["① <code>state.compareAndSet(RUNNING, " + s.state + ")</code>, which only one source wins", "", ""],
+    ["② <code>parentCancellationLink.releaseChild()</code>", "", ""],
+    ["③ <code>requestCancellationLink.sever()</code>", "", ""],
+    ["④ <code>notifyStateListeners(" + s.state + ")</code>: <strong>the hook runs here</strong>" +
+      (s.state === "COMPLETED" ? " (unless it filters COMPLETED)" : ""), "same thread as the source", "hook"],
+    ["<code>return true</code>", "", ""],
+    [s.cascade ? "⑤ Caller cascades: <code>" + s.cascade + "</code>" : "⑤ No cascade on success", "", ""],
+    [s.cascade ? "Running executions are interrupted; un-started ones are skipped" : "Scope result freezes", "", ""],
+  ];
+  const ol = document.getElementById("steps");
+  ol.innerHTML = "";
+  items.forEach(([t, who, cls]) => {
+    const li = document.createElement("li");
+    if (cls) li.classList.add(cls);
+    li.innerHTML = t + (who ? ` <span class="who">· ${who}</span>` : "");
+    ol.appendChild(li);
+  });
+  step = 0; paint();
+}
+function paint() {
+  const lis = document.querySelectorAll("#steps li");
+  lis.forEach((li, i) => { li.classList.toggle("done", i < step); li.classList.toggle("now", i === step); });
+  document.getElementById("prev").disabled = step === 0;
+  document.getElementById("next").disabled = step >= lis.length - 1;
+}
+siteSel.onchange = buildSteps;
+document.getElementById("next").onclick = () => { step++; paint(); };
+document.getElementById("prev").onclick = () => { step--; paint(); };
+document.getElementById("reset").onclick = () => { step = 0; paint(); };
+buildSteps();
+
+// ---------- Section 6: interleaving simulator ----------
+function interleavings() {
+  const out = [];
+  for (let a = 0; a < 5; a++) for (let b = a + 1; b < 5; b++) {
+    const seq = []; let r = 1;
+    for (let i = 0; i < 5; i++) seq.push(i === a ? "C1" : i === b ? "C2" : "R" + (r++));
+    out.push(seq);
+  }
+  return out;
+}
+function simulate(seq, reread, once) {
+  let state = "RUNNING", registered = false, threw = false, returned = false, runs = 0, stopped = false;
+  for (const e of seq) {
+    if (e === "C1") state = "TERMINAL";
+    else if (e === "C2") { if (registered) runs++; }
+    else if (stopped) continue;
+    else if (e === "R1") { if (state !== "RUNNING") { threw = true; stopped = true; } }
+    else if (e === "R2") registered = true;
+    else if (e === "R3") {
+      if (reread && state !== "RUNNING") { threw = true; registered = false; }
+      else returned = true;
+      stopped = true;
+    }
+  }
+  if (!reread && !threw) returned = true;
+  // exit removal / close() racing a fired hook would double-run without the once-flag
+  let doubleRisk = !once && runs > 0;
+  let verdict, cls;
+  if (returned && runs === 0 && seq.indexOf("C1") < 5 && state === "TERMINAL") {
+    verdict = "Lost wakeup: returned, hook never runs, call will block"; cls = "bad";
+  } else if (threw && runs > 0) {
+    verdict = "Hook ran and registration threw: harmless, now permitted"; cls = "warn";
+  } else if (threw) {
+    verdict = "Threw, hook not run: clean"; cls = "ok";
+  } else {
+    verdict = "Returned; hook ran on commit: correct"; cls = "ok";
+  }
+  if (doubleRisk) { verdict += " · without once-flag, close()/exit racing the listener can run it twice"; if (cls === "ok") cls = "warn"; }
+  return { runs, threw, returned, verdict, cls };
+}
+const ILV = interleavings();
+let selIlv = 0;
+function renderIlv() {
+  const reread = document.getElementById("reread").checked;
+  const once = document.getElementById("once").checked;
+  const tb = document.querySelector("#ilv tbody");
+  tb.innerHTML = "";
+  ILV.forEach((seq, i) => {
+    const shown = reread ? seq : seq.filter(e => e !== "R3");
+    const r = simulate(seq, reread, once);
+    const tr = document.createElement("tr");
+    tr.className = "clickable" + (i === selIlv ? " sel" : "");
+    tr.innerHTML = `<td>${i + 1}</td><td><code>${shown.join(" ")}</code></td><td>${r.runs ? "yes" : "no"}</td>` +
+      `<td>${r.threw ? "throws" : "returns"}</td><td class="outcome ${r.cls}">${r.verdict}</td>`;
+    tr.onclick = () => { selIlv = i; renderIlv(); };
+    tb.appendChild(tr);
+  });
+  const seq = reread ? ILV[selIlv] : ILV[selIlv].filter(e => e !== "R3");
+  const lane = (p) => seq.map((e, k) => e.startsWith(p) ? `<span class="ev on">${k + 1}. ${e}</span>` : `<span class="ev">${k + 1}. ·</span>`).join("");
+  document.getElementById("laneR").innerHTML = lane("R");
+  document.getElementById("laneC").innerHTML = lane("C");
+  const bad = ILV.filter(s => simulate(s, reread, once).cls === "bad").length;
+  document.getElementById("ilvNote").textContent = bad
+    ? `${bad} interleaving(s) lose the wakeup. Turn the re-read back on.`
+    : "No interleaving loses the wakeup.";
+}
+document.getElementById("reread").onchange = renderIlv;
+document.getElementById("once").onchange = renderIlv;
+renderIlv();
+
+// ---------- Section 6: sticky vs one-shot ----------
+document.querySelectorAll("[data-abort]").forEach(b => b.onclick = () => {
+  const sticky = b.dataset.abort === "close";
+  document.getElementById("abortA").innerHTML = sticky
+    ? "Hook: <code>statement.close()</code>, so the statement is now unusable"
+    : "Hook: <code>statement.cancel()</code>, but nothing is running, so the driver does nothing";
+  document.getElementById("abortB").innerHTML = sticky
+    ? '<span class="outcome ok">Fails at once with SQLException → catch, propagateCancellation, rethrow → FINE log</span>'
+    : '<span class="outcome bad">Runs and blocks until the driver\'s query timeout. The cancellation is lost.</span>';
+});
+document.querySelector('[data-abort="cancel"]').click();
+
+// ---------- Section 7: quiz ----------
+const QUIZ = [
+  { q: "A raceK loser is blocked in a socket read with a hook registered. Which thread runs the hook?",
+    a: ["The loser's own thread, after the interrupt wakes it", "The k-th winner's completion thread, inside transitionTo", "A dedicated hook executor"],
+    c: 1, why: "bindRace commits QUORUM_REACHED from the thread that delivered the k-th success, and listeners run synchronously in step ④. That is why hooks must not block." },
+  { q: "Why does sentence 2 say \"after the CAS\"?",
+    a: ["So only the winning source runs listeners, giving at most once per commit without a lock", "So listeners can veto the cancellation", "So the interrupt arrives before the hook"],
+    c: 0, why: "Losers return false at ① and never reach ④." },
+  { q: "Without the re-read (R3), what can go wrong?",
+    a: ["The hook runs twice", "onCancellation returns normally but the hook never runs: a lost wakeup", "Nothing, because the CopyOnWriteArrayList prevents it"],
+    c: 1, why: "R1 passes, then C1 and C2 finish before R2 adds the listener. The snapshot missed it, and nobody re-checks." },
+  { q: "Why does the handoff now prefer Statement.close() over Statement.cancel() in examples?",
+    a: ["close() is faster", "cancel() is deprecated", "close() is sticky, so a commit that lands before the query starts still makes the query fail"],
+    c: 2, why: "Most drivers apply cancel() only to a running statement. A hook that fires early would do nothing, and the query would then block." },
+  { q: "Which v0.6.0 change could have invalidated the attachment point, and didn't?",
+    a: ["The new bindOutcome shared by bind and bindRace", "Removing TaskExitObservation.enqueued()", "The delivery-path rules in AGENTS.md"],
+    c: 0, why: "bindOutcome restructured the deadline and commit paths. Every path still goes through transitionTo, then cascade." },
+];
+const qz = document.getElementById("quiz");
+QUIZ.forEach((item, qi) => {
+  const d = document.createElement("div"); d.className = "q card";
+  d.innerHTML = `<strong>${qi + 1}. ${item.q}</strong>` +
+    item.a.map((t, ai) => `<label><input type="radio" name="q${qi}" value="${ai}"> ${t}</label>`).join("") +
+    `<div class="fb"></div>`;
+  d.querySelectorAll("input").forEach(inp => inp.onchange = () => {
+    const fb = d.querySelector(".fb"); const ok = +inp.value === item.c;
+    fb.className = "fb show outcome " + (ok ? "ok" : "bad");
+    fb.innerHTML = (ok ? "Correct. " : "Not quite. ") + `<span style="font-weight:400;color:var(--fg)">${item.why}</span>`;
+  });
+  qz.appendChild(d);
+});
+</script>
+</body>
+</html>

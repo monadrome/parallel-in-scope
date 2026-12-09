@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learn TaskExitObservation (parallel-in-scope 0.6.0-SNAPSHOT)</title>
+<style>
+  :root {
+    --bg:#fbfbfa; --fg:#1d1d1f; --muted:#5f6368; --card:#fff; --line:#e3e3e0; --code:#f2f2ef; --accent:#0969da;
+    --win:#c9ccd1; --queue:#f2b84b; --run:#4a8fe7; --fail:#d1453b; --stub:#8a63d2; --ok:#1a7f37;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111317; --fg:#e6e6e6; --muted:#9aa0a6; --card:#1a1d23; --line:#2c3038; --code:#23272e; --accent:#58a6ff; --win:#4b5059; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.6 -apple-system,"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:1080px; margin:0 auto; padding:28px 20px 80px; }
+  h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:20px; margin:0 0 8px; }
+  .sub,.note { color:var(--muted); } .note { font-size:13px; }
+  code { background:var(--code); padding:1px 5px; border-radius:4px; font-size:13px; }
+  pre { background:var(--code); padding:12px 14px; border-radius:8px; overflow:auto; font-size:13px; line-height:1.5; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin:18px 0; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:760px){ .grid2{ grid-template-columns:1fr; } }
+  .box { border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .box h3 { margin:0 0 6px; font-size:15px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; white-space:nowrap; }
+  th { color:var(--muted); font-weight:600; }
+  td.wrap { white-space:normal; }
+  .controls { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px 18px; margin:10px 0; }
+  .controls label { font-size:13px; display:flex; flex-direction:column; gap:2px; }
+  .controls output { font-weight:600; }
+  .presets button, .quiz button { font:inherit; font-size:13px; padding:5px 11px; margin:3px 4px 3px 0; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  .presets button:hover { border-color:var(--accent); }
+  .legend span { display:inline-flex; align-items:center; gap:5px; margin-right:14px; font-size:13px; }
+  .sw { width:14px; height:10px; border-radius:2px; display:inline-block; }
+  svg text { font-size:11px; fill:var(--fg); }
+  .pill { display:inline-block; padding:0 7px; border-radius:10px; font-size:12px; font-weight:600; color:#fff; }
+  .SUCCESS{background:var(--ok);} .FAILED{background:var(--fail);} .CANCELLED{background:#6e7781;}
+  .null { color:var(--fail); font-weight:600; }
+  .strike { text-decoration:line-through; color:var(--muted); }
+  .hl { background:rgba(242,184,75,.25); }
+  .taskopts { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  .taskopt { border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:12px; }
+  .taskopt select { font-size:12px; }
+  details summary { cursor:pointer; font-weight:600; }
+  .answer { display:none; margin-top:6px; padding:8px 10px; border-left:3px solid var(--accent); background:var(--code); border-radius:4px; }
+  .verdict { font-size:14px; margin:8px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>TaskExitObservation, from zero</h1>
+<p class="sub">Covers <code>io.github.monadrome.parallelinscope.TaskExitObservation</code> on <code>dev/v0.6.0</code>, read from its source and Javadoc. The simulator in section 3 is a teaching model of the library's rules, not the library itself: timings are idealized milliseconds.</p>
+
+<section class="card">
+  <h2>1. Two questions you ask after a task ends</h2>
+  <p>You call <code>par.map(...)</code> or <code>group(...).runAll()</code>. It blocks, then returns a frozen result. For every task inside it, the result answers two different questions with two different objects:</p>
+  <div class="grid2">
+    <div class="box">
+      <h3><code>ImmediateResult&lt;T&gt;</code>: what happened?</h3>
+      <p>The logical outcome: <code>SUCCESS</code> with a value, <code>FAILED</code> with a cause, or <code>CANCELLED</code> with a reason. It is fixed the moment the task's future becomes terminal.</p>
+      <p>Read it through <code>batch.results()</code> or <code>group.resultOf(key)</code>. Always present.</p>
+    </div>
+    <div class="box">
+      <h3><code>TaskExitObservation&lt;T&gt;</code>: how did it run?</h3>
+      <p>A telemetry snapshot: when the task was submitted, started, and ended, the same termination, the value or throwable. It is published only after the task's code has actually exited (or was prevented from ever starting), so its end time is final.</p>
+      <p>Read it through <code>batch.completions()</code>, <code>group.members()</code>, or <code>terminal()</code>. It can be missing.</p>
+    </div>
+  </div>
+  <p>Why two objects? A cancelled task's result becomes <code>CANCELLED</code> immediately, but its code may still be unwinding after the interrupt, or ignoring it entirely. The library will not fake an end time, so the observation waits for the real exit. If the exit does not happen before the call returns, the observation is missing: a <code>null</code> entry in <code>completions()</code> or an absent key in <code>members()</code>.</p>
+</section>
+
+<section class="card">
+  <h2>2. What one observation contains</h2>
+  <table>
+    <thead><tr><th>Accessor</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>taskName()</code></td><td class="wrap">The batch name (<code>BatchOptions.timeout("prices", …)</code>) for a batch element; the member name for a group member.</td></tr>
+      <tr><td><code>unitId()</code></td><td class="wrap">Identity of the task unit. Every element of one batch shares one id; each group member and each combine has its own.</td></tr>
+      <tr><td><code>groupId()</code></td><td class="wrap">Null on every record you can reach publicly. Only the library-internal group summary fills it.</td></tr>
+      <tr><td><code>taskIndex()</code></td><td class="wrap">The element's input index in a batch; 0 for group members.</td></tr>
+      <tr><td><code>submitTimeNanos()</code></td><td class="wrap"><code>System.nanoTime()</code> taken when the library <em>prepared</em> the task, before any waiting. All elements of a batch are prepared together at the start; a group run's members and combine share one reading taken when the run starts.</td></tr>
+      <tr><td><code>startTimeNanos()</code>, <code>endTimeNanos()</code></td><td class="wrap">Readings when the task's code started and exited. Both are 0 when the task never started.</td></tr>
+      <tr><td><code>waitTime()</code></td><td class="wrap"><code>start − submit</code>, or zero if never started. Documented as "queue wait", but it includes every delay before the task ran: waiting for a sliding-window slot and waiting in the executor's queue (see section 3).</td></tr>
+      <tr><td><code>executionTime()</code></td><td class="wrap"><code>end − start</code>, or zero if never started.</td></tr>
+      <tr><td><code>totalTime()</code></td><td class="wrap"><code>end − submit</code>, or zero if never started.</td></tr>
+      <tr><td><code>termination()</code>, <code>successful()</code></td><td class="wrap">The same <code>TaskTermination</code> as the task's <code>ImmediateResult</code>: one verdict per task.</td></tr>
+      <tr><td><code>result()</code></td><td class="wrap">The value on success (may be null even then). Do not use null to classify; use <code>successful()</code>.</td></tr>
+      <tr><td><code>failure()</code></td><td class="wrap">The throwable for any non-success: the exception your code threw, or normally a <code>LeanCancellationException</code> naming the cancellation reason. Detail, not verdict.</td></tr>
+      <tr><td><span class="strike"><code>enqueued()</code></span></td><td class="wrap"><code>waitTime() &gt; 3 ms</code>. Shipped in 0.5.0; PR #105 removes it. Section 3 shows why it misleads.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>3. Simulator: a batch from start to return</h2>
+  <p>A batch of elements runs on a pool. The library keeps at most <b>parallelism</b> elements handed to the executor at once (the sliding window); the executor runs at most <b>threads</b> at once and queues the rest. Change the settings or pick a scenario, then read the timeline and the <code>completions()</code> table under it.</p>
+  <div class="presets">
+    Scenarios:
+    <button data-preset="happy">Happy path</button>
+    <button data-preset="window">Wait in the window</button>
+    <button data-preset="queue">Wait in the executor queue</button>
+    <button data-preset="failfast">One element fails (fail-fast)</button>
+    <button data-preset="awaitall">One fails (AWAIT_ALL)</button>
+    <button data-preset="stubborn">Deadline + task ignoring interrupt</button>
+    <button data-preset="grace">Same, with closeGrace</button>
+  </div>
+  <p id="presetNote" class="note"></p>
+  <div class="controls">
+    <label>Elements <output id="nOut"></output><input id="n" type="range" min="1" max="10" value="6"></label>
+    <label>parallelism (window) <output id="pOut"></output><input id="p" type="range" min="1" max="10" value="6"></label>
+    <label>Pool threads <output id="tOut"></output><input id="t" type="range" min="1" max="10" value="6"></label>
+    <label>Deadline (ms) <output id="dOut"></output><input id="d" type="range" min="100" max="2000" step="50" value="2000"></label>
+    <label>closeGrace
+      <select id="g"><option value="unset">unset (remaining deadline)</option><option value="0">0 ms</option><option value="200">200 ms</option><option value="500">500 ms</option><option value="1000">1000 ms</option></select></label>
+    <label>Join policy
+      <select id="jp"><option>FAIL_FAST</option><option>AWAIT_ALL</option></select></label>
+  </div>
+  <div class="note">Per element: duration in ms, and behavior.</div>
+  <div id="taskopts" class="taskopts"></div>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--win)"></i>waiting for a window slot (library)</span>
+    <span><i class="sw" style="background:var(--queue)"></i>waiting in executor queue</span>
+    <span><i class="sw" style="background:var(--run)"></i>running</span>
+    <span><i class="sw" style="background:var(--fail)"></i>threw</span>
+    <span><i class="sw" style="background:var(--stub)"></i>still running after its result was cancelled</span>
+    <span>✕ result became terminal</span>
+  </div>
+  <svg id="gantt" width="100%" height="200"></svg>
+  <p class="verdict" id="verdict"></p>
+  <table>
+    <thead><tr><th>i</th><th>termination()</th><th>submit</th><th>start</th><th>end</th><th>waitTime()</th><th>executionTime()</th><th>totalTime()</th><th>of which: window / queue</th><th><span class="strike">enqueued()</span></th></tr></thead>
+    <tbody id="tbl"></tbody>
+  </table>
+  <p class="note">Readings are shown as <code>t0 + ms</code>, where t0 is the moment the batch was prepared. Real readings are raw <code>System.nanoTime()</code> values. The "window / queue" column is not available from the API; the simulator shows it so you can see what <code>waitTime()</code> adds together.</p>
+</section>
+
+<section class="card">
+  <h2>4. Groups: same record, two differences</h2>
+  <p>A group (<code>runtime.group("profile", timeout).par(...).par(...).combineValues(...).runAll()</code>) gives you <code>members()</code> keyed by member name and <code>terminal()</code> for the combine. Two things differ from a batch:</p>
+  <ul>
+    <li>Every member and the combine share one <code>submitTimeNanos()</code>, taken when the run starts.</li>
+    <li>The combine runs only after every member succeeded, so its <code>waitTime()</code> includes the members' execution.</li>
+  </ul>
+  <div class="controls">
+    <label>member "user" duration <output id="m1Out"></output><input id="m1" type="range" min="10" max="800" step="10" value="300"></label>
+    <label>member "account" duration <output id="m2Out"></output><input id="m2" type="range" min="10" max="800" step="10" value="120"></label>
+    <label>combine duration <output id="cOut"></output><input id="c" type="range" min="10" max="300" step="10" value="40"></label>
+  </div>
+  <svg id="ggantt" width="100%" height="110"></svg>
+  <table><thead><tr><th>record</th><th>where</th><th>taskIndex()</th><th>waitTime()</th><th>executionTime()</th></tr></thead><tbody id="gtbl"></tbody></table>
+  <p class="note">Model assumes threads are free, so members start at once. A busy pool would add executor-queue time on top.</p>
+</section>
+
+<section class="card">
+  <h2>5. Using it: the metrics loop</h2>
+<pre><code>TaskBatchResult&lt;Account&gt; batch = httpPar.map(accountIds, this::fetchAccount,
+        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+for (TaskExitObservation&lt;Account&gt; obs : batch.completions()) {
+    if (obs == null) continue;              // exit not confirmed before return: no fake timing
+    metrics.record(obs.taskName(),
+            obs.termination().kind(),         // SUCCESS / FAILED / CANCELLED
+            obs.waitTime(),                   // window wait + executor queue wait
+            obs.executionTime());
+}
+if (!batch.executionExitConfirmed()) {
+    log.warn("still running: " + batch.unexitedExecutions());  // do not release shared resources yet
+}</code></pre>
+  <p>For a group: iterate <code>result.members()</code> (name → observation) and read <code>result.terminal()</code> for the combine.</p>
+</section>
+
+<section class="card quiz">
+  <h2>6. Check yourself</h2>
+  <div class="q"><p><b>Q1.</b> A batch returned. Element 3's result is <code>CANCELLED</code>, and <code>completions().get(3)</code> is <code>null</code>. What does that tell you?</p>
+    <button>Show answer</button><div class="answer">Its result was cancelled, but its code had not exited when <code>map</code> returned (for example it ignored the interrupt and the cleanup wait ran out). It will appear in <code>unexitedExecutions()</code>, and <code>executionExitConfirmed()</code> is false. Try the "Deadline + task ignoring interrupt" scenario.</div></div>
+  <div class="q"><p><b>Q2.</b> Element 5 shows <code>waitTime() = 400 ms</code>. Was the pool overloaded?</p>
+    <button>Show answer</button><div class="answer">Not necessarily. With <code>parallelism(2)</code> on an idle 6-thread pool, element 5 waits for window slots while the executor queue stays empty. <code>waitTime()</code> cannot tell the two apart. Compare "Wait in the window" with "Wait in the executor queue".</div></div>
+  <div class="q"><p><b>Q3.</b> Is <code>obs.failure() != null</code> a good test for "this task failed"?</p>
+    <button>Show answer</button><div class="answer">No. Cancelled tasks also carry a throwable (normally a <code>LeanCancellationException</code>). Use <code>obs.termination().kind() == FAILED</code>, or <code>successful()</code> for success.</div></div>
+  <div class="q"><p><b>Q4.</b> Why is <code>enqueued()</code> being removed?</p>
+    <button>Show answer</button><div class="answer">It was exactly <code>waitTime() &gt; 3 ms</code>. The 3 ms was a library calibration value that could change between releases, and a <code>true</code> did not mean the executor queue was involved, because <code>waitTime()</code> also counts window wait. Your own threshold on <code>waitTime()</code> gives the same answer without the misleading name.</div></div>
+</section>
+</main>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const MAXN = 10;
+  let tasks = [];
+  for (let i = 0; i < MAXN; i++) tasks.push({ dur: 200 + (i % 3) * 100, mode: "ok" });
+
+  function renderTaskOpts() {
+    const n = +$("n").value, box = $("taskopts");
+    box.innerHTML = "";
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement("div");
+      d.className = "taskopt";
+      d.innerHTML = '#' + i + ' <input type="number" min="10" max="1500" step="10" value="' + tasks[i].dur +
+        '" style="width:62px"> ms <select><option value="ok">ok</option><option value="fail">throws</option>' +
+        '<option value="stubborn">ignores interrupt</option></select>';
+      d.querySelector("input").addEventListener("input", (e) => { tasks[i].dur = Math.max(10, +e.target.value || 10); run(); });
+      const sel = d.querySelector("select"); sel.value = tasks[i].mode;
+      sel.addEventListener("change", (e) => { tasks[i].mode = e.target.value; run(); });
+      box.appendChild(d);
+    }
+  }
+
+  function simulate(cfg) {
+    const n = cfg.n, P = cfg.p, T = cfg.t, D = cfg.d, policy = cfg.jp;
+    const S = [];
+    for (let i = 0; i < n; i++) S.push({ i, dur: tasks[i].dur, mode: tasks[i].mode,
+      submit: null, start: null, end: null, settle: null, term: null, reason: null, exit: null });
+    let nextToSubmit = 0, queue = [], running = [], scopeCancel = null;
+    const submit = (t) => { const s = S[nextToSubmit++]; s.submit = t; queue.push(s); };
+    for (let k = 0; k < Math.min(P, n); k++) submit(0);
+    function cancelAll(t, reason) {
+      if (scopeCancel) return;
+      scopeCancel = { t, reason };
+      S.forEach((s) => {
+        if (s.settle !== null) return;
+        s.settle = t; s.term = "CANCELLED"; s.reason = reason;
+        if (s.start === null) { s.exit = t; }               // never started: prevented from starting
+        else if (s.mode !== "stubborn") { s.end = t; s.exit = t; running = running.filter((r) => r !== s); }
+      });
+      queue = [];
+    }
+    let t = 0, limit = 6000;
+    const allSettled = () => S.every((s) => s.settle !== null);
+    for (; t <= limit; t++) {
+      // natural completions
+      running.slice().forEach((s) => {
+        if (s.start + s.dur === t) {
+          running = running.filter((r) => r !== s);
+          s.end = t; s.exit = t;
+          if (s.settle === null) {
+            s.settle = t;
+            if (s.mode === "fail") { s.term = "FAILED"; s.reason = "USER_CODE_FAILURE"; }
+            else { s.term = "SUCCESS"; }
+            if (s.term === "FAILED" && policy === "FAIL_FAST") cancelAll(t, "ABORTED_BY_FAIL_FAST");
+            else if (!scopeCancel && nextToSubmit < n) submit(t);      // refill the window
+          }
+        }
+      });
+      if (t === D && !allSettled()) cancelAll(t, "DEADLINE_EXCEEDED");
+      while (running.length < T && queue.length) { const s = queue.shift(); s.start = t; running.push(s); }
+      if (allSettled() && running.length === 0) break;
+      if (allSettled() && cfg.returnAt !== undefined && t >= cfg.returnAt) break;
+    }
+    const settleAll = Math.max(...S.map((s) => s.settle));
+    const graceMs = cfg.g === "unset" ? Math.max(0, D - settleAll) : +cfg.g;
+    const lastExit = Math.max(...S.map((s) => s.exit === null ? s.start + s.dur : s.exit));
+    const ret = Math.max(settleAll, Math.min(settleAll + graceMs, lastExit));
+    S.forEach((s) => { if (s.exit === null) s.exit = s.start + s.dur; s.observed = s.exit <= ret; });
+    return { S, settleAll, ret, graceMs, D, scopeCancel };
+  }
+
+  function fmt(ms) { return "t0 + " + ms + " ms"; }
+
+  function draw(res) {
+    const svg = $("gantt"), S = res.S, rowH = 22, top = 22, left = 34;
+    const width = svg.clientWidth || 900;
+    const tmax = Math.max(res.ret, ...S.map((s) => s.exit), res.D <= Math.max(res.ret, 1) * 1.3 ? res.D : 0) * 1.08 + 10;
+    const x = (ms) => left + (ms / tmax) * (width - left - 12);
+    let h = top + S.length * rowH + 26;
+    svg.setAttribute("height", h);
+    let out = "";
+    const line = (ms, label, color) => {
+      out += '<line x1="' + x(ms) + '" x2="' + x(ms) + '" y1="12" y2="' + (h - 18) + '" stroke="' + color + '" stroke-dasharray="4 3"/>' +
+        '<text x="' + (x(ms) + 3) + '" y="11">' + label + '</text>';
+    };
+    S.forEach((s, r) => {
+      const y = top + r * rowH;
+      out += '<text x="4" y="' + (y + 13) + '">#' + s.i + '</text>';
+      const bar = (a, b, color, extra) => { if (b > a) out += '<rect x="' + x(a) + '" y="' + y + '" width="' + Math.max(1, x(b) - x(a)) + '" height="15" rx="2" fill="' + color + '" ' + (extra || "") + '/>'; };
+      const subT = s.submit === null ? s.settle : s.submit;
+      if (s.start === null) {
+        bar(0, subT, "var(--win)");
+        if (s.submit !== null) bar(s.submit, s.settle, "var(--queue)");
+      } else {
+        bar(0, s.submit, "var(--win)");
+        bar(s.submit, s.start, "var(--queue)");
+        const runEnd = s.term === "CANCELLED" ? s.settle : s.end;
+        bar(s.start, runEnd, s.term === "FAILED" ? "var(--fail)" : "var(--run)");
+        if (s.term === "CANCELLED" && s.mode === "stubborn") bar(s.settle, s.exit, "var(--stub)", 'opacity="0.85"');
+      }
+      out += '<text x="' + (x(s.settle) - 4) + '" y="' + (y + 12) + '" style="font-weight:700">✕</text>';
+    });
+    if (res.D < tmax) line(res.D, "deadline", "var(--fail)");
+    line(res.ret, "map() returns", "var(--ok)");
+    svg.innerHTML = out;
+  }
+
+  function table(res) {
+    const rows = res.S.map((s) => {
+      const term = '<span class="pill ' + s.term + '">' + s.term + '</span>' + (s.reason ? " " + s.reason : "");
+      if (!s.observed) {
+        return '<tr class="hl"><td>' + s.i + '</td><td>' + term + '</td><td colspan="8" class="null">completions().get(' + s.i +
+          ') == null: its code had not exited when map() returned (exits at ' + fmt(s.exit) + ')</td></tr>';
+      }
+      const started = s.start !== null;
+      const wait = started ? s.start : 0, exec = started ? s.end - s.start : 0, total = started ? s.end : 0;
+      const split = started ? (s.submit + " / " + (s.start - s.submit) + " ms") : "never started";
+      return "<tr><td>" + s.i + "</td><td>" + term + "</td><td>" + fmt(0) + "</td><td>" + (started ? fmt(s.start) : "0") +
+        "</td><td>" + (started ? fmt(s.end) : "0") + "</td><td>" + wait + " ms</td><td>" + exec + " ms</td><td>" + total +
+        " ms</td><td>" + split + '</td><td class="strike">' + (started && wait > 3) + "</td></tr>";
+    });
+    $("tbl").innerHTML = rows.join("");
+    const unexited = res.S.filter((s) => !s.observed);
+    const settleNote = res.scopeCancel ? "Scope cancelled at " + res.scopeCancel.t + " ms (" + res.scopeCancel.reason + "). " : "";
+    $("verdict").innerHTML = settleNote + "All results terminal at " + res.settleAll + " ms; cleanup wait budget " + res.graceMs +
+      " ms; <b>map() returns at " + res.ret + " ms</b>. executionExitConfirmed() = <b>" + (unexited.length === 0) + "</b>" +
+      (unexited.length ? ", unexitedExecutions() counts " + unexited.length + " under the batch name." : ".");
+  }
+
+  function cfg() { return { n: +$("n").value, p: +$("p").value, t: +$("t").value, d: +$("d").value, g: $("g").value, jp: $("jp").value }; }
+  function run() {
+    ["n", "p", "t", "d"].forEach((k) => $(k + "Out").textContent = $(k).value);
+    const res = simulate(cfg()); draw(res); table(res);
+  }
+
+  const presets = {
+    happy: { n: 6, p: 6, t: 6, d: 2000, g: "unset", jp: "FAIL_FAST", durs: [200, 300, 250, 150, 220, 180], modes: [], note: "Everything runs at once: waitTime() is ~0 and every observation is present." },
+    window: { n: 6, p: 2, t: 6, d: 2000, g: "unset", jp: "FAIL_FAST", durs: [200, 200, 200, 200, 200, 200], modes: [], note: "parallelism(2) on an idle 6-thread pool. Grey bars: elements wait for a window slot inside the library. The executor queue is always empty, yet waitTime() grows to 400 ms and the old enqueued() says true." },
+    queue: { n: 6, p: 6, t: 2, d: 2000, g: "unset", jp: "FAIL_FAST", durs: [200, 200, 200, 200, 200, 200], modes: [], note: "No window limit, but only 2 threads. Amber bars: elements wait in the executor queue. waitTime() shows the same numbers as the previous scenario; the API cannot tell you which wait it was." },
+    failfast: { n: 6, p: 3, t: 6, d: 2000, g: "unset", jp: "FAIL_FAST", durs: [400, 150, 400, 300, 300, 300], modes: ["ok", "fail"], note: "Element #1 throws at 150 ms. Fail-fast cancels the others: running ones are interrupted and exit, ones never handed to the executor never start (zero start/end, zero durations), all CANCELLED with ABORTED_BY_FAIL_FAST." },
+    awaitall: { n: 6, p: 3, t: 6, d: 2000, g: "unset", jp: "AWAIT_ALL", durs: [400, 150, 400, 300, 300, 300], modes: ["ok", "fail"], note: "Same failure under JoinPolicy.AWAIT_ALL: only #1 is FAILED; the window keeps refilling and every other element succeeds." },
+    stubborn: { n: 4, p: 4, t: 4, d: 500, g: "unset", jp: "FAIL_FAST", durs: [200, 1200, 300, 250], modes: ["ok", "stubborn"], note: "Deadline 500 ms; #1 ignores the interrupt and runs to 1200 ms. Its result is CANCELLED at 500 ms, but with closeGrace unset the remaining budget at the deadline is zero, so map() returns at once and #1's observation is null." },
+    grace: { n: 4, p: 4, t: 4, d: 500, g: "1000", jp: "FAIL_FAST", durs: [200, 1200, 300, 250], modes: ["ok", "stubborn"], note: "Same, with closeGrace(1000 ms): map() waits for #1 to exit at 1200 ms, so its observation is present and executionExitConfirmed() is true. Its executionTime() is 1200 ms, longer than the 500 ms deadline." },
+  };
+  document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+    const p = presets[b.dataset.preset];
+    ["n", "p", "t", "d", "g", "jp"].forEach((k) => $(k).value = p[k]);
+    for (let i = 0; i < MAXN; i++) { tasks[i].dur = p.durs[i] || 200; tasks[i].mode = p.modes[i] || "ok"; }
+    $("presetNote").textContent = p.note;
+    renderTaskOpts(); run();
+  }));
+  ["n", "p", "t", "d", "g", "jp"].forEach((k) => $(k).addEventListener("input", () => { if (k === "n") renderTaskOpts(); run(); }));
+
+  // group section
+  function grun() {
+    ["m1", "m2", "c"].forEach((k) => $(k + "Out").textContent = $(k).value + " ms");
+    const m1 = +$("m1").value, m2 = +$("m2").value, c = +$("c").value, cs = Math.max(m1, m2);
+    const svg = $("ggantt"), width = svg.clientWidth || 900, left = 70, tmax = (cs + c) * 1.1, x = (ms) => left + ms / tmax * (width - left - 12);
+    const bar = (y, a, b, col) => '<rect x="' + x(a) + '" y="' + y + '" width="' + Math.max(1, x(b) - x(a)) + '" height="15" rx="2" fill="' + col + '"/>';
+    svg.innerHTML = '<text x="4" y="25">user</text>' + bar(14, 0, m1, "var(--run)") +
+      '<text x="4" y="55">account</text>' + bar(44, 0, m2, "var(--run)") +
+      '<text x="4" y="85">combine</text>' + bar(74, 0, cs, "var(--win)") + bar(74, cs, cs + c, "var(--run)") +
+      '<line x1="' + x(0) + '" x2="' + x(0) + '" y1="6" y2="100" stroke="var(--ok)" stroke-dasharray="4 3"/>' +
+      '<text x="' + (x(0) + 3) + '" y="8">shared submitTimeNanos()</text>';
+    $("gtbl").innerHTML =
+      "<tr><td>user</td><td>members().get(\"user\")</td><td>0</td><td>0 ms</td><td>" + m1 + " ms</td></tr>" +
+      "<tr><td>account</td><td>members().get(\"account\")</td><td>0</td><td>0 ms</td><td>" + m2 + " ms</td></tr>" +
+      '<tr class="hl"><td>combine</td><td>terminal()</td><td>0</td><td><b>' + cs + " ms</b> (members' execution)</td><td>" + c + " ms</td></tr>";
+  }
+  ["m1", "m2", "c"].forEach((k) => $(k).addEventListener("input", grun));
+
+  document.querySelectorAll(".quiz button").forEach((b) => b.addEventListener("click", () => {
+    const a = b.nextElementSibling; a.style.display = a.style.display === "block" ? "none" : "block";
+    b.textContent = a.style.display === "block" ? "Hide answer" : "Show answer";
+  }));
+  window.addEventListener("resize", () => { run(); grun(); });
+
+  document.querySelector('[data-preset="window"]').click();
+  grun();
+})();
+</script>
+</body>
+</html>

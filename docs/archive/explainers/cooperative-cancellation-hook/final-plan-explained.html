@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deadline-aware checkpoints: the cancellation design, explained</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1f; --muted: #6b6b70; --card: #ffffff; --line: #e3e1db;
+    --accent: #2f6fdb; --ok: #1f8a4c; --bad: #c4372c; --warn: #b7791f; --code: #f3f1ec; --hl: #fff4c2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --fg: #ececee; --muted: #9a9aa2; --card: #1d1d21; --line: #2e2e34;
+      --accent: #6ea0ff; --ok: #4cc27f; --bad: #ff6b5e; --warn: #e7b04a; --code: #26262b; --hl: #3a3420;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.8rem; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 1.3rem; margin: 48px 0 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 24px 0 6px; }
+  p, li { max-width: 74ch; }
+  .lede { color: var(--muted); }
+  code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.88em; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .rule { border-left: 4px solid var(--accent); }
+  .warnc { border-left: 4px solid var(--warn); }
+  .tag { display: inline-block; font-size: .75rem; font-weight: 600; padding: 1px 8px; border-radius: 99px;
+         border: 1px solid currentColor; margin-right: 6px; }
+  .tag.info { color: var(--accent); } .tag.warn { color: var(--warn); }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 10px 0; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  button, select, input[type=number] { font: inherit; font-size: .9rem; padding: 5px 10px; border-radius: 6px;
+         border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  button { cursor: pointer; }
+  button.sel, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  input[type=number] { width: 90px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .grid { display: grid; grid-template-columns: 200px 1fr; gap: 6px 12px; align-items: center; font-size: .92rem; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .wn { color: var(--warn); font-weight: 600; }
+  .timeline { position: relative; height: 70px; margin: 14px 0 4px; border-bottom: 2px solid var(--line); }
+  .mark { position: absolute; bottom: -2px; transform: translateX(-50%); text-align: center; font-size: .75rem; white-space: nowrap; }
+  .mark .pin { width: 2px; height: 28px; margin: 0 auto; }
+  .waitbar { position: absolute; bottom: 0; height: 10px; background: var(--accent); opacity: .35; border-radius: 3px; }
+  .big { font-size: 1.15rem; font-weight: 700; }
+  .steps { list-style: none; padding: 0; margin: 10px 0; }
+  .steps li { padding: 6px 10px; margin: 4px 0; border-radius: 6px; background: var(--code); max-width: none;
+              opacity: .4; border: 1px solid transparent; }
+  .steps li.done { opacity: 1; }
+  .steps li.now { opacity: 1; background: var(--hl); border-color: var(--warn); }
+  .who { display: inline-block; min-width: 92px; font-size: .78rem; font-weight: 600; color: var(--muted); }
+  .states { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+  .st { padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); font-family: "SF Mono", Menlo, monospace; font-size: .8rem; }
+  .st.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .phase { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .phase b { color: var(--accent); }
+  .quiz .q { margin: 14px 0; }
+  .quiz label { display: block; padding: 4px 0; cursor: pointer; }
+  .quiz .fb { font-size: .9rem; margin-top: 4px; display: none; }
+  .quiz .fb.show { display: block; }
+  .small { font-size: .88rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Deadline-aware checkpoints</h1>
+<p class="lede">How parallel-in-scope is going to handle cooperative cancellation: one rule, two mechanisms,
+one hook, and four delivery phases. The interactive parts let you try the behaviour before any of it is written.</p>
+
+<nav class="toc card">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#s1">The rule</a></li>
+    <li><a href="#s2">The blueprint on one page</a></li>
+    <li><a href="#s3">Mechanism 1: deadline-aware adapters, with a simulator</a></li>
+    <li><a href="#s4">The test clock and the one re-arm</a></li>
+    <li><a href="#s5">Mechanism 2: the confined interrupt, with a step-through</a></li>
+    <li><a href="#s6">The hook: <code>onCancellation</code></a></li>
+    <li><a href="#threads">Thread-by-thread diagrams</a></li>
+    <li><a href="#s7">Join policy</a></li>
+    <li><a href="#s8">Delivery phases</a></li>
+    <li><a href="#s9">What was rejected, and why</a></li>
+    <li><a href="#s10">Check yourself</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. The rule</h2>
+
+<div class="card rule">
+  <p class="big">Interruption is supported. It is not cancellation.</p>
+  <ul>
+    <li><strong>Cancellation</strong> is the scope's decision. A deadline, a failing sibling, <code>cancelOn</code>, an
+    enclosing scope, or a decided <code>raceK</code> makes it once, and the result records it.</li>
+    <li><strong>Checkpoints</strong> are where your task code <em>observes</em> that decision:
+    <code>checkpoint()</code>, the <code>check*</code> adapters, and <code>onCancellation</code>.</li>
+    <li><strong>Checkpoints are deadline-aware.</strong> A checkpoint that waits never waits past the deadline. It
+    notices the deadline from its own clock, so no signal has to arrive on time.</li>
+    <li><strong>Interruption</strong> is unchanged. The engine still interrupts, and adapters still translate. Your
+    code doesn't need interruption to get cancellation.</li>
+  </ul>
+</div>
+
+<p>Why separate them? An interrupt is a single bit on a thread. It doesn't say who sent it or why, it can
+land on whatever code happens to be running, and third-party code can swallow it. A scope's cancellation
+is a recorded fact with a reason. The design makes the fact the thing you program against, and treats the
+bit as one way to deliver it.</p>
+
+<p>What users have to learn shrinks to three lines:</p>
+<pre><code>wait through Checkpoints        // checkTake, checkGet, checkSleep, ...
+put I/O behind onCancellation   // Checkpoints.onCancellation(call::cancel)
+give calls a budget             // Checkpoints.remaining() → client timeout</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. The blueprint on one page</h2>
+
+<svg viewBox="0 0 860 330" width="100%" role="img" aria-label="Blueprint">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g font-family="-apple-system, sans-serif" font-size="13" fill="currentColor" style="color: var(--fg)">
+    <!-- sources -->
+    <rect x="10" y="20" width="200" height="290" rx="10" fill="none" stroke="var(--line)" stroke-width="1.5"/>
+    <text x="24" y="44" font-weight="600">Cancellation sources</text>
+    <text x="24" y="74">Deadline</text>
+    <text x="24" y="104">Failing sibling</text>
+    <text x="24" y="134">cancelOn(future)</text>
+    <text x="24" y="164">Enclosing scope</text>
+    <text x="24" y="194">raceK decided</text>
+    <text x="24" y="244" fill="var(--muted)" font-size="12">All recorded once,</text>
+    <text x="24" y="260" fill="var(--muted)" font-size="12">with a reason, on the</text>
+    <text x="24" y="276" fill="var(--muted)" font-size="12">task's scope</text>
+
+    <!-- checkpoints -->
+    <rect x="270" y="20" width="330" height="290" rx="10" fill="var(--hl)" stroke="var(--warn)" stroke-width="1.5"/>
+    <text x="284" y="44" font-weight="600">Checkpoints (the cancellation interface)</text>
+    <rect x="284" y="60" width="302" height="62" rx="8" fill="var(--card)" stroke="var(--line)"/>
+    <text x="296" y="82" font-weight="600">check* adapters</text>
+    <text x="296" y="100" font-size="12">wait ≤ remaining deadline</text>
+    <text x="296" y="116" font-size="12">woken by their own wait window</text>
+    <rect x="284" y="132" width="302" height="46" rx="8" fill="var(--card)" stroke="var(--line)"/>
+    <text x="296" y="152" font-weight="600">onCancellation(abort)</text>
+    <text x="296" y="169" font-size="12">closes your resource once</text>
+    <rect x="284" y="188" width="302" height="46" rx="8" fill="var(--card)" stroke="var(--line)"/>
+    <text x="296" y="208" font-weight="600">checkpoint() / remaining()</text>
+    <text x="296" y="225" font-size="12">read the scope; hand the budget to clients</text>
+    <rect x="284" y="244" width="302" height="52" rx="8" fill="none" stroke="var(--accent)" stroke-dasharray="4 3"/>
+    <text x="296" y="264" font-size="12" fill="var(--accent)" font-weight="600">One internal registration type</text>
+    <text x="296" y="281" font-size="12" fill="var(--muted)">once-flag · cancelled states only · removed at exit</text>
+
+    <!-- task -->
+    <rect x="660" y="20" width="190" height="290" rx="10" fill="none" stroke="var(--ok)" stroke-width="1.5"/>
+    <text x="674" y="44" font-weight="600" fill="var(--ok)">Your task code</text>
+    <text x="674" y="74" font-size="12">for (...) {</text>
+    <text x="674" y="92" font-size="12">  Checkpoints.checkpoint();</text>
+    <text x="674" y="110" font-size="12">  x = checkTake(queue);</text>
+    <text x="674" y="128" font-size="12">}</text>
+    <text x="674" y="160" font-size="12">try (Registration r =</text>
+    <text x="674" y="178" font-size="12">   onCancellation(call::cancel))</text>
+    <text x="674" y="196" font-size="12">  { call.execute() }</text>
+    <text x="674" y="250" fill="var(--muted)" font-size="12">Engine interrupt:</text>
+    <text x="674" y="266" fill="var(--muted)" font-size="12">unchanged, still sent,</text>
+    <text x="674" y="282" fill="var(--muted)" font-size="12">no longer required</text>
+
+    <line x1="212" y1="160" x2="268" y2="160" stroke="currentColor" marker-end="url(#a)"/>
+    <line x1="602" y1="160" x2="658" y2="160" stroke="currentColor" marker-end="url(#a)"/>
+    <text x="612" y="150" font-size="11" fill="var(--muted)">throws</text>
+  </g>
+</svg>
+
+<p>Read it left to right. A source cancels the scope. A checkpoint inside your task observes it, by
+reading, by waking from a wait, or by running your abort, and throws one cancellation exception. The
+result's reason comes from the scope, never from the exception.</p>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Mechanism 1: deadline-aware adapters</h2>
+
+<p>Every <code>check*</code> adapter has a JDK timed form underneath. The design uses it to cap every wait at
+the remaining deadline <code>R</code>:</p>
+
+<table>
+  <tr><th>You call</th><th>It waits</th><th>When the deadline hits</th></tr>
+  <tr><td>Untimed, e.g. <code>checkTake(queue)</code></td><td><code>queue.poll(R)</code></td><td>Throws the cancellation (<code>DEADLINE_EXCEEDED</code>)</td></tr>
+  <tr><td>Timed, e.g. <code>checkTryLock(lock, T)</code></td><td><code>min(T, R)</code></td><td>Your normal timeout result (<code>false</code>), whichever was shorter. The deadline is still recorded, so the next checkpoint throws</td></tr>
+  <tr><td><code>checkSleep(d)</code></td><td><code>min(d, R)</code></td><td>Throws the cancellation if the deadline cut the sleep short</td></tr>
+  <tr><td>No deadline in scope, or outside a task</td><td>Exactly the JDK call</td><td>n/a</td></tr>
+</table>
+
+<p><strong>An adapter never invents a result.</strong> A timed call's type can already say "gave up", so at
+<code>min(T, R)</code> it says exactly that, and your code keeps the single exit path it already has. The
+deadline isn't lost: the adapter records it before returning, and your next checkpoint, including the
+next adapter call, throws. An untimed wait or a sleep has no "gave up" answer, so for those the only honest
+outcome at the deadline is the cancellation. Returning early from a sleep would silently break "slept for
+<code>d</code>".</p>
+
+<div class="card">
+  <strong>Simulator</strong> <span class="small">All times in ms after the call starts. Leave a field blank for "never".</span>
+  <div class="grid" style="margin-top:10px">
+    <label>Adapter</label>
+    <div class="row" style="margin:0">
+      <button data-form="untimed" class="sel">untimed (checkTake)</button>
+      <button data-form="timed">timed (checkTryLock, T)</button>
+    </div>
+    <label>Where it runs</label>
+    <div class="row" style="margin:0">
+      <button data-where="task" class="sel">inside a task</button>
+      <button data-where="outside">outside any task</button>
+    </div>
+    <label for="R">Remaining deadline R</label><div><input type="number" id="R" value="300"> <span class="small">blank = scope has no deadline</span></div>
+    <label for="T">Caller timeout T</label><div><input type="number" id="T" value="500"> <span class="small">timed form only</span></div>
+    <label for="X">Operation succeeds at</label><div><input type="number" id="X" value=""> <span class="small">item arrives / lock frees</span></div>
+    <label for="Y">Other cancellation at</label><div><input type="number" id="Y" value=""> <span class="small">fail-fast, cancelOn, raceK, parent</span></div>
+  </div>
+  <div class="timeline" id="tl"></div>
+  <p>With this design: <span id="outNew" class="big"></span></p>
+  <p class="small" id="outWhy"></p>
+  <p class="small">Today, for comparison: <span id="outOld"></span></p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. The test clock and the one re-arm</h2>
+
+<p>A JDK timed wait measures real time (<code>System.nanoTime()</code>). A scope can run on its own clock, for
+example the test clock the project uses to make deadline tests deterministic. Those two clocks can disagree:</p>
+
+<ol class="steps" id="clockSteps">
+  <li class="done"><span class="who">adapter</span>Scope clock says <code>R = 300 ms</code>. Calls <code>poll(300 ms)</code>.</li>
+  <li class="done"><span class="who">real time</span>300 ms of real time pass; <code>poll</code> returns <code>null</code>.</li>
+  <li class="done"><span class="who">adapter</span>Re-reads the <em>scope</em> clock: only 120 ms advanced, so the deadline hasn't passed.</li>
+  <li class="done"><span class="who">adapter</span>Waits again with the new <code>R = 180 ms</code>. This is the re-arm.</li>
+  <li class="done"><span class="who">adapter</span>Scope clock reaches the deadline → commits the timeout → throws.</li>
+</ol>
+
+<p>This isn't polling. The adapter waits again only when a real-time wait ended early by the scope's own
+clock, and each wait is as long as the time still left. On the normal system clock both clocks agree and
+there's no re-arm at all. Only an expired deadline <em>on the scope's clock</em> throws. That keeps one
+source of truth for "the deadline has passed".</p>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Mechanism 2: the confined interrupt</h2>
+
+<p>The deadline has a clock, but a failing sibling or a <code>cancelOn</code> doesn't. To wake a waiting adapter for
+those, the design uses the one thing that wakes a JDK wait: an interrupt. It's confined, though: sent
+only to the waiting adapter, and only while it waits.</p>
+
+<p>Each waiting adapter call holds a small <strong>wait window</strong> with four states:</p>
+<div class="states" id="states">
+  <span class="st" data-s="IDLE">IDLE</span>
+  <span class="st" data-s="WAITING">WAITING</span>
+  <span class="st" data-s="INTERRUPTING">INTERRUPTING</span>
+  <span class="st" data-s="INTERRUPTED">INTERRUPTED</span>
+  <span class="st" data-s="DONE">DONE</span>
+</div>
+
+<ul>
+  <li><strong>enter</strong> (adapter): <code>IDLE → WAITING</code>, then re-read the scope. If it's already cancelled, throw without waiting.</li>
+  <li><strong>cancel</strong> (cancelling thread): CAS <code>WAITING → INTERRUPTING</code>, interrupt the adapter's thread, set <code>INTERRUPTED</code>. If the window isn't <code>WAITING</code>, do nothing.</li>
+  <li><strong>exit</strong> (adapter, in <code>finally</code>): CAS <code>WAITING → DONE</code>. If that fails, an interrupt is on its way: wait until <code>INTERRUPTED</code>, then <code>DONE</code>.</li>
+</ul>
+
+<div class="card rule">
+  <p><span class="tag info">INVARIANT</span>An interrupt sent through a window always lands on the adapter's
+  thread before that adapter call returns. It never reaches code after the adapter, or the next task on the
+  same pooled thread.</p>
+</div>
+
+<div class="card">
+  <div class="row">
+    <span>Scenario:</span>
+    <select id="scn"></select>
+    <label><input type="checkbox" id="noExitWait"> Remove the exit wait (what breaks?)</label>
+  </div>
+  <p class="small" id="scnNote"></p>
+  <ol class="steps" id="winSteps"></ol>
+  <div class="row">
+    <button id="wPrev">◀ Back</button>
+    <button id="wNext" class="primary">Next ▶</button>
+    <button id="wReset">Reset</button>
+  </div>
+  <p id="winOut"></p>
+</div>
+
+<h3>After it wakes</h3>
+<p>Nothing new happens here. Translation goes through the single existing policy point in
+<code>Checkpoints</code>: restore the flag, read the scope, and throw the marked cancellation. An interrupt
+that arrives <em>without</em> a cancellation, for example your own pool's <code>shutdownNow()</code>, keeps
+today's meaning: "interrupted, origin unknown", recorded as a user failure.</p>
+
+<div class="card warnc">
+  <p><span class="tag warn">COST, STATED PLAINLY</span>Engine interrupts stay, so a cancelled adapter can receive
+  two interrupts, the engine's and its window's. Both are handled by the same translation, and you see one
+  exception. The benefit is that adapters no longer depend on the engine's interrupt. Removing that interrupt
+  later becomes a separate decision that won't touch any adapter. Because the mechanism uses
+  <code>Thread.interrupt()</code> directly, its pull request must explain the mechanism and its risks and get
+  explicit maintainer confirmation before merge.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. The hook: <code>onCancellation</code></h2>
+
+<p>The adapters cover waits. For a call that can't be woken, such as a socket read or a JDBC query, you
+hand the library something to close:</p>
+
+<pre><code>Call call = client.newCall(request);
+try (Checkpoints.Registration r = Checkpoints.onCancellation(call::cancel);
+     Response response = call.execute()) {
+    return parse(response);
+}</code></pre>
+
+<table>
+  <tr><th>Property</th><th>Behaviour</th></tr>
+  <tr><td>When</td><td>At most once, if the scope is cancelled (any source, including the deadline) before you close the registration or the task ends. Never on success</td></tr>
+  <tr><td>Already cancelled</td><td>Runs immediately on your thread and returns normally. The call then fails on the closed resource</td></tr>
+  <tr><td>Thread</td><td>Whoever cancels: timer, a sibling, the race winner, the <code>cancelOn</code> completer. Must be fast</td></tr>
+  <tr><td>Parameter type</td><td><code>AutoCloseable</code>, so passing the resource itself (<code>onCancellation(statement)</code>) is the shortest form, and closing is the abort that works</td></tr>
+  <tr><td>Errors</td><td>Logged at <code>FINE</code>, never change the result</td></tr>
+  <tr><td>Cleanup</td><td>Removed when the task ends, even if you forget <code>close()</code></td></tr>
+  <tr><td>Logs afterwards</td><td>The expected <code>IOException</code> after an abort logs at <code>FINE</code>, not <code>WARNING</code></td></tr>
+</table>
+
+<p><strong>One machine, two users.</strong> The public hook and the private wait windows are both built on
+<em>one</em> internal registration type: a once-flag, cancelled states only, removed when the execution ends. So
+there's one thing to test and prove.</p>
+
+<!-- ============================================================ -->
+<h2 id="threads">Thread-by-thread diagrams</h2>
+
+<p>Each diagram is a sequence chart: one column per thread, time running downward. Solid arrows are
+calls or signals between threads; a box on a single column is work that thread does on its own.
+Yellow boxes mark the moment that decides the outcome.</p>
+
+<h3>A. An untimed adapter reaches the deadline on its own</h3>
+<p>The timer is late (a GC pause, a busy scheduler). The adapter does not wait for it: it waits at
+most <code>R</code> using the JDK's timed call, reads the scope's clock, and records the timeout itself.</p>
+<div class="card" id="dA"></div>
+
+<h3>B. Another cancellation wakes a waiting adapter (the wait window)</h3>
+<p>A sibling fails. Its thread commits fail-fast and, inside the commit, interrupts the waiting
+thread through the adapter's window. The adapter cannot return until that interrupt has landed.</p>
+<div class="card" id="dB"></div>
+
+<h3>C. The event and the cancellation arrive together</h3>
+<p>The item arrives while the canceller's interrupt is still in flight. The adapter already took the
+item, so it returns it, but its exit waits for the interrupt to land. The next checkpoint throws.</p>
+<div class="card" id="dC"></div>
+
+<h3>D. <code>onCancellation</code> stops a call that ignores interruption</h3>
+<p>The task is blocked in a socket read. The commit's listener closes the call on the cancelling
+thread, before the engine's cascade reaches the task. Whatever the aborted call then produces, an
+exception or a value from a truncated stream, is attributed as the cancellation, because the
+cancellation committed before the abort ran. An <code>Error</code> stays a failure.</p>
+<div class="card" id="dD"></div>
+
+<h3>E. An ancestor decided first, but its decision has not reached the member yet</h3>
+<p>A group commits fail-fast. Before that decision propagates to a member's token, the member's own
+deadline has also passed and its timed adapter wakes. The deadline backstop records the group's
+decision on the member instead of a <code>TIMEOUT</code>, so the adapter throws and the member reads the
+fail-fast, not <code>DEADLINE_EXCEEDED</code>.</p>
+<div class="card" id="dE"></div>
+
+<h3>F. A forgotten registration ends with its task</h3>
+<p>Batch elements share one cancellation scope. When an element finishes, its hooks are disarmed, so
+a later failure of a sibling cannot close a resource the finished element left behind.</p>
+<div class="card" id="dF"></div>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Join policy</h2>
+<p><code>JoinPolicy</code> decides <em>when a scope's outcome is decided</em>, never how deadlines work. So
+deadline-aware checkpoints apply under both policies. Under <code>AWAIT_ALL</code> a failing sibling cancels
+nothing, so only the deadline, <code>cancelOn</code>, or an enclosing scope ever wakes an adapter there.</p>
+<p class="small">Still open: whether "await-all has no deadline concerns" means only this (no fail-fast under <code>AWAIT_ALL</code>). If it means "ignore the deadline under <code>AWAIT_ALL</code>", that would be a separate decision, because join policy is meant never to change how deadlines work.</p>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Delivery phases</h2>
+
+<div class="card">
+  <div class="phase"><b>Phase 1</b><div><strong>Docs only, pushed directly.</strong> States the rule, the latency model,
+  "which calls are checkpoints", and budget recipes, and fixes the stale "four sources" sentence. Describes only current behaviour.</div></div>
+  <div class="phase"><b>Phase 2a</b><div><strong>Core PR: deadline-aware adapters.</strong> The smallest change with the most value.
+  Tested on both clocks, with the engine timer deliberately late. Adversarial review, PIT.</div></div>
+  <div class="phase"><b>Phase 2b</b><div><strong>Core PR: shared registration, wait windows, <code>onCancellation</code>.</strong>
+  Window races registered as race claims (remove the exit wait or the enter re-read, and a test must fail).
+  Explicit confirmation of the interrupt mechanism. <code>[beta]</code> for 0.6.0.</div></div>
+  <div class="phase" style="border:0"><b>Phase 3</b><div><strong>OkHttp adapter in <code>integrations/</code></strong>: an
+  <code>EventListener</code> that registers <code>call::cancel</code> once per client. Needs approval to add the dependency.</div></div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. What was rejected, and why</h2>
+<table>
+  <tr><th>Idea</th><th>Why not</th></tr>
+  <tr><td>Time slicing (wait in short slices, check between)</td><td>Many details to get right (slice size, wakeup cost, condition semantics across slices), and latency fixed by a constant instead of the event</td></tr>
+  <tr><td>Removing engine interruption now</td><td>Deferred. Out of scope; the wait windows make it a self-contained later decision</td></tr>
+  <tr><td>Untimed adapter returning <code>boolean</code> for "deadline reached"</td><td>The deadline is a cancellation, so it's reported as one</td></tr>
+  <tr><td>A timed adapter throwing when the deadline was shorter (an earlier draft)</td><td>It adds a second exit path to every timed call site; the next checkpoint reports the cancellation anyway</td></tr>
+  <tr><td><code>onCancellation(Runnable)</code>, overloads, throwing when already cancelled</td><td>Forces try/catch in hooks, makes lambdas ambiguous, and gives two meanings to one situation</td></tr>
+  <tr><td>Virtual-thread guidance as a cancellation layer</td><td>It's interruption support, so it belongs in interruption docs</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. Check yourself</h2>
+<div class="quiz" id="quiz"></div>
+
+
+</main>
+<script>
+// ---------- Thread-by-thread sequence diagrams ----------
+function seq(id, lanes, steps) {
+  const W = 840, laneW = (W - 40) / lanes.length, rowH = 34, top = 56;
+  const x = i => 20 + laneW * i + laneW / 2;
+  const h = top + steps.length * rowH + 24;
+  let o = `<svg viewBox="0 0 ${W} ${h}" width="100%" role="img" font-family="-apple-system, sans-serif" font-size="12">`;
+  o += `<defs><marker id="ar-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--fg)"/></marker></defs>`;
+  lanes.forEach((l, i) => {
+    o += `<rect x="${x(i) - laneW / 2 + 6}" y="8" width="${laneW - 12}" height="30" rx="6" fill="var(--code)" stroke="var(--line)"/>`;
+    o += `<text x="${x(i)}" y="28" text-anchor="middle" font-weight="600" fill="var(--fg)">${l}</text>`;
+    o += `<line x1="${x(i)}" y1="40" x2="${x(i)}" y2="${h - 10}" stroke="var(--line)" stroke-dasharray="4 4"/>`;
+  });
+  steps.forEach((s, k) => {
+    const y = top + k * rowH + 12;
+    const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    if (s.to === undefined) {
+      const bw = Math.min(laneW * (s.span || 1) - 16, 520);
+      const bx = s.span ? x(s.at) - laneW / 2 + 8 : x(s.at) - bw / 2;
+      const fill = s.key ? "var(--hl)" : s.bad ? "transparent" : "var(--card)";
+      const stroke = s.key ? "var(--warn)" : s.bad ? "var(--bad)" : "var(--line)";
+      o += `<rect x="${bx}" y="${y - 12}" width="${bw}" height="24" rx="5" fill="${fill}" stroke="${stroke}"/>`;
+      o += `<text x="${bx + bw / 2}" y="${y + 4}" text-anchor="middle" fill="${s.bad ? "var(--bad)" : "var(--fg)"}">${esc(s.text)}</text>`;
+    } else {
+      const x1 = x(s.at), x2 = x(s.to), dir = x2 > x1 ? 1 : -1;
+      o += `<line x1="${x1}" y1="${y}" x2="${x2 - dir * 4}" y2="${y}" stroke="${s.dashed ? "var(--muted)" : "var(--fg)"}" ${s.dashed ? 'stroke-dasharray="5 4"' : ""} marker-end="url(#ar-${id})"/>`;
+      o += `<text x="${(x1 + x2) / 2}" y="${y - 6}" text-anchor="middle" fill="var(--fg)">${esc(s.text)}</text>`;
+    }
+  });
+  document.getElementById(id).innerHTML = o + "</svg>";
+}
+
+seq("dA", ["task thread", "scope clock", "timer thread"], [
+  {at: 0, text: "checkTake(queue): entry check passes, R = 200 ms"},
+  {at: 0, text: "queue.poll(200 ms)   (no timer needed)"},
+  {at: 2, text: "late: GC pause / busy scheduler", bad: false},
+  {at: 0, to: 1, text: "poll returned null: read the scope's clock"},
+  {at: 1, to: 0, text: "deadline passed", dashed: true},
+  {at: 0, text: "backstop commits TIMEOUT on the scope", key: true},
+  {at: 0, text: "throws LeanCancellationException → DEADLINE_EXCEEDED"},
+  {at: 2, text: "timer finally fires: loses the commit, no effect"},
+]);
+
+seq("dB", ["task thread (adapter)", "wait window", "sibling thread"], [
+  {at: 0, to: 1, text: "open window: WAITING"},
+  {at: 0, text: "re-read scope: still running → wait"},
+  {at: 0, text: "blocked in queue.poll(R)"},
+  {at: 2, text: "throws: commits FAIL_FAST (first wins)", key: true},
+  {at: 2, to: 1, text: "listener: CAS WAITING → INTERRUPTING"},
+  {at: 1, to: 0, text: "Thread.interrupt()   (only this adapter's thread)"},
+  {at: 2, to: 1, text: "set INTERRUPTED"},
+  {at: 0, text: "InterruptedException → restore flag"},
+  {at: 0, to: 1, text: "exit: CAS fails → window already INTERRUPTED → DONE"},
+  {at: 0, text: "throws acknowledgement → ABORTED_BY_FAIL_FAST"},
+]);
+
+seq("dC", ["task thread (adapter)", "wait window", "canceller", "producer"], [
+  {at: 0, to: 1, text: "open window: WAITING"},
+  {at: 0, text: "blocked in queue.poll(R)"},
+  {at: 2, to: 1, text: "commit → CAS WAITING → INTERRUPTING", key: true},
+  {at: 2, text: "(about to call interrupt)"},
+  {at: 3, to: 0, text: "queue.add(7): poll returns 7"},
+  {at: 0, to: 1, text: "exit: CAS fails (INTERRUPTING)"},
+  {at: 0, text: "waits: an interrupt is in flight", key: true},
+  {at: 2, to: 0, text: "Thread.interrupt(); set INTERRUPTED"},
+  {at: 0, text: "returns 7, flag set; nothing leaks past this call"},
+  {at: 0, text: "next checkpoint throws"},
+]);
+
+seq("dD", ["task thread", "socket / call", "canceller (timer, sibling, cancelOn)", "engine cascade"], [
+  {at: 0, text: "onCancellation(call::cancel): ARMED"},
+  {at: 0, to: 1, text: "call.execute(): blocks; ignores interrupts"},
+  {at: 2, text: "commits the cancellation", key: true},
+  {at: 2, text: "listener: abort ARMED → FIRED, marks \"abort ran\""},
+  {at: 2, to: 1, text: "call.cancel(): closes the socket"},
+  {at: 1, to: 0, text: "IOException (or a value from a truncated read)", dashed: true},
+  {at: 0, text: "task exits; its future settles first"},
+  {at: 0, text: "settle: abort ran → attribute through the scope → CANCELLED", key: true},
+  {at: 2, to: 3, text: "only now: cancel futures, interrupt runners"},
+  {at: 3, text: "future already settled: no change"},
+]);
+
+seq("dE", ["group thread", "group token", "member token", "member thread (timed adapter)"], [
+  {at: 3, text: "checkTryAcquire(sem, 60 s) waiting; member deadline 30 s"},
+  {at: 0, to: 1, text: "sibling failed: commit FAIL_FAST", key: true},
+  {at: 1, text: "notify listeners, then cascade …"},
+  {at: 2, text: "still RUNNING: propagation not here yet"},
+  {at: 3, text: "woken; member's own deadline has also passed"},
+  {at: 3, to: 2, text: "backstop: an ancestor already decided?"},
+  {at: 2, to: 1, text: "yes: FAIL_FAST", dashed: true},
+  {at: 3, to: 2, text: "record PROPAGATED_CANCELLED, not TIMEOUT", key: true},
+  {at: 3, text: "origin is FAIL_FAST → throw, not \"timed out\""},
+  {at: 1, to: 2, text: "propagation arrives later: loses, no change", dashed: true},
+]);
+
+seq("dF", ["element 0 thread", "shared batch scope", "element 1 thread"], [
+  {at: 0, text: "onCancellation(stmt): never closed by the code"},
+  {at: 0, text: "returns its value"},
+  {at: 0, to: 1, text: "execution exit: disarm every hook, remove listener", key: true},
+  {at: 2, text: "later: throws a business failure"},
+  {at: 2, to: 1, text: "commits FAIL_FAST"},
+  {at: 1, text: "listener of element 0 is gone → stmt untouched"},
+]);
+</script>
+<script>
+// ---------- Section 3: simulator ----------
+let form = "untimed", where = "task";
+const val = id => { const v = document.getElementById(id).value.trim(); return v === "" ? Infinity : Math.max(0, +v); };
+function sim() {
+  const R0 = val("R"), T0 = val("T"), X = val("X"), Y = val("Y");
+  const inTask = where === "task";
+  const R = inTask ? R0 : Infinity;
+  const T = form === "timed" ? T0 : Infinity;
+  const Yc = inTask ? Y : Infinity;
+  // candidates in priority order for ties: op, cancel, deadline, timeout (deadline beats timeout)
+  const ev = [
+    { t: X, k: "op" }, { t: Yc, k: "cancel" }, { t: R, k: "deadline" }, { t: T, k: "timeout" },
+  ].filter(e => e.t !== Infinity);
+  let res, why, end;
+  if (ev.length === 0) {
+    res = '<span class="wn">waits forever, like the JDK call</span>';
+    why = inTask ? "No deadline, no other cancellation, and nothing ever completes the operation." : "Outside a task the adapter is exactly the JDK call.";
+    end = Infinity;
+  } else {
+    const minT = Math.min(...ev.map(e => e.t));
+    const first = ev.find(e => e.t === minT);
+    end = minT;
+    if (first.k === "op") { res = '<span class="ok">returns the result</span>'; why = "The operation completed before any limit."; }
+    else if (first.k === "cancel") { res = '<span class="bad">throws the cancellation (e.g. ABORTED_BY_FAIL_FAST)</span>'; why = "Another cancellation source fired. The wait window interrupted the adapter's own thread, and translation threw the acknowledgement."; }
+    else if (first.k === "deadline") {
+      res = '<span class="bad">throws the cancellation (DEADLINE_EXCEEDED)</span>';
+      if (form === "timed") {
+        res = '<span class="wn">returns false at R, and records the deadline</span>';
+        why = "The wait was capped at min(T, R) = R. A timed call reports \"gave up\" with its normal result; the deadline is recorded as DEADLINE_EXCEEDED, and your next checkpoint throws.";
+      } else {
+        why = "The untimed adapter waited R using the JDK timed form; the deadline passed on the scope's clock. An untimed call has no \"gave up\" answer, so it throws.";
+      }
+    } else { res = '<span class="wn">returns the JDK timeout result (false)</span>'; why = "T < R: your own timeout was the shorter limit, so you get the normal timeout answer."; }
+  }
+  document.getElementById("outNew").innerHTML = res;
+  document.getElementById("outWhy").textContent = why;
+
+  // today: untimed waits for op or engine interrupt (deadline timer/other cancel); timed waits min(T, interrupt)
+  let old;
+  if (!inTask) old = "same as the JDK call.";
+  else {
+    const intr = Math.min(R, Yc);
+    const oldEnd = Math.min(X, intr, T);
+    if (oldEnd === Infinity) old = "waits forever.";
+    else if (oldEnd === X && X <= intr && X <= T) old = "returns the result.";
+    else if (oldEnd === T && T < intr) old = "returns false at T.";
+    else old = "wakes only if the engine's interrupt reaches this thread in time" + (R !== Infinity && intr === R ? " (a late timer means a late wake)" : "") + ", then throws.";
+  }
+  document.getElementById("outOld").textContent = old;
+
+  // timeline
+  const tl = document.getElementById("tl");
+  const vals = [X, Y, R0, form === "timed" ? T0 : Infinity].filter(v => v !== Infinity);
+  const max = Math.max(100, ...vals) * 1.15;
+  const pos = t => Math.min(98, t / max * 100);
+  let html = "";
+  if (end !== Infinity) html += `<div class="waitbar" style="left:0;width:${pos(end)}%"></div>`;
+  else html += `<div class="waitbar" style="left:0;width:100%"></div>`;
+  const pin = (t, label, color) => t === Infinity ? "" :
+    `<div class="mark" style="left:${pos(t)}%"><div>${label}</div><div class="pin" style="background:${color}"></div></div>`;
+  html += pin(X, "op done " + X, "var(--ok)");
+  if (inTask) html += pin(Y, "cancel " + Y, "var(--bad)");
+  if (inTask) html += pin(R0, "deadline " + R0, "var(--bad)");
+  if (form === "timed") html += pin(T0, "T " + T0, "var(--warn)");
+  tl.innerHTML = html;
+}
+document.querySelectorAll("[data-form]").forEach(b => b.onclick = () => { form = b.dataset.form;
+  document.querySelectorAll("[data-form]").forEach(x => x.classList.toggle("sel", x === b)); sim(); });
+document.querySelectorAll("[data-where]").forEach(b => b.onclick = () => { where = b.dataset.where;
+  document.querySelectorAll("[data-where]").forEach(x => x.classList.toggle("sel", x === b)); sim(); });
+["R", "T", "X", "Y"].forEach(id => document.getElementById(id).oninput = sim);
+sim();
+
+// ---------- Section 5: wait window ----------
+const SCN = [
+  { name: "Cancel during the wait", note: "The common case: the adapter is blocked and a sibling fails.",
+    steps: [["adapter","enter: IDLE → WAITING","WAITING"],["adapter","re-read scope: still running",null],["adapter","blocks in queue.poll(R)",null],
+      ["canceller","sibling fails; CAS WAITING → INTERRUPTING","INTERRUPTING"],["canceller","interrupts the adapter's thread",null],
+      ["adapter","poll throws InterruptedException",null],["canceller","sets INTERRUPTED","INTERRUPTED"],
+      ["adapter","exit: CAS WAITING → DONE fails; window already INTERRUPTED → DONE","DONE"],
+      ["adapter","translate: restore flag, scope is cancelled → throw acknowledgement",null]],
+    ok: "Interrupt landed inside the call. One cancellation exception.", bad: null },
+  { name: "Cancel between enter and re-read", note: "The cancellation lands in the tiny gap before the adapter starts waiting.",
+    steps: [["adapter","enter: IDLE → WAITING","WAITING"],["canceller","cancel: CAS WAITING → INTERRUPTING","INTERRUPTING"],
+      ["canceller","interrupts the adapter's thread (it isn't blocked yet; the flag is set)",null],["canceller","sets INTERRUPTED","INTERRUPTED"],
+      ["adapter","re-read scope: cancelled → don't wait",null],["adapter","exit: CAS fails; window INTERRUPTED → DONE","DONE"],
+      ["adapter","translate → throw acknowledgement",null]],
+    ok: "The re-read caught it; no wait started, and the interrupt still landed inside the call.", bad: null },
+  { name: "Cancel before enter", note: "The scope is already cancelled when the adapter is called.",
+    steps: [["canceller","scope cancelled; window is IDLE, so CAS WAITING → INTERRUPTING fails → nothing sent","IDLE"],
+      ["adapter","entry check: scope cancelled → throw before any wait",null]],
+    ok: "No interrupt sent at all.", bad: null },
+  { name: "Cancel races the exit", note: "The item arrives just as a sibling fails. Who wins the CAS?",
+    steps: [["adapter","enter: IDLE → WAITING","WAITING"],["adapter","poll returns an item",null],
+      ["canceller","CAS WAITING → INTERRUPTING wins","INTERRUPTING"],["adapter","exit: CAS WAITING → DONE fails",null],
+      ["adapter","waits until INTERRUPTED…",null],["canceller","interrupts the adapter's thread; sets INTERRUPTED","INTERRUPTED"],
+      ["adapter","→ DONE. The interrupt landed inside the call","DONE"],
+      ["adapter","the flag is left set, exactly like the engine's own interrupt today; the next checkpoint throws",null]],
+    ok: "Had the adapter won the CAS instead, no interrupt would be sent at all. Either way nothing leaks past the call.",
+    bad: { at: 4, steps: [["adapter","(exit wait removed) returns the item immediately",null],
+      ["task","calls a raw Thread.sleep(…) or the task ends and the pool runs the next task",null],
+      ["canceller","only now interrupts the thread",null],
+      ["next task","receives an interrupt meant for someone else",null]],
+      msg: "Leak: the interrupt arrived after the adapter returned. That's exactly the bug the exit wait prevents." } },
+];
+const scnSel = document.getElementById("scn");
+SCN.forEach((s, i) => { const o = document.createElement("option"); o.value = i; o.textContent = s.name; scnSel.appendChild(o); });
+let wStep = 0, wList = [];
+function buildWin() {
+  const s = SCN[scnSel.value], broken = document.getElementById("noExitWait").checked && s.bad;
+  document.getElementById("scnNote").textContent = s.note + (document.getElementById("noExitWait").checked && !s.bad ? " (The exit wait doesn't matter in this scenario.)" : "");
+  wList = broken ? s.steps.slice(0, s.bad.at).concat(s.bad.steps) : s.steps;
+  const ol = document.getElementById("winSteps"); ol.innerHTML = "";
+  wList.forEach(([who, txt]) => { const li = document.createElement("li"); li.innerHTML = `<span class="who">${who}</span>${txt}`; ol.appendChild(li); });
+  wStep = 0; paintWin(broken, s);
+}
+function paintWin(broken, s) {
+  s = s || SCN[scnSel.value];
+  broken = broken === undefined ? (document.getElementById("noExitWait").checked && s.bad) : broken;
+  const lis = document.querySelectorAll("#winSteps li");
+  lis.forEach((li, i) => { li.classList.toggle("done", i < wStep); li.classList.toggle("now", i === wStep); });
+  let st = "IDLE";
+  for (let i = 0; i <= wStep && i < wList.length; i++) if (wList[i][2]) st = wList[i][2];
+  document.querySelectorAll(".st").forEach(e => e.classList.toggle("on", e.dataset.s === st));
+  document.getElementById("wPrev").disabled = wStep === 0;
+  document.getElementById("wNext").disabled = wStep >= lis.length - 1;
+  const out = document.getElementById("winOut");
+  if (wStep >= lis.length - 1) out.innerHTML = broken ? `<span class="bad">${s.bad.msg}</span>` : `<span class="ok">${s.ok}</span>`;
+  else out.innerHTML = "";
+}
+scnSel.onchange = buildWin;
+document.getElementById("noExitWait").onchange = buildWin;
+document.getElementById("wNext").onclick = () => { wStep++; paintWin(); };
+document.getElementById("wPrev").onclick = () => { wStep--; paintWin(); };
+document.getElementById("wReset").onclick = () => { wStep = 0; paintWin(); };
+buildWin();
+
+// ---------- Section 10: quiz ----------
+const QUIZ = [
+  { q: "Inside a task with 300 ms left, you call checkTryLock(lock, 500 ms). The lock never frees. What happens at 300 ms?",
+    a: ["It keeps waiting until 500 ms, then returns false", "It throws the cancellation (DEADLINE_EXCEEDED)", "It returns false at 300 ms, and the next checkpoint throws"],
+    c: 2, why: "It waits min(T, R) = 300 ms and gives its normal \"gave up\" answer. The deadline is recorded, so the task's reason is DEADLINE_EXCEEDED and the next checkpoint throws." },
+  { q: "Same task, but checkSleep(500 ms). What happens at 300 ms?",
+    a: ["It returns early at 300 ms", "It throws the cancellation (DEADLINE_EXCEEDED)", "It sleeps the full 500 ms"],
+    c: 1, why: "A sleep has no \"gave up\" answer. Returning early would silently break \"slept for d\", so it throws." },
+  { q: "Same task, but checkTryLock(lock, 100 ms). The lock never frees. What happens?",
+    a: ["Returns false at 100 ms", "Throws at 100 ms", "Waits until 300 ms"],
+    c: 0, why: "T < R: your own timeout is shorter, so you get the normal JDK result." },
+  { q: "A test runs the scope on the test clock. poll(R) returns early in real time, but the scope clock says the deadline hasn't passed. What does the adapter do?",
+    a: ["Throws the deadline cancellation", "Waits again with the new remaining time", "Returns null"],
+    c: 1, why: "Only an expired deadline on the scope's own clock throws. An early real-time return just re-arms the wait." },
+  { q: "What does the wait window's exit wait guarantee?",
+    a: ["The adapter returns faster", "An interrupt sent through the window never lands after the adapter returns", "The engine stops interrupting"],
+    c: 1, why: "If the canceller won the CAS, the adapter waits until the interrupt has landed, so it can't hit later code or the next task." },
+  { q: "Under JoinPolicy.AWAIT_ALL, which of these can wake a waiting adapter?",
+    a: ["A failing sibling", "The deadline, cancelOn, or an enclosing scope", "Nothing; AWAIT_ALL disables cancellation"],
+    c: 1, why: "AWAIT_ALL changes when the outcome is decided, not how deadlines or other sources work. Only fail-fast is gone." },
+  { q: "Why does onCancellation take an AutoCloseable rather than a Runnable?",
+    a: ["Java 8 compatibility", "Passing the resource itself is the shortest form, closing is the abort that works, and checked exceptions need no wrapping", "To allow overloading"],
+    c: 1, why: "The shape nudges you to the correct, sticky abort." },
+];
+const qz = document.getElementById("quiz");
+QUIZ.forEach((item, qi) => {
+  const d = document.createElement("div"); d.className = "q card";
+  d.innerHTML = `<strong>${qi + 1}. ${item.q}</strong>` +
+    item.a.map((t, ai) => `<label><input type="radio" name="q${qi}" value="${ai}"> ${t}</label>`).join("") + `<div class="fb"></div>`;
+  d.querySelectorAll("input").forEach(inp => inp.onchange = () => {
+    const fb = d.querySelector(".fb"), ok = +inp.value === item.c;
+    fb.className = "fb show " + (ok ? "ok" : "bad");
+    fb.innerHTML = (ok ? "Correct. " : "Not quite. ") + `<span style="font-weight:400;color:var(--fg)">${item.why}</span>`;
+  });
+  qz.appendChild(d);
+});
+</script>
+</body>
+</html>

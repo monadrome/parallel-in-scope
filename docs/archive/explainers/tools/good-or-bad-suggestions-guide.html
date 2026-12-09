@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>good-or-bad-suggestions: how to use it</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1f2328; --mute:#626a73; --line:#e3e0d8; --card:#fff;
+          --a:#1a7f37; --b:#9a6700; --c:#6e7781; --bad:#cf222e; --acc:#0969da; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111418; --fg:#e6edf3; --mute:#9aa4ae; --line:#2b3138; --card:#171b21;
+            --a:#3fb950; --b:#d29922; --c:#8b949e; --bad:#f85149; --acc:#58a6ff; } }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:16px/1.6 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 22px 80px; }
+  h1 { font-size:30px; margin:0 0 4px } h2 { margin-top:44px; font-size:22px;
+       border-bottom:1px solid var(--line); padding-bottom:6px }
+  h3 { margin:22px 0 6px; font-size:17px }
+  .lede { color:var(--mute); margin:0 0 24px }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13.5px }
+  code { background:rgba(127,127,127,.13); padding:1px 5px; border-radius:4px }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:8px;
+        padding:14px; overflow-x:auto; line-height:1.5 }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px;
+          padding:16px 18px; margin:14px 0 }
+  .flow { display:grid; grid-template-columns:1fr auto 1fr auto 1fr; gap:10px; align-items:stretch;
+          margin:18px 0 }
+  .flow .step { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px }
+  .flow .step b { display:block; margin-bottom:4px }
+  .flow .step small { color:var(--mute) }
+  .flow .arrow { align-self:center; color:var(--mute); font-size:22px }
+  .you { border-color:var(--acc) !important; box-shadow:0 0 0 1px var(--acc) inset }
+  @media (max-width:700px){ .flow{ grid-template-columns:1fr } .flow .arrow{ transform:rotate(90deg); justify-self:center } }
+  table { border-collapse:collapse; width:100%; font-size:14.5px; margin:10px 0 }
+  th, td { border:1px solid var(--line); padding:7px 9px; text-align:left; vertical-align:top }
+  th { background:rgba(127,127,127,.08) }
+  .A{color:var(--a);font-weight:700} .B{color:var(--b);font-weight:700} .C{color:var(--c);font-weight:700}
+  .BAD{color:var(--bad);font-weight:700} .GOOD{color:var(--a);font-weight:700}
+  .tag { display:inline-block; font-size:12px; padding:1px 7px; border-radius:20px;
+         border:1px solid var(--line); color:var(--mute) }
+  .insight { border-left:4px solid var(--acc); }
+  .insight h3 { margin-top:0 }
+  .warn { border-left:4px solid var(--b) }
+  ol li, ul li { margin:4px 0 }
+  .mute { color:var(--mute) }
+  details { margin:10px 0 } summary { cursor:pointer; font-weight:600 }
+</style>
+</head>
+<body>
+<main>
+
+<h1>good-or-bad-suggestions</h1>
+<p class="lede">A two-mode skill for suggestions that hold up when you ask “are you sure?”.
+Draft at <code>.agents/tasks/good-or-bad-suggestions/skill/</code>, not installed yet.</p>
+
+<div class="flow">
+  <div class="step"><b>1 · Listing</b>about 7 min<br><small>Reads the owning docs and gives a numbered list of ideas, plus the ideas it rejected and why.</small></div>
+  <div class="arrow">→</div>
+  <div class="step you"><b>2 · You pick</b><code>explore 2, 5</code><br><small>Now or in a later session. The list is saved to a file.</small></div>
+  <div class="arrow">→</div>
+  <div class="step"><b>3 · Deep check</b>about 30–50 min<br><small>Runs probes and a verifier on a different model, then writes a short report.</small></div>
+</div>
+
+<h2>How to use it</h2>
+
+<h3>Step 1: ask for ideas, and name a goal</h3>
+<pre>good-or-bad-suggestions: what to optimize or delete before releasing v0.5.0</pre>
+<p>Name the goal: what the ideas are for, and by when. The agent turns it into a one-line
+<em>goal sentence</em> and scores every idea against it. With a vague ask like “any ideas?” it has
+nothing to score against.</p>
+
+<h3>Step 2: read the list</h3>
+<p>You get a table like this, saved to an idea file (<code>ideas-&lt;subject&gt;.md</code>):</p>
+<table>
+<tr><th>#</th><th>Idea</th><th>Bucket</th><th>Confidence</th><th>Kill fact</th></tr>
+<tr><td>1</td><td>Delete the <code>scopeTermination()</code> alias</td><td class="A">A</td><td><code>read</code></td><td>The alias does a job that <code>termination()</code> can't</td></tr>
+<tr><td>2</td><td>Name the Guava decorator case in the adopt error message</td><td class="A">A</td><td><code>reasoned</code></td><td>Users never hit this path</td></tr>
+<tr><td colspan="5" class="mute">Rejected</td></tr>
+<tr><td>R1</td><td>Delete the <code>@DoNotCall adopt(…ListenableScheduledFuture)</code> overloads</td><td>–</td><td><code>read</code></td><td class="BAD">Guava’s periodic future isn’t a RunnableScheduledFuture, so the runtime guard misses it</td></tr>
+</table>
+<p class="mute">Examples taken from the v0.5.0 dry run.</p>
+
+<h3>Step 3: pick using three columns</h3>
+<ul>
+  <li><b>Bucket</b>: value against cost. A is worth doing, B maybe, C is only tidying.</li>
+  <li><b>Confidence</b>: what kind of evidence backs the idea. <code>read</code> means the agent read
+    the line that settles it. <code>reasoned</code> means it inferred the answer. <code>assumed</code> means it is going from memory.</li>
+  <li><b>Kill fact</b>: the one fact that would prove the idea wrong. This is the column that saves you the most time.
+    If you can already answer it, you don’t need a deep check.</li>
+</ul>
+<div class="card"><b>Rule of thumb for picking:</b> pick ideas in bucket A with confidence
+<code>reasoned</code> or <code>assumed</code>. Those have high value and are the least certain, so a deep
+check helps most there. An A idea that is already <code>read</code> may need only your own judgment. Skip C ideas.
+You can also reopen a rejected idea by its R number if you doubt the kill reason.</div>
+
+<h3>Step 4: ask for the deep check</h3>
+<pre>explore 1, R1</pre>
+<p>This works in a new session too, because the agent finds the idea file by its numbers.</p>
+
+<h3>Step 5: read the report</h3>
+<p>Each picked idea gets one block in this shape (a real example, shortened):</p>
+<div class="card">
+<b>R1. Delete the <code>@DoNotCall</code> overloads: <span class="BAD">BAD</span> · bucket B · probed</b>
+<ul>
+<li><b>Deciding fact:</b> Guava 33.7.2 <code>scheduleAtFixedRate</code> returns
+  <code>ListenableScheduledTask</code>, and <code>RunnableScheduledFuture=false</code>. With the overloads deleted,
+  a 300 ms group ran 16 ticks and ended at its deadline. At HEAD the same call fails at once.</li>
+<li><b>Would change if:</b> Guava’s wrapper starts exposing periodicity, or the contract drops the early-reject requirement.</li>
+<li><b>Listing said:</b> cheap kill, <code>read</code>. The label held.</li>
+</ul>
+</div>
+<p>The <b>“Listing said”</b> line is the calibration line. It tells you over time how far to trust
+listing on its own. Detailed evidence goes in an appendix.</p>
+
+<h3>Step 6: push back</h3>
+<p>If a verdict looks wrong, ask. The skill must answer with new evidence, and changes a verdict
+only if there is some. “You’re right, I was wrong” without a probe is against its rules.</p>
+
+<h2>Things you should know</h2>
+
+<div class="card insight">
+<h3>1. Listing is a draft, not a verdict</h3>
+<p>Calibration from the dry run: idea 1 was listed as <code>read</code> and turned out to be
+<b>wrong on confidence</b>. The line it cited didn't settle the question. The bucket held, but the evidence was
+weaker than the label said. Treat listing confidence as an upper bound. This is the reason the
+two-phase design exists.</p>
+</div>
+
+<div class="card insight">
+<h3>2. “GOOD” can still need your decision</h3>
+<p>Idea 1 came out <span class="GOOD">GOOD</span>, and the report still says that keeping the alias is a
+legitimate maintainer choice (PR #74 kept it on purpose). The skill checks <em>facts</em>. Matters of taste
+remain yours, and the report says so in “Would change if”.</p>
+</div>
+
+<div class="card insight">
+<h3>3. The rejected list matters as much as the ranking</h3>
+<p>Each rejected idea keeps its kill reason, the commit and versions it was checked against, and
+what would revive it. A later session reads the row instead of re-exploring the idea. When the cited files change,
+the row is re-checked, so an old rejection can’t block an idea that would now work.</p>
+</div>
+
+<div class="card insight">
+<h3>4. The independent verifier is the most valuable part</h3>
+<p>A model reviewing its own draft tends to agree with it. A verifier on a different model, shown
+the questions without the verdicts, breaks that. If you ever trim the skill, keep this step.</p>
+</div>
+
+<div class="card insight">
+<h3>5. Cover every path, not the first one that settles it</h3>
+<p>The first dry run probed only <code>listeningDecorator</code> and stopped. The skill now
+requires listing every path that could change a verdict (it probed <code>listenInPoolThread</code> too).
+A verdict can be right for the wrong breadth.</p>
+</div>
+
+<div class="card insight">
+<h3>6. How you ask matters</h3>
+<p>A named goal and deadline (“before v0.5.0 freezes the API”) changes the bucket scores through
+the window rule: changes that cost more after the release move up a bucket. “Any suggestions?”
+gets generic ideas.</p>
+</div>
+
+<div class="card warn">
+<h3>Limits</h3>
+<ul>
+<li><b>Tested on one subject only</b> (the v0.5.0 release). The case it caught has its answer
+  written down in a contract, so it is the easy case. Try it on 3–5 more subjects before trusting it.</li>
+<li><b>It may lean toward rejecting ideas.</b> Count kills that later look wrong, not only the mistakes it catches.</li>
+<li><b>The deep check is slow</b> (30–50 min, mostly the verifier). Use it for decisions that are breaking changes or hard to undo.</li>
+<li><b>One finding was caused by the test setup, not the skill.</b> The “idea file not updated” finding
+  happened because the workflow step wasn’t allowed to write that file. The report says
+  “not applied: outside the writable paths”. That isn’t a flaw in the skill, so the separate rejected-ideas file can still be dropped,
+  and the skill already says to update the idea file in place.</li>
+</ul>
+</div>
+
+<h2>Still to decide before installing</h2>
+<table>
+<tr><th>Decision</th><th>Options</th><th>Suggested</th></tr>
+<tr><td>May listing read dependency source or <code>javap</code> output?</td><td>Yes, read-only / No, deep check only</td><td>Yes, read-only. Running code stays in the deep check.</td></tr>
+<tr><td>Where to install</td><td>Global <code>~/.kiro/skills/</code> / this workspace / both</td><td>Global. The problem isn't specific to this project.</td></tr>
+<tr><td>How it’s invoked</td><td>Only by you / automatically / both</td><td>You invoke it, plus a one-line global rule that sends suggestion lists through it</td></tr>
+</table>
+
+<details>
+<summary>Files</summary>
+<ul>
+<li><code>skill/SKILL.md</code>: listing and shared definitions (134 lines)</li>
+<li><code>skill/references/deep-check.md</code>: deep check, loaded only when you pick ideas (145 lines)</li>
+<li><code>research.md</code>: 20 sources, and which techniques were adopted or rejected</li>
+<li><code>dry-run-2-ideas.md</code>, <code>dry-run-2-report.md</code>, <code>dry-run-2-appendix.md</code>: the example run</li>
+<li><code>review-2.md</code>: the final review's findings</li>
+</ul>
+</details>
+
+</main>
+</body>
+</html>
