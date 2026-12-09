@@ -1,0 +1,55 @@
+docs/archive/explainers/test-lincheck/lincheck-4-jmm.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-298
+docs/archive/explainers/cooperative-cancellation-hook/confined-interrupt-explained.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-437
+docs/archive/explainers/cooperative-cancellation-hook/final-plan-explained.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-698
+docs/archive/explainers/runner-interrupt/explainer.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-525
+docs/archive/explainers/cooperative-cancellation-hook/confined-interrupt-explained.zh.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-427
+docs/archive/explainers/README.md
+  s_67b45cff1805c6::t_ab94fdd5653c52 1-100
+docs/archive/explainers/drop-dead-cancellation-states/explainer.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-290
+docs/archive/explainers/cooperative-cancellation-hook/design-still-holds.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-566
+docs/archive/explainers/task-exit-observation/learn-16x9-slides.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-440
+docs/archive/explainers/tools/good-or-bad-suggestions-guide.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-199
+docs/archive/explainers/workflow/separate-workflow-2026-12-01-summary.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-163
+docs/archive/explainers/task-exit-observation/decisions-snapshot.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-235
+docs/archive/explainers/race-k/explainer.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-298
+docs/archive/explainers/interactive-demo/interactive-demo.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-2020
+docs/archive/explainers/race-k/assurance-candidates.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-272
+docs/archive/explainers/VALIDITY-ANALYSIS.md
+  s_67b45cff1805c6::t_da35ba8789e116 1-211
+docs/archive/explainers/cooperative-cancellation-hook/cooperative-cancellation-guide.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-460
+docs/archive/explainers/immutable-accessors/explainer.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-181
+docs/archive/explainers/task-exit-observation/learn-from-zero.html
+  s_67b45cff1805c6::t_15851ed2daf131 1-370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "29d86a2789d72b89516285259b46fdffb85a230b",
+  "prompts": {},
+  "sessions": {
+    "s_67b45cff1805c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b02e53f4-a7d9-4a8e-aa24-3e9d8d10b2e6",
+        "model": "ctrip-ada/claude-kr-claude-haiku-4-5-20251001"
+      },
+      "human_author": "Eric Lin <linqinghua4@gmail.com>"
+    }
+  }
+}
