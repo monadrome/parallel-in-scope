@@ -205,15 +205,8 @@ final class SlidingWindowSubmitter<V> {
     }
 
     /**
-     * Event-driven sliding-window refill for one batch.
-     *
-     * <p>The slot invariant: a claim consumes one window slot, the element's completion releases it
-     * exactly once, and at most {@code start} claims are outstanding, so no more than {@code
-     * parallelism} elements of this batch are ever in flight. Cancellation claims every unclaimed
-     * index first ({@link #abandonUnclaimed}), so a refill that observes cancellation abandons
-     * from its claimed index onward. Overlapping abandonment settles each future at most once.
-     * Cancellation after the final check can still race the handoff. A
-     * prepared future cancelled before execution skips its callable even if the pool runs it.
+     * Event-driven batch admission within the configured parallelism. A prepared future cancelled
+     * before execution skips its callable even when cancellation races an executor handoff.
      */
     private final class RefillDriver {
 
@@ -221,6 +214,10 @@ final class SlidingWindowSubmitter<V> {
         private final List<Task<V>> results;
         private final int size;
         private final int start;
+        /* The single drain holder consumes one slot per claim. For a handoff with a registered
+         * completion listener, delivery of that listener releases the slot once. A refill
+         * abandoned before listener registration stops the driver. Thus at most start claims
+         * retain admission slots; execution-exit tracking uses its separate per-task records. */
         private final AtomicInteger nextIndex = new AtomicInteger();
         private final AtomicInteger freeSlots;
         private final AtomicBoolean draining = new AtomicBoolean();
@@ -338,8 +335,8 @@ final class SlidingWindowSubmitter<V> {
         /**
          * Marks the driver settled, reserves the unclaimed tail, then abandons it. A refill
          * observing settled abandons from its claimed index; a refill past its last check can
-         * still hand off its prepared future. The
-         * index exchange partitions normal submission claims from this unclaimed tail. A refill
+         * still hand off its prepared future. The index exchange partitions normal submission
+         * claims from this unclaimed tail. A refill
          * abandoning from an earlier claim can overlap the tail; each future and execution slot
          * accepts its terminal transition at most once.
          */

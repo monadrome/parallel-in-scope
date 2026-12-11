@@ -311,7 +311,8 @@ TaskGroupResult<Page> result = global
 - 组通过 source 调用已注册的监听器来观察完成。若先执行的监听器抛出 Error 并阻断后续通知，
   即使 source 已经成功，组仍可能超时，待完成成员记录为 `DEADLINE_EXCEEDED`。
   在 `AWAIT_ALL` 下，先前兄弟成员的失败仍可能成为组的主要结果。
-- 观察到完成后，future 成功的终止分支是 `SUCCESS`；失败是 `FAILED`，以 `FailureCause` 保留它自己的异常。
+- 由成功 source 完成的成员记录为 `SUCCESS`；由 source 普通失败完成的成员记录为 `FAILED`，
+  以 `FailureCause` 保留原异常。若成员已经取消，后续观察到 source 完成仍保留该取消结果。
 - 周期调度 future 不代表一次有限操作，禁止收养。静态类型为 `ListenableScheduledFuture` 的调用总是抛出
   `UnsupportedOperationException`；通用 future 重载也会拒绝运行类型为 `RunnableScheduledFuture` 且
   `isPeriodic()` 为 true 的 source，在修改 draft 或取消 source 之前立即抛出。一次性 scheduled 结果仍可通过

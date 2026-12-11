@@ -100,7 +100,7 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   member's end time before publishing that result to the mirror (the start time is the connection),
   so the frozen observation carries the time completion was observed; it MUST NOT directly copy an already-completed source
   (`setFuture`'s shortcut does not wait for the source's earlier listeners to run).
-- Producer-side completion requires the source to deliver the registered listener. If an earlier
+- The group observes producer-side completion through the registered listener. If an earlier
   listener throws an Error and prevents delivery, the member can remain pending until the group
   deadline cancels it, even when the source succeeded earlier. A deadline-time poll cannot
   recover the ordering: a general ListenableFuture exposes no completion timestamp. When the
@@ -108,11 +108,15 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   DEADLINE_EXCEEDED, including when its source value was already successful. The group
   derives its primary outcome using the ordinary termination precedence; under AWAIT_ALL,
   an earlier sibling failure can remain the primary outcome.
-- A3 Attribution upon observation: source success is `SUCCESS`; failure is `FAILED` with `USER_CODE_FAILURE` and
-  the original cause kept, and failures caused by cancellation are attributed by token;
-  cancellation by a party outside the group is direct member cancellation — the member reads
-  `CANCELLED_BY_CALLER` and the whole group cascades per the existing rules. Attribution MUST read the token at
-  convergence and MUST NOT guess the group-level reason from `isCancelled()` after the fact.
+- A3 Source results use ordinary member termination classification. Successful mirror
+  settlement reads `SUCCESS`. An ordinary source failure that settles the mirror reads
+  `FAILED` with `USER_CODE_FAILURE` and the original cause. Cancellation-shaped failures
+  are attributed by token, and submission failures retain their ordinary classification.
+  A mirror already cancelled keeps its cancellation when later source observation attempts
+  to publish success or failure. Cancellation by a party outside the group is direct member
+  cancellation — the member reads `CANCELLED_BY_CALLER` and the whole group cascades per the
+  existing rules. Attribution MUST read the token at convergence and MUST NOT guess the
+  group-level reason from `isCancelled()` after the fact.
 
 **Result and resource boundaries**
 

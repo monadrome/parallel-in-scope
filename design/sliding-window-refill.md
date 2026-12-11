@@ -29,9 +29,10 @@ wins.
 - MUST issue each normal submission index at most once. Cancellation reserves the unclaimed
   tail through an atomic index exchange. Abandonment ranges can overlap, with each future
   and execution slot accepting its terminal transition once.
-- MUST make cancellation (cancel) claim all unclaimed indices first: the cancellation path
-  itself never submits elements. A refill observing cancellation abandons from its claimed
-  index onward; a refill past its final check can still hand off a prepared future. A prepared
+- MUST mark the driver settled, reserve the unclaimed tail, then abandon that tail on
+  submission-signal cancellation. The cancellation path itself never submits elements. A refill
+  observing settlement can abandon from its own claimed index before the tail is reserved.
+  A refill past its final check can still hand off a prepared future. A prepared
   future cancelled before it claims execution skips its callable, including
   when cancellation races an executor handoff (see "Cancellation and window consistency").
 - MUST stop handoffs when the refill observes that the batch token has committed an interrupting state (fail-fast,
@@ -39,8 +40,11 @@ wins.
   cancels anything, so a refill that the cancellation cascade itself runs abandons the
   remaining indices instead of handing one to the executor. A handoff of an index claimed
   before the commit still races its own execution claim (`proposal:P0040`).
-- MUST maintain the window cap: at any moment the batch's in-flight element count does not
-  exceed `parallelism`.
+- MUST maintain the window cap on admission slots. A claim consumes one slot. For handoffs
+  that register a completion listener, delivery of that listener releases the slot. A refill
+  abandoned before listener registration stops the driver. At most `parallelism` claims can
+  have unreleased slots. Execution-exit slots are separate and can remain outstanding after
+  future cancellation.
 - MUST apply the same shared adjudication as the initial window when a refill handoff fails
   (all subsequent elements `FAILED` with `SUBMISSION_REJECTED` and the original cause kept).
 

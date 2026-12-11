@@ -392,7 +392,7 @@ public final class ParRuntime implements AutoCloseable {
      * Estimates in-flight work by independently sampling active admissions and undrained runs.
      * A new admission can start after the first sample while the last old run drains before
      * the second, yielding zero even with work continuously present. Use
-     * {@link #awaitQuiescence(Duration)} to wait for shutdown and execution exit.
+     * {@link #awaitQuiescence(Duration)} to wait for this closed runtime's admitted work to drain.
      */
     public int inFlight() {
         return activeAdmissions.get() + activeBatches.get();

@@ -100,7 +100,7 @@ public interface GroupStep {
 
     /**
      * Declares another member as an adopted future with producer attribution for executor-wait
-     * diagnostics. The source must satisfy the same finite-operation rule as {@link #adopt(TaskKey,
+     * diagnostics. The source must satisfy the same finite-operation and listener-delivery requirements as {@link #adopt(TaskKey,
      * ListenableFuture)}; in particular, periodic scheduled futures must not be adopted.
      *
      * @throws NullPointerException if any argument is null

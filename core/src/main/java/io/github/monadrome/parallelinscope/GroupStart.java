@@ -137,7 +137,7 @@ public interface GroupStart {
      * run from a task execution waits for the producer's executor like it waits for a {@code par}
      * member's. It never submits, wraps, or reroutes work. Declare a producer only when that
      * executor completes the source; a wrong attribution records a wrong wait. The source must
-     * satisfy the same finite-operation rule as {@link #adopt(TaskKey, ListenableFuture)}; in
+     * satisfy the same finite-operation and listener-delivery requirements as {@link #adopt(TaskKey, ListenableFuture)}; in
      * particular, periodic scheduled futures must not be adopted.
      *
      * @throws NullPointerException if any argument is null

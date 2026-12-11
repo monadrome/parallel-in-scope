@@ -360,8 +360,9 @@ TaskGroupResult<Page> result = global
   that throws an Error can prevent delivery, so a successful source can still time out in the group.
   The pending member then records `DEADLINE_EXCEEDED`. Under `AWAIT_ALL`, an earlier sibling
   failure can remain the group's primary outcome.
-- Once observed, a successful future's termination is `SUCCESS`; a failed one's is `FAILED` with a `FailureCause`
-  retaining its own throwable.
+- A member settled from a successful source records `SUCCESS`. An ordinary source failure that settles the
+  member records `FAILED` with a `FailureCause` retaining its own throwable. A member already
+  cancelled keeps its cancellation if source completion is observed later.
 - A periodic scheduled future is not one finite operation and must not be adopted. A statically typed
   `ListenableScheduledFuture` call always throws `UnsupportedOperationException`; the general future
   overloads also reject a runtime `RunnableScheduledFuture` whose `isPeriodic()` is true, before
