@@ -96,15 +96,15 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   member cancelled at admission (for example a `cancelOn` signal already completed) has its
   mirror cancelled in bind, and the mirror then cancels the source; the connection still
   registers the listener, so the execution slot is released when the source settles. The mirror
-  MUST complete only through this one settle listener, which records the member's end time
-  before it settles the mirror (the start time is the connection), so the frozen observation
-  carries the time completion was observed; it MUST NOT directly copy an already-completed source
+  MUST copy source success or failure only through this settle listener, which records the
+  member's end time before publishing that result to the mirror (the start time is the connection),
+  so the frozen observation carries the time completion was observed; it MUST NOT directly copy an already-completed source
   (`setFuture`'s shortcut does not wait for the source's earlier listeners to run).
 - Producer-side completion requires the source to deliver the registered listener. If an earlier
   listener throws an Error and prevents delivery, the member can remain pending until the group
   deadline cancels it, even when the source succeeded earlier. A deadline-time poll cannot
-  recover the ordering: a general ListenableFuture exposes no completion timestamp. If the
-  deadline wins while notification is pending, the pending member is cancelled with
+  recover the ordering: a general ListenableFuture exposes no completion timestamp. When the
+  deadline cancels the still-pending mirror, the member is cancelled with
   DEADLINE_EXCEEDED, including when its source value was already successful. The group
   derives its primary outcome using the ordinary termination precedence; under AWAIT_ALL,
   an earlier sibling failure can remain the primary outcome.
@@ -136,14 +136,15 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   running at connection, released only after the source settles.
   `executionExitConfirmed()` being true means all sources have settled; it does not wait for
   external producer exit after cancellation, or asynchronous resource closing that
-  ClosingFuture or other external mechanisms perform after
-  the source settles. A source ignoring cancellation appears in `unexitedExecutions()` when the
+  ClosingFuture or other external mechanisms perform after the source settles. A source ignoring cancellation appears in `unexitedExecutions()` when the
   cleanup budget is exhausted; `awaitQuiescence` also waits for these slots. A member
   observation's start time is the connection moment and its end time is when the listener or
   cancelling-side fallback observes source settlement. An earlier listener can delay this
-  observation after the source became terminal. The end time is written before the mirror
-  settles, so a group report converging through the source
-  reads the final end time. A group cancelled at admission converges before the connection, and
+  observation after the source became terminal. The end time is written before a source
+  success or failure is copied to the mirror. A mirror cancelled by the group can already be
+  terminal when the fallback records this time. A group report converging through source
+  success or failure reads the final end time. A group cancelled at admission converges before
+  the connection, and
   that member's times in the group report are 0, consistent with a `par` member cancelled
   before connection; the member observation in the frozen result publishes its real times after
   the source settles. A source abandoned on admission failure also has its mirror cancelled, so
