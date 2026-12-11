@@ -132,10 +132,11 @@ final class SlidingWindowSubmitter<V> {
     /**
      * Attempts to record a shared submission failure for unsubmitted elements from {@code fromIndex}.
      *
-     * <p>Every successfully claimed element retains {@code SUBMISSION_REJECTED} with the original
-     * handoff cause, even if fail-fast cancellation races settlement. A competing phase transition
-     * can win before the rejection claim. An enabled fail-fast cascade cancels already handed-off
-     * elements.
+     * <p>A successful claim records the original handoff cause before its rejection is settled.
+     * Claiming every candidate first protects their metadata from the fail-fast cascade triggered
+     * by settling those rejections. An independent cancellation can still publish a future's
+     * termination while a claim is in progress. An enabled fail-fast cascade cancels already
+     * handed-off elements.
      */
     private void failRemainingAsSubmissionFailures(
             List<? extends ExecutionPhaseHintFuture<V>> tasks, int fromIndex, Throwable failure) {
