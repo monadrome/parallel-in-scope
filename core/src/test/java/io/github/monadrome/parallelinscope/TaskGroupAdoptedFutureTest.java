@@ -528,8 +528,10 @@ class TaskGroupAdoptedFutureTest {
         assertThat(group.convergenceFuture().isDone()).isFalse();
         clock.advance(TIMEOUT);
         assertThat(group.convergenceFuture().get(5, TimeUnit.SECONDS)).isNotNull();
-        TerminationAssertions.assertScopeCancelled(
-                group.finish().termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        TaskGroupResult<Void> result = group.finish();
+        TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        TerminationAssertions.assertCancelled(
+                result.resultOf(FIRST).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
     }
 
     @Test

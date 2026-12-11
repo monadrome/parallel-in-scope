@@ -111,7 +111,8 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
 - A3 Source results use ordinary member termination classification. Successful mirror
   settlement reads `SUCCESS`. An ordinary source failure that settles the mirror reads
   `FAILED` with `USER_CODE_FAILURE` and the original cause. Cancellation-shaped failures
-  are attributed by token, and submission failures retain their ordinary classification.
+  use a committed token reason when one applies, and submission failures retain their
+  ordinary classification.
   A mirror already cancelled keeps its cancellation when later source observation attempts
   to publish success or failure. Cancellation by a party outside the group is direct member
   cancellation — the member reads `CANCELLED_BY_CALLER` and the whole group cascades per the
