@@ -336,8 +336,9 @@ final class SlidingWindowSubmitter<V> {
         }
 
         /**
-         * Abandons every element from the first unclaimed index on, then marks the signal settled
-         * so an in-flight refill disposes of its own claimed index instead of handing it off. The
+         * Marks the driver settled, reserves the unclaimed tail, then abandons it. A refill
+         * observing settled abandons from its claimed index; a refill past its last check can
+         * still hand off its prepared future. The
          * index exchange partitions normal submission claims from this unclaimed tail. A refill
          * abandoning from an earlier claim can overlap the tail; each future and execution slot
          * accepts its terminal transition at most once.

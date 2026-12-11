@@ -26,11 +26,13 @@ wins.
 
 - MUST complete the initial window's handoffs on the calling thread, with element views and the
   token already bound before the handoffs (bind-before-submit unchanged).
-- MUST let each index be claimed by exactly one path: normal refill, cancellation abandonment,
-  and handoff-failure abandonment are mutually exclusive.
+- MUST issue each normal submission index at most once. Cancellation reserves the unclaimed
+  tail through an atomic index exchange. Abandonment ranges can overlap, with each future
+  and execution slot accepting its terminal transition once.
 - MUST make cancellation (cancel) claim all unclaimed indices first: the cancellation path
-  itself never submits elements, and a refill mid-handoff disposes of its claimed indices in
-  place. A prepared future cancelled before it claims execution skips its callable, including
+  itself never submits elements. A refill observing cancellation abandons from its claimed
+  index onward; a refill past its final check can still hand off a prepared future. A prepared
+  future cancelled before it claims execution skips its callable, including
   when cancellation races an executor handoff (see "Cancellation and window consistency").
 - MUST stop handoffs when the refill observes that the batch token has committed an interrupting state (fail-fast,
   timeout, cancellation, propagated cancellation, or a won race): the token commits before it
