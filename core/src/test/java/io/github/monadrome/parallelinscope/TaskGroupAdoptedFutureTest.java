@@ -472,6 +472,69 @@ class TaskGroupAdoptedFutureTest {
     }
 
     @Test
+    void adoptedExitConfirmationCanPrecedeExternalProducerExit() throws Exception {
+        ParRuntime runtime = runtime(pool(1));
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch exited = new CountDownLatch(1);
+        ListenableFuture<String> source = MoreExecutors.listeningDecorator(pool(1))
+                .submit(() -> {
+                    started.countDown();
+                    try {
+                        Uninterruptibles.awaitUninterruptibly(release);
+                        return "late";
+                    } finally {
+                        exited.countDown();
+                    }
+                });
+        try {
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            TaskGroup<Void> group = runtime.groupDraft("external-producer", TIMEOUT)
+                    .adopt(FIRST, source)
+                    .submitAll();
+            group.cancel();
+            assertThat(group.finish().executionExitConfirmed()).isTrue();
+            assertThat(source.isCancelled()).isTrue();
+            assertThat(exited.getCount()).isEqualTo(1L);
+        } finally {
+            release.countDown();
+        }
+        assertThat(exited.await(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void successfulSourceWhoseEarlierListenerStopsDeliveryTimesOutInGroup() throws Exception {
+        ManualClock clock = new ManualClock();
+        ParRuntime runtime = ParRuntime.builder()
+                .register(ParId.of("io"), pool(1))
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
+                .build();
+        runtimes.add(runtime);
+        SettableFuture<String> source = SettableFuture.create();
+        source.addListener(
+                () -> {
+                    throw new AssertionError("producer listener");
+                },
+                directExecutor());
+        TaskGroup<Void> group = runtime.groupDraft("missing-listener", TIMEOUT)
+                .adopt(FIRST, source)
+                .submitAll();
+
+        assertThatThrownBy(() -> source.set("produced"))
+                .isInstanceOf(AssertionError.class)
+                .hasMessage("producer listener");
+        assertThat(Futures.getDone(source)).isEqualTo("produced");
+        assertThat(group.convergenceFuture().isDone()).isFalse();
+        clock.advance(TIMEOUT);
+        assertThat(group.convergenceFuture().get(5, TimeUnit.SECONDS)).isNotNull();
+        TaskGroupResult<Void> result = group.finish();
+        TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        TerminationAssertions.assertCancelled(
+                result.resultOf(FIRST).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+    }
+
+    @Test
     void aSourceThatCompletesWhileItsEarlierListenersRunStillReportsItsEndTime() throws Exception {
         ParRuntime runtime = runtime(pool(1));
         ExecutorService completer = Executors.newSingleThreadExecutor();

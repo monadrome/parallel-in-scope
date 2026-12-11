@@ -308,7 +308,11 @@ TaskGroupResult<Page> result = global
 - 从 `runAll()` 起组拥有每个被收养的 future。取消组内未完成成员的任何原因——失败、deadline、`cancelOn`、
   外层作用域——都以 `cancel(true)` 取消它；`runAll()` 准入失败时取消全部被收养的 future（阶段过期或
   线程不符的拒绝不触及它们）。不要自己取消它：那是直接成员取消，在 fail-fast 下会取消整组。每个 future 在一个组里只能收养一次。
-- future 成功的终止分支是 `SUCCESS`；失败是 `FAILED`，以 `FailureCause` 保留它自己的异常。
+- 组通过 source 调用已注册的监听器来观察完成。若先执行的监听器抛出 Error 并阻断后续通知，
+  即使 source 已经成功，组仍可能超时，待完成成员记录为 `DEADLINE_EXCEEDED`。
+  在 `AWAIT_ALL` 下，先前兄弟成员的失败仍可能成为组的主要结果。
+- 由成功 source 完成的成员记录为 `SUCCESS`；由 source 普通失败完成的成员记录为 `FAILED`，
+  以 `FailureCause` 保留原异常。若成员已经取消，后续观察到 source 完成仍保留该取消结果。
 - 周期调度 future 不代表一次有限操作，禁止收养。静态类型为 `ListenableScheduledFuture` 的调用总是抛出
   `UnsupportedOperationException`；通用 future 重载也会拒绝运行类型为 `RunnableScheduledFuture` 且
   `isPeriodic()` 为 true 的 source，在修改 draft 或取消 source 之前立即抛出。一次性 scheduled 结果仍可通过
@@ -316,7 +320,7 @@ TaskGroupResult<Page> result = global
   后传入并不会使其获得支持：调度器应由应用持有，每个 tick 单独构组。
 - 组从不关闭 source 的值，包括组失败时已成功的兄弟值和取消之后才产生的迟到值。资源生命周期由 source 自己的
   管道或读取该值的接收方管理。`executionExitConfirmed()` 只确认所有被收养的 future 已落定，不确认外部机制的
-  异步清理已经完成。忽略取消的 future 在落定前出现在 `unexitedExecutions()` 中。
+  生产者已退出或异步清理已经完成。忽略取消的 future 在落定前出现在 `unexitedExecutions()` 中。
 - 需要在成功、失败或取消时自动关闭的中间资源，应登记到 `ClosingFuture` 管道，再收养 `finishToFuture()`：
 
   ```java
@@ -505,7 +509,7 @@ try {
 而不是 `true`。已注册执行器仍归应用，应在静止之后由应用用 `shutdown()`、`shutdownNow()` 或容器
 自身的生命周期停止。
 
-不要把 `inFlight()` 当成执行计数。它统计正在装配批次的准入数和尚未排空的批次——
+`inFlight()` 独立读取两个计数器。两次取样之间可能有新准入开始、旧批次排空，因此即使一直有工作也可能读到零。它统计正在装配批次的准入数和尚未排空的批次——
 future 级跟踪，不是仍在用户代码里的执行。运行中被取消的任务会立即结束其 future，
 而执行可能仍在回卷，因此 `inFlight()` 可能已经归零而某个执行仍在运行。真正同时等待 future
 排空和执行退出的是 `awaitQuiescence`。

@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -169,7 +171,51 @@ class SlidingWindowSubmitterTest {
             assertThat(batch.results().get(0).get(2, TimeUnit.SECONDS)).isEqualTo(1);
             await().atMost(2, TimeUnit.SECONDS).until(batch.results().get(2)::isDone);
             assertThat(batch.results().get(2).isCancelled()).isTrue();
+            batch.submitCanceller().get(2, TimeUnit.SECONDS);
+            assertThat(batch.submitCanceller().isDone()).isTrue();
         } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancellationAfterRefillHandoffSkipsCallableAndReleasesOnlyItsOwnSlot() throws Exception {
+        MultiTaskContext unit = PreparedStates.windowUnit("refill", 1, 3);
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(3);
+        AtomicInteger calls = new AtomicInteger();
+        List<ExecutionPhaseHintFuture<Integer>> tasks = Arrays.asList(
+                ExecutionPhaseHintFuture.create(() -> 1, tracker.register(unit)),
+                ExecutionPhaseHintFuture.create(calls::incrementAndGet, tracker.register(unit)),
+                ExecutionPhaseHintFuture.create(() -> 3, tracker.register(unit)));
+        List<Runnable> queued = new ArrayList<>();
+        CountDownLatch refillEntered = new CountDownLatch(1);
+        CountDownLatch releaseRefill = new CountDownLatch(1);
+        ExecutorService completingThread = Executors.newSingleThreadExecutor();
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(command -> {
+            queued.add(command);
+            if (queued.size() == 2) {
+                refillEntered.countDown();
+                Uninterruptibles.awaitUninterruptibly(releaseRefill);
+            }
+        }));
+        try {
+            SlidingWindowSubmitter<Integer> submitter = new SlidingWindowSubmitter<>(workers, unit, tracker, null);
+            TaskBatch<Integer> batch = submitAllWithViews(submitter, tasks);
+            Future<?> completed = completingThread.submit(queued.get(0));
+            assertThat(refillEntered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(queued).hasSize(2);
+            assertThat(batch.results().get(1).cancel(true)).isTrue();
+            releaseRefill.countDown();
+            completed.get(5, TimeUnit.SECONDS);
+            queued.get(1).run();
+            assertThat(calls).hasValue(0);
+            assertThat(tracker.isDone()).isFalse();
+            assertThat(queued).hasSize(3);
+            queued.get(2).run();
+            assertThat(tracker.isDone()).isTrue();
+        } finally {
+            releaseRefill.countDown();
+            completingThread.shutdownNow();
             workers.shutdownNow();
         }
     }

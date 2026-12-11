@@ -98,6 +98,9 @@ public interface GroupStart {
      * <p>An unattributed source records no executor wait. Use {@link #adopt(TaskKey, Par,
      * ListenableFuture)} when a registered executor completes the source.
      *
+     * <p>The source must deliver the group's completion listener. If an earlier listener throws
+     * an {@link Error} and stops delivery, the group can time out after the source succeeds.
+     *
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated or the source is already adopted
      * @throws UnsupportedOperationException if the source is a periodic {@code
@@ -134,7 +137,7 @@ public interface GroupStart {
      * run from a task execution waits for the producer's executor like it waits for a {@code par}
      * member's. It never submits, wraps, or reroutes work. Declare a producer only when that
      * executor completes the source; a wrong attribution records a wrong wait. The source must
-     * satisfy the same finite-operation rule as {@link #adopt(TaskKey, ListenableFuture)}; in
+     * satisfy the same finite-operation and listener-delivery requirements as {@link #adopt(TaskKey, ListenableFuture)}; in
      * particular, periodic scheduled futures must not be adopted.
      *
      * @throws NullPointerException if any argument is null

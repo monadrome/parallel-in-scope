@@ -156,11 +156,12 @@ Must guarantee:
 - every entry point MUST bind its cancellation token before the first executor handoff, so the
   deadline covers the submission window and can reach a body already running inline on the
   submitting thread ([ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md));
-- in a batch, a handoff failure is the verdict for the failing element and every element after
-  it; because the bound token cascades as soon as one of them settles, settlement MUST claim
-  every affected future (record its attribution and publish its observation) before settling any
-  of them, and a recorded submission failure MUST outrank the future's own state when the two
-  disagree. A group member's handoff failure is claimed on that member alone, and the group's join
+- in a batch, a handoff failure attempts to claim submission failure for the failing element
+  and the unsubmitted suffix. When a competing phase transition wins a claim, rejection leaves
+  that candidate's outcome to the winning path. Settling a claimed failure can synchronously
+  trigger cancellation, so settlement MUST attempt every affected claim before settling any
+  successfully claimed future. A recorded
+  submission failure MUST outrank the future's own state when the two disagree. A group member's handoff failure is claimed on that member alone, and the group's join
   policy decides its unfinished siblings (fail-fast cancels them);
 - the user callable executes at most once;
 - phases keep distinguishing `CANCELLED_BEFORE_RUN` and `CANCEL_REQUESTED_RUNNING`;

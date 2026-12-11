@@ -130,11 +130,13 @@ final class SlidingWindowSubmitter<V> {
     }
 
     /**
-     * Records a shared submission failure for every unsubmitted element from {@code fromIndex}.
+     * Attempts to record a shared submission failure for unsubmitted elements from {@code fromIndex}.
      *
-     * <p>Every affected element retains {@code SUBMISSION_REJECTED} with the original handoff cause,
-     * even if fail-fast cancellation races settlement. Already handed-off elements are cancelled by
-     * the ordinary fail-fast cascade.
+     * <p>A successful claim records the original handoff cause before its rejection is settled.
+     * Claiming every candidate first protects their metadata from the fail-fast cascade triggered
+     * by settling those rejections. An independent cancellation can still publish a future's
+     * termination while a claim is in progress. An enabled fail-fast cascade cancels already
+     * handed-off elements.
      */
     private void failRemainingAsSubmissionFailures(
             List<? extends ExecutionPhaseHintFuture<V>> tasks, int fromIndex, Throwable failure) {
@@ -205,13 +207,9 @@ final class SlidingWindowSubmitter<V> {
     }
 
     /**
-     * Event-driven sliding-window refill for one batch.
-     *
-     * <p>The slot invariant: a claim consumes one window slot, the element's completion releases it
-     * exactly once, and at most {@code start} claims are outstanding, so no more than {@code
-     * parallelism} elements of this batch are ever in flight. Cancellation claims every unclaimed
-     * index first ({@link #abandonUnclaimed}), so a refill that already claimed an index disposes
-     * of it locally and never hands a cancelled batch's element to the pool.
+     * Event-driven batch admission within the configured parallelism. A prepared future cancelled
+     * before claiming execution eligibility skips its callable even when cancellation races an
+     * executor handoff.
      */
     private final class RefillDriver {
 
@@ -219,6 +217,10 @@ final class SlidingWindowSubmitter<V> {
         private final List<Task<V>> results;
         private final int size;
         private final int start;
+        /* The single drain holder consumes one slot per claim. For a handoff with a registered
+         * completion listener, delivery of that listener releases the slot once. A refill
+         * abandoned before listener registration stops the driver. Thus at most start claims
+         * retain admission slots; execution-exit tracking uses its separate per-task records. */
         private final AtomicInteger nextIndex = new AtomicInteger();
         private final AtomicInteger freeSlots;
         private final AtomicBoolean draining = new AtomicBoolean();
@@ -334,10 +336,12 @@ final class SlidingWindowSubmitter<V> {
         }
 
         /**
-         * Abandons every element from the first unclaimed index on, then marks the signal settled
-         * so an in-flight refill disposes of its own claimed index instead of handing it off. The
-         * claim-first ordering ensures that an index is owned by exactly one path, and abandoning
-         * is idempotent when both overlap.
+         * Marks the driver settled, reserves the unclaimed tail, then abandons it. A refill
+         * observing settled abandons from its claimed index; a refill past its last check can
+         * still hand off its prepared future. The index exchange partitions normal submission
+         * claims from this unclaimed tail. A refill
+         * abandoning from an earlier claim can overlap the tail; each future and execution slot
+         * accepts its terminal transition at most once.
          */
         void abandonUnclaimed(Throwable reason) {
             if (!settled.compareAndSet(false, true)) {

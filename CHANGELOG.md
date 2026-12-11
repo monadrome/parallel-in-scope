@@ -49,6 +49,18 @@
 
 ### Fixed
 
+- Keep an unbounded deadline unexpired when its ticker reaches `Long.MAX_VALUE`. Deadline expiry
+  now agrees with a zero remaining duration for finite and unbounded tokens throughout one signed
+  clock epoch. No migration is needed.
+
+- Clarify adopted-future and runtime lifecycle boundaries. An adopted result is observed through
+  listener delivery, so an earlier listener that throws an `Error` can prevent observation and let
+  the group time out even after the source succeeds; ensure those listeners do not throw `Error`.
+  `executionExitConfirmed()` does not prove that an external producer exited, and `inFlight()` is
+  only a diagnostic estimate. Use `awaitQuiescence()` to wait for tracked runtime work, and use
+  the source producer's own exit and cleanup signals before releasing resources it may still use.
+  These clarifications do not change behavior for sources that deliver the group's listener.
+
 - Log a late `InterruptedException` as a warning when the cancellation interrupt was refused.
   When a worker thread's `Thread.interrupt()` threw (for example a `SecurityException`), the
   engine still recorded the interrupt as delivered, so an `InterruptedException` the task threw

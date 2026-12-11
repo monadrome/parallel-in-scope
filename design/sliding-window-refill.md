@@ -26,22 +26,28 @@ wins.
 
 - MUST complete the initial window's handoffs on the calling thread, with element views and the
   token already bound before the handoffs (bind-before-submit unchanged).
-- MUST let each index be claimed by exactly one path: normal refill, cancellation abandonment,
-  and handoff-failure abandonment are mutually exclusive.
-- MUST make cancellation (cancel) claim all unclaimed indices first: the cancellation path
-  itself never submits elements, and a refill mid-handoff disposes of its claimed indices in
-  place — abandoning when the future is found terminal before submission, while already
-  submitted elements run as usual and present their real results externally (see "Cancellation
-  and window consistency").
-- MUST claim nothing once the batch token has committed an interrupting state (fail-fast,
+- MUST issue each normal submission index at most once. Cancellation reserves the unclaimed
+  tail through an atomic index exchange. Abandonment ranges can overlap, with each future
+  and execution slot accepting its terminal transition once.
+- MUST mark the driver settled, reserve the unclaimed tail, then abandon that tail on
+  submission-signal cancellation. The cancellation path itself never submits elements. A refill
+  observing settlement can abandon from its own claimed index before the tail is reserved.
+  A refill past its final check can still hand off a prepared future. A prepared
+  future cancelled before it claims execution skips its callable, including
+  when cancellation races an executor handoff (see "Cancellation and window consistency").
+- MUST stop handoffs when the refill observes that the batch token has committed an interrupting state (fail-fast,
   timeout, cancellation, propagated cancellation, or a won race): the token commits before it
   cancels anything, so a refill that the cancellation cascade itself runs abandons the
   remaining indices instead of handing one to the executor. A handoff of an index claimed
   before the commit still races its own execution claim (`proposal:P0040`).
-- MUST maintain the window cap: at any moment the batch's in-flight element count does not
-  exceed `parallelism`.
+- MUST maintain the window cap on admission slots. A claim consumes one slot. For handoffs
+  that register a completion listener, delivery of that listener releases the slot. A refill
+  abandoned before listener registration stops the driver. At most `parallelism` claims can
+  have unreleased slots. Execution-exit slots are separate and can remain outstanding after
+  future cancellation.
 - MUST apply the same shared adjudication as the initial window when a refill handoff fails
-  (all subsequent elements `FAILED` with `SUBMISSION_REJECTED` and the original cause kept).
+  (successfully claimed subsequent elements read `FAILED` with `SUBMISSION_REJECTED` and
+  retain the original cause).
 
 ## MUST NOT
 
@@ -62,13 +68,18 @@ thread may sit waiting for a batch's refills.
 
 ## Cancellation and window consistency
 
-A regression gates the cancellation point after the claimed element's `execute()` has returned
-(handoff complete, execution not yet running) and requires: when cancellation lands inside the
-refill window, claimed elements execute as usual and present their real results externally,
-while unclaimed elements are abandoned as `FAILED` with `SUBMISSION_REJECTED`; a repeated submit-and-cancel
-hammer over many rounds never reports a ran task as unsubmitted. The TOCTOU window between the
-`settled` check and `execute()` is outside that gating, but behavior in the window follows the
-same semantics (claimed elements run as usual).
+Cancelling the submission signal attempts to settle unclaimed elements as submission failures.
+A concurrent cancellation can settle those futures first, leaving them cancelled. Each future
+and execution slot accepts its terminal transition once, including when abandonment ranges
+overlap. Elements already handed off keep their own future outcomes. Cancelling a prepared element before it
+claims execution prevents entry into its callable and releases its execution slot exactly once.
+
+The last cancellation check and the executor handoff are separate operations. Cancellation can
+therefore race a handoff after that check. A deterministic regression holds the second
+`execute()` open, cancels the element, then lets the executor run the cancelled command. It
+asserts zero callable entries and keeps another slot outstanding to detect duplicate release.
+The ordinary handoff regression and repeated submit-and-cancel test also require that a task
+which ran retains its result instead of being classified as unsubmitted.
 
 ## Residuals
 

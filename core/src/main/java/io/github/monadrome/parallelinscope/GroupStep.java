@@ -58,6 +58,9 @@ public interface GroupStep {
      * {@code ListenableFuture}-typed reference: successful ticks never settle the member, so {@code
      * runAll()} waits until the group deadline and then cancels the loop.
      *
+     * <p>The source must deliver the group's completion listener. If an earlier listener throws
+     * an {@link Error} and stops delivery, the group can time out after the source succeeds.
+     *
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated or the source is already adopted
      * @throws UnsupportedOperationException if the source is a periodic {@code
@@ -97,7 +100,7 @@ public interface GroupStep {
 
     /**
      * Declares another member as an adopted future with producer attribution for executor-wait
-     * diagnostics. The source must satisfy the same finite-operation rule as {@link #adopt(TaskKey,
+     * diagnostics. The source must satisfy the same finite-operation and listener-delivery requirements as {@link #adopt(TaskKey,
      * ListenableFuture)}; in particular, periodic scheduled futures must not be adopted.
      *
      * @throws NullPointerException if any argument is null
