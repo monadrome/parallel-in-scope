@@ -171,6 +171,8 @@ class SlidingWindowSubmitterTest {
             assertThat(batch.results().get(0).get(2, TimeUnit.SECONDS)).isEqualTo(1);
             await().atMost(2, TimeUnit.SECONDS).until(batch.results().get(2)::isDone);
             assertThat(batch.results().get(2).isCancelled()).isTrue();
+            batch.submitCanceller().get(2, TimeUnit.SECONDS);
+            assertThat(batch.submitCanceller().isDone()).isTrue();
         } finally {
             workers.shutdownNow();
         }
