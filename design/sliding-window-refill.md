@@ -61,8 +61,10 @@ thread may sit waiting for a batch's refills.
 
 ## Cancellation and window consistency
 
-Cancelling the submission signal abandons unclaimed indices as submission failures. Elements
-already handed off keep their own future outcomes. Cancelling a prepared element before it
+Cancelling the submission signal attempts to settle unclaimed elements as submission failures.
+A concurrent cancellation can settle those futures first, leaving them cancelled. Each future
+and execution slot accepts its terminal transition once, including when abandonment ranges
+overlap. Elements already handed off keep their own future outcomes. Cancelling a prepared element before it
 claims execution prevents entry into its callable and releases its execution slot exactly once.
 
 The last cancellation check and the executor handoff are separate operations. Cancellation can

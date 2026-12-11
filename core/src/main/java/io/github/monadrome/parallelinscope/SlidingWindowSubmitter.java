@@ -210,8 +210,9 @@ final class SlidingWindowSubmitter<V> {
      * <p>The slot invariant: a claim consumes one window slot, the element's completion releases it
      * exactly once, and at most {@code start} claims are outstanding, so no more than {@code
      * parallelism} elements of this batch are ever in flight. Cancellation claims every unclaimed
-     * index first ({@link #abandonUnclaimed}), so a refill that observes cancellation disposes
-     * of its claim locally. Cancellation after the final check can still race the handoff. A
+     * index first ({@link #abandonUnclaimed}), so a refill that observes cancellation abandons
+     * from its claimed index onward. Overlapping abandonment settles each future at most once.
+     * Cancellation after the final check can still race the handoff. A
      * prepared future cancelled before execution skips its callable even if the pool runs it.
      */
     private final class RefillDriver {
@@ -337,8 +338,9 @@ final class SlidingWindowSubmitter<V> {
         /**
          * Abandons every element from the first unclaimed index on, then marks the signal settled
          * so an in-flight refill disposes of its own claimed index instead of handing it off. The
-         * claim-first ordering ensures that an index is owned by exactly one path, and abandoning
-         * is idempotent when both overlap.
+         * index exchange partitions normal submission claims from this unclaimed tail. A refill
+         * abandoning from an earlier claim can overlap the tail; each future and execution slot
+         * accepts its terminal transition at most once.
          */
         void abandonUnclaimed(Throwable reason) {
             if (!settled.compareAndSet(false, true)) {

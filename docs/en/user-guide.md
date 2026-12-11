@@ -358,7 +358,8 @@ TaskGroupResult<Page> result = global
   future once per group.
 - Adoption observes completion when the source delivers the group's listener. An earlier listener
   that throws an Error can prevent delivery, so a successful source can still time out in the group.
-  The frozen group result then records `DEADLINE_EXCEEDED`.
+  The pending member then records `DEADLINE_EXCEEDED`. Under `AWAIT_ALL`, an earlier sibling
+  failure can remain the group's primary outcome.
 - Once observed, a successful future's termination is `SUCCESS`; a failed one's is `FAILED` with a `FailureCause`
   retaining its own throwable.
 - A periodic scheduled future is not one finite operation and must not be adopted. A statically typed

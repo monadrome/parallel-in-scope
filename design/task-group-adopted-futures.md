@@ -98,14 +98,16 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   registers the listener, so the execution slot is released when the source settles. The mirror
   MUST complete only through this one settle listener, which records the member's end time
   before it settles the mirror (the start time is the connection), so the frozen observation
-  carries the source's settle time; it MUST NOT directly copy an already-completed source
+  carries the time completion was observed; it MUST NOT directly copy an already-completed source
   (`setFuture`'s shortcut does not wait for the source's earlier listeners to run).
 - Producer-side completion requires the source to deliver the registered listener. If an earlier
   listener throws an Error and prevents delivery, the member can remain pending until the group
   deadline cancels it, even when the source succeeded earlier. A deadline-time poll cannot
   recover the ordering: a general ListenableFuture exposes no completion timestamp. If the
-  deadline wins while notification is pending, the frozen group termination is
-  DEADLINE_EXCEEDED, including when the source value was already successful.
+  deadline wins while notification is pending, the pending member is cancelled with
+  DEADLINE_EXCEEDED, including when its source value was already successful. The group
+  derives its primary outcome using the ordinary termination precedence; under AWAIT_ALL,
+  an earlier sibling failure can remain the primary outcome.
 - A3 Attribution upon observation: source success is `SUCCESS`; failure is `FAILED` with `USER_CODE_FAILURE` and
   the original cause kept, and failures caused by cancellation are attributed by token;
   cancellation by a party outside the group is direct member cancellation — the member reads
@@ -137,8 +139,10 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   ClosingFuture or other external mechanisms perform after
   the source settles. A source ignoring cancellation appears in `unexitedExecutions()` when the
   cleanup budget is exhausted; `awaitQuiescence` also waits for these slots. A member
-  observation's start time is the connection moment and its end time is the source's settle
-  moment, written before the mirror settles, so a group report converging through the source
+  observation's start time is the connection moment and its end time is when the listener or
+  cancelling-side fallback observes source settlement. An earlier listener can delay this
+  observation after the source became terminal. The end time is written before the mirror
+  settles, so a group report converging through the source
   reads the final end time. A group cancelled at admission converges before the connection, and
   that member's times in the group report are 0, consistent with a `par` member cancelled
   before connection; the member observation in the frozen result publishes its real times after
