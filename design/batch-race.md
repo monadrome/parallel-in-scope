@@ -6,9 +6,9 @@ Landed from `proposal:P0040`.
 
 A caller reading interchangeable replicas needs `k` replies, not the first `k` attempts to
 finish or an answer from every replica. `Par.raceK(k, elements, function, options)` makes the
-race own the decision and the cleanup: it accepts at most `k` successful input positions, stops
-admitting work once decided, and requests interrupting cancellation of every unfinished
-candidate. A won race is not a cancelled scope, and the call does not promise that interrupted
+race own the decision and cleanup. It accepts at most `k` successful input positions and
+requests interrupting cancellation of every unfinished candidate. Refills observing the decision
+stop additional handoffs. A won race is not a cancelled scope, and the call does not promise that interrupted
 code has exited.
 
 Without it, `map` with `cancelOn` approximates an early stop through shared state, and the
@@ -37,13 +37,13 @@ decision freezes the winner positions and the [scope termination](task-terminati
 
 | While the race is open | Decision and effect |
 |---|---|
-| A candidate succeeds | Append its position. On the `k`th success, commit `QUORUM_REACHED` on the batch token and cancel unfinished candidates; they read `CancellationReason.Kind.QUORUM_REACHED`. The scope termination is `SUCCESS`. |
+| A candidate succeeds | Append its position. On the `k`th success, commit `QUORUM_REACHED` on the batch token and request cancellation of unfinished candidates. Candidates cancelled by the race read `CancellationReason.Kind.QUORUM_REACHED`. The scope termination is `SUCCESS`. |
 | A candidate fails, is rejected, or is cancelled independently | Record the miss and continue while `accepted successes + undecided positions >= k`. The miss that makes that sum smaller than `k` decides: the token commits `FAIL_FAST` and cancels the rest (`ABORTED_BY_FAIL_FAST`). The scope termination is that miss's own termination: `FAILED` with its `FailureCause`, or `CANCELLED` with its reason. |
 | The effective deadline, parent scope, or `cancelOn` commits first | The scope is `CANCELLED` with that source's attribution; the cascade's cancellations are not independent misses. An interrupt of the waiting caller is not such a source. |
 
 The token's first-wins transition is the single decision point. The race publishes its winner
 prefix (or deciding miss) before it completes, and the token commits its state before it
-cancels, so every loser is attributed from the committed state. A `k`th success that loses the
+cancels, so candidates cancelled by that cascade are attributed from the committed state. A `k`th success that loses the
 transition to a deadline leaves a `CANCELLED` race whose `winnerIndices()` still holds the `k`
 accepted positions.
 
@@ -53,8 +53,9 @@ acceptance order, including on an unsuccessful race; `winnerValuesOrThrow()` ret
 `CompletionException`) or a `CancellationException`. `results()` keeps every input's real
 termination in input order. A non-winner that settles before cancellation reaches it keeps that
 result, even another success, so filtering the successes need not recover the winners. A handoff
-failure keeps the [window's shared rejection](sliding-window-refill.md) for the unsubmitted
-suffix; candidates already handed off may still supply enough successes. A rejection that
+failure attempts the [window's shared rejection](sliding-window-refill.md) for the unsubmitted
+suffix. A candidate whose phase was already claimed by execution or cancellation follows
+that winning path; candidates already handed off may still supply enough successes. A rejection that
 decides the race keeps the batch shape: its `FailureCause.Kind` is `SUBMISSION_REJECTED`, and its
 throwable is a `SubmissionException` whose cause is the executor's `RejectedExecutionException`.
 
@@ -74,9 +75,10 @@ admission point of the [executor wait graph](task-graph.md#admission-points). Tw
   a committed token, and a nested scope running inline in a loser reads its parent's
   cancellation before the loser's thread is interrupted. Nothing is attached after `map`,
   polled, or waited on by an extra thread.
-- **Window.** The refill driver claims nothing once the token has committed, so cancelling a
-  running loser, whose completion runs a refill, cannot hand an unclaimed element to the
-  executor ([sliding-window refill](sliding-window-refill.md)).
+- **Window.** A refill triggered by the cancellation cascade observes the committed token
+  and stops before the executor handoff. An index can be reserved before that observation.
+  Initial-window candidates and handoffs already past their check race cancellation through
+  their prepared futures ([sliding-window refill](sliding-window-refill.md)).
 - **Cancellation.** When an explicit or parent cancellation cancels the race, the race closes its
   tally before cancelling the candidates, so a success whose race listener runs late does not
   join the frozen `winnerIndices()`. A deciding race cancels its losers even when another
@@ -95,10 +97,10 @@ admission point of the [executor wait graph](task-graph.md#admission-points). Tw
 On a win the token both projects success for the scope and stops unfinished work. The existing
 `cancel(true)` reaches prepared futures, and the token state propagates to checkpoints and
 nested scopes, since cancelling futures alone misses nested waits. A nested scope still open
-inside a loser reads `CANCELLED_BY_PARENT_SCOPE`, not a win of its own. The window claims no
-fresh element after the commit. A position whose
-execution claim loses to cancellation never enters the function and is not reported as
-rejected; a handoff already in flight still races its own execution claim. The inherited
+inside a loser reads `CANCELLED_BY_PARENT_SCOPE`. A refill observing the commit stops before
+its handoff, while index reservation can occur before that observation. A future cancelled
+before claiming execution eligibility never enters the function. A handoff already in flight still races its own
+execution claim. The inherited
 deadline ceiling and the waiting caller's interrupt flag behave as for `map`, and the caller's
 source, parent, unrelated scopes, and executor are not cancelled.
 
@@ -112,12 +114,12 @@ caller itself.
 ## Verification
 
 `BatchRaceKTest` covers: the `k`th success interrupting a running loser; a tolerated miss; the
-deciding miss's cause with no further claims; impossibility interrupting blocked candidates;
+deciding miss's cause with cancellation-triggered refills stopped; impossibility interrupting blocked candidates;
 exactly `k` distinct winners under contention; `k = n` with successful nulls; unclaimed
 candidates never running after a win; nested-scope attribution; deadline and `cancelOn`
 decisions; a pre-cancelled source running nothing; rejected handoffs as misses; an
-interrupt-ignoring loser outliving a zero-grace return; no handoff after the decision; an inline
-nested scope reading parent cancellation; and argument rejection. `BatchRaceFreezeOrderTest`
+interrupt-ignoring loser outliving a zero-grace return; refills observing the decision stop
+admission; an inline nested scope reading parent cancellation; and argument rejection. `BatchRaceFreezeOrderTest`
 gates the freeze-before-decision window, the late success after a cancellation, a decision
 after an unfinished cancellation, and a late deadline before and after the race completes. Ordinary `map`,
 `mapAndCombine`, and `runAll` keep their own bind outcomes and their existing tests.

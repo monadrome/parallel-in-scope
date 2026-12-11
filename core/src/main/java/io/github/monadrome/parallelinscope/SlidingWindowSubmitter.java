@@ -130,11 +130,12 @@ final class SlidingWindowSubmitter<V> {
     }
 
     /**
-     * Records a shared submission failure for every unsubmitted element from {@code fromIndex}.
+     * Attempts to record a shared submission failure for unsubmitted elements from {@code fromIndex}.
      *
-     * <p>Every affected element retains {@code SUBMISSION_REJECTED} with the original handoff cause,
-     * even if fail-fast cancellation races settlement. Already handed-off elements are cancelled by
-     * the ordinary fail-fast cascade.
+     * <p>Every successfully claimed element retains {@code SUBMISSION_REJECTED} with the original
+     * handoff cause, even if fail-fast cancellation races settlement. A competing phase transition
+     * can win before the rejection claim. An enabled fail-fast cascade cancels already handed-off
+     * elements.
      */
     private void failRemainingAsSubmissionFailures(
             List<? extends ExecutionPhaseHintFuture<V>> tasks, int fromIndex, Throwable failure) {
@@ -206,7 +207,8 @@ final class SlidingWindowSubmitter<V> {
 
     /**
      * Event-driven batch admission within the configured parallelism. A prepared future cancelled
-     * before execution skips its callable even when cancellation races an executor handoff.
+     * before claiming execution eligibility skips its callable even when cancellation races an
+     * executor handoff.
      */
     private final class RefillDriver {
 

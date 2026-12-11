@@ -187,8 +187,8 @@ public final class Par {
     }
 
     /**
-     * Runs every element as a candidate and returns as soon as {@code k} of them have succeeded,
-     * cancelling the rest.
+     * Runs the elements as candidates until {@code k} successes are accepted or the race cannot
+     * win, then cancels unfinished work and returns its frozen result after bounded cleanup.
      *
      * <p>{@code k} counts successful input positions: equal values, repeated inputs, and
      * successful nulls count independently. "First" is the order in which the race accepts each
@@ -199,11 +199,13 @@ public final class Par {
      * enclosing scope that stops the race first ends it as {@code CANCELLED} with the usual
      * attribution. One decision is frozen; no later event changes it.
      *
-     * <p>When the race is decided, no further element is handed to the executor and every
-     * unfinished candidate is cancelled with interruption, including nested scopes running inside
-     * it. After a win those candidates read {@link CancellationReason.Kind#QUORUM_REACHED}, and the
+     * <p>The decision requests cancellation with interruption for every unfinished candidate,
+     * including nested scopes running inside it. Refills stop handing off candidates when they
+     * observe the decision. A handoff past its final cancellation check can still reach the
+     * executor. After a win, candidates cancelled by the race read {@link
+     * CancellationReason.Kind#QUORUM_REACHED}, and the
      * race's termination stays {@code SUCCESS}; a nested scope sees cancellation by its parent
-     * scope. A candidate cancelled before it starts never enters {@code function}. Cancellation
+     * scope. A candidate cancelled before claiming execution eligibility never enters {@code function}. Cancellation
      * does not kill threads, purge foreign queues, or roll back external side effects.
      *
      * <p>{@link BatchOptions#parallelism(int)} limits concurrent candidates, not winners, so a

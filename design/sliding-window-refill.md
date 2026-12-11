@@ -46,7 +46,8 @@ wins.
   have unreleased slots. Execution-exit slots are separate and can remain outstanding after
   future cancellation.
 - MUST apply the same shared adjudication as the initial window when a refill handoff fails
-  (all subsequent elements `FAILED` with `SUBMISSION_REJECTED` and the original cause kept).
+  (successfully claimed subsequent elements read `FAILED` with `SUBMISSION_REJECTED` and
+  retain the original cause).
 
 ## MUST NOT
 
