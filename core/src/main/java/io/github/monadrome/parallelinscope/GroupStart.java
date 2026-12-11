@@ -98,6 +98,9 @@ public interface GroupStart {
      * <p>An unattributed source records no executor wait. Use {@link #adopt(TaskKey, Par,
      * ListenableFuture)} when a registered executor completes the source.
      *
+     * <p>The source must deliver the group's completion listener. If an earlier listener throws
+     * an {@link Error} and stops delivery, the group can time out after the source succeeds.
+     *
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated or the source is already adopted
      * @throws UnsupportedOperationException if the source is a periodic {@code

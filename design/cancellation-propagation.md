@@ -269,6 +269,11 @@ executors.
   clock.
 - MUST: deadline reads (`remaining()`, bind's expiry check and scheduling delay, `Checkpoints`'
   expiry backstop) always read the token's own clock; never mix reads across two clock domains.
+- MUST: expiry is equivalent to zero remaining time, including at the maximum ticker reading.
+  The unbounded sentinel always has positive remaining time. Finite absolute deadlines and
+  ancestor ceilings use signed, saturating arithmetic within one signed clock epoch. Supporting
+  a live scope across signed ticker rollover requires a representation that also orders parent
+  ceilings across epochs; changing the expiry comparison alone cannot provide that guarantee.
 - MUST: the clock and the scheduler that fires on it propagate down the token tree as a pair. A
   root token takes both from the `ParRuntime`'s root clock and `timeoutScheduler()` (two halves
   of the same test seam — package-private Builder hooks, not a public SPI — and must be replaced

@@ -166,7 +166,8 @@ public final class TaskGroupResult<R> {
      * can be terminal while its execution is still unwinding, so check this before releasing a resource
      * the executions share. Executions of nested calls made inside them are not covered. An adopted member
      * occupies one exit slot connected as already run: confirmation also means every adopted source settled.
-     * It does not wait for asynchronous resource cleanup owned by the source's own pipeline, including a
+     * An external producer may still be running after its future accepts cancellation. Confirmation
+     * also excludes asynchronous resource cleanup owned by the source's own pipeline, including a
      * ClosingFuture pipeline whose finishToFuture result has already settled.
      */
     public boolean executionExitConfirmed() {

@@ -356,7 +356,10 @@ TaskGroupResult<Page> result = global
   stale-stage or wrong-thread rejection leaves them untouched).
   Do not cancel it yourself: that is a direct member cancellation, which cancels the group under fail-fast. Adopt each
   future once per group.
-- A successful future's termination is `SUCCESS`; a failed one's is `FAILED` with a `FailureCause`
+- Adoption observes completion when the source delivers the group's listener. An earlier listener
+  that throws an Error can prevent delivery, so a successful source can still time out in the group.
+  The frozen group result then records `DEADLINE_EXCEEDED`.
+- Once observed, a successful future's termination is `SUCCESS`; a failed one's is `FAILED` with a `FailureCause`
   retaining its own throwable.
 - A periodic scheduled future is not one finite operation and must not be adopted. A statically typed
   `ListenableScheduledFuture` call always throws `UnsupportedOperationException`; the general future
@@ -367,8 +370,8 @@ TaskGroupResult<Page> result = global
   tick as its own group.
 - The group never closes a source's value, including a successful sibling's value in a failed group or a value
   produced after cancellation. Resource lifetime belongs to the source's own pipeline or the recipient that reads
-  the value. `executionExitConfirmed()` confirms that every adopted future settled, not that an external mechanism's
-  asynchronous cleanup finished. A future that ignores cancellation is listed in `unexitedExecutions()` until it settles.
+  the value. `executionExitConfirmed()` confirms that every adopted future settled. An external producer
+  or its asynchronous cleanup may still be running. A future that ignores cancellation is listed in `unexitedExecutions()` until it settles.
 - For intermediate resources that should be closed on success, failure, or cancellation, register them with a
   `ClosingFuture` pipeline and adopt `finishToFuture()`:
 
@@ -586,8 +589,9 @@ non-positive timeout: a caller that was interrupted observes `InterruptedExcepti
 Registered executors remain the application's to stop, after quiescence, with `shutdown()`,
 `shutdownNow()`, or the container's own lifecycle.
 
-Do not read `inFlight()` as an execution count. It counts admissions setting up a batch and undrained
-batches — future-level tracking, not executions still inside user code. A task cancelled mid-run settles its future immediately while its execution may
+`inFlight()` samples two independent counters. A new admission can start between samples while
+the last old batch drains, yielding zero even with work continuously present. The counters track
+admissions setting up work and undrained batches. A task cancelled mid-run settles its future immediately while its execution may
 still be unwinding, so `inFlight()` can reach zero while an execution runs. `awaitQuiescence` is the one
 that waits for both the future drain and execution exit.
 

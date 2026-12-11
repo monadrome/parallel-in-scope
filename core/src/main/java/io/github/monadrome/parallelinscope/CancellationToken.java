@@ -168,7 +168,7 @@ final class CancellationToken {
 
     /** Whether this token's deadline has elapsed on its own clock; an unbounded token never expires. */
     boolean deadlineExpired() {
-        return deadlineNanos <= ticker.read();
+        return Deadlines.remaining(deadlineNanos, ticker.read()) == 0L;
     }
 
     /**
@@ -320,7 +320,7 @@ final class CancellationToken {
         // clock can no longer advance, so the caller's timer fires no later than the domain would.
         ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
         ListenableFuture<?> allFutures = Futures.successfulAsList(Futures.successfulAsList(futures), submitCanceller);
-        if (Deadlines.remaining(deadlineNanos, ticker.read()) == 0L) {
+        if (deadlineExpired()) {
             transitionTo(TIMEOUT);
             cancelBoundWork(allFutures);
             futureToken.setException(new TimeoutException());

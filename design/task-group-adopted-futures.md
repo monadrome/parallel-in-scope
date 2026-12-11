@@ -100,7 +100,13 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   before it settles the mirror (the start time is the connection), so the frozen observation
   carries the source's settle time; it MUST NOT directly copy an already-completed source
   (`setFuture`'s shortcut does not wait for the source's earlier listeners to run).
-- A3 Attribution: source success is `SUCCESS`; failure is `FAILED` with `USER_CODE_FAILURE` and
+- Producer-side completion requires the source to deliver the registered listener. If an earlier
+  listener throws an Error and prevents delivery, the member can remain pending until the group
+  deadline cancels it, even when the source succeeded earlier. A deadline-time poll cannot
+  recover the ordering: a general ListenableFuture exposes no completion timestamp. If the
+  deadline wins while notification is pending, the frozen group termination is
+  DEADLINE_EXCEEDED, including when the source value was already successful.
+- A3 Attribution upon observation: source success is `SUCCESS`; failure is `FAILED` with `USER_CODE_FAILURE` and
   the original cause kept, and failures caused by cancellation are attributed by token;
   cancellation by a party outside the group is direct member cancellation — the member reads
   `CANCELLED_BY_CALLER` and the whole group cascades per the existing rules. Attribution MUST read the token at
@@ -127,7 +133,8 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
 - A5 Every adopted member occupies one slot in the group's execution-exit tracking: considered
   running at connection, released only after the source settles.
   `executionExitConfirmed()` being true means all sources have settled; it does not wait for
-  asynchronous resource closing that ClosingFuture or other external mechanisms perform after
+  external producer exit after cancellation, or asynchronous resource closing that
+  ClosingFuture or other external mechanisms perform after
   the source settles. A source ignoring cancellation appears in `unexitedExecutions()` when the
   cleanup budget is exhausted; `awaitQuiescence` also waits for these slots. A member
   observation's start time is the connection moment and its end time is the source's settle

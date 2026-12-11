@@ -210,8 +210,9 @@ final class SlidingWindowSubmitter<V> {
      * <p>The slot invariant: a claim consumes one window slot, the element's completion releases it
      * exactly once, and at most {@code start} claims are outstanding, so no more than {@code
      * parallelism} elements of this batch are ever in flight. Cancellation claims every unclaimed
-     * index first ({@link #abandonUnclaimed}), so a refill that already claimed an index disposes
-     * of it locally and never hands a cancelled batch's element to the pool.
+     * index first ({@link #abandonUnclaimed}), so a refill that observes cancellation disposes
+     * of its claim locally. Cancellation after the final check can still race the handoff. A
+     * prepared future cancelled before execution skips its callable even if the pool runs it.
      */
     private final class RefillDriver {
 
