@@ -246,9 +246,9 @@ final class SlidingWindowSubmitter<V> {
         }
 
         /**
-         * Claims and hands off elements while a window slot is free and elements remain. Runs on
-         * the submitter for the initial window and afterwards on whichever thread completes an
-         * element; concurrent completion events lose the guard and rely on the holder's loop.
+         * Claims and hands off elements while a window slot is free and elements remain. The
+         * initial submitter and completion listeners share this loop. A completion that finds
+         * the loop busy leaves its freed slot for the current owner.
          */
         void drain() {
             while (true) {
@@ -316,8 +316,8 @@ final class SlidingWindowSubmitter<V> {
                 refillCount.incrementAndGet();
                 return true;
             } catch (Throwable failure) {
-                // Same Throwable audit as the initial window; this catch runs on the completing
-                // element's thread, which must not take an escaped failure.
+                // As in the initial window, contain any handoff failure on the thread running
+                // the loop, including a caller still submitting the initial window.
                 try {
                     abandonRemaining(tasks, results, index, failure);
                     settleFailure(failure);
@@ -328,7 +328,7 @@ final class SlidingWindowSubmitter<V> {
             }
         }
 
-        /** Releases the claimed element's window slot and claims the next element if one is free. */
+        /** Returns the completed element's slot and requests a refill. */
         private void onComplete() {
             freeSlots.incrementAndGet();
             drain();
