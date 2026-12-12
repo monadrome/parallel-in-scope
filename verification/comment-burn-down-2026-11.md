@@ -89,4 +89,4 @@ Javadoc (`Task.attributedOnSettle`, `ExecutionPhaseHintFuture.claimSubmissionFai
 Re-run the gate before the 1.0 release and after any large refactor of the core sources:
 renames and restructures change what is derivable from code, so previously deleted claims can
 become load-bearing and previously kept ones derivable. Until then this record is the
-adjudication baseline; the re-run is tracked as a maintenance entry in `BACKLOG.md`.
+adjudication baseline; the re-run is tracked as [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups).

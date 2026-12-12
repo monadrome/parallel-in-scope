@@ -200,7 +200,7 @@ list, and local measurements showed no stable gain for medium batches. Reducing 
 check's repeated scans is enough to speed up large-list reads while keeping failure reads free
 of speculative value-list allocation; no caching or indexing is added.
 Historical source: `proposal:P0007`; the measurement candidates for statistics, value
-projection, and queries are in [BACKLOG](../BACKLOG.md) (from `P0027`).
+projection, and queries are in [measurement questions](../verification/benchmarks/README.md#measurement-questions) (from `P0027`).
 
 asFuture returns ListenableFuture<@Nullable T>: always done, cancel=false, isCancelled=false.
 A cancellation produced by library execution is a failed future: with no recorded failure the

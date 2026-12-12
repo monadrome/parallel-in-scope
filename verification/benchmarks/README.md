@@ -61,3 +61,21 @@ java -jar "$jar" -foe true -prof gc -rf json -rff verification/benchmarks/target
    workloads for service latency and throughput targets.
 4. Verify semantics with the ordinary tests. Benchmark checks catch unexpected outcomes.
    A successful timing run cannot establish race safety, cancellation ordering or resource release.
+
+## Measurement questions
+
+Use these comparisons when evaluating changes to executor identity, preparation
+or result reads (P0021 and P0027). Recheck the current implementation first.
+
+- Repeat the wait-graph probe with one pool registered bare and TTL-wrapped.
+  Two identities can hide starvation. Changing identity requires a contract decision.
+- Before publishing preparation or sliding-window numbers, measure TTL capture,
+  preparation retention, simultaneous timeouts, blocked logging and cancellation-dispatch latency.
+  The window bounds neither total requests nor memory.
+- Before indexing `GroupValues`, compare [lookup times](README.md)
+  with construction cost and retained memory, including for small groups.
+  `TaskGroupResult` already uses its member map for named reads.
+- Successful batches and groups derive counts from their size. Measure repeated
+  `terminationKindCounts` calls on mixed outcomes before caching them.
+- Measure the benefit of removing the second member-value fold and of
+  precomputing results for frequent graph queries.
