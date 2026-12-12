@@ -227,3 +227,22 @@ coverage, equivalence, or disposition quality. Its gate may count `TIMED_OUT` an
 an all-`KILLED` result or a substitute for this policy's review. Runner rebase
 exemptions describe its current automation, not permission to claim stale
 evidence as final verification.
+
+## Diagnosing concurrency results
+
+Start with the observable failure. These investigations explain how to distinguish
+missing assertions from scheduling effects. Recheck callers and reachability on the
+current tree before reusing a disposition.
+
+| Symptom | Next check | Evidence |
+|---|---|---|
+| A killed mutant now times out | Identify the first test to reach the mutated transition. Compare a focused run. A lost state write can leave close spinning, and another schedule can expose the same fault through an assertion. Preserve the raw outcome. | [WaitWindow investigation](pit-audit/2026-12-05-checkpoints-test-helper.md) |
+| A helper stops exercising a branch | Find the test that still kills the mutation and explain the clock boundary it forces. A real wait can expire before the scope clock reaches its deadline. | [Checkpoint deadline test](pit-audit/2026-12-05-checkpoints-test-helper.md) |
+| A quorum test sometimes passes | Force a tolerated miss before both successes and between them. Assert settlement order independently of submission order. | [BatchRaceKTest](pit-audit/2026-12-06-batch-racek-miss-ordering.md) |
+| Both constant boolean returns survive | Trace every consumer, including library callbacks. In the race audit, consumers ignored the return while tally closure and cancellation still ran. Reopen the equivalence argument if a caller branches on it. | [QuorumRace dispositions](pit-audit/2026-12-06-batch-racek-miss-ordering.md) |
+| A branch has no coverage | Trace supported entry points and validation before manufacturing an impossible state. A future constructor or call path can invalidate the argument. | [Quorum bounds](pit-audit/2026-12-06-batch-racek-miss-ordering.md) |
+
+For a changed helper, compare individual mutants and their detecting tests. Totals can
+hide an exchange of one lost detection for another. Keep the XML, run context and
+disposition evidence required above. A short explanation cannot replace the original
+evidence for a disputed timeout or an equivalence claim.

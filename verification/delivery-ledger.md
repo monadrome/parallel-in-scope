@@ -2,14 +2,14 @@
 
 ## What the historical sample tells us
 
-Among 126 selected deliveries from November 5 through December 6, 2026, 63 recorded
+Among 127 selected deliveries from November 5 through December 12, 2026, 63 recorded
 adversarial review. Of the 62 with a confirmed-cluster count, 36 had at least one
 confirmed cluster. Nine of those 36 recorded no local gate failure. When assessing a
 review rule, check what reviewers found on changes with clean local runs. A clean
 run alone cannot tell us whether review would contribute.
 
 Count each delivery once across rounds. A positive count in any adversarial round
-qualifies. Missing counts remain unknown. Of 78 records with a nonempty gate failure
+qualifies. Missing counts remain unknown. Of 79 records with a nonempty gate failure
 map, 27 named either `mvn test` or `mvn-test`. Normalize command names before comparing
 gates and separate expected regression failures, environmental problems and defects.
 The records do not consistently identify unique bugs, severity, review cost or causality.
