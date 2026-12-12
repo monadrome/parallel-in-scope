@@ -147,9 +147,9 @@ Report report = run.terminalValueOrThrow();
 ```
 
 The caller captures the combine's Alibaba TransmittableThreadLocal (TTL) context and binds its
-deadline with the batch. Only after every element succeeds does the library submit it once to
-its own `Par` in the same runtime. A `Combiner<List<@Nullable E>, C>` receives values in input
-order, including nulls, and may throw checked exceptions.
+deadline with the batch. The library submits the combine at most once to the specified `Par`
+in the same runtime, after all element futures supply values. A `Combiner<List<@Nullable E>, C>`
+receives values in input order, including nulls, and may throw checked exceptions.
 
 `terminalResult()` records a skipped combine's cancellation (for example `DEADLINE_EXCEEDED`)
 or a rejected handoff (`SUBMISSION_REJECTED`). With `AWAIT_ALL`, a failed element cancels the
@@ -157,10 +157,12 @@ combine with `ABORTED_BY_FAIL_FAST` once the elements settle. `terminalValueOrTh
 elements first so this cancellation cannot hide the failure. The combined result's
 `executionExitConfirmed()` and `unexitedExecutions()` cover both stages.
 
-If a `cancelOn` signal cancels a running combine, `elements.termination()` reports `CANCELLED` with
-reason `CANCELLED_BY_CALLER`. All prices are available, so `elements.orThrow()` succeeds and
-`elements.valuesOrThrow()` returns the prices. Use `run.orThrow()` or `run.terminalValueOrThrow()`
-to check the combine too.
+Suppose every price task succeeds and the `cancelOn` signal first fires during the combine.
+If it cancels the combine, `elements.termination()` reports `CANCELLED` with reason
+`CANCELLED_BY_CALLER`, but `elements.orThrow()` succeeds and `elements.valuesOrThrow()` returns
+all prices. Use `run.orThrow()` or `run.terminalValueOrThrow()` to check the combine too.
+If cancellation starts earlier, the combine can start even when an element is recorded as
+cancelled. Check `elements.results()` for each task’s outcome.
 
 ## Execute a heterogeneous task group <a id="task-group"></a>
 
