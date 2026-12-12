@@ -126,7 +126,7 @@ During group preparation, each library-executed member captures its own
 `TransmittableThreadLocal` snapshot before executor handoff. An adopted future keeps its
 external execution context. A prepared callable holds its snapshot until execution takes it
 or the future releases the callable.
-[The scoped wrapper](extension-and-wrapping.md#why-the-scoped-wrapper-takes-a-single-snapshot)
+[The scoped wrapper](extension-and-wrapping.md#scoped-task-snapshot)
 uses TTL to replay the snapshot and restore the worker's bindings. The framework does not
 promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically.
 

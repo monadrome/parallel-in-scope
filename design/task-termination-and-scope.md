@@ -217,7 +217,7 @@ projection. An empty scope has only `SUCCESS`, with no failure or cancellation p
 
 ## 5. Cancellation and source identity
 
-The stable categories of task-level reasons are:
+Tasks and scopes use the following cancellation reasons.
 
 | Category | Semantics |
 |---|---|
