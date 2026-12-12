@@ -958,8 +958,9 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   Compare instrumentation on and off for standard pools, Guava adapters and custom
   executors. Check registered executor identity and queued Runnable identity separately.
   Verify discard policies are still rejected and cancellation and window bounds hold.
-  Test manual `Context.taskWrapping` separately. Its wrapper can hide the underlying
-  policy from registration checks even when span parenting works.
+  Test manual `Context.taskWrapping` separately and avoid it as a default
+  registration example. Only recognized TTL wrappers can be unwrapped. An opaque
+  wrapper can hide the underlying policy even when span parenting works.
 - **proposal:P0017 • Adoption.** Revisit on concrete first-use or contributor
   friction. Run stable examples against downloaded artifacts with matching sources,
   verify runtime and borrowed pool shutdown and show contributors their branch

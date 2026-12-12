@@ -1,10 +1,9 @@
 # PIT evidence: cancellation attribution and exit-publication test coverage
 
-Change-scoped mutation evidence for the test-only delivery recorded in
-`ledger/2026-11-15-cancellation-exit-test-coverage.json`: the three `test:`
-commits of this delivery on `dev/v0.5.0` (cancellation attribution and
-exit-publication coverage, the skip-disposition assertions, and the
-elapsed-budget mutant test).
+This audit covers the three November 15, 2026 test commits on `dev/v0.5.0`
+for cancellation attribution and exit publication, skip-disposition assertions
+and the elapsed-budget mutant test. The optional [historical sample](../../delivery-ledger.md)
+identifies the delivery as `2026-11-15-cancellation-exit-test-coverage`.
 
 ## Scope
 
