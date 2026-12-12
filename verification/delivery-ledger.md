@@ -25,7 +25,8 @@ samples. To reproduce this sample in a full clone, extract the tree immediately 
 the commit that retired the records into a fresh directory.
 
 ```bash
-retirement=$(git log -1 --format=%H --grep='^docs: distill the delivery sample and retire routine records$' -- ledger/)
+retirement=$(git log -1 --format=%H --diff-filter=D -- ledger/2026-11-05-process-ledger.json)
+test -n "$retirement" || exit 1
 sample=$(mktemp -d)
 git archive "${retirement}^" ledger/ | tar -x -C "$sample"
 python3 scripts/process-metrics.py report --ledger "$sample/ledger"

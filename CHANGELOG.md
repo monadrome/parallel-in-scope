@@ -50,6 +50,11 @@
   a deadline, and outside a task, is unchanged. Migration: code that treated a timed adapter's
   `false` as "the resource was busy" may now see it at the deadline as well; the next checkpoint
   throws the cancellation, so a retry loop through `Checkpoints` stops by itself.
+- Contributor workflow change. Look up deferred proposals and past probes in the
+  [decision log](design/decision-log.md#deferred-questions). Reopen a question under a fresh
+  ID after maintainer confirmation. Follow the subject routes in `AGENTS.md` for maintenance
+  tasks previously in the root lists. To analyze historical delivery records, follow the
+  [sample recovery instructions](verification/delivery-ledger.md) before running the report.
 - Contributor tooling only, no library change: the repository no longer tracks agent skills,
   the refactoring-review engine, or the review benchmark CLI (`.agents/skills/`,
   `scripts/refactoring-review.py`, `tools/llm-review-bench/`); each contributor brings an agent
