@@ -135,7 +135,7 @@ Report report = run.terminalValueOrThrow();
 ```
 
 准备批次时，调用线程同时捕获汇总任务的 Alibaba TransmittableThreadLocal（TTL）上下文并绑定截止时间。
-各元素的 future 都返回值后，库才能向同一运行时中指定的 `Par` 提交汇总任务，最多一次。
+所有元素成功后，汇总任务才会向同一运行时中指定的 `Par` 提交一次。
 `Combiner<List<@Nullable E>, C>` 按输入顺序接收各项值（可含 null），可以抛受检异常。
 
 `terminalResult()` 记录未运行的汇总任务的取消原因（如 `DEADLINE_EXCEEDED`）或提交拒绝
@@ -146,8 +146,7 @@ Report report = run.terminalValueOrThrow();
 假设各项价格查询都已成功，`cancelOn` 信号在汇总期间才首次触发。若该信号取消了汇总任务，
 `elements.termination()` 报告 `CANCELLED`，原因为 `CANCELLED_BY_CALLER`，但 `elements.orThrow()`
 正常返回，`elements.valuesOrThrow()` 仍可读取所有价格。要同时检查汇总结果，请调用
-`run.orThrow()` 或 `run.terminalValueOrThrow()`。若取消更早开始，即使某项任务被记为已取消，
-汇总任务也可能启动。请用 `elements.results()` 查看各项任务的结果。
+`run.orThrow()` 或 `run.terminalValueOrThrow()`。若请求更早取消，请用 `elements.results()` 查看各项任务的结果。
 
 ## 用 `TaskKey` 声明异构任务组 <a id="task-group"></a>
 
