@@ -9,10 +9,12 @@ date: 2026-06-27
 >
 > 本文随仓库按 [Apache License 2.0](https://github.com/monadrome/parallel-in-scope/blob/main/LICENSE) 许可使用和转载。请保留许可证要求的版权与许可声明。
 
-## 线程都在等谁？
+## 线程都在等谁？ <a id="_2"></a><a id="13"></a>
 
 上个月，我们的线程池在生产环境卡死了。线程 dump 里找不到一个 `BLOCKED`。
 固定池里有 10 个线程，每个都在等自己的子任务完成。子任务呢？全排在同一个池的队列里，等这 10 个线程腾出位置。
+
+<a id="11"></a><a id="12"></a>
 
 排查时我还看到两件事。一个请求已经超时，后台的 `fetch` 还在跑。想查它的日志，
 工作线程上又读不到请求线程的 `traceId`。有个项目为此把 `fetch(url)` 一路改成了
@@ -35,7 +37,7 @@ Java 8 的 `CompletableFuture.allOf` 能等所有请求结束。`orTimeout` 到 
 这里把等待、取消和提交上限交给同一个作用域。默认遇到失败就取消其余任务，
 需要保留每项独立结果时选 `AWAIT_ALL`。两种策略都保留失败，也都受外层取消和截止时间约束。
 
-## 先准备、再绑定、最后提交
+## 在 `execute()` 前准备和绑定 <a id="_3"></a>
 
 `execute()` 可能当场执行用户代码。直接执行器和 `CallerRunsPolicy` 都有这条路径。
 如果等它返回再装上超时，第一项就可能把提交线程卡住。
@@ -48,7 +50,7 @@ Java 8 的 `CompletableFuture.allOf` 能等所有请求结束。`orTimeout` 到 
 `map` 等所有结果确定，尝试有界清理，然后返回冻结的 `ImmediateResult`。
 `unexitedExecutions()` 提醒我们，结果已经取消的任务，代码仍可能在运行。
 
-## 取消信号从哪里来？
+## `Checkpoints` 如何响应取消？ <a id="_4"></a>
 
 中断标志说不出是谁要求停止，也无法强迫纯计算退出。长循环要给取消留下响应点。
 
@@ -74,14 +76,14 @@ for (Item item : items) {
 接下来是 `ThreadPoolExecutor` 决定增开线程还是调用拒绝处理器。任务标签不参与调度。
 例如，固定池已经建满线程，此时拒绝入队就会触发拒绝处理器，即便有线程正在等队列里的下一个任务。
 
-## 提交和执行各有上下文
+## `SubmissionScope` 与 `TaskExecutionContext` <a id="_5"></a>
 
 `SubmissionScope` 只在交给执行器的那一刻提供入队策略。任务真正开始后，
 `TaskExecutionContext.current()` 才能通过 `multiTaskContext()` 给出当前任务的取消、截止时间和嵌套关系。
 两者都不会随任意 `Runnable` 传播。业务上的 `traceId` 可以随任务传递，
 而随手调用一次 `pool.submit` 并不会把工作挂进取消树。
 
-## 回到那 10 个线程
+## 回到那 10 个线程 <a id="_6"></a>
 
 运行时把开头的等待记为 `shared-pool → shared-pool`。换成两个请求，这个问题更难看出来。
 请求甲占着 A 等 B，请求乙占着 B 等 A。单看任何一个请求都没有环，放进同一个 `ParRuntime` 的等待图里就有了。
@@ -99,13 +101,15 @@ assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
 
 有环说明这些等待曾经出现过，未必同时发生。空报告也排除不了锁、直接提交或跨运行时的死锁。
 
-## 留在库外的决定
+## API 取舍 <a id="ideagraveyard"></a><a id="failure-policy"></a><a id="retry"></a>
 
 我们删过 `failFast` 开关，后来才找到能复用同一套结果和取消规则的 `JoinPolicy`。
 现在，独立的异构任务也可以用[类型化任务组](../user-guide.md#task-group)一起等待。
 我仍希望调用方明确选择执行器、截止时间和重试时机。比如请求失败了，
 究竟是先重试还是马上取消同伴？这得看请求能不能安全重放。
 
+<a id="spring-boot-starter"></a><a id="completablefuture"></a><a id="_7"></a>
+
 我们借鉴 [Guava](https://github.com/google/guava/wiki/IdeaGraveyard)，把内置重试、
-Spring Boot Starter、链式编排、流式输入和其他取舍记在 [Idea Graveyard](idea-graveyard.md)。
+Spring Boot Starter、直接返回 `CompletableFuture` 等取舍记在 [Idea Graveyard](idea-graveyard.md)。
 下次再提同一个想法，就能从上次没解决的问题谈起。

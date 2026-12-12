@@ -1,10 +1,10 @@
-# Cooperative Cancellation
+# Cooperative Cancellation <a id="why-cooperative-cancellation"></a>
 
 Cancellation settles a result before the code necessarily stops. `Par.map` waits for
 all results and attempts bounded cleanup. Check `unexitedExecutions()` for direct
 executions whose exit was still unconfirmed when the result froze.
 
-## What the framework does automatically
+## What the framework does automatically <a id="sliding-window-preparation"></a>
 
 | When cancellation arrives | What happens |
 |---|---|
@@ -81,7 +81,7 @@ This example degrades recoverable I/O failures only; cancellation exceptions esc
 not restore the flag for an ordinary `InterruptedException`: a Function must restore and translate
 that exception with its original cause, as above. A group member's Callable can throw it directly.
 
-## Waits stop at the deadline
+## Waits stop at the deadline <a id="replace-threadsleep-with-checkpointschecksleep"></a>
 
 Use `Checkpoints.checkSleep(Duration.ofSeconds(1))` or
 `Checkpoints.checkSleep(1, TimeUnit.SECONDS)` for interruptible sleep.

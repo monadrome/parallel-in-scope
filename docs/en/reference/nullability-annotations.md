@@ -1,11 +1,11 @@
-# Nullability Annotations
+# Nullability Annotations <a id="design"></a>
 
 Each library package in `core/src/main/java` declares JSpecify `@NullMarked` in
 `package-info.java`. Parameters, returns, fields and generic type arguments default
 to non-null. The demo, integrations and verification consumers are separate modules
 with their own defaults.
 
-## When to use `@Nullable`
+## When to use `@Nullable` <a id="annotation-style"></a>
 
 Mark only types that allow null. For example, `ImmediateResult.succeeded(T)` accepts
 a null value and `TaskGroupResult.failedTaskName()` can return null. JSpecify's
@@ -16,7 +16,7 @@ public @Nullable String failedTaskName() { ... }
 java.time.@Nullable Duration closeGrace
 ```
 
-## Compile-time enforcement
+## Compile-time enforcement <a id="dependencies"></a>
 
 The compile-scope `org.jspecify:jspecify` dependency makes these annotations visible
 to downstream tools such as NullAway, Kotlin and IntelliJ. It adds no runtime checks.

@@ -1,9 +1,9 @@
-# 协作式取消（Cooperative Cancellation）
+# 协作式取消（Cooperative Cancellation） <a id="_1"></a>
 
 取消结果落定时，任务代码可能仍在运行。`Par.map` 等所有结果确定，尝试有界清理后冻结结果。
 用 `unexitedExecutions()` 查看尚未确认退出的直接任务。
 
-## 框架自动做了什么
+## `Par` 如何取消任务 <a id="_2"></a><a id="_3"></a>
 
 | 取消到达时 | 框架的响应 |
 |---|---|
@@ -12,7 +12,7 @@
 | 任务正在执行 | 向执行线程请求中断。计算循环需要检查点，I/O 可能还需要客户端超时或[中止操作](#on-cancellation) |
 | `Checkpoints` 适配器正在等待 | 等待受截止时间限制，其他取消也会唤醒适配器 |
 
-## 在计算中插入检查点
+## 在 CPU 密集型任务中插入检查点 <a id="cpu-checkpoint"></a><a id="checkpoint"></a><a id="_4"></a>
 
 长循环每隔一段检查一次，也可以在耗时阶段之间、递归入口或昂贵的 I/O 前检查。
 短函数通常只需框架的入口检查。
@@ -29,7 +29,7 @@ for (int i = 0; i < items.size(); i++) {
 作用域取消或超时时，`Checkpoints.checkpoint()` 抛出 `LeanCancellationException`，
 作用域外不做任何事。`rawCheckpoint()` 还响应线程中断，即使在作用域外也会检查并保留中断标志。
 
-## 把剩余预算交给客户端
+## 用 `remaining()` 限制客户端超时
 
 `Checkpoints.remaining()` 读取当前任务受各级父作用域限制后的剩余时间。
 作用域外返回空 `Optional`，截止后为 `Duration.ZERO`，继承到无截止时间时为
@@ -76,7 +76,7 @@ global.par(ParId.of("myExecutor")).map(items, item -> {
 或已提交的 scope 取消；它不负责普通 `InterruptedException` 的标志恢复。Function 须如上恢复标志
 并以原异常为 cause 转译；组成员的 Callable 可以直接抛出受检中断异常。
 
-## 等待在截止时间停止
+## `Checkpoints` 如何限制等待 <a id="_5"></a><a id="checkpointschecksleep-threadsleep"></a>
 
 需要休眠时用 `Checkpoints.checkSleep(Duration.ofSeconds(1))` 或
 `Checkpoints.checkSleep(1, TimeUnit.SECONDS)`。所有阻塞适配器进入时先检查取消，
@@ -92,7 +92,7 @@ global.par(ParId.of("myExecutor")).map(items, item -> {
 下次调用就会抛异常。等待期间遇到其他取消，即使带超时的适配器也会被唤醒并抛出
 `LeanCancellationException`。作用域外没有截止时间限制，但适配器仍会转换中断并恢复中断标志。
 
-## 停止不响应中断的调用 <a id="on-cancellation"></a>
+## 用 `onCancellation` 停止不响应中断的调用 <a id="on-cancellation"></a>
 
 如果 socket 读、JDBC 查询或同步 HTTP 调用不响应中断，用 `Checkpoints.onCancellation`
 （开发版 beta）登记资源或中止操作，同时保留客户端超时。
@@ -122,7 +122,7 @@ try (Statement statement = connection.createStatement();
 - 登记时若已经取消或超时，立即在当前线程中止并正常返回。作用域外不登记。
 - 关闭登记或任务执行结束即解除登记，已开始的中止操作仍可继续。中止本身抛出的异常记为 `DEBUG`，不改变结果。
 
-## 取消之后的日志 <a id="logging-after-cancellation"></a>
+## 取消后的 `DEBUG` 和 `WARN` 日志 <a id="logging-after-cancellation"></a>
 
 取消已经落定任务之后，执行再抛出异常时已没有结果可承载；内核在 `ExecutionPhaseHintFuture` 的
 logger 上记录 `task '<name>' failed after cancellation` 并附原异常。级别按异常来源决定，不按类型：
@@ -140,7 +140,7 @@ suppressed。日志级别不改变结果：取消次数读 `terminationKindCount
 scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型的 `LeanCancellationException`，cause 为
 `InterruptedException`，任务结果为 FAILED(USER_CODE_FAILURE)：单凭中断无法知道是谁发出的。
 
-## 取消的触发源 <a id="cancellation-sources"></a>
+## 用 `CancellationReason` 查找取消来源 <a id="cancellation-sources"></a><a id="_6"></a>
 
 | `CancellationReason.Kind` | 触发条件 |
 |---|---|
@@ -157,7 +157,7 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 中断等待 `map` 或 `runAll` 的调用线程不会取消执行，等待结束恢复中断标志。
 `asFuture().cancel(...)` 始终返回 false。
 
-## 嵌套作用域的取消传播
+## 嵌套 `map` 中的取消传播 <a id="_7"></a>
 
 ```text
 外层 Par.map(["A", "B", "C"])

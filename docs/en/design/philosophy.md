@@ -1,4 +1,4 @@
-# Subtractive Design: `parallel-in-scope` Design Review
+# Subtractive Design: `parallel-in-scope` Design Review <a id="introduction"></a>
 
 The [Chinese design review](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/docs/zh/design/philosophy.md)
 tells the full story. Ten workers were waiting for their own children, all queued behind
@@ -43,7 +43,7 @@ Only the combined view shows the cycle. Each `ParRuntime` keeps an
 [executor wait report](../reference/diagnostics.md) across requests.
 A cycle identifies a risk even if those waits never overlapped.
 
-## Deliberate boundaries
+## Deliberate boundaries <a id="closing-principle"></a>
 
 Typed groups cover independent operations with different return types. Retries,
 streaming input and general workflow composition stay with the caller. The
