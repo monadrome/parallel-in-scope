@@ -360,7 +360,7 @@ final class SlidingWindowSubmitter<V> {
                 signal.setException(
                         failure instanceof RuntimeException || failure instanceof Error
                                 ? failure
-                                : new RuntimeException("Task submission failed", failure));
+                                : new RuntimeException("task submission failed", failure));
             }
         }
     }
