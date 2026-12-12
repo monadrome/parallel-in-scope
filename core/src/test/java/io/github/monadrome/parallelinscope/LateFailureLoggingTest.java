@@ -28,9 +28,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * Late-failure logging after cancellation: a cancellation acknowledgement is recorded at {@code
- * FINE} by provenance, every other late failure stays a {@code WARNING} (design/synchronous-scope-exit.md
- * section 4; design/interruption-contract.md sections 2.4 and 3.1).
+ * The test logger records confirmed cancellation acknowledgments at {@code FINE} and all other
+ * late failures at {@code WARNING}. The exception type alone cannot establish the cause.
  *
  * <p>Each execution waits for a fact that happens only after its future settled as cancelled: the
  * kernel's cancellation interrupt ({@code interruptTask()} runs after the cancelled state is

@@ -94,6 +94,7 @@ class TaskGroupCombineTest {
             TaskGroupReport result = group.convergenceFuture().get(2, TimeUnit.SECONDS);
 
             assertThat(combineRuns).hasValue(0);
+            // Even a skipped combine counts toward convergence. Its future must settle.
             assertThat(declaredTerminal(group).isCancelled()).isTrue();
             TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("failure");
@@ -102,8 +103,7 @@ class TaskGroupCombineTest {
                     CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
             assertThat(Objects.requireNonNull(result.terminal()).startTimeNanos())
                     .isZero();
-            // The skipped combine released its execution holder with the terminal future
-            // (task-group-terminal-combine.md §3, completion-count invariant).
+            // No runner will release the skipped combine's callable, so cancellation must do it.
             assertThat(group.callableReleased("assemble")).isTrue();
         } finally {
             global.close();

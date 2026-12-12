@@ -5,18 +5,14 @@ import org.jetbrains.lincheck.LincheckSettings.MemoryModel;
 import org.jetbrains.lincheck.LincheckSettings.TestingStrategy.ModelChecking;
 
 /**
- * Lincheck settings shared by the {@code *LincheckTest} classes, built with the fluent setters of
- * {@link LincheckSettings} (see {@code verification/lincheck.md}).
- *
- * <p>Each call returns a fresh settings object, so a test that adjusts its copy does not affect
- * another test.
+ * Each call returns fresh {@link LincheckSettings} so using the fluent setters in one test
+ * cannot change another test's settings.
  */
 final class LincheckModels {
 
     /**
-     * Invocations per Lincheck test. An early probe with 5 invocations missed a lost update that
-     * 10,000 reproduced; lower it only after proving the smaller count still finds the race under a
-     * deliberate break (see {@code verification/lincheck.md}).
+     * Five invocations missed a lost update that 10,000 reproduced. Before lowering the count,
+     * reintroduce the bug and verify that the smaller count still exposes it.
      */
     static final int INVOCATIONS = 10_000;
 

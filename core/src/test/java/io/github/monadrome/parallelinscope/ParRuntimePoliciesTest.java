@@ -87,11 +87,9 @@ class ParRuntimePoliciesTest {
 
     @Test
     void undetectableDiscardingShapesAreNotGuarded() {
-        // Pins the boundary of the guard: it reads the handler of a directly registered
-        // ThreadPoolExecutor once, at build time. A custom handler that discards silently is
-        // indistinguishable from a well-behaved one, and it is not the guard's job to guess -- see
-        // design/extension-and-wrapping.md L8 for the scope and the U2 obligation it leaves to the
-        // caller. This test documents that gap rather than pretending it is closed.
+        // The builder inspects the pool's rejection handler once at build time. A custom
+        // handler can still drop work silently and leave a future pending. Callers must
+        // ensure each accepted task runs exactly once.
         RejectedExecutionHandler silentDrop = (task, executor) -> {};
         ExecutorService pool = poolWith(silentDrop);
         try {

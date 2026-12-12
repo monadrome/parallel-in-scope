@@ -26,15 +26,14 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Kernel-level reference-release contract: the user callable must become unreachable
- * through the framework on every terminal path. Probes are the package-private holder states, not
- * GC timing. See design/execution-future-simplification.md.
+ * Every terminal path must release the framework's references to the user callable.
+ * Inspecting the holders directly makes the checks independent of garbage collection.
  */
 class CallableReferenceReleaseTest {
 
-    /** Submits through the production two-step shape; see the note in SlidingWindowSubmitterTest. */
     private static <V> TaskBatch<V> submitAllWithViews(
             SlidingWindowSubmitter<V> submitter, List<? extends ExecutionPhaseHintFuture<V>> tasks) {
+        // Production binds the views before submission. This test has nothing to bind.
         return submitter.submitAll(tasks, submitter.viewsFor(tasks));
     }
 
