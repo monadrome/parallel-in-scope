@@ -12,9 +12,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * Prepares scoped tasks and hands them to executors under their submission policy.
  *
- * <p>Preparation captures TTL context and attaches lifecycle observations without running user
- * code. Submission installs only the unit's enqueue policy; executor handoff failures are recorded
- * without entering user code. Callers own cancellation binding and the choice of submission order.
+ * <p>Preparation captures TTL context and attaches lifecycle observations without calling the
+ * submitted task. Submission installs the unit's enqueue policy and records executor handoff
+ * failures. Callers own cancellation binding and the choice of submission order.
  */
 final class TaskSubmissions {
 
