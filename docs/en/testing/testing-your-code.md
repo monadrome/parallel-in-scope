@@ -1,15 +1,10 @@
 # Testing code that uses the library
 
-The library has no injectable clock, and it will not get one: a public time source could only
-virtualize half of the time involved, and a misconfigured one in production would remove the one
-liveness guarantee a synchronous `map` or `runAll` has. The rationale is in the
-[decision log](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/design/decision-log.md).
-Timeout paths are still deterministic to test; this page shows how.
+## Test a timeout <a id="inject-the-timeout-not-the-clock"></a>
 
-## Inject the timeout, not the clock
-
-Make the timeout part of your component's configuration. Production passes its real value; a test
-passes tens of milliseconds and a stub that blocks until it is interrupted.
+Pass a short timeout through your component's configuration. Use a stub that waits for
+cancellation. A mock clock could not control real blocking calls, and a stopped production
+clock could prevent synchronous calls from returning.
 
 ```java
 final class PriceService {
@@ -28,7 +23,7 @@ final class PriceService {
     String price(String sku) throws ExecutionException {
         ImmediateResult<String> result =
                 par.map(Collections.singletonList(sku), client::fetch, options).results().get(0);
-        return result.termination().kind() == TaskTermination.Kind.SUCCESS ? result.valueOrThrow() : UNKNOWN;
+        return result.successful() ? result.valueOrThrow() : UNKNOWN;
     }
 }
 
@@ -45,38 +40,26 @@ void fallsBackWhenTheClientHangs() throws ExecutionException {
 }
 ```
 
-The rules that keep this deterministic:
-
-- Block the stub on a latch through `Checkpoints.checkAwait`, which responds to the cancellation
-  interrupt. Never use `Thread.sleep` to simulate a slow call, and never use a wait that ignores
-  interruption: the execution would keep its worker after the deadline.
-- Assert the termination kind (`TaskTermination.Kind.CANCELLED`) and, when attribution matters,
-  `CancellationReason.Kind.DEADLINE_EXCEEDED` or your fallback value; do not assert elapsed time.
-- When the test needs to know that the execution has started, release a second latch from inside the
-  execution and wait for it; do not rely on timing.
-- Expect the library to log a warning for an execution that fails after cancellation; it is the stub
-  leaving through the interrupt, not a test failure.
+- Assert the fallback, or inspect `CANCELLED` and `DEADLINE_EXCEEDED` if the reason matters.
+  Elapsed time varies with scheduling. Check [late exceptions](../reference/cooperative-cancellation.md#logging-after-cancellation)
+  separately from the result.
+- Use `Checkpoints.checkAwait` so a cancelled stub releases its worker. To prove it started,
+  signal a second latch inside the stub. A sleep cannot establish that order.
 
 ## Asserting that the execution exited
 
-`executionExitConfirmed()` reports whether every execution exited before the call returned. After a
-timeout, the cleanup budget derived from the deadline is already used up, so without an explicit
-grace period the call returns as soon as the deadline fires and the check races the stub's exit.
-Give the test an explicit `closeGrace` when it asserts the exit:
+At timeout the default cleanup budget is exhausted. Set an explicit upper bound if your
+test also asserts `executionExitConfirmed()` for direct tasks.
 
 ```java
 BatchOptions options = BatchOptions.timeout("price", Duration.ofMillis(50))
         .closeGrace(Duration.ofSeconds(1));
 ```
 
-The grace period is an upper bound on the wait, not a delay: a stub that leaves promptly on the
-interrupt returns in tens of milliseconds.
-
 ## Logic that reads the remaining budget
 
-Code that branches on `Checkpoints.remaining()` — for example, skipping an optional call when less
-than a second is left — should read it through a small interface of its own, so a test can
-substitute a fixed value:
+To test a branch such as skipping an optional call with less than a second left, pass a fixed
+budget through a small interface.
 
 ```java
 interface Budget {
@@ -89,13 +72,45 @@ Budget almostExpired = () -> Optional.of(Duration.ofMillis(10));
 
 ## Code that consumes results
 
-A component that only consumes results needs no runtime at all in its unit tests. Put `Par` behind
-an interface owned by your code base and return a fixed result from the test double:
+For unit tests, wrap `Par` in an application interface and return a fixed result from a test
+double. Keep a real `Par` timeout test for the wiring.
 
 ```java
 ImmediateResult<String> timedOut = ImmediateResult.cancelled(
         CancellationReason.deadlineExceeded(), new TimeoutException("stub"));
 ```
 
-Keep at least one test that runs the real `Par` with an injected timeout, so the wiring between
-your options and the library stays covered.
+## Test batch reports <a id="batch-reports"></a>
+
+<!-- mkdocs-redirects appends the old fragment after #batch-reports. -->
+<a id="batch-reports#taskbatchresult-report-testing-design"></a><a id="batch-reports#goals"></a><a id="batch-reports#behaviors-under-test"></a>
+
+Use fixed `ImmediateResult` values for exact unit tests. Public `TaskBatchResult` reads are
+frozen, even if internal tests also exercise pending futures.
+
+<a id="batch-reports#test-layers"></a><a id="batch-reports#unit-tests"></a>
+
+| Inputs | Assertions |
+|---|---|
+| No inputs | Empty counts, empty `failedTaskResult()` and empty summary |
+| All successful | `SUCCESS:N` and no failure |
+| Success, two failures and a cancellation | Counts sum to input size. The first `FAILED` in input order preserves its throwable by identity |
+| Only cancellation or timeout | `CANCELLED` with the appropriate reason, no failed element |
+
+Check immutable counts and identical repeated reads. No public result is `RUNNING`.
+Test the whole `reportString()` separately, with counts in enum order and the first failure
+message when present. Applications should use structured reads.
+
+<a id="batch-reports#demo-integration-tests"></a><a id="batch-reports#avoid-timing-based-tests"></a>
+
+For a [real fail-fast batch](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/src/test/java/demo/article/G2_BatchResultReportTest.java),
+have one task signal entry and block, then let another throw a known exception. Check the total,
+that exact failure and cancellation of the blocked and unsubmitted siblings. Other tasks may
+finish before cancellation. Catching failures and returning fallback values counts as success.
+
+<a id="batch-reports#maintenance-rules"></a>
+
+When reports change, update the unit matrix, text order, public API documentation and demo
+scenario together. Keep internal assertions in core and exercise only public APIs in the demo.
+Run clean tests in both modules and repeat the controlled concurrency case. Fix missing
+synchronization before retrying a flaky test.

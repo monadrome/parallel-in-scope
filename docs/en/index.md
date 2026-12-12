@@ -1,51 +1,33 @@
-# English Documentation
+# parallel-in-scope
 
-> This documentation covers `0.5.0`. The
-> [stable online documentation](https://monadrome.github.io/parallel-in-scope/) publishes the same release.
-
-Start with the [5-minute quickstart](quickstart.md), then use the full user guide for supported
-workflows. Use the reference pages for exact contracts and the migration guides when upgrading.
+[Run a first batch](quickstart.md) with the stable release (`0.5.0`) or follow the
+[user guide](user-guide.md) for the development branch. The [published site](https://monadrome.github.io/parallel-in-scope/)
+covers the stable version.
 
 ## User Documentation
 
-| Document | Role |
-|---|---|
-| [5-minute quickstart](quickstart.md) | First successful batch in a new Maven project |
-| [Full user guide](user-guide.md) | Configuration, public APIs, runtime behavior, and advanced features |
-| [v0.4 migration guide](migration-v0.4.md) | Typed task keys, aggregate result reads, and runtime diagnostics on the release line |
-| [v0.3 migration guide](migration-v0.3.md) | The one-shot task-group chain and runtime contract changes from `0.2.x` |
-| [v0.2 migration guide](migration-v0.2.md) | Breaking changes from the `0.1.x` API |
-| [Demo project](https://github.com/monadrome/parallel-in-scope/blob/main/demo/README.en.md) | Runnable examples and build commands for the release |
-| [Demo documentation map](https://github.com/monadrome/parallel-in-scope/blob/main/demo/docs/en/README.md) | Documentation map for the v0.5 example catalog (the articles themselves are in Chinese) |
-| [Integration samples](https://github.com/monadrome/parallel-in-scope/blob/main/integrations/README.en.md) | Standalone Resilience4j, Sentinel, and Spring examples for the release |
+- [Batches](user-guide.md#batch) · [Task groups](user-guide.md#task-group) · [Integration recipes](user-guide.md#integration-recipes)
+- [Runnable demos](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/README.en.md) ·
+  [Resilience4j, Sentinel and Spring samples](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/integrations/README.en.md)
 
 ## API and Contracts
 
-| Document | Role |
-|---|---|
-| [Cooperative cancellation](reference/cooperative-cancellation.md) | Checkpoints, exceptions, and cancellation propagation |
-| [Nullability annotations](reference/nullability-annotations.md) | Public API and internal annotation rules |
-| [Executor registration](reference/executor-registration.md) | Executor contract, rejection policies, visibility, and starvation-prone pools |
-| [Diagnostics](reference/diagnostics.md) | Executor wait report and final observations |
+- [Register a pool](reference/executor-registration.md) and [limit submissions](user-guide.md#submission-window).
+- [Handle cancellation](reference/cooperative-cancellation.md) and [diagnose wait cycles and late exits](reference/diagnostics.md).
+- [Read nullability annotations](reference/nullability-annotations.md).
 
 ## Implementation and Design
 
-| Document | Role |
-|---|---|
-| [Design philosophy](design/philosophy.md) | Design decisions and boundaries |
-| [Idea Graveyard](design/idea-graveyard.md) | Intentionally unsupported features |
+[Design philosophy](design/philosophy.md) · [Unsupported features and alternatives](design/idea-graveyard.md)
 
 ## Tests and Cases
 
-| Document | Role |
-|---|---|
-| [Testing code that uses the library](testing/testing-your-code.md) | Deterministic timeout, cleanup, budget, and result tests |
-| [TaskBatchResult test design](testing/task-batch-result-report-test-design.md) | Stable report contracts and concurrency assertions |
-| [AI concurrency review case study](case-studies/ai-concurrency-review-false-positive.md) | A false-positive review and how to verify it |
+[Testing timeouts and results](testing/testing-your-code.md) ·
+[Investigating a concurrency review false positive](case-studies/ai-concurrency-review-false-positive.md)
 
-## Documentation Roles
+## Upgrading <a id="upgrades"></a>
 
-- The primary guide describes supported user workflows.
-- API/contract references define current contracts.
-- Demo articles explain problems and examples; they do not override the API contract.
-- Internal documents may evolve with the implementation.
+Start with the guide for your version and follow later changes in the
+[changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/CHANGELOG.md).
+
+[0.1 to 0.2](migration-v0.2.md) · [0.2 to 0.3](migration-v0.3.md) · [0.3 to 0.4](migration-v0.4.md)

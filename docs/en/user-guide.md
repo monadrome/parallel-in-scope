@@ -1,18 +1,16 @@
 # User Guide
 
-> This guide covers `0.5.0`, the latest stable release. Breaking changes since `0.4.x` carry their migration actions in the [changelog](https://github.com/monadrome/parallel-in-scope/blob/main/CHANGELOG.md). Older applications migrating from `0.3.x` should read the [v0.4 migration guide](migration-v0.4.md). For older APIs, see the [v0.2 migration guide](migration-v0.2.md).
+This guide follows development. For `0.5.0` see the [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/en/user-guide.md).
+[Upgrade notes](index.md#upgrades) cover breaking changes.
 
-`parallel-in-scope` executes a finite list as a cancellable batch. Application wiring owns long-lived resources, a `Par` owns one executor binding, and a `MultiTaskContext` owns one invocation's runtime state.
-
-It also coordinates a fixed heterogeneous set of named operations through one-shot groups. A group is
-declared and submitted as one one-shot fluent chain —
-`runtime.group(name, timeout).par(...).runAll()` — in which each member states its typed key, `Par`,
-and this run's execution at once (an already-in-flight future joins instead through `adopt`); it is not a
-dynamically growing batch.
+Use [`map`](#batch) for a collection, [`raceK`](#race-k) for interchangeable replies and
+[a task group](#task-group) for different named operations. Each call blocks and returns
+frozen results that need no close.
 
 ## Build the execution topology
 
-Create `ParRuntime` at the composition root. Register every logical entry with the executor it must use and pass the resulting `Par` to components that need it.
+Create one `ParRuntime` at application startup. Pass it or its executor bindings (`Par`) to
+the components that need them. The library has no global instance.
 
 ```java
 ParRuntime global = ParRuntime.builder()
@@ -25,24 +23,15 @@ Par httpPar = global.par(ParId.of("http"));
 Par databasePar = global.par(ParId.of("database"));
 ```
 
-Entries are keyed by `ParId`, an immutable value type whose construction validates once (never
-null, never blank, used verbatim — no trimming or case folding), so ids can be declared as
-constants and reused. An id is a logical lookup key, not a resource identity — the physical pool
-is identified by `ExecutorIdentity` through object reference, and two ids may deliberately share
-one executor. `Par.id()` returns the entry's id.
+`ParId` is immutable and rejects null or blank names. It preserves case and whitespace.
+`Par.id()` returns the lookup key. Two keys can share one physical executor, identified by
+object reference. `build()` freezes bindings and policies. `par(id)` rejects unknown keys.
 
-Ids are registered at build time. The topology — the id-to-executor bindings and policies as built — is immutable after `build()`, and `par(id)` fails for an unknown id. The supplied executors are borrowed: closing `ParRuntime` shuts down its internal timer and timeout-action services after admitted runs drain, never a registered executor. Queue cleanup belongs to the executor owner.
+[Register physical pools](reference/executor-registration.md) so the runtime can detect
+blocking risks. Avoid rejection handlers that silently drop tasks. The application owns
+queue cleanup and pool shutdown.
 
-Registration also checks each executor's contract and reads its structure for blocking-risk
-detection: register the physical pool rather than a decorator, and avoid rejection handlers that
-drop tasks silently. See [Executor registration](reference/executor-registration.md) for the rules.
-
-Pass the runtime, or the individual `Par` entries a component needs, to that component explicitly. The library keeps no process-wide instance; an application that wants one keeps the runtime in its own field.
-
-## Execute a batch {#batch}
-
-`Par.map` runs a finite batch in parallel and waits before returning. There is no asynchronous
-submission exit and no result scope to close.
+## Execute a batch <a id="batch"></a>
 
 ```java
 TaskBatchResult<Account> batch = httpPar.map(
@@ -51,37 +40,34 @@ TaskBatchResult<Account> batch = httpPar.map(
                 .parallelism(8)
                 .closeGrace(Duration.ofSeconds(1)));
 List<Account> accounts = batch.valuesOrThrow();
-ImmediateResult<Account> first = batch.results().get(0);
 ```
 
-Inputs are kept in input order; null or empty input produces an empty successful result. Every
-nonempty input collection, including a List, is shallow-copied into an immutable snapshot before
-preparing tasks. Do not mutate a non-concurrent collection during that copy. Null input elements
-are rejected before any task runs; successful mapper results may still be null. Mapping uses JDK
-`Function`, so checked business exceptions must be handled inside the function. Single tasks
-requiring `Callable` use a single-member group.
+- **Inputs.** `map` takes a shallow immutable snapshot before preparing tasks. Keep non-concurrent
+  collections unchanged during the copy. Null or empty input succeeds with no results. Null
+  elements fail before execution. A null mapper fails before admission even for empty input.
+- **Mapper.** A JDK `Function` may return null. Handle checked exceptions inside it or use
+  a one-member group for a `Callable`.
+- **Deadline.** Choose `BatchOptions.timeout(name, positiveDuration)` or, inside a task,
+  `BatchOptions.inheritTimeout(name)`. The enclosing deadline caps either choice.
+- **Results.** `valuesOrThrow()` returns all values in input order or throws the
+  [scope failure](#scope-termination). For partial results read `results()`. For counts and the
+  first failure use `terminationKindCounts()` and `failedTaskResult()`.
 
-An explicit `.parallelism(n)` must be positive; the entry rejects zero or negative with
-`IllegalArgumentException`. The default, `Integer.MAX_VALUE`, sets no cap beyond the task count —
-resolution caps it at the batch size, so the whole batch is submitted at once. Set an explicit value
-matching downstream capacity to get a bounded sliding window.
+### Limit submissions <a id="submission-window"></a>
 
-Timeout is explicit: choose `BatchOptions.timeout(name, positiveDuration)` or
-`inheritTimeout(name)`. Inheritance requires an enclosing library task; every deadline is capped by
-its parent's. The first failure cancels unfinished siblings, including elements outside the sliding
-window. `valuesOrThrow()` reads frozen data through `orThrow()`: the first recorded execution
-failure in input order is rethrown as-is when unchecked and wrapped in `CompletionException` when
-checked, before any cancellation is reported; pure cancellation throws `CancellationException`.
-Successful values may be null. `terminationKindCounts()` counts the outcomes and `failedTaskResult()` returns
-the first failed element, the same names `TaskGroupResult` uses.
+With 100 inputs and `parallelism(8)`, at most eight submitted tasks are outstanding, including
+queued work. Each completion frees a slot. The rest stay outside the pool but are already
+cancellable. Acquiring a semaphore inside a worker would leave the backlog in the pool.
 
-An executor handoff failure is recorded as a submission rejection (`SUBMISSION_REJECTED`) with a
-`SubmissionException` retaining the original cause, including an Error. Validation and closed-runtime admission errors
-still throw from the entry.
+Choose a window that fits downstream capacity. The default (`Integer.MAX_VALUE`, capped at batch
+size) permits submitting everything at once. A nonpositive value throws `IllegalArgumentException`.
 
-`rejectEnqueue` is the only option that changes queue admission, and only `SubmissionAwareBlockingQueue`
-reads it; on any other queue it is inert and the first such submission through a `Par` logs one
-warning from a runtime-owned thread. It defaults to `false`. Install the queue on the physical pool and opt in per batch:
+An executor handoff failure yields `SUBMISSION_REJECTED` with a `SubmissionException` retaining
+the cause, even an `Error`. Validation and closed-runtime errors throw directly.
+
+To refuse queueing, install `SubmissionAwareBlockingQueue` and opt in per batch.
+`rejectEnqueue` defaults to false. Other queues ignore it and the first such request per `Par`
+logs a warning on a runtime thread.
 
 ```java
 ThreadPoolExecutor cpuPool = new ThreadPoolExecutor(
@@ -96,15 +82,14 @@ TaskBatchResult<Score> scores = global.par(ParId.of("cpu")).map(
         BatchOptions.timeout("score", Duration.ofSeconds(5)).rejectEnqueue(true));
 ```
 
-A refused `offer` makes the pool grow a thread or run its rejection handler instead of buffering
-the task. Idle workers only take queued tasks, so once a fixed-size pool has created all its
-workers every refused task reaches the rejection handler, even while workers are idle.
+A refused `offer` makes the pool add a worker or invoke its rejection handler. Once this fixed
+pool has created all four workers, even idle workers need a queue to receive more work.
+Every refused offer then goes to the rejection handler.
 
-### Let every element finish {#join-policy}
+### Let every element finish <a id="join-policy"></a>
 
-By default a batch is `JoinPolicy.FAIL_FAST`: the first failure cancels the unfinished siblings.
-When each element is an independent unit of work, such as one quote per SKU, declare
-`JoinPolicy.AWAIT_ALL` so one failure ends only its own element:
+`JoinPolicy.FAIL_FAST` cancels unfinished siblings, including unsubmitted work, on the first
+failure. For independent outcomes, such as one quote per SKU, use `AWAIT_ALL`.
 
 ```java
 TaskBatchResult<Quote> quotes = quotePar.map(
@@ -112,28 +97,19 @@ TaskBatchResult<Quote> quotes = quotePar.map(
         BatchOptions.timeout("quotes", Duration.ofSeconds(5))
                 .parallelism(8)
                 .joinPolicy(JoinPolicy.AWAIT_ALL));
-for (ImmediateResult<Quote> quote : quotes.results()) {
-    // each SKU's own SUCCESS, FAILED, or CANCELLED outcome
-}
+Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-Every element runs to completion, including those the sliding window has not submitted yet, and
-`results()` holds each element's own outcome: a failed element stays `FAILED` with its
-`FailureCause`. The batch deadline, `cancelOn`, and an enclosing scope's cancellation still cancel
-every unfinished element, so a deadline that fires after a failure ends the remaining
-elements with `DEADLINE_EXCEEDED`. The scope termination and `orThrow()` name the first failure in
-input order, as under fail-fast. Prefer this over catching exceptions inside the function and
-returning a fallback value: a broad `catch` also catches the cancellation that a deadline or
-`cancelOn` delivers to the element, and the fallback counts as a success.
+A failure stays `FAILED` with its `FailureCause` and the window keeps advancing. A broad
+`catch` returning a fallback would count that failure as success and could swallow cancellation.
+A deadline, `cancelOn` or enclosing cancellation still stops unfinished work. For example, a
+deadline after a failure gives remaining tasks `DEADLINE_EXCEEDED` while the scope and `orThrow()`
+still report the first failure in input order. Nested scopes choose their own join policy.
 
-The policy is declared per scope and never inherited: a nested batch or group keeps its own
-policy, and a cancelled enclosing scope still cancels it.
+### Take the first k successes <a id="race-k"></a>
 
-### Take the first k successes {#race-k}
-
-When several elements are interchangeable, such as replicas of the same record, and you need
-`k` replies rather than all of them, use `Par.raceK`. The race stops as soon as `k` elements have
-succeeded and cancels the rest, interrupting any that are running:
+Use `Par.raceK` (development version) when any `k` replies will do. The `k`th success wins
+the race and triggers cancellation of the rest, interrupting running tasks.
 
 ```java
 BatchRaceResult<Reply> race = replicaPar.raceK(
@@ -142,26 +118,21 @@ BatchRaceResult<Reply> race = replicaPar.raceK(
 List<Reply> replies = race.winnerValuesOrThrow();   // exactly two, in acceptance order
 ```
 
-A failed, rejected, or cancelled element is a miss. The race keeps going while `k` successes
-are still reachable. The miss that makes them unreachable ends the race with that miss's own
-failure or cancellation, without waiting for the elements still running. The deadline, `cancelOn`,
-and an enclosing scope's cancellation stop the race as `CANCELLED`, as for `map`. On a win,
-`termination()` is `SUCCESS` and the cancelled elements read `QUORUM_REACHED`. `winnerIndices()`
-names the winning input positions, and `results()` keeps every element's own outcome in input
-order. An element that finished before the cancellation reached it keeps its result, so read the
-winners from `winnerIndices()`, not by filtering successes.
+- Choose `1 <= k <= inputs.size()`. Each position counts separately, including repeated values
+  and successful nulls. `parallelism` can be smaller than `k`. Staggered starts belong in the
+  client. The race controls stopping, so it rejects `JoinPolicy.AWAIT_ALL`.
+- Failures, rejections and cancellations are misses. The first miss that makes `k` unreachable
+  decides the race with its own cause. A deadline, `cancelOn` or enclosing cancellation that
+  wins first ends the race as `CANCELLED`.
+- A win leaves the race `SUCCESS` and cancels unfinished candidates with `QUORUM_REACHED`.
+  Read `winnerIndices()` in acceptance order. `results()` is in input order and may contain
+  extra successes that beat cancellation. Check `executionExitConfirmed()` before releasing
+  shared resources.
 
-`k` counts positions, and a `null` return counts as a success. `parallelism` limits how many
-elements run at once, not how many win, and `JoinPolicy.AWAIT_ALL` is rejected because the race
-decides when the batch ends. All elements are admitted through the window at once: if your
-client already hedges requests with its own timing, keep that in the client. As with `map`, every
-result is terminal on return. Check `executionExitConfirmed()` before releasing resources shared
-with an element that may ignore interruption.
+### Combine a batch into one result <a id="batch-combine"></a>
 
-### Combine a batch into one result {#batch-combine}
-
-`Par.mapAndCombine` runs a finite batch and then, only when every element succeeded, one terminal
-combine over the element values — under the same deadline, cancellation lifecycle, and admission:
+Use `mapAndCombine` for a nonempty batch and a final computation under one deadline,
+admission and cancellation policy.
 
 ```java
 BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(
@@ -172,28 +143,22 @@ Report report = run.terminalValueOrThrow();
 TaskBatchResult<Price> elements = run.batchResult();
 ```
 
-`terminalValueOrThrow()` checks the elements first, so a failed price is thrown as itself rather
-than as the combine's fail-fast cancellation; the combine's own failure follows the same rule.
+The caller captures the combine's Alibaba TransmittableThreadLocal (TTL) context and binds its
+deadline with the batch. Only after every element succeeds does the library submit it once to
+its own `Par` in the same runtime. A `Combiner<List<@Nullable E>, C>` receives values in input
+order, including nulls, and may throw checked exceptions.
 
-The combine is prepared with the batch (Alibaba TransmittableThreadLocal (TTL) capture and deadline binding happen on the calling
-thread) but submitted to its own Par exactly once, only after all elements succeed. When any element
-fails or the deadline expires first, the combine never runs and its `terminalResult()` records the
-batch's attribution (`ABORTED_BY_FAIL_FAST` / `DEADLINE_EXCEEDED`); a rejected combine handoff
-records a submission rejection (`SUBMISSION_REJECTED`). Under `JoinPolicy.AWAIT_ALL` the elements
-all run first, and the combine is cancelled with `ABORTED_BY_FAIL_FAST` once every element has
-settled and any did not succeed. The combiner takes the element values in input order as a
-`Combiner<List<@Nullable E>, C>` — so it may throw checked exceptions — and successful null
-elements appear as null entries, which the signature spells out for nullness-aware consumers. The input must be non-empty: a combine over zero elements has no fan-out to
-summarize, and the call rejects it like an empty group with a combine. Element results,
-`executionExitConfirmed()`, and `unexitedExecutions()` cover the combine's execution as well.
+`terminalResult()` records a skipped combine's cancellation (for example `DEADLINE_EXCEEDED`)
+or a rejected handoff (`SUBMISSION_REJECTED`). With `AWAIT_ALL`, a failed element cancels the
+combine with `ABORTED_BY_FAIL_FAST` once the elements settle. `terminalValueOrThrow()` checks
+elements first so this cancellation cannot hide the failure. The combined result's
+`executionExitConfirmed()` and `unexitedExecutions()` cover both stages.
 
-## Execute a heterogeneous task group {#task-group}
+## Execute a heterogeneous task group <a id="task-group"></a>
 
-Declare fixed named tasks with their typed key, Par, and execution. `runAll()` consumes the chain,
-runs it once, and returns a typed terminal result. Declaration is single-threaded and performs no
-submission, deadline calculation, timer installation, or TTL capture; the timeout starts at execution.
-Saved stale stages, repeated execution, foreign Pars, and duplicate names are rejected.
-Only the draft's creating thread may execute it.
+Declare and run a group on the same thread. Only `runAll()` starts the timeout, captures TTL,
+installs timers and submits work. It consumes the draft once. Stale stages, duplicate names
+(including the combine), entries from other runtimes and reuse of the draft are rejected.
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
@@ -208,133 +173,52 @@ TaskGroupResult<Profile> result = global
         .combineValues(profileKey, httpPar, values -> buildProfile(
                 values.valueOf(userKey), values.valueOf(accountKey)))
         .runAll();
-Profile profile = result.terminalValueOrThrow();
-```
-
-Without a combine, `runAll().valuesOrThrow()` returns the immutable keyed member snapshot. Use
-`valueOf(TaskKey)` for typed reads; an empty group has size zero.
-`groupInheriting(name)` uses the enclosing task's deadline at execution; outside a task it fails.
-Optional member/combine `TaskOptions` can shorten deadlines. A member timeout cancels its group.
-The terminal combine runs only after every member succeeds and has its own scoped execution and TTL
-snapshot. A ThreadPoolExecutor's rejection handler may not run the combine inline; a deliberate
-direct executor remains supported.
-
-A group is `JoinPolicy.FAIL_FAST` by default: a member failure or a directly cancelled member
-cancels every unfinished member. Declare `.joinPolicy(JoinPolicy.AWAIT_ALL)` before the first
-member when every member must run regardless of its siblings, such as stopping each subsystem
-during shutdown: a failed or directly cancelled member ends only itself, and `results()` holds every
-member's own outcome. A declared combine is then cancelled with `ABORTED_BY_FAIL_FAST` once the last
-member settles and any member did not succeed. The group deadline, a member deadline, `cancelOn`,
-and an enclosing scope cancel every unfinished member under either policy.
-
-```java
-TaskKey<User> userKey = TaskKey.named("user");
-TaskGroupResult<Void> one = global.group("user", Duration.ofSeconds(2))
-        .par(userKey, databasePar, () -> loadUser(userId))
-        .runAll();
-ImmediateResult<User> user = one.resultOf(userKey);
-User value = user.valueOrThrow();
-```
-
-`resultOf(key)` returns a typed result. Dynamic `resultOf(name)` and `resultAt(index)` return
-`ImmediateResult<?>`; dynamic value lookups return `Object`. There are no runtime type tokens or
-result type checks.
-
-For reusable typed addresses, declare keys once and use the same objects for declaration and reads:
-
-```java
-TaskKey<User> userKey = TaskKey.named("user");
-TaskKey<Account> accountKey = TaskKey.named("account");
-TaskKey<Profile> profileKey = TaskKey.named("profile");
-
-TaskGroupResult<Profile> result = global
-        .group("profile", Duration.ofSeconds(3))
-        .par(userKey, databasePar, () -> loadUser(userId))
-        .par(accountKey, httpPar, () -> loadAccount(userId))
-        .combineValues(profileKey, httpPar, values -> buildProfile(
-                values.valueOf(userKey), values.valueOf(accountKey)))
-        .runAll();
 ImmediateResult<User> user = result.resultOf(userKey);
 Profile profile = result.terminalValueOrThrow();
 ```
 
-`TaskKey<List<Order>> orders = TaskKey.named("orders")` supports generic results. The key binds
-the execution and lookup to the same `T`; a mismatched execution or assignment fails to compile without raw
-types or unchecked casts, which remain the caller's responsibility. Store shared keys in
-`static final` fields when appropriate.
+Reuse the **same key object** for declaration and lookup. Even a same-named `TaskKey<User>` is
+unknown and throws `IllegalArgumentException`, including on an empty group or a null-valued
+slot. Keys can be `static final` and shared across runs. Results and execution IDs stay per run.
+The compiler checks `T`, including `TaskKey<List<Order>>`. Raw types and unchecked casts bypass
+that check and there is no runtime type check.
 
-Key equality is object identity: another key with the same name and type cannot read the slot.
-Unknown keys throw `IllegalArgumentException`, including on empty groups and null-valued members.
-Task names still must be unique across members and the combine. A key can be reused across runs;
-each run keeps separate results and fresh execution IDs.
-`valueOf(key)` reads successful member values, including null; `resultOf(key)` reads a member's or
-combine's terminal container, including failures and cancellations. The combine is excluded from
-`GroupValues`, the name-based member results, and member positions.
+| Read | What you get |
+|---|---|
+| `result.resultOf(key)` | Typed `ImmediateResult<T>` for a member or combine, including failure or cancellation |
+| `result.resultOf(name)`, `result.resultAt(index)` | Member `ImmediateResult<?>` by name or zero-based declaration position |
+| `result.valuesOrThrow()` | Immutable `GroupValues` on group success. `valueOf(key)` reads a typed, possibly null member. `valueOf(name)` and `valueAt(index)` return `Object` |
+| `result.terminalResult()` | Combine result, null only if no combine was declared. A successful null has a result container |
 
-`combine` and `combineValues` receive the same keyed member-value view and use the same deadline,
-cancellation, TTL capture, executor checks, and success-gated terminal submission. `combineValues` is
-the explicit spelling for code that wants to make the keyed input visible at the call site.
+Without a combine, `runAll()` returns `TaskGroupResult<Void>`. Even an empty group returns a
+member snapshot of size zero. `terminalValueOrThrow()` requires a combine. A failed combine makes
+aggregate reads throw but individual successes remain readable.
 
-`terminalResult()` is null only when no combine was declared; a successful null combine has a
-present container. `valuesOrThrow()`, `terminalValueOrThrow()`, and `orThrow()` follow the rule
-every aggregate result shares: rethrow unchecked failures, wrap checked failures in
-CompletionException, and throw CancellationException for pure cancellation. A failed combine also fails aggregated member
-values; individual successful member results remain readable.
+**Deadlines and failures.** `groupInheriting(name)` requires an enclosing task at execution.
+`TaskOptions` can shorten member or combine deadlines. Under either join policy, a group or member
+timeout, `cancelOn` or enclosing cancellation stops all unfinished members.
 
-Inside `combineValues`, `values` is always a non-null snapshot for a non-empty group. Individual
-member reads may be null. A combine that returns null is still a successful combine, so an execution
-may be written as `values -> null`.
+By default (`FAIL_FAST`), a failed or directly cancelled member cancels its siblings.
+For independent work, such as stopping subsystems, set `.joinPolicy(JoinPolicy.AWAIT_ALL)`
+before the first member. Each keeps its own outcome in `results()`. If any member did not
+succeed, the combine is cancelled with `ABORTED_BY_FAIL_FAST` when the last member settles.
 
 ### Three or more members
 
-With three or more members, prefer `combineValues` with saved keys: the combiner reads each
-member through its key, and the nested shape never reaches your code.
+Add `.par(orderKey, httpPar, () -> loadOrder(userId))` before `combineValues` and read
+`values.valueOf(orderKey)` alongside the other values. Adding or reordering members preserves
+the result type. `GroupValues` keeps declaration order and key identities.
 
-```java
-TaskKey<User> userKey = TaskKey.named("user");
-TaskKey<Account> accountKey = TaskKey.named("account");
-TaskKey<Order> orderKey = TaskKey.named("order");
-TaskKey<Profile> profileKey = TaskKey.named("profile");
+`combine` and `combineValues` are equivalent. The latter makes the keyed input explicit.
+Both receive a non-null member snapshot excluding the combine itself, run only after every
+member succeeds and have their own scoped execution and TTL snapshot. A direct executor is
+supported. A `ThreadPoolExecutor` rejection handler may never run the combine inline.
 
-TaskGroupResult<Profile> result = global
-        .group("profile", Duration.ofSeconds(3))
-        .par(userKey, databasePar, () -> loadUser(userId))
-        .par(accountKey, httpPar, () -> loadAccount(userId))
-        .par(orderKey, httpPar, () -> loadOrder(userId))
-        .combineValues(profileKey, httpPar, values -> new Profile(
-                values.valueOf(userKey),
-                values.valueOf(accountKey),
-                values.valueOf(orderKey)))
-        .runAll();
-Profile profile = result.terminalValueOrThrow();
-```
+### Adopt futures already in flight <a id="adopted-futures"></a>
 
-The public result type no longer widens with member count. `GroupValues` keeps declaration order and
-the exact key identities, so adding or reordering members does not change the type of the chain:
-
-```java
-TaskGroupResult<Profile> result = global
-        .group("profile", Duration.ofSeconds(3))
-        .par(userKey, databasePar, () -> loadUser(userId))
-        .par(accountKey, httpPar, () -> loadAccount(userId))
-        .par(orderKey, httpPar, () -> loadOrder(userId))
-        .combineValues(profileKey, httpPar, values -> new Profile(
-                values.valueOf(userKey),
-                values.valueOf(accountKey),
-                values.valueOf(orderKey)))
-        .runAll();
-Profile profile = result.terminalValueOrThrow();
-```
-
-`GroupValues.valueOf(name)` reads the same slots by member name when the key object is not
-convenient. It returns a dynamic `Object`; use the declaration key for compile-time type safety.
-
-### Adopt futures already in flight {#adopted-futures}
-
-Work that is already running elsewhere — an asynchronous HTTP or RPC client, a
-`ListeningExecutorService.submit`, a `FluentFuture` chain, `ClosingFuture.finishToFuture()` — joins a
-group through `adopt(key, future)`. The member's result is the future's result, and it shares the
-group's deadline, fail-fast, `cancelOn`, typed reads, and frozen result with the `par` members.
+Use `adopt(key, future)` for a finite Guava future, such as an HTTP call, a
+`ListeningExecutorService` submission or a `FluentFuture` chain. It shares the group's
+policies and typed reads. The group submits no execution and replays no TTL for it.
 
 ```java
 TaskKey<Profile> profileKey = TaskKey.named("profile");
@@ -350,86 +234,56 @@ TaskGroupResult<Page> result = global
         .runAll();
 ```
 
-- From `runAll()` on, the group owns each adopted future. Whatever cancels the group's unfinished
-  members — a failure, the deadline, `cancelOn`, an enclosing scope — cancels the future with
-  `cancel(true)`; a `runAll()` that fails admission cancels every adopted future (a
-  stale-stage or wrong-thread rejection leaves them untouched).
-  Do not cancel it yourself: that is a direct member cancellation, which cancels the group under fail-fast. Adopt each
-  future once per group.
-- A successful future's termination is `SUCCESS`; a failed one's is `FAILED` with a `FailureCause`
-  retaining its own throwable.
-- A periodic scheduled future is not one finite operation and must not be adopted. A statically typed
-  `ListenableScheduledFuture` call always throws `UnsupportedOperationException`; the general future
-  overloads also reject a runtime `RunnableScheduledFuture` whose `isPeriodic()` is true, before
-  changing the draft or cancelling the source. A one-shot scheduled result remains supported through
-  a `ListenableFuture`-typed reference. An arbitrary wrapper can hide periodicity, so widening a
-  periodic source does not make it supported: keep the scheduler application-owned and structure each
-  tick as its own group.
-- The group never closes a source's value, including a successful sibling's value in a failed group or a value
-  produced after cancellation. Resource lifetime belongs to the source's own pipeline or the recipient that reads
-  the value. `executionExitConfirmed()` confirms that every adopted future settled, not that an external mechanism's
-  asynchronous cleanup finished. A future that ignores cancellation is listed in `unexitedExecutions()` until it settles.
-- For intermediate resources that should be closed on success, failure, or cancellation, register them with a
-  `ClosingFuture` pipeline and adopt `finishToFuture()`:
+**Ownership.** Adopt a future once per group. From `runAll()` the group owns cancellation.
+Failed admission cancels all adopted futures. A stale stage or wrong thread leaves them untouched.
+Group cancellation calls `cancel(true)` on unfinished sources. Cancelling one yourself counts as
+direct member cancellation and triggers fail-fast under the default policy. Success passes through
+and failure retains the original throwable in `FailureCause`.
 
-  ```java
-  ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
-          .transform((closer, response) -> {
-              closer.eventuallyClose(response, closingExecutor);
-              return response.readProfile();
-          }, executor)
-          .finishToFuture();
-  ```
+**Scheduling.** Use one group per tick. `ListenableScheduledFuture` overloads always throw
+`UnsupportedOperationException`. For a one-shot scheduled result, pass a `ListenableFuture`
+reference. General overloads reject a detectable periodic `RunnableScheduledFuture` before
+changing the draft or cancelling the source. Wrapping or widening a periodic source to hide its
+type cannot make it safe.
 
-  Cancelling the adopted future cancels the pipeline and starts closing its registered resources. Do not give the
-  same resource a second closing owner. `ClosingFuture.from(future)` alone does not close an ordinary future's value.
-- `adopt(key, producerPar, future)` names the registered executor that completes the future. When a
-  task execution runs the group, that wait enters the [executor wait report](reference/diagnostics.md#observe-nested-work) like a `par`
-  member's: adopting, on pool `io`, a future that pool `io` completes is a self-loop. Name a producer
-  only when that executor really completes the future. Without a producer no wait is recorded. A
-  future queued behind its own waiter therefore shows up as a wait cycle while the group ends at its
-  deadline with a deadline-exceeded cancellation.
+**Resources.** The group never closes a returned value, even on sibling failure or late success.
+The producer or recipient owns it. For adopted work `executionExitConfirmed()` covers source
+settlement only. External cleanup may continue. A source still unsettled at return appears in
+`unexitedExecutions()`.
 
-No execution runs for an adopted member: nothing is submitted and no TTL context is replayed.
+Register intermediate resources with `ClosingFuture` and adopt `finishToFuture()` to start
+cleanup on success, failure or cancellation.
+
+```java
+ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
+        .transform((closer, response) -> {
+            closer.eventuallyClose(response, closingExecutor);
+            return response.readProfile();
+        }, executor)
+        .finishToFuture();
+```
+
+`ClosingFuture.from(future)` alone leaves the value open. Give each resource one closing owner.
+
+**Wait diagnostics.** Use `adopt(key, producerPar, future)` only if that executor completes
+the future. A nested group then records the wait in the [executor wait report](reference/diagnostics.md#observe-nested-work).
+A task on `io` waiting for another task queued behind it on `io` can form a self-loop and time out.
+Omit the producer and the runtime records no such wait.
 
 <a id="read-task-attribution-from-a-future"></a>
 
-## Immediate results {#task-future-attribution}
+## Immediate results <a id="task-future-attribution"></a>
 
-`ImmediateResult<T>` is a shallowly immutable value-or-throwable container, not a Future.
+`ImmediateResult<T>` is a shallowly immutable value or throwable. Reads never wait or consume
+the caller's interrupt. `termination()` classifies each task independently.
 
-The lifecycle terms answer different questions:
-
-| Term | Meaning |
+| `TaskTermination.Kind` | `fold` receives |
 |---|---|
-| Future completion | The transport future is terminal and can be read without waiting for its execution to exit. |
-| Logical termination | `ImmediateResult.termination()` freezes the success, failure, or cancellation cause. |
-| Execution exit | `executionExitConfirmed()` says direct task code has exited or was atomically prevented from starting. |
-| Exit observation | `TaskExitObservation<T>` publishes final timing and outcome telemetry after the future is terminal and execution exit is known. |
-| Runtime quiescence | `ParRuntime.awaitQuiescence(...)` waits for a closed runtime's admitted executions to drain and exit. |
+| `SUCCESS` | The value, possibly null. Only this branch makes `successful()` true |
+| `FAILED` | A `FailureCause` distinguishing user failure from submission rejection and preserving the cause |
+| `CANCELLED` | A `CancellationReason`, including `ABORTED_BY_FAIL_FAST` for cancelled siblings |
 
-A completed Future therefore does not by itself authorize releasing resources shared with task code.
-Use `executionExitConfirmed()` for that gate, and use `TaskExitObservation` when you need final
-timing or queue telemetry.
-
-Each frozen result also exposes `termination()`, a three-branch `TaskTermination<T>` value:
-`SUCCESS`, `FAILED`, or `CANCELLED`. A failed termination carries a `FailureCause` that distinguishes
-user-code failure from submission rejection. A cancelled termination carries a `CancellationReason`.
-A termination does not say whether task code ran: treat every task that did not succeed as possibly
-run. Code whose side effects matter tracks them itself, for example with idempotency keys or
-reconciliation, and confirms execution exit before compensating: `executionExitConfirmed()` for the
-scope, or a non-null `completions().get(i)` / `members().get(name)` for one task.
-
-Logical termination and execution exit are separate. A cancellation can settle the result while user
-code is still unwinding after interruption. Check `executionExitConfirmed()` and
-`unexitedExecutions()` before releasing resources shared with direct task executions.
-A termination is terminal by construction; SUCCESS may hold null, and every non-success holds a
-throwable. `failure()` reads it and `valueOrThrow()` wraps it in ExecutionException with the
-original cause, including cancellation. Container reads never block or consume an interrupt. The
-`failed(FailureCause)` and `cancelled(CancellationReason, failure)` factories preserve the supplied
-throwable; the classification is metadata and does not convert the throwable's type.
-
-`fold` consumes the three termination branches. Fail-fast siblings read `CANCELLED`, not `FAILED`:
+`fold` requires all three handlers and returns the selected handler's result.
 
 ```java
 Price price = batch.results().get(i).fold(
@@ -441,30 +295,32 @@ Price price = batch.results().get(i).fold(
         reason -> Price.UNKNOWN);
 ```
 
-The first handler receives the possibly-null success value; the second receives the `FailureCause`,
-whose kind distinguishes user-code failure from submission rejection and which retains the original
-throwable; and the third receives the `CancellationReason`, while the
-stored throwable — readable through `failure()` — is not always a `CancellationException`. All three
-handlers are required, and `fold` returns the selected handler's result. `successful()` tests for
-`SUCCESS` alone.
+On any non-success, `failure()` returns the original throwable and `valueOrThrow()` throws
+`ExecutionException` with that cause. The `failed` and `cancelled` factories preserve it even if
+a cancelled result carries a throwable other than `CancellationException`.
 
-### Scope termination {#scope-termination}
+**Before compensating**, assume any unsuccessful task may have run. Track side effects with
+idempotency keys or reconciliation. Confirm exit with `executionExitConfirmed()` for the direct
+scope or a non-null [exit observation](reference/diagnostics.md#completion-snapshots) for one
+task (`completions().get(i)` or `members().get(name)`).
 
-A Batch or Group result also exposes one scope-level `ScopeTermination` through `termination()`. It
-records the scope's single primary outcome, not the member details: `SUCCESS` carries no payload;
-`FAILED` carries the primary `FailureCause`, the original throwable through `failure()`, and, when
-the recording path supplies one, the failed task name through `failedTask()`; `CANCELLED` carries
-the primary `CancellationReason`. Each accessor returns null outside its branch, `failedTask()` is
-also null when a failure records no task identity, and `successful()` tests `SUCCESS` alone.
+### Scope termination
 
-Member outcomes stay on the member results. The scope termination is derived from the frozen
-results when the scope ends, never from the order in which members settled: a recorded failure
-outranks any cancellation, and among failures the first in input order (a batch) or declaration
-order (a group's members, then its combine) is selected. `failedTaskResult()`, `failedTaskName()`,
-and `orThrow()` follow the same selection, so they always name the failure the scope names. With no
-failure, a directly cancelled member names a group (`CANCELLED_BY_MEMBER`); otherwise the caller's
-own cancellation or the committed deadline, parent, or fail-fast state does. Read the scope for
-attribution and diagnostics, and the member results for each task's own outcome.
+`ScopeTermination` describes the whole run. `SUCCESS` carries no payload. `FAILED` carries
+`failureCause()`, the original `failure()` and, if known, `failedTask()`. `CANCELLED` carries
+`cancellationReason()`. Accessors return null outside their branch. Only `SUCCESS` makes
+`successful()` true.
+
+For `map` and groups, a recorded failure outranks cancellation. Choose the first failure in
+input or declaration order, with the combine last, regardless of completion order.
+`failedTaskResult()`, a group's `failedTaskName()` and `orThrow()` agree. The failed group
+result may be the combine, which is absent from `results()`. Without a failure, a directly
+cancelled member can give the group `CANCELLED_BY_MEMBER`. Otherwise the committed cancellation
+source determines the reason. [Races](#race-k) have their own decision rule.
+
+`orThrow()`, `valuesOrThrow()` and `terminalValueOrThrow()` rethrow unchecked failures,
+wrap checked failures in `CompletionException` and throw `CancellationException` for pure
+cancellation.
 
 ```java
 ScopeTermination termination = batch.termination();
@@ -475,32 +331,17 @@ if (termination.kind() == ScopeTermination.Kind.FAILED) {
 }
 ```
 
-`asFuture()` is the explicit Guava compatibility adapter. It is already done, `cancel(...)`
-returns false, and `isCancelled()` is false. A cancellation that recorded no member/combine
-failure is a failed value whose get throws ExecutionException with a cancellation-exception cause;
-a group that recorded a member or combine failure keeps that stored failure as the cause, even
-when its outcome is cancellation-shaped. Both get overloads return
-immediately and preserve interruption; timed get validates its TimeUnit but cannot time out. The
-static Future signature still declares checked exceptions. Listeners use the consumer's executor
-and run outside the completed business scope and its resource ownership.
+For Guava listeners, [adapt the frozen result](#guava-and-completablefuture-interop).
 
 ## Interruption and cleanup
 
-Execution waiting in `map` and `runAll` deliberately ignores interruption, including during
-bounded cleanup, and restores the flag on exit. Interrupting the waiting caller does not cancel
-the execution. Deadline, fail-fast, ancestor token propagation, worker interruption, and
-`Checkpoints.checkpoint()` remain effective. `ParRuntime.awaitQuiescence` remains interruptible.
+`map` and `runAll` wait through caller interruption, including during cleanup, and restore the
+flag on return. They run even if the flag was already set. Check `Thread.currentThread().isInterrupted()`
+before or after the call if your policy requires stopping. Deadlines, fail-fast, parent
+cancellation, worker interruption and checkpoints remain active.
 
-The library keeps the caller's interrupt flag but does not interpret it, because a flag does not
-say who set it or why. Handling it is the caller's responsibility:
-
-- After `map` or `runAll` returns, the flag is still set. Apply your own thread policy, for example
-  stop further work when `Thread.currentThread().isInterrupted()` is true.
-- A thread that is already interrupted runs the execution normally. If that interrupt means
-  "stop", check the flag before you start the execution.
-- To let an outside event stop the work early, connect it to a [request
-  cancellation](#request-cancellation) source. Interrupting the caller alone lets the work run to
-  completion, fail-fast, or the deadline.
+Use [`cancelOn`](#request-cancellation) to stop work from outside. To react **only** to
+cancellation of a wrapper future, forward just that event.
 
 ```java
 SettableFuture<Void> stop = SettableFuture.create();
@@ -512,29 +353,22 @@ outerFuture.addListener(() -> {
 par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop));
 ```
 
-Cancellation interrupt delivery is coordinated with runner exit: a task cannot return its thread
-to the executor while its cancellation interrupt is still in flight. A later task reusing that
-thread therefore cannot receive the previous task's delayed cancellation interrupt. Execution exit
-alone does not mean this thread handoff has finished.
+A worker cannot return to the pool with a cancellation interrupt still in flight. This protects
+the next task. Execution exit alone does not prove thread handoff has finished. A direct executor
+or `CallerRunsPolicy` may run work inline before the caller waits. Inline work restores the
+entry flag and can lose an external interrupt received meanwhile. A blocking executor handoff,
+task or resource close can exceed the deadline.
 
-A direct executor or CallerRunsPolicy may execute an execution on the caller before waiting begins.
-Its existing borrowed-thread isolation restores the interrupt state present at execution entry; it does
-not promise to preserve a new external interrupt received during inline execution. Blocking
-or uncooperative user code/executor handoff can exceed the execution deadline in wall-clock time.
+**Cleanup budget.** After results settle, the library waits for exit for up to `closeGrace`.
+Zero skips the wait. The default uses the remaining execution budget, which is zero at timeout.
+Set an explicit grace to wait after a timeout. Interruption neither resets nor skips the budget.
 
-After every result settles, cleanup waits within `closeGrace`, or the remaining execution deadline
-when unset. Zero grace does not wait. A run that ends at its deadline has no remaining budget, so
-its derived wait is zero unless `closeGrace` was set — declare an explicit grace to await execution exit
-after timeouts. Interruption does not reset or skip that budget. Executors
-are never shut down by an execution. Java cannot force an arbitrary execution or resource close to stop.
+**Resource ownership.** `executionExitConfirmed()` is frozen at return. It covers direct
+elements, members and the combine through `finally`, or confirmation that they could never
+start. Check [adopted sources](#adopted-futures) and nested calls separately. For missing exits
+`unexitedExecutions()` gives names and counts without a separate warning.
 
-`executionExitConfirmed()` confirms only direct batch elements or group members plus combine:
-they exited, including finally, or were atomically prevented from ever starting. The check is a
-frozen fact at return, not a poll. `unexitedExecutions()` names/counts unconfirmed executions and is
-the reliable diagnostic source for that fact; no additional warning is emitted. A terminal result is
-not proof that resources were released.
-
-Place task-local resources inside the execution:
+Keep task-local resources inside the task.
 
 ```java
 TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
@@ -547,69 +381,46 @@ TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
         .runAll();
 ```
 
-Shared resources must remain owned until every user exits. Nested results must separately confirm
-their own exit: an outer execution can finish while a child with shorter timeout/zero grace keeps running.
-If confirmation is false, retain ownership for application-managed later cleanup; runtime shutdown
-followed by successful awaitQuiescence confirms all admitted executions. Close failures retain Java's
-primary/suppressed exception rules. A failure lost because cancellation already settled the task is
-logged with task identity; it does not rewrite the frozen cancellation result. An execution that merely
-acknowledges the cancellation, by exiting through a `Checkpoints` call that read it or through a JDK
-blocking call woken by the engine's cancellation interrupt, is logged at `DEBUG`; every other late
-failure, including any carrying a suppressed close failure, is a `WARN`. See
-[logging after cancellation](reference/cooperative-cancellation.md#logging-after-cancellation). The library does not
-discover or close captured/returned objects, unmanaged threads, or external async operations.
+Retain shared resources until **every user** exits. A nested call can outlive its parent.
+If confirmation is missing, arrange later cleanup. The library cannot close captured or
+returned objects, manage external work or force a task to stop. Java's primary and suppressed
+exception rules apply. [Late failures](reference/cooperative-cancellation.md#logging-after-cancellation)
+are logged with task identity and leave a settled cancellation unchanged.
 
 ### Application shutdown
 
-Three separate owners stop at shutdown: the runtime stops accepting work and releases its own
-services, the runtime waits for admitted executions, and the application closes the executors it
-registered. Order them that way:
+`close()` is idempotent. It rejects new work immediately and lets admitted runs drain before
+shutting down internal timer and timeout services. It never waits for exit or shuts down
+registered pools.
 
 ```java
-runtime.close();                                      // reject new work; release services after admitted runs drain
-try {
-    runtime.awaitQuiescence(Duration.ofSeconds(30));  // wait for every admitted task execution to exit
-} catch (InterruptedException interrupted) {
-    Thread.currentThread().interrupt();               // restore; shutdown still has to finish
-} finally {
-    httpExecutor.shutdownNow();                       // stop the application-owned pools
-    databaseExecutor.shutdown();                      // graceful variant for a quiet pool
+runtime.close();
+if (runtime.awaitQuiescence(Duration.ofSeconds(30))) {
+    httpExecutor.shutdown();
+    databaseExecutor.shutdown();
+} else {
+    LOGGER.warn("Still draining {}", runtime.snapshot());
 }
 ```
 
-`close()` is idempotent and never shuts down a registered executor. `awaitQuiescence(Duration)` waits
-for admitted executions, but only after `close()`: without it the call simply waits out its timeout,
-and it returns false on timeout. A non-positive timeout performs a single check
-without waiting and reports the current state. It is interruptible, so restore the flag and continue shutdown. The
-interruption check comes before the state answer, including on an already-quiescent runtime with a
-non-positive timeout: a caller that was interrupted observes `InterruptedException`, not `true`.
-Registered executors remain the application's to stop, after quiescence, with `shutdown()`,
-`shutdownNow()`, or the container's own lifecycle.
-
-Do not read `inFlight()` as an execution count. It counts admissions setting up a batch and undrained
-batches — future-level tracking, not executions still inside user code. A task cancelled mid-run settles its future immediately while its execution may
-still be unwinding, so `inFlight()` can reach zero while an execution runs. `awaitQuiescence` is the one
-that waits for both the future drain and execution exit.
-
-When `awaitQuiescence` returns false, `ParRuntime.snapshot()` explains why: it samples `closed`,
-active admissions, undrained batches, and unexited execution signals into
-a four-field diagnostic record. The counters are read independently, so the snapshot is not
-linearizable — log it, don't branch on it.
-
-For a failed group, `TaskGroupResult.failedTaskResult()` returns the recorded failure's
-`ImmediateResult` directly — a member or the terminal combine — so callers no longer branch on
-whether `failedTaskName()` is in `results()`.
+- Call `close()` first. `awaitQuiescence` needs a closed runtime, drained admissions and futures,
+  execution exit and service shutdown. It returns false on timeout. A nonpositive timeout checks
+  once. Interruption takes precedence even on that check. Propagate `InterruptedException` or
+  restore the flag and follow your shutdown policy.
+- On timeout or interruption the application still owns cleanup. Decide whether to keep waiting
+  or escalate (for example `shutdownNow()`). An interrupt cannot guarantee exit.
+- `inFlight()` counts admissions in setup and undrained batches. It can reach zero while
+  cancelled tasks unwind. `snapshot()` adds the closed flag and unexited signals to those
+  counts. The fields are sampled independently, so use them for logging only.
 
 ## Cancellation and nested batches
 
-Nested map/runAll calls automatically inherit cancellation and the minimum deadline through the
-execution context. TTL values are captured when preparing tasks and replayed/restored on workers.
-Ordinary ThreadLocal values do not propagate. Use checkpoints and finite IO timeouts in task executions.
-No public running handle supports member cancellation or asynchronous submission; move concurrent
-business work into the same group. Application-owned asynchronous wrappers have their own lifetime
-and cancellation, which do not prove the inner synchronous call exited.
+Nested `map` and `runAll` calls inherit cancellation and the earliest applicable deadline.
+Task preparation captures TTL bindings. Workers replay them and restore their prior bindings.
+Ordinary `ThreadLocal` values stay on their thread. Put concurrent work in the same group.
+There is no running member handle. Cancelling a wrapper future cannot confirm inner execution exit.
 
-### Cancel when a request completes {#request-cancellation}
+### Cancel when a request completes <a id="request-cancellation"></a>
 
 Use a caller-owned `ListenableFuture<?>` as a request-disconnect input. Completion in any way —
 success, failure, or cancellation — cancels the whole batch or group, including a `mapAndCombine`
@@ -636,24 +447,18 @@ TaskGroupResult<Void> prices = runtime.group("prices", Duration.ofSeconds(3))
         .runAll();
 ```
 
-A source that wins the race records `CANCELLED_BY_CALLER` on the scope. Among cancellation sources
-(the request source, ancestor cancellation, and deadlines) the first to commit names the scope; a
-recorded member failure still outranks it and makes the scope `FAILED`. Registration happens only after preparation
-succeeds, immediately before binding and submission, so an already-completed source prevents inline
-executions from running. Empty batches and groups return immediate `SUCCESS` without registering;
-`mapAndCombine` still rejects empty input.
+- A winning request source records `CANCELLED_BY_CALLER`. The first committed cancellation
+  wins among request, ancestor and deadline. A recorded failure still takes precedence for
+  `map` and groups.
+- Registration follows successful preparation and precedes binding and submission. An already
+  complete source prevents even inline work. Empty batches and groups succeed without
+  registration. `mapAndCombine` rejects empty input.
+- Each run detaches its own listener link at normal termination. Options retain the source,
+  so keep them request-scoped. Bounded cleanup still applies.
 
-Normal terminal completion deterministically severs the listener's link to the execution without
-finishing the source. Reusing one source across executions creates independent links; options retain
-the source itself and therefore have the request's lifetime. Synchronous return and bounded cleanup
-are unchanged. Interruption is cooperative: it does not prove that arbitrary HTTP/JDBC IO or user
-code has stopped, so keep finite IO timeouts and inspect execution exit results.
+### Read nested results inside an execution <a id="nested-reads"></a>
 
-### Read nested results inside an execution {#nested-reads}
-
-A nested `map` or `runAll` has already finished when it returns: its results are frozen data, so
-reading them never blocks and needs no `asFuture().get()`. `valuesOrThrow()` is unchecked on both
-batches and groups, so a nested read inside a batch execution needs no try/catch:
+`valuesOrThrow()` reads a frozen batch or group without waiting or declaring checked exceptions.
 
 ```java
 TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
@@ -663,40 +468,30 @@ TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
 }, BatchOptions.timeout("reports", Duration.ofSeconds(5)));
 ```
 
-The inner failure reaches the outer element unchanged, and an inner `CancellationException` passes
-through as itself. That keeps attribution right. When the outer scope cancels the element first —
-its deadline, fail-fast, or an ancestor — the element ends with that attribution whatever the execution
-throws afterwards. When the outer scope has committed its cancellation but the element's own execution
-ends first, a cancellation exception is attributed through the outer scope (`DEADLINE_EXCEEDED`,
-`ABORTED_BY_FAIL_FAST`). A cancellation the inner batch reached on its own, with the outer scope
-still running, ends the outer element as a user-code failure carrying that exception. Wrap the
-inner failure in a business exception only when the caller needs the extra context; do not wrap a
-`CancellationException`, or it reads as a user-code failure.
+Let inner exceptions propagate. Wrapping `CancellationException` can turn cancellation into a
+user failure. If the outer element was already cancelled it keeps that reason. If the outer
+scope committed cancellation first and the execution then exits by cancellation exception, it
+takes the outer reason (for example `DEADLINE_EXCEEDED` or `ABORTED_BY_FAIL_FAST`). An inner
+cancellation alone, while the outer scope is active, counts as a user failure there.
 
-To keep partial results instead of failing the element, read `results()` element by element:
-`termination()` classifies each one and `failure()` carries its throwable, or `fold` handles the
-three branches in one expression. A `runAll` inside an execution follows the same rule, and a group member execution is
-a `Callable`, which can also throw checked exceptions.
+A checkpoint that commits an inherited deadline gives the group and observing member or combine
+`DEADLINE_EXCEEDED`. Elapsed time alone cannot reclassify a business cancellation exception.
+For partial results, [fold individual outcomes](#task-future-attribution). Group members are
+`Callable`s and can also propagate checked exceptions.
 
 ## Diagnose problems
 
-The runtime's diagnostics observe without changing behavior; their full contracts live in
-[Diagnostics](reference/diagnostics.md):
-
-- [Executor wait report](reference/diagnostics.md#observe-nested-work) — records which registered
-  pools synchronously wait on which, warning on cycles.
-- [Final observations](reference/diagnostics.md#completion-snapshots) — per-task timing and outcome
-  telemetry frozen into batch and group results.
+For nested waits, [look for cycles](reference/diagnostics.md#observe-nested-work). For task
+duration and outcome, [read final observations](reference/diagnostics.md#completion-snapshots).
+[Configure a logging provider](reference/diagnostics.md#library-logging) to see warnings.
 
 ## Purge cancelled queue entries
 
-The library does not automatically purge registered executors. A cancelled task can remain in the physical queue until a worker dequeues it or the executor owner removes it. On a bounded queue, cancelled entries can retain capacity and cause later submissions to be rejected. Cancellation before execution still releases the task's Callable captures and execution slot.
-
-```java
-ioThreadPool.purge(); // executor-owner maintenance
-```
-
-For a physical `ThreadPoolExecutor`, the prepared future is also the queued RunnableFuture, so JDK `purge()` can remove cancelled entries. An executor that wraps runnables must manage its actual queue objects. Purge cannot stop a task execution that ignores interruption. Applications needing periodic cleanup own that maintenance schedule and its shutdown; the former cancellation-driven purger is preserved on `dev/experimental`.
+Cancellation before execution releases the task's captures and slot. Its queue entry can still
+take up capacity until dequeued, causing rejections. On a physical `ThreadPoolExecutor`, the
+prepared future is the queued `RunnableFuture`, so its owner can call `pool.purge()`.
+Wrapping executors must manage the objects they enqueue. Purge cannot stop running code.
+The application owns any periodic cleanup and its shutdown.
 
 ## General-purpose queues
 
@@ -705,21 +500,12 @@ standalone [blocking-queues](https://github.com/monadrome/blocking-queues) proje
 (`io.github.monadrome:blocking-queues`, package `io.github.monadrome.queues`), which documents
 their usage and contracts.
 
-## Integration recipes {#integration-recipes}
-
-`Par.map` rejects a null mapping function before admission, even for empty or null input.
-A caller already carrying an interrupt flag still receives frozen task failures with their original
-causes and keeps that flag. A checkpoint that commits an inherited deadline reports
-`DEADLINE_EXCEEDED` for both the group and the member or combine that observed it; time passing
-alone does not reclassify a spontaneous business cancellation exception.
+## Integration recipes
 
 ### MDC (SLF4J)
 
-Context propagation here is Alibaba TransmittableThreadLocal: the library captures TTL bindings when
-it prepares a task and replays them on the worker. MDC is an ordinary ThreadLocal, so it neither
-crosses the pool boundary nor gets captured automatically. Hold the diagnostic fields in a TTL and
-bridge them into MDC inside the execution. Copy this application-owned helper once instead of re-deriving
-the save/restore blocks per call site:
+MDC uses thread-local storage. Carry diagnostic fields in a TTL, install them in MDC inside
+each task and restore both sets of bindings for nested or inline work.
 
 ```java
 import com.alibaba.ttl.TransmittableThreadLocal;
@@ -727,14 +513,12 @@ import java.util.Map;
 import java.util.function.Supplier;
 import org.slf4j.MDC;
 
-/** Carries this call's diagnostic fields in a TTL and bridges them into MDC inside each task code. */
 public final class MdcBridge {
     private static final TransmittableThreadLocal<Map<String, String>> FIELDS =
             new TransmittableThreadLocal<>();
 
     private MdcBridge() {}
 
-    /** Declares this call's fields around the submission; restores the previous fields after. */
     public static <R> R withFields(Map<String, String> fields, Supplier<R> submission) {
         Map<String, String> previous = FIELDS.get();
         FIELDS.set(fields);
@@ -746,7 +530,6 @@ public final class MdcBridge {
         }
     }
 
-    /** Runs one task code with the propagated fields bridged into MDC; restores MDC on exit. */
     public static <R> R inExecution(Supplier<R> taskCode) {
         Map<String, String> fields = FIELDS.get();
         Map<String, String> previousMdc = MDC.getCopyOfContextMap();
@@ -761,8 +544,6 @@ public final class MdcBridge {
 }
 ```
 
-Wrap the submission in `withFields` and each execution in `inExecution`:
-
 ```java
 TaskBatchResult<Account> batch = MdcBridge.withFields(
         Collections.singletonMap("traceId", traceId),
@@ -770,51 +551,34 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
                 BatchOptions.timeout("accounts", Duration.ofSeconds(3))));
 ```
 
-When the fields already live in a TTL the application sets — in a filter, before this library is
-involved — the capture is automatic and only `inExecution` is needed inside executions.
+If a filter already sets the same TTL, only `inExecution` is needed. Library-managed
+tasks propagate TTL without an agent. Wrap direct submissions to the pool yourself.
 
 ### Direct callbacks with context propagation
 
-Guava's `MoreExecutors.directExecutor()` runs a listener on whichever thread completes the future and does not
-retain the TTL context from the registration thread. The general-purpose `ContextExecutors.directContextExecutor()`
-captures the context at each `execute` call, so one executor can be reused by different call-site contexts:
+Guava's `MoreExecutors.directExecutor()` can run a listener on the completion thread without
+the registration context. Choose when to capture TTL.
+
+| `ContextExecutors` factory | Captures | Reuse |
+|---|---|---|
+| `directContextExecutor()` | At each `execute`, invoking a configured copier once per command | Across requests |
+| `registrationContextExecutor()` | Once at creation | Only within that registration context |
 
 ```java
-Executor activeContextExecutor = ContextExecutors.directContextExecutor();
-activeContextExecutor.execute(callback);
+Executor direct = ContextExecutors.directContextExecutor();
+direct.execute(callback);
+future.addListener(listener, ContextExecutors.registrationContextExecutor());
 ```
 
-It captures the current TTL before each command, replays it around the inline command, and restores the caller's
-entry bindings afterwards. The executor does not retain the context from its creation thread, and a configured
-copier runs once per command. Capture/replay/restore (CRR) restores bindings; it does not promise deep copies of
-bound values. A shallow
-copier can still leave mutable contents of a `Map`, `List`, or context object shared. Use immutable, copy-on-write,
-or explicitly deep-copied values when isolation is required.
-
-Do not substitute TTL's `TtlExecutors.getTtlExecutor(MoreExecutors.directExecutor())`. When the TTL Java agent is
-loaded, that call returns the direct executor unchanged, so a callback's TTL changes, including a `remove()`, stay
-on the calling thread afterwards and the configured copier never runs.
-
-When a listener belongs to the registration context rather than the completion thread, use the explicit
-registration-context executor:
-
-```java
-Executor listenerExecutor = ContextExecutors.registrationContextExecutor();
-future.addListener(listener, listenerExecutor);
-```
-
-`registrationContextExecutor()` captures once when it is created, replays that fixed snapshot around each inline
-command, and restores the completion thread's entry bindings afterwards. Create one instance per request context;
-it can be reused by listeners belonging to that same context. Do not make it a global singleton that retains request state.
-
-The distinction is context ownership: `directContextExecutor()` belongs to each `execute` call, while
-`registrationContextExecutor()` belongs to the creation or registration action. Use the latter when registration-time
-context must survive until a later completion callback.
+Both run inline and restore the execution thread's prior bindings. A shallow copier can still
+share mutable contents. Use immutable values, copy-on-write or a deep copier for isolation.
+With the TTL Java agent, `TtlExecutors.getTtlExecutor(MoreExecutors.directExecutor())` can
+return the original executor unchanged. Then the copier never runs and changes such as `remove()`
+leak back to the caller.
 
 ### OpenTelemetry
 
-Capture the complete OTel `Context` on this call's thread and make it current inside each execution.
-The captured value includes the parent span, baggage, and custom context keys:
+Capture the whole context, including baggage and custom keys, and make it current inside each task.
 
 ```java
 Context parent = Context.current();
@@ -828,22 +592,15 @@ TaskBatchResult<String> batch = databasePar.map(ids, id -> {
 }, BatchOptions.timeout("load", Duration.ofSeconds(3)));
 ```
 
-The application supplies the OTel APIs; the library has no runtime OTel dependency. Closing the
-`Scope` restores the previous context on this execution thread; `span.end()` ends the execution's span and
-does not restore context. For nested calls, capture `Context.current()` again while the outer
-execution's scope is active, rather than reusing a request-root snapshot. Setting a span's parent alone
-does not make baggage or custom keys current.
-
-This wrapper creates spans only for executions that actually enter it. Cancellation or a synchronous
-return can precede the exit of an execution that ignores interruption, so neither is a reason to end that
-execution's span early. The library does not create task spans or automatically propagate arbitrary
-ThreadLocal values. An OTel Java agent may supply context propagation for supported executors and
-configurations; its presence alone is not a guarantee for every refill, combine, or custom executor.
+The application supplies the OTel API. Setting a parent span alone omits baggage and custom
+keys. Closing `Scope` restores the prior context. `span.end()` only ends the span. Create spans
+inside the task and end them on exit, which can follow cancellation or synchronous return.
+For nested calls recapture `Context.current()` inside the active scope. The library creates no
+spans and the OTel agent may miss refills, combines or custom executors.
 
 ### Client timeouts
 
-A deadline here is cooperative: it interrupts the worker but cannot abort a thread blocked in a
-socket read. Every HTTP or database call inside an execution therefore needs its own connect/read timeout:
+An interrupt can leave a socket read blocked. Configure connect and read timeouts for each call.
 
 ```java
 String fetch(String url) throws IOException {
@@ -863,25 +620,16 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
     } catch (IOException failure) {
         throw new UncheckedIOException(failure);
     }
-},
-        BatchOptions.timeout("fetch", Duration.ofSeconds(5)));
+}, BatchOptions.timeout("fetch", Duration.ofSeconds(5)));
 ```
 
-The batch deadline requests cancellation across the batch. HttpURLConnection's connect and read
-timeouts bound their respective waits; the read timeout is not a deadline for the entire response.
-An execution or resource close that ignores interruption can outlive the batch's bounded cleanup.
-
-The read timeout, not the batch deadline, bounds how long an element blocked in a socket read
-survives fail-fast, `cancelOn`, or a decided `raceK`. To stop such a call the moment its scope is
-cancelled, register the resource it is blocked on with `Checkpoints.onCancellation`; see [Stop a
-call that ignores interruption](reference/cooperative-cancellation.md#on-cancellation). The
-`Checkpoints` blocking adapters already stop at the deadline and wake on every other cancellation
-by themselves.
+The read timeout bounds each wait. A full response or a blocking close may outlast the batch,
+even after fail-fast, `cancelOn` or a decided race. For earlier cancellation, register the
+[resource to abort](reference/cooperative-cancellation.md#on-cancellation).
 
 ### Metrics callbacks
 
-Aggregate on the caller from the frozen snapshots: `completions()` for a batch (input-ordered, a
-null entry means publication was not confirmed) and `members()` for a group (keyed by member name).
+Aggregate [frozen observations](reference/diagnostics.md#completion-snapshots) on the caller.
 
 ```java
 TaskBatchResult<Account> batch = httpPar.map(accountIds, this::fetchAccount,
@@ -897,20 +645,20 @@ for (TaskExitObservation<Account> completion : batch.completions()) {
 }
 ```
 
-For a group, report each `(name, completion)` from `members()`; `terminal()` is the combine's
-snapshot. Timings and outcome come from one freeze, so they never change after the call returns.
-
-Do not chart `waitTime()` as executor queue time. It runs from the moment the library prepared the
-task to execution start, so it also counts a batch element's wait for a slot in the `parallelism`
-window, and a combine's wait for the tasks it combines. For pool queue depth, use your executor
-metrics.
+Groups expose member observations by name in `members()` and the combine in `terminal()`.
+`waitTime()` starts at preparation, so it includes waiting for a window slot or a combine's
+inputs. Use executor metrics for queue depth.
 
 ### Guava and CompletableFuture interop
 
-`ImmediateResult.asFuture()` is a read-only `ListenableFuture`: already done, `cancel(...)` always
-false, and a cancellation with no recorded member/combine failure appears as a failure whose cause
-is a cancellation exception. Compose it
-with `Futures.addCallback` / `Futures.transform`:
+`ImmediateResult.asFuture()` returns an already completed `ListenableFuture`. `cancel` and
+`isCancelled` return false. Both `get` overloads read immediately and preserve interruption.
+Timed `get` validates `TimeUnit` and cannot time out. The static signatures still declare
+checked exceptions.
+
+Every non-success throws `ExecutionException` with the stored cause, including cancellation.
+For a group's `valuesResult()` this preserves a recorded member or combine failure.
+Listeners run on your executor outside the completed scope and its resource lifetime.
 
 ```java
 ListenableFuture<Account> account = batch.results().get(0).asFuture();

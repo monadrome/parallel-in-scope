@@ -29,7 +29,6 @@ nav:
       - Idea Graveyard: design/idea-graveyard.md
   - Tests & Cases:
       - Testing code that uses the library: testing/testing-your-code.md
-      - TaskBatchResult test design: testing/task-batch-result-report-test-design.md
       - AI concurrency review case study: case-studies/ai-concurrency-review-false-positive.md
   - Issues: https://github.com/monadrome/parallel-in-scope/issues
 
@@ -111,6 +110,9 @@ plugins:
   - search
   - redirects:
       redirect_maps:
+        testing/task-batch-result-report-test-design.md: https://monadrome.github.io/parallel-in-scope/testing/testing-your-code/#batch-reports
+        zh/testing/task-batch-result-report-test-design.md: https://monadrome.github.io/parallel-in-scope/zh/testing/testing-your-code/#batch-reports
+        zh/reference/bounded-admission-scheduling.md: https://monadrome.github.io/parallel-in-scope/zh/user-guide/#submission-window
         # legacy zh-CN URLs from before the locale was renamed to zh; do not extend
         # (the /zh-CN/visuals/*.html stubs under docs/zh-CN/ serve the same purpose
         # for the two published visual pages and are copied by gh-pages.yml)
@@ -118,10 +120,10 @@ plugins:
         zh-CN/user-guide.md: https://monadrome.github.io/parallel-in-scope/zh/user-guide/
         zh-CN/reference/cooperative-cancellation.md: https://monadrome.github.io/parallel-in-scope/zh/reference/cooperative-cancellation/
         zh-CN/reference/nullability-annotations.md: https://monadrome.github.io/parallel-in-scope/zh/reference/nullability-annotations/
-        zh-CN/reference/testing/async-batch-result-report-test-design.md: https://monadrome.github.io/parallel-in-scope/zh/testing/task-batch-result-report-test-design/
+        zh-CN/reference/testing/async-batch-result-report-test-design.md: https://monadrome.github.io/parallel-in-scope/zh/testing/testing-your-code/#batch-reports
         zh-CN/design/philosophy.md: https://monadrome.github.io/parallel-in-scope/zh/design/philosophy/
         zh-CN/design/idea-graveyard.md: https://monadrome.github.io/parallel-in-scope/zh/design/idea-graveyard/
-        zh-CN/testing/async-batch-result-report-test-design.md: https://monadrome.github.io/parallel-in-scope/zh/testing/task-batch-result-report-test-design/
+        zh-CN/testing/async-batch-result-report-test-design.md: https://monadrome.github.io/parallel-in-scope/zh/testing/testing-your-code/#batch-reports
         zh-CN/case-studies/ai-concurrency-review-false-positive.md: https://monadrome.github.io/parallel-in-scope/zh/case-studies/ai-concurrency-review-false-positive/
   - i18n:
       docs_structure: folder
@@ -164,7 +166,6 @@ plugins:
             - API 与契约:
                 - 协作式取消: reference/cooperative-cancellation.md
                 - 空值注解: reference/nullability-annotations.md
-                - 有界准入调度: reference/bounded-admission-scheduling.md
                 - 执行器注册: reference/executor-registration.md
                 - 诊断与观测: reference/diagnostics.md
             - 实现与设计:
@@ -172,7 +173,6 @@ plugins:
                 - Idea Graveyard: design/idea-graveyard.md
             - 测试与案例:
                 - 测试使用本库的代码: testing/testing-your-code.md
-                - TaskBatchResult 测试设计: testing/task-batch-result-report-test-design.md
                 - AI 并发审查误报复盘: case-studies/ai-concurrency-review-false-positive.md
             - Issues: https://github.com/monadrome/parallel-in-scope/issues
   - git-revision-date-localized
