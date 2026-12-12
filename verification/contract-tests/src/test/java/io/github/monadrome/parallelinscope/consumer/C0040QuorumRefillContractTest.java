@@ -77,6 +77,8 @@ class C0040QuorumRefillContractTest extends ExecutionContextFixture {
             }
             assertThat(result.executionExitConfirmed()).isTrue();
             assertThat(result.unexitedExecutions()).isEmpty();
+            racers.shutdown();
+            assertThat(racers.awaitTermination(WAIT, SECONDS)).isTrue();
             assertThat(interrupted).containsExactlyInAnyOrder(0, 4);
             assertThat(entered).containsExactlyInAnyOrder("race0", "race1", "race2", "race3", "race4");
             assertThat(context.get().toString()).isEqualTo("race");
