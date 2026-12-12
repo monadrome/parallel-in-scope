@@ -105,8 +105,13 @@ discussion is the maintainer's judgment (Issue Tracking in [operations](operatio
 concrete statements: the best user code writable before the change, the same code after, and the
 failure mode removed; breaking changes additionally carry a migration path.
 
-**This table has two routed sections, live contracts and in-flight proposals; analysis drafts and
-archived proposals are not routed.** Related ADRs sit under their subject's contracts; no separate
+For a shared decision, follow the [invariant owners](../design/AGENTS.md#invariant-owners)
+index. Keep the complete rule at the marked heading and link from applications that
+add local consequences or exceptions. The [design gate](../design/proposal-lifecycle.md#design-gates)
+checks ownership and both document tables. Review still compares the meaning of moved clauses.
+
+**The document tables cover live contracts and in-flight proposals.** Analysis drafts and
+historical proposals stay outside them. Related ADRs sit under their subject's contracts. No separate
 ADR index or second navigation is built. CI's `scripts/check-design-routes.py` validates both
 sections bidirectionally: table links must exist, and every tracked top-level live document and
 every proposal in `proposal/` must have a row; `analysis/` and `archive/` are outside the check.
@@ -210,7 +215,7 @@ When writing, changing, or deleting documents in this directory:
       re-raise" is promoted to an ADR the next time a related change touches it.
 11. **Structural text may be gate-coupled**: check scripts can hardcode document structure —
     route-table section names, heading text, or table shapes (example:
-    `scripts/check-design-routes.py` reads this file's `Live contracts` / `In-flight proposals`
+    `scripts/check-design-routes.py` reads `design/AGENTS.md`'s `Live contracts` / `In-flight proposals`
     section headings). Before renaming a heading, restructuring a route table, or reshaping a
     gated table, grep `scripts/` and `scripts/tests/` for the literal and update every coupling
     in the same commit.

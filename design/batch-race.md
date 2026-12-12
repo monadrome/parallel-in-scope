@@ -29,7 +29,7 @@ after `map` waits for the stragglers and selects by input order.
 - `BatchOptions.parallelism` limits concurrent candidates, not winners: `parallelism < k` is
   valid.
 
-## The decision
+## The decision <a id="race-decision" data-invariant></a>
 
 Each candidate contributes its [settle-time termination](batch-settle-attribution.md) once.
 "First" is the order in which the race accepts those terminations, not input order, timestamps,
@@ -103,12 +103,9 @@ rejected; a handoff already in flight still races its own execution claim. The i
 deadline ceiling and the waiting caller's interrupt flag behave as for `map`, and the caller's
 source, parent, unrelated scopes, and executor are not cancelled.
 
-Every result is terminal on return. Physical exit is separate: one `closeGrace` budget covers
-cleanup (the remaining deadline when unset), and `Duration.ZERO` does not wait for physical
-exit. Callers inspect `executionExitConfirmed()` and `unexitedExecutions()` before releasing
-shared resources. This is not a thread kill, queue purge, or rollback of an external side
-effect, nor a hard return-time guarantee when a direct executor runs non-cooperating code on the
-caller itself.
+Apply the [synchronous freeze](synchronous-scope-exit.md#decision-and-boundaries) to
+losers as well as winners. A win cannot kill a thread, purge the queue, roll back external
+effects or bound a non-cooperating execution on the caller's own thread.
 
 ## Verification
 

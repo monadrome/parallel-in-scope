@@ -5,35 +5,23 @@
 
 ## 10. Task observation and Group telemetry
 
-### 10.1 Member-level observation snapshots
+### 10.1 Member-level observation snapshots <a id="member-snapshots"></a>
 
-A member has two independent observable values: logical termination, frozen by
-`ImmediateResult.termination()` at future terminality; and post-exit observation, published by
-`TaskExitObservation` after the execution-exit signal. Logical termination may precede the user
-thread's exit; callers must use `executionExitConfirmed()` to determine whether a direct
-execution has exited.
-
-A unified `TaskExitObservation` terminal snapshot is published when a member completes (the
-confluence of two signals: member future terminality and execution exit), ultimately visible
-through `TaskGroupResult.members()`/`terminal()`:
+Read [available snapshots](synchronous-scope-exit.md#public-results) through
+`TaskGroupResult.members()` and `terminal()`. A missing snapshot cannot determine
+whether execution exited. Each published snapshot carries these fields.
 
 - success results and user exceptions (`result()`/`failure()`);
 - submit/start/end timing: the submit reading is taken when the library prepares the task, so
   `waitTime()` covers a batch element's wait for a `parallelism` window slot and a terminal
-  combine's wait for the tasks it combines, not executor queue time alone; an adopted member's
-  start and end readings are its connection and settlement (the public statement is the
-  `TaskExitObservation.submitTimeNanos()` and `waitTime()` Javadoc);
-- flattened identity fields `taskName()`, `unitId()`, `taskIndex()` (taken from the owning
-  `MultiTaskContext`);
-- `termination()`: the same frozen logical termination as `resultOf(name).termination()` — one
-  conclusion per member, and the sole attribution: the observation snapshot and the frozen result
-  share the same value ([task termination contract](task-termination-and-scope.md)).
-
-A snapshot is published only after the member future is terminal **and** the task code has
-entered `EXITED`/`SKIPPED`, so the end timing is always final. Members cancelled before
-execution or failed at submission have no real start/end (timing is zero), but they appear in
-observation snapshots with their real `TaskTermination` — timing is never fabricated. They must
-also be visible in `TaskGroupResult`.
+  combine's wait for its inputs as well as executor queue time. Adopted members use
+  [source timing](task-group-adopted-futures.md#adopted-exit). Apply the
+  [skipped task rule](task-termination-and-scope.md#completion-layers) to library tasks
+  cancelled before execution or rejected at submission. Both must remain visible in
+  results and produce snapshots;
+- flattened identity fields `taskName()`, `unitId()`, `taskIndex()` from the owning
+  `MultiTaskContext`. The index is always zero for a group member;
+- [the frozen task termination](task-termination-and-scope.md#single-attribution).
 
 The Group correlates memberName with TaskExitObservation/results through the
 `TaskExecutionContext` identity saved in MemberState; no new current-group context is needed.
@@ -51,10 +39,9 @@ Rejected alternatives for the `TaskExitObservation` timing fields, which batches
 
 ### 10.2 Group-level completion observation <a id="group-completion-observation"></a>
 
-The only public entry for group completion observation is `runAll()`'s synchronous return
-value: returning means every frozen member (including the terminal combine) is terminal and the
-immutable results have been published; there is no registration entry for group completion
-callbacks.
+The only public completion observation is the
+[frozen return from `runAll()`](synchronous-scope-exit.md#decision-and-boundaries).
+There is no group callback registration.
 
 Historical attribution: `TaskGroupListener`/`TaskGroupEvent` were deleted with the v0.3 API
 redesign. Rationale: future composition is the Guava idiom, the callback executor should be the
@@ -66,7 +53,7 @@ group-level completion Future and Guava callback forms were deleted together wit
 synchronous exit — synchronous return makes "observe terminality before consuming" a structural
 guarantee, so callback semantics are no longer needed.
 
-## 11. Executor-wait rules
+## 11. Executor-wait rules <a id="group-waits"></a>
 
 The contract of the executor wait graph (nodes, wait recording, detection and reporting of
 cyclic strongly connected components, diagnostic publication) is in
@@ -118,23 +105,20 @@ The implementation must uphold, and tests must prove:
 5. executor rejection cannot leave a pending future; any failure thrown by a submission call
    (including an `Error`) MUST likewise end in a terminal future and MUST NOT leave one
    pending;
-6. `completedTasks` is incremented exactly once per task (member or combine): the
-   `MemberState.counted` CAS guarantees "at most once", and the `finally` guarantees it is not
-   lost because classification or cascade cancellation throws an `Error`;
-7. the Group completion reason is fixed only once;
-8. group completion is published exactly once: the internal completion completes exactly once,
-   and `runAll()` returns exactly one frozen result, which repeated reads neither consume nor
-   change;
-9. the internal completion future completes only after every frozen member is terminal;
-10. when cancellation wins the execution claim, the user callable does not execute;
+6. test [convergence](task-group-lifecycle.md#group-convergence) for duplicate callbacks
+   and an `Error` during classification or cascade. Every task must count exactly once;
+7. verify that the sole winner fixes one Group reason;
+8. check one internal completion and one frozen return. Repeated reads must neither
+   consume nor change the result;
+9. delay one frozen task and check that the internal completion cannot precede it;
+10. exercise cancellation winning the [claim](task-termination-and-scope.md#execution-claim)
+    and verify that the callable never runs;
 11. before any inline execution, all members already appear in the registry;
 12. all ThreadLocal/TTL is restored on the normal, exceptional, cancelled, rejected, and inline
     paths;
-13. internal state updates (classification, success count, first-failure name) hold no locks
-    and make no external calls; cascade cancellation and combine submission are triggered after
-    these updates, and the convergence barrier's increment and the convergence itself come last
-    (and in that callback's `finally`) — reentrancy safety is guaranteed by the idempotence of
-    atomic state, not mutual exclusion;
+13. exercise reentrant cascade and combine callbacks. Verify the
+    [atomic update and publication order](task-group-lifecycle.md#group-convergence)
+    without locks around classification or external calls;
 14. the same member's `TaskTermination`, member result, and Group result are consistent;
     execution exit and logical termination are verified separately;
 15. framework code holding a callback point in a Guava listener fan-out catches `Throwable`

@@ -18,9 +18,9 @@ the batch combine's mechanism invariants.
   one-shot latch + a future terminality check + a phase claim), and is submitted to combinePar
   only at that moment; when any element fails, is cancelled, or the deadline expires first, the
   combine does not run and goes terminal as cancelled (following batch attribution), and a
-  submission rejection is FAILED(SUBMISSION_REJECTED). Under `JoinPolicy.AWAIT_ALL` the combine
-  is cancelled only once every element has settled, by committing `FAIL_FAST` on the batch token
-  ([cancellation-propagation.md](cancellation-propagation.md#join-policy)).
+  submission rejection is FAILED(SUBMISSION_REJECTED). The
+  [join policy](cancellation-propagation.md#join-policy) determines when to cancel a
+  skipped combine under `AWAIT_ALL`.
 - MUST: the combiner is a `Combiner<List<@Nullable E>, C>`, receiving element success values in
   input order; successful null elements appear as null entries, and element-level nullability
   must be written on the signature (JSpecify-aware users check for null accordingly); checked
@@ -62,7 +62,6 @@ the batch combine's mechanism invariants.
   [cancellation-propagation.md](cancellation-propagation.md#bind-protocol)).
 - A combine failure does not tamper with element results: element SUCCESS/failure attribution
   and observations are kept as-is.
-- MUST: `terminalValueOrThrow()`/`orThrow()` check element failures first, then the combine
-  itself (the rules are in [synchronous-scope-exit.md](synchronous-scope-exit.md#public-results) aggregate
-  reads). With an element failure the combine was merely cascade-cancelled, and reading only
-  the combine would report the business root cause as an `ABORTED_BY_FAIL_FAST` cancellation.
+- MUST apply the [aggregate read order](synchronous-scope-exit.md#public-results) to
+  `terminalValueOrThrow()` and `orThrow()`. A skipped combine must never mask the element
+  failure that triggered its cancellation.

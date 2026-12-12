@@ -1,8 +1,11 @@
 # Delivery Rules
 
-Project rules for verifying, committing, and delivering a change, for every contributor and
-every agent workflow. The root `AGENTS.md` owns task routes, the Delivery path, and
-permissions; a contributor's workflow decides how it sequences these steps.
+The root `AGENTS.md` sets Task Routes, Permissions and the Delivery path. Each contributor's
+workflow sequences these gates. Before editing, read Checkout Isolation, matching Local
+Verification rules, Commit And Preflight (including Code changes for code), Delivery Records and the
+matching Delivery And CI steps (including Remote CI for every push or PR).
+Include Contract-Derived Verification for public API, documented contract, new mechanism
+or concurrency routes and Who May Update a PR for existing PRs. Recheck when scope changes.
 
 ## Checkout Isolation
 
@@ -23,56 +26,53 @@ delete its branch once the pushed tip contains the change.
 
 ## Local Verification
 
-- **Code:** use targeted tests while iterating, run `mvn spotless:apply`, and finish with green
-  `mvn test`. A full suite passing on the final code also satisfies targeted verification;
-  avoid rerunning solely for a second workflow step. Cancellation, context propagation,
-  executor binding, and queue changes require added or updated tests.
-- **Documentation only:** check the diff, referenced paths, and cited commands against source
-  configuration; run the applicable documentation gates. Java tests/formatting apply only
-  if executable code or build behavior also changes.
-- **Maven execution:** run build/test/PIT serially within one checkout. Independent verification
+- **Documentation/site only** — check the diff, referenced paths and cited commands against
+  source configuration. Run `python3 scripts/check-doc-refs.py` and applicable documentation
+  gates. Skip Java tests and formatting unless another route requires them.
+- **Code** — use targeted tests while iterating, run `mvn spotless:apply` for Java changes and
+  finish with green `mvn test`. A full suite passing on final code satisfies targeted verification.
+  Add or update tests for cancellation, context propagation, executor binding and queue changes.
+- **Maven** — serialize build, test and PIT in each checkout. Independent verification
   checkouts may run in parallel.
-- **Mockito attach failure:** if inline-mock tests fail because self-attach is unavailable,
-  treat it as environmental and rerun with the jar matching `mockito.version` in `pom.xml`:
 
-  ```bash
-  mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<mockito.version>/mockito-core-<mockito.version>.jar
-  ```
+### Mockito attach failure
 
-  Replace both placeholders with the POM value. Successful self-attach with only a deprecation
-  warning needs no workaround.
+If inline mocks fail because self-attach is unavailable, treat it as environmental and rerun
+with the matching agent. Replace both placeholders with `mockito.version` from `pom.xml`.
+Successful self-attach with a deprecation warning needs no workaround.
+
+```bash
+mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<mockito.version>/mockito-core-<mockito.version>.jar
+```
 
 ## Commit And Preflight
 
-- **Keep commits small.** Give each commit one purpose. Before committing, split out any
-  change a reviewer could accept or revert independently, even within one PR. Keep the code,
-  tests, and documentation needed for a working step together. A fixed line limit can split
-  dependent edits and still allow unrelated changes. Review and verify the full change.
-- Commit only this change's files, leaving unrelated modifications/staging intact. Use
-  Conventional Commits with a lowercase summary (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
-- Behavior-changing commits or PR descriptions list every contract MUST/MUST NOT added or
-  changed. Verification/workflow contract commits use explicit `MUST:` and `MUST NOT:` body
-  lines. No changed contract section may be silently omitted.
-- **Refactoring review:** a code change gets one refactoring-review pass after its behavior
-  commit and before independent review, against the rules in `refactoring-review/`; its
-  `AGENTS.md` and `config.json` define which paths count as code, detector scope, and the run
-  report. Documentation-only and
-  comment-only diffs do not count. Accepted behavior-preserving refactors land as separate
-  `refactor:` commits with unchanged test assertions; those commits do not trigger another pass.
-  The engine that runs the pass comes from the contributor's workflow.
-- **Committed-tree preflight:** after the initial commit, inspect the exact committed tree.
-  For code changes, run every CI/CD job reproducible
-  locally, regardless of the selected task route: documentation, Maven, runtime-consumer,
-  static-analysis, and packaging jobs. The hidden-contract job follows the root Context Loading
-  exception for `verification/contract-tests/`. Documentation-only changes follow Local Verification
-  instead of running Java jobs. Fix a failure in a follow-up commit and rerun the affected
-  job before pushing. Remote checks still run under the repository's workflows.
-- **Documentation lifecycle:** delivery includes maintained documentation and in-flight
-  proposals. Before landing/retiring proposals or committing/deleting analysis, read
-  [documentation maintenance](documentation.md) and `design/proposal-lifecycle.md`.
-  Analysis drafts are temporary inputs; commit them only when explicitly requested, under
-  `design/analysis/`. Harvest conclusions before deleting them. Preserve deferred questions and their
-  reconsideration triggers in the decision log before retiring their full text.
+- Give each commit one purpose. Split independently acceptable or revertible changes even in
+  one PR. Keep code, tests and docs for a working step together. Fixed line limits can split
+  dependent edits while allowing unrelated changes. Review and verify the whole change.
+- Commit only this change's files, preserving unrelated edits and staging. Use Conventional
+  Commits with a lowercase summary (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
+- List every added or changed contract MUST/MUST NOT in behavior-changing commits or PR
+  descriptions. No changed contract section may be silently omitted.
+  Verification, workflow and governance contracts require
+  explicit `MUST:` and `MUST NOT:` commit body lines.
+- Deliver maintained documentation and in-flight proposals. Before landing or retiring
+  proposals or committing or deleting analysis, follow [documentation maintenance](documentation.md)
+  and `design/proposal-lifecycle.md` for draft authorization, harvesting and deferred questions.
+- Inspect the exact committed tree after the initial commit. Documentation-only changes use
+  Local Verification. Fix failures in follow-up commits and rerun affected jobs before push.
+  Remote workflows still apply.
+
+### Code changes
+
+- After the behavior commit and before independent review, run one refactoring review using
+  the contributor's engine. `refactoring-review/AGENTS.md` and `config.json` define code paths,
+  detector scope and the report. Documentation-only and comment-only changes are excluded.
+  Land accepted behavior-preserving refactors as separate `refactor:` commits with unchanged
+  test assertions. These commits do not trigger another pass.
+- On the committed tree run every locally reproducible CI/CD job regardless of task route,
+  including documentation, Maven, runtime-consumer, static analysis and packaging. Follow
+  root Context Loading for hidden-contract isolation and the failure stop.
 
 ## Delivery Records <a id="delivery-records"></a>
 
@@ -93,10 +93,10 @@ only if the request includes that step. Routine archives add commits and cleanup
 incomplete usage data makes cost comparisons unreliable. Keep the existing records available
 for historical analysis.
 
-## Contract-Derived Verification
+## Contract-Derived Verification <a id="contract-derived-verification"></a>
 
-The public API/documented-contract and concurrency routes need verification derived from the
-contract independently of the implementation: a fresh context that sees only the frozen contract
+The public API, documented-contract, new mechanism and concurrency routes need verification
+derived from the contract independently of the implementation: a fresh context that sees only the frozen contract
 and the public API writes candidate tests, and they run against the real implementation. How the
 run is carried out belongs to the contributor's workflow; eligible regressions are promoted into
 `verification/contract-tests/` under its `AGENTS.md`.
@@ -161,68 +161,76 @@ each push, PR refresh, review hand-off or requested CI watch. Runner branches (`
 
 If a required check fails or is inconclusive, stop, report why and leave the PR and branch untouched.
 
-## Delivery And CI
+## Delivery And CI <a id="delivery-and-ci"></a>
 
-- **Direct development delivery** (changes the root `AGENTS.md` Delivery path sends directly, and a
-  change that only Delivery path rule 2 sends through a PR when the user says `ff`):
-  rebase onto the freshly fetched development tip, rerun
-  checks whose inputs incoming commits changed, and fast-forward push. On rejection, repeat
-  from the rebase. Root approvals still govern releases, deployment, and `main` integration.
-  For changes confined to agent instructions or delivery rules, record decisions in the
-  commit and review outcomes in the delivery report. A separate PR would add a handoff
-  without changing the required checks or independent review. Classify mixed changes by
-  the full diff under the [root delivery path](../AGENTS.md#current-development-line).
+### Direct development delivery
+
+For direct changes under the [root delivery path](../AGENTS.md#current-development-line),
+rebase onto the freshly fetched development tip, rerun checks whose inputs incoming commits
+changed and fast-forward push. On rejection repeat from the rebase. Record instruction-only
+or delivery-rule review outcomes in the delivery report. A separate PR for these changes
+would add a handoff without changing checks or independent review.
+
+### Separate branch or PR <a id="separate-branch-or-pr"></a>
+
 - **Protected paths:** a change to any path listed under Protected infrastructure in
   [verification-integrity.md](../verification/verification-integrity.md#protected-infrastructure)
   goes through a pull request, never a direct push, so code-owner review applies. That includes
   a `REVIEWED_EXCEPTIONS` entry, which edits a protected script. This rule authorizes the separate
   branch and the pull request. Only the maintainer pushes such a change directly; an agent does not,
   and no approval it records in a commit body changes that.
-- **Core-code PR, named branch, or existing PR:** push a separate branch when the root
-  `AGENTS.md` Delivery path requires a PR (`ff` replaces only rule 2's PR), another route
-  requires one, the user names a branch, or an open PR already carries the work. Update the PR
-  description and verification for its final commits (`.github/pull_request_template.md`).
-  Contributors without write access open a PR per `CONTRIBUTING.md`.
-- **PR rebase** <a id="pr-rebase"></a> applies only when the task includes updating the PR
-  branch. Before each push, PR refresh, review hand-off, and requested CI watch during delivery,
-  follow these steps.
-  1. Run both [ownership checks](#pr-ownership). Integrate any remote commit missing locally,
-     then confirm the recorded SHA is an ancestor of the local head. Stop and report without
-     pushing if integration or the ancestor test fails.
-  2. If the recorded development tip is not an ancestor of the local head, record the old base
-     and head, then rebase onto that tip. Resolve conflicts only in the PR's own commits.
-     Stop and report if that requires deciding another change's behavior.
-  3. When the rebase needed conflict resolution, treat the rebased range as a new change for
-     review before pushing. The tier is the stricter of the branch's task route and the routes
-     of the resolved paths (routes are cumulative). Review `<new base>..<new head>` at the depth that tier requires
-     together with the incoming `<old base>..<new base>` changes in the resolved paths. Add
-     `git range-diff <old base>..<old head> <new base>..<new head>` to show what the resolution
-     changed, and rerun the checks of every applicable route.
-  4. Rerun the checks whose inputs the incoming commits changed. Head-bound results such as PIT
-     and contract-derived assurance runs are not fresh after a rebase unless their own freshness
-     rules say so. Any
-     unpushed commit made after a conflict review, such as a fix for a failed check, returns to
-     step 3, so the review covers the head that is pushed.
-  5. Recheck ownership on the final head. Stop and report if the check fails or either fetched
-     tip has moved since step 1. Set `ref` to the PR's full branch ref (`refs/heads/<branch>`)
-     and `recorded_sha` to its remote head SHA from step 1. Push only that branch with
-     `git push --no-follow-tags --force-with-lease="$ref:$recorded_sha" origin "HEAD:$ref"`.
-     Refresh the PR description with verification results for the new head.
+- Push a separate branch for PR-required routes, a user-requested PR or named branch, or
+  work already carried by an open PR. Update the PR description and verification for its
+  final commits (`.github/pull_request_template.md`). Contributors without write access open
+  a PR per `CONTRIBUTING.md`.
 
-  Only branches that pass both [ownership checks](#pr-ownership) qualify for this force push.
-- **Unattended issue runner:** in `scripts/issue-agent.py` sessions, commit locally only. The
-  runner pushes `auto/issue-*`, opens a PR into the current development line, and merges only
-  after its own gates. Read `design/issue-automation.md`; this branch overrides direct push.
-  Agent PRs never target `main`.
-- **Remote CI:** for direct pushes and PRs, the required local preflight, reviews and delivery
-  steps are sufficient. Waiting for every remote run adds time and cost after local verification.
-  Pending or unobserved remote checks alone do not hold a PR in draft or delay the final
-  report. Existing merge and release gates still apply.
-  - If you are still working when roughly 20 minutes or more have elapsed since your push,
-    prefer one status check for that exact commit. Use an available result from the PR if it
-    covers that commit. Do not wait, set a timer or poll to reach this point.
-  - Report local results separately from any remote status observed. Report known failures
-    and fix those caused by the change. Never watch, retry or fix a different delivery's checks.
-  - Only when the user requests a watch, run `python3 scripts/watch-delivery-ci.py <sha>`
-    through completion for the pushed commit. After a fix, watch the new tip. Retry an
-    external failure once and report any remaining blocker with its cause.
+### PR rebase <a id="pr-rebase"></a>
+
+When updating a PR branch, follow these steps before each push, PR refresh, review hand-off
+and requested CI watch during delivery.
+
+1. Run both [ownership checks](#pr-ownership). Integrate any remote commit missing locally,
+   then confirm the recorded SHA is an ancestor of the local head. Stop and report without
+   pushing if integration or the ancestor test fails.
+2. If the recorded development tip is not an ancestor of the local head, record the old base
+   and head, then rebase onto that tip. Resolve conflicts only in the PR's own commits.
+   Stop and report if that requires deciding another change's behavior.
+3. When the rebase needed conflict resolution, treat the rebased range as a new change for
+   review before pushing. The tier is the stricter of the branch's task route and the routes
+   of the resolved paths (routes are cumulative). Review `<new base>..<new head>` at the depth that tier requires
+   together with the incoming `<old base>..<new base>` changes in the resolved paths. Add
+   `git range-diff <old base>..<old head> <new base>..<new head>` to show what the resolution
+   changed, and rerun the checks of every applicable route.
+4. Rerun the checks whose inputs the incoming commits changed. Head-bound results such as PIT
+   and contract-derived assurance runs are not fresh after a rebase unless their own freshness
+   rules say so. Any unpushed commit made after a conflict review, such as a fix for a failed check, returns to
+   step 3, so the review covers the head that is pushed.
+5. Recheck ownership on the final head. Stop and report if the check fails or either fetched
+   tip has moved since step 1. Set `ref` to the PR's full branch ref (`refs/heads/<branch>`)
+   and `recorded_sha` to its remote head SHA from step 1. Push only that branch with
+   `git push --no-follow-tags --force-with-lease="$ref:$recorded_sha" origin "HEAD:$ref"`.
+   Refresh the PR description with verification results for the new head.
+
+Only branches that pass both [ownership checks](#pr-ownership) qualify for this force push.
+
+### Unattended issue runner
+
+In `scripts/issue-agent.py` sessions commit locally only. The runner pushes `auto/issue-*`,
+opens a PR into the current development line and merges only after its own gates.
+Read `design/issue-automation.md`. This overrides direct push.
+
+### Remote CI
+
+For direct pushes and PRs, the required local preflight, reviews and delivery
+steps are sufficient. Waiting for every remote run adds time and cost after local verification.
+Pending or unobserved remote checks alone do not hold a PR in draft or delay the final
+report. Existing merge and release gates still apply.
+
+- If you are still working when roughly 20 minutes or more have elapsed since your push,
+  prefer one status check for that exact commit. Use an available result from the PR if it
+  covers that commit. Do not wait, set a timer or poll to reach this point.
+- Report local results separately from any remote status observed. Report known failures
+  and fix those caused by the change. Never watch, retry or fix a different delivery's checks.
+- Only when the user requests a watch, run `python3 scripts/watch-delivery-ci.py <sha>`
+  through completion for the pushed commit. After a fix, watch the new tip. Retry an
+  external failure once and report any remaining blocker with its cause.
