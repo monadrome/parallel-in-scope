@@ -878,12 +878,17 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   domain. Take the earliest of local, inherited and shared deadlines. Test exhaustion
   before submission through token binding. Mixing wall time with monotonic time makes
   comparisons invalid, and passing zero to a client may request an infinite wait.
+  Resolve cross-runtime clock compatibility before prototyping. Keep the budget
+  separate from mutable cancellation ownership. The sketch was never compiled.
 - **proposal:P0005 • Descendant exit.** Revisit when a caller must safely release a
   resource shared with descendants after a parent exits. Register before eligibility
   and prove registration closes and descendant writes are visible to the observer.
   A child snapshot or a momentarily empty count misses later registration. Race
   registration with parent exit and cancellation under one bounded cleanup budget.
   Preserve the separate meanings of direct exit confirmation and future settlement.
+  Prototype with existing exit signals. Escaped threads and asynchronous I/O fall
+  outside the proposed guarantee. Changing the default wait requires latency
+  migration guidance. The protocol was never verified.
 - **proposal:P0008 • Drain diagnostics.** Revisit if operators cannot identify a
   stuck run from aggregate counts. Count signals in their actual units. Consider
   bounded on-demand data with totals and truncation. Keeping callables, exceptions,
@@ -906,7 +911,9 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   Preserve batch order and windowing, group names and types, and separate future
   settlement, exit, observation publication and runner handoff. A public bridge
   or union of options would expose incidental differences. Class length alone
-  cannot justify consolidation.
+  cannot justify consolidation. If unifying terminal classification, preserve the
+  settled outcome rather than rereading a token at freeze time. Replacing the
+  timeout scheduler needs separate review of Guava completion ordering.
 - **proposal:P0009 • Dynamic terminal inputs.** Reopen for a concrete consumer
   with a schema unknown at compile time. Typed keys address stable schemas and
   same-type reordering. String lookup validates at runtime. Reuse GroupValues
@@ -915,7 +922,8 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
 - **proposal:P0003 • Error Prone cleanup.** Reproduce diagnostics on the current
   tree before grouping fixes. Preserve intentional identity comparisons, queue
   boundaries, asynchronous failures, cancellation, runner handoff and test
-  interleavings. Mechanical replacement or global suppression can erase a
+  interleavings. A condition adapter can wake on one signal and the caller still
+  owns the predicate loop. Mechanical replacement or global suppression can erase a
   contract test. Verify each batch and suppress only proven false positives.
 
 ### Integration and adoption
@@ -926,7 +934,9 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   and metric consumption independently. Reuse the existing preparation and
   cancellation path. Close scopes on the opening thread and end task spans at
   execution exit. Executor advice alone proves neither span creation nor universal
-  executor coverage. Test thread reuse for leakage.
+  executor coverage. Check baggage and parent identity for initial and refill
+  work, members and both terminals. Run the agent in its own JVM and test
+  thread reuse for leakage. The original SDK and agent plans were unverified.
 - **proposal:P0017 • Adoption.** Revisit on concrete first-use or contributor
   friction. Run stable examples against downloaded artifacts with matching sources,
   verify runtime and borrowed pool shutdown and show contributors their branch

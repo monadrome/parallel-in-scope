@@ -236,8 +236,9 @@ flatten parenting. A task that never enters execution gets no span for that exec
 cancellation or synchronous return is not a span-end signal for an unexited execution either.
 Agent executor advice, manual Context.taskWrapping, and TTL are different mechanisms; I3
 constrains only the library's TTL capture set and does not automatically cover every external
-store. Real SDK/agent integration verification remains with the OTel proposal `P0013`
-(archived); no general agent compatibility is claimed from examples.
+store. Real SDK and agent verification remains an
+[open OpenTelemetry question (P0013)](decision-log.md#integration-and-adoption).
+The examples establish no general agent compatibility.
 
 ### 5.4 Metrics: prefer observation snapshots over wrapping executions
 
