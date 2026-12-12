@@ -1,0 +1,13 @@
+Started 2026-12-12 01:09:40 UTC
+Revision 1c7c31164fc2207d9c036a15d2cc92a76b5ad731
+Input status
+## perf/core-benchmarks...origin/dev/v0.6.0 [ahead 3]
+openjdk version "25.0.2" 2026-01-20
+OpenJDK Runtime Environment Homebrew (build 25.0.2)
+OpenJDK 64-Bit Server VM Homebrew (build 25.0.2, mixed mode, sharing)
+Apache Maven 3.9.15 (98b2cdbfdb5f1ac8781f537ea9acccaed7922349)
+Maven home: /opt/homebrew/Cellar/maven/3.9.15/libexec
+Scope covers all TaskGroupResult methods, including named lookups. All core tests except the POM exclusion of Lincheck. No PIT history input.
+mvn -o -B -ntp -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage -DtargetClasses=io.github.monadrome.parallelinscope.TaskGroupResult\* -DtargetTests=io.github.monadrome.parallelinscope.\* -Dmutators=CONDITIONALS_BOUNDARY\,NEGATE_CONDITIONALS\,INCREMENTS\,INVERT_NEGS\,NULL_RETURNS\,FALSE_RETURNS\,TRUE_RETURNS\,PRIMITIVE_RETURNS\,EMPTY_RETURNS\,VOID_METHOD_CALLS
+Completed 2026-12-12 01:11:09 UTC with status 0
+Log paths use $CHECKOUT for the working tree and $HOME for the home directory.
