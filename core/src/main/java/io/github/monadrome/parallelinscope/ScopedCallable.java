@@ -12,8 +12,9 @@ import org.jspecify.annotations.Nullable;
  * Executes a task with its scoped context, cancellation checkpoint, timing, and final observation.
  *
  * <p>{@link #call()} installs the task's {@link TaskExecutionContext} first, then marks the start,
- * runs the entry checkpoint and the user task code, and marks the end; it then clears the current
- * task and restores the previous one, so a nested inline execution observes outer, task, outer.
+ * runs the entry checkpoint and the user task code, and marks the end. It then restores the
+ * previous task, or clears the binding if none was present. A nested inline execution observes
+ * outer, task, outer.
  * Execution exit is published only after the user task code's {@code finally} has completed and its
  * captured execution reference has been released.
  *
@@ -49,11 +50,7 @@ final class ScopedCallable<V> implements Callable<V> {
             if (record != null) {
                 record.exited();
             }
-            TaskExecutionContext.restore(null);
-            // restore(null) already removed the slot, so a null previous task needs no second remove.
-            if (previousTask != null) {
-                TaskExecutionContext.restore(previousTask);
-            }
+            TaskExecutionContext.restore(previousTask);
         }
     }
 
