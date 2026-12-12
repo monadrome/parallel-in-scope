@@ -45,9 +45,10 @@ python3 scripts/process-metrics.py record --topic rule-review --route other \
 ```
 
 Use `--base` to override the upstream. Pass `--adversarial` once per run in round order,
-including failures and timeouts. For PIT, pass `--pit` the archived XML or its directory
-as described in [PIT verification](pit.md). A directory includes every `mutations.xml`
-beneath it.
+including failures and timeouts. For [PIT verification](pit.md), pass `--pit` once per
+selected archived XML file. A directory scan can include earlier attempts and renamed
+reports in subdirectories. Use a directory only if every mutation report belongs in the
+sample.
 
 Move new local records outside the worktree before cleanup. Use `report --ledger <directory>`
 to read them there. If the user also requests a review archive, omit raw logs, agent output,
