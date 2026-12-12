@@ -11,6 +11,8 @@ except ImportError:  # unittest discover with -t scripts imports this as tests.*
 class DesignRoutesTest(GateCase):
     SCRIPT = "check-design-routes.py"
 
+    EXIT_HEADING = '## Exit <a id="exit" data-invariant></a>\n'
+
     def prepare(self):
         (self.root / "design" / "proposal").mkdir(parents=True)
         self.git("init", "-q")
@@ -36,7 +38,7 @@ class DesignRoutesTest(GateCase):
         self.assertIn("not an invariant owner: contract.md#wait", errors)
 
     def test_shared_invariant_cannot_have_two_definitions(self):
-        heading = '## Exit <a id="exit" data-invariant></a>\n'
+        heading = self.EXIT_HEADING
         self.write("design/contract.md", heading)
         self.write("design/other.md", heading)
         self.git("add", "design/other.md")
@@ -45,7 +47,7 @@ class DesignRoutesTest(GateCase):
         self.assertIn("duplicate invariant: exit", self.check().stderr)
 
     def test_only_visible_owner_rows_and_headings_count(self):
-        heading = '## Exit <a id="exit" data-invariant></a>\n'
+        heading = self.EXIT_HEADING
         row = "| Exit | [Exit](contract.md#exit) |\n"
         self.write("design/contract.md", heading)
         self.owners("<!--\n" + row + "-->\n~~~\n" + row + "~~~\n")
@@ -55,13 +57,12 @@ class DesignRoutesTest(GateCase):
         self.assertIn("not an invariant owner: contract.md#exit", self.check().stderr)
 
     def test_two_questions_must_not_register_the_same_target_twice(self):
-        self.write("design/contract.md", '## Exit <a id="exit" data-invariant></a>\n')
+        self.write("design/contract.md", self.EXIT_HEADING)
         self.owners("| Exit | [Exit](contract.md#exit) |\n| Wait | [Exit](contract.md#exit) |\n")
         self.assertIn("duplicate owner row: contract.md#exit", self.check().stderr)
 
     def test_decision_requires_exactly_one_owner(self):
-        self.write("design/contract.md", '## Exit <a id="exit" data-invariant></a>\n'
-                                         '## Wait <a id="wait" data-invariant></a>\n')
+        self.write("design/contract.md", self.EXIT_HEADING + '## Wait <a id="wait" data-invariant></a>\n')
         self.owners("| Exit | [Exit](contract.md#exit) |\n| Exit | [Wait](contract.md#wait) |\n")
         self.assertIn("duplicate decision: Exit", self.check().stderr)
         for target in ("", "`[Exit](contract.md#exit)`", "[A](contract.md#exit) [B](contract.md#wait)"):
