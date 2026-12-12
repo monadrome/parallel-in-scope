@@ -130,8 +130,8 @@ BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(
         ids, this::loadPrice,
         BatchOptions.timeout("prices", Duration.ofSeconds(3)).parallelism(8),
         cpuPar, this::buildReport);
-Report report = run.terminalValueOrThrow();
 TaskBatchResult<Price> elements = run.batchResult();
+Report report = run.terminalValueOrThrow();
 ```
 
 准备批次时，调用线程同时捕获汇总任务的 Alibaba TransmittableThreadLocal（TTL）上下文并绑定截止时间。
@@ -143,7 +143,7 @@ TaskBatchResult<Price> elements = run.batchResult();
 `ABORTED_BY_FAIL_FAST` 取消汇总。`terminalValueOrThrow()` 先检查元素，避免汇总取消掩盖原始失败。
 汇总结果上的 `executionExitConfirmed()` 和 `unexitedExecutions()` 覆盖两个阶段。
 
-若调用方在汇总期间取消，`elements.termination()` 报告 `CANCELLED`，原因为
+若 `cancelOn` 信号取消了汇总任务，`elements.termination()` 报告 `CANCELLED`，原因为
 `CANCELLED_BY_CALLER`。各项价格都已成功取得，因此 `elements.orThrow()` 正常返回，
 `elements.valuesOrThrow()` 仍可读取所有价格。要同时检查汇总结果，请调用 `run.orThrow()`
 或 `run.terminalValueOrThrow()`。
@@ -296,7 +296,8 @@ Price price = batch.results().get(i).fold(
 `CANCELLED_BY_MEMBER`，否则以已生效的取消来源为准。[竞速](#race-k)另有判定规则。
 
 `orThrow()`、`valuesOrThrow()` 和 `terminalValueOrThrow()` 原样抛出非受检异常，
-把受检异常包装为 `CompletionException`，纯取消抛 `CancellationException`。
+把受检异常包装为 `CompletionException`。若本次读取检查的任务中有取消且无失败，
+则抛出 `CancellationException`。参见[批次汇总示例](#batch-combine)。
 
 ```java
 ScopeTermination termination = batch.termination();
