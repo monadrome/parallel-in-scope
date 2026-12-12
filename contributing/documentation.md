@@ -59,7 +59,7 @@ Documentation must stay readable and correct without the Git object database:
   `scripts/check-local-links.py` fails a fragment that names no heading slug,
   HTML `id` or `name`, or MkDocs `{#id}` in its target.
 - `scripts/check-doc-refs.py` enforces these rules on live documents. Until the
-  maintainer rewrites them, `todo.md` (scratch), analysis inputs
+  maintainer rewrites them, analysis inputs
   under `design/analysis/`, the changelog, and the dated records under
   `verification/` and `tools/` are exempt and may still carry hashes; do not
   add new ones. Most hashes they cite are already unreachable from any branch.
@@ -84,18 +84,11 @@ practices, build tools, dependency policy) remain the authority for their questi
 superseded. Retired ADRs keep no full text; their conclusions and rejection reasons are in
 [decision-log.md](../design/decision-log.md).
 
-This directory keeps only the current view, in four classes: **live contracts** (tracked,
-constrain current implementation), **in-flight proposals** (tracked, in `proposal/`, written but
-not yet landed), **analysis drafts** (temporary inputs, deleted after harvest; committed to
-`analysis/` only at the user's request, see maintenance principle 9), and **archived proposals**
-(tracked, in `archive/proposal/`, dormant directions kept as full text for human reflection and
-history analysis; agents MUST NOT load them by default, live documents MUST NOT link to or depend
-on them, and their outbound links and claims are frozen as of the archive date). Landed proposals
-are harvested into live contracts; conclusions and rejection reasons of rejected or superseded
-directions go to [decision-log.md](../design/decision-log.md). The repository keeps no full-text archive
-beyond `archive/proposal/`: superseded full text, review transcripts, and verification records are
-deleted once their conclusions and rejection reasons are harvested, and current documents must not
-depend on them. **Do not cite commit hashes or line numbers to locate content.**
+Keep live contracts and in-flight proposals in their routed locations. Analysis drafts
+are temporary inputs. Commit them under `analysis/` only on explicit request.
+Keep deferred questions in the decision log with their reconsideration triggers.
+Retain verification evidence under its own policy, including PIT audit records.
+**Do not cite commit hashes or line numbers to locate content.**
 
 New capabilities and contract changes need no issue first. A change that lands in one PR records
 its decision and rejected alternatives directly in the owning live contract. Only a redesign
@@ -162,11 +155,9 @@ When writing, changing, or deleting documents in this directory:
    ADR per principle 10, with the log keeping a pointer) — that is a precondition for deleting
    the proposal file and its route row; it does not count as implementation landing and writes
    no landing back-reference into behavioral contracts.
-5. **Lifecycle exits are one-way**: an in-flight proposal ends as a live contract (landed), as
-   decision-log residue (rejected or superseded), or as an archived dormant file under
-   `archive/proposal/`; the archive standard and re-entry are defined in
-   [proposal-lifecycle.md](../design/proposal-lifecycle.md). Material that no longer constrains
-   implementation keeps no full text outside the archive and is deleted after harvest.
+5. **Lifecycle exits** follow the [proposal lifecycle](../design/proposal-lifecycle.md).
+   Harvest landed work into contracts. Preserve rejected, superseded and deferred
+   directions in the decision log with reasons and evidence limits. Keep no full-text copy.
    The summary is written with the proposal and updated as the argument evolves; at landing, the
    edit merges it into the contract, writes the historical back-reference, and lands in the same
    commit as the implementation, the proposal's deletion, and the route row's removal. Harvesting
@@ -187,7 +178,7 @@ When writing, changing, or deleting documents in this directory:
 8. **Long-lived documents write invariants and mechanisms, not enumerations** (write the rules of
    the "token propagation tree", not a "public API inventory").
 9. **Analysis drafts are inputs, not documents**: the conclusions of audits, probe records, and
-   decision briefs are harvested into fixes, the decision log, BACKLOG, or in-flight proposals,
+   decision briefs are harvested into fixes, the decision log, subject guides, or in-flight proposals,
    then deleted. Confirm each item's landing place one by one; an untracked file has no in-repo
    copy — when unsure, keep it and say why. Analysis drafts are not committed on one's own
    initiative by default; they enter the repository only at the user's request: placed in

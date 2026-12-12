@@ -17,8 +17,8 @@ follow the root task route: decide, record the decision with rejected alternativ
 on a PR whose `Needs maintainer` items carry it to the final confirmation.
 
 Keep the `Live contracts` and `In-flight proposals` headings and table shapes aligned with
-`scripts/check-design-routes.py`. No analysis or archive rows; do not load archived proposals
-by default. Check `git status --short design/` for uncommitted analysis inputs.
+`scripts/check-design-routes.py`. Keep analysis and deferred questions out of the tables. When revisiting a
+parked idea, read [deferred questions](decision-log.md#deferred-questions). Check `git status --short design/` for uncommitted analysis inputs.
 
 ## Live contracts
 
