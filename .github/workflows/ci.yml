@@ -126,7 +126,8 @@ jobs:
       - name: Smoke-test the benchmarks against the library just installed
         run: |
           mvn -B -ntp -Pbenchmarks -pl verification/benchmarks spotless:check package
-          java -jar verification/benchmarks/target/benchmarks.jar -foe true -f 1 -wi 0 -i 1 -r 100ms
+          # Exercise every case in one JVM. Only local measurements use separate forks.
+          java -jar verification/benchmarks/target/benchmarks.jar -foe true -f 0 -wi 0 -i 1 -r 50ms
 
       - name: Verify scheduled adoption compiler diagnostics
         run: python3 scripts/check-adopt-compile-contract.py
