@@ -33,8 +33,8 @@ Read only the section matching the operation. This is not authorization to relea
 
 ## Issue Tracking
 
-- Maintainer work needs no issue. Decisions live in the implementing PR and,
-  when extended reasoning is needed, a `design/` document.
+- Maintainer work needs no issue. Record decisions in the implementing PR or, for direct
+  delivery, the commit body. Use a `design/` document for extended reasoning.
 - Every public API or documented-contract proposal and PR must show the best
   user code today, the same code after the change, and the failure mode removed.
   Breaking changes must name the migration path in their changelog entry; PRs

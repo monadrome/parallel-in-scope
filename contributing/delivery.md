@@ -102,8 +102,8 @@ not mechanical.
 Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
 holds in the initial commit message, or in the PR description when an existing PR carries the
 work; when the delivery is recorded in the ledger, copy the same disposition into its note. The
-independent reviewer records the confirmation against the complete diff in a review comment on
-the pull request that carries the change (both routes deliver through one). If the author or the
+independent reviewer confirms the skip against the complete diff. Record that confirmation
+in a review comment on the PR or, for direct delivery, in the delivery report. If the author or the
 reviewer cannot establish that no required condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
 required**; an unreviewed or unrecorded skip does not satisfy the gate.
 
@@ -128,12 +128,16 @@ and test assumptions are the blind spot this gate addresses.
   rebase onto the freshly fetched development tip, rerun
   checks whose inputs incoming commits changed, and fast-forward push. On rejection, repeat
   from the rebase. Root approvals still govern releases, deployment, and `main` integration.
-- **Protected paths:** a change to any path listed under Protected infrastructure in
+- **Workflow and graph engineering:** follow the direct delivery rule in
+  [Current Development Line](../AGENTS.md#current-development-line), including after a rebase.
+  A new PR adds a handoff without changing the required local verification or independent
+  review. A change that also implements unrelated library behavior uses the ordinary rules.
+- **Protected paths:** every path listed under Protected infrastructure in
   [verification-integrity.md](../verification/verification-integrity.md#protected-infrastructure)
-  goes through a pull request, never a direct push, so code-owner review applies. That includes
-  a `REVIEWED_EXCEPTIONS` entry, which edits a protected script. This rule authorizes the separate
-  branch and the pull request. Only the maintainer pushes such a change directly; an agent does not,
-  and no approval it records in a commit body changes that.
+  retains code-owner review, including a `REVIEWED_EXCEPTIONS` entry in a protected script.
+  For direct workflow or graph changes, record that review in the delivery report. Otherwise
+  agents use a separate branch and PR. If branch protection rejects a direct push, report
+  the restriction and leave the protection in place.
 - **Core-code PR, named branch, or existing PR:** push a separate branch when the root
   `AGENTS.md` Delivery path requires a PR (`ff` replaces only rule 2's PR), another route
   requires one, the user names a branch, or an open PR already carries the work. Update the PR
