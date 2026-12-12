@@ -351,8 +351,10 @@ runtime state or register listeners.
   execution token, running futures, or results. MUST NOT use `WeakReference` in place of
   explicit severing. When one source is reused across multiple executions, each admission has
   its own holder and lifecycle.
-- When the source wins, the `CANCELLED -> CANCELLED_BY_PARENT_SCOPE` attribution applies; races
-  with ancestors, deadlines, and fail-fast continue first-wins.
+- When the source wins, the scope attributes its cancellation to `CANCELLED_BY_CALLER`.
+  Tasks cancelled by the scope see `CANCELLED_BY_PARENT_SCOPE`. The existing
+  [scope termination rules](task-termination-and-scope.md) still determine the primary outcome.
+  Races with ancestors, deadlines and fail-fast remain first-wins.
 - Empty batches and empty groups register no source and remain immediately `SUCCESS` as usual;
   `mapAndCombine`'s empty-input rejection is unchanged. The synchronous exit, bounded cleanup,
   and execution-exit confirmation are unchanged; interruption is a cooperative signal and MUST
