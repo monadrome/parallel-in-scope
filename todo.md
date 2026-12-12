@@ -4,6 +4,12 @@ Historical research notes from October 27, 2026. The probes ran in temporary cop
 JDK 25, production sources and probes targeting Java 8, and tests targeting Java 11.
 Paths and measurements describe that checkout. Recheck them before implementation.
 
+## Deadline documentation follow-up
+
+- [ ] Check the final saturation review and clarify whether public groups can ever return
+  the no-deadline sentinel from `TaskGroupResult.deadlineNanos()`. Its Javadoc still mentions
+  `Long.MAX_VALUE`, while the overflow probe observed `Long.MAX_VALUE - 1` for an explicit timeout.
+
 ## #4 退役仅测试可达的内核访问面
 
 草稿：`design/analysis/test-only-kernel-surface-retirement-proposal.md`。
