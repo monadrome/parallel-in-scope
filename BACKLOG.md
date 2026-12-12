@@ -27,7 +27,8 @@ Remove completed tasks. Keep open designs in `design/proposal/`.
 - Before indexing `GroupValues`, compare [lookup times](verification/benchmarks/README.md)
   with construction cost and retained memory, including for small groups.
   `TaskGroupResult` already uses its member map for named reads.
-- Measure repeated `terminationKindCounts` calls before caching counts.
+- Successful batches and groups derive counts from their size. Measure repeated
+  `terminationKindCounts` calls on mixed outcomes before caching them.
 - Measure the benefit of removing the second member-value fold and of
   precomputing results for frequent graph queries.
 

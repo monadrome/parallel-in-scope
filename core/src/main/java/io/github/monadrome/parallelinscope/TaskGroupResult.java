@@ -8,9 +8,7 @@ import com.google.common.base.Joiner;
 import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
@@ -295,14 +293,8 @@ public final class TaskGroupResult<R> {
 
     /** Counts task-level termination branches for members and the optional combine. */
     public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
-        EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
-        for (ImmediateResult<?> result : results.values()) {
-            counts.merge(result.termination().kind(), 1, Integer::sum);
-        }
-        if (terminalResult != null) {
-            counts.merge(terminalResult.termination().kind(), 1, Integer::sum);
-        }
-        return Maps.immutableEnumMap(counts);
+        // The key map includes the terminal combine when present. The name map contains only members.
+        return TaskBatchResult.countTerminations(termination().successful(), keyedResults.values());
     }
 
     /**

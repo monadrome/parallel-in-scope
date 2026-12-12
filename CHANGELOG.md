@@ -4,8 +4,9 @@
 
 ### Added
 
-- Add [JMH benchmarks](verification/benchmarks/README.md) for synchronous batches, task groups,
-  and reads of frozen group results. Run them with the opt-in `benchmarks` Maven profile.
+- Add [JMH benchmarks](verification/benchmarks/README.md) for batches and groups, failure and
+  cancellation, executor admission, context propagation, checkpoints, runtime diagnostics and
+  frozen result reads. Run them with the opt-in `benchmarks` Maven profile.
 
 - Add `Par.raceK(k, elements, function, options)` and its frozen result `BatchRaceResult`: the
   first `k` successful elements win, and every unfinished element is cancelled with
@@ -31,6 +32,10 @@
 
 - `TaskGroupResult.resultOf(String)` now reads the group's frozen member map directly, avoiding
   a scan of the declaration order on every named lookup. Keys, positions and errors are unchanged.
+
+- Successful batches now answer `orThrow()` and `failedTaskResult()` without scanning the
+  elements. Successful batches and groups also count outcomes directly from their size.
+  Group counts include the terminal combine when present.
 
 - `Checkpoints` blocking adapters are deadline-aware. Inside a scope with a deadline, an adapter
   without a timeout (`checkTake`, `checkPut`, `checkGet(future)`, `checkAwait(latch)`,
