@@ -30,7 +30,7 @@ ADR named here, so this log does not repeat them.
 | `proposal:P0039` TaskId closed hierarchy | [task-identity.md](task-identity.md) (rejected: phantom tags + Kind enum, value-only single class, two independent top-level classes) |
 | `proposal:P0033` adopted future members | [task-group-adopted-futures.md](task-group-adopted-futures.md) |
 | `proposal:P0034` checkpoint cancellation acknowledgement | [interruption-contract.md](interruption-contract.md#per-role-rules), [synchronous-scope-exit.md](synchronous-scope-exit.md#interruption-and-bounded-cleanup) |
-| `proposal:P0024`, `proposal:P0028` comment and Javadoc layers | [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); remaining work in [BACKLOG.md](../BACKLOG.md) (from `P0029` and `P0030`) |
+| `proposal:P0024`, `proposal:P0028` comment and Javadoc layers | [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); remaining work in [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups) (from `P0029` and `P0030`) |
 
 `proposal:P0035` (execution / execution exit naming) landed in
 [interruption-contract.md](interruption-contract.md#three-owners). Its rejected names are kept here because
@@ -147,7 +147,7 @@ and [interruption-contract.md](interruption-contract.md).
   dropped.
 - Benchmark probes for this decision are not kept or maintained: their numbers were measured on
   code that no longer exists, and any performance claim requires
-  current measurements (see [BACKLOG.md](../BACKLOG.md)).
+  current measurements (see [measurement questions](../verification/benchmarks/README.md#measurement-questions)).
 
 ### Submission failures end the affected futures (v0.3)
 
@@ -617,7 +617,7 @@ Reopen only by explicit user decision.
 - No blanket ban on normal `CallerRunsPolicy`: inline execution on saturation is documented JDK
   behavior; the misuse to fix is reading a silent discard after shutdown as a business timeout.
 
-The remaining verification tasks are in [BACKLOG.md](../BACKLOG.md).
+The remaining verification tasks are in [measurement questions](../verification/benchmarks/README.md#measurement-questions).
 
 ## Queues
 
@@ -676,7 +676,7 @@ reopen comment gates in reviews, triage, or refactor proposals.
 - Placeholder negative assertions are ruled against the real emitter and neighboring behavior
   assertions, not a historical audit's "intentional" claim.
 
-The remaining verification tasks are in [BACKLOG.md](../BACKLOG.md).
+The remaining verification tasks are in [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups).
 
 ### Annotations not adopted (`proposal:P0028`)
 
@@ -789,7 +789,7 @@ contracts were condensed; the retained findings became rules in those contracts.
   batches and failed reads in local measurements. A frozen successful batch already guarantees
   that every element succeeded. Reads can use that fact before collecting values. Other batches
   still select failures in input order without first collecting values. Remaining measurements
-  are in [BACKLOG.md](../BACKLOG.md) (from `P0027`).
+  are in [measurement questions](../verification/benchmarks/README.md#measurement-questions) (from `P0027`).
 
 ### Artifact verification discipline (harvested from `P0023`)
 
@@ -801,7 +801,7 @@ contracts were condensed; the retained findings became rules in those contracts.
 - Rejected: rebuilding what already exists (snapshot publishing, API diff), writing the
   cache-overwrite guess as fact before confirming the mechanism, and any automatic deploy.
 
-The remaining verification tasks are in [BACKLOG.md](../BACKLOG.md).
+The remaining verification tasks are in [release checks](../contributing/operations.md#release-verification-questions).
 
 ### Agent workflow kept out of the repository (2026-12-05, maintainer decision)
 
@@ -844,26 +844,26 @@ The temporary `design/analysis/` drafts were removed before the `v0.4.0` release
 Their conclusions are either already represented by the current contracts and decision entries,
 remain as explicit proposals under `design/proposal/`, or are non-authoritative review and
 marketing material with no product contract. The cleanup does not close or approve any proposal:
-unresolved directions remain in `BACKLOG.md` or their proposal files, while `ADR` and verification
+unresolved directions remain in the owning guides or their proposal files, while `ADR` and verification
 records remain the durable history.
 
 Historical observations are not current defect evidence, and a carried item is not approved work.
 
 | Input | Where its conclusions went |
 |---|---|
-| Core concept, source-only, and contract-informed audits (2026-10-04, 2026-10-06) | Runner interrupt handoff, refill thread, terminal submission, negative clocks, and log recovery are fixed in the current contracts. Public API counter-evidence went to `proposal:P0002` (its token consolidation landed in the cancellation model; its `valuesResult` candidate, split out as `proposal:P0042`, was rejected: see "API surface reduction: retained after evaluation"); executor lifecycle and wrapper identity to [BACKLOG.md](../BACKLOG.md) (from `P0021`); internal protocol candidates to `P0006` (deferred); documentation items to [BACKLOG.md](../BACKLOG.md) (from `P0022`) |
+| Core concept, source-only, and contract-informed audits (2026-10-04, 2026-10-06) | Runner interrupt handoff, refill thread, terminal submission, negative clocks, and log recovery are fixed in the current contracts. Public API counter-evidence went to `proposal:P0002` (its token consolidation landed in the cancellation model; its `valuesResult` candidate, split out as `proposal:P0042`, was rejected: see "API surface reduction: retained after evaluation"); executor lifecycle and wrapper identity to [measurement questions](../verification/benchmarks/README.md#measurement-questions) (from `P0021`); internal protocol candidates to `P0006` (deferred); documentation items to [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) (from `P0022`) |
 | Core enhancement and design opportunity reviews (2026-10-06, 2026-10-08) | Request cancellation landed as `cancelOn`; shared budget is `P0004` (deferred), subtree confirmation `P0005` (deferred), drain diagnostics `P0008` (deferred), named terminal input `P0009` (deferred) |
-| Documentation, doc-value, and decision-brief audits (2026-10-08, 2026-10-09) | Concrete defects fixed (see the proposal defect audit row below); remaining maintenance in [BACKLOG.md](../BACKLOG.md) (from `P0022`). Reduction verdicts from an audit do not decide for the maintainer |
-| Proposal defect audit, `P0001`-`P0019` (2026-10, formerly `confirmed-proposal-defects.md`) | Only reachable failures or contradictions of active contracts were fixed. Landed: interrupted-caller failure reads (`P0014`, [interruption-contract.md](interruption-contract.md#state-query-methods)); the TIMEOUT listener registered before the redundant-bind skip (`P0015`, [task-group-cancellation.md](task-group-cancellation.md)); null-mapper rejection before admission (`P0010`, [task-group-submission.md](task-group-submission.md#batch-call-arguments)); recipe, IO-teaching, and test-name fixes (`P0011`, [extension-and-wrapping.md](extension-and-wrapping.md#self-wrapping-rules) and the naming convention); obsolete pointers and caller-responsibility Javadoc (`P0012`, [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)); the snapshot summary distinguishing gate from deploy (`P0018`, Current Development Line in operations); `P0016` (report-listener error diagnostics) landed in the request-level task graph and its rule ended with that mechanism when `proposal:P0026` replaced it (the executor wait graph announces off the admission thread and keeps no report listeners), and `P0019` as `ImmediateResult.fold`/`successful()`. `P0003` was already fixed in the baseline. The other proposals were deferred as new capabilities or for lack of a measured failure; their entries are above, with remaining directions in [BACKLOG.md](../BACKLOG.md) (from `P0021`-`P0023`, `P0027`, `P0029`, `P0030`) |
-| Comment and Javadoc audits (2026-10-09) | Gates rejected above; layering in [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); test remainder in [BACKLOG.md](../BACKLOG.md) (from `P0029`). Comment density and zero call sites are not evidence for deleting concurrency knowledge or public capability |
+| Documentation, doc-value, and decision-brief audits (2026-10-08, 2026-10-09) | Concrete defects fixed (see the proposal defect audit row below); remaining maintenance in [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) (from `P0022`). Reduction verdicts from an audit do not decide for the maintainer |
+| Proposal defect audit, `P0001`-`P0019` (2026-10, formerly `confirmed-proposal-defects.md`) | Only reachable failures or contradictions of active contracts were fixed. Landed: interrupted-caller failure reads (`P0014`, [interruption-contract.md](interruption-contract.md#state-query-methods)); the TIMEOUT listener registered before the redundant-bind skip (`P0015`, [task-group-cancellation.md](task-group-cancellation.md)); null-mapper rejection before admission (`P0010`, [task-group-submission.md](task-group-submission.md#batch-call-arguments)); recipe, IO-teaching, and test-name fixes (`P0011`, [extension-and-wrapping.md](extension-and-wrapping.md#self-wrapping-rules) and the naming convention); obsolete pointers and caller-responsibility Javadoc (`P0012`, [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)); the snapshot summary distinguishing gate from deploy (`P0018`, Current Development Line in operations); `P0016` (report-listener error diagnostics) landed in the request-level task graph and its rule ended with that mechanism when `proposal:P0026` replaced it (the executor wait graph announces off the admission thread and keeps no report listeners), and `P0019` as `ImmediateResult.fold`/`successful()`. `P0003` was already fixed in the baseline. The other proposals were deferred as new capabilities or for lack of a measured failure; their entries are above, with remaining directions in [measurement questions](../verification/benchmarks/README.md#measurement-questions), [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups), [release checks](../contributing/operations.md#release-verification-questions) and [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups) (from `P0021`-`P0023`, `P0027`, `P0029`, `P0030`) |
+| Comment and Javadoc audits (2026-10-09) | Gates rejected above; layering in [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); test remainder in [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups) (from `P0029`). Comment density and zero call sites are not evidence for deleting concurrency knowledge or public capability |
 | Task-graph snapshot and convergence-lock drafts (2026-10-27) | Both implemented. Rejected: inlining TTL capture-replay-restore into `ScopedCallable` (it would hand-write the TTL contract and lose the `TtlEnhanced` marker) and letting `Transmitter.registerThreadLocal` manage `TaskExecutionContext` / `SubmissionScope` (both deliberately do not cross threads; automatic replay would let an inner task inherit the outer context) |
 | Over-design analyses (2026-09-28, 2026-10-02) | Landed deletions include task-side cycle queries, the label-graph fallback, the resident refill thread, `ActionGate`, executor tags, and forwarding layers. Internal F6-F8 residue is in `P0006` (deferred) |
 | Session issue candidates (2026-10-10) | The two-read contradiction exists only on package-private live types, while the frozen `ImmediateResult` is consistent, so it is not filed |
-| Kimi review of the 0.3.0 snapshot and the follow-up verification (2026-10-14) | Handled by issues #45-#47 and #49; the throwing-`Function` item was rejected above; the residue is BACKLOG O-13 |
+| Kimi review of the 0.3.0 snapshot and the follow-up verification (2026-10-14) | Handled by issues #45-#47 and #49; the throwing-`Function` item was rejected above; the residue is [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) |
 | OpenTelemetry sessions (2026-10-09/10) | Unexecuted SDK and agent verification is `P0013` (deferred). Withdrawn as unproven: "the agent works everywhere", "propagation always duplicates spans", "OTel necessarily violates TTL I3" |
-| PR #56 reland branches | The checkpoint `TIMEOUT` escalation gap was reproduced and fixed in [task-group-cancellation.md](task-group-cancellation.md); the RUNNING-clock fallback is a new policy choice in `P0020` (deferred), not a proven defect. Failure-read and interruption regressions were fixed in [interruption-contract.md](interruption-contract.md); a single classification carrier remains a `P0006` (deferred) candidate. The O-13/O-14 teaching items (empty `failedTaskResult()` for a pure timeout, ambiguous `FAIL_FAST` history) are in [BACKLOG.md](../BACKLOG.md) (from `P0022`) with current semantics kept |
-| OSS audits (2026-10-09) | Adoption path in `P0017` (deferred), artifact verification in [BACKLOG.md](../BACKLOG.md) (from `P0023`). The session harvest above covers benchmark scope. `closeAndAwait` only joins two existing steps without removing a failure mode, so no new API |
-| SSOT audit, question 2 (2026-10-29) | MkDocs `edit_uri` stays `edit/main/docs/`, because the site is published only from `main`; the follow-up about publishing-time link flipping is BACKLOG O-18 |
+| PR #56 reland branches | The checkpoint `TIMEOUT` escalation gap was reproduced and fixed in [task-group-cancellation.md](task-group-cancellation.md); the RUNNING-clock fallback is a new policy choice in `P0020` (deferred), not a proven defect. Failure-read and interruption regressions were fixed in [interruption-contract.md](interruption-contract.md); a single classification carrier remains a `P0006` (deferred) candidate. The O-13/O-14 teaching items (empty `failedTaskResult()` for a pure timeout, ambiguous `FAIL_FAST` history) are in [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) (from `P0022`) with current semantics kept |
+| OSS audits (2026-10-09) | Adoption path in `P0017` (deferred), artifact verification in [release checks](../contributing/operations.md#release-verification-questions) (from `P0023`). The session harvest above covers benchmark scope. `closeAndAwait` only joins two existing steps without removing a failure mode, so no new API |
+| SSOT audit, question 2 (2026-10-29) | MkDocs `edit_uri` stays `edit/main/docs/`, because the site is published only from `main`; the follow-up about publishing-time link flipping is a deferred site migration question in [release checks](../contributing/operations.md#release-verification-questions) |
 
 ## Deferred questions
 

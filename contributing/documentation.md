@@ -233,3 +233,22 @@ to meet a line target was rejected because brevity must not change the delivery 
 Tracking the maintainer's skills in the repository was rejected because it pointed every
 contributor at one workflow and forced every worktree to carry it. A committed hook for local
 extensions was rejected because each harness already reads an untracked local instruction file.
+
+## Documentation follow-ups
+
+When updating the corresponding subject, check these outstanding questions from P0022.
+Remove a question once the owning document and its examples resolve it.
+
+- Check task-group cancellation and lifecycle docs for retired listeners,
+  direct CANCELLED observations and stale resolve signatures. Distinguish exit
+  confirmation from observation publication and keep one source for each rule.
+- Check whether failure is limited to user and submission failures in `task-group-api-and-options.md`. Show nested
+  checked batch and unchecked group exception reads without adding throwing callbacks.
+- Explain why a pure timeout can leave `failedTaskResult()` empty and why
+  `ABORTED_BY_FAIL_FAST` covers both cancelled runs and unsubmitted tasks.
+- Check suspect 0.2 changelog entries against introducing commits. Move 0.3
+  items and remove duplicates. Leave published typos alone.
+- Link `design/runner-interrupt-explainer.html` as teaching material or retire it.
+- Share a useful compilable example with the demo or consumer without copying the entire API.
+- Check that user guides describe `SubmissionException` as package-private.
+- Review frontmatter, overlapping graveyard content and bilingual differences for unique value.

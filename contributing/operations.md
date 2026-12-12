@@ -57,3 +57,30 @@ Read only the section matching the operation. This is not authorization to relea
   authorizes a run and `needs-decision` vetoes one. The runner is optional:
   nothing in the normal flow depends on it. Its trust boundary, labels, and
   gates are in `design/issue-automation.md`.
+
+## Release verification questions
+
+Recheck these points against the release candidate before relying on a prior result.
+
+- Compare jar SHA-256 and cache restore order across JDK 25 install and Java 8
+  execution in current CI before attributing differences to cache overwrites.
+- Reuse docs, format and Java 8 consumer results for release. Verify isolated
+  resolution from Central after publication and record status, version and source revision.
+- Match consumer sources to the stable version checked by `scripts/verify-maven-central.sh`.
+- Pin Actions revisions and align the POM SCM tag with source. Compare two
+  clean builds for reproducibility claims and require a real JPMS consumer before naming a module.
+
+## Site migration
+
+- Plan the docs-site move off Material for MkDocs before its end of life on
+  2027-05-05 (https://zensical.org/upcoming-changes/). Its successor, Zensical,
+  cannot build this site yet: it does not support `mkdocs-static-i18n`, which
+  builds the `en`/`zh` folders, the `zh` navigation, and the language switch
+  (https://github.com/zensical/backlog/issues/1, open as of 2026-12-06). Its
+  search engine replaces the Lunr-based plugin and takes the search language
+  from `theme.language`, so check Chinese search quality. Until then, keep
+  taking 9.8.x security patches. When that backlog item lands, run `zensical
+  build` on a branch and compare both locales' pages, navigation, search, and
+  the `zh-CN` redirects. Re-check by 2027-03 at the latest. If i18n support is
+  still missing, choose between pinning the last Material release, splitting the
+  build per locale, and another multilingual generator.

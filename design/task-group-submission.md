@@ -188,7 +188,7 @@ caller violation; it MUST NOT be wrapped into a `USER_CODE_FAILURE`. Validation 
 then the function, and only then enters runtime admission and inherited-timeout validation,
 consistent with mapAndCombine's non-null argument handling. Null elements still mean an empty
 batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic directions are in
-[BACKLOG](../BACKLOG.md) (from `P0021`).
+[measurement questions](../verification/benchmarks/README.md#measurement-questions) (from `P0021`).
 
 ## 9. The single-task run kernel's reuse boundary
 

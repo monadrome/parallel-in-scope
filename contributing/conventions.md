@@ -110,3 +110,22 @@ Java-specific bullets apply only to Java.
 - The project does not maintain migration guides: each breaking change carries
   its migration action in its changelog entry, which must be self-contained.
   Migration guides published for released versions are frozen dated records.
+
+## Test and static analysis follow-ups
+
+Recheck these questions when touching the associated helper, rule or fixture.
+
+- Review ownership of the `CancellationTokenTest` wait helper and the
+  convergence/`CheckpointsOutcome` helper docs (P0029).
+- Check disputed `TaskFutureTest` negative assertions against the emitter and
+  adjacent checks. Demonstrate regression detection or document removal (P0029).
+- Verify and clean test usages before considering raising `MustBeClosedChecker` above WARN (P0030).
+- Before proposing `RestrictedApi`, identify allowed tests and production delegation paths (P0030).
+- Measure additional findings before extending `CheckReturnValue` from types to packages (P0030).
+- Decide annotations for `submissionExecutorIsAdapter` and `TaskExecutionContext`
+  timing queries and when callers may ignore `awaitQuiescence` or `awaitExecutionExit` (P0030).
+- In `scripts/tests/test_check_proposal.py`, use a literal English fixture or
+  assert that the replacement changed `VALID` (refactoring review R7/T2).
+- Before 1.0 and after large core refactors, recheck internal comments against
+  `verification/comment-burn-down-2026-11.md`. Include later edits and revisit
+  which claims readers can infer from the current code.
