@@ -1,10 +1,10 @@
 # 线程池如何互相等待
 
-## C1. 两个线程都在等自己的子任务 <a id="cycle"></a>
+## C1. 唯一的线程在等子任务 <a id="cycle"></a>
 
-[C1 测试](../../../src/test/java/demo/article/C1_ThreadPoolDeadlockTest.java)
-让固定池里的两个外层任务各提交子任务，再同步等结果。两个线程都被占用，
-子任务只能排队。此时 CPU 可能很空闲，线程 dump 显示 `Future.get()` 等待，
+[C1 测试](../../../src/test/java/demo/article/C1_ThreadPoolDeadlockTest.java)中，
+外层任务占住固定池的唯一线程，向同一个池提交子任务，再等它返回。
+子任务只能排队，直到外层等待超时。此时 CPU 可能很空闲，线程栈显示 `Future.get()` 等待，
 未必出现 `BLOCKED`。
 
 把内外层分到不同的池，并确保内层不会反过来等外层。滑动窗口能控制在途任务数，
@@ -20,7 +20,7 @@ assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
 ## C2. 固定池和缓存池的区别 <a id="pools"></a>
 
 [C2 测试](../../../src/test/java/demo/article/C2_CachedVsFixedPoolTest.java)
-在两类线程池上执行同样的嵌套调用。
+让两个外层任务各自在同一个池里提交并等待子任务。
 
 | 线程池 | 工作线程全忙时 |
 |---|---|

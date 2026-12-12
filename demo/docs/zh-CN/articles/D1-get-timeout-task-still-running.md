@@ -2,14 +2,14 @@
 
 ## D1. `get(timeout)` 到期后 <a id="wait"></a>
 
-两个工作线程各执行一个耗时五秒的任务。对每个 future 依次调用
+两个工作线程各执行一个耗时三秒的任务。对每个 future 依次调用
 `get(500, TimeUnit.MILLISECONDS)`，调用方可能共等一秒，两个任务仍占着线程。
 [D1 测试](../../../src/test/java/demo/article/D1_GetTimeoutStillRunningTest.java)
 先观察超时后的两个任务自然完成，再换成共享 500 毫秒预算的批次。
 
 ```java
 TaskBatchResult<Integer> batch = par.map(Arrays.asList(1, 2), id -> {
-    Checkpoints.checkSleep(Duration.ofSeconds(5));
+    Checkpoints.checkSleep(Duration.ofSeconds(3));
     return id;
 }, BatchOptions.timeout("wait", Duration.ofMillis(500)).parallelism(2));
 ```
