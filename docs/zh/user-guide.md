@@ -143,7 +143,7 @@ Report report = run.terminalValueOrThrow();
 `ABORTED_BY_FAIL_FAST` 取消汇总。`terminalValueOrThrow()` 先检查元素，避免汇总取消掩盖原始失败。
 汇总结果上的 `executionExitConfirmed()` 和 `unexitedExecutions()` 覆盖两个阶段。
 
-若 `cancelOn` 信号取消了汇总任务，`elements.termination()` 报告 `CANCELLED`，原因为
+若 `cancelOn` 信号取消了正在运行的汇总任务，`elements.termination()` 报告 `CANCELLED`，原因为
 `CANCELLED_BY_CALLER`。各项价格都已成功取得，因此 `elements.orThrow()` 正常返回，
 `elements.valuesOrThrow()` 仍可读取所有价格。要同时检查汇总结果，请调用 `run.orThrow()`
 或 `run.terminalValueOrThrow()`。
