@@ -123,6 +123,11 @@ jobs:
       - name: Verify library bytecode targets Java 8
         run: python3 scripts/check-java-bytecode.py core/target/classes --release 8
 
+      - name: Smoke-test the benchmarks against the library just installed
+        run: |
+          mvn -B -ntp -Pbenchmarks -pl verification/benchmarks spotless:check package
+          java -jar verification/benchmarks/target/benchmarks.jar -foe true -f 1 -wi 0 -i 1 -r 100ms
+
       - name: Verify scheduled adoption compiler diagnostics
         run: python3 scripts/check-adopt-compile-contract.py
 
