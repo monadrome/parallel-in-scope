@@ -24,8 +24,8 @@ import org.slf4j.LoggerFactory;
  *
  * <ol>
  *   <li>Submits an initial batch equal to {@code parallelism} on the calling thread
- *   <li>Claims the next element for every completion event of a submitted element — the completion
- *       listener itself performs the refill, so no framework thread parks waiting for work
+ *   <li>Returns a slot on each completion and requests a refill. A handoff already in progress can
+ *       use that slot in the same loop, so no framework thread parks waiting for work
  *   <li>Stops claiming when the batch is cancelled, a handoff fails, or every element is claimed
  * </ol>
  *
