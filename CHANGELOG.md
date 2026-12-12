@@ -4,6 +4,9 @@
 
 ### Added
 
+- Add [JMH benchmarks](verification/benchmarks/README.md) for synchronous batches, task groups,
+  and reads of frozen group results. Run them with the opt-in `benchmarks` Maven profile.
+
 - Add `Par.raceK(k, elements, function, options)` and its frozen result `BatchRaceResult`: the
   first `k` successful elements win, and every unfinished element is cancelled with
   interruption. A won race's `termination()` is `SUCCESS`, and the cancelled elements read the new
