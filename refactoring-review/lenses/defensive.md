@@ -104,8 +104,8 @@ as a finding for code review, not as a refactoring, and give it tier `T2`.
   `AGENTS.md` allows `0.x` breaks without compatibility shims.
 - Move: Remove Dead Code; update every caller and record a public break in the changelog and
   migration notes.
-- Suppress: a transition the user or a `design/` proposal explicitly requested; JDK-parity members
-  in `queue/`; third-party mandated names.
+- Suppress: a transition explicitly requested by the user or a `design/` proposal, or a name
+  mandated by a third party.
 - Tier: `T2` public or protected; `T0` or `T1` otherwise.
 - mechanizable: partly (`@Deprecated` added in the diff)
 

@@ -43,8 +43,7 @@ the ladder directly.
 - Move: name the higher construct that replaces it.
 - Tier: `T2` for code that existed before the change; `T1` for code the change introduced, when the
   replacement keeps the observable protocol.
-- Suppress: JDK-mandated signatures (`synchronized` on a `Throwable.fillInStackTrace` override);
-  JDK-port parity in `queue/`.
+- Suppress: JDK-mandated signatures (`synchronized` on a `Throwable.fillInStackTrace` override).
 - mechanizable: partly (a source check can ban `synchronized` blocks outright)
 
 ### C02 One logical state spread across several atomics
