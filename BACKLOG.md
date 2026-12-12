@@ -1,68 +1,9 @@
 # Backlog
 
-Changes planned before a specific release. Landed items are removed rather
-than struck through; the changelog and Git history keep the record. Open
-design questions live in `design/proposal/`, not here. Entries cite the
-retired inventory ids once for traceability.
+Remove completed tasks. Keep open designs in `design/proposal/`.
 
-## Maintenance and verification (no release target)
+## Site migration
 
-Each entry is a verification or maintenance task, not an open design question;
-entries harvested from reclassified proposals cite the retired proposal id.
-
-- Re-verify the bare-vs-TTL-wrapper identity probe against the current
-  runtime-level executor wait graph: one pool registered both bare and
-  TTL-wrapped is two executor identities, so a missing cycle between them
-  reflects the identity contract, not the absence of starvation. Any change to the
-  resource-identity projection is a separate contract decision (was P0021).
-- Clarify borrowed-executor shutdown ordering (runtime close, awaitQuiescence,
-  then pool shutdown) in user-facing docs before evaluating any fast
-  stable-shutdown diagnosis; a shutdown preflight is not race elimination
-  (was P0021).
-- Measure TTL capture cost, preparation retention, simultaneous timeout
-  expiry, blocked logging backends, and cancellation-dispatch latency before
-  writing performance numbers about full preparation or the sliding window;
-  the window is not a global request or memory bound (was P0021).
-- Review task-group-cancellation and task-group-lifecycle for stale claims:
-  removed listener/direct-CANCELLED observation wording, the resolve-signature
-  enumeration, and conflation of execution-exit confirmation with observation
-  publication; keep cancellation and observation single-sourced (was P0022).
-- Review the over-strong "failure only means user/submission failure" wording
-  in task-group-api-and-options and explain nested checked (batch) versus
-  unchecked (group) exception reads with concrete consuming code; do not add
-  a throwing-callback family to unify the surface (was P0022).
-- Teach in the user guide that an empty batch `failedTaskResult()` for a pure
-  timeout does not mean all tasks succeeded, and that `ABORTED_BY_FAIL_FAST`
-  covers both ran-then-cancelled and never-submitted elements, so the
-  termination alone cannot reconstruct execution history (was P0022).
-- Verify CHANGELOG entries for 0.3 development items misplaced in the 0.2
-  section against their introducing commits, de-duplicate, and re-home them;
-  published wording typos stay (was P0022).
-- Decide whether `design/runner-interrupt-explainer.html` stays as reachable
-  teaching material or is deleted (was P0022).
-- Co-source compilable documentation examples with the demo/consumer where a
-  narrow sample shows real value, instead of a full-surface API cache
-  (was P0022).
-- Re-check user-guide wording that names the package-private
-  `SubmissionException`; user docs must not present package-private types as
-  user-facing API (was P0022).
-- Handle the zh philosophy int-code narrative, the frontmatter and duplicate
-  graveyard overlap, and the docs bilingual length differences by content
-  value (was P0022).
-- Verify jar identity in the CI Java 8 job across the JDK 25 install and the
-  JDK 8 switch (SHA-256 output and cache-restore order); the historical
-  cache-overwrite explanation needs current runs, not old logs (was P0023).
-- Make the release path reuse the documentation, format, and real Java 8
-  consumer results, and add a post-release isolated-resolution smoke proving
-  Central serves the deployed artifact; record actual status, version, and
-  source revision — a successful deploy summary is not download evidence
-  (was P0023).
-- Keep consumer sources aligned with the API generation they verify, so
-  `scripts/verify-maven-central.sh` can check old stable coordinates without
-  compiling mismatched sources (was P0023).
-- Pin GitHub Actions revisions, align the POM SCM tag with source identity,
-  and decide Automatic-Module-Name only when a real JPMS downstream exists;
-  reproducibility claims need two clean rebuilds compared (was P0023).
 - Plan the docs-site move off Material for MkDocs before its end of life on
   2027-05-05 (https://zensical.org/upcoming-changes/). Its successor, Zensical,
   cannot build this site yet: it does not support `mkdocs-static-i18n`, which
@@ -75,33 +16,59 @@ entries harvested from reclassified proposals cite the retired proposal id.
   the `zh-CN` redirects. Re-check by 2027-03 at the latest. If i18n support is
   still missing, choose between pinning the last Material release, splitting the
   build per locale, and another multilingual generator.
+
+## Executors and performance (P0021, P0027)
+
+- Repeat the wait-graph probe with one pool registered bare and TTL-wrapped.
+  Two identities can hide starvation. Changing identity requires a contract decision.
+- Before publishing preparation or sliding-window numbers, measure TTL capture,
+  preparation retention, simultaneous timeouts, blocked logging and cancellation-dispatch latency.
+  The window bounds neither total requests nor memory.
 - Measure before choosing any of: a shared name index for
   `TaskGroupResult`/`GroupValues` lookups, cached `terminationKindCounts`,
   member-value double-fold elimination, or derived projections for frequent
   graph queries. No caching or index without current-version measurements;
   linear lookup in small groups is not a proven regression (was P0027).
+
+## Documentation (P0022)
+
+- Check task-group cancellation and lifecycle docs for retired listeners,
+  direct CANCELLED observations and stale resolve signatures. Distinguish exit
+  confirmation from observation publication and keep one source for each rule.
+- Check whether failure is limited to user and submission failures in `task-group-api-and-options.md`. Show nested
+  checked batch and unchecked group exception reads without adding throwing callbacks.
+- Explain why a pure timeout can leave `failedTaskResult()` empty and why
+  `ABORTED_BY_FAIL_FAST` covers both cancelled runs and unsubmitted tasks.
+- Check suspect 0.2 changelog entries against introducing commits. Move 0.3
+  items and remove duplicates. Leave published typos alone.
+- Link `design/runner-interrupt-explainer.html` as teaching material or retire it.
+- Share a useful compilable example with the demo or consumer without copying the entire API.
+- Check that user guides describe `SubmissionException` as package-private.
+- Review frontmatter, overlapping graveyard content and bilingual differences for unique value.
+
+## Build and release (P0023)
+
+- Compare jar SHA-256 and cache restore order across JDK 25 install and Java 8
+  execution in current CI before attributing differences to cache overwrites.
+- Reuse docs, format and Java 8 consumer results for release. Verify isolated
+  resolution from Central after publication and record status, version and source revision.
+- Match consumer sources to the stable version checked by `scripts/verify-maven-central.sh`.
+- Pin Actions revisions and align the POM SCM tag with source. Compare two
+  clean builds for reproducibility claims and require a real JPMS consumer before naming a module.
+
+## Tests and static analysis
+
 - Review ownership of the `CancellationTokenTest` wait helper and the
-  convergence/`CheckpointsOutcome` helper documentation (was P0029).
-- Rule on `TaskFutureTest` placeholder negative assertions against the real
-  emitter and neighboring behavior assertions: prove they detect regressions
-  or record the deletion reason; the historical audits disagree, so neither
-  is authoritative (was P0029).
-- Verify and clean the `MustBeClosedChecker` test usages, then evaluate
-  raising the check from WARN (was P0030).
-- If `RestrictedApi` is proposed, first name the test allowlist and the
-  production delegation call paths (was P0030).
-- Package-level `CheckReturnValue` needs fresh real-hit evidence over the
-  current class/interface-level rules (was P0030).
-- Decide the annotation use for `submissionExecutorIsAdapter` and
-  `TaskExecutionContext` timing queries, and the ignore policy for
-  `awaitQuiescence`/`awaitExecutionExit` boolean results (was P0030).
-- Replace the derived `VALID_EN = VALID.replace(...)` fixture in
-  `scripts/tests/test_check_proposal.py` with a literal English fixture, or
-  assert the replacement happened, so the English-heading case cannot
-  silently pin the Chinese fixture (was refactoring-review R7/T2).
-- Re-run the internal-comment burn-down on the core sources before the 1.0
-  release and after any large refactor of `core/src/main/java`: renames and
-  restructures change what is derivable from code, so deleted claims can
-  become load-bearing and kept ones derivable. The adjudication baseline
-  through 2026-11 is `verification/comment-burn-down-2026-11.md`; comments
-  added or modified since are unadjudicated.
+  convergence/`CheckpointsOutcome` helper docs (P0029).
+- Check disputed `TaskFutureTest` negative assertions against the emitter and
+  adjacent checks. Demonstrate regression detection or document removal (P0029).
+- Verify and clean test usages before considering raising `MustBeClosedChecker` above WARN (P0030).
+- Before proposing `RestrictedApi`, identify allowed tests and production delegation paths (P0030).
+- Measure additional findings before extending `CheckReturnValue` from types to packages (P0030).
+- Decide annotations for `submissionExecutorIsAdapter` and `TaskExecutionContext`
+  timing queries and when callers may ignore `awaitQuiescence` or `awaitExecutionExit` (P0030).
+- In `scripts/tests/test_check_proposal.py`, use a literal English fixture or
+  assert that the replacement changed `VALID` (refactoring review R7/T2).
+- Before 1.0 and after large core refactors, recheck internal comments against
+  `verification/comment-burn-down-2026-11.md`. Include later edits and revisit
+  which claims readers can infer from the current code.
