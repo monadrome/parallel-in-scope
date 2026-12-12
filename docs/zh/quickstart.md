@@ -39,5 +39,5 @@ try {
 顶层批次必须指定超时。嵌套调用可以用 `BatchOptions.inheritTimeout("squares")` 继承外层截止时间。
 在应用中复用运行时，停机时再关闭。
 
-要同时加载用户和账户等不同数据，见[一次性任务组](user-guide.md#task-group)。
+要同时加载用户和账户等不同数据，见[一次性任务组](https://monadrome.github.io/parallel-in-scope/zh/user-guide/#task-group)。
 [交互演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)（英文）可观察失败、超时和滑动窗口如何相互影响。

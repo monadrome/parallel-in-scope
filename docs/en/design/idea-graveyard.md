@@ -1,6 +1,6 @@
 # Idea Graveyard
 
-These features were considered or removed. The [Chinese catalog](https://monadrome.github.io/parallel-in-scope/zh/design/idea-graveyard/)
+These features were considered or removed. The [Chinese catalog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/docs/zh/design/idea-graveyard.md)
 has the full rationale. For changes between releases, see [Upgrading](../index.md#upgrades).
 
 ## Configurable failure policies

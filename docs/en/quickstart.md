@@ -40,5 +40,5 @@ Set an explicit timeout for a top-level batch. Inside a task, `BatchOptions.inhe
 can reuse the enclosing deadline. In an application, reuse the runtime and close it at shutdown.
 
 For different operations such as loading a user and an account together, use a
-[one-shot group](user-guide.md#task-group). The [interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
+[one-shot group](https://monadrome.github.io/parallel-in-scope/user-guide/#task-group). The [interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 shows how failure, deadlines and the submission window interact.
