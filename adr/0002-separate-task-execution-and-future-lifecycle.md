@@ -32,6 +32,9 @@
 > `ConcurrentLimitExecutor` by `SlidingWindowSubmitter`, and the `TaskScopeTl`/`ThreadRelay`
 > context by `TaskExecutionContext`, handed to `ScopedCallable` explicitly at submission while
 > `TtlCallable` relays the remaining transmittable values.
+>
+> Update (2026-12-12) — [the scoped wrapper](../design/extension-and-wrapping.md#why-the-scoped-wrapper-takes-a-single-snapshot)
+> now relays those values through TTL's `Transmitter`. The executor still receives the future.
 
 ## Context
 
