@@ -97,8 +97,12 @@ class SlidingWindowSubmitterTest {
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(3));
         try {
             SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, context(3, 3));
-            assertThat(submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3))
-                            .results())
+            TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3));
+
+            // A full initial window returns an already completed signal without a refill count.
+            assertThat(batch.submitCanceller().isDone()).isTrue();
+            assertThat(batch.submitCanceller().get(1, TimeUnit.SECONDS)).isNull();
+            assertThat(batch.results())
                     .extracting(f -> f.get(1, TimeUnit.SECONDS))
                     .containsExactly(1, 2, 3);
         } finally {
