@@ -403,8 +403,9 @@ TaskGroupResult<Void> prices = runtime.group("prices", Duration.ofSeconds(3))
         .runAll();
 ```
 
-- 请求来源最先触发时记为 `CANCELLED_BY_CALLER`。请求、祖先和截止时间中最先提交的取消生效。
-  `map` 和组仍优先报告已记录的失败。
+- 请求、祖先和截止时间中最先提交的取消生效。请求导致作用域取消时，作用域的 `termination()`
+  报告 `CANCELLED_BY_CALLER`。由该作用域取消的批次元素、组成员和终结任务报告
+  `CANCELLED_BY_PARENT_SCOPE`。`map` 和组仍优先报告已记录的失败。
 - 准备成功后、绑定和提交前才注册来源。已完成的来源能阻止内联执行。空批次和空组无需注册就成功，
   `mapAndCombine` 拒绝空输入。
 - 同一来源可供多次运行使用，每次正常结束时断开自己的监听连接。选项会保留来源，应随请求释放。有界清理照常进行。

@@ -221,8 +221,8 @@ The stable categories of task-level reasons are:
 
 | Category | Semantics |
 |---|---|
-| `CANCELLED_BY_CALLER` | Cancelled by the caller or a request entry |
-| `CANCELLED_BY_PARENT_SCOPE` | Propagated from an outer scope |
+| `CANCELLED_BY_CALLER` | Direct cancellation by the caller, including a [request signal](cancellation-propagation.md#explicit-request-cancellation-inputs) that cancels the scope |
+| `CANCELLED_BY_PARENT_SCOPE` | Cancellation propagated from the enclosing scope, including to tasks cancelled by that scope's request signal |
 | `DEADLINE_EXCEEDED` | The effective deadline expired |
 | `ABORTED_BY_FAIL_FAST` | A cascade triggered by a sibling failure |
 | `CANCELLED_BY_MEMBER` | A scope cancellation caused by direct member cancellation |

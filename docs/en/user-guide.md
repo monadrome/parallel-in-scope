@@ -449,9 +449,10 @@ TaskGroupResult<Void> prices = runtime.group("prices", Duration.ofSeconds(3))
         .runAll();
 ```
 
-- A winning request source records `CANCELLED_BY_CALLER`. The first committed cancellation
-  wins among request, ancestor and deadline. A recorded failure still takes precedence for
-  `map` and groups.
+- The first cancellation to commit wins among the request, an ancestor and the deadline.
+  When the request cancels the scope, the scope's `termination()` reports `CANCELLED_BY_CALLER`.
+  Elements, members and terminal tasks cancelled by that scope report
+  `CANCELLED_BY_PARENT_SCOPE`. A recorded failure still takes precedence for `map` and groups.
 - Registration follows successful preparation and precedes binding and submission. An already
   complete source prevents even inline work. Empty batches and groups succeed without
   registration. `mapAndCombine` rejects empty input.
