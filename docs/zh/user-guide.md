@@ -38,8 +38,9 @@ TaskBatchResult<Account> batch = httpPar.map(
 List<Account> accounts = batch.valuesOrThrow();
 ```
 
-- **输入**　`map` 在准备任务前对非空集合做不可变浅拷贝，拷贝期间不要修改非并发集合。
-  null 集合或空集合返回成功的空结果。含 null 元素会在执行前被拒绝。即使输入为空，null 映射函数也会在准入前被拒绝。
+- **输入**　映射函数和选项都不能为 null，截止时间来源必须有效，运行时必须开放。
+  满足这些条件时，null 集合或空集合返回成功的空结果。含 null 元素会在执行前被拒绝。
+  `map` 对输入做不可变浅拷贝，拷贝期间不要修改非并发集合。
 - **映射**　JDK `Function` 可以返回 null。受检异常需在函数内处理，需要 `Callable` 的单个任务可用单成员组。
 - **超时**　用 `BatchOptions.timeout(name, positiveDuration)`。嵌套调用也可用
   `BatchOptions.inheritTimeout(name)`。两者都受父级截止时间限制。
@@ -49,7 +50,7 @@ List<Account> accounts = batch.valuesOrThrow();
 ### `parallelism` 与滑动窗口 <a id="submission-window"></a><a id="submission-window#_1"></a>
 
 100 个输入设置 `parallelism(8)`，最多有 8 个已提交但未完成的任务，含正在运行和排队的任务。
-每完成一个就腾出一个位置。窗口外的任务尚未占用队列，但已经绑定取消关系。
+每完成一项才有空位补交，处理变慢时提交自然放慢。窗口外的任务尚未占用队列，但已绑定取消关系。
 父级取消、超时或快速失败都能阻止后续提交，无需从队列清除这些任务。
 
 窗口限制单个批次的在途任务数。信号量适合在多个调用间共享连接、文件句柄等资源的额度。

@@ -42,9 +42,10 @@ TaskBatchResult<Account> batch = httpPar.map(
 List<Account> accounts = batch.valuesOrThrow();
 ```
 
-- `map` takes a shallow immutable snapshot before preparing tasks. Keep non-concurrent
-  collections unchanged during the copy. Null or empty input succeeds with no results. Null
-  elements fail before execution. A null mapper fails before admission even for empty input.
+- Even for null or empty input, `map` requires a non-null mapper and options, a valid
+  deadline source and an open runtime. Such input then succeeds with no results. Null
+  elements fail before execution. Keep non-concurrent collections unchanged while `map`
+  takes its shallow immutable snapshot.
 - The mapper is a JDK `Function` and may return null. Handle checked exceptions inside it or use
   a one-member group for a `Callable`.
 - Choose `BatchOptions.timeout(name, positiveDuration)` or, inside a task,
@@ -56,8 +57,9 @@ List<Account> accounts = batch.valuesOrThrow();
 ### Limit submissions <a id="submission-window"></a>
 
 With 100 inputs and `parallelism(8)`, at most eight submitted tasks are outstanding, including
-queued work. Each completion frees a slot. The rest stay outside the pool but are already
-cancellable. Acquiring a semaphore inside a worker would leave the backlog in the pool.
+queued work. Each completion frees a slot, so slower tasks slow submission automatically.
+The rest stay outside the pool but are already cancellable. Acquiring a semaphore inside a
+worker would leave the backlog in the pool.
 
 Choose a window that fits downstream capacity. The default (`Integer.MAX_VALUE`, capped at batch
 size) permits submitting everything at once. A nonpositive value throws `IllegalArgumentException`.
