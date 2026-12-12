@@ -1,14 +1,19 @@
 package io.github.monadrome.parallelinscope;
 
-import com.alibaba.ttl.TtlCallable;
+import static com.google.common.base.Preconditions.checkState;
+
+import com.alibaba.ttl.TransmittableThreadLocal.Transmitter;
+import com.alibaba.ttl.spi.TtlWrapper;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Prepares scoped tasks and hands them to executors under their submission policy.
  *
- * <p>Preparation captures TTL context and attaches lifecycle observations without executing the
- * execution. Submission installs only the unit's enqueue policy; executor handoff failures are recorded
+ * <p>Preparation captures TTL context and attaches lifecycle observations without running user
+ * code. Submission installs only the unit's enqueue policy; executor handoff failures are recorded
  * without entering user code. Callers own cancellation binding and the choice of submission order.
  */
 final class TaskSubmissions {
@@ -20,7 +25,7 @@ final class TaskSubmissions {
      * thread's TTL context for replay on the worker thread.
      */
     static <V> Callable<V> wrapScoped(TaskExecutionContext taskContext, Callable<V> callable) {
-        return TtlCallable.get(new ScopedCallable<>(taskContext, callable), true, true);
+        return new CapturedTask<>(new ScopedCallable<>(taskContext, callable));
     }
 
     /**
@@ -55,6 +60,33 @@ final class TaskSubmissions {
             future.submitPrepared(executor);
         } finally {
             SubmissionScope.restore(previous);
+        }
+    }
+
+    /**
+     * Relays one independently captured TTL snapshot around a scoped task. The first call takes
+     * the snapshot before replay. Concurrent and later calls fail with {@link IllegalStateException}.
+     *
+     * @param <V> the task result type
+     */
+    private static final class CapturedTask<V> implements Callable<V>, TtlWrapper<Callable<V>> {
+        private final ScopedCallable<V> task;
+        private final AtomicReference<@Nullable Object> captured = new AtomicReference<>(Transmitter.capture());
+
+        private CapturedTask(ScopedCallable<V> task) {
+            this.task = task;
+        }
+
+        @Override
+        public V call() throws Exception {
+            Object snapshot = captured.getAndSet(null);
+            checkState(snapshot != null, "task context already consumed");
+            return Transmitter.runCallableWithCaptured(snapshot, task);
+        }
+
+        @Override
+        public Callable<V> unwrap() {
+            return task;
         }
     }
 }

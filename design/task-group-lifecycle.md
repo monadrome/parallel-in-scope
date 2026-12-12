@@ -122,10 +122,11 @@ thread; no group TTL MUST be added. The rules are in [task-graph.md](task-graph.
 
 ### 4.8 TTL boundaries
 
-Members still use `TtlCallable.get(callable, true, true)`, so the `TransmittableThreadLocal`s
-the application already has at submission are captured and restored per TTL rules. The framework
-does not promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically. A
-queued task holds a TTL snapshot — that is TTL's own retention semantics.
+Each member captures its own `TransmittableThreadLocal` snapshot at submission. The queued
+callable holds it until execution takes the snapshot or the future releases the callable.
+[The scoped wrapper](extension-and-wrapping.md#why-the-scoped-wrapper-takes-a-single-snapshot)
+uses TTL to replay the snapshot and restore the worker's bindings. The framework does not
+promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically.
 
 ## 5. Structural parent, cancellation parent, and deadline ceiling must be decoupled <a id="decoupled-parents"></a>
 
