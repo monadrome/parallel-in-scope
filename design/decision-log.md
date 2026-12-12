@@ -865,6 +865,16 @@ Historical observations are not current defect evidence, and a carried item is n
 | OSS audits (2026-10-09) | Adoption path in `P0017` (deferred), artifact verification in [release checks](../contributing/operations.md#release-verification-questions) (from `P0023`). The session harvest above covers benchmark scope. `closeAndAwait` only joins two existing steps without removing a failure mode, so no new API |
 | SSOT audit, question 2 (2026-10-29) | MkDocs `edit_uri` stays `edit/main/docs/`, because the site is published only from `main`; the follow-up about publishing-time link flipping is a deferred site migration question in [release checks](../contributing/operations.md#release-verification-questions) |
 
+### Completed Error Prone cleanup (proposal:P0003)
+
+The warning batches were addressed. The historical warning list is closed.
+For new findings, reproduce diagnostics on the current
+tree before grouping fixes. Preserve intentional identity comparisons, queue
+boundaries, asynchronous failures, cancellation, runner handoff and test
+interleavings. A condition adapter can wake on one signal and the caller still
+owns the predicate loop. Mechanical replacement or global suppression can erase a
+contract test. Verify each batch and suppress only proven false positives.
+
 ## Deferred questions
 
 These IDs are retired. The questions remain open. Check the relevant live contract
@@ -880,6 +890,8 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   comparisons invalid, and passing zero to a client may request an infinite wait.
   Resolve cross-runtime clock compatibility before prototyping. Keep the budget
   separate from mutable cancellation ownership. The sketch was never compiled.
+  Define cancellation with time left. Preserve caller interruption and exit guarantees.
+  A shared budget must not retain tasks, resources, callables or futures.
 - **proposal:P0005 • Descendant exit.** Revisit when a caller must safely release a
   resource shared with descendants after a parent exits. Register before eligibility
   and prove registration closes and descendant writes are visible to the observer.
@@ -889,6 +901,8 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   Prototype with existing exit signals. Escaped threads and asynchronous I/O fall
   outside the proposed guarantee. Changing the default wait requires latency
   migration guidance. The protocol was never verified.
+  Release exited descendants’ values, exceptions, closures and tracking trees.
+  A tracking record that keeps the resource alive defeats the safety goal.
 - **proposal:P0008 • Drain diagnostics.** Revisit if operators cannot identify a
   stuck run from aggregate counts. Count signals in their actual units. Consider
   bounded on-demand data with totals and truncation. Keeping callables, exceptions,
@@ -914,18 +928,17 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   cannot justify consolidation. If unifying terminal classification, preserve the
   settled outcome rather than rereading a token at freeze time. Replacing the
   timeout scheduler needs separate review of Guava completion ordering.
+  Recheck the F6–F8 candidates against current code. Compare MultiTaskContext and
+  token deadlines before consolidating storage. Test whether two factories can
+  replace UnitSpec and Resolution setters for batch and group. Recount FutureInspector
+  callers and compare both observation-scope lookups. A lightweight convergence
+  record could retain outcome, first failure, identity and settlement time until
+  final snapshot creation. Keep independent member deadlines in group orchestration.
 - **proposal:P0009 • Dynamic terminal inputs.** Reopen for a concrete consumer
   with a schema unknown at compile time. Typed keys address stable schemas and
   same-type reordering. String lookup validates at runtime. Reuse GroupValues
   and the prepared terminal, retain typed combine and use a distinct name to
   avoid ambiguous lambda overloads.
-- **proposal:P0003 • Error Prone cleanup.** Reproduce diagnostics on the current
-  tree before grouping fixes. Preserve intentional identity comparisons, queue
-  boundaries, asynchronous failures, cancellation, runner handoff and test
-  interleavings. A condition adapter can wake on one signal and the caller still
-  owns the predicate loop. Mechanical replacement or global suppression can erase a
-  contract test. Verify each batch and suppress only proven false positives.
-
 ### Integration and adoption
 
 - **proposal:P0013 • OpenTelemetry.** Require a concrete integration gap before
@@ -937,12 +950,19 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   executor coverage. Check baggage and parent identity for initial and refill
   work, members and both terminals. Run the agent in its own JVM and test
   thread reuse for leakage. The original SDK and agent plans were unverified.
+  Force event-driven refill and terminal submission, direct and caller-runs paths,
+  prestarted and late workers, scheduler and timeout actions. Assert exact span
+  counts. A cancelled or skipped input that never starts produces no execution span.
 - **proposal:P0017 • Adoption.** Revisit on concrete first-use or contributor
   friction. Run stable examples against downloaded artifacts with matching sources,
   verify runtime and borrowed pool shutdown and show contributors their branch
   and checks. Compare virtual threads, structured scopes and bounded cleanup
   separately. Local installation cannot demonstrate availability, and star counts
-  cannot establish usage.
+  cannot establish usage. Verify published site and demo entry points, repository
+  description, homepage and topics, private vulnerability reporting, support
+  and conduct channels. Reconcile guidance with public issues, PRs and history.
+  Adoption alone does not justify a 1.0 release, a community platform or reopening
+  benchmark, queue and comment rules.
 
 ### Historical probes requiring fresh verification
 
