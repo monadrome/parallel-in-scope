@@ -3,14 +3,13 @@ package io.github.monadrome.parallelinscope;
 import com.google.common.base.Joiner;
 import com.google.common.base.Throwables;
 import com.google.common.base.Verify;
+import com.google.common.collect.EnumMultiset;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -175,11 +174,13 @@ public final class TaskBatchResult<T> {
         if (allSuccessful) {
             return tasks.isEmpty() ? ImmutableMap.of() : ImmutableMap.of(TaskTermination.Kind.SUCCESS, tasks.size());
         }
-        EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
+        EnumMultiset<TaskTermination.Kind> counts = EnumMultiset.create(TaskTermination.Kind.class);
         for (ImmediateResult<?> result : tasks) {
-            counts.merge(result.termination().kind(), 1, Integer::sum);
+            counts.add(result.termination().kind());
         }
-        return Maps.immutableEnumMap(counts);
+        ImmutableMap.Builder<TaskTermination.Kind, Integer> totals = ImmutableMap.builder();
+        counts.forEachEntry(totals::put);
+        return totals.build();
     }
 
     /**

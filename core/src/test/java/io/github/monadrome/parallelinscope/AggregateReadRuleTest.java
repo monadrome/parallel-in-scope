@@ -2,6 +2,7 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 import com.google.common.util.concurrent.SettableFuture;
 import java.io.IOException;
@@ -379,6 +380,25 @@ class AggregateReadRuleTest {
                 .containsEntry(TaskTermination.Kind.FAILED, 1);
         assertThat(failed.failedTaskResult()).contains(failed.resultOf(summary));
         assertThatThrownBy(failed::orThrow).isSameAs(failure);
+    }
+
+    @Test
+    void mixedCountsKeepKindOrderWhenCancellationComesFirst() {
+        ImmediateResult<Integer> cancelled =
+                ImmediateResult.cancelled(CancellationReason.deadlineExceeded(), new CancellationException());
+        TaskBatchResult<Integer> batch = manual(
+                cancelled,
+                ImmediateResult.failed(FailureCause.userCodeFailure(new IOException("failed"))),
+                ImmediateResult.succeeded(1),
+                cancelled,
+                ImmediateResult.succeeded(null),
+                ImmediateResult.succeeded(3));
+
+        assertThat(batch.terminationKindCounts())
+                .containsExactly(
+                        entry(TaskTermination.Kind.SUCCESS, 3),
+                        entry(TaskTermination.Kind.FAILED, 1),
+                        entry(TaskTermination.Kind.CANCELLED, 2));
     }
 
     @Test
