@@ -103,8 +103,12 @@ class SynchronousExecutionTest {
         assertThatThrownBy(() -> group.resultOf(TaskKey.<List<Integer>>named("names")))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> group.resultOf("unknown")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> group.resultAt(-1)).isInstanceOf(IndexOutOfBoundsException.class);
-        assertThatThrownBy(() -> group.resultAt(3)).isInstanceOf(IndexOutOfBoundsException.class);
+        assertThatThrownBy(() -> group.resultAt(-1))
+                .isInstanceOf(IndexOutOfBoundsException.class)
+                .hasMessageContaining("group with 3 members");
+        assertThatThrownBy(() -> group.resultAt(3))
+                .isInstanceOf(IndexOutOfBoundsException.class)
+                .hasMessageContaining("group with 3 members");
         TaskGroupResult<Void> empty = runtime.group("empty", TIMEOUT).runAll();
         assertThat(empty.valuesOrThrow().size()).isZero();
         assertThat(empty.terminalResult()).isNull();
