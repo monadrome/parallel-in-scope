@@ -23,12 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/**
- * 批量调用最佳实践：HTTP/DB/RPC 完整方案。
- *
- * <p>三个真实场景：批量 HTTP 调用、数据库分片查询、混合 IO 调用。 每个场景都演示 parallelism 控制 + timeout 保护 + fail-fast +
- * reportString() 统计。
- */
+/** 用模拟的 HTTP、数据库和缓存调用演示快速失败与分片汇总。 */
 public class BatchBestPracticesTest {
 
     private ExecutorService pool;
@@ -49,13 +44,6 @@ public class BatchBestPracticesTest {
         pool.shutdownNow();
     }
 
-    // ==================== 场景一：批量 HTTP 调用 ====================
-
-    /**
-     * 模拟调用 10 个下游微服务，parallelism=5 保护下游，3 秒超时，fail-fast。
-     *
-     * <p>"payment" 服务快速失败（50ms），触发 fail-fast 取消剩余任务。 reportString() 应包含 FAILED 和 CANCELLED 状态。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void scenario1_batchHttpCalls() throws Exception {
@@ -80,10 +68,8 @@ public class BatchBestPracticesTest {
                 services,
                 svc -> {
                     if ("payment".equals(svc)) {
-                        // payment 快速失败，触发 fail-fast
                         throw new RuntimeException("payment service unavailable");
                     }
-                    // 模拟 HTTP 调用耗时 500ms
                     try {
                         Thread.sleep(500);
                     } catch (InterruptedException e) {
@@ -95,13 +81,10 @@ public class BatchBestPracticesTest {
                 },
                 opts);
 
-        // 等待 fail-fast 生效并取消剩余任务
         Thread.sleep(3500);
 
-        // 验证：不是所有任务都完成了（fail-fast 取消了部分）
         assertThat(completedCount.get()).as("fail-fast 应取消部分任务，不是全部完成").isLessThan(services.size());
 
-        // 验证：report 区分根失败和由 fail-fast 级联取消的兄弟任务
         String report = result.reportString();
         assertThat(report).as("report 应包含 payment 的 FAILED 状态").contains("FAILED:1");
         assertThat(report).as("report 应包含被 fail-fast 取消的任务").contains("CANCELLED:");
@@ -114,13 +97,6 @@ public class BatchBestPracticesTest {
         assertThat(failFastSiblings).as("siblings aborted by fail-fast").isEqualTo(9);
     }
 
-    // ==================== 场景二：数据库分片查询 ====================
-
-    /**
-     * 模拟 10000 条 ID 分 10 片并行查询，parallelism=3 匹配 DB 连接池。
-     *
-     * <p>每片模拟查询耗时 50ms，串行需要 500ms，并行后约 ceil(10/3)*50=200ms。 最终合并结果验证完整性。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void scenario2_dbShardQuery() throws Exception {
@@ -128,11 +104,9 @@ public class BatchBestPracticesTest {
         int shardSize = 1000;
         int parallelism = 3;
 
-        // 构造 10000 个 ID
         List<Long> allIds =
                 IntStream.rangeClosed(1, totalIds).mapToObj(Long::valueOf).collect(Collectors.toList());
 
-        // 分片：每 1000 个 ID 一片
         List<List<Long>> shards = new ArrayList<>();
         for (int i = 0; i < allIds.size(); i += shardSize) {
             shards.add(new ArrayList<>(allIds.subList(i, Math.min(i + shardSize, allIds.size()))));
@@ -144,11 +118,9 @@ public class BatchBestPracticesTest {
 
         long start = System.currentTimeMillis();
 
-        // 并行分片查询
         TaskBatchResult<List<Long>> result = par.map(
                 shards,
                 shard -> {
-                    // 模拟 DB 查询耗时 50ms
                     try {
                         Thread.sleep(50);
                     } catch (InterruptedException e) {
@@ -158,7 +130,6 @@ public class BatchBestPracticesTest {
                 },
                 opts);
 
-        // 合并分片结果
         List<Long> queriedIds = new ArrayList<>();
         for (int i = 0;
                 i
@@ -176,28 +147,18 @@ public class BatchBestPracticesTest {
 
         long elapsed = System.currentTimeMillis() - start;
 
-        // 验证结果完整性
         assertThat(queriedIds).hasSize(totalIds);
 
-        // 验证并行比串行快：串行 10*50=500ms，并行 ceil(10/3)*50≈200ms
+        // 十个分片的串行休眠总计 500 毫秒，三个并发名额可分四轮执行。
         assertThat(elapsed).as("并行分片查询 (%dms) 应快于串行 500ms", elapsed).isLessThan(500);
 
-        // 验证 report 全部成功
         String report = result.reportString();
         assertThat(report).as("所有分片查询应全部成功").contains("SUCCESS:" + shards.size());
     }
 
-    // ==================== 场景三：混合 IO 调用 ====================
-
-    /**
-     * 模拟混合 IO：HTTP + DB + 缓存，统一 5 秒超时，fail-fast。
-     *
-     * <p>5 个任务中第 3 个（模拟 HTTP 调用）快速失败， 触发 fail-fast 取消剩余未完成任务。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void scenario3_mixedIoCalls() throws Exception {
-        // 模拟混合任务：0=DB, 1=Cache, 2=HTTP(会失败), 3=DB, 4=Cache
         List<String> tasks = Arrays.asList("db-1", "cache-1", "http-1", "db-2", "cache-2");
 
         BatchOptions opts = BatchOptions.timeout("mixed-io", java.time.Duration.ofMillis(5000))
@@ -209,10 +170,8 @@ public class BatchBestPracticesTest {
                 tasks,
                 task -> {
                     if (task.startsWith("http")) {
-                        // HTTP 调用快速失败
                         throw new RuntimeException("HTTP 503 Service Unavailable");
                     }
-                    // DB 和 Cache 模拟 800ms 延迟
                     try {
                         Thread.sleep(800);
                     } catch (InterruptedException e) {
@@ -224,17 +183,13 @@ public class BatchBestPracticesTest {
                 },
                 opts);
 
-        // 等待 fail-fast 生效
         Thread.sleep(3000);
 
-        // 验证：不是全部完成
         assertThat(completedCount.get()).as("fail-fast 应取消部分任务").isLessThan(tasks.size());
 
-        // 验证 report 区分根失败和 fail-fast 级联取消
         String report = result.reportString();
         assertThat(report).as("report 应包含 HTTP 调用的 FAILED 状态").contains("FAILED:1");
         assertThat(report).as("report 应包含被取消的任务").contains("CANCELLED:");
-        // reportString 按终止归类，兄弟任务的 fail-fast 归因在各自 termination 的取消原因里
         long failFastSiblings = result.results().stream()
                 .filter(r -> r.termination().kind() == TaskTermination.Kind.CANCELLED)
                 .filter(r ->

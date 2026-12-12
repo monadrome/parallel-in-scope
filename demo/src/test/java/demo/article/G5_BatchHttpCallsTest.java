@@ -22,13 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/**
- * G5: 批量 HTTP 调用——一个超时其余继续
- *
- * <p>演示问题：CompletableFuture.allOf() 没有并发控制、没有 fail-fast、超时后任务还在跑。
- *
- * <p>演示解决：Par.map() + BatchOptions 一行搞定 parallelism + timeout + fail-fast。
- */
+/** 模拟支付请求失败，比较 allOf 和默认快速失败策略对同伴任务的影响。 */
 public class G5_BatchHttpCallsTest {
 
     private ExecutorService pool;
@@ -43,12 +37,6 @@ public class G5_BatchHttpCallsTest {
         pool.shutdownNow();
     }
 
-    /**
-     * 问题复现：CompletableFuture.allOf() 没有 fail-fast。
-     *
-     * <p>"payment" 在 10ms 内就抛了异常，但 allOf 等所有任务跑完才返回。 其余 9 个任务各 sleep 300ms，全部执行完毕后才拿到第一个异常。
-     * 没有任何任务被取消——资源白白浪费。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void allOf_noFailFast_allTasksRunDespiteEarlyFailure() throws Exception {
@@ -66,16 +54,13 @@ public class G5_BatchHttpCallsTest {
 
         AtomicInteger completedCount = new AtomicInteger(0);
 
-        // 一次性提交所有任务——没有并发控制
         List<CompletableFuture<String>> futures = services.stream()
                 .map(svc -> CompletableFuture.supplyAsync(
                         () -> {
                             try {
                                 if ("payment".equals(svc)) {
-                                    // payment 快速失败
                                     throw new RuntimeException("payment service unavailable");
                                 }
-                                // 模拟慢 HTTP 调用，每个耗时 300ms
                                 Thread.sleep(300);
                                 completedCount.incrementAndGet();
                                 return svc + ":ok";
@@ -97,30 +82,18 @@ public class G5_BatchHttpCallsTest {
         }
         long elapsed = System.currentTimeMillis() - start;
 
-        // 验证：确实拿到了 payment 的异常
         assertThat(caught).isInstanceOf(RuntimeException.class);
         assertThat(caught.getMessage()).contains("payment service unavailable");
 
-        // 验证：其余 9 个任务全部跑完了——没有 fail-fast
         assertThat(completedCount.get())
                 .as("allOf has no fail-fast: all 9 non-failing tasks still completed")
                 .isEqualTo(9);
 
-        // 验证：总耗时约 300ms（所有任务并行跑），不是 9*300ms
         assertThat(elapsed)
                 .as("All tasks ran in parallel (4-thread pool), but no cancellation")
                 .isLessThan(2000);
     }
 
-    /**
-     * 解决方法：Par.map() + BatchOptions，并发控制 + fail-fast。
-     *
-     * <p>parallelism=4 限制最多 4 个并发，滑动窗口调度。
-     *
-     * <p>"payment" 失败后，框架自动取消剩余未完成任务（fail-fast）。
-     *
-     * <p>reportString() 一行查看状态分布。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void parMap_batchHttpCalls_failFastCancelsSiblings() throws Exception {
@@ -152,10 +125,8 @@ public class G5_BatchHttpCallsTest {
                 svc -> {
                     try {
                         if ("payment".equals(svc)) {
-                            // payment 快速失败——触发 fail-fast，取消兄弟任务
                             throw new RuntimeException("payment service unavailable");
                         }
-                        // 模拟慢 HTTP 调用
                         Thread.sleep(500);
                         completedCount.incrementAndGet();
                         return svc + ":ok";
@@ -166,15 +137,12 @@ public class G5_BatchHttpCallsTest {
                 },
                 opts);
 
-        // 等待足够时间让 fail-fast 生效并取消剩余任务
         Thread.sleep(3000);
 
-        // 验证：fail-fast 生效，不是所有任务都完成了
         assertThat(completedCount.get())
                 .as("Par.map() fail-fast: not all tasks completed")
                 .isLessThan(services.size());
 
-        // 验证：report 区分根失败和由 fail-fast 级联取消的兄弟任务
         String report = result.reportString();
         assertThat(report).as("Report should show the FAILED task (payment)").contains("FAILED:1");
         assertThat(report).as("Report should show tasks cancelled by fail-fast").contains("CANCELLED:");
