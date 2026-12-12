@@ -470,8 +470,8 @@
         }
       ],
       "expect": "failure",
-      "tests": "BatchRaceKTest",
-      "note": "anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt runs the nested scope on a direct executor inside the loser."
+      "tests": "BatchRaceKTest,BatchRaceFreezeOrderTest#aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers",
+      "note": "BatchRaceFreezeOrderTest reads the child token in the loser cancellation listener. Reversing the order exposes RUNNING there, even when the inline nested scope in BatchRaceKTest finishes too late to see the gap."
     },
     {
       "id": "race-cancel-closes-tally",
