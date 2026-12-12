@@ -71,8 +71,8 @@ delete its branch once the pushed tip contains the change.
   proposals. Before landing/retiring proposals or committing/deleting analysis, read
   [documentation maintenance](documentation.md) and `design/proposal-lifecycle.md`.
   Analysis drafts are temporary inputs; commit them only when explicitly requested, under
-  `design/analysis/`. Harvest conclusions before deleting them. Dormant proposals live under
-  `design/archive/proposal/` and are not default reading.
+  `design/analysis/`. Harvest conclusions before deleting them. Preserve deferred questions and their
+  reconsideration triggers in the decision log before retiring their full text.
 
 ## Delivery Records <a id="delivery-records"></a>
 

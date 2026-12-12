@@ -7,21 +7,11 @@ no status field. The enforcement entry points are `scripts/check-design-routes.p
 
 ## 1. Locations and states
 
-Four locations hold design material; an agent's default reading path covers only the first two:
-
-- **Live contracts** (`design/*.md`): the authority on current behavior.
-- **In-flight proposals** (`design/proposal/`): directions written down but not yet landed. They
-  MUST NOT constrain current behavior.
-- **Archived proposals** (`design/archive/proposal/`): dormant directions kept as full text for
-  human reflection and history analysis. Agents MUST NOT load them by default; live documents
-  MUST NOT link to or depend on archived content. An archived file is frozen as of its archive
-  date; its outbound links and factual claims are not maintained.
-- **Decision residue** ([decision-log.md](decision-log.md)): conclusions and rejection reasons of
-  landed, rejected, superseded, or harvested directions.
-
-States move one way: in-flight → landed (harvested into contracts), in-flight → rejected (residue
-in the decision log), in-flight → archived (dormant). Archiving is not a verdict; re-entry moves a
-file back to in-flight.
+Live contracts in `design/*.md` govern behavior. In-flight proposals in
+`design/proposal/` MUST NOT constrain current behavior. The
+[decision log](decision-log.md) records conclusions and deferred questions.
+Keep the current argument in one place. Retaining an inactive copy lets outdated API
+assumptions compete with current contracts.
 
 ## 2. Intake and identity
 
@@ -80,50 +70,25 @@ of any remaining direction MUST be recorded in [decision-log.md](decision-log.md
 proposal file and route row are deleted in the same commit. A rejection MUST NOT write landing
 back-references into behavior contracts.
 
-## 4. Archive
+## 4. Deferral and reconsideration
 
-**Standard.** A proposal is archivable only when all three conditions hold:
+Review a proposal when the maintainer parks it, its question moves elsewhere or
+roughly a release cycle passes without activity. Inactivity alone MUST NOT retire it.
+Land or reject settled directions under section 3. For an open question with no work
+expected on the development line, obtain maintainer direction before deferral.
 
-1. **Open**: no conclusion has been reached — the direction is neither implemented nor decided
-   against. A concluded proposal takes the landing or rejection path instead.
-2. **Dormant**: no work or decision is expected from it in the current development line. Evidence
-   is any of: the maintainer explicitly parks it; the question it carried moved elsewhere while
-   its analysis remains worth keeping; an inactivity review finds it untouched and unreferenced
-   by current work for roughly a release cycle. Inactivity triggers a review, never an automatic
-   move.
-3. **Text worth keeping**: the full text carries analysis, evidence, or rejected alternatives
-   that decision-log residue cannot hold and that would be expensive to reconstruct. If the
-   durable content is only a conclusion plus reasons, harvest it into the decision log and delete
-   the file instead.
+In one commit, preserve the original ID in the decision log, record the problem,
+constraints, unsuitable alternatives and reasons, evidence limits, and a concrete
+trigger to reconsider. Transfer still-useful checks to the owning guide. Verify each
+unique result has a destination, update inbound references and remove the proposal
+and route row. If a result cannot be preserved, keep the proposal until it can.
+Do not keep a parallel frozen proposal. Full text ages out of sync with the API,
+while deletion without a decision record loses the reason to revisit.
 
-**Anti-criteria.** Archiving MUST NOT substitute for:
-
-- rejection — a direction judged wrong gets its reasons in the decision log; archiving it loses
-  the do-not-reopen record and invites re-proposal;
-- landing — implemented means harvested and deleted, always;
-- slimming — verbose-but-active stays active and is condensed in place;
-- work-tracking — a checklist with no open design choice goes to `BACKLOG.md` or the decision log
-  and the file is deleted; that is reclassification, not archiving.
-
-**Bias.** When uncertain between active and archived, archive: the in-flight reading path costs
-attention on every design task, and re-entry is one commit. When uncertain between archive and
-reject, reject: the rejection record is the durable asset.
-
-**Move.** The maintainer confirms each archive; an agent proposes it with the evidence (which
-dormant signal fired, why the text is worth keeping). An archive move is one commit: move the
-file to `design/archive/proposal/`, add the banner, remove the route row, and rewrite inbound
-links from live documents as plain-text archived references. The banner is a blockquote
-immediately after the title:
-
-```text
-> Archived <YYYY-MM-DD>. Reason: <one line naming the dormant signal>. Direction
-> remains open; re-entry is a maintainer decision: move back to
-> design/proposal/ and restore the route row in one commit. Content and
-> links are as of the archive date and are not maintained.
-```
-
-**Re-entry.** A maintainer decision moves the file back to `design/proposal/`, removes the
-banner, and restores the route row in one commit.
+A deferred question remains open. With maintainer direction, reopen under a fresh
+ID and route row, cite the prior ID, and test the trigger against current sources.
+This preserves historical identity without treating a previous sketch as approved.
+A checklist without a design choice belongs with its subject or in an authorized issue.
 
 ## 5. Gates and their boundaries
 
@@ -152,7 +117,8 @@ mechanism prose uses the `proposal:P<NNNN>` placeholder.
 `design/proposal/` and `design/archive/proposal/` (an archived id blocks reuse); on in-flight
 proposals only, the non-empty summary as a real section and the content bans of section 2
 (line-number citations, status sections; commit hashes are covered by
-`scripts/check-doc-refs.py`). Archived files are checked for identity only.
+`scripts/check-doc-refs.py`). Legacy archive files are checked for identity only. This compatibility check
+does not authorize new archives.
 `scripts/check-doc-refs.py` and `scripts/check-local-links.py` exempt `design/archive/` as scan
 sources, and `scripts/check-local-links.py` rejects links from live documents into the archive.
 
@@ -164,7 +130,7 @@ NOT be reported as harvest-quality or implementation-correctness verification.
 ## 6. Analysis inputs and non-goals
 
 Analysis drafts are inputs, not documents: their findings MUST be harvested item by item into
-fixes, the decision log, `BACKLOG.md`, or standalone proposals before deletion, and no full text
+fixes, the decision log, subject guides, or standalone proposals before deletion, and no full text
 is kept; the decision log records conclusions and reasons and does not link deleted drafts. When
 an untracked file has no in-repo copy and its harvest cannot be confirmed, it MUST be kept and
 the open items reported. Converting a draft into a proposal keeps the problem, the evidence
@@ -176,8 +142,7 @@ moving the summary, deleting the file, and removing the route row are already di
 by the existing gates. A script cannot prove semantic harvest, so a second edit path is not worth
 its cost. The lifecycle keeps no draft/accepted/implementing states, maintains no landed-proposal
 catalog, generates no contract text, and adds no further gate scripts beyond the two named in
-section 5. The archive directory is the single exception to the repository's no-full-text-archive
-rule, and it holds dormant proposals only; landed or rejected proposals still leave no full text.
+section 5.
 
 ## 7. Review trade-offs
 
