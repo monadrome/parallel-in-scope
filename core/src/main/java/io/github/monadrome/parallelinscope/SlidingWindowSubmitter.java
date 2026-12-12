@@ -355,11 +355,12 @@ final class SlidingWindowSubmitter<V> {
 
         private void settleFailure(Throwable failure) {
             if (settled.compareAndSet(false, true)) {
-                // Unchecked failures keep their identity for diagnostics; a checked one is wrapped.
+                // The cause-only constructor would call the executor failure's toString()
+                // before completing the signal, which can throw and strand the batch.
                 signal.setException(
                         failure instanceof RuntimeException || failure instanceof Error
                                 ? failure
-                                : new RuntimeException(failure));
+                                : new RuntimeException("Task submission failed", failure));
             }
         }
     }
