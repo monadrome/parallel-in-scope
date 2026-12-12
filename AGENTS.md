@@ -48,7 +48,8 @@ the one standing exception (Current Development Line).
 
 For **every modification**, including one delivered with `ff`, read the
 [delivery rules](contributing/delivery.md) before editing: checkout isolation, local
-verification, commits, preflight, and delivery. Read-only questions use the subject routes only.
+verification, small commits, preflight, and delivery.
+Read-only questions use the subject routes only.
 This repository tracks no agent workflow: skills, review tooling, and delivery procedures come
 from each contributor's untracked local instructions, and every workflow must satisfy the gates
 named here and in the documents these routes load.

@@ -44,6 +44,10 @@ delete its branch once the pushed tip contains the change.
 
 ## Commit And Preflight
 
+- **Keep commits small.** Give each commit one purpose. Before committing, split out any
+  change a reviewer could accept or revert independently, even within one PR. Keep the code,
+  tests, and documentation needed for a working step together. A fixed line limit can split
+  dependent edits and still allow unrelated changes. Review and verify the full change.
 - Commit only this change's files, leaving unrelated modifications/staging intact. Use
   Conventional Commits with a lowercase summary (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
 - Behavior-changing commits or PR descriptions list every contract MUST/MUST NOT added or
