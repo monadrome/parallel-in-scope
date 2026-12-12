@@ -143,7 +143,7 @@ its cost buys no new behavioral evidence. Letting diff size or the implementer a
 run was rejected because small semantic changes can be high-risk and correlated implementation
 and test assumptions are the blind spot this gate addresses.
 
-## PR Ownership <a id="pr-ownership"></a>
+## Who May Update a PR <a id="pr-ownership"></a>
 
 Check ownership before preparing changes to an existing PR, even a local rebase in a separate
 worktree. Runner branches (`auto/issue-*`) follow
@@ -186,9 +186,9 @@ If either check fails or is inconclusive, stop, report why and leave the PR and 
   1. Verify [PR ownership](#pr-ownership) first. Integrate any remote commit missing locally,
      then confirm the recorded SHA is an ancestor of the local head. Stop and report without
      pushing if integration or the ancestor test fails.
-  2. When the development tip moved, record the old base and head, rebase onto the tip, and
-     resolve conflicts in the branch's own commits. Stop and report when a resolution needs a
-     decision about another change's behavior.
+  2. If the recorded development tip is not an ancestor of the local head, record the old base
+     and head, then rebase onto that tip. Resolve conflicts only in the PR's own commits.
+     Stop and report if that requires deciding another change's behavior.
   3. When the rebase needed conflict resolution, treat the rebased range as a new change for
      review before pushing. The tier is the stricter of the branch's task route and the routes
      of the resolved paths (routes are cumulative). Review `<new base>..<new head>` at the depth that tier requires
