@@ -145,18 +145,20 @@ and test assumptions are the blind spot this gate addresses.
 
 ## Who May Update a PR <a id="pr-ownership"></a>
 
-Check ownership before preparing changes to an existing PR, even a local rebase in a separate
-worktree. Runner branches (`auto/issue-*`) follow
+For an existing PR, agents check the assignment before preparing changes and again before
+each push, PR refresh, review hand-off or requested CI watch. Runner branches (`auto/issue-*`) follow
 [issue automation](../design/issue-automation.md#execution-and-gates).
 
-1. This session must have opened the PR or received an explicit user request to make this
-   change to this specific PR. A mention, a plan to merge or a shared Git identity is insufficient.
-2. Verify that the PR's head repository is this repository. Fetch the development line and
-   PR branch. Record the development tip and remote PR head SHA.
-   Every commit in `<development tip>..<recorded remote head SHA>` and `<development tip>..HEAD`
-   on the PR branch must have this checkout's `user.email` as its author email.
+1. **Assignment.** This session must have opened the PR or received an explicit user request
+   for this task on this specific PR. A mention, a plan to merge or a shared Git identity
+   is insufficient. Stay within the assigned task.
+2. **Branch changes.** Before editing the branch or rebasing its commits in any worktree,
+   also verify that the PR's head repository is this repository. Fetch the development line
+   and PR branch. Record the development tip and remote PR head SHA. Every commit in
+   `<development tip>..<recorded remote head SHA>` and `<development tip>..HEAD` on the PR
+   branch must have this checkout's `user.email` as its author email.
 
-If either check fails or is inconclusive, stop, report why and leave the PR and branch untouched.
+If a required check fails or is inconclusive, stop, report why and leave the PR and branch untouched.
 
 ## Delivery And CI
 
@@ -183,7 +185,7 @@ If either check fails or is inconclusive, stop, report why and leave the PR and 
 - **PR rebase** <a id="pr-rebase"></a> applies only when the task includes updating the PR
   branch. Before each push, PR refresh, review hand-off, and requested CI watch during delivery,
   follow these steps.
-  1. Verify [PR ownership](#pr-ownership) first. Integrate any remote commit missing locally,
+  1. Run both [ownership checks](#pr-ownership). Integrate any remote commit missing locally,
      then confirm the recorded SHA is an ancestor of the local head. Stop and report without
      pushing if integration or the ancestor test fails.
   2. If the recorded development tip is not an ancestor of the local head, record the old base
@@ -205,7 +207,7 @@ If either check fails or is inconclusive, stop, report why and leave the PR and 
      `git push --force-with-lease=<branch>:<recorded remote head SHA>`, then refresh the PR
      description with the verification results available for the new head.
 
-  This rule authorizes that lease-guarded force push for agent-owned branches only.
+  Only branches that pass both [ownership checks](#pr-ownership) qualify for this force push.
 - **Unattended issue runner:** in `scripts/issue-agent.py` sessions, commit locally only. The
   runner pushes `auto/issue-*`, opens a PR into the current development line, and merges only
   after its own gates. Read `design/issue-automation.md`; this branch overrides direct push.
