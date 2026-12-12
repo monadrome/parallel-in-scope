@@ -1,7 +1,7 @@
 # parallel-in-scope 文档 <a id="_4"></a>
 
-[快速上手](quickstart.md)使用稳定版 `0.5.0`，[完整使用指南](user-guide.md)跟随开发分支。
-稳定版文档见[线上站点](https://monadrome.github.io/parallel-in-scope/zh/)。
+[快速上手](quickstart.md)和[线上站点](https://monadrome.github.io/parallel-in-scope/zh/)使用稳定版 `0.5.0`。
+开发版行为以[使用指南](user-guide.md)和 API 参考为准，示例用于演示。
 
 ## 使用指南
 

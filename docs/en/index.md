@@ -1,8 +1,8 @@
 # parallel-in-scope <a id="english-documentation"></a><a id="documentation-roles"></a>
 
-[Run a first batch](quickstart.md) with the stable release (`0.5.0`) or follow the
-[user guide](user-guide.md) for the development branch. The [published site](https://monadrome.github.io/parallel-in-scope/)
-covers the stable version.
+Use the [quickstart](quickstart.md) and [published site](https://monadrome.github.io/parallel-in-scope/)
+for stable `0.5.0`. On the development branch, the [user guide](user-guide.md) and API
+references define the contract. Demos illustrate it.
 
 ## User Documentation
 

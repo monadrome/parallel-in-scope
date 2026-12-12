@@ -25,4 +25,4 @@ CI passes the version it just built. `slf4j-simple` prints library diagnostics.
 
 [Quickstart](../docs/en/quickstart.md) · [User guide](../docs/en/user-guide.md) ·
 [Article catalog in Chinese](docs/zh-CN/README.md) with [executable tests](src/test/java/demo/article) ·
-[Architecture constraints](architecture-constraints.md)
+[Architecture constraints in Chinese](architecture-constraints.md)
