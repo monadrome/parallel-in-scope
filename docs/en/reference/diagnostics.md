@@ -21,9 +21,10 @@ Top-level calls and data dependencies into a combine add no waits.
 - `cyclicComponents()` lists each cyclic strongly connected component, including
   self-loops. Inspect `members()` and one `cycle()` in wait order. Aliases of the
   same executor form one node. `toString()` shows counts only. Witnesses stay internal.
-- Waits accumulate across requests for the runtime's lifetime. A cycle can join
-  waits that never overlapped. The runtime issues one asynchronous `WARN` for each
-  new cyclic component. Read the report even if the log is missing.
+- Waits accumulate across requests for the runtime's lifetime. A cycle signals
+  deadlock risk. The waits may never overlap, or workers may still be available.
+  Each new cyclic component triggers an asynchronous `WARN`. Check the report
+  even if the log is missing.
 - The graph uses the assigned pool, even when `CallerRunsPolicy` borrows a thread.
   It misses locks, other runtimes, unregistered or opaque pools, external futures
   without a declared producer and direct submissions. For the latter, alert on a
