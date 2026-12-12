@@ -1,9 +1,34 @@
 # Delivery ledger
 
-Use the existing JSON files in `ledger/` and review archives on the `llm-ledger` branch for
-historical analysis. Routine deliveries need no new records. The
-[delivery rules](../contributing/delivery.md#delivery-records) govern collection and
-publication, including when a local workflow asks for an archive.
+## What the historical sample tells us
+
+Among 126 selected deliveries from November 5 through December 6, 2026, 63 recorded
+adversarial review. Of the 62 with a confirmed-cluster count, 36 had at least one
+confirmed cluster. Nine of those 36 recorded no local gate failure. When assessing a
+review rule, check what reviewers found on changes with clean local runs. A clean
+run alone cannot tell us whether review would contribute.
+
+Count each delivery once across rounds. A positive count in any adversarial round
+qualifies. Missing counts remain unknown. Of 78 records with a nonempty gate failure
+map, 27 named either `mvn test` or `mvn-test`. Normalize command names before comparing
+gates and separate expected regression failures, environmental problems and defects.
+The records do not consistently identify unique bugs, severity, review cost or causality.
+Do not use these frequencies to rank tools or estimate a project-wide defect rate.
+
+Routine collection stopped. The report command still supports explicitly requested
+samples. To reproduce this sample in a full clone, extract the tree immediately before
+the commit that retired the records into a fresh directory.
+
+```bash
+retirement=$(git log -1 --format=%H --grep='^docs: distill the delivery sample and retire routine records$' -- ledger/)
+sample=$(mktemp -d)
+git archive "${retirement}^" ledger/ | tar -x -C "$sample"
+python3 scripts/process-metrics.py report --ledger "$sample/ledger"
+```
+
+The JSON files contain `reviews.adversarial[].clusters.confirmed` and `gates.failures`.
+Use the original records for intersections between fields. The aggregate report alone
+does not preserve every relationship.
 
 ## Report
 
