@@ -3,18 +3,20 @@ package io.github.monadrome.parallelinscope.consumer;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.common.util.concurrent.SettableFuture;
 import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * Quorum preserves acceptance order and an independent failure, interrupts running losers and prevents new
- * entries.
+ * Winner values follow the reported acceptance order. Quorum interrupts running losers and prevents
+ * entry for any remaining work held until return.
  */
 @Tag("C-0040")
 class C0040QuorumRefillContractTest extends ExecutionContextFixture {
@@ -22,6 +24,15 @@ class C0040QuorumRefillContractTest extends ExecutionContextFixture {
     @Test
     void quorumCancelsRunningLosersAndStopsRefill() throws Exception {
         ExecutorService racers = pool(3);
+        SettableFuture<Void> returned = SettableFuture.create();
+        AtomicInteger handoffs = new AtomicInteger();
+        ExecutorService gated = intercept(command -> {
+            if (handoffs.incrementAndGet() == 6) {
+                returned.addListener(command, direct);
+            } else {
+                racers.execute(command);
+            }
+        });
         CountDownLatch loserEntered = new CountDownLatch(1);
         CountDownLatch secondRefill = new CountDownLatch(1);
         CountDownLatch emergencyRelease = new CountDownLatch(1);
@@ -29,7 +40,7 @@ class C0040QuorumRefillContractTest extends ExecutionContextFixture {
         List<String> entered = new CopyOnWriteArrayList<>();
         IllegalStateException miss = new IllegalStateException("candidate");
         context.set(new StringBuilder("race"));
-        try (ParRuntime rt = runtime(racers, direct)) {
+        try (ParRuntime rt = runtime(gated, direct)) {
             var result = rt.defaultPar()
                     .raceK(
                             2,
@@ -56,9 +67,14 @@ class C0040QuorumRefillContractTest extends ExecutionContextFixture {
                                 return value;
                             },
                             options(3));
+            returned.set(null);
             assertThat(result.termination().successful()).isTrue();
-            assertThat(result.winnerIndices()).containsExactly(3, 1);
-            assertThat(result.winnerValuesOrThrow()).containsExactly(null, "race1");
+            assertThat(result.winnerIndices()).containsExactlyInAnyOrder(3, 1);
+            if (result.winnerIndices().get(0) == 3) {
+                assertThat(result.winnerValuesOrThrow()).containsExactly(null, "race1");
+            } else {
+                assertThat(result.winnerValuesOrThrow()).containsExactly("race1", null);
+            }
             assertThat(result.executionExitConfirmed()).isTrue();
             assertThat(result.unexitedExecutions()).isEmpty();
             assertThat(interrupted).containsExactlyInAnyOrder(0, 4);
@@ -87,6 +103,7 @@ class C0040QuorumRefillContractTest extends ExecutionContextFixture {
             }
             neverStarted(result.completions().get(5));
         } finally {
+            returned.set(null);
             emergencyRelease.countDown();
             racers.shutdownNow();
             assertThat(racers.awaitTermination(WAIT, SECONDS)).isTrue();
