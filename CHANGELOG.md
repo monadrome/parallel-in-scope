@@ -29,6 +29,9 @@
 
 ### Changed
 
+- `TaskGroupResult.resultOf(String)` now reads the group's frozen member map directly, avoiding
+  a scan of the declaration order on every named lookup. Keys, positions and errors are unchanged.
+
 - `Checkpoints` blocking adapters are deadline-aware. Inside a scope with a deadline, an adapter
   without a timeout (`checkTake`, `checkPut`, `checkGet(future)`, `checkAwait(latch)`,
   `checkJoin(thread)`, `checkAwaitTermination(executor)`) and `checkSleep` wait at most the

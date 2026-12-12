@@ -24,11 +24,12 @@ Remove completed tasks. Keep open designs in `design/proposal/`.
 - Before publishing preparation or sliding-window numbers, measure TTL capture,
   preparation retention, simultaneous timeouts, blocked logging and cancellation-dispatch latency.
   The window bounds neither total requests nor memory.
-- Measure before choosing any of: a shared name index for
-  `TaskGroupResult`/`GroupValues` lookups, cached `terminationKindCounts`,
-  member-value double-fold elimination, or derived projections for frequent
-  graph queries. No caching or index without current-version measurements;
-  linear lookup in small groups is not a proven regression (was P0027).
+- Before indexing `GroupValues`, compare [lookup times](verification/benchmarks/README.md)
+  with construction cost and retained memory, including for small groups.
+  `TaskGroupResult` already uses its member map for named reads.
+- Measure repeated `terminationKindCounts` calls before caching counts.
+- Measure the benefit of removing the second member-value fold and of
+  precomputing results for frequent graph queries.
 
 ## Documentation (P0022)
 
