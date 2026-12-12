@@ -135,9 +135,10 @@ and test assumptions are the blind spot this gate addresses.
 - **Protected paths:** every path listed under Protected infrastructure in
   [verification-integrity.md](../verification/verification-integrity.md#protected-infrastructure)
   retains code-owner review, including a `REVIEWED_EXCEPTIONS` entry in a protected script.
-  For direct workflow or graph changes, record that review in the delivery report. Otherwise
-  agents use a separate branch and PR. If branch protection rejects a direct push, report
-  the restriction and leave the protection in place.
+  For direct workflow or graph changes, obtain the designated owner's review of the final
+  diff before pushing and record it in the delivery report. If that review is unavailable or
+  branch protection requires a PR, keep the commits local and report the blocker. All other
+  protected changes by agents use a separate branch and PR.
 - **Core-code PR, named branch, or existing PR:** push a separate branch when the root
   `AGENTS.md` Delivery path requires a PR (`ff` replaces only rule 2's PR), another route
   requires one, the user names a branch, or an open PR already carries the work. Update the PR

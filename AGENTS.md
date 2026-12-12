@@ -84,7 +84,7 @@ and report the failing step for the routes in `verification/contract-tests/AGENT
 
 Classify by the smallest change satisfying the request. Routes are cumulative and the more
 restrictive gate wins. If the task crosses into a gated route, stop and reclassify.
-The workflow and graph rule above overrides requirements to open a PR throughout this file.
+The workflow and graph rule above takes precedence over the PR requirements below.
 It preserves checks, reviews and approvals. For direct delivery, put PR decisions in the
 commit body and include review outcomes and `Needs maintainer` items in the delivery report.
 
@@ -93,10 +93,10 @@ commit body and include review outcomes and `Needs maintainer` items in the deli
 | User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, and review applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, contract-derived verification, PIT, or any gate; use it to skip a PR that rule 1 or another route requires |
 | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
 | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
-| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and owning contract; decide the design, record it with rejected alternatives in the owning contract (a proposal only for a multi-PR redesign), implement it on a PR, and list each decision under `Needs maintainer`; contract-derived verification per the [delivery rules](contributing/delivery.md#contract-derived-verification) | Leave a design decision unrecorded or outside the PR |
+| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and the owning contract. Record the design and rejected alternatives in the contract (a proposal only for a multi-PR redesign). Use a PR unless the workflow or graph rule applies. List each decision under `Needs maintainer` and follow [contract-derived verification](contributing/delivery.md#contract-derived-verification) | Omit design decisions from the PR or direct commit |
 | Cancellation, interruption, deadline, visibility, context propagation, executor binding, or queue behavior | State invariants/interleavings; test every race using shared fixtures; run registered race-claim checks, full suite, and adversarial review; contract-derived verification per the [delivery rules](contributing/delivery.md#contract-derived-verification) | Treat compilation or one green run as proof |
 | Documentation/site only | Check diff, referenced paths and commands; run `python3 scripts/check-doc-refs.py`; lightweight independent review | Run Java tests or formatting unless another route applies |
-| Dependency/build | Patch/minor: dependency audit (`python3 scripts/check-dependency-updates.py`), `mvn test`, local runtime-consumer matrix. New dependency or major upgrade: the same checks on a PR, flagged under `Needs maintainer` | Push a new dependency or major upgrade directly to the development line |
+| Dependency/build | Run the dependency audit (`python3 scripts/check-dependency-updates.py`), `mvn test` and the local runtime-consumer matrix. Flag new dependencies and major upgrades under `Needs maintainer` | Push a new dependency or major upgrade directly unless the workflow or graph rule applies |
 | Release, snapshot, merge into `main`, or issue-runner delivery | Maintainer action, or `design/issue-automation.md` for the runner | Initiate, push, or merge outside that route |
 
 Workflow and governance contracts follow the documented-contract checks and the direct

@@ -12,9 +12,10 @@ Before editing design documentation, read
 which owns the full document-maintenance principles, lifecycle, and gate-coupled structures.
 In particular, principle 9 owns analysis-draft handling and principle 10 places decision
 rationale in an ADR, the owning contract's rejected alternatives, or the decision log.
-For new capabilities/contracts, also read `first-principles.md` and `proposal-lifecycle.md`;
-follow the root task route: decide, record the decision with rejected alternatives, and implement
-on a PR whose `Needs maintainer` items carry it to the final confirmation.
+For new capabilities/contracts, also read `first-principles.md` and `proposal-lifecycle.md`.
+Record the decision with rejected alternatives and follow the
+[root delivery path](../AGENTS.md#current-development-line). List decisions under
+`Needs maintainer` in the PR or the direct delivery report.
 
 Keep the `Live contracts` and `In-flight proposals` headings and table shapes aligned with
 `scripts/check-design-routes.py`. No analysis or archive rows; do not load archived proposals
