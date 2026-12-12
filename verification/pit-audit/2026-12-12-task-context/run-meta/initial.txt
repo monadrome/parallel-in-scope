@@ -1,0 +1,12 @@
+Started 2026-12-12 05:19:49 UTC
+Revision bec5de4c7acdf04563dc7f0652a963d7ffac0023
+Input status
+## perf/task-context...origin/dev/v0.6.0 [ahead 7]
+openjdk version "25.0.2" 2026-01-20
+OpenJDK Runtime Environment Homebrew (build 25.0.2)
+OpenJDK 64-Bit Server VM Homebrew (build 25.0.2, mixed mode, sharing)
+Apache Maven 3.9.15 (98b2cdbfdb5f1ac8781f537ea9acccaed7922349)
+Maven home: /opt/homebrew/Cellar/maven/3.9.15/libexec
+Scope covers all methods of TaskSubmissions, ScopedCallable, TaskExecutionContext, TaskObservation, SlidingWindowSubmitter, ExecutionPhaseHintFuture, ExecutionRecord, including context binding, observations, task lifecycle and window refills. All core tests except the POM exclusion of Lincheck. No PIT history input.
+mvn -o -B -ntp -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage -DtargetClasses=io.github.monadrome.parallelinscope.TaskSubmissions\*\,io.github.monadrome.parallelinscope.ScopedCallable\*\,io.github.monadrome.parallelinscope.TaskExecutionContext\*\,io.github.monadrome.parallelinscope.TaskObservation\*\,io.github.monadrome.parallelinscope.SlidingWindowSubmitter\*\,io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture\*\,io.github.monadrome.parallelinscope.ExecutionRecord\* -Dpitest.threads=4 -DtargetTests=io.github.monadrome.parallelinscope.\* -Dmutators=CONDITIONALS_BOUNDARY\,NEGATE_CONDITIONALS\,INCREMENTS\,INVERT_NEGS\,NULL_RETURNS\,FALSE_RETURNS\,TRUE_RETURNS\,PRIMITIVE_RETURNS\,EMPTY_RETURNS\,VOID_METHOD_CALLS
+Completed 2026-12-12 05:32:45 UTC with status 0

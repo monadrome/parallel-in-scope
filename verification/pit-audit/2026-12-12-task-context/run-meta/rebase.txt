@@ -1,0 +1,10 @@
+classes compiled classes 127 127
+same bytes 127 comparing changed 0 []
+All 7 PIT targets including inner classes match byte for byte.
+test-classes compiled classes 237 237
+same bytes 222 comparing changed 15 ['CallableReferenceReleaseTest', 'LateFailureLoggingTest', 'LincheckModels', 'ParRuntimePoliciesTest', 'PreparedStates', 'TaskGroupCombineTest']
+Only source line numbers differ. Matching disassembly excluding source lines SHA256 cc974e6acd7db792fc33ff43e42e1698fc9bcebf600b06f2c1c52a3d9ede9a81
+Benchmark candidate vs current code
+classes compiled classes 127 127
+same bytes 127 comparing changed 0 []
+All 7 PIT targets including inner classes match byte for byte.
