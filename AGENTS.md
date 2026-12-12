@@ -84,7 +84,7 @@ Stop and reclassify when scope crosses a gate.
 | Reproducible defect | Reproduce a failing case first, fix the cause, add a regression test and reverse-verify. |
 | Dependency/build | Run `python3 scripts/check-dependency-updates.py`, `mvn test` and the local runtime-consumer matrix. Apply Permissions for PRs. |
 | Public API, documented contract (including workflow/governance) or new mechanism | Apply Design Decisions and contract-derived verification. Require a PR unless confined to agent instructions or delivery rules. |
-| Cancellation, interruption, deadline, visibility, context propagation, executor binding or queue behavior | State invariants and interleavings, test every race with shared fixtures, run registered race checks and the full suite. Require adversarial review and contract-derived verification. |
+| Cancellation, interruption, deadline, visibility, context propagation, executor binding or queue behavior | State invariants and interleavings, test every race with shared fixtures, run registered race checks and the full suite. Compilation or one green run cannot prove race safety. Require adversarial review and contract-derived verification. |
 | Release, snapshot, merge into `main` or issue-runner delivery | Follow Permissions or the runner's `design/issue-automation.md` route exclusively. |
 
 For either route requiring [contract-derived verification](contributing/delivery.md#contract-derived-verification),

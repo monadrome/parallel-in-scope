@@ -53,7 +53,8 @@ mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<
 - Commit only this change's files, preserving unrelated edits and staging. Use Conventional
   Commits with a lowercase summary (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
 - List every added or changed contract MUST/MUST NOT in behavior-changing commits or PR
-  descriptions. Verification, workflow and governance contracts require
+  descriptions. No changed contract section may be silently omitted.
+  Verification, workflow and governance contracts require
   explicit `MUST:` and `MUST NOT:` commit body lines.
 - Deliver maintained documentation and in-flight proposals. Before landing or retiring
   proposals or committing or deleting analysis, follow [documentation maintenance](documentation.md)
