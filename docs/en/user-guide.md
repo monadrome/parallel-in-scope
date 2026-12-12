@@ -50,9 +50,10 @@ List<Account> accounts = batch.valuesOrThrow();
   a one-member group for a `Callable`.
 - Choose `BatchOptions.timeout(name, positiveDuration)` or, inside a task,
   `BatchOptions.inheritTimeout(name)`. The enclosing deadline caps either choice.
-- `valuesOrThrow()` returns all values in input order or throws the
-  [scope failure](#scope-termination). For partial results read `results()`. For counts and the
-  first failure use `terminationKindCounts()` and `failedTaskResult()`.
+- `valuesOrThrow()` calls `orThrow()` to check the elements in input order. It returns all
+  values, throws the [first failure](#scope-termination) or throws `CancellationException`
+  if an element was cancelled and none failed. For partial results read `results()`. For counts
+  and the first failure use `terminationKindCounts()` and `failedTaskResult()`.
 
 ### Limit submissions <a id="submission-window"></a>
 
@@ -141,8 +142,8 @@ BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(
         ids, this::loadPrice,
         BatchOptions.timeout("prices", Duration.ofSeconds(3)).parallelism(8),
         cpuPar, this::buildReport);
-Report report = run.terminalValueOrThrow();
 TaskBatchResult<Price> elements = run.batchResult();
+Report report = run.terminalValueOrThrow();
 ```
 
 The caller captures the combine's Alibaba TransmittableThreadLocal (TTL) context and binds its
@@ -155,6 +156,12 @@ or a rejected handoff (`SUBMISSION_REJECTED`). With `AWAIT_ALL`, a failed elemen
 combine with `ABORTED_BY_FAIL_FAST` once the elements settle. `terminalValueOrThrow()` checks
 elements first so this cancellation cannot hide the failure. The combined result's
 `executionExitConfirmed()` and `unexitedExecutions()` cover both stages.
+
+Suppose every price task succeeds and the `cancelOn` signal first fires during the combine.
+If it cancels the combine, `elements.termination()` reports `CANCELLED` with reason
+`CANCELLED_BY_CALLER`, but `elements.orThrow()` succeeds and `elements.valuesOrThrow()` returns
+all prices. Use `run.orThrow()` or `run.terminalValueOrThrow()` to check the combine too.
+For an earlier cancellation, check `elements.results()` for each task’s outcome.
 
 ## Execute a heterogeneous task group <a id="task-group"></a>
 
@@ -321,8 +328,8 @@ cancelled member can give the group `CANCELLED_BY_MEMBER`. Otherwise the committ
 source determines the reason. [Races](#race-k) have their own decision rule.
 
 `orThrow()`, `valuesOrThrow()` and `terminalValueOrThrow()` rethrow unchecked failures,
-wrap checked failures in `CompletionException` and throw `CancellationException` for pure
-cancellation.
+wrap checked failures in `CompletionException` and throw `CancellationException` if a task
+checked by that read was cancelled and none failed. See the [batch example](#batch-combine).
 
 ```java
 ScopeTermination termination = batch.termination();

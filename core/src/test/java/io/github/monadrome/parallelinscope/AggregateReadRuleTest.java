@@ -2,7 +2,9 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
+import com.google.common.util.concurrent.SettableFuture;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
@@ -21,9 +23,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Batch, combined-batch, and group aggregate reads share one rule: {@code orThrow()} selects the
- * recorded failure, rethrows it as-is when unchecked, wraps it in CompletionException when checked,
- * and throws CancellationException when nothing was recorded.
+ * Batch, combined-batch, and group aggregate reads select failures before cancellations.
+ * Each {@code orThrow()} rethrows an unchecked failure as-is, wraps a checked failure in
+ * CompletionException, and throws CancellationException when the read selects cancellation.
  */
 // JUnit-style: the fields are assigned in @BeforeEach, not in a constructor.
 @SuppressWarnings("NullAway.Init")
@@ -229,6 +231,33 @@ class AggregateReadRuleTest {
     }
 
     @Test
+    void requestCancellationInsideTheCombineKeepsTheSuccessfulElementCounts() {
+        SettableFuture<Void> disconnect = SettableFuture.create();
+        BatchCombinedResult<Integer, Integer> run = par.mapAndCombine(
+                Arrays.asList(1, 2),
+                value -> value,
+                BatchOptions.timeout("request", TIMEOUT).cancelOn(disconnect),
+                par,
+                values -> {
+                    disconnect.set(null);
+                    Checkpoints.checkpoint();
+                    return values.size();
+                });
+
+        TaskBatchResult<Integer> batch = run.batchResult();
+        TerminationAssertions.assertScopeCancelled(batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        assertThat(batch.orThrow()).isSameAs(batch);
+        assertThat(batch.valuesOrThrow()).containsExactly(1, 2);
+        assertThat(batch.terminationKindCounts())
+                .containsOnlyKeys(TaskTermination.Kind.SUCCESS)
+                .containsEntry(TaskTermination.Kind.SUCCESS, 2);
+        assertThat(batch.failedTaskResult()).isEmpty();
+        TerminationAssertions.assertCancelled(
+                run.terminalResult().termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+        assertThatThrownBy(run::orThrow).isSameAs(run.terminalResult().failure());
+    }
+
+    @Test
     void aCancellationShapedResultWithoutACancellationCauseIsWrappedWithTheBatchName() {
         IllegalStateException detail = new IllegalStateException("detail");
         TaskBatchResult<Integer> batch = new TaskBatchResult<>(
@@ -317,6 +346,59 @@ class AggregateReadRuleTest {
         } finally {
             Thread.interrupted();
         }
+    }
+
+    @Test
+    void groupCountsIncludeTheSkippedOrFailedTerminalAlongsideItsMembers() {
+        TaskKey<Integer> item = TaskKey.named("item");
+        TaskKey<Integer> summary = TaskKey.named("summary");
+        IllegalStateException failure = new IllegalStateException("unavailable");
+
+        TaskGroupResult<Integer> skipped = runtime.group("skipped", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .par(item, par, () -> 1)
+                .par(TaskKey.<Integer>named("missing"), par, () -> {
+                    throw failure;
+                })
+                .combine(summary, par, values -> 0)
+                .runAll();
+        assertThat(skipped.terminationKindCounts())
+                .containsEntry(TaskTermination.Kind.SUCCESS, 1)
+                .containsEntry(TaskTermination.Kind.FAILED, 1)
+                .containsEntry(TaskTermination.Kind.CANCELLED, 1);
+        assertThat(skipped.failedTaskResult()).contains(skipped.resultOf("missing"));
+
+        TaskGroupResult<Integer> failed = runtime.group("failed", TIMEOUT)
+                .par(item, par, () -> 1)
+                .combine(summary, par, values -> {
+                    throw failure;
+                })
+                .runAll();
+        assertThat(failed.terminationKindCounts())
+                .hasSize(2)
+                .containsEntry(TaskTermination.Kind.SUCCESS, 1)
+                .containsEntry(TaskTermination.Kind.FAILED, 1);
+        assertThat(failed.failedTaskResult()).contains(failed.resultOf(summary));
+        assertThatThrownBy(failed::orThrow).isSameAs(failure);
+    }
+
+    @Test
+    void mixedCountsKeepKindOrderWhenCancellationComesFirst() {
+        ImmediateResult<Integer> cancelled =
+                ImmediateResult.cancelled(CancellationReason.deadlineExceeded(), new CancellationException());
+        TaskBatchResult<Integer> batch = manual(
+                cancelled,
+                ImmediateResult.failed(FailureCause.userCodeFailure(new IOException("failed"))),
+                ImmediateResult.succeeded(1),
+                cancelled,
+                ImmediateResult.succeeded(null),
+                ImmediateResult.succeeded(3));
+
+        assertThat(batch.terminationKindCounts())
+                .containsExactly(
+                        entry(TaskTermination.Kind.SUCCESS, 3),
+                        entry(TaskTermination.Kind.FAILED, 1),
+                        entry(TaskTermination.Kind.CANCELLED, 2));
     }
 
     @Test

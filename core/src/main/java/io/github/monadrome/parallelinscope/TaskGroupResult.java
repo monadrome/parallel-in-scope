@@ -8,9 +8,7 @@ import com.google.common.base.Joiner;
 import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
@@ -212,7 +210,10 @@ public final class TaskGroupResult<R> {
      * @throws IllegalArgumentException if no member was declared with that name
      */
     public ImmediateResult<?> resultOf(String name) {
-        return resultAt(locate(name));
+        checkNotNull(name, "name cannot be null");
+        ImmediateResult<?> result = results.get(name);
+        checkArgument(result != null, "no member named '%s'", name);
+        return result;
     }
 
     /**
@@ -265,14 +266,14 @@ public final class TaskGroupResult<R> {
     }
 
     /**
-     * Returns this result on group success; otherwise throws the recorded failure of a member or
-     * the combine — as-is when unchecked, wrapped in {@link CompletionException} when checked — or
-     * a {@link CancellationException} when no task recorded a failure. {@link
-     * TaskBatchResult#orThrow()} and {@link BatchCombinedResult#orThrow()} follow the same rule.
+     * Returns this result on group success. A cancelled group throws {@link CancellationException}.
+     * A failed group rethrows the recorded member or combine failure as-is when unchecked and wraps
+     * a checked failure in {@link CompletionException}. {@link TaskBatchResult#orThrow()} and
+     * {@link BatchCombinedResult#orThrow()} apply the same wrapping to checked failures.
      *
      * @return this result
      * @throws CompletionException wrapping the recorded failure when it is checked
-     * @throws CancellationException when no task recorded a failure
+     * @throws CancellationException when the group was cancelled
      */
     @CanIgnoreReturnValue
     public TaskGroupResult<R> orThrow() {
@@ -292,14 +293,8 @@ public final class TaskGroupResult<R> {
 
     /** Counts task-level termination branches for members and the optional combine. */
     public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
-        EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
-        for (ImmediateResult<?> result : results.values()) {
-            counts.merge(result.termination().kind(), 1, Integer::sum);
-        }
-        if (terminalResult != null) {
-            counts.merge(terminalResult.termination().kind(), 1, Integer::sum);
-        }
-        return Maps.immutableEnumMap(counts);
+        // The key map includes the terminal combine when present. The name map contains only members.
+        return TaskBatchResult.countTerminations(termination().successful(), keyedResults.values());
     }
 
     /**
@@ -313,13 +308,6 @@ public final class TaskGroupResult<R> {
         text.append(" | termination=").append(termination().kind());
         if (failedTaskName() != null) text.append(", failedTask=").append(failedTaskName());
         return text.toString();
-    }
-
-    private int locate(String name) {
-        checkNotNull(name, "name cannot be null");
-        int index = names.indexOf(name);
-        checkArgument(index >= 0, "no member named '%s'", name);
-        return index;
     }
 
     private void checkIndex(int index) {

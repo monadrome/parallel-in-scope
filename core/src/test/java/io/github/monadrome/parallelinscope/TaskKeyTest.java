@@ -87,12 +87,18 @@ class TaskKeyTest {
         assertThat(values.valueOf("total")).isNull();
         assertThat(result.resultAt(0)).isSameAs(result.resultOf(user));
         assertThat(result.resultAt(1)).isSameAs(result.resultOf(total));
+        assertThat(result.resultOf(new String(total.name()))).isSameAs(result.resultAt(1));
         assertThatThrownBy(() -> values.valueAt(-1)).isInstanceOf(IndexOutOfBoundsException.class);
         assertThatThrownBy(() -> values.valueAt(2)).isInstanceOf(IndexOutOfBoundsException.class);
         assertThatThrownBy(() -> values.valueOf("missing")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> values.valueOf((String) null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> values.valueOf("terminal")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> result.resultOf("terminal")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> result.resultOf((String) null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("name cannot be null");
+        assertThatThrownBy(() -> result.resultOf("terminal"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("no member named 'terminal'");
         assertThat(result.failedTaskResult()).isEmpty();
     }
 
@@ -404,6 +410,7 @@ class TaskKeyTest {
             assertThat(result.terminalValueOrThrow()).isZero();
             assertThat(result.executionExitConfirmed()).isTrue();
             TaskGroupResult<Void> empty = inline.group("empty", TIMEOUT).runAll();
+            assertThatThrownBy(() -> empty.resultOf(user.name())).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> empty.resultOf(user)).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> empty.valuesOrThrow().valueOf(user)).isInstanceOf(IllegalArgumentException.class);
         } finally {

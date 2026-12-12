@@ -760,8 +760,9 @@ semantics and leave the recursive shape in the public API that this change is in
 - A live contract is not rejected because it changed often: co-evolution with the implementation is
   separate from documentation drift.
 - Low adoption does not prove that the library has no users or poor quality.
-- The benchmark deferral is not lifted because "marketing is cheap"; it needs a real downstream
-  threshold.
+- The adoption review deferred benchmark claims for lack of a downstream threshold. The
+  [core benchmarks](../verification/benchmarks/README.md) now support local optimization
+  decisions. A downstream budget still needs a representative workload.
 - No community or compliance platform is built by default (reason not recorded).
 - The CompletableFuture, async, or retry pipeline is not restored: the comparison with HKJ only
   confirmed the boundary between future settlement and execution exit.
@@ -787,9 +788,10 @@ contracts were condensed; the retained findings became rules in those contracts.
   `MEMBER_CANCELLED` on the initiating member. The current scope rule is in
   [task-termination-and-scope.md](task-termination-and-scope.md#scope-termination).
 - A fused single-pass batch read (`proposal:P0007`): rejected because it regressed medium
-  batches and failed reads in local measurements; failure selection keeps one scan before
-  collecting successful values. Remaining measurements are in [BACKLOG.md](../BACKLOG.md) (from
-  `P0027`).
+  batches and failed reads in local measurements. A frozen successful batch already guarantees
+  that every element succeeded. Reads can use that fact before collecting values. Other batches
+  still select failures in input order without first collecting values. Remaining measurements
+  are in [BACKLOG.md](../BACKLOG.md) (from `P0027`).
 
 ### Artifact verification discipline (harvested from `P0023`)
 
@@ -862,5 +864,5 @@ Historical observations are not current defect evidence, and a carried item is n
 | Kimi review of the 0.3.0 snapshot and the follow-up verification (2026-10-14) | Handled by issues #45-#47 and #49; the throwing-`Function` item was rejected above; the residue is BACKLOG O-13 |
 | OpenTelemetry sessions (2026-10-09/10) | Unexecuted SDK and agent verification is `P0013` (archived). Withdrawn as unproven: "the agent works everywhere", "propagation always duplicates spans", "OTel necessarily violates TTL I3" |
 | PR #56 reland branches | The checkpoint `TIMEOUT` escalation gap was reproduced and fixed in [task-group-cancellation.md](task-group-cancellation.md); the RUNNING-clock fallback is a new policy choice in `P0020` (archived), not a proven defect. Failure-read and interruption regressions were fixed in [interruption-contract.md](interruption-contract.md); a single classification carrier remains a `P0006` (archived) candidate. The O-13/O-14 teaching items (empty `failedTaskResult()` for a pure timeout, ambiguous `FAIL_FAST` history) are in [BACKLOG.md](../BACKLOG.md) (from `P0022`) with current semantics kept |
-| OSS audits (2026-10-09) | Adoption path in `P0017` (archived), artifact verification in [BACKLOG.md](../BACKLOG.md) (from `P0023`). Benchmarks stay deferred until a real downstream threshold exists; `closeAndAwait` only joins two existing steps without removing a failure mode, so no new API |
+| OSS audits (2026-10-09) | Adoption path in `P0017` (archived), artifact verification in [BACKLOG.md](../BACKLOG.md) (from `P0023`). The session harvest above covers benchmark scope. `closeAndAwait` only joins two existing steps without removing a failure mode, so no new API |
 | SSOT audit, question 2 (2026-10-29) | MkDocs `edit_uri` stays `edit/main/docs/`, because the site is published only from `main`; the follow-up about publishing-time link flipping is BACKLOG O-18 |

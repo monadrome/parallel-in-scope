@@ -103,6 +103,9 @@ mvn install -DskipTests -Dmaven.javadoc.skip=true  # install the library locally
 mvn -f demo/pom.xml test               # build and test the demo against it
 ```
 
+To measure a core optimization, run the [JMH benchmarks](verification/benchmarks/README.md).
+The optional Maven profile builds them against the current checkout.
+
 For a code change, finish with a green `mvn test`. Documentation-only changes
 do not need Java tests — see
 [AGENTS.md — Verification And Completion](AGENTS.md#verification-and-completion).
