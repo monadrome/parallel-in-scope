@@ -21,6 +21,22 @@
       "note": "The first call pauses in beforeExecute. Clearing the snapshot after execution admits a second call while that hook is still running."
     },
     {
+      "id": "stopped-window-ignores-late-slots",
+      "protocol": "SlidingWindowSubmitter claim/handoff",
+      "claim": "After an unsuccessful handoff, a later slot return must not cause a new walk of an already abandoned suffix.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+      "mutations": [
+        {
+          "find": "                            nextIndex.set(size);",
+          "replace": "                            // Leave the next claim pointing into the abandoned range."
+        }
+      ],
+      "tests": "SlidingWindowSubmitterTest#lateCompletionsCannotReopenAStoppedWindow",
+      "expect": "failure",
+      "note": "The executor holds three accepted siblings through an initial rejection, a refill rejection or a cancelled refill. Running them after cleanup must leave the tail read count unchanged."
+    },
+    {
       "id": "cancel-commit-before-cancel",
       "protocol": "CancellationToken bind",
       "claim": "Committing FAIL_FAST before cancelBoundWork preserves a listener's chance to fix the cause; reversing the order changes attribution.",
