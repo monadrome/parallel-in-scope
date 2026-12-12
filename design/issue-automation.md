@@ -85,10 +85,10 @@ issue text is an injection carrier.
   unsettled, sensitive, insufficient information, already resolved, duplicate, external author.
   "Sensitive" covers the categories AGENTS.md routes to maintainer review: dependencies and
   plugins, file deletion, releases and credentials, and low-level concurrency primitives.
-  Interactive agents record these under `Needs maintainer` in the PR or direct delivery report.
-  The runner merges its own PRs, so it hands these issues to a human. "Sensitive" also covers
-  fixes that change observable library behavior, including every `bug` fix. They require
-  contract-derived verification, which is outside the runner (§6). Behavior-preserving refactors of
+  Interactive agents carry these on a PR with `Needs maintainer` items; the runner merges its own
+  PRs, so it hands them to a human instead. It also covers issues whose fix changes observable
+  library behavior, every `bug` fix included, because Contract-Derived Verification classifies
+  them as run required and that run is outside the runner (§6). Behavior-preserving refactors of
   concurrency-sensitive code and test changes that weaken or replace behavioral evidence are run
   required too. The runner therefore takes documentation, tooling, added tests, and mechanical
   changes for which no run-required condition holds.

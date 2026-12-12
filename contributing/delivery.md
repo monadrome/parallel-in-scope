@@ -128,17 +128,16 @@ and test assumptions are the blind spot this gate addresses.
   rebase onto the freshly fetched development tip, rerun
   checks whose inputs incoming commits changed, and fast-forward push. On rejection, repeat
   from the rebase. Root approvals still govern releases, deployment, and `main` integration.
-- **Workflow and graph engineering:** follow the direct delivery rule in
-  [Current Development Line](../AGENTS.md#current-development-line), including after a rebase.
-  A new PR adds a handoff without changing the required local verification or independent
-  review. A change that also implements unrelated library behavior uses the ordinary rules.
-- **Protected paths:** every path listed under Protected infrastructure in
+  For changes confined to agent instructions or delivery rules, record decisions in the
+  commit and review outcomes in the delivery report. A separate PR would add a handoff
+  without changing the required checks or independent review. Classify mixed changes by
+  the full diff under the [root delivery path](../AGENTS.md#current-development-line).
+- **Protected paths:** a change to any path listed under Protected infrastructure in
   [verification-integrity.md](../verification/verification-integrity.md#protected-infrastructure)
-  retains code-owner review, including a `REVIEWED_EXCEPTIONS` entry in a protected script.
-  For direct workflow or graph changes, obtain the designated owner's review of the final
-  diff before pushing and record it in the delivery report. If that review is unavailable or
-  branch protection requires a PR, keep the commits local and report the blocker. All other
-  protected changes by agents use a separate branch and PR.
+  goes through a pull request, never a direct push, so code-owner review applies. That includes
+  a `REVIEWED_EXCEPTIONS` entry, which edits a protected script. This rule authorizes the separate
+  branch and the pull request. Only the maintainer pushes such a change directly; an agent does not,
+  and no approval it records in a commit body changes that.
 - **Core-code PR, named branch, or existing PR:** push a separate branch when the root
   `AGENTS.md` Delivery path requires a PR (`ff` replaces only rule 2's PR), another route
   requires one, the user names a branch, or an open PR already carries the work. Update the PR

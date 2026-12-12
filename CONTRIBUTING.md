@@ -141,10 +141,12 @@ satisfy the gates above.
 
 ## Commits and pull requests
 
-- Target the current development line (`dev/vX.Y.Z`). Follow the
-  [delivery path](AGENTS.md#current-development-line). Contributors with write access commit
-  workflow and graph engineering directly to that line. External contributors open a pull
-  request. Maintainers decide when the development line merges into `main` for a release.
+- Work on a branch; do not push to `main` directly. Open a pull request
+  against the current development line (`dev/vX.Y.Z`, the newest such
+  branch); maintainers decide when a development line merges into `main` for a
+  release.
+- For changes confined to agent instructions or delivery rules, contributors with write
+  access follow the [direct delivery rule](AGENTS.md#current-development-line).
 - Commit messages follow Conventional Commits with a lowercase summary, e.g.
   `feat: add batch deadline option`, `fix: drain queue before close`,
   `docs: clarify cancellation contract` (see
@@ -163,10 +165,10 @@ satisfy the gates above.
 The library is in `0.x`: breaking changes are acceptable when they carry a
 documented rationale. If your change renames or alters a public API or a
 documented contract, add a self-contained entry to the `Unreleased` section of
-[CHANGELOG.md](CHANGELOG.md) in the same change. Explain what breaks and what to do
-instead. The project maintains no separate migration guides. Guides published for
-released versions are frozen records. State the rationale in the PR description or,
-for direct delivery, the commit body.
+[CHANGELOG.md](CHANGELOG.md) in the same pull request: what breaks and what to
+do instead. The project maintains no separate migration guides; guides
+published for released versions are frozen records. State the rationale in the
+PR description.
 
 CI enforces the signature half of this rule. On every pull request the `build`
 job compiles the merge base and runs `scripts/check-api-surface.py`, which

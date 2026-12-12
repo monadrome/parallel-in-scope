@@ -37,9 +37,8 @@ so point Maven at this directory when running on JDK 8:
 MAVEN_BASEDIR="$PWD" JAVA_HOME=<jdk8-home> mvn test
 ```
 
-CI does not build this module yet. To add it to `.github/workflows/ci.yml`, follow the
-[root workflow delivery rule](../AGENTS.md#current-development-line) and flag the change
-under `Needs maintainer`.
+CI does not build this module yet. Adding it to `.github/workflows/ci.yml` goes through a PR
+flagged under `Needs maintainer`, like every workflow edit.
 
 ## Critical Rules
 

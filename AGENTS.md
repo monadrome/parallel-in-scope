@@ -19,13 +19,7 @@ The standalone `blocking-queues` implementation and tests belong to its separate
   Current Development Line in
   [operations](contributing/operations.md): publication safeguards,
   release/example versions, and default-branch maintainer actions.
-- **Workflow or graph engineering** goes directly to the development line in commits without
-  opening a new PR. This covers project instructions, delivery and verification workflows,
-  GitHub Actions, graph tooling and the executor wait graph, including their tests and docs.
-  Apply this rule when the whole change serves those purposes and you have write access.
-  Keep an existing PR that already carries the work, follow explicit user directions, and
-  leave issue-runner and release procedures unchanged.
-- For all other changes, the first matching Delivery path rule applies.
+- Delivery path: the first matching rule decides how a change reaches the development line.
   1. Protected paths, issue-runner sessions, and contributors without write access keep their PR
      rules (Delivery And CI in [delivery rules](contributing/delivery.md)).
      A change that Permissions routes through a PR takes one too, and so does any change that
@@ -37,6 +31,10 @@ The standalone `blocking-queues` implementation and tests belong to its separate
      unless the user asks for a PR or names a branch, or an open PR already carries it:
      documentation, including Javadoc- or comment-only edits under `core/`, and also
      instructions, unprotected scripts, `demo/`, `integrations/`, and build files.
+     In particular, commit changes confined to **agent instructions and delivery rules**
+     directly without opening a new PR, even when they change a governance contract.
+     Rules 1 and 2 still cover protected files, GitHub Actions and executable core changes,
+     including the executor wait graph.
 - Documentation sync is standing authorization: when documentation is stale or out of sync with
   the code or with other documents, update it without waiting for a change request, including
   existing Chinese content.
@@ -82,26 +80,25 @@ and report the failing step for the routes in `verification/contract-tests/AGENT
 
 ## Task Routes
 
-Classify by the smallest change satisfying the request. Routes are cumulative and the more
+Classify by the smallest change satisfying the request. Routes are cumulative; the more
 restrictive gate wins. If the task crosses into a gated route, stop and reclassify.
-The workflow and graph rule above takes precedence over the PR requirements below.
-It preserves checks, reviews and approvals. For direct delivery, put PR decisions in the
-commit body and include review outcomes and `Needs maintainer` items in the delivery report.
 
 | Request shape | Route | Do not |
 |---|---|---|
 | User says `ff` | Deliver the change directly to the development line with no PR, instead of the PR that Delivery path rule 2 requires for executable code or test logic under `core/`. Every other route, check, and review applies unchanged | Use `ff` on your own initiative; treat `ff` as waiving review, contract-derived verification, PIT, or any gate; use it to skip a PR that rule 1 or another route requires |
 | Mechanical, non-behavioral one-file edit | Edit, narrow check, commit, lightweight independent review | Write a proposal or run full adversarial review |
 | Reproducible behavior defect | Reproduce first, fix the root cause, regression test, reverse verification | Fix by inspection or finish without a failing case |
-| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and the owning contract. Record the design and rejected alternatives in the contract (a proposal only for a multi-PR redesign). Use a PR unless the workflow or graph rule applies. List each decision under `Needs maintainer` and follow [contract-derived verification](contributing/delivery.md#contract-derived-verification) | Omit design decisions from the PR or direct commit |
+| Public API, documented contract, or new mechanism | Read `design/first-principles.md` and the owning contract. Record the design and rejected alternatives in the contract (a proposal only for a multi-PR redesign). Use a PR except for the instruction-only case below. List decisions under `Needs maintainer` and follow [contract-derived verification](contributing/delivery.md#contract-derived-verification) | Omit design decisions from the PR or direct commit |
 | Cancellation, interruption, deadline, visibility, context propagation, executor binding, or queue behavior | State invariants/interleavings; test every race using shared fixtures; run registered race-claim checks, full suite, and adversarial review; contract-derived verification per the [delivery rules](contributing/delivery.md#contract-derived-verification) | Treat compilation or one green run as proof |
 | Documentation/site only | Check diff, referenced paths and commands; run `python3 scripts/check-doc-refs.py`; lightweight independent review | Run Java tests or formatting unless another route applies |
-| Dependency/build | Run the dependency audit (`python3 scripts/check-dependency-updates.py`), `mvn test` and the local runtime-consumer matrix. Flag new dependencies and major upgrades under `Needs maintainer` | Push a new dependency or major upgrade directly unless the workflow or graph rule applies |
+| Dependency/build | Patch/minor: dependency audit (`python3 scripts/check-dependency-updates.py`), `mvn test`, local runtime-consumer matrix. New dependency or major upgrade: the same checks on a PR, flagged under `Needs maintainer` | Push a new dependency or major upgrade directly to the development line |
 | Release, snapshot, merge into `main`, or issue-runner delivery | Maintainer action, or `design/issue-automation.md` for the runner | Initiate, push, or merge outside that route |
 
-Workflow and governance contracts follow the documented-contract checks and the direct
-delivery rule above. Maintainer direction in the session or a `Needs maintainer` entry in
-the delivery report replaces a proposal. Their commits require `MUST:` and `MUST NOT:` body lines.
+Workflow and governance contracts follow the documented-contract route. When only agent
+instructions or delivery rules change, use Delivery path rule 3, record decisions in the
+commit body and list `Needs maintainer` items in the delivery report. All checks and reviews
+still apply. Maintainer direction in the session or a `Needs maintainer` entry in the PR or
+direct delivery report replaces a proposal. Commits require `MUST:` and `MUST NOT:` body lines.
 When public API/contract direction is settled in session and lands immediately, update the
 owning contract directly rather than create a transient proposal; record rejected alternatives
 under the documentation-maintenance decision-rationale rules.
@@ -132,10 +129,9 @@ and convenience; prefer parameterizing existing mechanisms.
 For new capabilities/APIs/mechanisms, apply `design/first-principles.md` before implementation.
 
 Before introducing or changing direct low-level concurrency primitives (`Thread.interrupt()`,
-`synchronized`), record why higher-level alternatives are insufficient, the mechanism and its
-risks. Use the PR's Decisions section or the direct commit body. List the decision under
-`Needs maintainer` for confirmation at PR review or before a direct push. The ordered ladder
-is in `refactoring-review/lenses/concurrency.md`.
+`synchronized`), record in the PR's Decisions section why higher-level alternatives are
+insufficient, the mechanism, and its risks, and list it under `Needs maintainer`; the maintainer
+confirms it at PR review. The ordered ladder is in `refactoring-review/lenses/concurrency.md`.
 
 ## Key Conventions
 
@@ -197,9 +193,9 @@ Also authorized: launching the separate agents a route requires (independent and
 reviewers, refactoring-review detectors, isolated test generation); workspace rules take
 precedence over a global rule against unrequested subagents.
 
-Without asking first, list new dependencies or plugins, major upgrades, changes to the build
-JDK or Java 8 baseline, and edits to `.github/workflows/` or `mkdocs/requirements.txt` under
-`Needs maintainer`. Use a PR except for direct workflow or graph engineering as defined above.
+Through a PR that lists the change under `Needs maintainer`, without asking first: adding
+dependencies/plugins, major upgrades, changing the build JDK or Java 8 baseline, and editing
+`.github/workflows/` or `mkdocs/requirements.txt`.
 
 Left to the maintainer: deleting others' untracked or out-of-scope files, full release builds,
 `mvn deploy`, merging any pull request, releases, merging into `main`, and messages outside the
