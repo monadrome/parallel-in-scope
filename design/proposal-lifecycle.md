@@ -70,7 +70,7 @@ of any remaining direction MUST be recorded in [decision-log.md](decision-log.md
 proposal file and route row are deleted in the same commit. A rejection MUST NOT write landing
 back-references into behavior contracts.
 
-## 4. Deferral and reconsideration
+## 4. Deferral and reconsideration <a id="deferral-and-reconsideration"></a>
 
 Review a proposal when the maintainer parks it, its question moves elsewhere or
 roughly a release cycle passes without activity. Inactivity alone MUST NOT retire it.

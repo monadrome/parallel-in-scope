@@ -229,7 +229,8 @@ Load only the matching row, then follow that document's subject-specific routes.
 | User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; canonical dev quickstart is `docs/{en,zh}/quickstart.md` |
 | Demo/integrations | Their scoped `AGENTS.md`; integrations is standalone, outside root tests/CI |
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
-| Planned release or site migration | [Release checks and site migration](contributing/operations.md#release-verification-questions) |
+| Planned release | [Release checks](contributing/operations.md#release-verification-questions) |
+| Site migration | [Migration deadline and comparison criteria](contributing/operations.md#site-migration) |
 | Performance or executor identity probes | [Measurement questions](verification/benchmarks/README.md#measurement-questions) |
 | Reopening a deferred design or historical probe | [Deferred questions](design/decision-log.md#deferred-questions) |
 | Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |

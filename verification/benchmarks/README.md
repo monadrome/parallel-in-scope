@@ -62,7 +62,7 @@ java -jar "$jar" -foe true -prof gc -rf json -rff verification/benchmarks/target
 4. Verify semantics with the ordinary tests. Benchmark checks catch unexpected outcomes.
    A successful timing run cannot establish race safety, cancellation ordering or resource release.
 
-## Measurement questions
+## Measurement questions <a id="measurement-questions"></a>
 
 Use these comparisons when evaluating changes to executor identity, preparation
 or result reads (P0021 and P0027). Recheck the current implementation first.
