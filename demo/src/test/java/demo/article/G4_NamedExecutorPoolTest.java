@@ -15,21 +15,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/**
- * G4. 多个线程池怎么管理——命名注册
- *
- * <p>问题：多个 ExecutorService 实例类型相同，传错池编译器不报错，运行时才发现。
- *
- * <p>解决：ParRuntime.builder().register(ParId.of("name"), pool) 命名注册，par.map(...) 按名引用。
- */
+/** 查找未知键会失败。选错已注册的池仍要靠线程名等线索发现。 */
 class G4_NamedExecutorPoolTest {
 
-    /**
-     * 问题复现：多个 ExecutorService 引用类型相同，传错不报错。
-     *
-     * <p>两个方法各需要一个 ExecutorService，但参数类型完全一样。 如果调用方不小心传错了池，编译器不会有任何提示，任务静默地跑在错误的池上。 这里模拟"IO 任务误用 CPU
-     * 池"的场景——验证错误池被使用时，代码仍能正常运行， 正因为"不报错"才危险。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void problem_wrongPoolPassedSilently_noCompileError() throws Exception {
@@ -53,33 +41,24 @@ class G4_NamedExecutorPoolTest {
         try {
             List<String> items = Arrays.asList("a", "b", "c", "d", "e");
 
-            // 应该用 ioPool，但不小心传了 cpuPool —— 编译器不报错！
+            // 故意把 I/O 任务交给同类型的 CPU 池。
             List<java.util.concurrent.Future<String>> futures = new java.util.ArrayList<>();
             for (String item : items) {
                 futures.add(cpuPool.submit(() -> {
-                    // 通过线程名可以发现跑错了池，但代码层面完全没有提示
                     return Thread.currentThread().getName() + ":" + item;
                 }));
             }
 
-            // 验证：所有任务都跑在了 cpuPool 上（本应跑在 ioPool）
             for (java.util.concurrent.Future<String> f : futures) {
                 String result = f.get(5, TimeUnit.SECONDS);
                 assertThat(result).as("IO 任务误用了 cpuPool，线程名应包含 'cpu-pool'").contains("cpu-pool");
             }
-
-            // 危险信号：传错了池，编译通过、运行正常、结果看起来也对——直到线上出问题
         } finally {
             ioPool.shutdownNow();
             cpuPool.shutdownNow();
         }
     }
 
-    /**
-     * 解决方案：ParRuntime 命名注册，按名引用，不可能传错。
-     *
-     * <p>IO 池和 CPU 池分别注册为 "io-pool" 和 "cpu-pool"，通过不同的 Par 实例调用 map。名字不匹配会直接抛出 IllegalArgumentException，而不是静默地跑在错误的池上。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void solution_namedExecutors_cleanSeparation() throws Exception {
@@ -101,7 +80,6 @@ class G4_NamedExecutorPoolTest {
         });
 
         try {
-            // 命名注册：一个 ParRuntime 统一管理多个线程池
             ParRuntime config = ParRuntime.builder()
                     .register(ParId.of("io-pool"), ioPool)
                     .register(ParId.of("cpu-pool"), cpuPool)
@@ -112,7 +90,6 @@ class G4_NamedExecutorPoolTest {
 
             List<String> items = Arrays.asList("a", "b", "c", "d", "e");
 
-            // IO 任务：按名引用 io-pool
             BatchOptions ioOpts = BatchOptions.timeout("fetch-data", java.time.Duration.ofMillis(5000))
                     .parallelism(4);
             TaskBatchResult<String> ioResult = par.map(
@@ -122,7 +99,6 @@ class G4_NamedExecutorPoolTest {
                     },
                     ioOpts);
 
-            // CPU 任务：按名引用 cpu-pool
             BatchOptions cpuOpts = BatchOptions.timeout("compute", java.time.Duration.ofMillis(5000))
                     .parallelism(4);
             TaskBatchResult<String> cpuResult = cpuPar.map(
@@ -132,7 +108,6 @@ class G4_NamedExecutorPoolTest {
                     },
                     cpuOpts);
 
-            // 验证：IO 任务确实跑在 io-pool 上
             for (int i = 0;
                     i
                             < ioResult.results().stream()
@@ -148,7 +123,6 @@ class G4_NamedExecutorPoolTest {
                 assertThat(result).as("IO 任务应跑在 io-pool 上").contains("io-pool");
             }
 
-            // 验证：CPU 任务确实跑在 cpu-pool 上
             for (int i = 0;
                     i
                             < cpuResult.results().stream()
@@ -164,14 +138,11 @@ class G4_NamedExecutorPoolTest {
                 assertThat(result).as("CPU 任务应跑在 cpu-pool 上").contains("cpu-pool");
             }
 
-            // 验证 report
             assertThat(ioResult.reportString()).contains("SUCCESS:5");
             assertThat(cpuResult.reportString()).contains("SUCCESS:5");
 
-            // 验证名字不匹配时直接报错，而不是静默地跑在错误的池上
             try {
                 config.par(ParId.of("nonexistent-pool")).map(items, item -> item, ioOpts);
-                // 应该抛异常，不会走到这里
                 assertThat(false).as("应抛出 IllegalArgumentException").isTrue();
             } catch (IllegalArgumentException e) {
                 assertThat(e.getMessage()).contains("nonexistent-pool");
