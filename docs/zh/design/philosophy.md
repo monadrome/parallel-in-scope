@@ -5,359 +5,107 @@ date: 2026-06-27
 
 # 并发库的减法哲学：parallel-in-scope 设计复盘
 
-> 本文记录 v0.2 前后的设计演进，部分代码片段使用历史 API。当前公开 API 以[使用指南](../user-guide.md)为准；从历史 API 迁移见 [v0.4](../migration-v0.4.md)、[v0.3](../migration-v0.3.md)、[v0.2](../migration-v0.2.md) 迁移指南。
-
-
-> 本文随仓库按 [Apache License 2.0](https://github.com/monadrome/parallel-in-scope/blob/main/LICENSE) 许可使用和转载；请保留许可证要求的版权与许可声明。
-
-## 引言
-
-上个月我们的线程池在生产环境卡死了。线程 dump 里没有任何 `BLOCKED` 状态，没有经典的锁死锁。外层任务占住了全部线程等内层完成，内层在队列里排队等外层释放——线程池死锁，一种大多数 Java 开发者从未见过、却随时可能踩到的坑。
-
-排查完这个问题后，我开始重新审视我们写的并发代码。结果发现：取消信号经常石沉大海，ThreadLocal 提交到线程池后神秘消失，超时控制形同虚设。这些问题不是个例，是 Java 并发编程的系统性痛点。
-
-JDK 给了你 `ExecutorService`、`CompletableFuture`、`ForkJoinPool`——工具很多，但没有一个能直接解决上面这三个问题。
-
-**parallel-in-scope** 是我为此写的一个面向 Java 8+ 的结构化并发工具包。它的 API 表面只有一个核心入口：`Par.map`。这篇文章不聊怎么用，聊的是它背后的设计取舍。
-
-在开始之前，先提一条贯穿全文的原则：
-
-> **潜龙勿用。** 并发会引入大量的复杂度——取消传播、上下文丢失、死锁、竞态。只在真正需要并行的场景才引入它。如果你的列表只有 3 个元素，一个 for 循环就够了。
-
-这条原则决定了 parallel-in-scope 的所有设计取舍：**一个并发库的价值，不在于它提供了什么，而在于它拒绝了什么。**
-
----
-
-## 一、并发痛点与陷阱
-
-### 1.1 取消不了的线程
-
-```java
-ExecutorService pool = Executors.newFixedThreadPool(10);
-List<Future<String>> futures = urls.stream()
-    .map(url -> pool.submit(() -> fetch(url)))
-    .collect(Collectors.toList());
-
-// 某个任务失败了，想取消其余的
-futures.forEach(f -> f.cancel(true)); // 真的能取消吗？
-```
-
-`cancel(true)` 底层调用的是 `Thread.interrupt()`。但如果你的 `fetch()` 方法内部用的是 `HttpClient`、`JDBC`、或者任何不检查中断标志的代码——中断信号石沉大海，线程继续跑。
-
-更麻烦的是嵌套并行：外层任务取消了，内层提交的子任务还在默默执行。取消信号无法自动向下传播。
-
-### 1.2 丢失的上下文
-
-```java
-// 请求入口
-MDC.put("traceId", traceId);
-UserContext.set(currentUser);
-
-// 提交到线程池后……
-pool.submit(() -> {
-    MDC.get("traceId");  // null！
-    UserContext.get();    // null！
-});
-```
-
-`ThreadLocal` 在线程池中丢失，这是老生常谈的问题。开发者被迫在每个任务函数里手动传参。一个真实项目中，我见过 `fetch()` 的签名从 `fetch(url)` 膨胀到了 `fetch(url, traceId, userId, orgId, timeout, cancellationToken, retryPolicy)`——7 个参数，其中 6 个是"管道"信息，跟业务逻辑毫无关系。
-
-### 1.3 看不见的死锁
-
-```java
-// 外层：10 个任务提交到 FixedThreadPool(10)
-par.map("shared-pool", orders, order -> {
-    // 内层：每个任务又提交 5 个子任务到同一个线程池
-    par.map("shared-pool", order.getItems(), item -> process(item), opts);
-    return order;
-}, opts);
-```
-
-外层 10 个任务占住了线程池的全部 10 个线程，等待内层完成。内层的任务在队列里排队，等外层释放线程。经典死锁？不，线程 dump 里看不到任何 `BLOCKED` 状态——因为这不是锁的死锁，是**线程池的死锁**。生产环境偶发卡死，极难复现和定位。
-
-> 这三个问题不是"高级话题"，是每个用线程池的 Java 开发者都可能踩的坑。但 JDK 没有给你开箱即用的方案，CompletableFuture 也没有。
-
-面对这些问题，parallel-in-scope 主要做三件事：
-
-> **一个 scope 只有一个决定结局的时刻。** 默认 fail-fast：第一个失败时停止；`AWAIT_ALL` 在全部成员落定时决定。
+> 本文回顾 v0.2 前后的设计，示例按当前开发版更新。用法见[使用指南](../user-guide.md)，旧版迁移见[升级说明](../index.md#upgrades)。
 >
-> **取消不只是中断线程，还要告诉它为什么。** 这由双异常策略完成。
->
-> **上下文传播应该是透明的，业务代码不需要知道自己运行在哪个工作线程。**
+> 本文随仓库按 [Apache License 2.0](https://github.com/monadrome/parallel-in-scope/blob/main/LICENSE) 许可使用和转载。请保留许可证要求的版权与许可声明。
 
-下面逐一展开。
+## 线程都在等谁？
 
----
+上个月，我们的线程池在生产环境卡死了。线程 dump 里找不到一个 `BLOCKED`。
+固定池里有 10 个线程，每个都在等自己的子任务完成。子任务呢？全排在同一个池的队列里，等这 10 个线程腾出位置。
 
-## 二、一把刀：Par.map
+排查时我还看到两件事。一个请求已经超时，后台的 `fetch` 还在跑。想查它的日志，
+工作线程上又读不到请求线程的 `traceId`。有个项目为此把 `fetch(url)` 一路改成了
+`fetch(url, traceId, userId, orgId, timeout, cancellationToken, retryPolicy)`。
 
-并发 API 的选择越多，调用方越容易把生命周期管理拆散。这里把常见路径收进一个入口：
+> **潜龙勿用。** 几次便宜的计算，一个循环就够了。决定并行之前，先想清楚谁在等、等多久、谁能让工作停下来。
 
-```java
-TaskBatchResult<String> result = par.map(
-    "io-pool",   // 线程池名称
-    urls,        // 输入列表
-    url -> fetch(url),  // 处理函数
-    options      // 配置
-);
-```
+## 为什么从 `Par.map` 开始
 
-一个方法，四个参数。线程池名（不是 Executor 对象，后面会解释为什么）、输入列表、处理函数、配置。读完签名就知道怎么用。
-
-**对比 CompletableFuture：** 同样是并行处理 100 个 URL：
+假设要在 5 秒内抓取 100 个 URL，最多同时提交 10 个请求。`io` 是应用从 `ParRuntime` 取得、绑定到 I/O 池的 `Par`。
 
 ```java
-// CompletableFuture 的做法
-List<CompletableFuture<String>> futures = urls.stream()
-    .map(url -> CompletableFuture.supplyAsync(() -> fetch(url), pool))
-    .collect(Collectors.toList());
-
-CompletableFuture<Void> all = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
-
-// 超时？手动加（orTimeout 是 Java 9+ API，Java 8 需要自己用 ScheduledExecutorService 实现）
-all.orTimeout(30, TimeUnit.SECONDS).join();
-
-// 取消？第一个失败时取消其余的？自己实现
+TaskBatchResult<String> replies = io.map(
+        urls, this::fetch,
+        BatchOptions.timeout("fetch", Duration.ofSeconds(5)).parallelism(10));
 ```
 
-至少 15 行样板代码，而且超时控制、失败取消、上下文传播全部要自己处理。`orTimeout` 还是 Java 9+ 才有的 API——Java 8 用户连这行都写不出来，得自己用 `ScheduledExecutorService` + `completeExceptionally` 手搓一个。
+Java 8 的 `CompletableFuture.allOf` 能等所有请求结束。`orTimeout` 到 Java 9 才有，
+给聚合结果加超时仍要自己取消底层请求。常见的 `invokeAll` 实现又会一次提交整批。
+这里把等待、取消和提交上限交给同一个作用域。默认遇到失败就取消其余任务，
+需要保留每项独立结果时选 `AWAIT_ALL`。两种策略都保留失败，也都受外层取消和截止时间约束。
 
-**对比 invokeAll：**
+## 先准备、再绑定、最后提交
+
+`execute()` 可能当场执行用户代码。直接执行器和 `CallerRunsPolicy` 都有这条路径。
+如果等它返回再装上超时，第一项就可能把提交线程卡住。
+
+因此，每个元素在准备时就拿到真正的执行 future，任务视图始终指向它，无需占位或换绑。
+创建作用域时就接上父级取消，截止时间取本次请求和父级中较早者。
+`bind()` 接好执行 future、提交循环、截止时间和失败处理后，滑动窗口才放行前 10 个。
+每完成一个，就有一个空位。窗口外的任务已经能被取消，却还没占用线程池队列。
+
+`map` 等所有结果确定，尝试有界清理，然后返回冻结的 `ImmediateResult`。
+`unexitedExecutions()` 提醒我们，结果已经取消的任务，代码仍可能在运行。
+
+## 取消信号从哪里来？
+
+中断标志说不出是谁要求停止，也无法强迫纯计算退出。长循环要给取消留下响应点。
 
 ```java
-// 一次性提交 1000 个任务
-List<Future<String>> results = pool.invokeAll(callables); // 阻塞到全部完成
-```
-
-`invokeAll` 会把 1000 个任务一次性全部提交到队列。
-`Par.map` 用**滑动窗口**限制已提交的在途任务数；两者都同步等待结果。
-
-打个比方：`invokeAll` 就像一家餐厅把所有预约的客人全塞进大堂——100 个人同时挤进去，谁也坐不下。滑动窗口则是翻台制：大堂只有 10 个桌子（parallelism=10），客人走一桌才进一桌。大堂永远满座，但永远不会拥挤。
-
-> **翻台制，不是排队制。** 完成一个补一个，窗口保持在设定大小。
-
----
-
-## 三、先准备、再绑定、最后提交
-
-每个元素在准备阶段就有完整的执行 future，尚未进入窗口的元素也一样。
-父取消传播在 token 构造期挂接；`bind()` 把 prepared futures、提交循环、deadline 与
-fail-fast 接好，之后才允许提交。deadline 位于 token 中，取请求与父 deadline 的最小值。
-
-```text
-创建所有 prepared futures 与 Task 视图
-    → 绑定取消、deadline、fail-fast
-    → 按滑动窗口提交
-    → 等待全部结果确定并尝试有界清理
-    → 返回冻结的 ImmediateResult 数据
-```
-
-没有 placeholder，也没有事后交换 delegate 的绑定步骤。
-视图从创建起就指向实际执行 future，因此取消能到达正在运行任务代码的线程。
-滑动窗口仅决定同一 prepared future 何时进入线程池。
-
-绑定必须先于任何提交：direct executor 或 CallerRunsPolicy 可能在 `execute()` 内运行用户任务代码，
-deadline 是这条同步执行路径的取消来源。公开同步出口不改变内部并行和取消拓扑。
-
----
-
-## 四、双异常：零开销与可调试性的平衡
-
-取消绑定接通了取消来源。但取消之后呢？你需要告诉任务"你被取消了"——这就是检查点的职责。
-
-**传统做法的问题：** `Thread.interrupt()` 只设置一个 boolean 标志。你只知道"我被取消了"，不知道是哪个子任务失败触发的 fail-fast、还是整批超时、还是父任务级联传播。而且在高频循环中，你需要不断检查 `Thread.interrupted()`——这个检查本身不花钱，但如果你要在检查到中断时抛异常来中断执行流，`new InterruptedException()` 的 `fillInStackTrace()` 就是另一回事了。
-
-`fillInStackTrace()` 是 JVM 里较贵的操作之一——它要收集整个调用栈的栈帧，开销随栈深度增长，往往构成异常创建成本的大头，单次调用在微秒量级（取决于栈深度）。如果检查点每秒被调用 100 万次，每秒就有数秒的 CPU 时间花在填栈上——这个开销是致命的。
-
-parallel-in-scope 的检查点抛出轻量取消异常：
-
-- **`LeanCancellationException`：** 覆写 `fillInStackTrace()` 返回 `this`，零开销。用于高频检查点。
-
-```java
-// 典型使用位置：循环体内部或长任务的关键步骤之间
 for (Item item : items) {
-    Checkpoints.checkpoint();  // 零开销，抛出 LeanCancellationException
+    Checkpoints.checkpoint();
     process(item);
 }
 ```
 
-检查点读到已提交的取消后退出，是执行对取消的正确响应，不是失败：归因读 token，取消已落定时
-内核按来源把这种确认记为 `DEBUG`，不产生告警。
+检查点发现取消时抛出 `LeanCancellationException`，跳过堆栈采集。
+业务代码自行抛出的普通 `CancellationException` 仍保留堆栈。任务结局看 `TaskTermination`，
+其中的 [`CancellationReason`](../reference/cooperative-cancellation.md#cancellation-sources)
+能区分同伴失败、超时、父级取消、调用方取消、成员取消和竞速已决出。
+任务读取剩余预算用 `Checkpoints.remaining()`。
 
-对比 `Thread.interrupt()`：中断标志是一个 boolean，你不知道是谁取消的、为什么取消。
+## `SubmissionAwareBlockingQueue` 管什么？
 
-库内部的取消 token 记录第一个胜出的取消原因，对外统一表达为 `TaskTermination` 的
-`CancellationReason`（以下列出取消原因的类别）：
+窗口控制一个批次有多少个在途任务。池子已忙时，要不要把下一项放进队列，是另一个决定。
+给池子安装 `SubmissionAwareBlockingQueue` 后，只有显式设置 `rejectEnqueue(true)`
+才会让它因提交策略对 `offer` 返回 `false`。否则它沿用底层队列的容量规则。
 
-| `CancellationReason.Kind` | 含义 |
-|---|---|
-| `ABORTED_BY_FAIL_FAST` | 某个兄弟任务失败，触发 fail-fast |
-| `DEADLINE_EXCEEDED` | 批次或组的 deadline 到期 |
-| `CANCELLED_BY_PARENT_SCOPE` | 所在批次或组被取消，包括父任务取消的级联传播 |
-| `CANCELLED_BY_CALLER` | 调用方直接取消该任务或其所属作用域 |
-| `CANCELLED_BY_MEMBER` | 单个组成员自身被取消，导致其所属作用域停止 |
-| `QUORUM_REACHED` | `Par.raceK` 已凑够 k 个成功，其余未完成的候选不再需要；竞速本身仍是成功 |
+接下来是 `ThreadPoolExecutor` 决定增开线程还是调用拒绝处理器。任务标签不参与调度。
+例如，固定池已经建满线程，此时拒绝入队就会触发拒绝处理器，即便有线程正在等队列里的下一个任务。
 
-token 本身是包私有的内核类型：用户既拿不到也不需要它，限时用 `BatchOptions.timeout` / `TaskOptions.timeout`，
-在任务代码内观察取消与剩余预算用 `Checkpoints.checkpoint()` / `Checkpoints.remaining()`。
+## 提交和执行各有上下文
 
-> 并发框架需要同时报告任务被取消以及取消原因。
+`SubmissionScope` 只在交给执行器的那一刻提供入队策略。任务真正开始后，
+`TaskExecutionContext.current()` 才能通过 `multiTaskContext()` 给出当前任务的取消、截止时间和嵌套关系。
+两者都不会随任意 `Runnable` 传播。业务上的 `traceId` 可以随任务传递，
+而随手调用一次 `pool.submit` 并不会把工作挂进取消树。
 
----
+## 回到那 10 个线程
 
-## 五、SubmissionAwareBlockingQueue：显式控制入队
+运行时把开头的等待记为 `shared-pool → shared-pool`。换成两个请求，这个问题更难看出来。
+请求甲占着 A 等 B，请求乙占着 B 等 A。单看任何一个请求都没有环，放进同一个 `ParRuntime` 的等待图里就有了。
 
-解决了取消和超时之后，还需要控制有界线程池的排队行为。提交所有任务会淹没队列，也会让嵌套调用更容易形成线程池死锁；滑动窗口负责限制同时提交的任务数，而队列适配器负责把一次提交是否允许入队交给调用方明确决定。
+图只记录被等待的池可能把子任务排在阻塞线程后面的同步等待。缓冲队列能接收子任务，
+即使 `maximumPoolSize` 很大，池子也可能没有机会扩容。零容量的 `SynchronousQueue`
+无法交接时，池子只能尝试扩容或调用拒绝处理器。注册时要让库[看见物理池](../reference/executor-registration.md)。
 
-`SubmissionAwareBlockingQueue` 只在提交单元设置 `rejectEnqueue(true)` 时拒绝入队。没有任何任务标签能改变入队、拒绝或调度；需要让队列拒绝任务时，必须显式打开 `rejectEnqueue`：
-
-```java
-BatchOptions options = BatchOptions.timeout("fetchRemote", Duration.ofSeconds(5))
-        .parallelism(20)
-        .rejectEnqueue(true);
-```
-
-队列的 `offer()` 在提交作用域发现 `rejectEnqueue` 后返回 `false`，之后由 `ThreadPoolExecutor` 的线程增长和拒绝策略决定任务如何处理。`CallerRunsPolicy` 可能让任务在调用 `execute()` 的线程上同步执行；队列本身不选择执行线程。
+新出现的有环强连通分量会触发异步 `WARN`。日志可能丢，报告会保留每个分量和其中一个具体的环。
+我会在测试里用独立的运行时，执行完请求后检查[等待报告](../reference/diagnostics.md#nested-observation)。
 
 ```java
-@Override
-public boolean offer(E element) {
-    MultiTaskContext unit = SubmissionScope.current();
-    if (unit != null && unit.rejectEnqueue()) {
-        return false;
-    }
-    return delegate.offer(element);
-}
+assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
 ```
 
-因此，入队策略只有一个来源：`rejectEnqueue` 控制准入，执行位置不会因为一个任务标签而隐式改变。
+有环说明这些等待曾经出现过，未必同时发生。空报告也排除不了锁、直接提交或跨运行时的死锁。
 
-> 并发控制还要决定哪些任务进入线程池，以及何时进入。
+## 留在库外的决定
 
----
+我们删过 `failFast` 开关，后来才找到能复用同一套结果和取消规则的 `JoinPolicy`。
+现在，独立的异构任务也可以用[类型化任务组](../user-guide.md#task-group)一起等待。
+我仍希望调用方明确选择执行器、截止时间和重试时机。比如请求失败了，
+究竟是先重试还是马上取消同伴？这得看请求能不能安全重放。
 
-## 六、上下文边界：只表达实际执行与实际提交
-
-任务执行时，`TaskExecutionContext.current()` 是当前任务的唯一来源；取消、deadline 和嵌套批次关系都从它的 `multiTaskContext()` 读取。任务尚未开始时没有“当前任务”，线程池只需要知道正在提交哪个批次，内部 `SubmissionScope` 因而只在提交调用的短窗口中存在，用于让 `SubmissionAwareBlockingQueue` 读取入队策略。
-
-这两个作用域都不通过任意用户线程池提交传播。结构化的子任务必须由 `Par.map()` 创建，避免任意 `Runnable` 被误认为取消树或任务图中的子节点。
-
----
-
-## 七、死锁检测：不是锁的死锁，是线程池的死锁
-
-回到引言中的那个场景：
-
-```java
-par.map("shared-pool", orders, order -> {
-    par.map("shared-pool", order.getItems(), item -> process(item), opts);
-    return order;
-}, opts);
-```
-
-外层 10 个任务占住了 `FixedThreadPool(10)` 的全部线程，等待内层完成。内层的任务在队列里排队，等外层释放线程。
-
-这不是传统的锁死锁，线程 dump 里看不到 `BLOCKED` 状态。这是**线程池的死锁**——线程在 `Future.get()` 上等待，而不是在 `synchronized` 上等待。
-
-parallel-in-scope 的解决方案是 **运行时级的执行器等待图**。每个 `ParRuntime` 常开地记录：一个任务代码在 `Par.map()`、`mapAndCombine` 或组 `runAll()` 里同步等待它准入的单元时，就是「任务代码所在的池 → 被等待单元所在的池」的一条等待。只记被等待方可能饿死的等待：
-
-- 零容量交接队列（如 `CachedThreadPool` 的 `SynchronousQueue`）→ 不会，入队被拒，池子只能开新线程或显式拒绝
-- 有缓冲能力的队列（如 `FixedThreadPool` + `LinkedBlockingQueue`）→ **可能**，子任务排在已阻塞的 worker 后面，`maximumPoolSize` 再大也没机会开新线程
-
-上面的例子记成 `shared-pool → shared-pool` 自环。图属于运行时而不是某个请求，所以「请求 1 在 A 上等 B、请求 2 在 B 上等 A」这种跨请求的环也能看到——单看每个请求都没有环，合起来负载一高就会互相饿死。等待第一次形成环时，运行时在自有线程上打一条 `WARN`，任何时候都能读出报告：
-
-```java
-ParRuntime global = ParRuntime.builder()
-    .register(ParId.of("shared-pool"), pool)
-    .build();
-handleRequest();
-for (ExecutorWaitReport.Component cycle : global.executorWaitReport().cyclicComponents()) {
-    log.warn("Potential deadlock: {}", cycle);
-}
-```
-
-报告列出有环的强连通分量与一个具体的环，而不是枚举所有环；它是「曾经观测到的结构性风险」，不证明线程此刻已经死锁。
-
-> 死锁检测放在运行时，才能在等待图形成环时及时记录。
-
----
-
-## 八、IdeaGraveyard：比代码更重要的设计文档
-
-讲完了 parallel-in-scope 的核心机制，现在可以聊聊它**拒绝了什么**。
-
-每个开源项目都有一个 TODO list，记录计划要做的功能。parallel-in-scope 有一个反向的文档：**IdeaGraveyard**——记录所有被认真评估、但最终决定不实现的特性。参考的是 [Guava 的同名实践](https://github.com/google/guava/wiki/IdeaGraveyard)。
-
-挑几个最有意思的：
-
-### 可配置失败策略（Failure Policy）
-
-**请求：** 提供 `failFast(false)` 选项，让某些子任务失败后其余任务继续执行。
-
-**现在的回答：** 我们曾经实现过 `failFast` 开关，后来主动删除了它：它让结果模型膨胀、取消语义分裂、
-失败被掩盖。0.5.0 重新提供的不是开关，而是一个按作用域声明的 `JoinPolicy`：默认 `FAIL_FAST`，
-或 `AWAIT_ALL`（全部成员落定时才决定结局）。它不新增结果状态，deadline、`cancelOn` 和外层作用域
-照样取消，失败仍是 `FAILED` 并由 `orThrow()` 抛出。开放的策略接口、`IGNORE`/`COLLECT`
-这类形式仍然不做，理由见 [Idea Graveyard](idea-graveyard.md)。
-
-### 内置重试（Retry）
-
-**请求：** 内置重试机制（示意：`retry(3).backoff(100, MILLISECONDS)`）。
-
-**为什么拒绝：** 重试是一个**策略密集型**问题——重试哪些异常？退避策略？幂等性？重试时是否占用并发窗口？每个决策点都是业务相关的。
-
-更根本的问题是：**重试和 fail-fast 存在语义冲突。** 一个任务失败后到底是立即取消同伴还是先重试？这两个语义会打架。
-
-**替代方案：** 在任务函数内部用专门的重试库（Resilience4j、Failsafe、Spring Retry）。
-
-### Spring Boot Starter
-
-**请求：** 提供 `parallel-in-scope-spring-boot-starter`，通过 `@Parallel` 注解声明并行任务。
-
-**为什么拒绝：** `@Parallel` 注解看起来很酷，但它隐藏了关键的并发参数（并行度、超时、执行器），让开发者在不理解底层行为的情况下使用并发工具。
-
-这是真正的危险所在。一个 `@Parallel` 注解意味着开发者不需要思考"这个任务是 CPU 密集还是 IO 密集"、"并行度设多少合理"、"超时多久合适"——这些恰恰是并发编程中最需要思考的问题。注解的便利性会制造一种虚假的安全感：你以为框架帮你处理好了一切，实际上你只是把问题藏起来了。
-
-而且注册机制已经够简单了——10 行 `@Configuration` 代码，不需要框架级集成。
-
-### CompletableFuture 作为返回类型
-
-**请求：** 用 `CompletableFuture` 替代 Guava `ListenableFuture`。
-
-**为什么拒绝：** CF 的 `thenApplyAsync` 不指定 executor 时默认用 `ForkJoinPool.commonPool()`。如果你的回调是 IO 操作，它会污染公共池。你需要用 `thenApplyAsync(callback, executor)` 才能指定线程池——但多少人会记得加那个 executor 参数？
-
-`ListenableFuture` 的 `addListener(Runnable, Executor)` 强制指定回调执行的线程池，第二个参数是必填的。API 设计层面就不会犯这个错。
-
-> 每个被拒绝的特性都曾经有过看似合理的请求。框架需要维护一套一致的语义模型，所以不会把所有请求都加入 API。
-
----
-
-## 结语：什么是不该做的
-
-全文的设计取舍，可以浓缩为五条原则：
-
-1. **潜龙勿用。** 并发会引入大量复杂度，只在真正需要时才引入。
-2. **一个 scope 只有一个决定结局的时刻。** 默认 fail-fast：第一个失败时停止；`AWAIT_ALL` 在全部成员落定时决定，取消与归因走同一条路径。
-3. **提交是提交，绑定是绑定。** 不要在上菜之前开酒。
-4. **取消不只是中断线程，还要告诉它为什么。** 双异常策略。
-5. **入队策略必须显式。** 只有 `rejectEnqueue(true)` 会让 `SubmissionAwareBlockingQueue` 拒绝入队，没有任务标签能隐式改变调度。
-
-这些不是最佳实践，是设计约束。一旦在某条上让步，整个设计就会像多米诺骨牌一样坍塌。
-
-parallel-in-scope 有一些已知的局限，它们是刻意的设计选择：
-
-- 不支持流式输入——滑动窗口需要预知总量，流式输入和背压是另一种流控范式
-- 不支持异构任务组合——`map(list, function)` 假设同构输入，异构任务用 Guava 原生 API 更合适
-- 不支持链式编排——它是批量执行器，不是异步编排框架，编排交给 Guava 或 CF
-
-这些局限是有意保留的：结局只按两种 join 策略决定，滑动窗口需要预知总量，同构输入让类型安全和监控模型保持简单。
-
-回到开头那个线程池死锁的问题。修完之后我问自己：这些并发代码里，有多少行是在解决"选工具"的问题，而不是在解决业务问题？
-
-答案是：太多了。
-
-> 并发框架应该把生命周期管理收在边界内，让业务代码少处理线程、future 和取消原语。
-
-潜龙勿用——但如果用了，就用对。
-
-如果你的项目也有线程池死锁的困扰，在测试末尾断言一次 `runtime.executorWaitReport().cyclicComponents()` 为空——不需要任何配置。至少，下次卡死的时候你能知道为什么。
+我们借鉴 [Guava](https://github.com/google/guava/wiki/IdeaGraveyard)，把内置重试、
+Spring Boot Starter、链式编排、流式输入和其他取舍记在 [Idea Graveyard](idea-graveyard.md)。
+下次再提同一个想法，就能从上次没解决的问题谈起。

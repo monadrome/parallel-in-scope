@@ -1,14 +1,15 @@
 # Subtractive Design: `parallel-in-scope` Design Review
 
-> This page is a condensed English overview. The long-form Chinese design review under `docs/zh/design/philosophy.md` (published at `/zh/design/philosophy/`) carries the full reasoning and is the authoritative version for design tradeoffs.
-
-## Introduction
-
-The library targets three recurring Java 8 problems: cancellation that cannot reach CPU-bound work, context lost across thread pools, and deadlocks caused by nested work submitted to a bounded pool. Its design is intentionally narrow: batch execution with explicit cancellation and diagnostics, rather than a general asynchronous workflow framework.
+The [Chinese design review](https://monadrome.github.io/parallel-in-scope/zh/design/philosophy/)
+tells the full story. Ten workers were waiting for their own children, all queued behind
+those same workers. No thread appeared as `BLOCKED`.
 
 ## The central API: `Par.map`
 
-`Par.map` gives a batch a clear scope, executor, parallelism, timeout, and result report. The scope makes failure and cancellation ownership visible. It also gives the implementation one place to enforce fail-fast behavior, sliding-window submission, and parent-child cancellation.
+Before parallelizing a loop, decide who waits, for how long, and who stops the work.
+`Par.map` puts those decisions in one scope. By default the first failure cancels
+unfinished siblings. `AWAIT_ALL` lets them finish independently. Both policies preserve
+failures and respect deadlines and parent cancellation.
 
 ## Prepare, bind, then submit
 
@@ -20,27 +21,30 @@ frozen values and failures.
 
 ## Two cancellation exceptions
 
-Normal cancellation is a control-flow event, so `LeanCancellationException` avoids collecting a stack trace. The library raises `LeanCancellationException`; code that throws its own `CancellationException` keeps its stack trace, so no redundant framework subtype is needed.
+A checkpoint can stop a CPU-bound loop where an interrupt alone cannot.
+`LeanCancellationException` skips stack collection for this common exit. An ordinary
+`CancellationException` thrown by application code keeps its stack. Read the
+[cancellation reason](../reference/cooperative-cancellation.md#cancellation-sources)
+from the result.
 
 ## Sliding-window scheduling
 
-Submitting every item at once can flood a queue and make nested calls deadlock. `SlidingWindowSubmitter` keeps only a bounded window of work in flight. Only an explicit `rejectEnqueue` makes `SubmissionAwareBlockingQueue` refuse a task, and no task label selects an executor or changes scheduling, so queue policy does not change the structured scope.
+`parallelism` bounds submitted, unfinished work per batch. At handoff, `SubmissionScope`
+lets `SubmissionAwareBlockingQueue` decline an offer when `rejectEnqueue` is set.
+Otherwise the underlying queue decides. The executor owns thread creation and rejection.
 
 ## Explicit execution context and deadlock visibility
 
-`TaskExecutionContext` is installed only while a scoped task executes; its batch context defines
-the current task's cancellation and nesting ownership. A separate internal submission scope exists
-only while work is handed to an executor, so `SubmissionAwareBlockingQueue` can apply batch enqueue policy
-before a task starts. Neither context is relayed through arbitrary user executor submissions.
-Every `ParRuntime` records which of its executors synchronously wait for which, always on, so the
-library can report pool wait cycles — including ones formed by separate requests — that a thread
-dump would otherwise reveal only after production impact. This is executor deadlock detection, not a
-replacement for lock analysis.
+Only a running task has a `TaskExecutionContext` for nesting, deadlines and cancellation.
+Arbitrary executor submissions inherit neither this context nor the submission scope.
+
+A single request may wait from pool A to B while another waits from B to A.
+Only the combined view shows the cycle. Each `ParRuntime` keeps an
+[executor wait report](../reference/diagnostics.md) across requests.
+A cycle identifies a risk even if those waits never overlapped.
 
 ## Deliberate boundaries
 
-The project does not add open-ended failure policies beyond its two join policies (fail-fast by default, await-all), a built-in retry engine, a Spring Boot starter, or a second fluent-composition API. Those features increase surface area and overlap with mature libraries. Callers can compose the batch API with Guava or `CompletableFuture` at their application boundary.
-
-## Closing principle
-
-The useful abstraction is the smallest one that makes failure ownership, cancellation, scheduling, and diagnostics explicit. More APIs are not automatically more capability if they make those guarantees harder to reason about.
+Typed groups cover independent operations with different return types. Retries,
+streaming input and general workflow composition stay with the caller. The
+[Idea Graveyard](idea-graveyard.md) explains the tradeoffs and alternatives.
