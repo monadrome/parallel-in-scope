@@ -61,10 +61,13 @@ Documentation must stay readable and correct without the Git object database:
   `scripts/check-local-links.py` fails a fragment that names no heading slug,
   HTML `id` or `name`, or MkDocs `{#id}` in its target.
 - `scripts/check-doc-refs.py` enforces these rules on live documents. Until the
-  maintainer rewrites them, analysis inputs
-  under `design/analysis/`, the changelog, and the dated records under
+  maintainer rewrites them, analysis inputs under `design/analysis/`, the changelog,
+  and the dated records under
   `verification/` and `tools/` are exempt and may still carry hashes; do not
   add new ones. Most hashes they cite are already unreachable from any branch.
+  The checker still exempts the retired root `todo.md` path. Keep new work in
+  the subject guides. Remove that exemption and update the checker test before
+  reusing the path for a live document.
 
 ## Design Documents
 
