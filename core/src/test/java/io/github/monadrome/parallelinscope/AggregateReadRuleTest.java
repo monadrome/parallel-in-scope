@@ -22,9 +22,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Batch, combined-batch, and group aggregate reads share one rule: {@code orThrow()} selects the
- * recorded failure, rethrows it as-is when unchecked, wraps it in CompletionException when checked,
- * and throws CancellationException when nothing was recorded.
+ * Batch, combined-batch, and group aggregate reads select failures before cancellations.
+ * Each {@code orThrow()} rethrows an unchecked failure as-is, wraps a checked failure in
+ * CompletionException, and throws CancellationException when the read selects cancellation.
  */
 // JUnit-style: the fields are assigned in @BeforeEach, not in a constructor.
 @SuppressWarnings("NullAway.Init")

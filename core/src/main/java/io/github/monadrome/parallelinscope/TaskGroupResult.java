@@ -266,14 +266,14 @@ public final class TaskGroupResult<R> {
     }
 
     /**
-     * Returns this result on group success; otherwise throws the recorded failure of a member or
-     * the combine — as-is when unchecked, wrapped in {@link CompletionException} when checked — or
-     * a {@link CancellationException} when no task recorded a failure. {@link
-     * TaskBatchResult#orThrow()} and {@link BatchCombinedResult#orThrow()} follow the same rule.
+     * Returns this result on group success. A cancelled group throws {@link CancellationException}.
+     * A failed group rethrows the recorded member or combine failure as-is when unchecked and wraps
+     * a checked failure in {@link CompletionException}. {@link TaskBatchResult#orThrow()} and
+     * {@link BatchCombinedResult#orThrow()} apply the same wrapping to checked failures.
      *
      * @return this result
      * @throws CompletionException wrapping the recorded failure when it is checked
-     * @throws CancellationException when no task recorded a failure
+     * @throws CancellationException when the group was cancelled
      */
     @CanIgnoreReturnValue
     public TaskGroupResult<R> orThrow() {
