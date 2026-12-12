@@ -29,6 +29,16 @@ TaskBatchResult<Result> result = par.map(items, this::process,
 没有线程驻留在 `take()` 上，即使只有一个工作线程，`parallelism(1)` 也能逐个处理输入。
 任务内部同步等待同一池的子任务仍有[饥饿风险](C1-thread-pool-deadlock.md)。
 
+## F1. 控制计算任务排队 <a id="cpu"></a>
+
+[F1 测试](../../../src/test/java/demo/article/F1_CpuTaskQueuingTest.java)
+对比向两个线程一次提交 20 项计算和设置 `parallelism(2)`。
+后者让其余任务在窗口外等候，仍由执行器选择执行线程。
+
+若要求池子拒绝入队，需要安装 `SubmissionAwareBlockingQueue` 并显式设置
+`rejectEnqueue(true)`。池子可以增开线程或调用拒绝处理器，固定池建满线程后只能走后者。
+详见[滑动窗口](../../../../docs/zh/user-guide.md#submission-window)。
+
 ## I3. 何时用信号量 <a id="permits"></a>
 
 ```java

@@ -1,74 +1,50 @@
-# D1. get(timeout) 后任务还在跑
+# 从单次等待到嵌套批次的截止时间
 
-## 问题
+## D1. `get(timeout)` 到期后 <a id="wait"></a>
 
-在 Java 并发编程中，`Future.get(timeout, TimeUnit)` 是等待任务结果的标准方式。当任务超时时，它会抛出 `TimeoutException`，调用者可以据此决定后续逻辑。然而，这个超时只是"调用者不再等待"，并不是"任务被取消"。任务本身依然在线程池中继续运行，占用着线程资源。
-
-假设你有一个固定大小为 10 的线程池，提交了 10 个任务，每个任务都需要 10 秒才能完成。如果你设置 `get(1, SECONDS)`，1 秒后调用者确实会收到 `TimeoutException` 并继续执行。但此时线程池中的 10 个线程仍然被这 10 个任务占满，新提交的任务只能排队等待。在高并发场景下，这种"任务泄漏"会导致线程池逐渐被耗尽，最终系统吞吐量崩溃。
-
-标准 Java 的 `Future.cancel(true)` 可以尝试中断任务，但它有两个问题：第一，`cancel` 需要在 `get` 之后手动调用，容易遗漏；第二，对于不响应中断的任务，`cancel(true)` 也无能为力。更重要的是，在批量任务场景中，你需要逐个检查每个 Future 是否超时，然后逐个调用 cancel，代码变得异常繁琐。
-
-## 问题复现
+两个工作线程各执行一个耗时五秒的任务。对每个 future 依次调用
+`get(500, TimeUnit.MILLISECONDS)`，调用方可能共等一秒，两个任务仍占着线程。
+[D1 测试](../../../src/test/java/demo/article/D1_GetTimeoutStillRunningTest.java)
+先观察超时后的两个任务自然完成，再换成共享 500 毫秒预算的批次。
 
 ```java
-ExecutorService pool = Executors.newFixedThreadPool(2);
-List<Future<?>> futures = new ArrayList<>();
-for (int i = 0; i < 2; i++) {
-    futures.add(pool.submit(() -> {
-        // 模拟长时间运行的任务
-        Thread.sleep(5000);
-        return "done";
-    }));
-}
-// 调用者等待 500ms 后超时
-for (Future<?> f : futures) {
-    try {
-        f.get(500, TimeUnit.MILLISECONDS);
-    } catch (TimeoutException e) {
-        // 调用者收到超时异常，继续执行
-    }
-}
-// 此时 2 个任务仍在运行，线程池已被占满
-pool.submit(() -> "new task"); // 这个任务必须等待前面的任务完成
+TaskBatchResult<Integer> batch = par.map(Arrays.asList(1, 2), id -> {
+    Checkpoints.checkSleep(Duration.ofSeconds(5));
+    return id;
+}, BatchOptions.timeout("wait", Duration.ofMillis(500)).parallelism(2));
 ```
 
-## 解决方法
+截止时间到达时，批次取消未完成的工作。实际返回时间还受内联执行、执行器交接和清理影响。
+任务如何退出见[协作式取消](A1-cancel-true-ignored.md#checkpoints)。
 
-`parallel-in-scope` 的 `Par.map()` 将超时控制与取消机制集成在一起。通过 `BatchOptions.timeout()` 设置超时时间后，框架会在超时触发时自动执行以下操作：
+## D2. 窗口外的元素也计时 <a id="window"></a>
 
-1. **请求取消**：批次级 `CancellationToken` 在任何任务进入执行器之前完成绑定；超时触发后取消所有未完成任务，并尝试中断正在执行的任务线程。
-
-2. **协作式取消**：对于不会因中断自动退出的任务，可在循环或阶段边界调用 `Checkpoints.checkpoint()`，主动检测当前 scope 的取消状态并提前退出。
-
-3. **批量管理**：无需逐个处理每个 Future，`Par.map()` 统一管理所有任务的生命周期，超时后自动取消剩余任务。
-
-## 代码
+[D2 测试](../../../src/test/java/demo/article/D2_LateBindRaceConditionTest.java)
+比较逐项 `withTimeout` 和整批计时。逐项从提交时计时，晚提交的任务截止更晚，
+排队也会用掉它自己的预算。
 
 ```java
-
-// 配置线程池和 Par 实例
-ExecutorService pool = Executors.newFixedThreadPool(2);
-ParRuntime config = ParRuntime.builder()
-        .register(ParId.of("my-pool"), pool)
-        .defaultPar(ParId.of("my-pool"))
-        .build();
-Par par = config.defaultPar();
-
-// 设置选项：2 并发，500ms 超时
-BatchOptions opts = BatchOptions.timeout("api-call", java.time.Duration.ofMillis(500)).parallelism(2);
-
-// 并行执行，超时自动取消
-List<String> urls = Arrays.asList("url1", "url2");
-TaskBatchResult<String> result = par.map( urls, url -> {
-    // 模拟长时间 IO 操作（响应中断）
-    Thread.sleep(5000);
-    return fetchContent(url);
-}, opts);
-
-// 结果：500ms 后框架请求取消；Thread.sleep 响应中断后退出
-// 与标准 Future.get(timeout) 不同，超时会联动取消未完成任务
+BatchOptions options = BatchOptions.timeout("data", Duration.ofSeconds(8)).parallelism(2);
+TaskBatchResult<Result> results = par.map(items, this::process, options);
 ```
 
----
+所有元素在首次提交前就绑定同一截止时间。假设最后两项等了六秒才进入窗口，
+最多只剩两秒。超时或默认快速失败还会阻止后续补交。
 
-> 📁 完整测试代码：[D1_GetTimeoutStillRunningTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/D1_GetTimeoutStillRunningTest.java)
+## A2. 内层调用继承外层预算 <a id="nested"></a>
+
+原生线程池中，取消外层 future 不会自动取消它提交的独立 future。
+[A2 测试](../../../src/test/java/demo/article/A2_NestedCancelPropagationTest.java)
+演示嵌套批次怎样把外层超时传给子任务。下面用[不同的池](C1-thread-pool-deadlock.md#pools)避免同池互等。
+
+```java
+TaskBatchResult<Summary> result = ordersPar.map(orders, order -> {
+    TaskBatchResult<Reply> replies = servicesPar.map(
+            services, service -> callDownstream(service, order),
+            BatchOptions.inheritTimeout("inner").parallelism(3));
+    return aggregate(replies.valuesOrThrow());
+}, BatchOptions.timeout("outer", Duration.ofMillis(500)).parallelism(2));
+```
+
+内层即使显式设置更长的超时，也不能越过外层截止时间。外层取消会传到内层，
+子任务仍须响应检查点或中断。共享资源要等所有使用者退出后再释放。

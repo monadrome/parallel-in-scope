@@ -6,19 +6,17 @@
 
 ```bash
 mvn install -DskipTests -Dmaven.javadoc.skip=true
-mvn -f demo/pom.xml test
-mvn -f demo/pom.xml exec:java
+mvn -f demo/pom.xml verify -Prun-all-demos
 ```
 
-最后一条命令运行 `BasicParDemo`。可用 `demo/scripts/run-demos.sh cancel` 等命令选择示例。
-脚本还支持 `all` 和 `test`。
+该配置运行测试和以下四个示例。只运行基础示例用 `mvn -f demo/pom.xml compile exec:java`。
 
-| 参数 | 主类 | 示例 |
-|---|---|---|
-| `basic` | `demo.basic.BasicParDemo` | 批量映射 |
-| `cancel` | `demo.basic.CancellationDemo` | 超时与协作取消 |
-| `deadlock` | `demo.advanced.DeadlockDetectionDemo` | 线程池循环等待 |
-| `batch` | `demo.integration.BatchProcessingDemo` | 批量数据处理 |
+| 主类 | 示例 |
+|---|---|
+| [`demo.basic.BasicParDemo`](src/main/java/demo/basic/BasicParDemo.java) | 批量映射 |
+| [`demo.basic.CancellationDemo`](src/main/java/demo/basic/CancellationDemo.java) | 超时与协作取消 |
+| [`demo.advanced.DeadlockDetectionDemo`](src/main/java/demo/advanced/DeadlockDetectionDemo.java) | 线程池循环等待 |
+| [`demo.integration.BatchProcessingDemo`](src/main/java/demo/integration/BatchProcessingDemo.java) | 批量数据处理 |
 
 用 `-Dparallel-in-scope.version=<version>` 覆盖 [pom.xml](pom.xml) 中的库版本。
 CI 传入本次构建的版本。运行时由 `slf4j-simple` 打印诊断日志。

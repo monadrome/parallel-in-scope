@@ -1,69 +1,26 @@
-# B1. ThreadLocal 提交到线程池后消失
+# 线程池里的请求上下文
 
+## B1. 工作线程读不到 traceId <a id="trace"></a>
 
-## 问题
+[B1 测试](../../../src/test/java/demo/article/B1_MdcContextLostTest.java)
+在请求线程把 `trace-abc-123` 写入普通 `ThreadLocal`。三个工作线程读到的都是 null。
+复用线程还可能读到上次请求遗留的值。
 
-在 Java Web 应用中，`MDC`（Mapped Diagnostic Context）是日志链路追踪的标准做法。请求进入时，拦截器将 `traceId` 写入 `MDC`，后续所有日志自动携带该 ID，方便在 ELK 等日志平台中串联一次请求的完整调用链。然而，`MDC` 底层基于 `ThreadLocal`，而 `ThreadLocal` 的值是线程隔离的——当你把任务提交到线程池时，工作线程并没有主线程的 `MDC` 上下文。
+`Par.map` 准备任务时捕获 Alibaba `TransmittableThreadLocal`（TTL），执行前回放，
+执行后恢复原绑定。普通 `ThreadLocal` 和 MDC 不会自动随任务传播。
+MDC 可用兼容的适配器，或按[集成示例](../../../../docs/zh/user-guide.md#integration-recipes)
+显式设置和恢复。传播的是绑定，多个线程仍可能共享同一个可变对象。
 
-这意味着：主线程打了 `"traceId=abc-123 ..."` 的日志，而线程池中的任务打出的日志却缺少 `traceId`，变成孤立日志。在高并发场景下，一旦某个并行任务抛出异常，你无法通过 `traceId` 回溯到底是哪次请求触发的。日志链路在这里断掉了，排查问题变成大海捞针。
+## B2. 保持业务函数简洁 <a id="signature"></a>
 
-同样的问题也存在于 `userId`、`orgId`、`requestId` 等任何基于 `ThreadLocal` 的请求级上下文。这不是 MDC 的 bug，而是 `ThreadLocal` 的本质限制：它只能在当前线程访问，无法自动跨越线程边界。
-
-## 问题复现
-
-```java
-// 主线程设置 MDC
-MDC.put("traceId", "abc-123");
-
-ExecutorService pool = Executors.newFixedThreadPool(4);
-List<Future<String>> futures = new ArrayList<>();
-for (int i = 0; i < 3; i++) {
-    futures.add(pool.submit(() -> {
-        // 工作线程读取 MDC —— 返回 null，上下文丢失
-        String traceId = MDC.get("traceId");
-        log.info("traceId={}, 处理任务", traceId);  // traceId=null!
-        return "done";
-    }));
-}
-// 结果：所有工作线程的 traceId 都是 null
-```
-
-## 解决方法
-
-`parallel-in-scope` 会在 `Par.map()` 边界捕获 `TransmittableThreadLocal`，并在每个任务执行前回放、执行后恢复。普通 `ThreadLocal` 不会传播；MDC 只有采用 TTL 兼容适配器时才会随任务传播。
-
-任务包装器在完成后释放捕获快照，避免已结束任务继续持有请求上下文。框架自身的取消、deadline 和嵌套关系仍由显式的任务上下文管理，不依赖 TTL。
-
-## 代码
+[B2 测试](../../../src/test/java/demo/article/B2_FunctionSignatureBloatTest.java)
+对比逐层传递请求信息和只把 URL 传给映射函数的写法。
+把并行度和超时放在批次上，长任务在内部调用 `Checkpoints.checkpoint()`。
 
 ```java
-
-// 配置线程池和 Par 实例
-ExecutorService pool = Executors.newFixedThreadPool(4);
-ParRuntime config = ParRuntime.builder()
-        .register(ParId.of("biz-pool"), pool)
-        .defaultPar(ParId.of("biz-pool"))
-        .build();
-Par par = config.defaultPar();
-
-// 主线程设置 MDC（需要 TTL 兼容的 MDC 适配器）
-MDC.put("traceId", "abc-123");
-
-// 配置并行选项
-BatchOptions opts = BatchOptions.timeout("process-orders", java.time.Duration.ofMillis(5000)).parallelism(4);
-
-// 并行处理订单
-List<Order> orders = orderRepository.findPending();
-TaskBatchResult<ProcessResult> result = par.map( orders, order -> {
-    // TTL 兼容的 MDC 中可以读取 traceId
-    log.info("处理订单: {}", order.getId());
-    return processOrder(order);
-}, opts);
-
-// 批次取消与超时由任务上下文管理；MDC 通过 TTL 快照传播
-System.out.println(result.reportString());
+TaskBatchResult<Page> pages = ioPar.map(urls, this::fetch,
+        BatchOptions.timeout("fetch", Duration.ofSeconds(2)).parallelism(4));
 ```
 
----
-
-> 📁 完整测试代码：[B1_MdcContextLostTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/B1_MdcContextLostTest.java)
+应用决定哪些信息要显式传递。比如把影响权限判断的租户作为业务参数，
+把只用于日志的追踪标识放入 TTL。作用域的取消、截止时间和嵌套关系由库单独维护。

@@ -1,63 +1,40 @@
-# A1. cancel(true) 被忽略了
+# 取消后，任务还在运行吗？
 
+## A1. `cancel(true)` 的边界 <a id="interrupt"></a>
 
-## 问题
+[A1 测试](../../../src/test/java/demo/article/A1_CancelTrueInvalidTest.java)
+用 `CountDownLatch` 等三个任务都进入忙循环，再调用 `Future.cancel(true)`。
+`get()` 已经抛出 `CancellationException`，三个任务仍然能算到最后。
+直接在提交后取消可能抢在启动前，无法复现这个现象。
 
-在 Java 并发编程中，`Future.cancel(true)` 是取消正在执行任务的标准方式。它通过调用 `Thread.interrupt()` 设置线程的中断标志来尝试停止任务。然而，如果任务代码不检查中断标志——比如执行 JDBC 查询、HTTP 请求、或者是一个没有检查 `Thread.interrupted()` 的紧密循环——中断就会被静默忽略，任务继续运行直到自然结束。
+在批次中，超时会取消未完成的任务，并请求中断正在执行的线程。
+`executionExitConfirmed()` 才能告诉你返回前是否确认了所有直接任务退出。
+它不覆盖嵌套调用或外部工作。
 
-这意味着你调用了 `cancel(true)`，任务却依然在消耗线程池资源。在批量处理场景中，这种"取消失败"会导致线程池被耗尽，后续任务无法及时调度，整体吞吐量急剧下降。更糟糕的是，标准 Java 没有任何其他机制来可靠地取消这类非协作式任务。
-
-## 问题复现
-
-```java
-ExecutorService pool = Executors.newFixedThreadPool(4);
-List<Future<?>> futures = new ArrayList<>();
-for (int i = 0; i < 3; i++) {
-    futures.add(pool.submit(() -> {
-        // 紧密循环，忽略中断标志
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (System.nanoTime() < end) { /* 忙等待 */ }
-    }));
-}
-// 尝试取消所有任务
-futures.forEach(f -> f.cancel(true));
-// 结果：所有 3 个任务仍然完成，cancel(true) 完全无效
-```
-
-## 解决方法
-
-`parallel-in-scope` 的 `Par.map()` 提供批次级超时与协作式取消。`BatchOptions.timeout()` 限制本次 `map` 调用的整体执行时间；超时后框架会取消该批次中所有未完成任务并尝试中断执行线程。任务仍需响应中断，或通过 `Checkpoints` 主动检查取消状态，才能及时退出。
-
-配合 `BatchOptions` 的 `parallelism()` 配置，可以精确控制并发行为：
-- `parallelism(3)` 限制最大并行数为 3，采用滑动窗口调度避免线程池过载
-- `timeout(500)` 设置本次批量调用的 500ms 超时，超时后取消未完成任务
-
-## 代码
+## G3. 给长计算留出退出点 <a id="checkpoints"></a>
 
 ```java
-
-// 配置线程池和 Par 实例
-ExecutorService pool = Executors.newFixedThreadPool(4);
-ParRuntime config = ParRuntime.builder()
-        .register(ParId.of("my-pool"), pool)
-        .defaultPar(ParId.of("my-pool"))
-        .build();
-Par par = config.defaultPar();
-
-// 设置选项：3 并发，500ms 超时
-BatchOptions opts = BatchOptions.timeout("http-call", java.time.Duration.ofMillis(500)).parallelism(3);
-
-// 并行执行，超时自动取消
-List<String> urls = Arrays.asList("url1", "url2", "url3");
-TaskBatchResult<String> result = par.map( urls, url -> {
-    // 模拟 IO 操作（Checkpoints.checkSleep 响应框架取消信号）
-    Checkpoints.checkSleep(5000, TimeUnit.MILLISECONDS);
-    return fetchContent(url);
-}, opts);
-
-// 结果：500ms 后自动取消，总耗时远小于 3 × 5s
+TaskBatchResult<Long> totals = par.map(chunks, chunk -> {
+    long total = 0;
+    for (Item item : chunk) {
+        Checkpoints.checkpoint();
+        total += score(item);
+    }
+    return total;
+}, BatchOptions.timeout("score", Duration.ofMillis(500)).parallelism(4));
 ```
 
----
+[G3 测试](../../../src/test/java/demo/article/G3_CheckpointsCooperativeCancelTest.java)
+对比忙循环、可中断的休眠和带检查点的计算。每项很便宜时可以每隔一段检查一次。
+休眠用 `Checkpoints.checkSleep(Duration.ofSeconds(5))`。
+HTTP、JDBC 等调用能否响应中断取决于客户端，仍需设置超时。
+开发版还可[登记中止操作](../../../../docs/zh/reference/cooperative-cancellation.md#on-cancellation)。
 
-> 📁 完整测试代码：[A1_CancelTrueInvalidTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/A1_CancelTrueInvalidTest.java)
+## A3. 取消异常的堆栈 <a id="stack-traces"></a>
+
+[A3 测试](../../../src/test/java/demo/article/A3_LeanVsFatExceptionTest.java)
+比较一万次普通异常构造与跳过堆栈采集的构造。耗时随 JVM 和调用深度变化。
+检查点抛出的 `LeanCancellationException` 覆写 `fillInStackTrace()`，保留消息，省去堆栈采集。
+
+判断原因要看 `termination()`。若作用域没有取消，业务自己抛出的 `CancellationException`
+仍属于任务失败。取消已落定后才抛出的异常见[日志分级](../../../../docs/zh/reference/cooperative-cancellation.md#logging-after-cancellation)。
