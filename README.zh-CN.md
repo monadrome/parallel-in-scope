@@ -7,21 +7,17 @@
 [![License](https://img.shields.io/github/license/monadrome/parallel-in-scope)](LICENSE)
 [![交互式演示](https://img.shields.io/badge/interactive--demo-live-blueviolet)](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 
-> 最新稳定版：`0.5.0`。
-> 升级前请查看 [CHANGELOG](CHANGELOG.md)，其中每项破坏性变更都附有迁移方式；
-> 从 `0.3.x` 升级请先阅读 [v0.4 迁移指南](docs/zh/migration-v0.4.md)。
-
-`parallel-in-scope` 建立在应用已有的线程池和异步任务之上，用来管理任务的提交、取消和结束。
-它提供结构化任务组、协作式取消、快速失败、上下文传播、有界调度，以及线程池死锁诊断。
+用已有线程池并行处理一批数据或一组具名任务。可以统一设置超时、限制并发度，
+并在失败时取消剩余任务。库还会传播线程上下文，报告线程池之间的循环等待。
 
 ## 环境要求
 
-- Java 8 或更高版本。
-- Guava 和 Alibaba TransmittableThreadLocal（TTL）是本构件的常规依赖，由 Maven 或 Gradle 自动引入。
+Java 8 及以上。Maven 或 Gradle 会自动引入 Guava 和 Alibaba TransmittableThreadLocal（TTL）。
 
 ## 安装
 
-从 Maven Central 添加依赖：
+从 Maven Central 安装稳定版 `0.5.0`。升级步骤见 [CHANGELOG](CHANGELOG.md)。
+从 `0.3.x` 升级请先读 [v0.4 迁移指南](docs/zh/migration-v0.4.md)。
 
 ```xml
 <dependency>
@@ -32,8 +28,6 @@
 ```
 
 ## 快速示例
-
-下面是一个完整程序：一个执行器、一个批次和一个显式超时：
 
 ```java
 import io.github.monadrome.parallelinscope.BatchOptions;
@@ -49,7 +43,7 @@ import java.util.concurrent.Executors;
 
 public final class QuickStart {
 
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) {
         ExecutorService pool = Executors.newFixedThreadPool(4);
         ParRuntime runtime = ParRuntime.builder()
                 .register(ParId.of("io"), pool)
@@ -57,9 +51,8 @@ public final class QuickStart {
                 .build();
 
         try {
-            Par io = runtime.defaultPar();
             List<Integer> numbers = Arrays.asList(1, 2, 3, 4);
-            TaskBatchResult<Integer> squares = io.map(
+            TaskBatchResult<Integer> squares = runtime.defaultPar().map(
                     numbers,
                     n -> n * n,
                     BatchOptions.timeout("squares", Duration.ofSeconds(5)).parallelism(2));
@@ -72,73 +65,23 @@ public final class QuickStart {
 }
 ```
 
-程序输出 `SUCCESS:[1, 4, 9, 16]`。每个批次都遵守以下规则：
+程序输出 `SUCCESS:[1, 4, 9, 16]`。`map` 阻塞到结果确定，按输入顺序返回，无需关闭结果。
+调用线程被中断不会取消批次，返回时会恢复中断标志。
 
-- **`map` 会阻塞。** 调用是同步的，返回无需 close 的冻结结果。调用线程被中断不会取消批次。
-- **超时必须显式二选一。** 声明 `BatchOptions.timeout(name, duration)` 或
-  `BatchOptions.inheritTimeout(name)`。批次不会因为漏写超时而无界运行，显式超时会被外层 deadline 封顶。
-- **批次默认快速失败。** 首个失败会取消同批其余元素，包括尚未提交的元素。
-  `BatchOptions.joinPolicy(JoinPolicy.AWAIT_ALL)` 则让每个元素都跑完。
-- **parallelism 默认不设上限。** 不写 `.parallelism(n)` 时整批一次性提交。需要有界滑动窗口就显式设置；
-  0 或负数会被拒绝。
-- **受检异常必须包一层。** `Par.map` 接收 `java.util.function.Function`，受检异常需要包装，例如把
-  `IOException` 包成 `UncheckedIOException`。
-
-每个元素的 `ImmediateResult.termination()` 返回 `TaskTermination`，其类别为 `SUCCESS`、
-`FAILED` 或 `CANCELLED`。失败携带 `FailureCause`，取消携带 `CancellationReason`，据此可以区分用户代码失败与提交被拒、
-deadline 超时与快速失败中止。释放任务共享的资源前，先检查结果的 `executionExitConfirmed()`。
-
-固定的一组不同命名操作（例如取用户、取账户，再组装档案）改用一次性任务组而不是批次。类型化 key
-为每个成员命名，并用来读回它的值：
-
-```java
-TaskKey<User> user = TaskKey.named("user");
-TaskKey<Account> account = TaskKey.named("account");
-TaskKey<Profile> profileKey = TaskKey.named("profile");
-TaskGroupResult<Profile> profile = runtime
-        .group("profile", Duration.ofSeconds(3))
-        .par(user, io, () -> loadUser(userId))
-        .par(account, io, () -> loadAccount(userId))
-        .combineValues(profileKey, io,
-                values -> Profile.of(values.valueOf(user), values.valueOf(account)))
-        .runAll();
-Profile value = profile.terminalValueOrThrow();
-```
-
-`runAll()` 只运行一次任务组并返回冻结结果，没有需要关闭的句柄。默认首个成员失败会取消其余成员，成员超时则取消整个组。
-在 `group(...)` 之后紧接着调用 `.joinPolicy(JoinPolicy.AWAIT_ALL)`，可让每个成员都跑完。
-
-## 核心能力
-
-- 面向同构输入的批量并发执行：`Par.map(...)`
-- 面向异构任务、依赖关系和最终聚合的结构化任务组
-- 批次或任务组内的快速失败取消
-- 按作用域选择汇合策略：`JoinPolicy.FAIL_FAST`（默认）或 `JoinPolicy.AWAIT_ALL`
-- 类型化终态：`TaskTermination` 携带 `FailureCause` 或 `CancellationReason`
-- 显式取消、deadline、请求信号以及父子任务取消传播
-- 有界并发的滑动窗口提交
-- 基于 Alibaba `TransmittableThreadLocal`（TTL）的跨线程上下文传播
-- `ContextExecutors`：在正确的 TTL 上下文中内联执行 Future 监听器和回调
-- 冻结后的任务观测：`completions()`、组 `members()` 与 `terminal()` 结果
-- 线程池等待图与死锁诊断，含跨执行器的环路检测
-- 可选的入队拒绝：`rejectEnqueue` 配合 `SubmissionAwareBlockingQueue`
+- 必须指定超时，嵌套调用也可用 `inheritTimeout`。两种方式都受外层截止时间限制。
+- `parallelism(2)` 将已提交但未完成的任务限制在两个以内。省略时整批提交。
+- 默认首个失败会取消其余未完成的任务，包括尚未提交的元素。各项独立时用 `JoinPolicy.AWAIT_ALL`。
+  映射函数内的受检异常需要包装。
+- 取消后任务可能仍在运行。释放共享资源前，先检查 `executionExitConfirmed()`。线程池由应用关闭。
 
 ## 文档
 
-| 入口 | 内容 |
-|---|---|
-| [在线文档](https://monadrome.github.io/parallel-in-scope/zh/) | 已发布的文档站点 |
-| [5 分钟快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/zh/quickstart.md) | 在新 Maven 项目中完成首次批量调用 |
-| [使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/zh/user-guide.md) | 配置、公共 API、执行语义和进阶能力 |
-| [交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) | 单页交互式演示全部核心特性（英文界面） |
-| [示例项目](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/demo) | 可运行示例与文章目录 |
-| [集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/integrations) | Resilience4j、Sentinel、Spring 独立示例 |
-| [CHANGELOG](CHANGELOG.md) | 发布历史与破坏性变更的迁移方式 |
+[在线文档](https://monadrome.github.io/parallel-in-scope/zh/) ·
+[快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/zh/quickstart.md) ·
+[使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/zh/user-guide.md)
 
-## 参与贡献
+要并行执行不同操作（如读取用户和账户，再合成档案），可用一次性任务组。
+另见[可运行示例](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/demo)和
+[Resilience4j、Sentinel、Spring 集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/integrations)。
 
-欢迎提交问题报告、文档修正和 pull request，请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
-
-## License
-
-[Apache License 2.0](LICENSE)
+[参与贡献](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)

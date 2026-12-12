@@ -2,7 +2,7 @@
 
 # 5-Minute Quickstart
 
-Add the release dependency to a new Maven project:
+Add the stable release to your Maven project's `<dependencies>` (Java 8+).
 
 ```xml
 <dependency>
@@ -12,7 +12,8 @@ Add the release dependency to a new Maven project:
 </dependency>
 ```
 
-Build a runtime, map four values, and read the aggregate result:
+Run this in `main`. The [complete program with imports](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/README.md#quick-example)
+also labels the output.
 
 ```java
 ExecutorService pool = Executors.newFixedThreadPool(4);
@@ -23,7 +24,7 @@ ParRuntime runtime = ParRuntime.builder()
 try {
     TaskBatchResult<Integer> result = runtime.defaultPar().map(
         Arrays.asList(1, 2, 3, 4), n -> n * n,
-        BatchOptions.timeout("squares", Duration.ofSeconds(5)));
+        BatchOptions.timeout("squares", Duration.ofSeconds(5)).parallelism(2));
     System.out.println(result.valuesOrThrow());
 } finally {
     runtime.close();
@@ -31,35 +32,13 @@ try {
 }
 ```
 
-`map` blocks the caller. A timeout is mandatory (`timeout(...)` or `inheritTimeout(...)`), and the
-batch fails fast when an element fails. Because the mapper is a `Function`, wrap checked exceptions
-in `UncheckedIOException` or another unchecked exception.
+Expect `[1, 4, 9, 16]`. Two items can be in flight at a time. `map` waits for the results,
+then `valuesOrThrow()` reads them in input order. The first failure cancels unfinished work.
+Handle checked exceptions in the mapper, for example by wrapping `IOException` in `UncheckedIOException`.
 
-A fixed, heterogeneous set of named operations goes through a one-shot group instead: each member
-states its typed key, its `Par`, and this run's execution (an already-in-flight future joins with
-`adopt` instead), and an optional terminal combine turns the
-member values into one result. Declare keys once and reuse them; `runAll()` runs the declaration
-once, blocks until every member and the combine settle, and returns frozen results.
+Set an explicit timeout for a top-level batch. Inside a task, `BatchOptions.inheritTimeout("squares")`
+can reuse the enclosing deadline. In an application, reuse the runtime and close it at shutdown.
 
-```java
-Par io = runtime.defaultPar();
-TaskKey<User> userKey = TaskKey.named("user");
-TaskKey<Account> accountKey = TaskKey.named("account");
-TaskKey<Profile> profileKey = TaskKey.named("profile");
-
-TaskGroupResult<Profile> profile = runtime
-    .group("profile", Duration.ofSeconds(3))
-    .par(userKey, io, () -> loadUser(userId))
-    .par(accountKey, io, () -> loadAccount(userId))
-    .combineValues(profileKey, io, values -> Profile.of(
-        values.valueOf(userKey), values.valueOf(accountKey)))
-    .runAll();
-Profile value = profile.terminalValueOrThrow();
-```
-
-The key binds declaration and result lookup to the same type: `profile.resultOf(userKey)` reads a
-member's typed `ImmediateResult<User>` without a cast. The first member failure cancels its
-siblings, and a member timeout cancels the whole group.
-
-The [interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
-illustrates the same cancellation, timeout, fail-fast, and sliding-window semantics.
+For different operations such as loading a user and an account together, use a
+[one-shot group](user-guide.md#task-group). The [interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
+shows how failure, deadlines and the submission window interact.

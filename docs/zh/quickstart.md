@@ -2,7 +2,7 @@
 
 # 5 分钟快速上手
 
-在新的 Maven 项目中添加正式版依赖：
+在 Java 8 及以上的 Maven 项目中，将稳定版依赖放入 `<dependencies>`。
 
 ```xml
 <dependency>
@@ -12,7 +12,8 @@
 </dependency>
 ```
 
-构建运行时，计算四个值并读取聚合结果：
+在 `main` 中运行以下代码。[含 import 的完整程序](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/README.zh-CN.md#快速示例)
+还会在输出前加上成功标记。
 
 ```java
 ExecutorService pool = Executors.newFixedThreadPool(4);
@@ -23,7 +24,7 @@ ParRuntime runtime = ParRuntime.builder()
 try {
     TaskBatchResult<Integer> result = runtime.defaultPar().map(
         Arrays.asList(1, 2, 3, 4), n -> n * n,
-        BatchOptions.timeout("squares", Duration.ofSeconds(5)));
+        BatchOptions.timeout("squares", Duration.ofSeconds(5)).parallelism(2));
     System.out.println(result.valuesOrThrow());
 } finally {
     runtime.close();
@@ -31,30 +32,12 @@ try {
 }
 ```
 
-`map` 会阻塞调用线程。超时必须显式选择 `timeout(...)` 或 `inheritTimeout(...)`，批次在元素失败时快速失败。
-由于 mapper 是 `Function`，受检异常必须包成 `UncheckedIOException` 或其他非受检异常。
+预期输出为 `[1, 4, 9, 16]`。最多同时有两个在途任务。`map` 等待结果确定，
+`valuesOrThrow()` 按输入顺序读出值。首个失败会取消其余未完成任务。
+在映射函数里处理受检异常，例如将 `IOException` 包装为 `UncheckedIOException`。
 
-固定的一组异构命名操作改用一次性任务组：每个成员声明自己的类型化 key、`Par` 和本次运行的
-函数体（已在途的 future 改用 `adopt` 加入），可选的末端 combine 把成员值汇成一个结果。key 声明一次即可复用；`runAll()` 只执行一次
-声明，阻塞到所有成员和 combine 终态后返回冻结结果。
+顶层批次必须指定超时。嵌套调用可以用 `BatchOptions.inheritTimeout("squares")` 继承外层截止时间。
+在应用中复用运行时，停机时再关闭。
 
-```java
-Par io = runtime.defaultPar();
-TaskKey<User> userKey = TaskKey.named("user");
-TaskKey<Account> accountKey = TaskKey.named("account");
-TaskKey<Profile> profileKey = TaskKey.named("profile");
-
-TaskGroupResult<Profile> profile = runtime
-    .group("profile", Duration.ofSeconds(3))
-    .par(userKey, io, () -> loadUser(userId))
-    .par(accountKey, io, () -> loadAccount(userId))
-    .combineValues(profileKey, io, values -> Profile.of(
-        values.valueOf(userKey), values.valueOf(accountKey)))
-    .runAll();
-Profile value = profile.terminalValueOrThrow();
-```
-
-key 把声明与结果读取绑定到同一类型：`profile.resultOf(userKey)` 无需强制转换即可读到类型化的
-`ImmediateResult<User>`。首个成员失败会取消其余成员，成员超时则取消整个组。
-
-[交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)（英文界面）展示相同的取消、超时、快速失败和滑动窗口语义。
+要同时加载用户和账户等不同数据，见[一次性任务组](user-guide.md#task-group)。
+[交互演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)（英文）可观察失败、超时和滑动窗口如何相互影响。
