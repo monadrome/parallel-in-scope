@@ -81,10 +81,11 @@ final class TaskObservation<T> {
                 context.multiTaskContext().unitId(),
                 context.taskIndex(),
                 context.submitTimeNanos());
-        settle.addListener(observation::signal, directExecutor());
+        Runnable signal = observation::signal;
+        settle.addListener(signal, directExecutor());
         ExecutionRecord record = observation.executionRecord;
         if (record != null) {
-            record.terminal().addListener(observation::signal, directExecutor());
+            record.terminal().addListener(signal, directExecutor());
         }
         return observation;
     }
