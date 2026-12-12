@@ -13,11 +13,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Inline execution and rejection state of the engine future: the phase hint reaches {@code
@@ -40,6 +44,70 @@ class ExecutionPhaseHintFutureInlineTest {
         assertThatThrownBy(() -> failing.get(1, TimeUnit.SECONDS))
                 .isInstanceOf(ExecutionException.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
+    }
+
+    /** The failed task is settled even if its listener, interrupt restoration, or both throw. */
+    @ParameterizedTest
+    @CsvSource({"true,false", "false,true", "true,true"})
+    void cleanupFailuresCannotStrandThePhaseHint(boolean listenerThrows, boolean restoreThrows) throws Exception {
+        IllegalStateException failure = new IllegalStateException("task failed");
+        AssertionError listenerFailure = new AssertionError("listener failed");
+        SecurityException restoreFailure = new SecurityException("restore refused");
+        ExecutionRecord slot = PreparedStates.trackedSlot("inline");
+        ExecutionPhaseHintFuture<Void> future = ExecutionPhaseHintFuture.create(
+                () -> {
+                    throw failure;
+                },
+                slot);
+        AtomicBoolean listenerRan = new AtomicBoolean();
+        if (listenerThrows) {
+            future.addListener(
+                    () -> {
+                        listenerRan.set(true);
+                        throw listenerFailure;
+                    },
+                    directExecutor());
+        }
+
+        AtomicBoolean restored = new AtomicBoolean();
+        AtomicReference<Throwable> escaped = new AtomicReference<>();
+        Thread worker = new Thread() {
+            @Override
+            public void run() {
+                // Pre-interrupt this dedicated thread. Only restoration goes through the override.
+                super.interrupt();
+                try {
+                    future.run();
+                } finally {
+                    restored.set(isInterrupted());
+                }
+            }
+
+            @Override
+            public void interrupt() {
+                if (restoreThrows) {
+                    throw restoreFailure;
+                }
+                super.interrupt();
+            }
+        };
+        worker.setDaemon(true);
+        worker.setUncaughtExceptionHandler((thread, error) -> escaped.set(error));
+        worker.start();
+        worker.join(TimeUnit.SECONDS.toMillis(5));
+
+        assertThat(worker.isAlive()).isFalse();
+        assertThat(listenerRan.get()).isEqualTo(listenerThrows);
+        assertThat(future.callableReleased()).isTrue();
+        assertThat(slot.state()).isEqualTo(ExecutionState.EXITED);
+        if (!restoreThrows) {
+            assertThat(restored).isTrue();
+        }
+        assertThat(escaped.get()).isSameAs(restoreThrows ? restoreFailure : listenerFailure);
+        assertThat(future.phase()).isEqualTo(ExecutionPhase.TERMINAL);
+        assertThatThrownBy(() -> future.get(1, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCause(failure);
     }
 
     @Test
