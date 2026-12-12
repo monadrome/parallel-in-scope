@@ -19,11 +19,16 @@ Java-specific bullets apply only to Java.
   `@implNote` only for implementation details useful in generated API docs,
   after registering the tag in the Javadoc build. `@implSpec` states requirements
   on implementers or overrides, not a private algorithm.
-- Keep statement-level ordering, race, lifetime, and dependency proofs beside
-  the statements they justify. Durable decisions and cross-method invariants
-  belong in the existing design/ADR source of truth; local notes explain their
-  application rather than copy the rationale. See
-  `adr/0012-contract-and-implementation-comment-layers.md` when choosing a layer.
+- Keep ordering, race, lifetime, and dependency proofs beside the statements
+  they justify. In tests, preserve the reason for unusual setup or assertions.
+  Keep durable decisions and cross-method invariants in the owning design
+  document or ADR. See [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)
+  when choosing a layer.
+- Write Javadoc and comments that make sense without following a reference.
+  Replace pointers to repository Markdown files or numbered sections with the
+  mechanism's name and its local effect. In Javadoc, link to Java symbols with
+  `{@link}`. Keep links to specifications, papers, or upstream bugs when they
+  add evidence.
 - Express routine behavior through names, structure, and tests. Before moving
   or deleting a comment, preserve each distinct valid claim and correct claims
   that no longer match the code. Do not use comment count, density, or length

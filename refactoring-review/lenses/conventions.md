@@ -28,10 +28,10 @@ of this file once its check exists.
 - mechanizable: partly
 
 ### V04 Comment in the wrong layer
-- Smell: a maintainer algorithm in Javadoc, a contract only in a `/* */` comment, a cross-method
-  invariant restated locally instead of pointing at its `design/` source, or an `@implSpec` used for
-  a private algorithm. The layers are defined by `adr/0012-contract-and-implementation-comment-layers.md`.
-- Move: move the text to its layer; never delete a valid distinct claim while moving it.
+- Smell: a maintainer algorithm in Javadoc, a contract only in a `/* */` comment, a duplicated
+  cross-method invariant, a reference that replaces a local explanation, or an `@implSpec` used
+  for a private algorithm. See [ADR 0012](../../adr/0012-contract-and-implementation-comment-layers.md).
+- Move: put each claim in its layer. Explain the local effect and preserve every distinct valid claim.
 - Tier: `T0`.
 - mechanizable: no
 
