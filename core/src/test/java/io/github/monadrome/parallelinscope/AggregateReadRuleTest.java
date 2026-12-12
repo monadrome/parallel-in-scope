@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.util.concurrent.SettableFuture;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;
@@ -226,6 +227,31 @@ class AggregateReadRuleTest {
         TerminationAssertions.assertCancelled(
                 run.terminalResult().termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         assertThatThrownBy(run::terminalValueOrThrow).isInstanceOf(CancellationException.class);
+    }
+
+    @Test
+    void requestCancellationInsideTheCombineKeepsTheSuccessfulElementCounts() {
+        SettableFuture<Void> disconnect = SettableFuture.create();
+        BatchCombinedResult<Integer, Integer> run = par.mapAndCombine(
+                Arrays.asList(1, 2),
+                value -> value,
+                BatchOptions.timeout("request", TIMEOUT).cancelOn(disconnect),
+                par,
+                values -> {
+                    disconnect.set(null);
+                    Checkpoints.checkpoint();
+                    return values.size();
+                });
+
+        TaskBatchResult<Integer> batch = run.batchResult();
+        TerminationAssertions.assertScopeCancelled(batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        assertThat(batch.terminationKindCounts())
+                .containsOnlyKeys(TaskTermination.Kind.SUCCESS)
+                .containsEntry(TaskTermination.Kind.SUCCESS, 2);
+        assertThat(batch.failedTaskResult()).isEmpty();
+        TerminationAssertions.assertCancelled(
+                run.terminalResult().termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+        assertThatThrownBy(run::orThrow).isSameAs(run.terminalResult().failure());
     }
 
     @Test
