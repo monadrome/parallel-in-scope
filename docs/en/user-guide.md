@@ -142,8 +142,8 @@ BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(
         ids, this::loadPrice,
         BatchOptions.timeout("prices", Duration.ofSeconds(3)).parallelism(8),
         cpuPar, this::buildReport);
-Report report = run.terminalValueOrThrow();
 TaskBatchResult<Price> elements = run.batchResult();
+Report report = run.terminalValueOrThrow();
 ```
 
 The caller captures the combine's Alibaba TransmittableThreadLocal (TTL) context and binds its
@@ -157,8 +157,8 @@ combine with `ABORTED_BY_FAIL_FAST` once the elements settle. `terminalValueOrTh
 elements first so this cancellation cannot hide the failure. The combined result's
 `executionExitConfirmed()` and `unexitedExecutions()` cover both stages.
 
-If the caller cancels during the combine, `elements.termination()` reports `CANCELLED` with
-reason `CANCELLED_BY_CALLER`. All prices succeeded, so `elements.orThrow()` succeeds and
+If a `cancelOn` signal cancels the combine, `elements.termination()` reports `CANCELLED` with
+reason `CANCELLED_BY_CALLER`. All prices are available, so `elements.orThrow()` succeeds and
 `elements.valuesOrThrow()` returns the prices. Use `run.orThrow()` or `run.terminalValueOrThrow()`
 to check the combine too.
 
@@ -327,8 +327,8 @@ cancelled member can give the group `CANCELLED_BY_MEMBER`. Otherwise the committ
 source determines the reason. [Races](#race-k) have their own decision rule.
 
 `orThrow()`, `valuesOrThrow()` and `terminalValueOrThrow()` rethrow unchecked failures,
-wrap checked failures in `CompletionException` and throw `CancellationException` for pure
-cancellation.
+wrap checked failures in `CompletionException` and throw `CancellationException` if a task
+checked by that read was cancelled and none failed. See the [batch example](#batch-combine).
 
 ```java
 ScopeTermination termination = batch.termination();
