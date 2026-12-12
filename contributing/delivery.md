@@ -203,9 +203,10 @@ If a required check fails or is inconclusive, stop, report why and leave the PR 
      unpushed commit made after a conflict review, such as a fix for a failed check, returns to
      step 3, so the review covers the head that is pushed.
   5. Recheck ownership on the final head. Stop and report if the check fails or either fetched
-     tip has moved since step 1. Push with the original lease
-     `git push --force-with-lease=<branch>:<recorded remote head SHA>`, then refresh the PR
-     description with the verification results available for the new head.
+     tip has moved since step 1. Set `ref` to the PR's full branch ref (`refs/heads/<branch>`)
+     and `recorded_sha` to its remote head SHA from step 1. Push only that branch with
+     `git push --no-follow-tags --force-with-lease="$ref:$recorded_sha" origin "HEAD:$ref"`.
+     Refresh the PR description with verification results for the new head.
 
   Only branches that pass both [ownership checks](#pr-ownership) qualify for this force push.
 - **Unattended issue runner:** in `scripts/issue-agent.py` sessions, commit locally only. The
