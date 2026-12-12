@@ -9,7 +9,7 @@
 
 Run a batch or a group of named tasks on your own thread pools. Set a shared deadline,
 limit concurrent work and cancel unfinished tasks on failure. The library propagates
-thread context and reports wait cycles between pools.
+TransmittableThreadLocal values and reports wait cycles between pools.
 
 ## Requirements
 
@@ -32,7 +32,6 @@ From `0.3.x`, start with the [v0.4 migration guide](docs/en/migration-v0.4.md).
 
 ```java
 import io.github.monadrome.parallelinscope.BatchOptions;
-import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
@@ -70,7 +69,7 @@ The program prints `SUCCESS:[1, 4, 9, 16]`. `map` blocks and returns results in 
 It restores caller interruption without cancelling the batch. The result needs no close.
 
 - Set a timeout, or use `inheritTimeout` inside a task. An enclosing deadline caps either choice.
-- `parallelism(2)` limits submissions in flight. Omit it to submit the whole batch.
+- `parallelism(2)` limits submissions in flight. The default permits the whole batch in flight.
 - By default a failure cancels unfinished work, including elements awaiting submission.
   Choose `JoinPolicy.AWAIT_ALL` for independent outcomes. Wrap checked exceptions in the mapper.
 - Cancellation can precede task exit. Check `executionExitConfirmed()` before releasing resources

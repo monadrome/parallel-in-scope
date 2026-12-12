@@ -123,7 +123,8 @@ Version 0.5.0 removed 0.4's `COMPUTE`, `BLOCKING` and `UNKNOWN` labels and threa
 CPU-time checks (ADR 0016). A mismatch warning caught known blocking work wired
 to the wrong pool, missing hidden JDBC, logging and RPC calls. Enforcement could
 reject a compute task that legitimately waits for nested work. GC, safepoints
-and CPU quotas distort the timing ratio, and every sample costs two clock reads.
+and CPU quotas distort the ratio. Each screened execution sampled both thread
+CPU time and wall time before and after the task, then updated two totals.
 
 Use application types to distinguish pools at compile time and a detector such
 as BlockHound in tests or staging. Revisit only with a cheap, reliable signal

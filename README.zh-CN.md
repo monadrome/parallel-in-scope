@@ -8,7 +8,7 @@
 [![交互式演示](https://img.shields.io/badge/interactive--demo-live-blueviolet)](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 
 用已有线程池并行处理一批数据或一组具名任务。可以统一设置超时、限制并发度，
-并在失败时取消剩余任务。库还会传播线程上下文，报告线程池之间的循环等待。
+并在失败时取消剩余任务。库还会传播 TransmittableThreadLocal 的值，报告线程池之间的循环等待。
 
 ## 环境要求
 
@@ -31,7 +31,6 @@ Java 8 及以上。Maven 或 Gradle 会自动引入 Guava 和 Alibaba Transmitta
 
 ```java
 import io.github.monadrome.parallelinscope.BatchOptions;
-import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
@@ -69,7 +68,7 @@ public final class QuickStart {
 调用线程被中断不会取消批次，返回时会恢复中断标志。
 
 - 必须指定超时，嵌套调用也可用 `inheritTimeout`。两种方式都受外层截止时间限制。
-- `parallelism(2)` 将已提交但未完成的任务限制在两个以内。省略时整批提交。
+- `parallelism(2)` 将已提交但未完成的任务限制在两个以内。省略时允许整批在途。
 - 默认首个失败会取消其余未完成的任务，包括尚未提交的元素。各项独立时用 `JoinPolicy.AWAIT_ALL`。
   映射函数内的受检异常需要包装。
 - 取消后任务可能仍在运行。释放共享资源前，先检查 `executionExitConfirmed()`。线程池由应用关闭。
