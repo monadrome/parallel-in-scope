@@ -6,23 +6,16 @@
   application-side integration boundary
 - Stability: beta
 - Category: non-core
-- Supersedes: [ADR 0014](0014-logging-backend-boundary.md)
+- Supersedes: ADR 0014, Core logging stays on JUL, backend integration is the application's
+  responsibility (2026-11-08, [retired](../design/decision-log.md#jul-logging))
 
 ## Context
 
-[ADR 0014](0014-logging-backend-boundary.md) kept the core library on `java.util.logging` (JUL)
-and named the successor to evaluate first: depending only on `slf4j-api`, with no concrete
-provider. Its 2026-12-04 note listed what such a successor must weigh: adding `slf4j-api` is hard
-to undo, the SLF4J 1.7/2.x binding split, the silent no-provider default, and the fact that JUL's
-cost is not a reason to switch.
-
-On 2026-12-05 the maintainer decided to replace JUL with SLF4J. SLF4J is the logging API that
-applications embedding a Java library expect. With SLF4J, the library's records follow the
-application's Logback or Log4j2 configuration directly. With JUL, each plain application has to
-install a bridge and keep JUL's levels in step with its backend, or it loses the library's debug
-records. The maintainer accepted the one new compile-scope transitive dependency and the
-irreversibility the 2026-12-04 note describes. Performance is not part of the motivation: every
-core log call is on a failure or risk path.
+On 2026-12-05 the maintainer chose `slf4j-api`, the provider-free option ADR 0014 recommended
+evaluating first. A plain application using Logback or Log4j2 can then route library logs
+directly. With `java.util.logging` (JUL) it had to install a bridge and synchronize log levels
+or lose debug records. The maintainer accepted the cost of a transitive dependency that would
+be hard to remove. Performance played no part since core logs only failures and risks.
 
 ## Decision
 
@@ -70,22 +63,18 @@ library's records stay outside the logging API the ecosystem uses.
 
 ### Option B: optional `slf4j-api`, used when present, with JUL as the fallback
 
-Rejected for the reasons in ADR 0014's 2026-12-05 note: the backend would depend on the classpath,
-so an application logs differently when an unrelated dependency brings `slf4j-api` in; a present
-API with no provider selects the NOP logger, which the library would have to detect; and every
-capture test would need two modes.
+An unrelated dependency could change the backend. Detecting the NOP logger to preserve JUL
+warnings would complicate fallback and require two modes for every log capture test.
 
-### Option C: an own logger facade, or `System.Logger`
+### Option C: a custom logger facade or `System.Logger`
 
-An own facade is rejected for the reason ADR 0014 gave: provider discovery, priority, class
-loaders, and failure semantics exceed this project's needs. `System.Logger` requires Java 9, and
-the published bytecode targets Java 8.
+A custom facade adds provider discovery, priority, class loader, switching, and failure handling
+beyond the project's needs. `System.Logger` requires Java 9 and the published bytecode targets Java 8.
 
 ### Option D: depend on a concrete provider or bundle a bridge
 
-Rejected for the reason ADR 0014 gave for concrete providers: a foundational library does not
-choose the embedding application's backend. Bundling `slf4j-jdk14` would make that choice too,
-and it would send every SLF4J record in the application to JUL.
+Applications choose their backend. Bundling `slf4j-jdk14` would route every SLF4J record in the
+application to JUL.
 
 ### Option E: a project-owned test provider that records SLF4J events
 
@@ -132,3 +121,8 @@ Reopen this decision with a successor ADR only when one of the following occurs:
 
 Reopening must re-evaluate the no-provider default, the 1.7/2.x split, Java 8 compatibility,
 class-loader boundaries, and the delivery-isolation rules above.
+
+## History
+
+On 2026-12-12 the references to the retired ADR 0014 and its December notes were condensed.
+The decision and alternatives are unchanged.

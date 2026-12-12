@@ -27,7 +27,7 @@ ADR named here, so this log does not repeat them.
 |---|---|
 | `proposal:P0001` request cancellation input (`cancelOn`) | [cancellation-propagation.md](cancellation-propagation.md#explicit-request-cancellation-inputs) |
 | `proposal:P0025` internal cancellation token | [cancellation-propagation.md](cancellation-propagation.md#token-kernel-type) |
-| `proposal:P0025` `TaskType` as a workload-fit diagnostic (removed 2026-11-24) | [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md), [ADR 0010](../adr/0010-always-on-workload-fit-screening.md), [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) |
+| `proposal:P0025` `TaskType` as a workload-fit diagnostic | [Screening history](#workload-screening) and [removal](../adr/0016-remove-tasktype-and-workload-fit-screening.md) |
 | `proposal:P0026` runtime executor wait graph | [task-graph.md](task-graph.md) (rejected: request scope, static queries and policy switch, enumerating all cycles, aging by time, refusing on a cycle) |
 | `proposal:P0039` TaskId closed hierarchy | [task-identity.md](task-identity.md) (rejected: phantom tags + Kind enum, value-only single class, two independent top-level classes) |
 | `proposal:P0033` adopted future members | [task-group-adopted-futures.md](task-group-adopted-futures.md) |
@@ -150,14 +150,6 @@ and [interruption-contract.md](interruption-contract.md).
 - Benchmark probes for this decision are not kept or maintained: their numbers were measured on
   code that no longer exists, and any performance claim requires
   current measurements (see [BACKLOG.md](../BACKLOG.md)).
-
-### `TaskType` semantics (v0.3)
-
-The v0.3 decision kept `TaskType.MIXED` and closed the question; [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md)
-overturned it, making `TaskType` an optional diagnostic (`COMPUTE`, `BLOCKING`, `UNKNOWN`) with its
-reasons, and [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) removed `TaskType`
-altogether. The rest of the v0.3 decision stands: rejection handling belongs to the executor, as
-the previous entry records.
 
 ### Submission failures end the affected futures (v0.3)
 
@@ -490,14 +482,65 @@ resource on cancellation. Rejected:
 - Renaming the `check*` adapters (for example `checkThreadJoin`): Guava's `Uninterruptibles` uses
   the same verb-plus-overload rule, and the receiver type is already in the parameter.
 
-### Workload declaration and low-CPU screening removed (2026-11-24, maintainer decision)
+### JUL logging <a id="jul-logging"></a>
 
-`TaskType`, its submission-time comparison, and the always-on low-CPU screen were removed; the
-reasons and the rejected partial removals are in
-[ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md), and the screen's design history is
-in [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md) and
-[ADR 0010](../adr/0010-always-on-workload-fit-screening.md). Rejections harvested from the retired
-workload-fit screening contract, which bind any reintroduced screen:
+ADR 0014 (2026-11-08) kept `java.util.logging`. JUL worked on Java 8 without a provider,
+printed warnings to stderr and preserved existing handler tests. A facade added a hard-to-remove
+dependency and risked silent loss with missing or mismatched providers in either direction
+across SLF4J 1.7 and 2.x. Removing logs entirely
+would hide late failures and risk alerts. Applications owned bridges, loop prevention, formatting,
+rolling and redaction.
+
+Reopening depended on bridge burden, missing diagnostic capabilities, isolation or provider
+selection. A migration needed Java 8 and class loader checks plus coordinated updates to tests,
+Javadoc, user guidance and failure isolation.
+
+The December review found no performance case for switching. Core logged only on failure or
+risk paths. Forcing JUL to `ALL` added bridge overhead that Logback's `LevelChangePropagator`
+could avoid. Spring Boot already bridged JUL. Per-task measurements belong in reports since even
+a guarded log call still checks the level. The cost of configuring bridges in plain applications
+ultimately justified [ADR 0017](../adr/0017-slf4j-core-logging.md), which covers the choice of
+facade, fallback, providers, and delivery guarantees.
+
+### Workload declaration and low-CPU screening <a id="workload-screening"></a>
+
+[ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) removed `TaskType`, mismatch warnings
+and low-CPU screening on 2026-11-24. It explains why the remaining signal did not justify the timing cost
+and why partial removals failed. Earlier choices matter if screening returns.
+
+**ADR 0008 (2026-10-27)** overturned v0.3's retention of `MIXED` and the queueing rules in
+ADRs 0005 and 0006. `MIXED` behaved like `IO_BOUND`, the default invented an IO declaration,
+and `CPU_BOUND` silently changed admission. Renaming the values to `COMPUTE`, `BLOCKING`
+(including mixed work), and `UNKNOWN` forced old callers to choose `rejectEnqueue` explicitly.
+Rejection handling stayed with the executor.
+
+- Task and pool labels shared one optional enum and defaulted to `UNKNOWN` without inheritance.
+  Removing both left no clue about hidden blocking. Either side alone missed wiring mistakes,
+  mandatory answers invited guesses and splitting the change meant two migrations.
+- A mismatch warning needed two known declarations. Pool size cannot reveal purpose because a
+  core-sized pool may limit downstream load. Runtime screening looked for hidden blocking because
+  authors may not know a dependency blocks. Socket reads can appear `RUNNABLE`, so sampling
+  thread states misses them. CPU saturation cannot establish the reverse mismatch, and Java 8
+  processor counts may ignore container quotas.
+
+**ADR 0010 (2026-10-30)** replaced opt-in observation with always-on screening per entry.
+Users rarely open a window for unsuspected blocking. Windows also needed sealing, overlap
+rules and unbounded name tracking.
+
+- The screen timed work only when the task or its entry declared `COMPUTE`.
+  Universal timing paid for unusable data and random sampling
+  distorted low-volume units. Per-unit thresholds missed blocking spread across many small units.
+  Execution-time epochs prevented a long healthy history hiding regressions without a rolling
+  timer or decay state. A sticky warning required comparing reports to see recovery.
+- The screen capped unit attribution, counted overflow at the entry and reported drift separately.
+  Mild local blocking could disappear in the aggregate. Mismatch warnings used entry and unit,
+  since one warning per entry could hide later wiring errors. A summary at the cap made a
+  suppression counter in the drain snapshot redundant.
+- The designs called for review if JVM timing became too expensive or unavailable, warnings
+  resisted calibration, users needed current state or more attribution capacity, or Java 8
+  gained a reliable concurrency signal.
+
+**Rejections that still constrain any reintroduced screen**
 
 - Propagating a `Throwable` from the timing, `Error` included: it comes from diagnostic code, the
   totals were immutable values replaced by compare-and-set so a failure left no torn state, and

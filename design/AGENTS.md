@@ -61,13 +61,11 @@ Related decisions (load only when the task touches the corresponding decision ba
 
 Related decisions:
 
-- [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md): no workload declaration
-  (`TaskType`), submission-time declaration comparison, or low-CPU screening; it supersedes
-  [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md) and
-  [ADR 0010](../adr/0010-always-on-workload-fit-screening.md), which keep the history.
-- [ADR 0017](../adr/0017-slf4j-core-logging.md): core logging goes through `slf4j-api` with no
-  bundled provider; logging remains best effort, with reliable diagnosis carried by the report
-  APIs. It supersedes [ADR 0014](../adr/0014-logging-backend-boundary.md), which kept JUL.
+- [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) removed workload declarations,
+  comparison, and low-CPU screening. [Earlier designs](decision-log.md#workload-screening).
+- [ADR 0017](../adr/0017-slf4j-core-logging.md) moved core logging from
+  [JUL](decision-log.md#jul-logging) to `slf4j-api` without a bundled provider. Reports carry
+  reliable diagnostics.
 
 ### Cancellation and queues
 
@@ -110,7 +108,7 @@ Related decisions:
 Related decisions and engineering entries:
 
 - [ADR 0001](../adr/0001-layered-cartesian-concurrency-testing.md): layered Cartesian
-  concurrency testing; its `TaskType`-related parts are superseded by ADR 0008 and ADR 0016.
+  concurrency testing; its `TaskType`-related parts are superseded by ADR 0016.
 - [ADR 0009](../adr/0009-comment-minimization-and-placement.md): comment retention and
   placement principles; the implementation-note and local-proof placement parts are superseded
   by ADR 0012.
