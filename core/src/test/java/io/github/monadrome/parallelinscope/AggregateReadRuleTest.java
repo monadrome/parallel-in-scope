@@ -320,6 +320,40 @@ class AggregateReadRuleTest {
     }
 
     @Test
+    void groupCountsIncludeTheSkippedOrFailedTerminalAlongsideItsMembers() {
+        TaskKey<Integer> item = TaskKey.named("item");
+        TaskKey<Integer> summary = TaskKey.named("summary");
+        IllegalStateException failure = new IllegalStateException("unavailable");
+
+        TaskGroupResult<Integer> skipped = runtime.group("skipped", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .par(item, par, () -> 1)
+                .par(TaskKey.<Integer>named("missing"), par, () -> {
+                    throw failure;
+                })
+                .combine(summary, par, values -> 0)
+                .runAll();
+        assertThat(skipped.terminationKindCounts())
+                .containsEntry(TaskTermination.Kind.SUCCESS, 1)
+                .containsEntry(TaskTermination.Kind.FAILED, 1)
+                .containsEntry(TaskTermination.Kind.CANCELLED, 1);
+        assertThat(skipped.failedTaskResult()).contains(skipped.resultOf("missing"));
+
+        TaskGroupResult<Integer> failed = runtime.group("failed", TIMEOUT)
+                .par(item, par, () -> 1)
+                .combine(summary, par, values -> {
+                    throw failure;
+                })
+                .runAll();
+        assertThat(failed.terminationKindCounts())
+                .hasSize(2)
+                .containsEntry(TaskTermination.Kind.SUCCESS, 1)
+                .containsEntry(TaskTermination.Kind.FAILED, 1);
+        assertThat(failed.failedTaskResult()).contains(failed.resultOf(summary));
+        assertThatThrownBy(failed::orThrow).isSameAs(failure);
+    }
+
+    @Test
     void anEmptyBatchSucceedsWithNoCountsAndNoFailure() {
         TaskBatchResult<Integer> empty = manual();
 

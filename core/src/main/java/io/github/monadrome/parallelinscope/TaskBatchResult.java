@@ -8,6 +8,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -133,6 +134,9 @@ public final class TaskBatchResult<T> {
      */
     @CanIgnoreReturnValue
     public TaskBatchResult<T> orThrow() {
+        if (termination.successful()) {
+            return this;
+        }
         ImmediateResult<T> firstCancelled = null;
         for (int index = 0; index < results.size(); index++) {
             ImmediateResult<T> result = results.get(index);
@@ -155,8 +159,17 @@ public final class TaskBatchResult<T> {
 
     /** Counts task-level termination branches without conflating cancellation causes. */
     public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
+        return countTerminations(termination.successful(), results);
+    }
+
+    /** A successful batch or group guarantees every task succeeded. A race quorum does not. */
+    static ImmutableMap<TaskTermination.Kind, Integer> countTerminations(
+            boolean allSuccessful, Collection<? extends ImmediateResult<?>> tasks) {
+        if (allSuccessful) {
+            return tasks.isEmpty() ? ImmutableMap.of() : ImmutableMap.of(TaskTermination.Kind.SUCCESS, tasks.size());
+        }
         EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
-        for (ImmediateResult<T> result : results) {
+        for (ImmediateResult<?> result : tasks) {
             counts.merge(result.termination().kind(), 1, Integer::sum);
         }
         return Maps.immutableEnumMap(counts);
@@ -170,6 +183,9 @@ public final class TaskBatchResult<T> {
      * @return the first failed element's result, or empty
      */
     public Optional<ImmediateResult<T>> failedTaskResult() {
+        if (termination.successful()) {
+            return Optional.empty();
+        }
         for (ImmediateResult<T> result : results) {
             if (isRecordedFailure(result)) {
                 return Optional.of(result);

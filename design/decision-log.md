@@ -788,9 +788,10 @@ contracts were condensed; the retained findings became rules in those contracts.
   `MEMBER_CANCELLED` on the initiating member. The current scope rule is in
   [task-termination-and-scope.md](task-termination-and-scope.md#scope-termination).
 - A fused single-pass batch read (`proposal:P0007`): rejected because it regressed medium
-  batches and failed reads in local measurements; failure selection keeps one scan before
-  collecting successful values. Remaining measurements are in [BACKLOG.md](../BACKLOG.md) (from
-  `P0027`).
+  batches and failed reads in local measurements. A frozen successful batch already guarantees
+  that every element succeeded. Reads can use that fact before collecting values. Other batches
+  still select failures in input order without first collecting values. Remaining measurements
+  are in [BACKLOG.md](../BACKLOG.md) (from `P0027`).
 
 ### Artifact verification discipline (harvested from `P0023`)
 
