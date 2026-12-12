@@ -43,8 +43,10 @@ Documentation must stay readable and correct without the Git object database:
 - Do not cite commit hashes in documentation, not even as provenance: a hash
   changes when history is rewritten and forces chained edits in every document
   that cites it. Name the date, the proposal number (`proposal:P<NNNN>`), the
-  release, or the mechanism instead. Never point at git history to retrieve
-  content.
+  release, or the mechanism instead. Keep all decisions, rules and supporting reasons in the current tree.
+  Never require Git history to understand them. Only the delivery retrospective
+  may give an optional recovery command for its raw sample so readers can
+  independently reproduce the published counts.
 - Never identify code or prose by a line number appended to a path. Cite the
   symbol, the section heading, or the file path instead. Line numbers drift and
   make the document wrong by default.
@@ -234,7 +236,7 @@ Tracking the maintainer's skills in the repository was rejected because it point
 contributor at one workflow and forced every worktree to carry it. A committed hook for local
 extensions was rejected because each harness already reads an untracked local instruction file.
 
-## Documentation follow-ups
+## Documentation follow-ups <a id="documentation-follow-ups"></a>
 
 When updating the corresponding subject, check these outstanding questions from P0022.
 Remove a question once the owning document and its examples resolve it.

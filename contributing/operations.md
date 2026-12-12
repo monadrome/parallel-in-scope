@@ -58,7 +58,7 @@ Read only the section matching the operation. This is not authorization to relea
   nothing in the normal flow depends on it. Its trust boundary, labels, and
   gates are in `design/issue-automation.md`.
 
-## Release verification questions
+## Release verification questions <a id="release-verification-questions"></a>
 
 Recheck these points against the release candidate before relying on a prior result.
 
@@ -70,7 +70,7 @@ Recheck these points against the release candidate before relying on a prior res
 - Pin Actions revisions and align the POM SCM tag with source. Compare two
   clean builds for reproducibility claims and require a real JPMS consumer before naming a module.
 
-## Site migration
+## Site migration <a id="site-migration"></a>
 
 - Plan the docs-site move off Material for MkDocs before its end of life on
   2027-05-05 (https://zensical.org/upcoming-changes/). Its successor, Zensical,
@@ -85,7 +85,7 @@ Recheck these points against the release candidate before relying on a prior res
   still missing, choose between pinning the last Material release, splitting the
   build per locale, and another multilingual generator.
 
-## Public entry points
+## Public entry points <a id="public-entry-points"></a>
 
 Verify published site and demo entry points, repository
 description, homepage and topics, private vulnerability reporting, support

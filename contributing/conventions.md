@@ -111,7 +111,7 @@ Java-specific bullets apply only to Java.
   its migration action in its changelog entry, which must be self-contained.
   Migration guides published for released versions are frozen dated records.
 
-## Test and static analysis follow-ups
+## Test and static analysis follow-ups <a id="test-and-static-analysis-follow-ups"></a>
 
 Recheck these questions when touching the associated helper, rule or fixture.
 
@@ -130,7 +130,7 @@ Recheck these questions when touching the associated helper, rule or fixture.
   `verification/comment-burn-down-2026-11.md`. Include later edits and revisit
   which claims readers can infer from the current code.
 
-### Error Prone triage
+### Error Prone triage <a id="error-prone-triage"></a>
 
 For new findings, reproduce diagnostics on the current
 tree before grouping fixes. Preserve intentional identity comparisons, queue

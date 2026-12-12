@@ -228,7 +228,7 @@ an all-`KILLED` result or a substitute for this policy's review. Runner rebase
 exemptions describe its current automation, not permission to claim stale
 evidence as final verification.
 
-## Diagnosing concurrency results
+## Diagnosing concurrency results <a id="diagnosing-concurrency-results"></a>
 
 Start with the observable failure. These investigations explain how to distinguish
 missing assertions from scheduling effects. Recheck callers and reachability on the

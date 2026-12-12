@@ -726,7 +726,7 @@ searches surfaced obsolete contracts as if they were current, and links into fro
 upkeep. Rejected: keeping the archives as frozen read-only trees, because those costs remain while
 the harvested reasons already answer "why not".
 
-### Process decisions: edit links, commit autonomy, proposal mechanism
+### Process decisions: edit links, commit autonomy, proposal mechanism <a id="edit-link-policy"></a>
 
 - MkDocs edit links follow the publishing branch: `edit_uri` stays `edit/main/docs/`. A per-branch
   value was rejected because the dev-to-main merge is a manual PR with no automation to flip it, and
@@ -863,19 +863,19 @@ Historical observations are not current defect evidence, and a carried item is n
 | OpenTelemetry sessions (2026-10-09/10) | Unexecuted SDK and agent verification is `P0013` (deferred). Withdrawn as unproven: "the agent works everywhere", "propagation always duplicates spans", "OTel necessarily violates TTL I3" |
 | PR #56 reland branches | The checkpoint `TIMEOUT` escalation gap was reproduced and fixed in [task-group-cancellation.md](task-group-cancellation.md); the RUNNING-clock fallback is a new policy choice in `P0020` (deferred), not a proven defect. Failure-read and interruption regressions were fixed in [interruption-contract.md](interruption-contract.md); a single classification carrier remains a `P0006` (deferred) candidate. The O-13/O-14 teaching items (empty `failedTaskResult()` for a pure timeout, ambiguous `FAIL_FAST` history) are in [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) (from `P0022`) with current semantics kept |
 | OSS audits (2026-10-09) | Adoption path in `P0017` (deferred), artifact verification in [release checks](../contributing/operations.md#release-verification-questions) (from `P0023`). The session harvest above covers benchmark scope. `closeAndAwait` only joins two existing steps without removing a failure mode, so no new API |
-| SSOT audit, question 2 (2026-10-29) | MkDocs `edit_uri` stays `edit/main/docs/`, because the site is published only from `main`; the follow-up about publishing-time link flipping is a deferred site migration question in [release checks](../contributing/operations.md#release-verification-questions) |
+| SSOT audit, question 2 (2026-10-29) | MkDocs `edit_uri` stays `edit/main/docs/`, because the site is published only from `main`. See [why deploy-time rewriting was rejected](#edit-link-policy). |
 
 ### Completed Error Prone cleanup (proposal:P0003)
 
 The warning batches were addressed. The historical warning list is closed.
 Use the [diagnostic guidance](../contributing/conventions.md#error-prone-triage) for new warnings.
 
-## Deferred questions
+## Deferred questions <a id="deferred-questions"></a>
 
 These IDs are retired. The questions remain open. Check the relevant live contract
 and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them.
 
-### Execution lifetime and diagnostics
+### Execution lifetime and diagnostics <a id="execution-lifetime-and-diagnostics"></a>
 
 - **proposal:P0004 • Shared root budget.** Revisit if independent synchronous roots
   repeatedly translate a single end-to-end budget by hand. Direct coordination already
@@ -932,12 +932,16 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   callers and compare both observation-scope lookups. A lightweight convergence
   record could retain outcome, first failure, identity and settlement time until
   final snapshot creation. Keep independent member deadlines in group orchestration.
+  If submission uses only `execute(preparedFuture)`, check whether ExecutorRuntime
+  can keep the supplied ExecutorService directly. Removing `listeningDecorator`
+  is viable only if submission still honors the chosen wrapper and preserves
+  Guava future support.
 - **proposal:P0009 • Dynamic terminal inputs.** Reopen for a concrete consumer
   with a schema unknown at compile time. Typed keys address stable schemas and
   same-type reordering. String lookup validates at runtime. Reuse GroupValues
   and the prepared terminal, retain typed combine and use a distinct name to
   avoid ambiguous lambda overloads.
-### Integration and adoption
+### Integration and adoption <a id="integration-and-adoption"></a>
 
 - **proposal:P0013 • OpenTelemetry.** Require a concrete integration gap before
   adding core dependencies or a decorator API. Test pinned SDK and agent versions
@@ -951,6 +955,11 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   Force event-driven refill and terminal submission, direct and caller-runs paths,
   prestarted and late workers, scheduler and timeout actions. Assert exact span
   counts. A cancelled or skipped input that never starts produces no execution span.
+  Compare instrumentation on and off for standard pools, Guava adapters and custom
+  executors. Check registered executor identity and queued Runnable identity separately.
+  Verify discard policies are still rejected and cancellation and window bounds hold.
+  Test manual `Context.taskWrapping` separately. Its wrapper can hide the underlying
+  policy from registration checks even when span parenting works.
 - **proposal:P0017 • Adoption.** Revisit on concrete first-use or contributor
   friction. Run stable examples against downloaded artifacts with matching sources,
   verify runtime and borrowed pool shutdown and show contributors their branch
