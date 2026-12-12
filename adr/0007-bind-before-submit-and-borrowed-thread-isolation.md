@@ -11,11 +11,10 @@
 > holds for both, as it was written to. The `runOnCallerThread` option was removed before 0.3.0,
 > so inline execution now comes from the user's executor, such as a `CallerRunsPolicy` or a direct
 > executor service, and the interrupt-loss limit is documented in the user guide rather than on that
-> option. The sliding-window refill no longer runs on a library submitter thread: the listener of the
-> completing element claims and hands
-> off the next one ([sliding-window refill](../design/sliding-window-refill.md)), so the
-> borrowed threads are the caller's, the completing thread, and any thread a rejection handler
-> borrows. Isolation in the Future's run method covers each of them unchanged.
+> option. A completion returns a slot to the [sliding window](../design/sliding-window-refill.md).
+> The completing thread can claim the next element, or a thread already handing off elements can use
+> the slot. Isolation in the Future's run method still covers the caller, completing threads and any
+> thread a rejection handler borrows.
 
 ## Context
 

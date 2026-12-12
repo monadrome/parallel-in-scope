@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
  * Resource bound of the sliding window through the public entry point: refill work must not park
  * one framework thread per batch that is waiting for a free slot. The pre-fix implementation
  * submitted a {@code submitRemaining} loop to a cached submitter pool per batch, so N concurrently
- * blocked finite-window batches held N waiting threads; the event-driven refill performs the
- * handoff on the completing thread instead.
+ * blocked finite-window batches held N waiting threads. Completion now returns a slot to the
+ * drain loop, which can run on the caller or a completing thread.
  */
 class SlidingWindowResourceBoundTest {
 
