@@ -157,7 +157,7 @@ combine with `ABORTED_BY_FAIL_FAST` once the elements settle. `terminalValueOrTh
 elements first so this cancellation cannot hide the failure. The combined result's
 `executionExitConfirmed()` and `unexitedExecutions()` cover both stages.
 
-If a `cancelOn` signal cancels the combine, `elements.termination()` reports `CANCELLED` with
+If a `cancelOn` signal cancels a running combine, `elements.termination()` reports `CANCELLED` with
 reason `CANCELLED_BY_CALLER`. All prices are available, so `elements.orThrow()` succeeds and
 `elements.valuesOrThrow()` returns the prices. Use `run.orThrow()` or `run.terminalValueOrThrow()`
 to check the combine too.
