@@ -21,8 +21,9 @@ import org.junit.jupiter.api.Test;
  * catches it and only logs a misleading SEVERE. Throwing would therefore be swallowed, so the list
  * records every index it is asked for and the test asserts none reached {@code size}.
  *
- * <p>Unlike the deterministic regressions elsewhere, the interleaving cannot be gated externally;
- * this test hammers the window with many rounds of submission plus concurrent cancellation.
+ * <p>No application callback separates the range check and the increment. This test samples that
+ * interval with concurrent cancellation. A separate debugger probe in the task preparation PIT
+ * audit pauses the worker between the two operations to force the same interleaving.
  */
 class SlidingWindowClaimRaceTest {
 
