@@ -92,9 +92,7 @@ def check_beta_markers(text: str, documents: set[PurePosixPath]) -> list[str]:
     return errors
 
 
-def check_invariant_owners(text: str, documents: set[PurePosixPath]) -> list[str]:
-    """Match the decision index to the sections declaring shared invariants."""
-    errors = []
+def invariant_definitions(documents: set[PurePosixPath], errors: list[str]) -> set[str]:
     definitions = {}
     for document in sorted(documents):
         path = ROUTE_DOC.parent / document
@@ -108,7 +106,10 @@ def check_invariant_owners(text: str, documents: set[PurePosixPath]) -> list[str
             if key in definitions:
                 errors.append(f"design/{document}:{number}: duplicate invariant: {key} (also in {definitions[key]})")
             definitions[key] = f"{document}#{key}"
+    return set(definitions.values())
 
+
+def invariant_routes(text: str, errors: list[str]) -> set[str]:
     decisions = set()
     registered = set()
     in_owners = False
@@ -130,8 +131,14 @@ def check_invariant_owners(text: str, documents: set[PurePosixPath]) -> list[str
         if target in registered:
             errors.append(f"{source}: duplicate owner row: {target}")
         registered.add(target)
+    return registered
 
-    declared = set(definitions.values())
+
+def check_invariant_owners(text: str, documents: set[PurePosixPath]) -> list[str]:
+    """Match the decision index to the sections declaring shared invariants."""
+    errors = []
+    declared = invariant_definitions(documents, errors)
+    registered = invariant_routes(text, errors)
     errors.extend(f"design/AGENTS.md: unregistered invariant: {key}" for key in sorted(declared - registered))
     errors.extend(f"design/AGENTS.md: not an invariant owner: {key}" for key in sorted(registered - declared))
     return errors
