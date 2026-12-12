@@ -59,8 +59,8 @@
   `refactoring-review/`.
 
 - Library-managed tasks now use a smaller single-use context wrapper. Each task still captures
-  its own context. Batches share one refill callback, and the two completion signals for a task
-  share one observation callback. No caller changes are needed.
+  its own context. Each batch reuses one refill callback. Each task uses one observation
+  callback for its two completion signals. No caller changes are needed.
 
 ### Fixed
 
