@@ -1,0 +1,45 @@
+initialIndex	expandedIndex	finalIndex	class	method	descriptor	mutator	initialInstructions	expandedInstructions	finalInstructions	initial	expanded	final	description
+14	14	14	ExecutionPhaseHintFuture	awaitInterruptDelivery	()V	NegateConditionalsMutator	6	6	6	TIMED_OUT	KILLED	KILLED	negated conditional
+15	15	15	ExecutionPhaseHintFuture	awaitInterruptDelivery	()V	VoidMethodCallMutator	12	12	12	SURVIVED	KILLED	KILLED	removed call to java/util/concurrent/locks/LockSupport::parkNanos
+22	22	22	ExecutionPhaseHintFuture	claimExecution	()Z	BooleanTrueReturnValsMutator	22	22	22	SURVIVED	SURVIVED	KILLED	replaced boolean return with true for io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture::claimExecution
+26	26	26	ExecutionPhaseHintFuture	claimSubmissionFailure	(Ljava/lang/Throwable;)Z	VoidMethodCallMutator	46	46	46	SURVIVED	KILLED	KILLED	removed call to io/github/monadrome/parallelinscope/TaskObservation::publishSkipped
+32	32	32	ExecutionPhaseHintFuture	lambda$create$1	()Z	BooleanTrueReturnValsMutator	4	4	4	SURVIVED	SURVIVED	KILLED	replaced boolean return with true for io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture::lambda$create$1
+45	45	45	ExecutionPhaseHintFuture	run	()V	NegateConditionalsMutator	39	39	39	TIMED_OUT	KILLED	KILLED	negated conditional
+49	49	49	ExecutionPhaseHintFuture	run	()V	NegateConditionalsMutator	114	114	114	TIMED_OUT	KILLED	KILLED	negated conditional
+50	50	50	ExecutionPhaseHintFuture	run	()V	NegateConditionalsMutator	116	116	116	TIMED_OUT	KILLED	KILLED	negated conditional
+51	51	51	ExecutionPhaseHintFuture	run	()V	NegateConditionalsMutator	118	118	118	TIMED_OUT	KILLED	KILLED	negated conditional
+64	64	64	ExecutionPhaseHintFuture	run	()V	VoidMethodCallMutator	280	280	280	NO_COVERAGE	KILLED	KILLED	removed call to java/util/concurrent/atomic/AtomicReference::set
+66	66	66	ExecutionPhaseHintFuture	run	()V	VoidMethodCallMutator	157,247,322	157,247,322	157,247,322	SURVIVED	KILLED	KILLED	removed call to io/github/monadrome/parallelinscope/SubmissionScope::restore
+67	67	67	ExecutionPhaseHintFuture	run	()V	VoidMethodCallMutator	343	343	343	NO_COVERAGE	KILLED	KILLED	removed call to java/util/concurrent/atomic/AtomicReference::set
+68	68	68	ExecutionPhaseHintFuture	run	()V	VoidMethodCallMutator	355	355	355	NO_COVERAGE	KILLED	KILLED	removed call to java/util/concurrent/atomic/AtomicReference::set
+89	89	89	SlidingWindowSubmitter$RefillDriver	drain	()V	ConditionalsBoundaryMutator	90	90	97	SURVIVED	SURVIVED	SURVIVED	changed conditional boundary
+90	90	90	SlidingWindowSubmitter$RefillDriver	drain	()V	ConditionalsBoundaryMutator	94	94	101	KILLED	TIMED_OUT	TIMED_OUT	changed conditional boundary
+91	91	91	SlidingWindowSubmitter$RefillDriver	drain	()V	NegateConditionalsMutator	9	9	9	KILLED	TIMED_OUT	TIMED_OUT	negated conditional
+92	92	92	SlidingWindowSubmitter$RefillDriver	drain	()V	NegateConditionalsMutator	21	21	21	TIMED_OUT	TIMED_OUT	TIMED_OUT	negated conditional
+93	93	93	SlidingWindowSubmitter$RefillDriver	drain	()V	NegateConditionalsMutator	25	25	25	TIMED_OUT	TIMED_OUT	TIMED_OUT	negated conditional
+96	96	96	SlidingWindowSubmitter$RefillDriver	drain	()V	NegateConditionalsMutator	84	84	91	SURVIVED	SURVIVED	SURVIVED	negated conditional
+97	97	97	SlidingWindowSubmitter$RefillDriver	drain	()V	NegateConditionalsMutator	90	90	97	SURVIVED	SURVIVED	SURVIVED	negated conditional
+98	98	98	SlidingWindowSubmitter$RefillDriver	drain	()V	NegateConditionalsMutator	94	94	101	KILLED	TIMED_OUT	TIMED_OUT	negated conditional
+-	-	99	SlidingWindowSubmitter$RefillDriver	drain	()V	VoidMethodCallMutator	-	-	40	-	-	KILLED	removed call to java/util/concurrent/atomic/AtomicInteger::set
+101	101	102	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	ConditionalsBoundaryMutator	6	6	6	KILLED	SURVIVED	KILLED	changed conditional boundary
+103	103	104	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	NegateConditionalsMutator	6	6	6	KILLED	TIMED_OUT	TIMED_OUT	negated conditional
+108	108	109	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	VoidMethodCallMutator	41	41	41	KILLED	TIMED_OUT	TIMED_OUT	removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter::access$100
+109	109	110	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	VoidMethodCallMutator	57	57	57	KILLED	TIMED_OUT	TIMED_OUT	removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter::access$200
+110	110	111	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	VoidMethodCallMutator	67	67	67	SURVIVED	SURVIVED	SURVIVED	removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::settleFailure
+113	113	114	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	VoidMethodCallMutator	138	138	138	SURVIVED	KILLED	KILLED	removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::settleSuccess
+120	120	121	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	BooleanTrueReturnValsMutator	10	10	10	SURVIVED	SURVIVED	SURVIVED	replaced boolean return with true for io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::handoff
+121	121	122	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	BooleanTrueReturnValsMutator	98	98	98	SURVIVED	KILLED	KILLED	replaced boolean return with true for io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::handoff
+122	122	123	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	BooleanTrueReturnValsMutator	142	142	142	SURVIVED	KILLED	KILLED	replaced boolean return with true for io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::handoff
+123	123	124	SlidingWindowSubmitter$RefillDriver	handoff	(I)Z	BooleanTrueReturnValsMutator	213	213	213	SURVIVED	KILLED	KILLED	replaced boolean return with true for io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::handoff
+139	139	140	SlidingWindowSubmitter	abandonRemaining	(Ljava/util/List;Ljava/util/List;ILjava/lang/Throwable;)V	VoidMethodCallMutator	21	21	21	SURVIVED	KILLED	KILLED	removed call to io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture::skipExecution
+143	143	144	SlidingWindowSubmitter	failRemainingAsSubmissionFailures	(Ljava/util/List;ILjava/lang/Throwable;)V	NegateConditionalsMutator	21	21	21	TIMED_OUT	TIMED_OUT	TIMED_OUT	negated conditional
+144	144	145	SlidingWindowSubmitter	failRemainingAsSubmissionFailures	(Ljava/util/List;ILjava/lang/Throwable;)V	NegateConditionalsMutator	48	48	48	TIMED_OUT	TIMED_OUT	TIMED_OUT	negated conditional
+145	145	146	SlidingWindowSubmitter	failRemainingAsSubmissionFailures	(Ljava/util/List;ILjava/lang/Throwable;)V	NegateConditionalsMutator	56	56	56	TIMED_OUT	TIMED_OUT	TIMED_OUT	negated conditional
+146	146	147	SlidingWindowSubmitter	failRemainingAsSubmissionFailures	(Ljava/util/List;ILjava/lang/Throwable;)V	VoidMethodCallMutator	63	63	63	TIMED_OUT	TIMED_OUT	TIMED_OUT	removed call to io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture::settleSubmissionFailure
+147	147	148	SlidingWindowSubmitter	fallbackSubmit	(Ljava/util/List;ILjava/lang/Runnable;)V	VoidMethodCallMutator	19	19	19	KILLED	KILLED	TIMED_OUT	removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter::submit
+152	152	153	SlidingWindowSubmitter	parallelism	()I	PrimitiveReturnsMutator	6	6	6	KILLED	KILLED	TIMED_OUT	replaced int return with 0 for io/github/monadrome/parallelinscope/SlidingWindowSubmitter::parallelism
+155	155	156	SlidingWindowSubmitter	submit	(Lio/github/monadrome/parallelinscope/ExecutionPhaseHintFuture;Ljava/lang/Runnable;)V	VoidMethodCallMutator	17	17	17	KILLED	KILLED	TIMED_OUT	removed call to com/google/common/util/concurrent/ListeningExecutorService::execute
+156	156	157	SlidingWindowSubmitter	submitAll	(Ljava/util/List;Ljava/util/List;)Lio/github/monadrome/parallelinscope/TaskBatch;	ConditionalsBoundaryMutator	55	55	55	SURVIVED	SURVIVED	KILLED	changed conditional boundary
+160	160	161	SlidingWindowSubmitter	submitAll	(Ljava/util/List;Ljava/util/List;)Lio/github/monadrome/parallelinscope/TaskBatch;	VoidMethodCallMutator	40	40	40	KILLED	KILLED	TIMED_OUT	removed call to io/github/monadrome/parallelinscope/SlidingWindowSubmitter$RefillDriver::drain
+192	192	193	TaskObservation	publishSkipped	(Lio/github/monadrome/parallelinscope/TaskTermination;Ljava/lang/Throwable;)V	VoidMethodCallMutator	16	16	16	SURVIVED	SURVIVED	SURVIVED	removed call to com/google/common/base/Verify::verify
+193	193	194	TaskObservation	publishSkipped	(Lio/github/monadrome/parallelinscope/TaskTermination;Ljava/lang/Throwable;)V	VoidMethodCallMutator	40	40	40	SURVIVED	KILLED	KILLED	removed call to io/github/monadrome/parallelinscope/TaskObservation::publish
