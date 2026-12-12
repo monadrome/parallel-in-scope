@@ -11,11 +11,12 @@ admitting work once decided, and requests interrupting cancellation of every unf
 candidate. A won race is not a cancelled scope, and the call does not promise that interrupted
 code has exited.
 
-Without it, `map` with `cancelOn` approximates an early stop through shared state, and the
-approximation is wrong: the mapper that fires the signal on the `k`th success has its own future
-cancelled before it returns, so that winner is recorded as `CANCELLED_BY_CALLER`, the scope reads
-`CANCELLED`, and `orThrow()` throws on a won race. Taking `k` values after `map` avoids the side
-channel but waits for the stragglers and selects by input order.
+Using `map` with `cancelOn` to approximate a race can lose the winning value. If a mapper
+fires the request signal on the `k`th success and cancellation wins before the mapper returns,
+the cancelled mapper reports `CANCELLED_BY_PARENT_SCOPE`. When that request determines the
+[scope outcome](cancellation-propagation.md#explicit-request-cancellation-inputs), the batch
+reports `CANCELLED` with `CANCELLED_BY_CALLER` and `orThrow()` throws. Taking `k` values
+after `map` waits for the stragglers and selects by input order.
 
 ## Arguments
 
