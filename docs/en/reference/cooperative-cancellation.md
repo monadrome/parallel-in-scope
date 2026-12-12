@@ -164,14 +164,15 @@ termination is a user-code failure: an interrupt alone does not say who sent it.
 | `ABORTED_BY_FAIL_FAST` | Under `FAIL_FAST` a failure cancels unfinished siblings. Under `AWAIT_ALL` they continue. |
 | `DEADLINE_EXCEEDED` | The effective deadline elapsed, including an inherited timeout. |
 | `CANCELLED_BY_PARENT_SCOPE` | An enclosing scope cancelled nested work for another reason. |
-| `CANCELLED_BY_CALLER` | A [`cancelOn` source](../user-guide.md#request-cancellation) completed in any way, or a member was directly cancelled. |
-| `CANCELLED_BY_MEMBER` | A directly cancelled member stopped its group, for example after adopting an already-cancelled future. |
+| `CANCELLED_BY_CALLER` | A [`cancelOn` source](../user-guide.md#request-cancellation) completed in any way and won cancellation. A directly cancelled member also reports this on its own result. |
+| `CANCELLED_BY_MEMBER` | The group names the first directly cancelled member in declaration order, for example one that adopted an already-cancelled future. |
 | `QUORUM_REACHED` | `Par.raceK` accepted `k` successes. The race succeeds and unfinished candidates are cancelled. |
 
-The first committed cancellation wins among cancellation sources. A recorded member
-failure still makes the scope `FAILED`. Read [`ImmediateResult.termination()`](../user-guide.md#task-future-attribution)
-for each task. Interrupting the caller waiting in `map` or `runAll` leaves the work
-running and the wait restores the flag on exit. `asFuture().cancel(...)` always returns false.
+Among request, deadline and parent cancellations, the first to commit wins. A recorded failure
+takes priority in `map` and groups. [Races](../user-guide.md#race-k) have their own rules.
+Read [`ImmediateResult.termination()`](../user-guide.md#task-future-attribution) for each task.
+Interrupting a caller waiting in `map` or `runAll` leaves the work running. The wait restores
+the flag on exit. `asFuture().cancel(...)` always returns false.
 
 ## Nested scope cancellation propagation
 

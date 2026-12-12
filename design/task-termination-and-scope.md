@@ -228,10 +228,8 @@ The stable categories of task-level reasons are:
 | `CANCELLED_BY_MEMBER` | A scope cancellation caused by direct member cancellation |
 | `QUORUM_REACHED` | A `Par.raceK` race already accepted its `k` winners; the race scope itself is `SUCCESS` ([batch race](batch-race.md)) |
 
-Sources map to categories by who requested the cancellation: a caller-owned `cancelOn` source
-and an explicit group cancel record `CANCELLED_BY_CALLER`; a member adopting an
-already-cancelled source records `CANCELLED_BY_MEMBER`; propagation from an enclosing scope
-keeps `CANCELLED_BY_PARENT_SCOPE`.
+For an [adopted future](task-group-cancellation.md#outcome-attribution-mapping),
+distinguish the member's own reason from the [group's primary termination](#scope-termination).
 
 Reason objects carry a source identity, used especially for diagnosing multi-level parents and
 multiple members. Enum names cannot substitute for source identity. A task's cancellation reason
