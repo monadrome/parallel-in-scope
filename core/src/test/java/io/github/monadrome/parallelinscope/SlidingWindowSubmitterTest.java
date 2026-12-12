@@ -868,6 +868,48 @@ class SlidingWindowSubmitterTest {
         }
     }
 
+    /** A checked failure can refuse to render while the driver is still settling its signal. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void checkedHandoffFailureSettlesWithoutRenderingTheCause(int accepted) throws Exception {
+        IOException failure = new IOException("cannot submit") {
+            @Override
+            public String toString() {
+                throw new AssertionError("rendered executor failure");
+            }
+        };
+        AtomicInteger attempts = new AtomicInteger();
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(command -> {
+            if (attempts.getAndIncrement() == accepted) {
+                sneakyThrow(failure);
+            }
+            command.run();
+        }));
+        try {
+            SlidingWindowSubmitter<Integer> submitter = new SlidingWindowSubmitter<>(workers, context(3, 1));
+            TaskBatch<Integer> batch = submitAllWithViews(submitter, futures(() -> 1, () -> 2, () -> 3));
+
+            assertThat(attempts).hasValue(accepted + 1);
+            if (accepted == 0) {
+                assertThat(batch.submitCanceller().get(1, TimeUnit.SECONDS)).isNull();
+            } else {
+                assertThat(batch.results().get(0).get(1, TimeUnit.SECONDS)).isEqualTo(1);
+                assertThatThrownBy(() -> batch.submitCanceller().get(1, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasRootCause(failure);
+            }
+            for (int i = accepted; i < 3; i++) {
+                ListenableFuture<Integer> result = batch.results().get(i);
+                assertThatThrownBy(() -> result.get(1, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasCauseInstanceOf(SubmissionException.class)
+                        .hasRootCause(failure);
+            }
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
     /**
      * The handoff window: the worker executor blocks inside the second {@code execute} until the
      * cancellation lands, so the submitter loop (running the claimed task and handing it off)
