@@ -162,7 +162,11 @@ public final class TaskBatchResult<T> {
         return countTerminations(termination.successful(), results);
     }
 
-    /** A successful batch or group guarantees every task succeeded. A race quorum does not. */
+    /**
+     * Counts tasks by termination kind, returning an empty map for no tasks. Pass
+     * {@code allSuccessful} only when every supplied task is known to have succeeded.
+     * Batch and group success give that guarantee. Reaching a race quorum does not.
+     */
     static ImmutableMap<TaskTermination.Kind, Integer> countTerminations(
             boolean allSuccessful, Collection<? extends ImmediateResult<?>> tasks) {
         if (allSuccessful) {
