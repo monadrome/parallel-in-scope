@@ -25,43 +25,16 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/**
- * D2. 为什么使用统一的超时时间 — 问题复现与解决方案
- *
- * <p>场景：滑动窗口调度下，如果每个 Future 在提交时就绑定超时（per-task timeout）， 先提交的任务超时计时器先启动，后提交的任务超时计时器后启动。
- * 当线程池被占满时，后提交的任务在队列中等待，等轮到它执行时， 它的超时计时器可能已经过期了——任务还没开始就被取消。
- *
- * <p>Test 1: 用 Guava FluentFuture.withTimeout 模拟 per-task timeout，展示后提交任务的不公平超时
- *
- * <p>Test 2: 用 Par.map() 展示整个批次共享一个超时截止时间（每个元素在进入执行器前完成绑定）
- */
+/** 逐项计时会产生不同的截止时间。批次在首次提交前为所有元素绑定同一截止时间。 */
 class D2_LateBindRaceConditionTest {
 
     private static final int TASK_COUNT = 8;
     private static final int PARALLELISM = 2;
     private static final long TASK_SLEEP_MS = 1200;
 
-    /**
-     * Test 1 — 问题复现：per-task timeout 导致后提交任务超时
-     *
-     * <p>模拟原生做法：每个 Future 在提交时通过 FluentFuture.withTimeout() 绑定超时。 8 个任务提交到 3 线程的池（parallelism=2，预留 1
-     * 个调度线程）， 每个任务需要 1200ms，超时 2000ms。
-     *
-     * <p>时间线：
-     *
-     * <pre>
-     * task 0-1: submitted T=0/100ms,   timeout@2000/2100ms, run immediately,     finish@1200/1300ms → SUCCEED
-     * task 2:   submitted T=200ms,     timeout@2200ms,      queued, starts@1200, finish@2400ms     → SUCCEED (barely)
-     * task 3:   submitted T=300ms,     timeout@2300ms,      queued, starts@2400, needs until 3600  → FAIL (timeout fires at 2300)
-     * task 4-7: submitted T=400-700ms, timeout@2400-2700ms, queued much longer   → FAIL
-     * </pre>
-     *
-     * <p>关键问题：每个任务都有自己的 2000ms 超时窗口，但窗口从"提交"开始计时， 而非从"开始执行"开始计时。后续任务在队列中等待的时间消耗了超时预算， 导致实际可用执行时间不足。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void problem_perTaskTimeoutStarvesLateTasks() throws Exception {
-        // Pool with 3 threads: 2 for parallel tasks + 1 spare for scheduling
         ExecutorService rawPool = Executors.newFixedThreadPool(PARALLELISM + 1);
         ListeningExecutorService pool = MoreExecutors.listeningDecorator(rawPool);
         ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
@@ -73,7 +46,6 @@ class D2_LateBindRaceConditionTest {
             AtomicInteger timeoutCount = new AtomicInteger(0);
             List<ListenableFuture<String>> futures = new ArrayList<>();
 
-            // Submit all tasks with staggered timing, each with its own per-task timeout
             for (int i = 0; i < TASK_COUNT; i++) {
                 final int taskId = i;
 
@@ -82,16 +54,15 @@ class D2_LateBindRaceConditionTest {
                     return "task-" + taskId;
                 });
 
-                // Per-task timeout: timer starts NOW at submission time
+                // 排队也会消耗该项的超时预算。
                 FluentFuture<String> withTimeout =
                         FluentFuture.from(raw).withTimeout(perTaskTimeoutMs, TimeUnit.MILLISECONDS, timer);
                 futures.add(withTimeout);
 
-                // Small stagger to simulate realistic submission pattern
+                // 错开提交时间，使各项截止时间不同。
                 Thread.sleep(100);
             }
 
-            // Collect results
             for (ListenableFuture<String> f : futures) {
                 try {
                     f.get(15, TimeUnit.SECONDS);
@@ -105,7 +76,6 @@ class D2_LateBindRaceConditionTest {
                 }
             }
 
-            // Early tasks succeed, but later tasks hit per-task timeout before getting scheduled
             assertThat(successCount.get())
                     .as("Only early tasks should succeed; later tasks timeout before execution starts")
                     .isGreaterThan(0)
@@ -121,25 +91,10 @@ class D2_LateBindRaceConditionTest {
         }
     }
 
-    /**
-     * Test 2 — 解决方案：Par.map() 的批次级 token 确保全批次统一超时
-     *
-     * <p>Par.map() 为所有逻辑任务预先创建 Future 视图，并在任何元素进入执行器之前把它们绑定到携带统一
-     * deadline 的批次 CancellationToken。
-     *
-     * <p>关键特性：
-     *
-     * <ul>
-     *   <li>所有任务共享同一个超时截止时间
-     *   <li>超时约束的是整个批次的总执行时间，而非单个任务的执行时间
-     *   <li>如果整个批次在超时前完成，所有任务都成功；否则所有未完成的任务被取消
-     * </ul>
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void solution_unifiedBatchTimeout() throws Exception {
-        // Total time for sliding window: (TASK_COUNT / PARALLELISM) * TASK_SLEEP_MS ≈ 4800ms
-        // Use 8000ms to give comfortable margin
+        // 并行度为 2 时约需四轮，每轮休眠 1.2 秒。整批预算还要留出调度余量。
         long batchTimeoutMs = 8000;
 
         ExecutorService rawPool = Executors.newFixedThreadPool(PARALLELISM + 1);
@@ -158,10 +113,6 @@ class D2_LateBindRaceConditionTest {
 
             long startTime = System.currentTimeMillis();
 
-            // Par.map() internally:
-            // 1. Creates the Future views for every element up front
-            // 2. Binds each view to the batch token before it enters the pool
-            // 3. The batch token's deadline gives the batch one shared timeout
             TaskBatchResult<String> result = par.map(
                     items,
                     taskId -> {
@@ -175,7 +126,6 @@ class D2_LateBindRaceConditionTest {
                     },
                     options);
 
-            // Wait for all futures to complete
             for (int i = 0;
                     i
                             < result.results().stream()
@@ -192,15 +142,11 @@ class D2_LateBindRaceConditionTest {
 
             long totalElapsed = System.currentTimeMillis() - startTime;
 
-            // With the batch-level token, the timeout of 8000ms applies to the entire batch.
-            // All 8 tasks with parallelism=2 and sleep=1200ms need ~4800ms total.
-            // Since 4800ms < 8000ms, ALL tasks succeed — no task is unfairly starved.
             String report = result.reportString();
             assertThat(report)
                     .as("All tasks should succeed with batch timeout %dms: %s", batchTimeoutMs, report)
                     .contains("SUCCESS:" + TASK_COUNT);
 
-            // Verify total time is within the batch timeout
             assertThat(totalElapsed)
                     .as("Total elapsed time (%dms) should be within batch timeout (%dms)", totalElapsed, batchTimeoutMs)
                     .isLessThan(batchTimeoutMs);
