@@ -47,7 +47,18 @@
   `AGENTS.md` names gates instead of skills. The refactoring-review rules stay in
   `refactoring-review/`.
 
+- Library-managed tasks now use a smaller single-use context wrapper. Each task still captures
+  its own context. Batches share one refill callback, and the two completion signals for a task
+  share one observation callback. No caller changes are needed.
+
 ### Fixed
+
+- A batch now records a checked exception thrown by an executor during submission even if the
+  exception's `toString()` throws. Formatting the exception could previously leave the batch
+  waiting. Rejected elements keep the original cause.
+- After a batch stops submitting tasks, late completions no longer scan the remaining elements
+  again. This avoids repeated cleanup when many tasks are still running at the time of rejection
+  or cancellation.
 
 - Log a late `InterruptedException` as a warning when the cancellation interrupt was refused.
   When a worker thread's `Thread.interrupt()` threw (for example a `SecurityException`), the
