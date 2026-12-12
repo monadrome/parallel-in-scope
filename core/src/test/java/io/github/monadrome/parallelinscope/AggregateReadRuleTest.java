@@ -245,6 +245,8 @@ class AggregateReadRuleTest {
 
         TaskBatchResult<Integer> batch = run.batchResult();
         TerminationAssertions.assertScopeCancelled(batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        assertThat(batch.orThrow()).isSameAs(batch);
+        assertThat(batch.valuesOrThrow()).containsExactly(1, 2);
         assertThat(batch.terminationKindCounts())
                 .containsOnlyKeys(TaskTermination.Kind.SUCCESS)
                 .containsEntry(TaskTermination.Kind.SUCCESS, 2);

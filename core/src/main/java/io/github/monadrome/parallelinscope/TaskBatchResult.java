@@ -22,11 +22,14 @@ import org.jspecify.annotations.Nullable;
 /**
  * Frozen results of a synchronous parallel batch. No accessor waits or cancels work.
  *
- * <p>Aggregate reads follow the same rule as {@link TaskGroupResult}: {@link #orThrow()} is the
- * failure gate, and {@link #valuesOrThrow()} passes through it. The selected failure is the first
- * element in input order whose termination is a failure; it is
- * rethrown as-is when unchecked and wrapped in {@link CompletionException} when checked. A batch
- * that did not succeed without recording such a failure throws {@link CancellationException}.
+ * <p>{@link #orThrow()} and {@link #valuesOrThrow()} check the frozen elements. They rethrow the
+ * first failure in input order as-is when unchecked and wrap a checked failure in
+ * {@link CompletionException}. If any element was cancelled and none failed, they throw
+ * {@link CancellationException}.
+ *
+ * <p>When the caller cancels during a terminal combine, {@link #termination()} can record
+ * cancellation even though every element succeeded. The element values remain readable.
+ * {@link BatchCombinedResult#orThrow()} also checks the combine itself.
  *
  * <p>Under {@link JoinPolicy#FAIL_FAST} a failed batch typically holds the failure, the elements
  * that succeeded before it, and siblings cancelled with {@link
@@ -106,7 +109,7 @@ public final class TaskBatchResult<T> {
      *
      * @return the values in input order
      * @throws CompletionException wrapping the selected failure when it is checked
-     * @throws CancellationException when the batch did not succeed and no element recorded a failure
+     * @throws CancellationException when an element was cancelled and none failed
      */
     public List<@Nullable T> valuesOrThrow() {
         orThrow();
@@ -130,7 +133,7 @@ public final class TaskBatchResult<T> {
      *
      * @return this result
      * @throws CompletionException wrapping the recorded failure when it is checked
-     * @throws CancellationException when no element recorded a failure
+     * @throws CancellationException when an element was cancelled and none failed
      */
     @CanIgnoreReturnValue
     public TaskBatchResult<T> orThrow() {
@@ -163,8 +166,8 @@ public final class TaskBatchResult<T> {
     }
 
     /**
-     * Counts tasks by termination kind, returning an empty map for no tasks. Pass
-     * {@code allSuccessful} only when every supplied task is known to have succeeded.
+     * Counts tasks by termination kind, returning an empty map for no tasks. Set
+     * {@code allSuccessful} to true only when every supplied task is known to have succeeded.
      * Batch and group success give that guarantee. Reaching a race quorum does not.
      */
     static ImmutableMap<TaskTermination.Kind, Integer> countTerminations(
