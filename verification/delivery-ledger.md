@@ -8,6 +8,11 @@ confirmed cluster. Nine of those 36 recorded no local gate failure. When assessi
 review rule, check what reviewers found on changes with clean local runs. A clean
 run alone cannot tell us whether review would contribute.
 
+Among records with usable counts, the contract route had 26 positive records
+out of 43 and the concurrency route had 12 out of 25. Routes overlap. A confirmed
+finding can concern documentation drift, as in the core diagnostic logging change.
+Inspect the underlying finding before attributing a runtime failure to a change.
+
 Count each delivery once across rounds. A positive count in any adversarial round
 qualifies. Missing counts remain unknown. Of 79 records with a nonempty gate failure
 map, 27 named either `mvn test` or `mvn-test`. Normalize command names before comparing
