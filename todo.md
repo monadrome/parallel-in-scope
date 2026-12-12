@@ -1,109 +1,8 @@
 # 待拍板与待办（2026-10-27 探路结果）
 
-基线 `b8ecc2f`。四份分析稿（`design/analysis/` 下）的结论已按当前树重新核对、重新实测；
-探针在 `/tmp` 的 `git archive` 副本上运行（JDK 25，主源码与探针 `--release 8`，测试 `--release 11`），
-临时产物不入库。每项的「改前 / 改后 / 被消除的失败模式 / 迁移」按根 `AGENTS.md` Issue Tracking 给出。
-
-## 横切事实（影响全部四项）
-
-- [ ] **0.3.0 已发布**（`v0.3.0`，2026-10-15）。四份草稿写于发布前：破坏性条目一律进
-  `docs/{en,zh}/migration-v0.4.md` 与 CHANGELOG `[Unreleased]`（`check-api-surface.py` 按 pom 版本取
-  迁移指南名）；不得改写已发布的 0.3.0 CHANGELOG 行。
-- [ ] **O-11 测试指南已存在**（`b8ecc2f`：`docs/{en,zh}/testing/testing-your-code.md`；TimeSource 已在
-  decision-log 否决）。BACKLOG 的 O-11 行与「待决策 3」仍写「开放」，需收割更新。
-- 草稿引用的探针目录（`/tmp/vf-proposals/`、`/tmp/pis-review-claude/`）已不存在，下列数字均为重测。
-
-## #2 图检测静态查询与 `CancellationToken`
-
-草稿：`design/analysis/graph-detection-queries-and-cancellation-token-proposal.md`；BACKLOG A-P1/A-P2。
-
-实测（真实同池嵌套 `map`，只用公开 API）：
-
-```
-policy=on  | body 内 true | scope 内 true | close 后 false | report=ISSUE
-policy=off | body 内 true | scope 内 true | close 后 false | report=DISABLED
-无 scope   | 两个查询均 false；线程上最内层 scope 优先，不按 owner 过滤
-token deadline 50ms，300ms 后 state=RUNNING remaining=PT0S（deadline 永不提交 TIMEOUT）
-用户自建 token 树：parent.cancel(false) → child=PROPAGATED_CANCELLED, origin=CANCELLED
-```
-
-与草稿的偏差：
-
-- §3.4（`TaskGraphReport.taskCycle()/selfLoop()`）已作废：早已删除，v0.3.0 中也不存在。
-- v0.3.0 已发布两个执行器查询与公开 token；`docs/en/migration-v0.3.md:180` 正在**推荐**
-  `hasExecutorCycle()` 作为 `hasTaskCycle()` 的替代，需加指向 v0.4 的说明（v0.3 指南已有指向 v0.4 的先例）。
-- 测试面：5 个文件 16 处引用（新增 `TaskGraphRootEdgeTest`）；用户文档 `user-guide.md` en:454 / zh:393、
-  `interactive-demo.html:413,635,650`。
-- 草稿未回应两条既有反证：P0002「后续审计反证」记录公开 token 可支撑应用自己的父子协作（实测成立）；
-  **P0001 草图 `cancelWith(CancellationToken)` 正是用这个公开类型**，包私有化会预先决定 P0001 的输入形状。
-- `docs/zh/design/philosophy.md:195` 的 `State` 带符号 int code 表与代码不符，无论如何拍板都应修。
-
-待拍板：
-
-- [ ] **2a 删除 `hasExecutorCycle()`/`hasExecutorSelfLoop()`（推荐采纳）。**
-  - 改前最好写法：保存 `scope.reportFuture()`，try 块后 `Futures.getDone(...).status() == ISSUE`。
-  - 改后：最好写法不变；静态查询写法不再编译。
-  - 被消除的失败模式：scope 外 / close 后恒 false；policy 关闭时答 true 而报告为 `DISABLED`；读到线程碰巧携带的 scope。
-  - 迁移：v0.4 指南条目（草稿 §5.1 去掉 `TaskGraphReport` 一句）；改写
-    `design/task-group-observability-and-verification.md:69` 的活体查询 MUST，PR 描述列出该 MUST。
-    与 P0002 N2 重叠，拍板记入 P0002 或 decision-log。
-- [ ] **2b `CancellationToken`/`State` 包私有化：须与 P0001 一起拍板。**
-  - 选项 (i)（倾向）：现在包私有化，P0001 改收一个最小、库不拥有的来源（如 Guava `ListenableFuture<?>`，
-    以其取消为信号）。理由：公开类型宣传一个永不触发的 deadline；`State` 与 `TaskOutcome` 重复；
-    `cancel()`/状态机超出 P0001 所需（P0001 自己要求库不得取消或完成来源）；公理 4 贴近 JDK/Guava 习语。
-  - 选项 (ii)：保持公开直到 P0001 定稿，只修 javadoc（deadline 构造器文档化了一个不执行的 deadline）。
-  - 任一选项都须明文回应 P0002 的「独立 token 树」反证：用途真实，但与库工作无关（`Checkpoints` 不读用户 token）。
-  - 改前最好写法：`BatchOptions.timeout`/`TaskOptions.timeout`/`group(name, timeout)`；body 抛异常走 fail-fast；
-    body 内 `Checkpoints.checkpoint()`/`remaining()`。改后（i）：同上，`new CancellationToken(...)` 不再编译。
-  - 被消除的失败模式：以为持有一个取消句柄，其 deadline 与 `cancel()` 不作用于任何库内工作。
-  - 迁移：v0.4 条目；`PublicApiSurfaceTest` 删两行；demo 只有注释引用；同包测试不受影响。
-- [ ] 独立修复：`philosophy.md:195` 的 int code 表。
-
-## #3 清理预算不连续（BACKLOG O-3），修法 D1
-
-> **已落地：`ceec76a`**（与本探路并行提交；钳制到 `Deadlines.LATEST_FINITE_DEADLINE`，新增
-> `ExplicitDeadlineSaturationTest`，PIT 已跑，Kimi 独立审查仍在进行）。下文是落地前的探路记录，
-> 仅剩以下未勾选项：
->
-> - [ ] `TaskGroupResult.deadlineNanos()` javadoc 仍写「`Long.MAX_VALUE` means no deadline」（`:103`）；对公开组已不可达，
->   探针显示该值可观测地从 MAX 变为 MAX−1，需改写（`ceec76a` 未触及该文件）。
-> - [ ] 等 Kimi 审查结论落地后复核本节。
-
-草稿：`design/analysis/unbounded-timeout-factory-proposal.md` §5（`unbounded()` 已否决，不重开）。
-
-基线实测（nanoTime≈5 天；fail-fast + 不理中断的 1.5 s body）：
-
-| timeout | body 内 `remaining()` | `map` 返回 |
-|---|---|---|
-| 10 s / 200 y / 291 y | 有限 | 1508–1531 ms，confirmed=true |
-| `ofNanos(MAX)` / `ofSeconds(MAX)` / `FOREVER` | **== 哨兵** | 30–50 ms，confirmed=false + WARN |
-| `ofSeconds(MAX)` + `closeGrace(5s)` | — | 1516 ms，true |
-| 200 y + `closeGrace(0)` | — | 30 ms，false |
-| 组 `ofSeconds(MAX)` | 成员读到哨兵，`TaskGroupResult.deadlineNanos()==MAX` | 29 ms，false |
-
-D1 原型（`MultiTaskContext.resolveDeadlineNanos` 显式分支钳制到 `Long.MAX_VALUE - 1`，一行）：天文数字写法
-均读到约 292 年有限值，fail-fast 后等 body 退出（1502–1509 ms，confirmed=true，含组）；`closeGrace(0)` 仍立即
-返回。负时钟原点（包私有 ticker 缝，偏移 −MAX/2）修前修后都有限，印证分界随原点漂移。
-**D1 副本全量 `mvn -o test`：980 个测试 1 个失败**——
-`ScopePrimitivesTest.resolveAppliesExplicitTimeoutAndOverflowGuard:149` 断言 `ofNanos(MAX)` 解析为
-`Long.MAX_VALUE`，即现行饱和到哨兵被测试钉住；D1 须改写该断言，回归测试即其反面。无其他测试钉清理预算。
-
-待拍板：
-
-- [ ] **采纳 D1（推荐），并接受代价**：写「永远」且 body 不理中断的用户，过去在 fail-fast 后立即返回
-  （confirmed=false + WARN），D1 后等 body 退出；预算约 292 年，同步 `map`/`runAll` 实际上不返回。
-  这与今天写 200 年完全一致，也与否决 `unbounded()` 的理由一致；出口是 `closeGrace(Duration.ZERO)` 或现实的上界。
-  `synchronous-scope-exit.md:131`「无无限 join」只在字面上成立。
-  - 改前最好写法：`timeout("nightly", Duration.ofHours(6))`；陷阱：`ofSeconds(MAX)` 与 `ofDays(36500)` 看似等价、清理行为相反。
-  - 改后：同一写法；两种陷阱写法都按长有限 timeout 处理。
-  - 被消除的失败模式：timeout 越大清理预算越小；分界随 `nanoTime()` 原点漂移；饱和算术打破「无第三态」。
-  - 迁移：无签名变化，属行为变更。MUST 变化：清理预算由剩余 deadline 派生（饱和时不再为 0）。
-- [ ] 实施清单（草稿遗漏项已补）：
-  - `TaskGroupResult.deadlineNanos()` javadoc「MAX means no deadline」对公开组不再可达，探针显示该值可观测地变化；
-  - `Checkpoints.remaining()` javadoc（`:101`）同句；
-  - `docs/zh/design/idea-graveyard.md:290` 引 O-3 为已知缺陷；BACKLOG O-3 与 A-P7 `MultiTaskContext` 行；
-  - 迁移说明进 `migration-v0.4.md`（不是 v0.3）；CHANGELOG `[Unreleased]` Fixed；
-  - 提交前：改写钉住测试并做反向验证、`MultiTaskContext` 的 PIT、独立对抗性审查（均未做）。
+Historical research notes from October 27, 2026. The probes ran in temporary copies with
+JDK 25, production sources and probes targeting Java 8, and tests targeting Java 11.
+Paths and measurements describe that checkout. Recheck them before implementation.
 
 ## #4 退役仅测试可达的内核访问面
 
@@ -187,5 +86,5 @@ D1 原型（`MultiTaskContext.resolveDeadlineNanos` 显式分支钳制到 `Long.
 
 ## 未验证
 
-- 四项均未做 PIT、独立对抗性审查；#4 的 B 阶段未跑 Error Prone/NullAway 构建；#4 测试路线分类未重做；
-  #2 的删除未编译，只清点了调用点。
+Neither probe included PIT or independent adversarial review. For #4, the second stage
+skipped Error Prone and NullAway, and the test classification was not repeated.
