@@ -3,19 +3,20 @@ package io.github.monadrome.parallelinscope.benchmarks;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Verify.verify;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.monadrome.parallelinscope.benchmarks.BenchmarkRuntime.TIMEOUT;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.SettableFuture;
 import io.github.monadrome.parallelinscope.BatchOptions;
+import io.github.monadrome.parallelinscope.BatchRaceResult;
+import io.github.monadrome.parallelinscope.GroupStep;
 import io.github.monadrome.parallelinscope.Par;
-import io.github.monadrome.parallelinscope.ParId;
-import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
-import java.time.Duration;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import io.github.monadrome.parallelinscope.TaskOptions;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -29,7 +30,6 @@ import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
-import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Warmup;
 
 /** One successful synchronous scope per operation, sharing a runtime across callers. */
@@ -40,43 +40,15 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(2)
 @State(Scope.Benchmark)
 public class ScopeBenchmark {
-    private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final TaskKey<Integer> LEFT = TaskKey.named("left");
     private static final TaskKey<Integer> RIGHT = TaskKey.named("right");
+    private static final TaskKey<Integer> SUM = TaskKey.named("sum");
+    private static final BatchOptions OPTIONS =
+            BatchOptions.timeout("batch", TIMEOUT).parallelism(4);
+    private static final ImmutableList<Integer> CANDIDATES =
+            IntStream.range(0, 32).boxed().collect(toImmutableList());
 
-    public enum Execution {
-        DIRECT,
-        FIXED
-    }
-
-    @Param
-    public Execution execution;
-
-    private ExecutorService executor;
-    private ParRuntime runtime;
-    private Par par;
-
-    @Setup
-    public void open() {
-        executor = execution == Execution.DIRECT
-                ? MoreExecutors.newDirectExecutorService()
-                : Executors.newFixedThreadPool(4);
-        ParId id = ParId.of("worker");
-        runtime = ParRuntime.builder().register(id, executor).build();
-        par = runtime.par(id);
-    }
-
-    @TearDown
-    public void close() throws InterruptedException {
-        try {
-            runtime.close();
-            verify(runtime.awaitQuiescence(TIMEOUT), "runtime did not drain");
-        } finally {
-            verify(MoreExecutors.shutdownAndAwaitTermination(executor, TIMEOUT), "executor did not stop");
-        }
-    }
-
-    /** Only map trials vary the input size and admission window. */
+    /** Nonempty batches share one input and window for both forms of map. */
     @State(Scope.Benchmark)
     public static class Batch {
         @Param({"1", "32", "256"})
@@ -96,16 +68,105 @@ public class ScopeBenchmark {
         }
     }
 
-    @Benchmark
-    public TaskBatchResult<Integer> map(Batch batch) {
-        return par.map(batch.input, Function.identity(), batch.options).orThrow();
+    @State(Scope.Benchmark)
+    public static class Race {
+        @Param({"1", "8", "32"})
+        public int winners;
+    }
+
+    @State(Scope.Benchmark)
+    public static class Members {
+        @Param({"8", "64"})
+        public int count;
+
+        private ImmutableList<TaskKey<Integer>> keys;
+
+        @Setup
+        public void prepare() {
+            checkArgument(count > 0, "expected a nonempty group, got %s members", count);
+            keys = IntStream.range(0, count)
+                    .mapToObj(i -> TaskKey.<Integer>named("task-" + i))
+                    .collect(toImmutableList());
+        }
     }
 
     @Benchmark
-    public TaskGroupResult<Void> runAll() {
-        return runtime.group("pair", TIMEOUT)
+    public TaskBatchResult<Integer> map(BenchmarkRuntime trial, Batch batch) {
+        return trial.worker()
+                .map(batch.input, Function.identity(), batch.options)
+                .orThrow();
+    }
+
+    @Benchmark
+    public Integer mapAndCombine(BenchmarkRuntime trial, Batch batch) {
+        Par par = trial.worker();
+        return par.mapAndCombine(batch.input, Function.identity(), batch.options, par, List::size)
+                .terminalValueOrThrow();
+    }
+
+    @Benchmark
+    public BatchRaceResult<Integer> raceK(BenchmarkRuntime trial, Race race) {
+        BatchRaceResult<Integer> result = trial.worker().raceK(race.winners, CANDIDATES, Function.identity(), OPTIONS);
+        verify(result.termination().successful() && result.winnerIndices().size() == race.winners, "quorum missed");
+        return result;
+    }
+
+    @Benchmark
+    public TaskGroupResult<Void> runAll(BenchmarkRuntime trial) {
+        Par par = trial.worker();
+        return par.runtime()
+                .group("pair", TIMEOUT)
                 .par(LEFT, par, () -> 1)
                 .par(RIGHT, par, () -> 2)
+                .runAll()
+                .orThrow();
+    }
+
+    @Benchmark
+    public TaskGroupResult<Void> fanOut(BenchmarkRuntime trial, Members members) {
+        Par par = trial.worker();
+        GroupStep group = par.runtime().group("fan-out", TIMEOUT).par(members.keys.get(0), par, () -> 1);
+        for (int i = 1; i < members.count; i++) {
+            group = group.par(members.keys.get(i), par, () -> 1);
+        }
+        return group.runAll().orThrow();
+    }
+
+    @Benchmark
+    public Integer combine(BenchmarkRuntime trial) {
+        Par par = trial.worker();
+        return par.runtime()
+                .group("combine", TIMEOUT)
+                .par(LEFT, par, () -> 1)
+                .par(RIGHT, par, TaskOptions.inheritTimeout(), () -> 2)
+                .combine(SUM, par, values -> values.valueOf(LEFT) + values.valueOf(RIGHT))
+                .runAll()
+                .terminalValueOrThrow();
+    }
+
+    @Benchmark
+    public TaskGroupResult<Void> adoptReady(BenchmarkRuntime trial) {
+        Par par = trial.worker();
+        return par.runtime()
+                .group("ready", TIMEOUT)
+                .adopt(LEFT, Futures.immediateFuture(1))
+                .par(RIGHT, par, () -> 2)
+                .runAll()
+                .orThrow();
+    }
+
+    @Benchmark
+    public TaskGroupResult<Void> adoptPending(BenchmarkRuntime trial) {
+        Par par = trial.worker();
+        SettableFuture<Integer> source = SettableFuture.create();
+        // The producer completes the source only after this group's adoption has been installed.
+        return par.runtime()
+                .group("pending", TIMEOUT)
+                .adopt(LEFT, par, source)
+                .par(RIGHT, par, () -> {
+                    source.set(1);
+                    return 2;
+                })
                 .runAll()
                 .orThrow();
     }

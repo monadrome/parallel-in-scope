@@ -1,47 +1,63 @@
 # Core performance benchmarks
 
 Use [JMH](https://github.com/openjdk/jmh) to compare the same workload across two revisions.
-From the repository root, use JDK 25 for both Maven and `java`.
+From the repository root, build with JDK 25 and list the available operations and parameters.
 
 ```bash
 mvn -Pbenchmarks -Dmaven.test.skip=true -Dmaven.javadoc.skip=true clean package
 jar=verification/benchmarks/target/benchmarks.jar
 java -jar "$jar" -lp
-java -jar "$jar" -foe true -prof gc -rf json -rff verification/benchmarks/target/results.json
 ```
 
-The profile builds core and the executable benchmark jar together. It keeps JMH, its annotation
-processor and the shading plugin out of the normal build and the published library. CI runs
-each case briefly to catch broken setup, execution or teardown. Shared runners vary in load,
-so CI ignores the scores. A stopwatch assertion in a unit test would also include JVM startup
-and compilation effects.
+The opt-in profile builds the library and executable benchmark jar together. JMH, its
+annotation processor and the shading plugin stay out of ordinary library builds and the
+published artifact. CI runs each default case briefly to catch setup, execution and teardown
+errors. It uses one JVM to avoid a process launch for each case and ignores all scores.
+For a quick local check, run the same command as CI. Keep forks and warmup for measurements.
+
+```bash
+java -jar "$jar" -foe true -f 0 -wi 0 -i 1 -r 50ms
+```
 
 ## Choose the operation
 
-| Benchmark | One operation | What stays outside the measurement |
+| Benchmark | Work measured | What to vary or inspect |
 |---|---|---|
-| `ScopeBenchmark.map` | Map a nonempty batch with an identity function, wait for the frozen result and call `orThrow()` | Inputs, options, runtime and executor creation |
-| `ScopeBenchmark.runAll` | Declare and run a fresh two-member group with trivial tasks and call `orThrow()` | Keys, runtime and executor creation |
-| `GroupLookupBenchmark` | Read one member from a frozen group by name or declaration key, rotating through all positions | Group execution, construction of keys and equal but distinct query strings |
+| `ScopeBenchmark` | Whole successful batches, terminal reductions, first-k successes, group declarations and execution, keyed combines and adoption | Batch size and parallelism, winners among 32 candidates, group size, already completed and pending sources |
+| `OutcomeBenchmark` | Failure propagation, skipped or failed combine, quorum reached after a miss or no longer reachable, cancellation at admission or inside a task | Compare `FAIL_FAST` with `AWAIT_ALL`. A one-slot batch fails its first element. Group siblings can finish in either order. The failure object is prebuilt. |
+| `AdmissionBenchmark` | One batch submitted through the core queue adapter | Compare normal queueing, rejection and caller-runs. Prestarting the only worker makes refused offers reach the handler even when idle. |
+| `RuntimeBenchmark` | Registration and shutdown with reused pools, empty scopes, nested batches and groups, deadlines, runtime and wait-graph queries | Nested calls inherit cancellation and deadlines across distinct pools. An already cancelled source exercises member cancellation. Setup records opposite waits sequentially for a stable cyclic report. `expirePendingSource` includes the 1 ms deadline and timer latency. |
+| `ContextBenchmark` | TTL capture, replay and restoration in direct callbacks and a 32-element map | Vary live bindings. Registration callbacks reuse a snapshot from setup. Direct callbacks capture on every execution. |
+| `CheckpointBenchmark` | Cooperative polls, cancellation registration, cancellation propagation and blocking adapters inside a direct task | Each invocation runs 64 operations. JMH divides the scope cost among them. The queue case pairs put and take, the lock and permit cases include release. Timed calls use ready resources except for a zero-timeout condition wait. |
+| `BatchReadBenchmark` | Success checks, failure lookup and rethrow, collecting values, timing observations, counting outcomes and formatting reports | Compare a successful snapshot with a batch whose last element failed under `AWAIT_ALL`. |
+| `GroupLookupBenchmark` | Lookup by key, position or name, member timings, outcome counts and reports | Reads rotate through all positions. Name queries use equal, distinct strings. `failureCounts` has one failed member under `AWAIT_ALL`. |
+| `ImmediateResultBenchmark` | Folding a result, creating its Guava future adapter and formatting diagnostics | Compare ordinary success, successful null, failure and cancellation. |
 
-Scope scores are microseconds per **whole scope**. `DIRECT` runs tasks inline. `FIXED` includes
-handoff to a four-worker pool shared by all JMH callers. `parallelism` sets the per-batch
-window and `-t` sets the number of callers. Lookup scores are nanoseconds per read, including
-advancing the caller's cursor. `resultByName` and `resultByKey` read `TaskGroupResult`.
-`valueByName` reads `GroupValues`, a separate snapshot with a different lookup path.
+The execution cases use trivial tasks to expose framework overhead. Where a benchmark offers
+`execution`, `DIRECT` runs inline and `FIXED` shares four workers across JMH callers.
+`parallelism` limits each batch's window and `-t` controls simultaneous callers. Inputs,
+options and runtime setup are outside the timed operation unless creating them is part of
+the scenario. Read benchmarks start with frozen results. Check the units on each row.
+
+## Run a comparison
+
+Start with a focused run. The full suite uses multiple JVM forks for every parameter
+combination and can take considerably longer.
 
 ```bash
-java -jar "$jar" 'ScopeBenchmark.map' -foe true -p execution=FIXED -p size=32 -p parallelism=1,4 -t 2
-java -jar "$jar" 'GroupLookupBenchmark.resultByName' -foe true -f 3 -prof gc
+java -jar "$jar" 'BatchReadBenchmark.orThrow' -foe true -f 3 -prof gc
+java -jar "$jar" 'ScopeBenchmark.map$' -foe true -p execution=FIXED -p size=32 -p parallelism=1,4 -t 2
+java -jar "$jar" 'ContextBenchmark.mapWithContext' -foe true -p bindings=0,8 -prof gc
+java -jar "$jar" -foe true -prof gc -rf json -rff verification/benchmarks/target/results.json
 ```
 
-## Compare revisions
-
-1. Keep benchmark sources and parameters identical. Save each jar and JSON file outside
-   `target/` before rebuilding. Record the revision, CPU, JVM, heap settings and command.
-2. Run on the same idle machine, alternating baseline and candidate. Keep warmup and forks
-   enabled. Compare matching rows, units, variation across forks and `gc.alloc.rate.norm`
-   (bytes allocated per operation). Rerun a small or noisy difference before acting on it.
-3. Confirm the change with correctness tests. These synthetic successes isolate framework
-   overhead. Use a representative downstream workload for latency budgets, failures or
-   resource-retention claims.
+1. Keep the harness and parameters identical. Save each jar and JSON file outside
+   `target/` before rebuilding. Record the revisions, hardware, OS, JVM, heap settings and command.
+2. Alternate baseline and candidate on the same idle machine. Keep warmup and forks enabled.
+   Compare matching rows and units, variation across forks and `gc.alloc.rate.norm`
+   (bytes allocated per operation). Repeat small or noisy differences.
+3. Use a laptop to identify redundant work, allocations and scaling trends. Confirm scheduler,
+   contention and timer effects on hardware and an OS representative of deployment. Use real
+   workloads for service latency and throughput targets.
+4. Verify semantics with the ordinary tests. Benchmark checks catch unexpected outcomes.
+   A successful timing run cannot establish race safety, cancellation ordering or resource release.
