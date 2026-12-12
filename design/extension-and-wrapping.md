@@ -382,7 +382,7 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 
 | # | Contract |
 |---|---|
-| L1 | **Single construction point**. `TaskSubmissions.prepare` routes batch elements, group members and both kinds of terminals through `wrapScoped` for TTL capture. |
+| L1 | **Single construction point**. `TaskSubmissions.prepare` routes batch elements, library-executed group members and both kinds of terminals through `wrapScoped` for TTL capture. |
 | L2 | **Ordering and encapsulation**: `Context( ScopedCallable( user ) )`, with user code fixed innermost by construction; public API accepts only `Callable`/`Function` — no "prepared objects"; prepared objects' types and construction entries are package-private (anti-bypass, P7) |
 | L3 | **Single wrapping**: each task passes through the library's context layer and lifecycle layer exactly once each |
 | L4 | **Not configurable**: no option disables or replaces context wrapping |
