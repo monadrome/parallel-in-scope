@@ -50,9 +50,10 @@ List<Account> accounts = batch.valuesOrThrow();
   a one-member group for a `Callable`.
 - Choose `BatchOptions.timeout(name, positiveDuration)` or, inside a task,
   `BatchOptions.inheritTimeout(name)`. The enclosing deadline caps either choice.
-- `valuesOrThrow()` returns all values in input order or throws the
-  [scope failure](#scope-termination). For partial results read `results()`. For counts and the
-  first failure use `terminationKindCounts()` and `failedTaskResult()`.
+- `valuesOrThrow()` calls `orThrow()` to check the elements in input order. It returns all
+  values, throws the [first failure](#scope-termination) or throws `CancellationException`
+  if an element was cancelled and none failed. For partial results read `results()`. For counts
+  and the first failure use `terminationKindCounts()` and `failedTaskResult()`.
 
 ### Limit submissions <a id="submission-window"></a>
 
@@ -155,6 +156,11 @@ or a rejected handoff (`SUBMISSION_REJECTED`). With `AWAIT_ALL`, a failed elemen
 combine with `ABORTED_BY_FAIL_FAST` once the elements settle. `terminalValueOrThrow()` checks
 elements first so this cancellation cannot hide the failure. The combined result's
 `executionExitConfirmed()` and `unexitedExecutions()` cover both stages.
+
+If the caller cancels during the combine, `elements.termination()` reports `CANCELLED` with
+reason `CANCELLED_BY_CALLER`. All prices succeeded, so `elements.orThrow()` succeeds and
+`elements.valuesOrThrow()` returns the prices. Use `run.orThrow()` or `run.terminalValueOrThrow()`
+to check the combine too.
 
 ## Execute a heterogeneous task group <a id="task-group"></a>
 

@@ -170,9 +170,11 @@ Aggregate reads (`TaskBatchResult`, `BatchCombinedResult`, `TaskGroupResult`) sh
 `FAILED` element (`USER_CODE_FAILURE` or `SUBMISSION_REJECTED`) in input order; for
 batch+combine, elements first, then the combine itself, so an element failure is never reported
 as the combine's `ABORTED_BY_FAIL_FAST` cancellation; for a group, the recorded failed member or combine. A selected failure that is a
-`RuntimeException`/`Error` is thrown as-is; a checked one is wrapped in `CompletionException`
-(the message names the scope and locates the task); with no recorded failure and a
-non-`SUCCESS` termination, `CancellationException` is thrown. A `CancellationException` thrown
+`RuntimeException`/`Error` is thrown as-is. A checked one is wrapped in `CompletionException`
+with a message naming the scope and locating the task. When no task failed, a batch read throws
+the first element cancellation in input order, if any. A combined read checks the elements
+before propagating the combine's own cancellation. A cancelled group throws its cancellation.
+A `CancellationException` thrown
 by the execution itself, with no committed framework cancellation, is `FAILED` with
 `USER_CODE_FAILURE`; thrown as-is it has the same type as a framework
 cancellation, and the distinction requires reading `termination()`. The single-task container
@@ -182,9 +184,16 @@ unchecked while the single-task Either is checked, matching the division between
 Typed reads use the original TaskKey; no TypeToken or raw-class check is kept. GroupValues
 preserves declaration order, nullable values, and the distinguishability of an empty group.
 
-The batch failure check remembers the first cancellation in a single scan and throws
-immediately on the first recorded execution failure; only when the whole scan finds no
-execution failure does it throw the cancellation. Success values are collected separately after
+`TaskBatchResult.orThrow()` and `valuesOrThrow()` MUST use the element outcomes. A successful
+batch scope guarantees every element succeeded. The converse can fail when the caller cancels
+during the combine. In that case `batchResult().termination()` reports `CANCELLED` with reason
+`CANCELLED_BY_CALLER`, `batchResult().orThrow()` succeeds and `batchResult().valuesOrThrow()`
+returns the successful values. Treating a cancelled scope as a cancelled element would hide
+those values and mask the combine's own cancellation.
+
+When the scope did not succeed, the batch check remembers the first cancellation and throws
+immediately on the first recorded execution failure. It throws a recorded cancellation only
+after checking every element for failure. Success values are collected separately after
 the failure gate passes. The single-pass check-while-collecting alternative is rejected: on a
 later element's failure or cancellation it would have allocated and discarded the whole value
 list, and local measurements showed no stable gain for medium batches. Reducing the failure

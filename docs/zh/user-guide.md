@@ -44,7 +44,9 @@ List<Account> accounts = batch.valuesOrThrow();
 - **映射**　JDK `Function` 可以返回 null。受检异常需在函数内处理，需要 `Callable` 的单个任务可用单成员组。
 - **超时**　用 `BatchOptions.timeout(name, positiveDuration)`。嵌套调用也可用
   `BatchOptions.inheritTimeout(name)`。两者都受父级截止时间限制。
-- **结果**　`valuesOrThrow()` 按输入顺序返回全部值或抛出[作用域异常](#scope-termination)。
+- **结果**　`valuesOrThrow()` 调用 `orThrow()` 检查各元素。全部成功时按输入顺序返回各项值。
+  有失败则按输入顺序抛出[首个失败](#scope-termination)。没有失败但有元素被取消时，抛出
+  `CancellationException`。
   部分结果读 `results()`，计数和首个失败分别读 `terminationKindCounts()` 和 `failedTaskResult()`。
 
 ### `parallelism` 与滑动窗口 <a id="submission-window"></a><a id="submission-window#_1"></a>
@@ -140,6 +142,11 @@ TaskBatchResult<Price> elements = run.batchResult();
 （`SUBMISSION_REJECTED`）。使用 `AWAIT_ALL` 时，若有元素失败，等元素全部结束后才以
 `ABORTED_BY_FAIL_FAST` 取消汇总。`terminalValueOrThrow()` 先检查元素，避免汇总取消掩盖原始失败。
 汇总结果上的 `executionExitConfirmed()` 和 `unexitedExecutions()` 覆盖两个阶段。
+
+若调用方在汇总期间取消，`elements.termination()` 报告 `CANCELLED`，原因为
+`CANCELLED_BY_CALLER`。各项价格都已成功取得，因此 `elements.orThrow()` 正常返回，
+`elements.valuesOrThrow()` 仍可读取所有价格。要同时检查汇总结果，请调用 `run.orThrow()`
+或 `run.terminalValueOrThrow()`。
 
 ## 用 `TaskKey` 声明异构任务组 <a id="task-group"></a>
 

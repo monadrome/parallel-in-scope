@@ -92,15 +92,19 @@ public class ContextBenchmark {
 
     @Benchmark
     public int registrationCallback() {
-        registered.execute(this::callback);
-        verify(locals.isEmpty() || (observed == 1 && current() == 2), "registration context was lost");
-        return observed;
+        return runCallback(registered, 1);
     }
 
     @Benchmark
     public int directCallback() {
-        direct.execute(this::callback);
-        verify(locals.isEmpty() || (observed == 2 && current() == 2), "execution context was lost");
+        return runCallback(direct, 2);
+    }
+
+    private int runCallback(Executor executor, int expected) {
+        observed = -1;
+        executor.execute(this::callback);
+        verify(observed == (bindings == 0 ? 0 : expected), "callback missing or context lost");
+        verify(current() == (bindings == 0 ? 0 : 2), "caller context was not restored");
         return observed;
     }
 
