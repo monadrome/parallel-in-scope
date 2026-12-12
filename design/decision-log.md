@@ -868,12 +868,7 @@ Historical observations are not current defect evidence, and a carried item is n
 ### Completed Error Prone cleanup (proposal:P0003)
 
 The warning batches were addressed. The historical warning list is closed.
-For new findings, reproduce diagnostics on the current
-tree before grouping fixes. Preserve intentional identity comparisons, queue
-boundaries, asynchronous failures, cancellation, runner handoff and test
-interleavings. A condition adapter can wake on one signal and the caller still
-owns the predicate loop. Mechanical replacement or global suppression can erase a
-contract test. Verify each batch and suppress only proven false positives.
+Use the [diagnostic guidance](../contributing/conventions.md#error-prone-triage) for new warnings.
 
 ## Deferred questions
 
@@ -890,7 +885,8 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   comparisons invalid, and passing zero to a client may request an infinite wait.
   Resolve cross-runtime clock compatibility before prototyping. Keep the budget
   separate from mutable cancellation ownership. The sketch was never compiled.
-  Define cancellation with time left. Preserve caller interruption and exit guarantees.
+  Test cancellation while time remains and race cancellation with budget expiry.
+  Define the winning event and preserve caller interruption and exit guarantees.
   A shared budget must not retain tasks, resources, callables or futures.
 - **proposal:P0005 • Descendant exit.** Revisit when a caller must safely release a
   resource shared with descendants after a parent exits. Register before eligibility
@@ -903,6 +899,8 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   migration guidance. The protocol was never verified.
   Release exited descendants’ values, exceptions, closures and tracking trees.
   A tracking record that keeps the resource alive defeats the safety goal.
+  Reject post-return polling handles and unbounded joins because they undermine
+  the synchronous scope boundary and its bounded cleanup guarantee.
 - **proposal:P0008 • Drain diagnostics.** Revisit if operators cannot identify a
   stuck run from aggregate counts. Count signals in their actual units. Consider
   bounded on-demand data with totals and truncation. Keeping callables, exceptions,
@@ -958,9 +956,7 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   verify runtime and borrowed pool shutdown and show contributors their branch
   and checks. Compare virtual threads, structured scopes and bounded cleanup
   separately. Local installation cannot demonstrate availability, and star counts
-  cannot establish usage. Verify published site and demo entry points, repository
-  description, homepage and topics, private vulnerability reporting, support
-  and conduct channels. Reconcile guidance with public issues, PRs and history.
+  cannot establish usage. Check the [public entry points](../contributing/operations.md#public-entry-points).
   Adoption alone does not justify a 1.0 release, a community platform or reopening
   benchmark, queue and comment rules.
 
