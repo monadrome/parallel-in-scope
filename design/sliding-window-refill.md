@@ -10,10 +10,10 @@ wins.
 
 1. The calling thread claims the initial window (`min(element count, parallelism)`) first,
    hands off one by one, and returns the `TaskBatch`; the caller does not wait for refills.
-2. Each submitted element's completion listener, when the element goes terminal, releases its
-   own window slot and itself claims the next unsubmitted index (if a slot is still free and
-   elements remain). Refill therefore happens on **the thread that brought the element to its
-   terminal state**.
+2. Each submitted element's completion listener returns its slot and requests a refill.
+   The completing thread hands off the next element if it acquires the claim gate. If the
+   initial submitter or another listener still holds the gate, that thread can use the freed
+   slot in its own loop. An executor can start and finish a task before `execute()` returns.
 3. Within one batch, a non-reentrant claim gate (a CAS boolean) serializes refills: inline
    completion (a direct executor or a saturated `CallerRunsPolicy` running the next execution
    directly on the completing thread) lets the same thread keep claiming inside the gate
