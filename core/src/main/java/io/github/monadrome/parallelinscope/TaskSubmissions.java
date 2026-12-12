@@ -22,7 +22,8 @@ final class TaskSubmissions {
 
     /**
      * Wraps {@code callable} with {@link ScopedCallable} instrumentation and captures the current
-     * thread's TTL context for replay on the worker thread.
+     * thread's TTL context. Only one call can take the snapshot before replay. Competing and
+     * subsequent calls fail with {@link IllegalStateException}.
      */
     static <V> Callable<V> wrapScoped(TaskExecutionContext taskContext, Callable<V> callable) {
         return new CapturedTask<>(new ScopedCallable<>(taskContext, callable));
@@ -64,8 +65,7 @@ final class TaskSubmissions {
     }
 
     /**
-     * Relays one independently captured TTL snapshot around a scoped task. The first call takes
-     * the snapshot before replay. Concurrent and later calls fail with {@link IllegalStateException}.
+     * Relays one independently captured TTL snapshot around a scoped task.
      *
      * @param <V> the task result type
      */
