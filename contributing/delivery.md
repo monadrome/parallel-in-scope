@@ -143,6 +143,21 @@ its cost buys no new behavioral evidence. Letting diff size or the implementer a
 run was rejected because small semantic changes can be high-risk and correlated implementation
 and test assumptions are the blind spot this gate addresses.
 
+## PR Ownership <a id="pr-ownership"></a>
+
+Check ownership before preparing changes to an existing PR, even a local rebase in a separate
+worktree. Runner branches (`auto/issue-*`) follow
+[issue automation](../design/issue-automation.md#execution-and-gates).
+
+1. This session must have opened the PR or received an explicit user request to make this
+   change to this specific PR. A mention, a plan to merge or a shared Git identity is insufficient.
+2. Verify that the PR's head repository is this repository. Fetch the development line and
+   PR branch. Record the development tip and remote PR head SHA.
+   Every commit in `<development tip>..<recorded remote head SHA>` and `<development tip>..HEAD`
+   on the PR branch must have this checkout's `user.email` as its author email.
+
+If either check fails or is inconclusive, stop, report why and leave the PR and branch untouched.
+
 ## Delivery And CI
 
 - **Direct development delivery** (changes the root `AGENTS.md` Delivery path sends directly, and a
@@ -164,21 +179,13 @@ and test assumptions are the blind spot this gate addresses.
   `AGENTS.md` Delivery path requires a PR (`ff` replaces only rule 2's PR), another route
   requires one, the user names a branch, or an open PR already carries the work. Update the PR
   description and verification for its final commits (`.github/pull_request_template.md`).
-  Contributors without write
-  access open a PR per `CONTRIBUTING.md`.
-- **PR rebase:** keep an agent-owned PR branch rebased onto the current development tip.
-  The *ownership check* passes when the PR's head repository is this repository and every
-  commit in `<development tip>..<recorded remote head SHA>` and `<development tip>..HEAD`
-  has this checkout's `user.email` as its author email. A branch is agent-owned only while it
-  passes. When it fails or is inconclusive, report that the branch is behind and leave its
-  history alone.
-  Runner branches (`auto/issue-*`) follow
-  [issue automation](../design/issue-automation.md#execution-and-gates). Before each
-  push to the branch, PR refresh, review hand-off, and requested CI watch:
-  1. Fetch the development line and the PR branch, record the remote head SHA, and run the
-     ownership check. Integrate any remote commit missing locally, then confirm the recorded
-     SHA is an ancestor of the local head. Stop and report without pushing when the check, the
-     integration, or the ancestor test fails.
+  Contributors without write access open a PR per `CONTRIBUTING.md`.
+- **PR rebase** <a id="pr-rebase"></a> applies only when the task includes updating the PR
+  branch. Before each push, PR refresh, review hand-off, and requested CI watch during delivery,
+  follow these steps.
+  1. Verify [PR ownership](#pr-ownership) first. Integrate any remote commit missing locally,
+     then confirm the recorded SHA is an ancestor of the local head. Stop and report without
+     pushing if integration or the ancestor test fails.
   2. When the development tip moved, record the old base and head, rebase onto the tip, and
      resolve conflicts in the branch's own commits. Stop and report when a resolution needs a
      decision about another change's behavior.
@@ -193,7 +200,8 @@ and test assumptions are the blind spot this gate addresses.
      rules say so. Any
      unpushed commit made after a conflict review, such as a fix for a failed check, returns to
      step 3, so the review covers the head that is pushed.
-  5. Rerun the ownership check on the final head and stop on failure. Push with
+  5. Recheck ownership on the final head. Stop and report if the check fails or either fetched
+     tip has moved since step 1. Push with the original lease
      `git push --force-with-lease=<branch>:<recorded remote head SHA>`, then refresh the PR
      description with the verification results available for the new head.
 
