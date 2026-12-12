@@ -164,7 +164,7 @@ termination is a user-code failure: an interrupt alone does not say who sent it.
 | `ABORTED_BY_FAIL_FAST` | Under `FAIL_FAST` a failure cancels unfinished siblings. Under `AWAIT_ALL` they continue. |
 | `DEADLINE_EXCEEDED` | The effective deadline elapsed, including an inherited timeout. |
 | `CANCELLED_BY_PARENT_SCOPE` | An enclosing scope cancelled nested work for another reason. |
-| `CANCELLED_BY_CALLER` | A scope reports this when a [`cancelOn` source](../user-guide.md#request-cancellation) completes in any way and wins cancellation. A member reports it for direct cancellation. |
+| `CANCELLED_BY_CALLER` | The caller cancelled the scope, for example when a [`cancelOn` source](../user-guide.md#request-cancellation) completed in any way and won cancellation. A member reports this for direct cancellation. |
 | `CANCELLED_BY_MEMBER` | The group names the first directly cancelled member in declaration order, for example one that adopted an already-cancelled future. |
 | `QUORUM_REACHED` | `Par.raceK` accepted `k` successes. The race succeeds and unfinished candidates are cancelled. |
 
