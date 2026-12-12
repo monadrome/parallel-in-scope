@@ -28,13 +28,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * The test logger records confirmed cancellation acknowledgments at {@code FINE} and all other
- * late failures at {@code WARNING}. The exception type alone cannot establish the cause.
+ * The test logger records late failures at {@code FINE} when the kernel classifies them as
+ * cancellation acknowledgments and at {@code WARNING} otherwise. The exception type alone
+ * does not determine the level.
  *
- * <p>Each execution waits for a fact that happens only after its future settled as cancelled: the
- * kernel's cancellation interrupt ({@code interruptTask()} runs after the cancelled state is
- * published), or an explicit {@code cancel(false)} the test performs before releasing the execution.
- * The late-failure branch is therefore reached deterministically.
+ * <p>The kernel calls {@code interruptTask()} after the future publishes its cancelled state.
+ * Tests can force a late failure by waiting for that interrupt or by releasing the execution
+ * only after {@code cancel(false)} succeeds.
  */
 @Timeout(10)
 class LateFailureLoggingTest {
