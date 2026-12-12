@@ -1,60 +1,57 @@
 # Delivery ledger
 
-Each code delivery to the development line leaves one JSON record under `ledger/`.
-The record keeps the process numbers of that change: review rounds, rule
-findings and their dispositions, local gate failures, maintainer
-interventions, PIT inconclusive rate, and implementer usage. The ledger exists
-for two later questions: what the harness costs per change against what its
-reviews catch, and which written rule is violated most often, which is the
-first candidate for a mechanical check.
+Use the existing JSON files in `ledger/` and review archives on the `llm-ledger` branch for
+historical analysis. Routine deliveries need no new records. The
+[delivery rules](../contributing/delivery.md#delivery-records) govern collection and
+publication, including when a local workflow asks for an archive.
 
-The raw evidence stays where the tools write it: llm-review-bench runs under
-`.review-benchmark/runs/` or `.agents/reviews/`, refactoring-review runs under
-`.agents/reviews/`, PIT reports under build output such as
-`core/target/pit-reports/mutations.xml` and archived per [PIT
-verification](pit.md) before cleanup. Review run directories may be archived
-by the contributor's workflow (the maintainer's commits their audit records,
-without raw logs, agent output, or snapshots, to the `llm-ledger` branch) so
-the review audit trail survives worktree cleanup. The record still copies the counts at delivery
-time.
+## Report
 
-`scripts/process-metrics.py` writes and reads the records. Its tests are
-`scripts/tests/test_process_metrics.py`.
+```bash
+python3 scripts/process-metrics.py report
+python3 scripts/process-metrics.py report --json
+```
+
+Both commands read existing records without writing files. The report includes one row per
+record, rule findings and dispositions, local gate failures and reviewer usage where available.
+The records cover selected changes. Missing usage data makes total costs and comparisons
+between reviewers unreliable. Finding counts across rounds can include the same problem more
+than once.
+
+For a broader evaluation, `--scan <directory>` adds review runs absent from the records.
+It matches by benchmark run ID or refactoring plan head and can include undelivered work.
+`--ci N` queries the last N GitHub Actions runs via `gh` for failures by workflow and job.
 
 ## When to record
 
-A code delivery changes Java sources or tests, build or CI configuration, or executable scripts
-and tools (for example `scripts/`, `demo/scripts/`, and `tools/`). Record every non-mechanical
-code delivery. Mechanical code deliveries (the mechanical route of the Task Routes table in the
-root `AGENTS.md`), skill deliveries, instruction deliveries, and documentation deliveries write
-no record. Issue-runner sessions record non-mechanical code deliveries too; the record is one
-more local commit that the runner pushes with the rest.
+Only collect new data for an explicit request to evaluate a specific workflow. Define the
+question and sample first. For example, to assess whether a rule merits an automated check,
+sample its findings and their dispositions. A request to review a change or to read a report
+does not authorize new records or archives.
 
-After the change's last commit and before the rebase and push, run `record`
-and commit the file alone as `chore: record delivery <topic>`. A separate
-commit keeps the record's commit list complete: the record lists the subjects
-of `--base..HEAD`, which a rebase does not change. Rerunning `record` after a
-rebase is unnecessary unless the change gained commits.
+For historical comparisons, a code delivery changes Java sources or tests, build or CI
+configuration, or executable scripts and tools. Earlier collection targeted non-mechanical
+code deliveries, including issue-runner sessions.
+
+After committing the changes in the sample, `record` writes `ledger/<date>-<topic>.json`
+locally. Choose a unique topic and pass the starting ref if it differs from the branch
+upstream. Include only evidence relevant to the evaluation. If recording a change with
+skipped assurance, copy the disposition into `--note`. For a rule evaluation, set
+`run_dir` to the refactoring review directory and adjust the topic and route for the sample.
 
 ```bash
-python3 scripts/process-metrics.py record --topic <topic> --route <route> \
-  --agent <harness> --model <model> \
-  --adversarial <bench run dir or id> \
-  --refactoring <refactoring-review run dir> \
-  --pit <archive-dir>/batch-<name>/mutations.xml \
-  --gate-failure 'mvn test=2' --asks 1 --corrections 0
+python3 scripts/process-metrics.py record --topic rule-review --route other \
+  --refactoring "$run_dir"
 ```
 
-`--pit` takes durable evidence, preferring the archived XML from
-`scripts/run-pit-core.sh --out <archive-dir>`; a focused inline PIT supplies its
-XML only after that XML and a captured command log are copied out of build
-output. A directory argument reads every `mutations.xml` below it, so one
-multi-batch archive can be passed once.
-`--base` defaults to `@{upstream}`, which is the development line for a
-worktree branch created from `origin/dev/vX.Y.Z`; pass it explicitly
-otherwise. Name each adversarial review run once, in round order, including
-failed or timed-out runs; the report counts completed runs as rounds and the
-rest separately. Omit a flag whose evidence does not exist for the change.
+Use `--base` to override the upstream. Pass `--adversarial` once per run in round order,
+including failures and timeouts. For PIT, pass `--pit` the archived XML or its directory
+as described in [PIT verification](pit.md). A directory includes every `mutations.xml`
+beneath it.
+
+Move new local records outside the worktree before cleanup. Use `report --ledger <directory>`
+to read them there. If the user also requests a review archive, omit raw logs, agent output,
+snapshots and sensitive data. Preserve historical files.
 
 ## Fields
 
@@ -71,25 +68,8 @@ rest separately. Omit a flag whose evidence does not exist for the change.
 | `usage` | harness | Implementer total tokens and cost with its currency, only when the harness reports them |
 | `notes` | self-reported | One line of context a later reader needs |
 
-Unknown values stay `null`. The script never estimates tokens or cost and
-never adds costs in different currencies, matching llm-review-bench.
-
-## Report
-
-```bash
-python3 scripts/process-metrics.py report                      # records only
-python3 scripts/process-metrics.py report --scan .agents/reviews --scan .review-benchmark/runs
-python3 scripts/process-metrics.py report --ci 100 --json      # adds GitHub Actions failures via gh
-```
-
-The report has one row per change, a ranking of refactoring-review rules by
-finding count with disposition and `mechanizable` counts, self-reported local
-gate failures by gate, and adversarial review yield: reviewer statuses,
-cluster verdicts, and reviewer usage. `--scan` adds run directories that no
-record names, so evidence from before the ledger, or from work never
-delivered, still enters the rule ranking; a run is matched to a record by
-bench run id or by the refactoring plan's head commit. `--ci N` reads the last
-N GitHub Actions runs and counts failed steps by workflow and job.
+Missing implementer usage stays `null`. The script never estimates cost or combines
+currencies. Omitted intervention counts default to zero.
 
 ## Limitations
 
@@ -103,6 +83,4 @@ N GitHub Actions runs and counts failed steps by workflow and job.
 - A high finding count alone does not select the next mechanical check. Weigh
   it against the cost of a miss and whether the rule is decidable from source;
   the `mechanizable` count records the detector's judgment of the latter.
-- The ledger measures cost and caught findings. Defects that escaped review
-  appear only when a later fix is linked to the reviewed change in the review
-  benchmark.
+- Assess escaped defects separately by linking later fixes to the reviewed changes.

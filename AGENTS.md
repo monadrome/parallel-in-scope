@@ -168,6 +168,11 @@ have a valid skip, or remain blocked by an external cause after a retry. Report 
 with their causes, fix failures caused by the change and name each decision made on the
 maintainer's behalf.
 
+Skip delivery metrics, `ledger/` records and review archives on `llm-ledger` unless the
+user explicitly requests them for a specific workflow evaluation. This overrides local
+workflow defaults, including worktree cleanup. Summarize significant decisions and findings
+in commit messages and any PR description. All review and verification gates still apply.
+
 For direct pushes and PRs, finish without waiting for remote CI, even if a local workflow
 normally waits. If still working about 20 minutes after a push, prefer one status check.
 Watch CI to completion only on request. See the [delivery rules](contributing/delivery.md)
@@ -221,7 +226,7 @@ Load only the matching row, then follow that document's subject-specific routes.
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
 | Planned release work | `BACKLOG.md`; verify entries against current sources; remove landed entries |
 | Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
-| Delivery record | `verification/delivery-ledger.md` when recording a delivery or changing process metrics |
+| Workflow metrics | `verification/delivery-ledger.md` for requested evaluations, historical reports or changes to the metrics tooling |
 | Hidden contract regression promotion or maintenance | `verification/contract-tests/AGENTS.md`; other implementation routes keep the suite unread |
 | Java convention gate | `verification/java-conventions.md` when changing the gate or diagnosing a finding |
 | Verification integrity gate | `verification/verification-integrity.md` when changing tests or verification infrastructure, or diagnosing a finding |

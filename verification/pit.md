@@ -127,8 +127,8 @@ rerun can leave an earlier file in place. A focused inline run MUST therefore ke
 in a fresh directory unique to that run, discard any earlier report before starting, and
 archive only an XML the current run produced. Because the plugin writes only XML and HTML, the
 run MUST also redirect or tee the Maven console output into a log in that directory. A missing
-XML makes the partition `inconclusive`; an earlier report is never evidence for it. The
-archived XML is what later evidence and the delivery ledger cite.
+XML makes the partition `inconclusive`; an earlier report is never evidence for it.
+Cite the archived XML in later evidence and in any requested evaluation of PIT results.
 The core profile keeps eight workers and a 60-second per-mutant timeout by default; recovery runs
 may override `pitest.threads`, `pitest.timeoutConstant`, and `pitest.timeoutFactor` as effective
 Maven properties, and should archive parent/minion PID, CPU, RSS, and state heartbeats alongside

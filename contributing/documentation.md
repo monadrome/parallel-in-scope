@@ -139,7 +139,7 @@ When writing, changing, or deleting documents in this directory:
    date, the proposal number, or the mechanism.
    A document of static content (principles, rules, rationale, rejected alternatives) keeps
    volatile data out: test names, counts and tallies, dependency versions, and model or
-   reviewer names live in code, commit messages, or the delivery ledger, so a routine
+   reviewer names live in code, commit messages, or verification reports, so a routine
    code or test change never forces a document edit. Dates, proposal numbers, and releases
    remain the way to name a source.
 2. **Single source of truth**: a fact is written fully in exactly one place; every other place

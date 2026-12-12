@@ -49,9 +49,9 @@ Read only the section matching the operation. This is not authorization to relea
   issue, read `CONTRIBUTING.md` section "Issue maintenance" for ownership,
   direction updates, and milestone rules.
 - PR descriptions follow the sections of `.github/pull_request_template.md`.
-  Each verification states what was run and what it found; run-by-run counts
-  and round-by-round history belong in commit messages, the change's `design/`
-  document, or the delivery ledger rather than the description.
+  Summarize significant decisions, review findings and their disposition. State what each
+  verification checked and what it found. Omit round-by-round history and include the
+  counts required by the applicable verification rules.
 - Issues may opt into the agent runner. Triage suggests `priority/*`, a type,
   and `agent/eligible` or `needs-decision`; a maintainer's `agent/ready`
   authorizes a run and `needs-decision` vetoes one. The runner is optional:

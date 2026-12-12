@@ -70,6 +70,25 @@ delete its branch once the pushed tip contains the change.
   `design/analysis/`. Harvest conclusions before deleting them. Dormant proposals live under
   `design/archive/proposal/` and are not default reading.
 
+## Delivery Records <a id="delivery-records"></a>
+
+Record significant decisions and review findings in the relevant commit messages and any
+PR description. Explain what changed in response, how it was verified and what remains
+unresolved. For findings after the last commit, use the delivery report and update the PR
+description if one exists.
+
+For routine work, including code changes and issue-runner sessions, skip process metrics
+and review archives. Do not tally usage or interventions, run `scripts/process-metrics.py record`,
+write or commit records under `ledger/`, or push review runs to `llm-ledger`. This applies
+through worktree cleanup even if a local workflow requires those steps. Keep all required
+reviews, dispositions, regression tests and verification evidence, including PIT archives.
+
+Collect detailed metrics or preserve review runs only for an explicitly requested, scoped
+[workflow evaluation](../verification/delivery-ledger.md). Commit or publish the results
+only if the request includes that step. Routine archives add commits and cleanup work while
+incomplete usage data makes cost comparisons unreliable. Keep the existing records available
+for historical analysis.
+
 ## Contract-Derived Verification
 
 The public API/documented-contract and concurrency routes need verification derived from the
@@ -101,8 +120,7 @@ not mechanical.
 
 Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
 holds in the initial commit message, or in the PR description when an existing PR carries the
-work; when the delivery is recorded in the ledger, copy the same disposition into its note. The
-independent reviewer confirms the skip against the complete diff. Record that confirmation
+work. The independent reviewer confirms the skip against the complete diff. Record that confirmation
 in a review comment on the PR or, for direct delivery, in the delivery report. If the author or the
 reviewer cannot establish that no required condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
 required**; an unreviewed or unrecorded skip does not satisfy the gate.
