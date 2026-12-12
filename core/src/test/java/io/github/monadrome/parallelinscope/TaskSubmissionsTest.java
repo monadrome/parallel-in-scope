@@ -16,11 +16,52 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class TaskSubmissionsTest {
+    @Test
+    void inlineExecutionRestoresTheEnqueuePolicyBeforeReturningToTheExecutor() throws Exception {
+        TaskExecutionContext context = PreparedStates.singleTaskContext("inline");
+        ExecutionPhaseHintFuture<String> future = TaskSubmissions.prepare(context, () -> {
+            assertThat(SubmissionScope.current()).isNull();
+            return "done";
+        });
+        AtomicReference<MultiTaskContext> afterRun = new AtomicReference<>();
+
+        TaskSubmissions.submitScoped(future, context.multiTaskContext(), command -> {
+            command.run();
+            afterRun.set(SubmissionScope.current());
+        });
+
+        assertThat(future.get(2, TimeUnit.SECONDS)).isEqualTo("done");
+        assertThat(afterRun.get()).isSameAs(context.multiTaskContext());
+        assertThat(SubmissionScope.current()).isNull();
+    }
+
+    @Test
+    void aRejectionObservationSurvivesCancellationBetweenClaimAndSettlement() throws Exception {
+        TaskExecutionContext context = PreparedStates.singleTaskContext("rejected");
+        ExecutionPhaseHintFuture<String> future = TaskSubmissions.prepare(context, () -> "unreachable");
+        Task<String> task = Task.of("rejected", context.multiTaskContext().cancellationToken(), future);
+        RejectedExecutionException rejection = new RejectedExecutionException("full");
+
+        // Settling a rejected sibling can trigger fail-fast cancellation after the batch claims all rejections.
+        assertThat(future.claimSubmissionFailure(rejection)).isTrue();
+        assertThat(future.cancel(true)).isTrue();
+        future.settleSubmissionFailure();
+
+        TaskExitObservation<String> exit = task.observationView().get(2, TimeUnit.SECONDS);
+        TerminationAssertions.assertSubmissionFailure(task.termination());
+        TerminationAssertions.assertSubmissionFailure(exit.termination());
+        assertThat(exit.failure()).isSameAs(task.failure()).hasCause(rejection);
+        assertThat(exit.startTimeNanos()).isZero();
+        assertThat(exit.endTimeNanos()).isZero();
+    }
+
     @Test
     void eachBatchElementGetsItsOwnCopyOfTheSubmittingContext() {
         TransmittableThreadLocal<List<Integer>> local = new TransmittableThreadLocal<List<Integer>>() {
