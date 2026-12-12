@@ -118,6 +118,8 @@ class TaskSubmissionsTest {
                 if (replays.incrementAndGet() == 1) {
                     started.countDown();
                     SettleSignallingExecutor.await(release);
+                    // TTL catches hook failures, so make successful release visible to the test thread.
+                    set("resumed " + get());
                 }
             }
         };
@@ -133,7 +135,7 @@ class TaskSubmissionsTest {
             assertThatThrownBy(wrapped::call).isInstanceOf(IllegalStateException.class);
             assertThat(first.isDone()).isFalse();
             release.countDown();
-            assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("captured");
+            assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("resumed captured");
             assertThatThrownBy(wrapped::call).isInstanceOf(IllegalStateException.class);
             assertThat(replays).hasValue(1);
         } finally {
