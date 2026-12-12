@@ -186,6 +186,17 @@ class SlidingWindowSubmitterTest {
     @ParameterizedTest
     @EnumSource(WindowStop.class)
     void aStoppedWindowReleasesTheTailWithoutRepeatedCleanup(WindowStop stop) throws Exception {
+        assertWindowCleanup(stop, 0);
+    }
+
+    /** Each held sibling returns its slot after the driver has finished settling the suffix. */
+    @ParameterizedTest
+    @EnumSource(WindowStop.class)
+    void lateCompletionsCannotReopenAStoppedWindow(WindowStop stop) throws Exception {
+        assertWindowCleanup(stop, 3);
+    }
+
+    private static void assertWindowCleanup(WindowStop stop, int held) throws Exception {
         int width = 4;
         int size = 3 * width;
         List<ExecutionPhaseHintFuture<Integer>> tasks = PreparedStates.indexFutures(size);
@@ -198,12 +209,18 @@ class SlidingWindowSubmitterTest {
             assertThat(tasks.get(width).cancel(true)).isTrue();
         }
 
+        List<Runnable> pending = new ArrayList<>();
+        int rejectedIndex = stop == WindowStop.INITIAL_REJECTION ? held : width;
         AtomicInteger attempts = new AtomicInteger();
         ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(command -> {
-            if (attempts.getAndIncrement() == (stop == WindowStop.INITIAL_REJECTION ? 0 : width)) {
+            int index = attempts.getAndIncrement();
+            if (index < held) {
+                pending.add(command);
+            } else if (index == rejectedIndex) {
                 throw new RejectedExecutionException("full");
+            } else {
+                command.run();
             }
-            command.run();
         }));
         try {
             SlidingWindowSubmitter<Integer> submitter =
@@ -234,10 +251,17 @@ class SlidingWindowSubmitterTest {
                 assertThatThrownBy(() -> tail.get(2, TimeUnit.SECONDS))
                         .isInstanceOf(ExecutionException.class)
                         .hasRootCauseInstanceOf(RejectedExecutionException.class);
-                assertThat(attempts).hasValue(stop == WindowStop.INITIAL_REJECTION ? 1 : width + 1);
+                assertThat(attempts).hasValue(rejectedIndex + 1);
             }
             // One read to claim or skip, and at most one more to settle or cancel.
             assertThat(tailReads.get()).isLessThanOrEqualTo(2);
+            assertThat(pending).hasSize(held);
+            int readsAfterCleanup = tailReads.get();
+            pending.forEach(Runnable::run);
+            for (int i = 0; i < held; i++) {
+                assertThat(tasks.get(i).get(1, TimeUnit.SECONDS)).isEqualTo(i);
+            }
+            assertThat(tailReads).hasValue(readsAfterCleanup);
         } finally {
             workers.shutdownNow();
         }
