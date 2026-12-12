@@ -22,12 +22,13 @@ factor 2.0. The [monitor](2026-12-12-task-context/logs/final-monitor.log.gz) and
 
 | Source, tests and configuration | Killed | Survived | Timed out | No coverage | Other |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Initial](2026-12-12-task-context/reports/initial.xml.gz) `bec5de4c` | 209 | 18 | 11 | 3 | 0 |
-| [Expanded tests](2026-12-12-task-context/reports/expanded.xml.gz) `59877596` | 219 | 10 | 12 | 0 | 0 |
-| [Final](2026-12-12-task-context/reports/final.xml.gz) `b1a2f090` | 220 | 6 | 16 | 0 | 0 |
+| [Initial](2026-12-12-task-context/reports/initial.xml.gz) · [run metadata](2026-12-12-task-context/run-meta/initial.txt) | 209 | 18 | 11 | 3 | 0 |
+| [Expanded tests](2026-12-12-task-context/reports/expanded.xml.gz) · [run metadata](2026-12-12-task-context/run-meta/expanded.txt) | 219 | 10 | 12 | 0 | 0 |
+| [Final](2026-12-12-task-context/reports/final.xml.gz) · [run metadata](2026-12-12-task-context/run-meta/final.txt) | 220 | 6 | 16 | 0 | 0 |
 
 An earlier [transport failure](2026-12-12-task-context/logs/transport.log.gz) timed out on the
-coverage socket at `bec5de4c` and produced no XML. Its retry used a fresh directory. The first two
+coverage socket and produced no XML. The [retry](2026-12-12-task-context/run-meta/initial.txt)
+used the [same revision](2026-12-12-task-context/run-meta/transport.txt) in a fresh directory. The first two
 completed runs precede a comment-only rebase. The [comparison](2026-12-12-task-context/run-meta/rebase.txt)
 checks compiled equivalence at that boundary. The final run includes the later code and tests.
 
