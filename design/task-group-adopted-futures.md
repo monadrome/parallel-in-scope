@@ -42,7 +42,7 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
 
 ## 2. Contract
 
-**Finite-operation boundary**
+### Finite-operation boundary
 
 - A0 Callers MUST supply a source representing one finite operation and MUST NOT adopt periodic
   scheduled futures, including through a `ListenableFuture`-typed reference. Successful periodic
@@ -71,7 +71,7 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   periodic wrapper remains a caller contract violation, with deadline cancellation as the residual
   behavior.
 
-**Ownership and cancellation**
+### Ownership and cancellation
 
 - A1 From the moment `runAll()` is called, the group owns every adopted source. Any reason the
   group cancels unfinished members (fail-fast, group or ancestor deadline, `cancelOn`, the
@@ -102,11 +102,13 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   (`setFuture`'s shortcut does not wait for the source's earlier listeners to run).
 - A3 Attribution: source success is `SUCCESS`; failure is `FAILED` with `USER_CODE_FAILURE` and
   the original cause kept, and failures caused by cancellation are attributed by token;
-  cancellation by a party outside the group is direct member cancellation — the member reads
-  `CANCELLED_BY_CALLER` and the whole group cascades per the existing rules. Attribution MUST read the token at
-  convergence and MUST NOT guess the group-level reason from `isCancelled()` after the fact.
+  cancellation by a party outside the group is
+  [direct member cancellation](task-group-cancellation.md#direct-member-cancellation).
+  Apply the [join policy](cancellation-propagation.md#join-policy) to the remaining work.
+  At convergence apply [scope selection](task-termination-and-scope.md#scope-termination)
+  to frozen tasks and the committed token. Never guess the group reason from `isCancelled()`.
 
-**Result and resource boundaries**
+### Result and resource boundaries
 
 - A4 A source's success value enters combines and frozen results as an ordinary member value: a
   combine can read every successful member; a successful group without a combine hands the
@@ -122,7 +124,7 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   at the same time. `ClosingFuture.from(future)` itself does not close an ordinary future's
   return value — an unregistered resource must not be treated as managed.
 
-**Exit confirmation**
+### Exit confirmation <a id="adopted-exit" data-invariant></a>
 
 - A5 Every adopted member occupies one slot in the group's execution-exit tracking: considered
   running at connection, released only after the source settles.
@@ -134,11 +136,11 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   moment, written before the mirror settles, so a group report converging through the source
   reads the final end time. A group cancelled at admission converges before the connection, and
   that member's times in the group report are 0, consistent with a `par` member cancelled
-  before connection; the member observation in the frozen result publishes its real times after
-  the source settles. A source abandoned on admission failure also has its mirror cancelled, so
+  before connection; the frozen result includes real times only if the source settles and its
+  [observation is available at freeze](synchronous-scope-exit.md#decision-and-boundaries). A source abandoned on admission failure also has its mirror cancelled, so
   the runtime's retention of the member future ends with it.
 
-**Observation compatibility**
+### Observation compatibility
 
 - A6 When a producer `Par` is declared, the member unit's node takes that `Par`'s executor
   identity and starvation-prone determination, and a nested `runAll()`'s waits are recorded

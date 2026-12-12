@@ -5,7 +5,7 @@
 > and post-exit observation into three layers; a termination describes the outcome only and
 > carries no execution-line fact.
 
-## 1. Logical termination
+## 1. Logical termination <a id="logical-termination"></a>
 
 Every task publishes exactly one immutable `TaskTermination<T>`, with only three branches:
 
@@ -23,15 +23,19 @@ reconciliation). Before compensating, confirm execution exit (§3).
 
 `FailureCause` is a closed final type distinguishing at least `USER_CODE_FAILURE` and
 `SUBMISSION_REJECTED`, and keeps the original `Throwable`. `CancellationReason` distinguishes
-caller, parent scope, deadline, fail-fast, and member, and carries a diagnostic source
-identity.
+the [cancellation sources](#cancellation-sources) by kind and carries a diagnostic identity.
 
 `ImmediateResult<T>` is the frozen container for synchronous results and holds the task's
 `TaskTermination` directly: `termination()`, `failureCause()`, and `cancellationReason()`. New
 code must rely on `TaskTermination`'s kind and cause.
 `TaskTermination` has no in-progress branch: a pending task has no termination yet.
 
-## 2. The execution claim and the live view
+## 2. The execution claim and the live view <a id="execution-claim" data-invariant></a>
+
+Pre-register one execution slot per task before any submission, including elements outside
+the window and the terminal combine. A prepared view and its task share one record. The
+[adopted source](task-group-adopted-futures.md#adopted-exit) defines what occupies that slot
+when the library does not execute the task.
 
 `ExecutionRecord`'s `UNCLAIMED -> CLAIMED` CAS is the only linearization point of the
 execution claim:
@@ -45,6 +49,15 @@ execution claim:
   even if the callable was never invoked;
 - `ExecutionPhaseHintFuture.phase()` is only a non-blocking diagnostic hint: it cannot decide
   the claim and cannot prove thread exit.
+
+Cancellation, rejection, window abandonment and a combine prevented from running must
+resolve the same record. A skipped task may already have incurred preparation, queueing,
+observation registration or cleanup. Normally the scoped wrapper publishes `EXITED` after
+the user callable's `finally`, before normal result listeners. The outer future retries in
+its own `finally` in case the inner path failed. Each transition to `EXITED` or `SKIPPED`
+signals the record and releases its slot exactly once. The last decrement of the shared
+atomic count completes a `SettableFuture` directly, supporting both timed waits and
+[per-submission runtime tracking](task-group-lifecycle.md#runtime-quiescence).
 
 The claim is an internal mechanism: exit tracking and skipping depend on it, but no public value
 reports it.
@@ -62,8 +75,8 @@ for library-internal diagnostics only; the public surface stays frozen data:
   group completion summary, or a task created outside a tracked submission.
 - The execution state is `EXITED` or `SKIPPED` exactly when the record is no longer
   outstanding, the fact `executionExitConfirmed()` and `unexitedExecutions()` count.
-- A non-null `termination()` with `CLAIMED` means the result is settled while user code still
-  unwinds. `EXITED` appears only after execution exit; `SKIPPED` only after an atomic
+- A non-null `termination()` with `CLAIMED` means the result has settled while execution
+  is still outstanding. User code may still be unwinding. `EXITED` appears only after execution exit; `SKIPPED` only after an atomic
   determination that the user code never enters.
 - Neither read rewrites the other or an already-published `TaskTermination`. The reads are
   separate, so a pair taken before the scope converges may straddle a transition; no read
@@ -119,38 +132,58 @@ adding one later is additive. Rejected alternatives (2026-11-26):
   Users who need it today wrap a blocking wait in `par`. The 2026-11-02 rejection of
   `parAsync` in [decision-log.md](decision-log.md) stands.
 
-## 3. The three completion layers
-
-Task results and exit observation must be separate:
-
-1. **Logical termination**: `TaskTermination`/`ImmediateResult` has frozen, and the future may
-   be done;
-2. **Execution exit**: the user callable's finally has finished, or the task has been
-   atomically determined to never enter;
-3. **Observation snapshot**: the `TaskExitObservation`'s final timing, wait before start, and
-   post-exit data have been published.
-
-`TaskExitObservation` remains a post-exit observation snapshot; its future must not be
-repurposed as a logical-termination entry. A Batch/Group return value may already contain
-logical terminations while `executionExitConfirmed()` is still false; confirm that direct
-executions have exited before releasing resources shared with tasks, and confirm nested
-Batch/Groups' exits separately.
+## 3. The three completion layers <a id="completion-layers" data-invariant></a>
 
 ### Terminology table and lifecycle timeline
 
-| Layer | Authoritative signal | Promise |
+| Event | Evidence | Guarantee |
 |---|---|---|
-| Future completion | `Future.isDone()` | The transport future is terminal; its result can be read. |
-| Logical termination | `ImmediateResult.termination()` / `TaskTermination` | The success, failure, or cancellation cause is frozen. |
-| Execution exit | `executionExitConfirmed()` | Direct user code has exited or was atomically prevented from starting. |
-| Exit observation | `TaskExitObservation` | Final timing and post-exit telemetry have been published. |
-| Runtime quiescence | `ParRuntime.awaitQuiescence(...)` | A closed runtime has drained admitted executions and every execution has exited. |
+| Future settlement | `Future.isDone()` | The transport result is readable. Its listeners may still be running. |
+| Logical termination | [Task classification](#single-attribution) | The task has one immutable outcome. A settled future can be visible before classification finishes. |
+| Execution exit | [The execution record](#execution-claim) | Direct task code finished unwinding or cannot start. For adopted work the [source settlement rule](task-group-adopted-futures.md#adopted-exit) applies. |
+| Observation publication | `TaskExitObservation` | Final timing and post-exit data are available. The observation future MUST NOT serve as a logical termination signal. |
 
-The intended order is `Future.isDone()` → logical termination → execution exit →
-`TaskExitObservation` publication; runtime quiescence is the enclosing scope's drain gate. The first
-two signals may be visible before user code has unwound, so neither replaces the execution-exit gate.
+**Settlement and exit have no fixed order.** A normal callable can exit before its future
+settles. Cancellation can settle the future and fix the logical result while task code
+ignores interruption. Neither outcome nor exit proves runner handoff. Exit excludes
+listeners, TTL restoration, separately started threads, asynchronous I/O and nested scopes.
+Confirm each direct user of shared resources, including child calls, before release or
+compensation. Use “future completion” and “execution exit” for these distinct facts and
+never use the ambiguous “work terminality”.
 
-## 4. Scope termination <a id="scope-termination"></a>
+For a tracked task the ordinary observation path waits for both settlement and a terminal
+record, in either order. Publication is outside the user callable's `finally`. A view without an execution slot
+waits only for settlement. A
+[claimed submission failure](task-group-submission.md#prepared-submission) instead publishes
+a skipped snapshot before settling the future, so a cascade cannot overwrite the handoff
+failure. The first publication wins. For library-executed tasks, cancellation before
+execution and rejection retain their actual outcomes with zero start and end times.
+A task failure is observation data.
+A snapshot construction failure must complete the observation exceptionally, never leave
+it pending or masquerade as a successful snapshot.
+
+[Public freezing](synchronous-scope-exit.md#decision-and-boundaries) samples available data.
+[Runtime quiescence](task-group-lifecycle.md#runtime-quiescence) answers a separate question
+about shutdown across submissions.
+
+### Explicit execution-exit wait <a id="exit-wait" data-invariant></a>
+
+The package-private Batch and Group runs expose `awaitExecutionExit(Duration)`. It needs no
+prior close, cancels nothing and neither extends deadlines nor revives tasks. Check null
+(`NullPointerException`), negative duration (`IllegalArgumentException`), then self-wait
+through the structural parent chain, including nested inline calls (`IllegalStateException`).
+Check interruption before completion. Interruption before or during the wait throws
+`InterruptedException` with the flag cleared. Zero allows a single check and oversized
+durations saturate.
+
+Success is permanent and establishes happens-before from task-code writes to the waiter.
+It requires all direct slots released **and** the observation barrier complete. Group waits
+for every member and terminal observation. Batch also waits for every element future and
+the [complete observation list](synchronous-scope-exit.md#batch-observation-barrier).
+A false result means only that the budget expired. Work may still be unstarted or just
+publication may be pending. The frozen public exit flag makes no publication guarantee.
+
+## 4. Scope termination <a id="scope-termination" data-invariant></a>
 
 Batch and Group share a three-state scope shape:
 
@@ -183,7 +216,9 @@ Batch keeps elements by input index; Group keeps results by key, member, and ter
 Sharing the three states does not mean sharing all aggregation rules: Batch keeps element
 counts, and Group keeps the failed key, member snapshots, and combine attribution.
 
-A scope keeps only one primary termination. It is derived once, when the scope freezes, from the
+The [race decision](batch-race.md#race-decision) governs `raceK` separately from its
+underlying element batch. For ordinary Batch and Group results, a scope keeps only one
+primary termination. It is derived once, when the scope freezes, from the
 frozen member terminations and the scope token's committed state; the order in which members
 settled never enters the derivation. The rules, in priority order:
 
@@ -215,7 +250,7 @@ reported one depended on scheduling.
 `TaskBatchResult.termination()` and `TaskGroupResult.termination()` return this frozen
 projection. An empty scope has only `SUCCESS`, with no failure or cancellation payload.
 
-## 5. Cancellation and source identity
+## 5. Cancellation and source identity <a id="cancellation-sources"></a>
 
 Tasks and scopes use the following cancellation reasons.
 
@@ -224,7 +259,7 @@ Tasks and scopes use the following cancellation reasons.
 | `CANCELLED_BY_CALLER` | Direct cancellation by the caller, including a [request signal](cancellation-propagation.md#explicit-request-cancellation-inputs) that cancels the scope |
 | `CANCELLED_BY_PARENT_SCOPE` | Cancellation propagated from the enclosing scope, including to tasks cancelled by that scope's request signal |
 | `DEADLINE_EXCEEDED` | The effective deadline expired |
-| `ABORTED_BY_FAIL_FAST` | A cascade triggered by a sibling failure |
+| `ABORTED_BY_FAIL_FAST` | A [fail-fast cascade](cancellation-propagation.md#join-policy), including a skipped combine under `AWAIT_ALL` |
 | `CANCELLED_BY_MEMBER` | A scope cancellation caused by direct member cancellation |
 | `QUORUM_REACHED` | A `Par.raceK` race already accepted its `k` winners; the race scope itself is `SUCCESS` ([batch race](batch-race.md)) |
 
@@ -236,7 +271,7 @@ multiple members. Enum names cannot substitute for source identity. A task's can
 is expressed only by `CancellationReason`; the kernel keeps no second attribution vocabulary
 (see §6).
 
-## 6. The single source of attribution
+## 6. The single source of attribution <a id="single-attribution" data-invariant></a>
 
 Read one frozen termination value and query live state separately:
 
@@ -257,17 +292,22 @@ switch (termination.kind()) {
 }
 ```
 
-Every task has exactly one attribution, published by its owning scope's authority: a batch
-element pins its termination when its future settles (the settle-time pin, so the fail-fast its
-own failure commits cannot rewrite its own attribution), and a group member is classified in
-`memberCompleted` from the group token and the member deadline; the observation snapshot and the
-frozen result share the same `TaskTermination`. A future that completed with a
-`CancellationException` while its token had committed a cancellation terminates as `Cancelled`
-with the token's reason; it is never projected as `Failed(USER_CODE_FAILURE)` by exception type
-alone, and `ImmediateResult.failure()` still keeps the original exception. The
-token-state-to-cancellation-reason mapping
-(`TokenOutcomes`) reads only committed token state at settle or classification time; there is no
-second recording channel.
+Every task has exactly one public attribution. Use the
+[batch settle pin](batch-settle-attribution.md#settle-attribution) or the
+[group classification](task-group-cancellation.md#outcome-attribution-mapping) in
+`memberCompleted`. The latter also defines how committed token state distinguishes a
+cancellation signal from a user failure. Reports count frozen data without rereading tokens.
+
+Public observations in `completions()`, `members()` and `terminal()` MUST carry the same
+termination as the corresponding `ImmediateResult`. Compose them with
+`TaskExitObservation.withResult`. The internal task and batch aggregate observation futures
+keep their original snapshots for kernel and test use. Their token readings MUST NOT
+determine the result or escape unchanged as public observations. An element can observe
+a later token state at exit. A group sibling or batch combine can observe its own child
+token before or after propagation, yielding `CANCELLED_BY_CALLER` or
+`CANCELLED_BY_PARENT_SCOPE` internally while the frozen reason is `ABORTED_BY_FAIL_FAST`.
+Exposing both answers was rejected because there is no separate public event consumer and
+the two reads would disagree about one task.
 
 The development line previously kept an internal outcome enum as the old vocabulary and
 projected `TaskTermination` from it. That projection is deleted: the dual model was lossy —
@@ -287,16 +327,6 @@ restricted factories.
 
 ## 7. Invariants
 
-- Logical-termination publication does not wait for a user thread ignoring interruption to
-  exit;
-- a termination never reports whether user code ran; only the execution record decides the
-  claim, and a skipped record never runs user code, though framework preparation, queueing,
-  observation registration, and cleanup may still have happened;
-- `TaskExitObservation` is published only after exit, and is consistent with the corresponding
-  frozen `ImmediateResult`'s logical termination;
-- the scope primary termination is a function of the frozen member results and the scope token's
-  committed state, never of settle order, while member results keep the secondary events;
-- Batch and Group share `ScopeTermination` but keep their own indexing, key, combine, and
-  failure-selection rules;
-- all rejection, window abandonment, inline-guard, and cancellation interleavings must land on
-  `TaskTermination` — no pending future left behind.
+Every rejection, window abandonment, inline guard and cancellation interleaving must
+reach a terminal result. Leave no future pending. Preserve secondary events in individual
+task results even though the [scope](#scope-termination) selects one primary termination.

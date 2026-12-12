@@ -4,6 +4,11 @@
 
 ### Added
 
+- Contributors can now [find each shared execution rule by decision](design/AGENTS.md#invariant-owners).
+  When moving a shared rule, move its marked heading and update the matching owner link.
+  The design route check flags missing, duplicate and misdirected declarations.
+  Agent instructions now route checks by task and delivery path. Library APIs are unchanged.
+
 - Add [JMH benchmarks](verification/benchmarks/README.md) for batches and groups, failure and
   cancellation, executor admission, context propagation, checkpoints, runtime diagnostics and
   frozen result reads. Run them with the opt-in `benchmarks` Maven profile.

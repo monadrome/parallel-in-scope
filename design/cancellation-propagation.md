@@ -7,64 +7,38 @@
 > For how the cancellation mechanism's layers connect and which contract owns each question, see
 > the [cancellation model overview](cancellation-model.md).
 
-## 1. The bind protocol <a id="bind-protocol"></a>
+## 1. The bind protocol <a id="bind-protocol" data-invariant></a>
 
 `bind` connects one already-constructed token to the submitted work and arms its deadline. The
-deadline lives inside the token — min'ed with the parent at construction — so bind takes no
-duration. The protocol assembles four roles:
+protocol assembles four roles:
 
 - **Unified cancel handle**: a still-pending aggregate built as
   `successfulAsList(successfulAsList(futures), submitCanceller)`. `successfulAsList` stays
   pending until every input completes, so at the moment "one member has failed" it is still
-  pending, and cancelling it cascades to all inputs, including the submit canceller (§3). Every
-  cancelling transition cancels this one handle with `cancel(true)` — every framework
-  cancellation interrupts (§5.1).
+  pending, and cancelling it cascades to all inputs, including the submit canceller (§3).
+  [Commit and cascade](#token-commit) determines when to cancel it.
 - **Business outcome**: chosen by the scope's join policy (§1.1) and observed through a
   direct-executor `addCallback`. Under `FAIL_FAST` it is `allAsList(futures)`: `onSuccess`
-  commits `COMPLETED`; `onFailure` commits `FAIL_FAST` and cancels the cancel handle. Under
+  attempts `COMPLETED` and `onFailure` attempts `FAIL_FAST` and cascades. Under
   `AWAIT_ALL` it is `successfulAsList(futures)`, which never fails: `onSuccess` commits
   `COMPLETED` once every future settled, and `onFailure` is reached only when the aggregate is
   cancelled through the futureToken bridge after another transition already committed.
-  The `allAsList` callback is the only FAIL_FAST source in bind — event sources are distinguished by
-  source, never guessed by exception type, because a business body may legitimately throw
-  `TimeoutException`.
-- **Deadline timer**: when the token has a deadline and is still `RUNNING`, the timeout action
-  (commit `TIMEOUT`, then cancel the handle) is scheduled on the token tree's domain scheduler,
-  with the caller's scheduler as the fallback for tokens that carry no domain scheduler or whose
-  domain retired with its runtime, and the absorb-or-throw rule for a double rejection (§5.2).
-  TIMEOUT attribution is deadline-owned: the already-expired bind check and the scheduled
-  deadline action are the framework TIMEOUT paths, and a business `TimeoutException` is not
-  framework TIMEOUT. An already-expired deadline commits `TIMEOUT` and cancels the bound work
-  synchronously before bind returns, arming no timer. An already-terminal token arms nothing:
-  no transition can win anymore, and its cancellation still arrives intact through the
-  futureToken bridge and the `onFailure` callback; skipping also keeps a terminal token's
-  bind from touching a scheduler that may already be closed with its owning runtime (group start
-  race).
+- **Deadline timer**: [deadline enforcement](#deadline-clock-domain) handles immediate expiry,
+  scheduler selection, rejection and revocation. The timer uses the same handle as fail-fast.
 - **futureToken bridge**: the token's own completion future is connected to the business outcome
   with `setFuture`, so cancel-before-bind still reaches the chain and a second bind does no
-  collateral damage (§4). Any terminal path completes `futureToken`, where the scheduled timer
-  handle is revoked, so a shared timer does not pin a terminal token until its deadline.
+  collateral damage (§4).
 
 bind runs before submission: a submission can execute inline on the submitting thread, and the
 armed deadline is that path's only source of liveness (the bind-before-submit invariant,
 [ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md)).
 
-Three shape constraints determine this form (mechanics in §2/§3, rules collected in §7):
+The Guava mechanics below explain why [the callback and handle](#own-rules) must work in
+both directions. Wrapping `allAsList` in `withTimeout` and matching `TimeoutException`
+mistook a business exception for deadline expiry. `Task.withTimeout` still uses the wrapper
+for derived views, outside [result attribution](task-group-cancellation.md#outcome-attribution-mapping).
 
-1. **The cancellation action must live in `addCallback`**: top-down cancellation never reaches
-   `catchingAsync`'s fallback (§2.1), so cancellation logic written in the fallback is dead code;
-   `addCallback`'s `onFailure` fires in both directions (§2.3).
-2. **The unified cancel handle must be a still-pending aggregate future (`successfulAsList`)**:
-   `allAsList` goes terminal at the first failure/cancellation, and calling `cancel` on a
-   completed future is a no-op that cannot cascade to inputs (§3).
-3. **The armed deadline is the only framework TIMEOUT source**: the already-expired bind check
-   and the scheduled deadline action commit `TIMEOUT`; a business `TimeoutException` is not
-   framework TIMEOUT. Historically `allAsList` was wrapped in `withTimeout` and attribution was
-   done by `instanceof TimeoutException`; a business `TimeoutException` was misrecorded as a
-   framework TIMEOUT. `withTimeout` is still used in `Task.withTimeout` derived views; it no
-   longer plays a token-attribution role.
-
-### 1.1 Join policy <a id="join-policy"></a>
+### 1.1 Join policy <a id="join-policy" data-invariant></a>
 
 A batch (`BatchOptions.joinPolicy`) or group (`GroupStart.joinPolicy`, before the first member)
 declares one `JoinPolicy` at admission; the default is `FAIL_FAST` and there is no runtime-level
@@ -72,15 +46,15 @@ default. The policy chooses only when the scope's outcome is decided; what follo
 (commit, cascade, interrupt, attribute, freeze) is shared.
 
 - MUST: under `FAIL_FAST`, the first member failure or cancellation cancels every unfinished
-  member. A failure commits `FAIL_FAST` on the scope token, so its siblings read
-  `ABORTED_BY_FAIL_FAST`; a group's direct member cancellation instead cancels the group token and
-  every unfinished member token, so its siblings read `CANCELLED_BY_PARENT_SCOPE`.
-- MUST: under `AWAIT_ALL`, no member's failure or cancellation commits a token state or cancels a
-  sibling; the scope token commits `COMPLETED` when every bound future has settled, and a
+  member. A failure attempts `FAIL_FAST`. A directly cancelled group member instead triggers
+  [group cancellation](task-group-cancellation.md#direct-member-cancellation) before the
+  aggregate callback can decide. A directly cancelled batch element can itself trigger
+  `FAIL_FAST` through the aggregate.
+- MUST: under `AWAIT_ALL`, an individual failure or cancellation does not decide the scope
+  or cancel siblings; the scope token commits `COMPLETED` when every bound future has settled, and a
   batch's sliding window keeps refilling.
 - MUST: the deadline, a member deadline escalating to its group, `cancelOn`, parent propagation,
-  and the internal scope `close()` cancel the scope under either policy; a `COMPLETED` token never propagates
-  cancellation (`shouldInterruptCurrentThread()` is false for it).
+  and the internal scope `close()` can cancel the scope under either policy.
 - MUST: a terminal combine runs only when every member succeeded. Under `AWAIT_ALL`, once every
   member has settled and any did not succeed, the settling thread commits `FAIL_FAST` on the
   scope token (`failFastCancel`), which cancels the only still-bound future, the never-submitted
@@ -225,18 +199,11 @@ is preserved along the chain via `wasInterrupted()`:
 
 ## 5.1 Every framework cancellation interrupts <a id="every-framework-cancellation-interrupts"></a>
 
-MUST: every framework-initiated cancellation — deadline, fail-fast, explicit and request-source
-cancellation, ancestor propagation — cancels bound work with `cancel(true)` and interrupts
-running executions. The token records no interruption intent: terminal states are only states,
-`transitionTo` commits with one `compareAndSet(RUNNING, terminal)`, and state listeners run only
-after the CAS succeeds. `ParentCancellationLink.parentFinished()` commits the child's
-`PROPAGATED_CANCELLED` first, then cancels the child's `futureToken` with `cancel(true)`;
-cascade cancellation uniformly goes through `cancelBoundWork`, calling `cancel(true)` on
-`allFutures`. First-wins is unchanged: an already-terminal child is unaffected by parent
-cancellation, and callbacks that lost first-wins still cascade unconditionally (§7 rule 5).
-
-MUST NOT: no non-interrupting cancellation entry; the public `cancelOn` takes no interruption
-parameter either.
+MUST: every framework cancellation of bound work requests interruption with `cancel(true)`.
+This includes deadlines, fail-fast, quorum, explicit and request-source cancellation, and
+ancestor propagation. `cancelBoundWork` applies this to `allFutures`. The token records no
+interruption intent. There MUST NOT be a non-interrupting entry or a flag on `cancelOn`.
+[Runner delivery](interruption-contract.md#cancel-interrupt-delivery) governs the handoff.
 
 Rationale: whether an execution can tolerate interruption is a property of the execution, which
 the cancellation source does not know; the liveness of deadlines and fail-fast depends on
@@ -253,20 +220,26 @@ requiring the kernel to maintain a whole set of intent invariants; a scope- or m
 deadline liveness, and is not introduced before a real need exists. Re-entry condition: a real
 need appears, and the new design takes effect consistently across all cancellation sources.
 
-Not defects: a transition that lost first-wins cancelling `futureToken` once more — cancelling
-an already-terminal future is a no-op, its value is never read, and both parent propagation and
-timer revocation re-read state; an adopted member's mirror is never cancelled from outside with
-`cancel(false)` — the public surface has no member handle, and adopted members are not handed to
-executors.
+## 5.2 The deadline clock domain (an internal time seam) <a id="deadline-clock-domain" data-invariant></a>
 
-## 5.2 The deadline clock domain (an internal time seam) <a id="deadline-clock-domain"></a>
+At construction `CancellationToken` takes the earlier of the requested and parent deadlines.
+Bind accepts no duration. An explicit timeout (`BatchOptions.timeout`, `TaskOptions.timeout`,
+`ParRuntime.group`) MUST resolve to a finite deadline. Clamp the sum at `Long.MAX_VALUE - 1`
+even on overflow. Reaching the `Long.MAX_VALUE` no-deadline sentinel would drop the timer and
+reduce default cleanup to zero for a larger timeout. Only inheritance can supply that sentinel.
+Public entries always have a deadline. At the clamp point the deadline has already expired,
+a case reachable with a manual clock.
 
-`CancellationToken` holds a `Ticker` as the clock domain of its deadline:
+Bind checks expiry synchronously. If already expired it attempts `TIMEOUT`, cancels bound
+work before returning and arms no timer. Otherwise only a running token with a finite
+deadline needs a timer. Its action attempts `TIMEOUT` under [commit and cascade](#token-commit).
+Completion of `futureToken` revokes the timer so the scheduler cannot retain the token
+until expiry. [Checkpoints and blocking waits](interruption-contract.md#checkpoint-waits)
+can enforce expiry independently, even on an unbound token.
 
 - MUST: a child token inherits its parent's clock (enforced by the constructor); one token tree
-  shares one clock domain; only a root token accepts an explicit clock — the public constructor
-  always uses the system clock, and the package-private constructor lets tests inject a manual
-  clock.
+  shares one clock domain; only a root token accepts an explicit `Ticker`.
+  Production uses the system clock and tests may inject a manual clock.
 - MUST: deadline reads (`remaining()`, bind's expiry check and scheduling delay, `Checkpoints`'
   expiry backstop) always read the token's own clock; never mix reads across two clock domains.
 - MUST: the clock and the scheduler that fires on it propagate down the token tree as a pair. A
@@ -377,11 +350,9 @@ Upgrading every ordinary bound direct-cancel or parent-propagated `cancel(false)
 rejected — Guava first cancels the inputs with `wasInterrupted()=false` along the
 futureToken→allAsList chain, and the aggregate callback's `cancel(true)` landing on an
 already-terminal future is a no-op; that distinction lost its object with §5.1's intent removal
-and is not reopened. Requiring the combine timeout regression to assert token attribution was
-rejected — the review's fault injection wrote the batch decision directly as `TIMEOUT`, which
-the production path cannot reach (only the armed deadline can commit `TIMEOUT`), while a
-business `TimeoutException` is always FAILED(USER_CODE_FAILURE) by contract, independent of
-token state.
+and is not reopened. The combine timeout regression need not assert attribution for a
+fault injection that wrote `TIMEOUT` directly. A business exception cannot commit that state
+([settlement rules](task-group-cancellation.md#outcome-attribution-mapping)).
 
 ## 6. Cheat sheet
 
@@ -396,22 +367,31 @@ token state.
 
 ## 7. Rules for ourselves <a id="own-rules"></a>
 
-1. **Cancellation must also trigger handling logic → `addCallback`**; handling failure only →
-   `catchingAsync`. Before putting a cancellation action in a fallback, think through how
-   top-down cancellation would reach it (answer: it doesn't).
-2. **Choose a still-pending aggregate future (`successfulAsList`) as the unified cancel
-   handle**, not one that goes terminal early (`allAsList`).
-3. **Attribution is not guessing**: `isCancelled()` cannot tell after the fact who cancelled.
-   The token state machine CASes first and then performs the cancellation actions, so an
-   observer attributes by reading the state (the CAS-notify-cancel order of
-   `CancellationToken.transitionTo`).
-4. Chained conciseness has a price: each combiner handles cancellation differently — check the
-   §6 table before rewriting.
-5. **The cancellation action in onFailure runs unconditionally**: when the transition loses
-   first-wins (for example an explicit cancel already committed CANCELLED), the business
-   callback is still the only path that reaches the submitCanceller; cancelling an
-   already-terminal future is a no-op, so a repeated cascade is harmless while skipping loses
-   cancellations. `cancelBoundWork` is always `cancel(true)` (§5.1).
+Use `addCallback` when cancellation must trigger handling. A `catchingAsync` fallback
+only handles failures coming from below (§2). The unified handle must remain pending
+through the first failure (§3). Check each combiner's direction in §6 before changing the chain.
+
+### Commit and cascade <a id="token-commit" data-invariant></a>
+
+Each token decides independently. The winner of `transitionTo`'s
+`compareAndSet(RUNNING, terminal)` MUST release the
+[parent](#parent-listener-release) and [request](#explicit-request-cancellation-inputs)
+links and synchronously notify state listeners, in that order. The winning source performs
+its cancellation actions after notification. Listeners can themselves trigger cancellation,
+including [group timeout escalation](task-group-cancellation.md#group-deadline).
+`isCancelled()` cannot identify the winner. Classification reads the
+[committed state](task-group-cancellation.md#outcome-attribution-mapping).
+
+- Explicit cancellation and parent propagation cancel `futureToken` with `cancel(true)` on
+  winning. A cancelling parent attempts `PROPAGATED_CANCELLED` in each linked child.
+  A terminal child keeps its decision. A `COMPLETED` parent never propagates
+  cancellation (`shouldInterruptCurrentThread()` is false).
+- The ordinary fail-fast aggregate's `onFailure` MUST cascade even when its `FAIL_FAST`
+  transition loses. It may be the only path to the submit canceller after explicit
+  cancellation. A repeated cancellation of a terminal future is harmless. The ordinary
+  timer also cascades on losing. Neither loser can overwrite state or repeat notification.
+- [Race binding](batch-race.md#mechanism) has its own order. A losing scheduled timer
+  MUST NOT cascade ahead of the deciding thread.
 
 ## 8. Terminal release of the parent listener's child reference (the result-retention contract) <a id="parent-listener-release"></a>
 
@@ -421,10 +401,9 @@ token directly** but reaches it through the private holder `ParentCancellationLi
 parent and a nullable child), whose child reference can be explicitly released. When the parent
 future dispatches its terminal state, propagation runs only while the child reference is non-null.
 
-- MUST: when the child token wins any terminal transition in `transitionTo` (COMPLETED, TIMEOUT,
-  FAIL_FAST, CANCELLED, PROPAGATED_CANCELLED), it releases the holder's child reference (sets the
-  child to null), so a completed child token is no longer strongly referenced by the still-running
-  parent token's pending listener list.
+- MUST: when the child token wins any terminal transition in `transitionTo`, it releases the
+  holder's child reference by setting it to null. The running parent's listener list can no
+  longer retain that token.
 - MUST NOT: the parent-side listener must not strongly reference the child token through a
   lambda capture or method reference. Otherwise a still-running parent token would retain every
   completed child's token through its own non-terminal listener list, and with it the success
@@ -434,7 +413,7 @@ future dispatches its terminal state, propagation runs only while the child refe
   must remain effective for a still-RUNNING child even after user code has dropped the child
   handle; a weak reference would silently lose propagation at exactly that moment.
 - MUST: at construction, install the holder first, then register the parent listener. The
-  parent future may already be terminal, in which case the listener runs synchronously inside
+  parent may already be cancelled, in which case the listener runs synchronously inside
   `addListener` and makes the child commit `PROPAGATED_CANCELLED`; the holder must already be
   visible for that synchronous terminal transition to release its child reference, otherwise the
   reference survives construction.

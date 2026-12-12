@@ -90,7 +90,7 @@ ID and route row, cite the prior ID, and test the trigger against current source
 This preserves historical identity without treating a previous sketch as approved.
 A checklist without a design choice belongs with its subject or in an authorized issue.
 
-## 5. Gates and their boundaries
+## 5. Gates and their boundaries <a id="design-gates"></a>
 
 `python3 scripts/check-design-routes.py` MUST check, with one shared route-validation logic:
 
@@ -98,9 +98,16 @@ A checklist without a design choice belongs with its subject or in an authorized
   (excluding AGENTS), and the in-flight table covers every Markdown proposal in
   `design/proposal/`, including unstaged new files; the two sections MUST match their sets
   bidirectionally, casual links in prose do not replace route rows, and all local links MUST
-  exist. Route identity comes only from a table's first column; cross-references in the summary
+  exist. Document identity in those two tables comes only from the first column; cross-references in the summary
   column, code samples, and HTML comments MUST NOT count as routes. `design/analysis/` and
   `design/archive/` are outside both tables.
+- Shared invariants have one owner each. The gate MUST match each visible heading
+  ending in `<a id="subject" data-invariant></a>` in a live contract to exactly one
+  decision row in the Invariant owners table of `design/AGENTS.md`. IDs and decision
+  questions must be unique. The second cell contains one link to that file and ID.
+  Examples and comments MUST NOT establish ownership. Duplicate prose still requires
+  review. An index alone could point at a valid but unrelated section, while a
+  hardcoded list of filenames would duplicate the routing table.
 - Identity premise: proposal filename shape, id uniqueness, and the non-empty summary MUST be
   mechanically checkable.
 - B: a live contract that carries a `proposal:P<NNNN>` back-reference whose same-id proposal file

@@ -44,7 +44,7 @@ handoff failures into synchronous throws, because even though a Group's member s
 currently initiated by the calling thread, the unified convergence contract must stay consistent
 with the Batch/shared `TaskSubmissions` kernel.
 
-### 7.2 submit linearization and steps
+### 7.2 submit linearization and steps <a id="group-admission"></a>
 
 `runAll()` (via the package-private `submitAll()`) must linearize with `ParRuntime.close()` as
 one integral admission; it must not cross the close boundary member by member. The whole
@@ -59,10 +59,9 @@ the actual submissions to the target executors — takes place inside the same
   bind, making the member bind throw RejectedExecutionException out of runAll. With the
   admission covering all binds, this runtime's services are necessarily alive for the whole
   start-up.
-- Cost and invariants: close() never waits for admissions (it closes services only after
-  admissions and batches have drained), so CallerRunsPolicy inline execution running inside an
-  admission introduces no deadlock — awaitQuiescence already waits for execution exit; service
-  shutdown is merely aligned with the existing drain wait.
+- [Runtime drain](task-group-lifecycle.md#runtime-quiescence) lets `close()` return while
+  a `CallerRunsPolicy` execution is still inside admission. This avoids a self-deadlock
+  while keeping the services available during startup.
 
 "Unified submission" in this document means all members share one logical submission boundary:
 the declaration phase has no run state or execution, and at submission the complete set is
@@ -88,9 +87,9 @@ Required:
    timer;
 7. submit the same prepared future to each target executor in declaration order (still within
    the same admission);
-8. exit the registry/admission mechanism; convergence begins after the submission loop ends; if
-   a member executes inline, fails, or triggers fail-fast, the prepared futures that have not
-   yet called their executors must also be cancelled and reach terminal states.
+8. leave admission after the submission loop. [Convergence](task-group-lifecycle.md#group-convergence)
+   can occur inline. A fail-fast cascade must also reach and settle prepared futures
+   whose executors have not been called.
 
 Declaration-validation exception types have a boundary: draft lifecycle errors (calls off the
 creating thread, continuing to use an old step on an advanced stage, duplicate submission)
@@ -125,7 +124,7 @@ futures, so execution-exit slots, retains, and adopted ownership are released th
 convergence, and the runtime can still reach quiescence; failures during cleanup are attached
 as suppressed to the start-up failure the caller sees.
 
-### 7.3 Prepared single-task submission
+### 7.3 Prepared single-task submission <a id="prepared-submission" data-invariant></a>
 
 The two-phase single-task submission kernel is the root package's package-private
 `TaskSubmissions` (`prepare` / `submitScoped`) and `ExecutionPhaseHintFuture`: `Par.map` and
@@ -145,17 +144,14 @@ Must guarantee:
 
 - from creation, a member future is the same logical future that is registered, races for
   execution rights, and is phase-observed — no placeholder and no later bind;
-- distinguishing direct user cancellation from Group-propagated cancellation, fail-fast, and
-  timeout is not guessed after the fact from `isCancelled()`; attribution reads the
-  member/group token states at convergence (see
-  [cancellation and attribution](task-group-cancellation.md#group-deadline));
-- after `cancel()` succeeds before a thread acquires execution rights, a later prepared
-  submission must not enter the user callable;
+- use [member classification](task-group-cancellation.md#outcome-attribution-mapping)
+  for direct and propagated cancellation, fail-fast and timeout. A prepared submission
+  must honor the [execution claim](task-termination-and-scope.md#execution-claim) even
+  when a cancelled task reaches an executor late;
 - when a prepared submission is rejected by the executor or its handoff throws an `Error`, the
   future must be completed as a submission failure — no pending future left behind;
-- every entry point MUST bind its cancellation token before the first executor handoff, so the
-  deadline covers the submission window and can reach a body already running inline on the
-  submitting thread ([ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md));
+- every entry point MUST follow the [bind protocol](cancellation-propagation.md#bind-protocol)
+  before its first handoff, including an executor that may run the task inline;
 - in a batch, a handoff failure is the verdict for the failing element and every element after
   it; because the bound token cascades as soon as one of them settles, settlement MUST claim
   every affected future (record its attribution and publish its observation) before settling any
@@ -163,12 +159,9 @@ Must guarantee:
   disagree. A group member's handoff failure is claimed on that member alone, and the group's join
   policy decides its unfinished siblings (fail-fast cancels them);
 - the user callable executes at most once;
-- phases keep distinguishing `CANCELLED_BEFORE_RUN` and `CANCEL_REQUESTED_RUNNING`;
-- `phase()` MUST provide a non-blocking, interruption-side-effect-free hint of the current
-  phase and MUST NOT depend on notification arrival; phase meanings and race limits are in the
-  [execution future contract](execution-future-simplification.md#the-phase-query-contract);
-- cancellation MUST NOT be interpreted as automatically removing physical queue items; the
-  executor owner is responsible for any needed queue cleanup;
+- retain the [phase query contract](execution-future-simplification.md#the-phase-query-contract),
+  including the distinction between `CANCELLED_BEFORE_RUN` and `CANCEL_REQUESTED_RUNNING`
+  and the executor owner's responsibility for physical queue cleanup;
 - `SubmissionScope` wraps only the actual `executor.execute()`;
 - the library itself does no post-rejection inline fallback (the submission-time option
   `runOnCallerThread` was deleted before the 0.3.0 release); if the executor's own rejection

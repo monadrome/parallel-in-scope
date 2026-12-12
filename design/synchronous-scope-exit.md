@@ -5,37 +5,36 @@
 > execution exit. This document is the authoritative contract for the public execution/result
 > shapes.
 
-## 1. Decision and boundaries <a id="decision-and-boundaries"></a>
+## 1. Decision and boundaries <a id="decision-and-boundaries" data-invariant></a>
 
-Par.map / group.runAll wait for every task result to be determined, then attempt bounded
-cleanup and return frozen data. ImmediateResult<T> resembles Either<Throwable,T> and does not
-implement Future; asFuture provides an already-completed adapter.
+Public execution returns frozen data. `ImmediateResult<T>` resembles
+`Either<Throwable,T>` and offers an already-completed `asFuture()` adapter.
+The [completion layers](task-termination-and-scope.md#completion-layers) set the limits
+on what callers can infer from that data.
 
-Two boundaries are independent:
+1. Wait for every logical result. Batch waits for the
+   [settle pins](batch-settle-attribution.md#settle-attribution) and the submission loop,
+   including the terminal pin for `mapAndCombine` or the
+   [race decision](batch-race.md#race-decision) for `raceK`. Group waits for the
+   [convergence report](task-group-lifecycle.md#group-convergence). Returning initiates
+   no cancellation.
+2. Wait for direct execution exit and observation publication, including combines,
+   until both complete or one shared cleanup budget expires. Use explicit `closeGrace`
+   or the remaining effective deadline
+   under the [clock rules](cancellation-propagation.md#deadline-clock-domain). Zero
+   means a single check. No barrier resets the budget. Cleanup neither extends
+   execution eligibility nor revives cancelled tasks.
+3. Freeze results with [one attribution](task-termination-and-scope.md#single-attribution)
+   per task. Include only available final observations. Never invent times, backfill
+   missing entries or poll after return. `executionExitConfirmed()` reflects whether
+   `unexitedExecutions()` is empty at the exit check. It can be true even if a snapshot
+   was unavailable. The contract requires a warning when cleanup runs out of time.
+   [Runtime tracking](task-group-lifecycle.md#runtime-quiescence) continues after return.
 
-- Result determination: the task's success, failure, or cancellation has settled.
-- Execution exit: the direct task has exited its finally, or has been atomically determined to
-  never enter execution.
-
-Logical termination is expressed by `TaskTermination`/`ImmediateResult.termination()`,
-comprising `kind` and `FailureCause`/`CancellationReason`; it does not say whether user code
-ran. It does not wait for execution exit; `executionExitConfirmed()`
-serves resource-release judgment.
-
-A cancellation may complete the result while the execution is still closing resources. Java
-cannot forcibly stop an arbitrary Callable/close, so there is no hard "resources are certainly
-closed" or wall-clock time cap; executor.execute can also block synchronously inside user
-executions. When bounded cleanup is exhausted, the result returns unexitedExecutions, misses
-final observations, and warns; it never fabricates exit times.
-
-executionExitConfirmed covers only direct batch elements or group members and combines; it
-**does not recursively cover child calls**. The terminology and the definition of exit
-confirmation are in the [interruption contract](interruption-contract.md#three-owners)
-(`proposal:P0035`). A nested execution may return a result with unconfirmed exit while the
-parent execution later exits successfully. Releasing shared resources requires confirming all
-users, including checking the relevant child calls separately; external threads/asynchronous
-I/O are outside the library's task-code boundary. Closing the runtime and successfully
-awaitQuiescence can confirm all admitted executions at the application shutdown boundary.
+A nested call can return with an unconfirmed exit even if its parent later succeeds.
+Java cannot force an arbitrary callable or resource close to finish. Even
+`executor.execute` may block in inline user code. This budget bounds cleanup waits,
+without promising resource closure or a wall-clock cap on the whole call.
 
 ## 2. Best user code and the failure modes removed
 
@@ -229,7 +228,7 @@ parallel snapshot types, typestate chain, and single-task fetch entry are in
 Historical source: `proposal:P0019`; the implementation facts of the three-branch terminal
 dispatch are maintained by the current `ImmediateResult` contract and its tests.
 
-### Input snapshots and the observation barrier
+### Input snapshots and the observation barrier <a id="batch-observation-barrier"></a>
 
 A non-empty batch's input MUST be shallow-copied into an input-ordered immutable list before
 any task preparation — including inputs that are already Lists — to avoid quadratic cost from
@@ -244,57 +243,24 @@ User code is `par.map(items, mapper, options).valuesOrThrow()` before and after;
 removed is the repeated traversal of sequential inputs and the cost of collecting the complete
 observation list early when only observation publication is awaited. No public entry is added.
 
-Synchronous freezing MUST wait for element observations to publish or exhaust the existing
-cleanup budget. When the internal complete observation list was not requested, this barrier
-MUST NOT collect every observation value or build the complete aggregate result list; it uses a
-Guava success combination that does not collect values, and observation-construction exceptions
-MUST stay visible — a failed input must not be published as a success. The complete list is
-built lazily only when the internal observation entry is requested; its future MUST keep a
-stable reference and ignore cancellation, and the list stays read-only and keeps the original
-per-element observation objects. When the internal `awaitExecutionExit` returns true, an
-existing complete-list future MUST also have completed; waiting only on the lightweight barrier
-is insufficient to guarantee that complete-list listeners registered afterwards have been
-published.
-
-Final snapshots still freeze results by each element's settle pin and read final times from
-available observations; they MUST NOT replace settle attribution with a later shared token
-state, and MUST NOT backfill missing observations after return. Execution exit, future
-terminality, and observation publication stay independent; execution/observation cleanup shares
-one budget start. Merely lazy-ifying the same aggregate list while continuing to wait for it at
-the synchronous exit cannot remove the main path's collection cost; directly reusing all the
-original observations would also lose the attribution correction.
+For the [cleanup wait](#decision-and-boundaries), the batch observation barrier MUST
+use a Guava success combination that collects no values when the complete observation
+list was never requested. Observation-construction failures must remain visible.
+Build the complete list lazily only on internal request. Its future MUST retain a
+stable identity and ignore cancellation. The list is read-only and preserves the original
+observation objects. The [explicit exit wait](task-termination-and-scope.md#exit-wait)
+must cover that future because listeners building it may run after the lightweight
+barrier. Waiting for the same lazy list at synchronous exit would still incur collection
+cost. Reusing its snapshots unchanged would lose the public attribution correction.
 
 ## 4. Interruption and bounded cleanup <a id="interruption-and-bounded-cleanup"></a>
 
-map/runAll declare no InterruptedException; the wait phase uses Guava Uninterruptibles and
-restores the flag on exit. Caller interruption does not turn into a result Left, does not
-trigger scope cancellation, and does not skip or reset the cleanup budget. The original P2
-blocking-method rule is explicitly excepted for these two execution entry points;
-runtime.awaitQuiescence still propagates interruption. The library holds the calling thread's
-interrupt flag in custody without interpreting it: handling it after return and wiring external
-cancellation into `cancelOn` are the caller's responsibilities. The rationale, user
-obligations, and the rejected "caller interruption cancels the scope" alternative are in the
-[interruption contract, "caller interruption is not a cancellation signal"](interruption-contract.md#caller-interruption).
-
-Deadline, fail-fast, parent token, explicit `cancelOn` request sources, runner interruption,
-and checkpoints are preserved; every entry point still binds before submitting, and prepared
-future views are bound from creation — placeholder/later-bind is not restored. Direct/CallerRuns
-executions running on the calling thread keep isolating the entry flag per the existing
-borrowed-thread policy; no claim is made that external interruptions arriving during an inline
-execution are necessarily preserved. Read-only results/adapters do not consume the flag.
-
-One cleanup budget starts after every result and the submission loop settle: an explicit
-closeGrace, or the remaining deadline; multiple execution/observation barriers share the
-budget. Zero grace means a single check; there is no unbounded join. A timeout neither extends
-task execution eligibility nor revives cancelled tasks. An explicit timeout
-(`BatchOptions.timeout`, `TaskOptions.timeout`, `ParRuntime.group`) MUST resolve to a finite
-deadline: sums are clamped at `Long.MAX_VALUE - 1` on overflow and MUST NOT resolve to the
-"no deadline" sentinel, which would leave no timer armed and a zero default cleanup budget —
-a larger timeout producing a smaller cleanup wait. The sentinel can only arrive through
-inheritance; public entries always have a deadline. When the clock reading is already at the
-clamp point, the clamped deadline is already expired; a real `nanoTime()` never reaches it.
-Observations read only from genuinely completed signals. Executions with unconfirmed exit at
-return are still tracked by the runtime's existing signals.
+`map` and `runAll` declare no `InterruptedException`. Apply the
+[caller interruption exception to P2](interruption-contract.md#caller-interruption)
+throughout [both waits](#decision-and-boundaries) using Guava `Uninterruptibles`.
+Direct and CallerRuns executions on the caller's thread remain subject to borrowed-thread
+isolation. External interrupts arriving inside an inline execution can still be lost.
+Keep [binding before handoff](cancellation-propagation.md#bind-protocol) even on that path.
 
 Task-local resources use in-execution try-with-resources; the library registers no resources
 and does not discover captured/returned objects. Closing's primary exception/suppressed follow
@@ -329,14 +295,9 @@ Accepted residual risk: after kernel delivery, with the flag cleared, an indepen
 committed and the result settled at that point, so the downgrade hides no result. Rejected:
 filtering by type (would hide close failures); adding a `TaskTermination` for "the execution
 observed the cancellation" (see [interruption contract](interruption-contract.md#task-code-rules)). `proposal:P0034`
-Result attribution is not rewritten because of late exceptions. External root cancellation no
-longer depends on a run handle or caller interruption; explicit deadline, fail-fast, ancestor
-cancellation, and `cancelOn` request sources are the four execution-cancellation sources, and
-runtime.close drains admitted work without cancelling. A request source only adds an input to
-the existing token; it does not change the synchronous return, cleanup budget, or
-execution-exit confirmation; the registration, severing, and source-ownership rules are in the
-[cancellation propagation contract](cancellation-propagation.md#explicit-request-cancellation-inputs); every cancellation
-source interrupts running executions (§5.1 of the same document).
+Late failures cannot rewrite results. A [request source](cancellation-propagation.md#explicit-request-cancellation-inputs)
+adds a cancellation input without changing the cleanup budget, synchronous return or
+exit confirmation.
 Historical source: `proposal:P0001`.
 
 ## 5. First principles
@@ -346,7 +307,8 @@ Historical source: `proposal:P0001`.
 - Reuse: shared submission/cancellation/TTL/phase/execution tracker; only a terminal Either
   container and frozen data are added.
 - Structural inheritance: parent token/min deadline/TTL install-restore preserved.
-- No second execution pipeline, no implicit current group, no configurable failure policy.
+- No second execution pipeline, implicit current group or open-ended failure policy.
+  [Join policy](cancellation-propagation.md#join-policy) selects when a scope decides.
 - Failure shapes follow TaskTermination; Batch is homogeneous, Group is heterogeneous, and
   single tasks reuse groups.
 - The rejected ThrowingFunction is not reopened; map keeps the standard Function.
@@ -368,15 +330,14 @@ reopening:
 - "Same-pool starvation can make result waiting unbounded": with a finite deadline, the
   independent timer and bind-before-submit can still cancel queued futures; starvation is an
   execution-layout limit, not a liveness defect of the synchronous exit. Uncooperative
-  executions and `execute`'s wall-clock limits are in §4.
+  executions and `execute`'s wall-clock limits are in §1.
 - "`SUCCESS` and a recorded failure may coexist": `SUCCESS` requires future success, and a
   submission-failed phase claim precludes entering task code, so a legitimate path is
   unreachable; it only manifests as exception-shape differences under internally contradictory
   inputs.
-- "The result is frozen before `published`, so the second gate is redundant": what is
-  constructed before `converge` is the internal `TaskGroupReport`; `ImmediateResult` freezes in
-  `finish` after `published`; the gate keeps a pause point for later callbacks and cannot be
-  removed on a mistaken freezing order.
+- "The convergence report makes a later freeze redundant": the report captures the
+  group decision. `finish()` freezes `ImmediateResult` after report publication and
+  bounded cleanup. Removing this separation would lose the interval for later callbacks.
 - "'original cause' may misidentify the original execution exception": the guide means the
   stored Throwable, which reads as the `ExecutionException`'s cause; the original execution
   exception under a cancellation wrapper sits at the next cause level, and both levels' identity

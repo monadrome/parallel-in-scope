@@ -1,12 +1,11 @@
 # Batch Elements Attributed at Settle Time
 
-When `Par.map` / `mapAndCombine` freezes each element's (including the terminal combine's)
-outcome, it takes the classification at **the moment that element's future settles** — the same
-moment at which a group member is classified in `TaskGroup.memberCompleted`. This document is
-the authoritative source of that contract; the user-visible promise is in the
-`TaskExitObservation.failure()` Javadoc and the user guide's "Final observations" section.
+The settle listener pins the [task classification](task-group-cancellation.md#outcome-attribution-mapping)
+of each batch element, including race candidates and the `mapAndCombine` terminal.
+The public promise is in `TaskExitObservation.failure()` and the user guide's
+"Final observations" section.
 
-## 1. Contract
+## 1. Contract <a id="settle-attribution" data-invariant></a>
 
 - A batch's frozen element outcome MUST come from the classification at that element's settle
   time; settled elements MUST NOT be reclassified at freeze time by the token's current state.
@@ -22,16 +21,11 @@ the authoritative source of that contract; the user-visible promise is in the
   guarded call, ending that observation exceptionally on failure, and MUST NOT let the failure
   escape the fan-out — Guava's fan-out stops at the first escaped `Error`, and the pins queued
   after it would never run.
-- An execution itself throwing `CancellationException` / `InterruptedException` with no
-  framework cancellation committed on the token at settle time: the element MUST freeze as
-  `FAILED` with a `USER_CODE_FAILURE` cause and `failure()` being the original object;
-  `valuesOrThrow()` /
-  `terminalValueOrThrow()` throw the `CancellationException` as-is and wrap the
-  `InterruptedException` into `CompletionException`, per the
-  [aggregate read rules](synchronous-scope-exit.md). The fail-fast cascade triggered by the
-  element's own failure MUST NOT rewrite it afterwards. When the token is already committed at
-  settle time (a checkpoint observed the cascade, or the deadline backstop already committed
-  `TIMEOUT`), attribution goes through the token as usual.
+- A self-thrown `CancellationException` or `InterruptedException` classified as user failure
+  keeps the original object in `failure()`. Under the
+  [aggregate read rules](synchronous-scope-exit.md#public-results), `valuesOrThrow()` and
+  `terminalValueOrThrow()` rethrow the former as-is and wrap the latter in `CompletionException`.
+  The failure's own cascade MUST NOT rewrite it.
 
 ## 2. The defect's shape
 
@@ -75,9 +69,9 @@ the observation future, because `TaskFuture`/`TaskBatch` are package-private and
 surface is frozen data only, so no caller listener can block or break the fan-out before a pin.
 
 `TaskBatch` replaces "waiting for element futures" with "waiting for settle classifications",
-constructing results at freeze time with `fromTask(view, pinned termination)`; observation
-snapshots take the frozen value through `TaskExitObservation.withResult`, keeping the three
-views consistent. Every task frozen in a batch must carry a pin (`Verify`; a missing pin is a
+constructing results at freeze time with `fromTask(view, pinned termination)`.
+[Public observations](task-termination-and-scope.md#single-attribution)
+use that same termination. Every task frozen in a batch must carry a pin (`Verify`; a missing pin is a
 kernel defect): in production, batch views are produced only by the two places above, and an
 empty batch freezes no elements. The package-private live reads `TaskFuture.termination()` /
 `TaskBatch.report()` are unchanged.
@@ -109,13 +103,10 @@ the later one reads `ABORTED_BY_FAIL_FAST`. This is the same residual window as 
 always a user failure: its pin runs before its own bind listener, and in this shape `FAIL_FAST`
 can only be committed by bind's aggregate callback.
 
-**The policy boundary of uncommitted cancellation**: when an execution throws CE/IE itself
-after its deadline has passed but before the timer has committed, batch and group both keep
-the user failure attribution. A real checkpoint backstop committing TIMEOUT is the
-already-cancelled path, and
-its group-level escalation is constrained by the [group cancellation contract](task-group-cancellation.md).
-A RUNNING fallback based on clock passage alone remains an
-[open policy question (P0020)](decision-log.md#execution-lifetime-and-diagnostics).
+A delayed timer leaves room for a user failure even after expiry. A
+[checkpoint backstop](interruption-contract.md#checkpoint-waits) can close that window,
+including through [group escalation](task-group-cancellation.md#group-deadline).
+A clock-only fallback remains an [open policy question (P0020)](decision-log.md#execution-lifetime-and-diagnostics).
 
 ## 5. Rejected alternatives
 

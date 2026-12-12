@@ -80,10 +80,8 @@ execution, or that the thread has been handed back to the executor.
 - The library MUST NOT automatically purge the user's executor because a task was cancelled;
   cancellation MUST NOT be interpreted as physical queue removal.
 
-The authoritative requirements for execution exit and interrupt delivery remain in the
-submission/lifecycle contracts and the
-[interruption contract, "cancel-interrupt delivery stays within bounds"](interruption-contract.md#cancel-interrupt-delivery)
-respectively; their protocols are not duplicated here.
+The phase race cannot replace the [execution claim](task-termination-and-scope.md#execution-claim)
+or decide [interrupt delivery](interruption-contract.md#cancel-interrupt-delivery).
 
 ## The simplified mechanism and its trade-offs
 
