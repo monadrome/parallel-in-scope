@@ -1,142 +1,22 @@
-# Architecture Constraints - parallel-in-scope-demo
+# Demo 架构约束
 
-## 概述
+`demo` 是独立的 Maven 消费者。只通过构件坐标依赖 `io.github.monadrome:parallel-in-scope`，
+不为示例修改主项目、引用其源码或通过 `systemPath` 连接本地文件。主项目不能反向依赖示例。
+运行时的 `slf4j-simple` 与库的 `slf4j-api` 保持同一版本线。
 
-demo 子项目是一个完全独立的示例模块，用于演示 parallel-in-scope 库的使用方法。
+- 代码放在 `demo.*` 下。新主类选择 [README 中的示例包](README.md)，补充测试并更新
+  [运行脚本](scripts/run-demos.sh)。文章测试在 `demo.article`。
+- 库和队列只使用 `io.github.monadrome.parallelinscope` 和 `io.github.monadrome.queues` 的公开 API。
+  不得借用库的包名访问包私有的执行内核。
 
-## 核心约束
-
-### 1. 依赖方向（单向依赖）
-
-```
-demo (消费者) → parallel-in-scope (发布版本)
-```
-
-- **允许**: demo 依赖 parallel-in-scope 的发布版本（Maven Central）
-- **允许**: demo 在运行时依赖 `slf4j-simple`，作为库日志的 SLF4J provider
-- **禁止**: demo 依赖 parallel-in-scope 的源代码
-- **禁止**: parallel-in-scope 依赖 demo
-
-### 2. 包访问限制
-
-#### 允许访问的包（公共 API）
-
-| 包名 | 说明 |
-|------|------|
-| `io.github.monadrome.parallelinscope` | 核心 API、协作取消和监听回调 |
-| `io.github.monadrome.queues` | 独立的通用队列实现 |
-
-执行内核与公开 API 同在根包，但内核类是 package-private，外部消费者无法编译依赖。
-旧的 `.scope` / `.cancel` / `.context` / `.internal` / `.spi` / `.control` 包已移除。
-
-### 3. 包命名约定
-
-demo 子项目使用独立的包命名空间：
-
-```
-src/
-├── main/java/demo/
-│   ├── basic/          # 基础示例
-│   ├── advanced/       # 高级示例
-│   └── integration/    # 集成示例
-└── test/java/demo/
-    └── article/        # 文章配套测试
-```
-
-**禁止使用**: `io.github.monadrome.parallelinscope.*` 包名
-
-### 4. 代码修改限制
-
-- **禁止修改**: parallel-in-scope 主项目的任何文件
-- **禁止依赖**: 主项目的 `src/` 目录
-- **禁止**: 通过相对路径引用主项目代码
-
-## 验证规则
-
-### 自动验证
-
-`ArchitectureConstraintsTest` 已检查主源码不引用已移除的旧包，并确保使用
-`demo.*` 包命名空间。内核可见性由 Java 编译器强制；Maven 依赖边界仍需通过 POM 审查和
-`dependency:tree` 验证。
-
-### 手动验证
+在 `demo/` 内检查依赖和边界。
 
 ```bash
-# 检查依赖
 mvn dependency:tree
-
-# 编译验证（确保不访问内部包）
 mvn clean compile
-
-# 运行测试
+mvn test -Dtest=ArchitectureConstraintsTest
 mvn test
 ```
 
-## 架构图
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                    demo 子项目                           │
-│                                                         │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐       │
-│  │   basic/    │ │  advanced/  │ │ integration/│       │
-│  │             │ │             │ │             │       │
-│  │ BasicParDemo│ │ DeadlockDet │ │ BatchProcess│       │
-│  │ Cancellation│ │             │ │             │       │
-│  └─────────────┘ └─────────────┘ └─────────────┘       │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-                            │
-                            │ depends on (published artifact)
-                            ▼
-┌─────────────────────────────────────────────────────────┐
-│              parallel-in-scope (发布版本)                │
-│                                                         │
-│  ┌─────────────────────────────────────────────────┐   │
-│  │          根包：公共 API + callbacks             │   │
-│  │  ParRuntime, Par, BatchOptions, GroupStart...        │   │
-│  │  TaskBatchResult, TaskGroupResult, ImmediateResult   │   │
-│  └─────────────────────────────────────────────────┘   │
-│                                                         │
-│  ┌─────────────────────────────────────────────────┐   │
-│  │       根包：package-private 执行内核          │   │
-│  │  context, graph, submission, phase state            │   │
-│  └─────────────────────────────────────────────────┘   │
-│                                                         │
-└─────────────────────────────────────────────────────────┘
-```
-
-## 常见错误
-
-### ❌ 错误示例
-
-```java
-// 错误 1: 内核类是 package-private，该 import 无法编译
-import io.github.monadrome.parallelinscope.SlidingWindowSubmitter;
-
-// 错误 2: 使用主项目包名
-package io.github.monadrome.parallelinscope.demo;  // 应该是 demo.basic
-
-// 错误 3: 依赖源代码
-// pom.xml 中使用 systemPath 指向主项目
-```
-
-### ✅ 正确示例
-
-```java
-// 正确 1: 只访问公共 API
-import io.github.monadrome.parallelinscope.Par;
-import io.github.monadrome.parallelinscope.BatchOptions;
-
-// 正确 2: 使用独立包名
-package demo.basic;
-
-// 正确 3: 依赖发布版本
-// pom.xml 中使用 Maven Central 坐标
-```
-
-## 维护指南
-
-1. **添加新示例**: 创建在 `src/main/java/demo/basic/`、`src/main/java/demo/advanced/` 或 `src/main/java/demo/integration/` 包下
-2. **更新依赖**: 更新 parallel-in-scope 的版本号；`slf4j-simple` 与库所依赖的 `slf4j-api` 保持同一条版本线
-3. **架构验证**: 定期运行 `mvn clean compile` 确保不违反约束
+编译器检查可见性。[架构测试](src/test/java/demo/ArchitectureConstraintsTest.java)
+检查主源码包名及已移除的旧包导入。依赖方向还需核对 [POM](pom.xml) 和依赖树。

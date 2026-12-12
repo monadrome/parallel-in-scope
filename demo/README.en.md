@@ -2,13 +2,8 @@
 
 # parallel-in-scope-demo
 
-An independent consumer project containing runnable examples for `parallel-in-scope`.
-
-> The demo tracks the `0.5.0` release and serves as an external-consumer reference.
-
-## Build and Run
-
-Install the library from the repository root, then build the demo:
+This standalone Java 8 consumer uses the artifact built from this checkout.
+From the repository root with JDK 25, install the library and run the examples.
 
 ```bash
 mvn install -DskipTests -Dmaven.javadoc.skip=true
@@ -16,35 +11,20 @@ mvn -f demo/pom.xml test
 mvn -f demo/pom.xml exec:java
 ```
 
-The demo resolves `io.github.monadrome:parallel-in-scope` at the version pinned by
-`parallel-in-scope.version` in its `pom.xml`. Override it on the command line with
-`-Dparallel-in-scope.version=<version>`; CI passes the version it just built from the
-repository root, so the demo verifies the current source tree instead of a possibly stale
-pinned default.
+The last command runs `BasicParDemo`. To select another example use a script argument
+from the table, for example `demo/scripts/run-demos.sh cancel`. The script also accepts
+`all` and `test`.
 
-Run a specific example:
+| Argument | Main class | Example |
+|---|---|---|
+| `basic` | `demo.basic.BasicParDemo` | Mapping a batch |
+| `cancel` | `demo.basic.CancellationDemo` | Timeouts and cooperative cancellation |
+| `deadlock` | `demo.advanced.DeadlockDetectionDemo` | Pool wait cycles |
+| `batch` | `demo.integration.BatchProcessingDemo` | Batch processing |
 
-```bash
-mvn -f demo/pom.xml exec:java -Dexec.mainClass=demo.basic.BasicParDemo
-mvn -f demo/pom.xml exec:java -Dexec.mainClass=demo.basic.CancellationDemo
-mvn -f demo/pom.xml exec:java -Dexec.mainClass=demo.advanced.DeadlockDetectionDemo
-mvn -f demo/pom.xml exec:java -Dexec.mainClass=demo.integration.BatchProcessingDemo
-```
+Override the library version in [pom.xml](pom.xml) with `-Dparallel-in-scope.version=<version>`.
+CI passes the version it just built. `slf4j-simple` prints library diagnostics.
 
-## Architecture Boundary
-
-The demo depends on the published library artifact and acts as an external consumer. It also
-binds `slf4j-simple` at runtime as the SLF4J provider, so the library's diagnostics are printed:
-
-```text
-demo -> io.github.monadrome:parallel-in-scope
-```
-
-Examples use the `demo.*` namespace and access only public API types from the root package (`ParRuntime`, `Par`, `BatchOptions`, `TaskBatchResult`, `TaskGroupResult`, `ImmediateResult`, `GroupStart`, `GroupStep`, `GroupValues`) and the `queue` package. Execution is synchronous; existing Guava consumer examples explicitly adapt completed results with `asFuture()`. Cancellation, context, graph, and scheduling internals are package-private in the root package.
-
-## Documentation
-
-- [English documentation map](docs/en/README.md)
-- [Chinese article catalog](docs/zh-CN/README.md)
-- [Architecture constraints](architecture-constraints.md) (Chinese)
-- [Project documentation](../docs/en/index.md)
+[Quickstart](../docs/en/quickstart.md) · [User guide](../docs/en/user-guide.md) ·
+[Article catalog in Chinese](docs/zh-CN/README.md) with [executable tests](src/test/java/demo/article) ·
+[Architecture constraints](architecture-constraints.md)

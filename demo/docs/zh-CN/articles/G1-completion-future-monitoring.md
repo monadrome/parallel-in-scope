@@ -1,84 +1,49 @@
-# G1. 任务执行看不见——接入监控
+# 批次监控
 
-## 问题
-
-并行任务执行是个黑盒——不知道每个任务花了多久、哪个失败了、总耗时多少。标准 Java 的 `ExecutorService.submit()` 返回的 `Future` 只能通过 `get()` 阻塞获取结果，没有任何回调机制可以观察任务的生命周期。想接入监控系统（Prometheus、Micrometer）计算 P99 延迟、记录失败率，但根本没有切入点。
-
-唯一的方式是在每个任务的 lambda 里手动埋点：记录开始时间、结束时间、异常信息，然后推送到监控系统。但这意味着监控逻辑和业务逻辑耦合在一起，每个任务都要写一遍样板代码，而且容易遗漏。更麻烦的是，lambda 里拿不到"等待时间"（从提交到真正开始执行的间隔），而这恰恰是排查延迟来源的关键指标。
-
-## 问题复现
+`Par.map` 返回时，每个输入都有结果，但被取消的任务可能仍在执行 `finally`。
+因此统计成功率和延迟要用不同的数据。
 
 ```java
-ExecutorService pool = Executors.newFixedThreadPool(4);
-// 想监控每个任务的耗时？只能在 lambda 里手动埋点
-Future<String> future = pool.submit(() -> {
-    long start = System.nanoTime();
-    try {
-        String result = callRemoteService();
-        // 手动记录成功耗时
-        metrics.record("task", System.nanoTime() - start);
-        return result;
-    } catch (Exception e) {
-        // 手动记录失败
-        metrics.recordFailure("task", e);
-        throw e;
-    }
-});
-// 问题：监控代码散布在每个任务里，拿不到等待时间，遗漏风险高
+TaskBatchResult<Order> batch = par.map(orderIds, orderService::query,
+        BatchOptions.timeout("order-query", Duration.ofSeconds(3)).parallelism(5));
 ```
 
-## 解决方法
+## G1. 统计耗时 <a id="timings"></a>
 
-`parallel-in-scope` 把任务观测做成同步执行的结果数据：`Par.map` 等待结果确定并尝试有界清理后，
-返回的 `TaskBatchResult.completions()` 按输入顺序提供可用的终态快照。
-可以直接读取，或交给自己的监控 executor 消费，无需侵入业务代码。
-
-`TaskExitObservation` 包含完整的任务生命周期信息：
-- `taskName()` / `unitId()` / `taskIndex()` — 任务名称（来自传给 `Par.map` 的 `BatchOptions` 名称）、批次标识和输入下标
-- `successful()` / `result()` — 成功状态和任务返回值
-- `executionTime()` — 实际执行耗时，返回 `Duration`
-- `waitTime()` — 等待耗时（从库准备任务到开始执行的间隔，含等待 `parallelism` 窗口空位的时间，不只是执行器排队），返回 `Duration`
-- `totalTime()` — 总耗时（等待 + 执行），返回 `Duration`
-- `termination()` / `failure()` — 终态归因与任务异常（成功时 failure 为 null）
-
-快照只在结果确定**且**直接执行退出后可用，计时为最终值；失败、取消、拒绝均保留真实终止归因，
-从未开始的任务 start/end 为零。清理预算耗尽时，尚无最终快照的项为 null，返回后不会补写。
-此时用 `results()` / `terminationKindCounts()` 统计全部任务状态，用 `unexitedExecutions()` 报告未确认退出项；
-不要把缺失快照计作零耗时。可用快照通过 `executionTime()`、`waitTime()` 接入延迟监控；线程池排队深度请看执行器指标。
-
-## 代码
+在映射函数内部计时会遗漏任务开始前的等待。`completions()` 按输入顺序给出可用的退出快照，
+可以在调用线程读取，也可交给应用自己的监控执行器。
 
 ```java
-ParRuntime config = ParRuntime.builder()
-        .register(ParId.of("my-pool"), pool)
-        .defaultPar(ParId.of("my-pool"))
-        .build();
-Par par = config.defaultPar();
-
-// 业务代码无需任何监控逻辑
-BatchOptions opts = BatchOptions.timeout("order-query", java.time.Duration.ofMillis(3000)).parallelism(5);
-TaskBatchResult<Order> result = par.map(orderIds, id -> {
-    return orderService.query(id);  // 纯业务逻辑，不碰监控
-}, opts);
-
-// 结果已冻结；监控线程、并发度和异常策略由消费者选择
 callbackExecutor.execute(() -> {
-    for (TaskExitObservation<Order> event : result.completions()) {
-        if (event == null) {
-            continue; // 清理预算内未拿到最终观测
-        }
-        if (event.failure() != null) {
-            log.error("Task {} failed: {}", event.taskName(),
-                    event.failure().getMessage());
-        }
-        Timer.builder("task.duration")
-            .tag("name", event.taskName())
-            .register(meterRegistry)
-            .record(event.executionTime().toNanos(), TimeUnit.NANOSECONDS);
+    for (TaskExitObservation<Order> event : batch.completions()) {
+        if (event == null) continue;
+        metrics.record(event.taskName(), event.termination(),
+                event.waitTime(), event.executionTime());
     }
 });
 ```
 
----
+- `waitTime()` 从准备任务到开始执行，含等待窗口空位的时间。队列深度看执行器指标。
+  `totalTime()` 包含等待和执行时间，三者均为 `Duration`。
+- 用 `unitId()`、`taskName()` 和 `taskIndex()` 定位单项。`successful()` 为 true 时，
+  `result()` 是实际返回值，`failure()` 为 null。失败和取消都可能携带异常，用 `termination()` 区分。
+- 从未启动的任务起止时间为零。null 表示返回前未确认快照发布，以后也不会补写。
+  不要把它计作零耗时。未确认退出的任务见 `unexitedExecutions()`。
 
-> 📁 完整测试代码：[G1_CompletionFutureMonitoringTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/G1_CompletionFutureMonitoringTest.java)
+[G1 测试](../../../src/test/java/demo/article/G1_CompletionFutureMonitoringTest.java)
+演示业务函数内埋点和返回后异步收集快照的差别。
+
+## G2. 统计全部结果 <a id="counts"></a>
+
+```java
+Map<TaskTermination.Kind, Integer> counts = batch.terminationKindCounts();
+Optional<ImmediateResult<Order>> first = batch.failedTaskResult();
+System.out.println(batch.reportString());
+```
+
+计数涵盖所有输入，即使缺少退出观测也一样。`first` 按输入顺序选择首个 `FAILED`，
+仅超时或取消时为空。`reportString()` 供日志查看，例如 `SUCCESS:6`，业务代码应直接读结构化数据。
+
+[G2 测试](../../../src/test/java/demo/article/G2_BatchResultReportTest.java)
+让一个任务先阻塞，再让另一个抛异常，验证快速失败后计数总和与输入数相同、首个失败保留原异常。
+未经同步时，其他任务可能在抛错前就被取消，不能按代码中的失败分支数预测 `FAILED` 的数量。

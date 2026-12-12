@@ -1,13 +1,10 @@
-**中文** | [**English**](../en/README.md)
+**中文** | [**English**](../../README.en.md)
 
 # Demo 文章索引
 
-这些文章跟随 `0.5.0` 版本，提供问题导向示例；公共契约以[完整使用指南](../../../docs/zh/user-guide.md)和[协作式取消说明](../../../docs/zh/reference/cooperative-cancellation.md)为准。
-
-## 推荐起点
-
-- [批量调用入门示例（详细）](articles/QUICK-START-5-minutes.md)
-- [批量调用最佳实践](articles/BATCH-best-practices.md)
+从[快速上手](../../../docs/zh/quickstart.md)开始，再读[批量调用实践](articles/BATCH-best-practices.md)。
+示例在[配套测试](../../src/test/java/demo/article)中运行。API 行为以[使用指南](../../../docs/zh/user-guide.md)
+及[取消参考](../../../docs/zh/reference/cooperative-cancellation.md)为准。
 
 ## 取消与超时
 
@@ -28,15 +25,15 @@
 
 - [C1. 固定线程池嵌套等待风险](articles/C1-thread-pool-deadlock.md)
 - [C2. Cached 与 Fixed 线程池](articles/C2-cached-vs-fixed-pool.md)
-- [E1. 一次提交导致队列洪峰](articles/E1-queue-flooding.md)
-- [E2. 提交循环与业务线程隔离](articles/E2-submitter-pool-offloading.md)
+- [E1. 队列堆积](articles/E1-queue-flooding.md#backlog) ·
+  [E2. 补交任务与死锁](articles/E1-queue-flooding.md#refill) ·
+  [I3. 滑动窗口与信号量](articles/E1-queue-flooding.md#permits)
 - [F1. CPU 密集任务排队](articles/F1-cpu-task-queuing.md)
-- [I3. 滑动窗口与信号量](articles/I3-sliding-window-vs-semaphore.md)
 
 ## 监控与集成
 
-- [G1. 完成快照监控](articles/G1-completion-future-monitoring.md)
-- [G2. 批量结果报告](articles/G2-batch-result-report.md)
+- [G1. 统计耗时](articles/G1-completion-future-monitoring.md#timings) ·
+  [G2. 统计全部结果](articles/G1-completion-future-monitoring.md#counts)
 - [G4. 命名线程池](articles/G4-named-executor-pool.md)
 - [G5. 批量 HTTP 调用](articles/G5-batch-http-calls.md)
 - [G6. 数据库分片查询](articles/G6-batch-db-query.md)
