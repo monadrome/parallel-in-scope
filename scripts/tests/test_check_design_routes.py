@@ -46,6 +46,16 @@ class DesignRoutesTest(GateCase):
                     prose="### Invariant owners\n| Exit | [Exit](contract.md#exit) |\n")
         self.assertIn("duplicate invariant: exit", self.check().stderr)
 
+    def test_indented_heading_cannot_duplicate_an_owner(self):
+        self.write("design/contract.md", self.EXIT_HEADING + "   " + self.EXIT_HEADING)
+        self.owners("| Exit | [Exit](contract.md#exit) |\n")
+        self.assertIn("duplicate invariant: exit", self.check().stderr)
+
+    def test_extra_empty_cells_do_not_shift_ownership(self):
+        self.write("design/contract.md", self.EXIT_HEADING)
+        self.owners("|| Exit | [Exit](contract.md#exit) ||\n")
+        self.assertIn("expected one invariant owner", self.check().stderr)
+
     def test_only_visible_owner_rows_and_headings_count(self):
         heading = self.EXIT_HEADING
         row = "| Exit | [Exit](contract.md#exit) |\n"

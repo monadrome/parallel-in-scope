@@ -102,6 +102,9 @@ makes the decision visible before the cascade reaches its future.
 | `PROPAGATED_CANCELLED` | `DEADLINE_EXCEEDED` when `originState()` is `TIMEOUT`, otherwise `CANCELLED_BY_PARENT_SCOPE` |
 | `RUNNING`/`COMPLETED` (no framework path committed) | the caller-supplied `whenUncommitted` |
 
+`originState()` follows `PROPAGATED_CANCELLED` links to the first non-propagated state.
+This preserves timeout attribution across multiple ancestors.
+
 For a group member, `TaskGroup.memberCancellation` checks the member's own `TIMEOUT`
 first (`DEADLINE_EXCEEDED`), otherwise applying the table to the group token. A batch
 element uses the batch token. The fallback depends on how the future settled.
@@ -121,7 +124,10 @@ group token again at convergence.
 
 ### 8.5 close and execution exit <a id="close-and-execution-exit" data-invariant></a>
 
-Package-private `close()` guarantees member future completion. Its grace bounds the wait
+The contract requires package-private `close()` to guarantee member future completion.
+There is a potential implementation gap when a concurrent canceller wins the token
+transition and pauses before cascading to members. A repeated cancellation request
+does not itself prove the cascade has finished. Close grace bounds the wait
 for execution exit. It gives no guarantee of observation publication. The synchronous
 `runAll()` path reuses the grace calculation in `finish()`.
 
@@ -131,7 +137,8 @@ for execution exit. It gives no guarantee of observation publication. The synchr
   the `structuralParent` chain and does not only look at the innermost current context; task
   code that needs to terminate its own group should throw a business exception and go through
   fail-fast (the public surface has no direct-cancel entry for the current group);
-- with unfinished members present: equivalent to cancelling (idempotently) the group token;
+- if the convergence report is unfinished, request cancellation of the group token idempotently,
+  even if ordinary members have settled and the terminal combine is still running;
   cancellation races the [execution claim](task-termination-and-scope.md#execution-claim) synchronously;
 - after cancellation propagation returns, wait for all members (including the terminal combine)
   to exit execution within the **close grace** budget. Close grace is a cleanup budget: when
@@ -146,7 +153,7 @@ for execution exit. It gives no guarantee of observation publication. The synchr
   restored, and the method returns; if already interrupted on entry, the cancellation is
   completed first, the wait is skipped, and the flag is preserved; `close()` declares no new
   checked exception;
-- if every member future is already terminal, cancellation has no effect. An empty group
+- if the convergence report is done, skip the cancellation request. An empty group
   or a group with no outstanding executions needs no wait. Even after `CLOSED`, each
   idempotent call can still wait for an execution that remains `CLAIMED`. Future
   completion MUST NOT discard the execution state or its wait signal;

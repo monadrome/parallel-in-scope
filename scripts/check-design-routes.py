@@ -14,7 +14,7 @@ INLINE_CODE_RE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from proposal_md import NAME_RE, SUMMARY_RE, tracked_top_level_design_documents, unfenced_lines  # noqa: E402
-INVARIANT_RE = re.compile(r'#{1,6} +.+<a id="([a-z0-9-]+)" data-invariant></a> *')
+INVARIANT_RE = re.compile(r' {0,3}#{1,6}[ \t]+.+<a id="([a-z0-9-]+)" data-invariant></a> *')
 BETA_TAG = "[beta]"
 BETA_MARKER_RE = re.compile(r"^>\s*Stability:\s*beta\b", re.MULTILINE)
 
@@ -114,12 +114,13 @@ def invariant_routes(text: str, errors: list[str]) -> set[str]:
     registered = set()
     in_owners = False
     for number, line in unfenced_lines(text):
+        line = re.sub(r"^ {1,3}", "", line).rstrip()
         if line.startswith("#"):
             in_owners = line.partition(" <a ")[0].strip() == "### Invariant owners"
         if not in_owners or not line.startswith("|") or line in ("| Decision | Owner |", "|---|---|"):
             continue
         source = f"design/AGENTS.md:{number}"
-        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        cells = [cell.strip() for cell in line.removeprefix("|").removesuffix("|").split("|")]
         link = LINK_RE.fullmatch(cells[1]) if len(cells) == 2 else None
         if not cells[0] or not link:
             errors.append(f"{source}: expected one invariant owner for a named decision")
