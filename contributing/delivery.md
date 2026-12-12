@@ -62,7 +62,7 @@ delete its branch once the pushed tip contains the change.
   static-analysis, and packaging jobs. The hidden-contract job follows the root Context Loading
   exception for `verification/contract-tests/`. Documentation-only changes follow Local Verification
   instead of running Java jobs. Fix a failure in a follow-up commit and rerun the affected
-  job before pushing. Local preflight does not replace remote CI.
+  job before pushing. Remote checks still run under the repository's workflows.
 - **Documentation lifecycle:** delivery includes maintained documentation and in-flight
   proposals. Before landing/retiring proposals or committing/deleting analysis, read
   [documentation maintenance](documentation.md) and `design/proposal-lifecycle.md`.
@@ -148,7 +148,7 @@ and test assumptions are the blind spot this gate addresses.
   history alone.
   Runner branches (`auto/issue-*`) follow
   [issue automation](../design/issue-automation.md#execution-and-gates). Before each
-  push to the branch, PR refresh, review hand-off, and CI watch:
+  push to the branch, PR refresh, review hand-off, and requested CI watch:
   1. Fetch the development line and the PR branch, record the remote head SHA, and run the
      ownership check. Integrate any remote commit missing locally, then confirm the recorded
      SHA is an ancestor of the local head. Stop and report without pushing when the check, the
@@ -167,19 +167,24 @@ and test assumptions are the blind spot this gate addresses.
      rules say so. Any
      unpushed commit made after a conflict review, such as a fix for a failed check, returns to
      step 3, so the review covers the head that is pushed.
-  5. Rerun the ownership check on the final head; stop on failure. Push with
-     `git push --force-with-lease=<branch>:<recorded remote head SHA>`, monitor CI for the new
-     head, then refresh the PR description.
+  5. Rerun the ownership check on the final head and stop on failure. Push with
+     `git push --force-with-lease=<branch>:<recorded remote head SHA>`, then refresh the PR
+     description with the verification results available for the new head.
 
   This rule authorizes that lease-guarded force push for agent-owned branches only.
 - **Unattended issue runner:** in `scripts/issue-agent.py` sessions, commit locally only. The
   runner pushes `auto/issue-*`, opens a PR into the current development line, and merges only
   after its own gates. Read `design/issue-automation.md`; this branch overrides direct push.
   Agent PRs never target `main`.
-- **CI monitoring:** after a direct or PR push, monitor every required check to terminal status
-  for that pushed `head_sha` only (`python3 scripts/watch-delivery-ci.py <sha>`). Wait through
-  queued/running jobs; inspect and fix failures, push the fix, and monitor the new tip. Apply
-  environment-specific fixes here when local preflight could not expose them. A later SHA
-  from another delivery is not yours to watch, retry, or fix. A required check that an external
-  blocker keeps from passing after a retry is reported as blocked with its exact cause; a check
-  that fails on the change is fixed, never handed off.
+- **Remote CI:** for direct pushes and PRs, the required local preflight, reviews and delivery
+  steps are sufficient. Waiting for every remote run adds time and cost after local verification.
+  Pending or unobserved remote checks alone do not hold a PR in draft or delay the final
+  report. Existing merge and release gates still apply.
+  - If you are still working when roughly 20 minutes or more have elapsed since your push,
+    prefer one status check for that exact commit. Use an available result from the PR if it
+    covers that commit. Do not wait, set a timer or poll to reach this point.
+  - Report local results separately from any remote status observed. Report known failures
+    and fix those caused by the change. Never watch, retry or fix a different delivery's checks.
+  - Only when the user requests a watch, run `python3 scripts/watch-delivery-ci.py <sha>`
+    through completion for the pushed commit. After a fix, watch the new tip. Retry an
+    external failure once and report any remaining blocker with its cause.

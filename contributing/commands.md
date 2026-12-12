@@ -24,7 +24,8 @@ python3 scripts/check-verification-integrity.py  # test weakening and verificati
 python3 scripts/process-metrics.py record --topic <topic> --route <route>  # delivery record; see verification/delivery-ledger.md
 python3 scripts/process-metrics.py report  # aggregate delivery records: review rounds, rule findings, gate failures
 scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # default core PIT partition; archives XML, log, monitor, metadata; verify batch coverage of changed classes
-python3 scripts/watch-delivery-ci.py <sha>  # watch the pushed tip's CI runs to a terminal result; attributes runs by head_sha
+gh run list --commit <sha>            # one status check for the pushed commit if still working after about 20 minutes
+python3 scripts/watch-delivery-ci.py <sha>  # watch to completion only when requested
 python3 scripts/check-project-baseline.py  # verify the development-line baseline is consistent
 ```
 

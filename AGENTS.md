@@ -111,7 +111,7 @@ python3 scripts/check-project-baseline.py
 ```
 
 The [command reference](contributing/commands.md) owns specialized checks, static analysis,
-metrics, and CI-watching commands.
+metrics, and optional remote CI checks.
 
 ## Design Decisions
 
@@ -157,12 +157,15 @@ completion.
 
 ## Verification And Completion
 
-A change is complete when every gate its routes name has passed, has a valid skip, or is still
-blocked by an external cause after a retry and reported with that cause for the maintainer to
-weigh (never a waiver: the gate keeps its blocked status, and a failure caused by the change is
-fixed instead); CI for the pushed head is terminal and passing; and the
-report names each decision made on the maintainer's behalf. Verification, commit, preflight,
-delivery, and CI-monitoring rules are in the [delivery rules](contributing/delivery.md).
+Complete the applicable local checks, reviews and delivery steps. Each required gate must pass,
+have a valid skip, or remain blocked by an external cause after a retry. Report blocked gates
+with their causes, fix failures caused by the change and name each decision made on the
+maintainer's behalf.
+
+For direct pushes and PRs, finish without waiting for remote CI, even if a local workflow
+normally waits. If still working about 20 minutes after a push, prefer one status check.
+Watch CI to completion only on request. See the [delivery rules](contributing/delivery.md)
+for verification, commits, preflight, delivery and remote CI.
 Conventional Commits and the `MUST:`/`MUST NOT:` body lines for contract changes are in
 Commit And Preflight there.
 
