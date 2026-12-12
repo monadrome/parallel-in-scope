@@ -42,14 +42,14 @@ TaskBatchResult<Account> batch = httpPar.map(
 List<Account> accounts = batch.valuesOrThrow();
 ```
 
-- **Inputs.** `map` takes a shallow immutable snapshot before preparing tasks. Keep non-concurrent
+- `map` takes a shallow immutable snapshot before preparing tasks. Keep non-concurrent
   collections unchanged during the copy. Null or empty input succeeds with no results. Null
   elements fail before execution. A null mapper fails before admission even for empty input.
-- **Mapper.** A JDK `Function` may return null. Handle checked exceptions inside it or use
+- The mapper is a JDK `Function` and may return null. Handle checked exceptions inside it or use
   a one-member group for a `Callable`.
-- **Deadline.** Choose `BatchOptions.timeout(name, positiveDuration)` or, inside a task,
+- Choose `BatchOptions.timeout(name, positiveDuration)` or, inside a task,
   `BatchOptions.inheritTimeout(name)`. The enclosing deadline caps either choice.
-- **Results.** `valuesOrThrow()` returns all values in input order or throws the
+- `valuesOrThrow()` returns all values in input order or throws the
   [scope failure](#scope-termination). For partial results read `results()`. For counts and the
   first failure use `terminationKindCounts()` and `failedTaskResult()`.
 
@@ -638,7 +638,6 @@ for (TaskExitObservation<Account> completion : batch.completions()) {
     if (completion == null) continue;         // not confirmed published before return
     metrics.record(
             completion.taskName(),
-            completion.successful() ? "ok" : "failed",
             completion.termination(),
             completion.waitTime(),
             completion.executionTime());

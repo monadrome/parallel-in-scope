@@ -578,7 +578,6 @@ for (TaskExitObservation<Account> completion : batch.completions()) {
     if (completion == null) continue;         // 返回前未确认发布
     metrics.record(
             completion.taskName(),
-            completion.successful() ? "ok" : "failed",
             completion.termination(),
             completion.waitTime(),
             completion.executionTime());
