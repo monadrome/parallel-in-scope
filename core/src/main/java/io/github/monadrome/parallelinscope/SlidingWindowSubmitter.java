@@ -225,6 +225,7 @@ final class SlidingWindowSubmitter<V> {
         private final AtomicBoolean settled = new AtomicBoolean();
         private final AtomicInteger refillCount = new AtomicInteger();
         private final SettableFuture<Integer> signal = SettableFuture.create();
+        private final Runnable onCompletion = this::onComplete;
         private @Nullable Throwable initialFailure;
 
         RefillDriver(List<? extends ExecutionPhaseHintFuture<V>> tasks, List<Task<V>> results) {
@@ -285,7 +286,7 @@ final class SlidingWindowSubmitter<V> {
             ExecutionPhaseHintFuture<V> task = tasks.get(index);
             if (index < start) {
                 try {
-                    fallbackSubmit(tasks, index, this::onComplete);
+                    fallbackSubmit(tasks, index, onCompletion);
                 } catch (Throwable failure) {
                     // Catching Throwable, not RuntimeException | Error: a hostile executor can
                     // sneak a checked failure through generics erasure, and every handoff failure
@@ -311,7 +312,7 @@ final class SlidingWindowSubmitter<V> {
                 return false;
             }
             try {
-                fallbackSubmit(tasks, index, this::onComplete);
+                fallbackSubmit(tasks, index, onCompletion);
                 refillCount.incrementAndGet();
                 return true;
             } catch (Throwable failure) {
