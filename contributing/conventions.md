@@ -129,3 +129,12 @@ Recheck these questions when touching the associated helper, rule or fixture.
 - Before 1.0 and after large core refactors, recheck internal comments against
   `verification/comment-burn-down-2026-11.md`. Include later edits and revisit
   which claims readers can infer from the current code.
+
+### Error Prone triage
+
+For new findings, reproduce diagnostics on the current
+tree before grouping fixes. Preserve intentional identity comparisons, queue
+boundaries, asynchronous failures, cancellation, runner handoff and test
+interleavings. A condition adapter can wake on one signal and the caller still
+owns the predicate loop. Mechanical replacement or global suppression can erase a
+contract test. Verify each batch and suppress only proven false positives.

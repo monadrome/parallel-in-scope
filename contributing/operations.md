@@ -84,3 +84,9 @@ Recheck these points against the release candidate before relying on a prior res
   the `zh-CN` redirects. Re-check by 2027-03 at the latest. If i18n support is
   still missing, choose between pinning the last Material release, splitting the
   build per locale, and another multilingual generator.
+
+## Public entry points
+
+Verify published site and demo entry points, repository
+description, homepage and topics, private vulnerability reporting, support
+and conduct channels. Reconcile guidance with public issues, PRs and history.
