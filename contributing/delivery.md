@@ -153,8 +153,9 @@ each push, PR refresh, review hand-off or requested CI watch. Runner branches (`
    for this task on this specific PR. A mention, a plan to merge or a shared Git identity
    is insufficient. Stay within the assigned task.
 2. **Branch changes.** Before editing the branch or rebasing its commits in any worktree,
-   also verify that the PR's head repository is this repository. Fetch the development line
-   and PR branch. Record the development tip and remote PR head SHA. Every commit in
+   verify that the PR's head repository, the fetch URL (`git remote get-url origin`) and the
+   sole push URL (`git remote get-url --push --all origin`) all identify this repository.
+   Fetch the development line and PR branch from `origin`. Record both tips. Every commit in
    `<development tip>..<recorded remote head SHA>` and `<development tip>..HEAD` on the PR
    branch must have this checkout's `user.email` as its author email.
 
