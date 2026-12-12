@@ -20,22 +20,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/**
- * E1. 一次性提交打满队列
- *
- * <p>演示问题：一次性向 FixedThreadPool 提交大量任务导致队列堆积。
- *
- * <p>演示解决：Par.map() 滑动窗口调度，队列深度始终受控。
- */
 class E1_QueueFloodingTest {
 
     private static final int TASK_COUNT = 100;
 
-    /**
-     * 问题复现：一次性提交大量任务，队列瞬间被打满。
-     *
-     * <p>使用 FixedThreadPool(2) 提交 100 个任务，所有任务立即入队， 队列深度接近 taskCount - poolSize。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void problem_queueFloodingWithBulkSubmit() throws Exception {
@@ -46,7 +34,6 @@ class E1_QueueFloodingTest {
             // Gate keeps all tasks blocked so the queue fills up
             CountDownLatch gate = new CountDownLatch(1);
 
-            // Submit all tasks at once — this is the problematic pattern
             for (int i = 0; i < TASK_COUNT; i++) {
                 pool.submit(() -> {
                     try {
@@ -57,16 +44,13 @@ class E1_QueueFloodingTest {
                 });
             }
 
-            // Give the pool threads time to pick up their tasks from the queue
             Thread.sleep(500);
 
-            // The queue is flooded: TASK_COUNT - poolSize tasks are waiting
             int queueSize = pool.getQueue().size();
             assertThat(queueSize)
                     .as("Queue should be flooded: %d tasks submitted, pool size %d", TASK_COUNT, poolSize)
                     .isGreaterThan(TASK_COUNT - poolSize - 5);
 
-            // Release all tasks so the test can finish
             gate.countDown();
             pool.shutdown();
             pool.awaitTermination(10, TimeUnit.SECONDS);
@@ -75,12 +59,7 @@ class E1_QueueFloodingTest {
         }
     }
 
-    /**
-     * 解决方法：Par.map() 滑动窗口调度，并发度始终受控。
-     *
-     * <p>使用 parallelism=2 提交 100 个任务，通过滑动窗口机制， 每次只有 parallelism 个任务在线程池中执行，其余等待前一个完成后才提交。 最大并发度不超过
-     * parallelism (+1 调度开销)。
-     */
+    /** 池容量大于窗口，峰值并发因而能反映窗口的限制。 */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void solution_slidingWindowBoundedConcurrency() throws Exception {
@@ -117,7 +96,6 @@ class E1_QueueFloodingTest {
                     },
                     options);
 
-            // The synchronous result returns only after every execution has updated the measurements.
             assertThat(result.valuesOrThrow()).hasSize(TASK_COUNT);
             assertThat(maxConcurrency.get())
                     .as("Max concurrency should be bounded by parallelism=%d", parallelism)
