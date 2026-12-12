@@ -20,6 +20,36 @@ Keep the `Live contracts` and `In-flight proposals` headings and table shapes al
 `scripts/check-design-routes.py`. Keep analysis and deferred questions out of the tables. When revisiting a
 parked idea, read [deferred questions](decision-log.md#deferred-questions). Check `git status --short design/` for uncommitted analysis inputs.
 
+### Invariant owners <a id="invariant-owners"></a>
+
+Start with the decision that can change. Each row points to its full rule. When several
+decisions interact, follow the relevant rows together. Use the live contracts below for
+local effects, exceptions and related decisions.
+
+| Decision | Owner |
+|---|---|
+| Can settlement, execution exit or observation publication happen first? | [Completion layers](task-termination-and-scope.md#completion-layers) |
+| Can this prepared task still enter user code or release its slot? | [Execution claim](task-termination-and-scope.md#execution-claim) |
+| Which failures must be recorded before settling a handoff? | [Prepared submission](task-group-submission.md#prepared-submission) |
+| What counts as exit for externally owned execution? | [Adopted sources](task-group-adopted-futures.md#adopted-exit) |
+| Which cancellation inputs must be wired before handoff? | [Binding](cancellation-propagation.md#bind-protocol) |
+| Who commits cancellation and starts propagation? | [Token commit](cancellation-propagation.md#token-commit) |
+| Does a non-success stop siblings? | [Join policy](cancellation-propagation.md#join-policy) |
+| Which clock and arithmetic govern deadlines? | [Deadline clock domain](cancellation-propagation.md#deadline-clock-domain) |
+| Which member timers bind or escalate? | [Group deadlines](task-group-cancellation.md#group-deadline) |
+| Who preserves the waiting caller’s interrupt flag? | [Caller interruption](interruption-contract.md#caller-interruption) |
+| When can cancellation interrupt a runner? | [Interrupt delivery](interruption-contract.md#cancel-interrupt-delivery) |
+| Does a signal count as failure or cancellation, and with which reason? | [Token mapping](task-group-cancellation.md#outcome-attribution-mapping) |
+| When does a batch element pin its outcome? | [Settle attribution](batch-settle-attribution.md#settle-attribution) |
+| Which attribution reaches public observations? | [One task outcome](task-termination-and-scope.md#single-attribution) |
+| Which task or token decides the primary scope result? | [Scope termination](task-termination-and-scope.md#scope-termination) |
+| When do winners or misses decide a race? | [Race decision](batch-race.md#race-decision) |
+| Who publishes the internal group result and when? | [Group convergence](task-group-lifecycle.md#group-convergence) |
+| What freezes when a synchronous call runs out of cleanup time? | [Public return](synchronous-scope-exit.md#decision-and-boundaries) |
+| What does closing an internal group cancel and await? | [Group close](task-group-cancellation.md#close-and-execution-exit) |
+| What must be visible after an explicit execution-exit wait? | [Exit wait](task-termination-and-scope.md#exit-wait) |
+| When has a closed runtime drained? | [Runtime quiescence](task-group-lifecycle.md#runtime-quiescence) |
+
 ## Live contracts
 
 ### TaskGroup (independent parallel task groups)
@@ -29,7 +59,7 @@ parked idea, read [deferred questions](decision-log.md#deferred-questions). Chec
 | [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md) | Group declaration: the one-shot typed draft and `TaskKey<T>` reads; read when changing how groups are declared |
 | [synchronous-scope-exit.md](synchronous-scope-exit.md) | Synchronous exit of `runAll`/`map`: results, aggregate reads, cleanup, log levels of late failures; read when changing scope return or late-failure logging |
 | [task-group-api-and-options.md](task-group-api-and-options.md) | Group/Batch boundary, option and result types; read when adding an option or changing result shapes |
-| [task-group-lifecycle.md](task-group-lifecycle.md) | Group object and context lifecycles, TTL boundaries, the three parents, state machine; read when changing group runtime state or member TTL capture |
+| [task-group-lifecycle.md](task-group-lifecycle.md) | Group state, three parents, TTL capture and runtime shutdown. Read for group convergence, parent resolution or service retention |
 | [task-group-submission.md](task-group-submission.md) | Freeze and uniform submission, rejection, the shared kernel; read when changing admission or handoff |
 | [task-group-cancellation.md](task-group-cancellation.md) | Group token topology, fail-fast, deadlines, members that skip bind, `originState()` attribution; read when changing group cancellation or timeouts |
 | [task-group-observability-and-verification.md](task-group-observability-and-verification.md) | Group observation snapshots, executor-wait rules, invariants; read when changing group observation or races |
@@ -38,7 +68,7 @@ parked idea, read [deferred questions](decision-log.md#deferred-questions). Chec
 | [batch-terminal-combine.md](batch-terminal-combine.md) | `Par.mapAndCombine` combine invariants; read when changing the batch combine's lifecycle or attribution |
 | [batch-settle-attribution.md](batch-settle-attribution.md) | Batch elements attributed when they settle; read when changing how batch outcomes freeze |
 | [task-group-adopted-futures.md](task-group-adopted-futures.md) | Group members adopting external futures; read when changing `adopt` ownership, cancellation, or values |
-| [task-termination-and-scope.md](task-termination-and-scope.md) | Task and scope termination model, the single primary termination of a Batch or Group; read when changing termination, claims, or primary-termination selection |
+| [task-termination-and-scope.md](task-termination-and-scope.md) | Batch and Group lifetime events, claims, explicit exit waits and result attribution. Read for ordering or guarantees across these events |
 
 Related decisions (load only when the task touches the corresponding decision background or boundary):
 

@@ -14,6 +14,7 @@ INLINE_CODE_RE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from proposal_md import NAME_RE, SUMMARY_RE, tracked_top_level_design_documents, unfenced_lines  # noqa: E402
+INVARIANT_RE = re.compile(r'#{1,6} +.+<a id="([a-z0-9-]+)" data-invariant></a> *')
 BETA_TAG = "[beta]"
 BETA_MARKER_RE = re.compile(r"^>\s*Stability:\s*beta\b", re.MULTILINE)
 
@@ -91,6 +92,51 @@ def check_beta_markers(text: str, documents: set[PurePosixPath]) -> list[str]:
     return errors
 
 
+def check_invariant_owners(text: str, documents: set[PurePosixPath]) -> list[str]:
+    """Match the decision index to the sections declaring shared invariants."""
+    errors = []
+    definitions = {}
+    for document in sorted(documents):
+        path = ROUTE_DOC.parent / document
+        if not path.is_file():
+            continue
+        for number, line in unfenced_lines(path.read_text(encoding="utf-8")):
+            match = INVARIANT_RE.fullmatch(INLINE_CODE_RE.sub("", line))
+            if not match:
+                continue
+            key = match[1]
+            if key in definitions:
+                errors.append(f"design/{document}:{number}: duplicate invariant: {key} (also in {definitions[key]})")
+            definitions[key] = f"{document}#{key}"
+
+    decisions = set()
+    registered = set()
+    in_owners = False
+    for number, line in unfenced_lines(text):
+        if line.startswith("#"):
+            in_owners = line.partition(" <a ")[0].strip() == "### Invariant owners"
+        if not in_owners or not line.startswith("|") or line in ("| Decision | Owner |", "|---|---|"):
+            continue
+        source = f"design/AGENTS.md:{number}"
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        link = LINK_RE.fullmatch(cells[1]) if len(cells) == 2 else None
+        if not cells[0] or not link:
+            errors.append(f"{source}: expected one invariant owner for a named decision")
+            continue
+        decision, target = cells[0], link[2]
+        if decision in decisions:
+            errors.append(f"{source}: duplicate decision: {decision}")
+        decisions.add(decision)
+        if target in registered:
+            errors.append(f"{source}: duplicate owner row: {target}")
+        registered.add(target)
+
+    declared = set(definitions.values())
+    errors.extend(f"design/AGENTS.md: unregistered invariant: {key}" for key in sorted(declared - registered))
+    errors.extend(f"design/AGENTS.md: not an invariant owner: {key}" for key in sorted(registered - declared))
+    return errors
+
+
 def check_adr_ids() -> list[str]:
     adr_root = ROOT / "adr"
     if not adr_root.is_dir():
@@ -145,6 +191,7 @@ def main() -> int:
         if len(target.parts) == 1 and target.suffix == ".md" and target.name != "AGENTS.md"
     )
     errors.extend(check_beta_markers(text, live_documents))
+    errors.extend(check_invariant_owners(text, live_documents))
     for document in sorted(live_documents):
         path = ROUTE_DOC.parent / document
         if not path.is_file():

@@ -142,9 +142,8 @@ any resolution result or execution behavior):
 - a group declared with `groupInheriting` requires an outer scoped task at the submission site,
   otherwise the submission fails as a whole during run preparation (`IllegalArgumentException`,
   no result object; the v0.3 redesign's supplementary ruling — no group, future, or token is
-  produced, and no code executes); member-level `inheritTimeout()` resolves to the group
-  deadline, and a member's explicit timeout is truncated by the group deadline (`min(own
-  request, parent cap)`);
+  produced, and no code executes). Apply the [member deadline rules](task-group-cancellation.md#group-deadline)
+  to both inherited and explicit timeouts;
 - a member's diagnostic name is always its declaration name;
 - member options MAY be omitted: the `par(key, par, taskCode)` overload without options is
   equivalent to passing `TaskOptions.inheritTimeout()`. Omitting relaxes no constraint — a
@@ -156,9 +155,8 @@ any resolution result or execution behavior):
   nested submissions (`Par.map`, nested groups) read the nested submission's own options;
 - options hold no run state and are safe to reuse; options carrying a request source
   deliberately hold that source and therefore have request lifetime — they are not required to
-  clear automatically after execution. Group completion observation is carried by `runAll()`'s
-  synchronous return; there is no registration entry for group completion callbacks, and
-  options do not carry callback registration either;
+  clear automatically after execution. Options carry no
+  [group completion callbacks](task-group-observability-and-verification.md#group-completion-observation);
 - validation timing: `Par` is resolved at declaration — the draft stores the resolved
   owner-bound `Par`, there is no "resolve the executor by registered name at submit time" path,
   and a Par not belonging to the owner `ParRuntime` fails at declaration; site-dependent
@@ -204,49 +202,19 @@ Historical source: `proposal:P0025` (`P0025-workload-fit-diagnostics`; the same-
 
 ### 3.3 Result types
 
-A task's current logical termination value is `TaskTermination<T>`, and synchronous
-Batch/Group results expose the same value through `ImmediateResult<T>`'s `termination()`
-projection:
+Use the [public result contract](synchronous-scope-exit.md#public-results) for
+`TaskGroupResult<R>` accessors, nullable success, non-success throwables, normalization,
+aggregate failure priority and throwing reads. Group results have these additional
+constraints.
 
-```text
-Success(value)
-Failed(FailureCause)
-Cancelled(CancellationReason)
-```
-
-`FailureCause` distinguishes `USER_CODE_FAILURE` from `SUBMISSION_REJECTED` and keeps the
-original exception; `CancellationReason` distinguishes caller, parent scope, deadline,
-fail-fast, and member, and carries a source identity. A termination does not report whether
-user code ran; the execution claim stays internal.
-
-Frozen task results read `TaskTermination<T>`'s `kind()`, `failureCause()`,
-and `cancellationReason()`; the kind is only `SUCCESS`, `FAILED`, or
-`CANCELLED`. Scope aggregates read `ScopeTermination`.
-
-The full model is in the [task termination and scope reason contract](task-termination-and-scope.md).
-
-`TaskGroupResult<R>`'s accessor surface takes [synchronous exit contract](synchronous-scope-exit.md#public-results)
-as its single source of truth.
-
-Member completion snapshots are unified as `TaskExitObservation`, shared by batch elements and
-group members. Member snapshots in group results are rebuilt from completion signals, retaining
-real success values and final times; `taskIndex()` is always 0 for group members, and
-`taskName()` is the member declaration name.
-
-Requirements:
-
-- Maps output stably in declaration order and are declared as `ImmutableMap`;
-- non-success member results always carry a throwable, and success results may be null; the
-  attribution, cancellation normalization, and group valuesResult recorded-failure-priority
-  rules are in [synchronous exit contract](synchronous-scope-exit.md#public-results) (not repeated here);
-- results store `TaskTermination` and the scope primary cause; the cause MUST NOT be
-  reverse-inferred from `Future.isCancelled()` alone;
-- member results carry only flattened read-only data and expose no engine plumbing such as
-  `MultiTaskContext`; after the completion snapshot, the runtime `TaskExecutionContext` MUST
-  NOT be installed as the current task again;
-- `runAll()` returns `TaskGroupResult` normally: a group's non-`SUCCESS` outcome is result
-  data, not expressed through exceptions (the aggregate-read exception rules are in [synchronous
-  exit contract](synchronous-scope-exit.md#public-results));
-- internal member futures keep ordinary Guava semantics: success returns the value, failure
-  throws `ExecutionException`, cancellation appears as cancelled; the public side sees only the
-  frozen `ImmediateResult` and the independent `TaskExitObservation` exit snapshots.
+- Return `TaskGroupResult` normally even on non-success. Store each
+  [task outcome](task-termination-and-scope.md#logical-termination) and the
+  [primary cause](task-termination-and-scope.md#scope-termination). Never infer the
+  cause from `Future.isCancelled()` alone.
+- Declare result maps as `ImmutableMap` and preserve declaration order.
+- Keep [member snapshots](task-group-observability-and-verification.md#member-snapshots)
+  free of engine objects such as `MultiTaskContext`. After taking the snapshot, the
+  runtime MUST NOT reinstall that `TaskExecutionContext` as current.
+- Internal member futures retain Guava semantics. Success returns the value, failure
+  throws `ExecutionException` and cancellation appears as cancelled. Only frozen
+  results and exit observations reach public callers.

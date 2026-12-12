@@ -53,10 +53,10 @@ group's run state; the members registry, convergence counting, and completion pu
 holds are specified normatively in §6. Its internal `CancellationToken` and its internal
 completion future are kernel-internal and are not public control entries.
 
-The `first completion reason` accepts member failure, deadline, group cancel/close, outer
-cancellation, and direct member cancellation. A single directly cancelled member cascades into
-cancelling the whole group (see
-[cancellation and attribution](task-group-cancellation.md#direct-member-cancellation)).
+[Scope termination](task-termination-and-scope.md#scope-termination) selects the reason.
+[Direct member cancellation](task-group-cancellation.md#direct-member-cancellation)
+depends on the join policy.
+
 The Group object stays alive while member completion callbacks or the internal completion
 future still reference it; it belongs to no physical thread.
 
@@ -67,10 +67,10 @@ Each frozen member needs an internal state record linking the member's identity,
 `TaskTermination` and failure. Keep it a private/package-visible inner class of `TaskGroup`, to
 avoid adding a public Context.
 
-The lifecycle runs from the submission's full-registration phase until the Group result is no
-longer referenced. A member may be cancelled before the user function starts; in that case the
-MemberState exists, but the `TaskExecutionContext` was never installed, and no
-`TaskExitObservation` observation event may be fabricated.
+Member data must survive from full registration through the lifetime of the Group result.
+For a library task cancelled before execution, keep the result and
+[skipped observation](task-termination-and-scope.md#completion-layers) without installing
+a current task or fabricating execution times. Frozen results retain only member data.
 
 ### 4.4 MultiTaskContext
 
@@ -98,11 +98,9 @@ brackets timing, the entry checkpoint, and the user callable and then restores t
 task. Inline or synchronous fallback therefore
 nests as `outer current -> member current -> outer current`.
 
-Observation-snapshot publication does not depend on the current thread context: a member's
-observation future is published by the confluence of two signals — future terminality and the
-task code's `EXITED`/`SKIPPED` — and the snapshot reads the `TaskExecutionContext` and token
-explicitly, so there is no window where "reading the context is misjudged as an already-
-completed member's structured child task".
+[Observation publication](task-termination-and-scope.md#completion-layers) reads the
+context and token explicitly. Installing the completed task as current would misidentify
+nested work in the observer as that task's structured child.
 
 ### 4.6 SubmissionScope
 
@@ -114,11 +112,9 @@ unit.
 
 ### 4.7 Executor-wait recording
 
-After all members and the combine are prepared successfully, the group records once into its
-owning `ParRuntime`'s executor wait graph that "the structural parent unit synchronously waits
-for each member and the combine"; a preparation failure records nothing, and membership is not
-a wait. Recording does not go through TTL and does not depend on any scope on the submitting
-thread; no group TTL MUST be added. The rules are in [task-graph.md](task-graph.md).
+[Group waits](task-group-observability-and-verification.md#group-waits) belong to the
+owning runtime. Recording uses neither TTL nor a submitting-thread scope. No group TTL
+MUST be added.
 
 ### 4.8 TTL boundaries
 
@@ -143,8 +139,8 @@ token, the deadline ceiling to its deadline — while explicitly set values alwa
 nesting under an enclosing scoped task therefore sets only the parent; a group member overrides
 the cancellation parent with the group token and the ceiling with the group deadline. The
 resolution also fixes the resolution clock reading and, for a unit without a cancellation
-parent, the root clock/scheduler pair (the pairing rules are §5.2 of the
-[cancellation propagation contract](cancellation-propagation.md)); the entry the unit is
+parent, the root clock/scheduler pair (the pairing rules are in the
+[deadline clock domain](cancellation-propagation.md#deadline-clock-domain)); the entry the unit is
 submitted through supplies diagnostic and graph state only, never a submission target.
 
 `resolve` MUST NOT accept public option types: each public type provides a package-private
@@ -177,7 +173,7 @@ single-used, so attribution is decided by the one and only submission site:
 ```text
 outerBatch = currentTask.multiTaskContext()
 
-group token parent        = outerBatch.cancellationToken
+group token parent        = outerBatch.cancellationToken (nonempty group)
 group deadline            = min(requested group deadline, outerBatch.deadline)
 
 member structural parent  = outerBatch
@@ -185,130 +181,58 @@ member token parent        = group token
 member deadline            = min(requested member deadline, group deadline)
 ```
 
-The Group itself is not a fictitious Batch, nor a node in the executor wait graph. The
-`outerBatch` synchronously waits for each member and combine — recorded as executor waits;
-members feeding the combine is a data dependency, not a wait; members have no relationships
-among themselves. If the Group was created on a request thread, there is no waiter and nothing
-is recorded. The rules are in [task-graph.md](task-graph.md).
+An [empty group](cancellation-propagation.md#deadline-clock-domain) keeps the clock domain
+without retaining a parent listener. The structural parent supplies the waiter for [group waits](task-group-observability-and-verification.md#group-waits).
+The [token hierarchy](task-group-cancellation.md#token-structure) propagates outer cancellation
+through the parent listener wired at construction, without polling. Apply the
+[committed reason mapping](task-group-cancellation.md#outcome-attribution-mapping)
+even when the outer scope times out or the group already committed its own state.
 
-An outer token's cancellation propagates as the group token's `PROPAGATED_CANCELLED` through
-the parent listener wired at token construction — not through polling. Convergence attribution
-reads `originState()` (walking the parent chain to the first non-propagated terminal state):
-an outer timeout attributes the Group's cancellation as `DEADLINE_EXCEEDED`; any other outer
-cancellation as `CANCELLED_BY_PARENT_SCOPE`. A recorded member failure still makes the scope
-termination `FAILED`, and a group token state committed first is not overwritten.
+## 6. State machine and completion conditions <a id="group-convergence" data-invariant></a>
 
-## 6. State machine and completion conditions
+The creating thread alone advances a draft in declaration order. Off-thread calls and
+advanced stages are rejected. Submission consumes the draft and creates an independent
+`RUNNING` group with a complete, immutable registry. Each member and the optional terminal
+combine counts toward `totalTasks`. An empty run with no combine has no callback to fire
+the barrier, so submission publishes `SUCCESS` immediately without a physical timer.
 
-`GroupDraft` is a single-use declaration object with stage guards (calls from an advanced stage
-or off the creating thread are rejected); only a running Group has a lifecycle:
+Each completion callback follows this order.
 
-```text
-Group:   RUNNING -----all members terminal--> CLOSED
-```
+1. Win the member's `counted` CAS once. Record its classification and update the member
+   success count without locks or external calls. Retain each task's identity for failure
+   selection at convergence.
+2. Trigger any combine submission or cancellation cascade under the
+   [join policy](cancellation-propagation.md#join-policy). Atomic, idempotent updates
+   allow reentrant completions without holding a lock during external calls.
+3. In `finally`, increment `completedTasks` exactly once, even when classification or an
+   external action throws an `Error`. Missing an increment would strand the barrier,
+   which checks exact equality. The read-modify-write chain publishes classifications
+   and timestamps to the sole thread that reaches `totalTasks`.
 
-- A draft advances only in declaration order on its creating thread and is invalidated after
-  submission;
-- each submission creates an independent run object;
-- the run object holds the complete, non-extensible member set from the start;
-- `CLOSED` only means every member future is terminal and the immutable results have been
-  published.
-
-The completion reason is derived once at convergence from the frozen member and combine
-terminations and the group token; its priority rules are owned by
-[task-termination-and-scope.md](task-termination-and-scope.md#scope-termination) (the first failure in
-declaration order outranks every cancellation; then success, a direct member cancellation, the
-caller's cancellation, and the token's committed state).
-
-Rules:
-
-- under `JoinPolicy.FAIL_FAST` a non-success member outcome cancels the other unfinished members;
-  under `JoinPolicy.AWAIT_ALL` it ends only that member
-  ([cancellation-propagation.md](cancellation-propagation.md#join-policy));
-- `SUCCESS` can be fixed only when every frozen member succeeded;
-- under `JoinPolicy.FAIL_FAST` a single directly cancelled member cascades immediately: the group
-  token is cancelled first, then the remaining unfinished members' tokens;
-- the completion reason never depends on completion order, including when the group converges
-  while the group token is still `RUNNING` (member observers fire before the group bind
-  callback);
-- `CLOSED` is published only by the counting barrier's winning thread: the read-modify-write
-  that increments `completedTasks` to `totalTasks`;
-- convergence is decided by the counting barrier: when a member or combine goes terminal,
-  `completedTasks` is atomically incremented once, and the unique thread observing the count
-  reach `totalTasks` fixes the completion reason and publishes `CLOSED`; that read-modify-write
-  also publishes each task's classification and timestamps to the converging thread, so the
-  snapshot needs no extra mutual exclusion; the barrier of an empty group with `totalTasks == 0`
-  does not fire, and the submit path converges it explicitly as `SUCCESS`;
-- the Group reason may be fixed first, but the internal completion future must still wait for
-  every member future to go terminal;
-- an empty group completes as `SUCCESS` immediately after submission, starting no physical
-  deadline timer;
+That thread alone fixes the [primary termination](task-termination-and-scope.md#scope-termination)
+and publishes `CLOSED` once, without further mutual exclusion. Member callbacks can precede
+the group bind callback, so the group token may still be `RUNNING`. Even if the deciding
+event is already known, the internal completion must wait for every frozen task future
+to settle. Publish the aggregate values future before the immutable convergence report.
 
 ### 6.1 The three terminal states and the execution-exit wait
 
-A task's logical termination is frozen separately by `TaskTermination`; the execution claim is
-linearized by `ExecutionRecord`'s `UNCLAIMED -> CLAIMED` CAS. A cancellation happening after
-the claim leaves the record `CLAIMED` until execution exits; only a cancellation that wins
-`UNCLAIMED -> SKIPPED` prevents user code from starting.
-`ExecutionPhaseHintFuture.phase()` is diagnostic only and cannot substitute for this CAS.
+`CLOSED` certifies internal convergence. The [completion layers](task-termination-and-scope.md#completion-layers)
+can leave tasks unwinding or observations unavailable at that point. Distinguish
+[private close](task-group-cancellation.md#close-and-execution-exit), the
+[explicit wait](task-termination-and-scope.md#exit-wait) and
+[public freezing in `finish()`](synchronous-scope-exit.md#decision-and-boundaries)
+when choosing what a caller may rely on.
 
-Distinguish the three terminations (close semantics in
-[cancellation and attribution](task-group-cancellation.md#close-and-execution-exit)):
-
-1. **Future completion**: the member future already has an immutable terminal state;
-   `CLOSED`/convergence promises only up to this layer;
-2. **Execution exit**: the user Callable has returned or thrown and completed its finally;
-   tracked by the per-task pre-registered atomic state machine
-   (`UNCLAIMED -> CLAIMED -> EXITED` / `UNCLAIMED -> SKIPPED`) and the shared execution-exit future
-   signal; slots are pre-registered before any task submission (including out-of-window tasks
-   and the terminal combine); the normal path publishes `EXITED` after the user task code's
-   finally completes, with the outer future's finally as backstop; entering `EXITED` or
-   `SKIPPED` each releases the slot exactly once;
-3. **Observation-snapshot publication**: a member's observation future completes as a terminal
-   `TaskExitObservation` snapshot after the confluence of the two signals — future terminality
-   and execution exit; it does not run inside the task code's finally and is outside the
-   execution-exit scope. A package-private `awaitExecutionExit(...) == true` additionally waits
-   for the observation-publication barrier, guaranteeing snapshots are already available; the
-   public `TaskGroupResult.executionExitConfirmed()` expresses only layer 2 (execution exit),
-   while final observations are given by the availability of `members()`/`terminal()` with
-   missing entries omitted — the two are not the same fact.
-
-`close()` (package-private; `runAll()`'s synchronous cleanup reuses the same budget rule through
-`finish()`) guarantees layer 1, and waits for layer 2 within the close grace
-(`GroupStart.closeGrace(Duration)`, derived from the effective deadline remaining at close time
-when unconfigured); when the grace is exhausted, the unexited tasks' names are recorded at
-WARN. Layer 3 is outside the close guarantee. Nested scopes are each responsible for their own
-exit: an outer task code returning does not mean the child groups or Batches it created have
-exited. The terminology uniformly uses "future completion" and "execution exit"; mixing in
-"work terminality" is forbidden.
-
-The Group registry is fully constructed before publication and read-only thereafter; completion
-reasons and count transitions use atomic operations and hold no locks. A member future's
-completion callback first updates the small state (classification, success count, first-failure
-name), then performs external actions (cascade cancellation, combine submission, fail-fast),
-and finally increments the convergence barrier `completedTasks` atomically once: the unique
-thread observing the count reach `totalTasks` fixes the completion reason and publishes
-`CLOSED`, and that read-modify-write also publishes each task's classification and timestamps
-to the converging thread. The count increment MUST run in that callback's `finally` — the
-barrier compares for exact equality, and once a task's increment is skipped because an external
-action threw an `Error`, the completion future can never complete.
-
-External calls such as cancelling futures and submitting the combine all execute after the
-small state update, preventing reentrancy and long occupancy; they rely on no mutual exclusion,
-and reentrancy safety is guaranteed by the idempotence of the atomic state (see
-invariant 13 of the [concurrency invariants](task-group-observability-and-verification.md#concurrency-invariants)).
-
-## 12. ParRuntime shutdown and resource ownership
+## 12. ParRuntime shutdown and resource ownership <a id="runtime-quiescence" data-invariant></a>
 
 - A declaration draft is created by the owner `ParRuntime`'s
   `group(...)`/`groupInheriting(...)` and bound to that instance (decision D3): member `Par`s
   are validated to belong to the same owner at declaration time; creation does not check the
   ParRuntime's open/closed state and does not retain it long-term; after the owner closes, the
   draft is still an ordinary object, but new submissions fail;
-- a submission's freeze, run-object creation, and full member admission must pass through one
-  `ParRuntime.whileOpen()` as a whole, so a submit either admits the complete group ahead of
-  close at the linearization point or is rejected completely; no partially admitted member set
-  may occur;
+- [Group admission](task-group-submission.md#group-admission) is all or nothing with
+  respect to close;
 - after a submit completes admission, even if the ParRuntime closes afterwards, the frozen
   members must still complete cancellation, timeout, observation publication, and result
   convergence;
@@ -316,9 +240,16 @@ invariant 13 of the [concurrency invariants](task-group-observability-and-verifi
   retain helper may be added, but timer/submitter/maintenance services must not be closed
   early;
 - a Group creates and closes no business executor;
-- `ParRuntime.close()` does not block and does not close registered executors;
-  `awaitQuiescence(Duration)` waits for the topology to drain completely — no admission in
-  progress, no incomplete futures, all admitted executions exited, and framework services
-  closed — where execution exit is tracked independently of future terminality (see
-  [cancellation and attribution](task-group-cancellation.md#close-and-execution-exit));
 - the Group deadline uses the ParRuntime-owned scheduler.
+
+`ParRuntime.close()` is idempotent and nonblocking. It stops admission without cancelling
+admitted work or closing registered executors. `awaitQuiescence(Duration)` succeeds only
+after close, with no admission in progress, no retained incomplete futures, every admitted
+[execution slot](task-termination-and-scope.md#execution-claim) released and framework
+services shut down. Track exit independently by submission even after synchronous return.
+Neither `inFlight()` nor independent snapshot counters prove this conjunction.
+
+Check for a null timeout (`NullPointerException`) before interruption, then check
+quiescence. Interruption before or during the wait throws `InterruptedException` and
+clears the flag. A nonpositive timeout checks once. Otherwise return false on timeout,
+including when the runtime remains open.

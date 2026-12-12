@@ -21,6 +21,54 @@ class DesignRoutesTest(GateCase):
     def routes(self, live="| [contract](contract.md) | Contract |\n", proposals="", prose=""):
         self.write("design/AGENTS.md", f"# Routes\n{prose}\n## Live contracts\n{live}\n## In-flight proposals\n{proposals}")
 
+    def owners(self, rows):
+        self.routes(prose="### Invariant owners\n\n| Decision | Owner |\n|---|---|\n" + rows)
+
+    def test_owner_survives_heading_rename_but_not_a_silent_retarget(self):
+        self.write("design/contract.md", '## Renamed <a id="exit" data-invariant></a>\n'
+                                         '## Different rule <a id="wait"></a>\n')
+        self.owners("| When is execution over? | [Exit](contract.md#exit) |\n")
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.owners("| When is execution over? | [Exit](contract.md#wait) |\n")
+        errors = self.check().stderr
+        self.assertIn("unregistered invariant: contract.md#exit", errors)
+        self.assertIn("not an invariant owner: contract.md#wait", errors)
+
+    def test_shared_invariant_cannot_have_two_definitions(self):
+        heading = '## Exit <a id="exit" data-invariant></a>\n'
+        self.write("design/contract.md", heading)
+        self.write("design/other.md", heading)
+        self.git("add", "design/other.md")
+        self.routes(live="| [A](contract.md) | First |\n| [B](other.md) | Second |\n",
+                    prose="### Invariant owners\n| Exit | [Exit](contract.md#exit) |\n")
+        self.assertIn("duplicate invariant: exit", self.check().stderr)
+
+    def test_only_visible_owner_rows_and_headings_count(self):
+        heading = '## Exit <a id="exit" data-invariant></a>\n'
+        row = "| Exit | [Exit](contract.md#exit) |\n"
+        self.write("design/contract.md", heading)
+        self.owners("<!--\n" + row + "-->\n~~~\n" + row + "~~~\n")
+        self.assertIn("unregistered invariant: contract.md#exit", self.check().stderr)
+        self.write("design/contract.md", "```\n" + heading + "```\n")
+        self.owners(row)
+        self.assertIn("not an invariant owner: contract.md#exit", self.check().stderr)
+
+    def test_two_questions_must_not_register_the_same_target_twice(self):
+        self.write("design/contract.md", '## Exit <a id="exit" data-invariant></a>\n')
+        self.owners("| Exit | [Exit](contract.md#exit) |\n| Wait | [Exit](contract.md#exit) |\n")
+        self.assertIn("duplicate owner row: contract.md#exit", self.check().stderr)
+
+    def test_decision_requires_exactly_one_owner(self):
+        self.write("design/contract.md", '## Exit <a id="exit" data-invariant></a>\n'
+                                         '## Wait <a id="wait" data-invariant></a>\n')
+        self.owners("| Exit | [Exit](contract.md#exit) |\n| Exit | [Wait](contract.md#wait) |\n")
+        self.assertIn("duplicate decision: Exit", self.check().stderr)
+        for target in ("", "`[Exit](contract.md#exit)`", "[A](contract.md#exit) [B](contract.md#wait)"):
+            with self.subTest(target=target):
+                self.owners(f"| Exit | {target} |\n")
+                self.assertIn("expected one invariant owner", self.check().stderr)
+
     def proposal(self, name="P0001-request.md", summary="## 摘要\n- Purpose and constraints\n"):
         self.write(f"design/proposal/{name}", f"# Proposal\n{summary}")
 
