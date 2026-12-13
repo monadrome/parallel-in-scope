@@ -68,7 +68,7 @@ class CheckEnglishDocsTest(unittest.TestCase):
         self.write("adr/0001-example.md", "# ADR\n交互\n")
         self.write("verification/pit.md", "# PIT\n交互\n")
         self.write("refactoring-review/AGENTS.md", "# Rules\n交互\n")
-        self.write(".agents/skills/example/SKILL.md", "# Skill\n交互\n")
+        self.write("contributing/example.md", "# Contributing\n交互\n")
         violations = docs.violations(self.root)
         self.assertEqual(len(violations), 5)
 

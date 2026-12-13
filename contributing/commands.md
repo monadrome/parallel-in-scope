@@ -1,0 +1,48 @@
+# Command Reference
+
+## Commands
+
+Use [the development branch](https://github.com/monadrome/parallel-in-scope/tree/dev/v0.6.0)
+for delivery metrics, CI monitoring and project baseline commands. Only that branch carries
+the associated scripts and `.agents/project-baseline.json`.
+
+Run from the repository root. These are the project's own checks; review tooling and agent
+skills are supplied by each contributor's workflow and are not part of this repository.
+
+```bash
+mvn test -Dtest='ClassName#methodName' # targeted test; replace class and method
+mvn test                              # all tests
+mvn spotless:apply                    # format Java sources
+mvn spotless:check                    # verify formatting without writing; CI runs this
+mvn clean verify                      # tests + package checks; not a release build
+mvn -Pspotbugs -Dmaven.test.skip=true verify  # opt-in SpotBugs High gate; not in default CI
+python3 scripts/check-doc-refs.py     # documentation must not depend on hashes or line numbers
+python3 scripts/check-adr.py          # ADR metadata fields and required sections
+python3 scripts/check-design-routes.py  # design route tables, proposal identity, beta markers
+python3 scripts/check-proposal.py     # proposal abstracts, id uniqueness across proposal/ and archive/, content bans
+python3 scripts/check-design-content.py [--strict]  # dated test/review evidence in live design contracts; warns, --strict fails; not in CI
+python3 scripts/check-local-links.py  # relative Markdown links resolve; no live links into design/archive/
+python3 scripts/check-english-docs.py  # English locations contain no Han characters
+python3 scripts/check-java-conventions.py  # new library-source convention violations; see verification/java-conventions.md
+python3 scripts/check-verification-integrity.py  # test weakening and verification-infrastructure protection; see verification/verification-integrity.md
+python3 scripts/process-metrics.py report  # read existing delivery records
+python3 scripts/process-metrics.py record --topic <topic> --route <route>  # only for an explicitly requested workflow evaluation
+scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # default core PIT partition; archives XML, log, monitor, metadata; verify batch coverage of changed classes
+gh run list --commit <sha>            # one status check for the pushed commit if still working after about 20 minutes
+python3 scripts/watch-delivery-ci.py <sha>  # watch to completion only when requested
+python3 scripts/check-project-baseline.py  # verify the development-line baseline is consistent
+```
+
+Core PIT partitions go through `scripts/run-pit-core.sh`, the durable default:
+it archives each batch's `mutations.xml`, `pit.log`, `process-monitor.log`, and
+`run-meta.txt` under `<archive-dir>/batch-<name>/`. Its batch patterns are
+fixed, so confirm they cover every changed class and fall back to explicit
+`targetClasses` otherwise. Procedure, durability, and dispositions:
+[PIT verification](../verification/pit.md).
+
+The current development line and its upstream ref are declared once in
+`.agents/project-baseline.json`. Review gates and their documentation are
+checked with `python3 scripts/check-project-baseline.py`; update that manifest
+and all reported consumers together when the development line changes. A
+contributor's private workflow that hardcodes the development line keeps its own
+copy in sync.

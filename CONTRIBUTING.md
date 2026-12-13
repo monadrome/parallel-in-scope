@@ -3,7 +3,7 @@
 Thanks for your interest in contributing! Bug reports, documentation fixes,
 tests, small bug fixes, and design proposals are all welcome. This file is the
 short entry point for human contributors; the detailed engineering conventions
-live in [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md), which this document links to rather than
+live in [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md), which this document links to rather than
 repeats.
 
 ## Before you write code: file an issue first
@@ -11,7 +11,7 @@ repeats.
 For external contributors, most changes start with an issue — not as ceremony,
 but because the issue is where the direction is agreed before anyone invests in
 a pull request. (Maintainer-driven work may skip this step; see
-[AGENTS.md — Issue Tracking](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md#issue-tracking). Contributions arriving
+[AGENTS.md — Issue Tracking](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md#issue-tracking). Contributions arriving
 as pull requests still follow the rules below.)
 
 **An issue is required first for:**
@@ -103,13 +103,44 @@ mvn install -DskipTests -Dmaven.javadoc.skip=true  # install the library locally
 mvn -f demo/pom.xml test               # build and test the demo against it
 ```
 
+To measure a core optimization, run the [JMH benchmarks](verification/benchmarks/README.md).
+The optional Maven profile builds them against the current checkout.
+
 For a code change, finish with a green `mvn test`. Documentation-only changes
 do not need Java tests — see
-[AGENTS.md — Verification And Completion](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md#verification-and-completion).
+[AGENTS.md — Verification And Completion](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md#verification-and-completion).
 For executable production changes (including refactors), mutation-relevant test
 or helper changes, and toolchain or build/PIT configuration changes, follow
 [PIT verification](verification/pit.md) for applicability, scope, commands, and
 result dispositions.
+
+## Verification and review expectations
+
+The gates are the same for every contributor, human or agent, whatever tools
+you use:
+
+- The root [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md) classifies a change into task routes; each
+  route names the checks it needs (`mvn test`, `scripts/check-*.py`, race-claim
+  checks, PIT under [verification/pit.md](verification/pit.md)) and whether it
+  goes through a pull request.
+- Project conventions, commands, operations, documentation rules, and delivery
+  rules live in [contributing/](contributing/):
+  [conventions](contributing/conventions.md),
+  [commands](contributing/commands.md),
+  [operations](contributing/operations.md),
+  [documentation](contributing/documentation.md), and
+  [delivery](contributing/delivery.md).
+- Every change gets an independent review; high-risk changes (public API,
+  documented contracts, concurrency) also get an adversarial one. CI and the
+  integrity gate in
+  [verification/verification-integrity.md](verification/verification-integrity.md)
+  must pass before merge. The [delivery rules](contributing/delivery.md#delivery-and-ci)
+  explain when to check remote CI after local verification.
+
+Coding agents are welcome. The repository tracks no agent skills or review
+tooling: bring your own workflow through your harness's untracked local
+instructions (for example `CLAUDE.local.md` or `.kiro/steering/`), and make it
+satisfy the gates above.
 
 ## Commits and pull requests
 
@@ -117,10 +148,12 @@ result dispositions.
   against the current development line (`dev/vX.Y.Z`, the newest such
   branch); maintainers decide when a development line merges into `main` for a
   release.
+- For changes confined to agent instructions or delivery rules, contributors with write
+  access follow the [direct delivery rule](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md#current-development-line).
 - Commit messages follow Conventional Commits with a lowercase summary, e.g.
   `feat: add batch deadline option`, `fix: drain queue before close`,
   `docs: clarify cancellation contract` (see
-  [AGENTS.md — Verification And Completion](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md#verification-and-completion)).
+  [AGENTS.md — Verification And Completion](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md#verification-and-completion)).
 - Link the pull request to its issue: `Closes #NN` when the PR completes the
   issue, `Refs #NN` when it is one step of it. Changes that don't require an
   issue (list above) may omit the link.
