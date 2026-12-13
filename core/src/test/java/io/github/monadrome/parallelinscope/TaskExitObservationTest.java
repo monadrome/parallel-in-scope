@@ -28,7 +28,6 @@ class TaskExitObservationTest {
         assertThat(completion.startTimeNanos()).isEqualTo(30);
         assertThat(completion.endTimeNanos()).isEqualTo(80);
         TerminationAssertions.assertUserFailure(completion.termination());
-        assertThat(completion.enqueued()).isFalse();
         assertThat(completion.successful()).isFalse();
         assertThat(completion.result()).isNull();
         assertThat(completion.failure()).isSameAs(failure);
@@ -38,24 +37,8 @@ class TaskExitObservationTest {
     }
 
     @Test
-    void queueWaitBeyondThresholdClassifiesAsEnqueued() {
-        TaskExitObservation<String> completion =
-                succeeded("task", TaskId.unit("1"), 0, 0, 5_000_000, 6_000_000, "value");
-        assertThat(completion.enqueued()).isTrue();
-    }
-
-    @Test
-    void queueWaitExactlyAtTheThresholdIsNotEnqueued() {
-        // "Exceeded three milliseconds" is strict: a wait of exactly the threshold is not enqueued.
-        TaskExitObservation<String> completion =
-                succeeded("task", TaskId.unit("1"), 0, 0, 3_000_000, 4_000_000, "value");
-        assertThat(completion.enqueued()).isFalse();
-    }
-
-    @Test
     void successfulCompletionCanCarryNoFailure() {
         TaskExitObservation<String> completion = succeeded("task", TaskId.unit("1"), 0, 10, 30, 80, "value");
-        assertThat(completion.enqueued()).isFalse();
         assertThat(completion.successful()).isTrue();
         TerminationAssertions.assertSuccess(completion.termination());
         assertThat(completion.result()).isEqualTo("value");
@@ -77,7 +60,7 @@ class TaskExitObservationTest {
     }
 
     @Test
-    void neverStartedSnapshotOnNegativeClockReportsZeroDurationsAndNotEnqueued() {
+    void neverStartedSnapshotOnNegativeClockReportsZeroDurations() {
         IllegalStateException rejected = new IllegalStateException("not submitted");
         TaskExitObservation<String> completion = failed(
                 "task",
@@ -92,7 +75,6 @@ class TaskExitObservationTest {
         assertThat(completion.waitTime()).isEqualTo(Duration.ZERO);
         assertThat(completion.executionTime()).isEqualTo(Duration.ZERO);
         assertThat(completion.totalTime()).isEqualTo(Duration.ZERO);
-        assertThat(completion.enqueued()).isFalse();
     }
 
     @Test
@@ -103,16 +85,6 @@ class TaskExitObservationTest {
         assertThat(completion.waitTime()).isEqualTo(Duration.ofMillis(10));
         assertThat(completion.executionTime()).isEqualTo(Duration.ofMillis(5));
         assertThat(completion.totalTime()).isEqualTo(Duration.ofMillis(15));
-        assertThat(completion.enqueued()).isTrue();
-    }
-
-    @Test
-    void shortWaitOnNegativeClockIsNotEnqueued() {
-        TaskExitObservation<String> completion =
-                succeeded("task", TaskId.unit("1"), 0, -10_000_000L, -9_000_000L, -8_000_000L, "value");
-
-        assertThat(completion.waitTime()).isEqualTo(Duration.ofMillis(1));
-        assertThat(completion.enqueued()).isFalse();
     }
 
     @Test
@@ -123,7 +95,6 @@ class TaskExitObservationTest {
         assertThat(completion.waitTime()).isEqualTo(Duration.ofMillis(10));
         assertThat(completion.executionTime()).isEqualTo(Duration.ofMillis(5));
         assertThat(completion.totalTime()).isEqualTo(Duration.ofMillis(15));
-        assertThat(completion.enqueued()).isTrue();
     }
 
     @Test
@@ -143,7 +114,6 @@ class TaskExitObservationTest {
         assertThat(completion.executionTime()).isEqualTo(Duration.ZERO);
         assertThat(completion.waitTime()).isEqualTo(Duration.ofNanos(100L));
         assertThat(completion.totalTime()).isEqualTo(Duration.ofNanos(100L));
-        assertThat(completion.enqueued()).isFalse();
     }
 
     @Test
@@ -165,7 +135,6 @@ class TaskExitObservationTest {
         assertThat(snapshot.waitTime()).isEqualTo(Duration.ZERO);
         assertThat(snapshot.executionTime()).isEqualTo(Duration.ZERO);
         assertThat(snapshot.totalTime()).isEqualTo(Duration.ZERO);
-        assertThat(snapshot.enqueued()).isFalse();
     }
 
     private static <T> TaskExitObservation<T> succeeded(
