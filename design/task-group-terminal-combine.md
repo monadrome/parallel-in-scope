@@ -65,10 +65,9 @@ Direct corollaries:
   submission site, or null); the last-completing member MUST NOT be treated as the structural
   parent.
 
-The completion-count invariant is `totalTasks == memberCount + (combine ? 1 : 0)` (the
-convergence barrier's target count): when a member's non-success means the combine does not
-execute, the framework must push the terminal future to a terminal state (cancelled with token
-attribution) and must not leave a pending future.
+Because the [convergence barrier](task-group-lifecycle.md#group-convergence) counts the
+combine, a skipped combine must still settle as cancelled with token attribution. Leaving
+it pending would strand the group.
 
 ## 4. API
 
@@ -214,7 +213,7 @@ the public side reads through `terminalResult()`/`terminalValueOrThrow()`. `runA
 | Situation | combine | terminal result | Group scope termination |
 |---|---|---|---|
 | All succeed | Executes and succeeds | Success returning `R` | `SUCCESS` |
-| Member non-success | Does not execute | `CANCELLED` with group-token attribution (`ABORTED_BY_FAIL_FAST`, `DEADLINE_EXCEEDED`, or `CANCELLED_BY_PARENT_SCOPE`) | Decided by the members: `FAILED` for a recorded failure, `CANCELLED_BY_MEMBER` for a direct member cancellation, otherwise the group token's reason |
+| Member non-success | Does not execute | `CANCELLED` under the [join policy](cancellation-propagation.md#join-policy) or a prior cancellation | [Primary task or token](task-termination-and-scope.md#scope-termination) |
 | combine user failure | Executes | `FAILED` (`USER_CODE_FAILURE`, original exception) | `FAILED` (`USER_CODE_FAILURE`) |
 | combine rejected | Submitted but rejected (no inline) | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
 | combine's pool would run it inline (`CallerRunsPolicy` saturated) | Blocked after entering `run()`; execution does not run | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
@@ -223,9 +222,8 @@ the public side reads through `terminalResult()`/`terminalValueOrThrow()`. `runA
 | ancestor cancellation | Does not execute or is interrupted | `CANCELLED` (`CANCELLED_BY_PARENT_SCOPE`, or `DEADLINE_EXCEEDED` when the ancestor timed out) | `CANCELLED` with the same reason |
 | caller cancellation (`cancelOn`) | Does not execute or is interrupted | `CANCELLED` (`CANCELLED_BY_PARENT_SCOPE`) | `CANCELLED` (`CANCELLED_BY_CALLER`) |
 
-`TaskGroupResult.terminal()` returns `@Nullable TaskExitObservation<?>`: null when there is no
-combine; registered means carrying a snapshot, and a before-execution cancellation has zero
-start/end, consistent with the before-execution-cancelled member snapshot convention.
+A registered combine always has a terminal result. Its
+[observation](synchronous-scope-exit.md#public-results) may still be absent at freeze.
 `members()` keeps containing only members. When the combine fails or is rejected,
 `failedTaskName()` takes the combine's registered name; the field is named task rather than
 member to avoid disguising a combine failure as a member failure.
@@ -236,37 +234,26 @@ member to avoid disguising a combine failure as a member failure.
   cancellation cascades to the combine through the parent listener wired at token construction —
   an unstarted combine must not execute, and a running combine receives cooperative
   cancellation and an interrupt request;
-- when a member fails, the combine does not execute; the terminal future is terminated by the
-  framework with the same attribution as sibling members; under `JoinPolicy.AWAIT_ALL` it is
-  terminated once every member has settled, by the member completion that settles the last
-  member committing `FAIL_FAST` on the group token
-  ([cancellation-propagation.md](cancellation-propagation.md#join-policy));
-- the combine deadline is `min(combine requested deadline, group deadline)`;
-  `inheritTimeout()` resolves to the group deadline; the same bind-skip policy as members
-  applies (skip the separate bind when the resolved deadlineNanos equals the group's);
-- when the combine's own deadline expires first, the member rule applies: the timeout listener
-  on the token calls `groupToken.timeoutCancel()`, so the group token commits `TIMEOUT` and the
-  Group reads `DEADLINE_EXCEEDED`;
+- the [join policy](cancellation-propagation.md#join-policy) determines which member
+  completion cancels a skipped combine, including the last member under `AWAIT_ALL`;
+- apply the [member deadline rules](task-group-cancellation.md#group-deadline) to the
+  combine for inheritance, tighter timeouts, skipping bind and escalation;
 - the group deadline counts from the submission-preparation boundary and covers both the
   fan-out wait and the combine run — the combine does not regain a whole fresh group timeout;
-- attribution goes through the same package-private `TokenOutcomes` mapping table, with no new
-  mapping; the combine's failure, direct cancellation, or timeout gives the Group the
-  corresponding scope termination (`FAILED`, `CANCELLED_BY_MEMBER`, or `DEADLINE_EXCEEDED`), and members are already terminal with no siblings to roll back;
-- the combine is always the last task to complete, and its failure names the Group: the scope
-  termination is derived at convergence with the first failed task first
-  ([task-termination-and-scope.md](task-termination-and-scope.md#scope-termination)), so convergence needs no
-  synchronous token commit for it (the earlier `groupToken.failFastCancel()` on combine failure
-  was removed on 2026-11-28 as unobservable once that derivation landed); member failures keep
-  the existing attribution rules unchanged;
+- apply [member attribution](task-group-cancellation.md#outcome-attribution-mapping)
+  to the combine. Once admitted to execute, it has no unfinished siblings to roll back.
+  Its own failure names it as the failed task, direct cancellation can name it as
+  `CANCELLED_BY_MEMBER`, and its timeout can yield `DEADLINE_EXCEEDED`. Under
+  [scope selection](task-termination-and-scope.md#scope-termination), a synchronous
+  `groupToken.failFastCancel()` on combine failure had no observable effect and was removed
+  on 2026-11-28;
 - the combine reuses the Group's token system, `ParRuntime.timeoutScheduler()`, and the
   `TaskSubmissions` two-phase kernel, creating no new executor or timer service.
 
 ## 9. Observation and executor waits
 
-- the combine produces a `TaskExitObservation` observation snapshot normally; a
-  before-execution cancellation has zero start/end, consistent with members; the group result
-  is returned by `runAll()` only after the combine goes terminal (see the [observability
-  contract](task-group-observability-and-verification.md#group-completion-observation));
+- use [member snapshot timing](task-group-observability-and-verification.md#member-snapshots)
+  for a skipped combine as well as an executed one;
 - membership still produces no member-to-member relationships. The combine is a real all-to-one
   data dependency:
 
