@@ -110,12 +110,36 @@
       ]
     },
     {
-      "id": "kernel-delivery-flag-before-interrupt",
+      "id": "kernel-delivery-flag-after-interrupt",
       "protocol": "ExecutionPhaseHintFuture interrupt delivery",
-      "claim": "interruptTask writes cancellationInterruptDelivered only after reading a non-null runner and before calling interrupt(), so a runner whose JDK blocking call throws InterruptedException because of that interrupt reads the flag as true, and a run that never received this future's delivery reads it as false.",
-      "method": "code-proof",
-      "proof": "The flag write is a volatile write that precedes executing.interrupt() in program order. JLS 17.4.4: a call to interrupt() synchronizes-with any point where another thread determines it was interrupted, which includes the JDK blocking call that throws InterruptedException; the runner's later volatile read in lateFailureLevel therefore sees true. The write is guarded by the same non-null runner read as the delivery, so a cancellation before runner publication or after run()'s finally withdraws the runner leaves the flag false; AbstractFuture calls interruptTask only for the single winning cancel(true), so there is one writer. The field belongs to the future, which runs at most once (phase CAS SUBMITTED to RUNNING), so a later task reusing the thread reads its own false flag. Writing after interrupt() would let a fast runner read false and log a kernel-caused InterruptedException at WARNING; the window is too narrow for a deterministic mutation test.",
-      "note": "LateFailureLoggingTest#rawBlockingCallInterruptedByKernelCancellationIsNotAWarning and #kernelDeliveryDoesNotLeakToTheNextFutureOnTheSameThread fail when the flag write is removed; the write-after-interrupt ordering is not reliably observable, so this stays a code proof."
+      "claim": "run() classifies a late failure only after it has released the callable, withdrawn the runner, and waited for any interrupt delivery to finish, and interruptTask writes cancellationInterruptDelivered only after interrupt() returns, so a runner woken by that interrupt reads true and a run whose delivery was refused or never attempted reads false.",
+      "method": "mutation",
+      "note": "LateFailureLoggingTest#theRunnerClassifiesTheInterruptOnlyAfterDeliveryReturns holds interrupt() open after super.interrupt() until the worker is seen parked in awaitInterruptDelivery or a record appears; classifying before the wait publishes the record first, deterministically.",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "            awaitInterruptDelivery();\n            /* Classified only now",
+          "replace": "            if (lateFailure != null) {\n                logLateFailure(lateFailure);\n                lateFailure = null;\n            }\n            awaitInterruptDelivery();\n            /* Classified only now"
+        }
+      ],
+      "tests": "LateFailureLoggingTest",
+      "expect": "failure"
+    },
+    {
+      "id": "kernel-delivery-flag-written-after-interrupt",
+      "protocol": "ExecutionPhaseHintFuture interrupt delivery",
+      "claim": "interruptTask writes cancellationInterruptDelivered after interrupt() returns, so a refused delivery leaves it false and an independent InterruptedException stays a WARN.",
+      "method": "mutation",
+      "note": "LateFailureLoggingTest#anIndependentInterruptAfterARefusedDeliveryStaysAWarning fails with the marker written before interrupt().",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
+      "mutations": [
+        {
+          "find": "                executing.interrupt();\n                cancellationInterruptDelivered = true;",
+          "replace": "                cancellationInterruptDelivered = true;\n                executing.interrupt();"
+        }
+      ],
+      "tests": "LateFailureLoggingTest",
+      "expect": "failure"
     },
     {
       "id": "scope-termination-input-order",
@@ -272,7 +296,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
       "mutations": [
         {
-          "find": "            runner = null;\n            while (interruptDeliveryInProgress) {\n                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));\n            }\n",
+          "find": "            runner = null;\n            awaitInterruptDelivery();\n",
           "replace": "            runner = null;\n"
         }
       ],
@@ -288,8 +312,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
       "mutations": [
         {
-          "find": "        interruptDeliveryInProgress = true;\n        try {\n            Thread executing = runner;\n            if (executing != null) {\n                cancellationInterruptDelivered = true;\n                executing.interrupt();\n            }\n        } finally {\n            interruptDeliveryInProgress = false;\n        }",
-          "replace": "        interruptDeliveryInProgress = true;\n        Thread executing = runner;\n        if (executing != null) {\n            cancellationInterruptDelivered = true;\n            executing.interrupt();\n        }\n        interruptDeliveryInProgress = false;"
+          "find": "        interruptDeliveryInProgress = true;\n        try {\n            Thread executing = runner;\n            if (executing != null) {\n                executing.interrupt();\n                cancellationInterruptDelivered = true;\n            }\n        } finally {\n            interruptDeliveryInProgress = false;\n        }",
+          "replace": "        interruptDeliveryInProgress = true;\n        Thread executing = runner;\n        if (executing != null) {\n            executing.interrupt();\n            cancellationInterruptDelivered = true;\n        }\n        interruptDeliveryInProgress = false;"
         }
       ],
       "tests": "ExecutionPhaseHintFutureTest#failedInterruptDeliveryDoesNotStrandTheRunner",

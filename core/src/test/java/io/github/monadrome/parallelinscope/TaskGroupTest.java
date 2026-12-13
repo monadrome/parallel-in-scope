@@ -370,11 +370,10 @@ class TaskGroupTest {
     }
 
     /**
-     * R6: a user-installed JUL handler that throws must not change the member's terminal path. The
-     * handoff {@code Error}'s SEVERE diagnostic runs before the prepared future is rejected in
-     * {@link ExecutionPhaseHintFuture#submitPrepared}; without isolation the logging failure escapes
-     * {@code runAll()} with the wrong failure, skips the frozen result, and leaves the member
-     * unsettled. Contract L7: any handoff {@code Throwable} must terminate the prepared future with
+     * R6: a user-installed logging handler that throws must not change the member's terminal path.
+     * The handoff {@code Error}'s SEVERE diagnostic runs after the prepared future is rejected in
+     * {@link ExecutionPhaseHintFuture#submitPrepared}; without isolation the logging failure would
+     * escape {@code runAll()} with the wrong failure and skip the frozen result. Contract L7: any handoff {@code Throwable} must terminate the prepared future with
      * the original cause, and the group submission contract keeps post-admission submission failure
      * in the returned results rather than a synchronous throw. The clean handler is the control:
      * identical result path, and the SEVERE diagnostic is still published with the original {@code
