@@ -243,9 +243,9 @@ class InlineSubmissionLivenessTest {
      */
     @Test
     void anExecutionRunningInlineOnTheCompletingThreadDoesNotAbandonTheRestOfTheBatch() throws Exception {
-        // Core pool of 1 with a zero-capacity queue and CallerRunsPolicy: the first element
-        // occupies the worker, and each later handoff is claimed by the completing thread and then
-        // runs inline on that same thread — not on the caller's.
+        // With one worker and no queue, CallerRunsPolicy can run a refill inline on the
+        // completing worker. An early completion can also leave the initial submitter in
+        // charge of refilling. All elements must finish under either ordering.
         ThreadPoolExecutor saturated = new ThreadPoolExecutor(
                 1,
                 1,

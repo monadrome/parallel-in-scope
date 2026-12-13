@@ -21,6 +21,22 @@
       "note": "The first call pauses in beforeExecute. Clearing the snapshot after execution admits a second call while that hook is still running."
     },
     {
+      "id": "stopped-window-ignores-late-slots",
+      "protocol": "SlidingWindowSubmitter claim/handoff",
+      "claim": "After an unsuccessful handoff, a later slot return must not cause a new walk of an already abandoned suffix.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+      "mutations": [
+        {
+          "find": "                            nextIndex.set(size);",
+          "replace": "                            // Leave the next claim pointing into the abandoned range."
+        }
+      ],
+      "tests": "SlidingWindowSubmitterTest#lateCompletionsCannotReopenAStoppedWindow",
+      "expect": "failure",
+      "note": "The executor holds three accepted siblings through an initial rejection, a refill rejection or a cancelled refill. Running them after cleanup must leave the tail read count unchanged."
+    },
+    {
       "id": "cancel-commit-before-cancel",
       "protocol": "CancellationToken bind",
       "claim": "Committing FAIL_FAST before cancelBoundWork preserves a listener's chance to fix the cause; reversing the order changes attribution.",
@@ -71,7 +87,7 @@
       "claim": "The cancellation getAndSet(size) can land between the drain loop's range check and getAndIncrement, so the increment observes the phantom index size; handoff's index >= size guard is what prevents tasks.get(size).",
       "method": "code-proof",
       "proof": "The single drain holder reads nextIndex == size-1, so the loop condition passes. Cancellation wins settled and executes nextIndex.getAndSet(size). The holder's getAndIncrement() returns size and stores size+1. Without handoff's index >= size guard, tasks.get(size) is out of bounds. draining admits one claimant, normal claims stop at size, and only the winning cancellation performs getAndSet, so the phantom index is exactly size.",
-      "note": "Gap justification: the window sits between the drain loop's range check and its getAndIncrement(), adjacent in-thread field reads with no external gate; the 3000-round stress test samples the window but is insensitive because the handoff guard is the actual protection. A deterministic gate would require injecting the claim counter into the kernel, and kernel code is not modified solely for testability (see the policy in README.md)."
+      "note": "Gap justification: the ordinary harness has no callback between the range check and the atomic increment. SlidingWindowClaimRaceTest samples that interval in 3000 rounds. The external JDI claim probe in verification/pit-audit/2026-12-12-task-context.md (mutation 102) pauses the worker there and reproduces the invalid read when the guard changes from index >= size to index > size. This debugger replay is outside the registry runner. A production hook solely for this test would change the claim path."
     },
     {
       "id": "runtime-admission-vs-close",
@@ -454,8 +470,8 @@
         }
       ],
       "expect": "failure",
-      "tests": "BatchRaceKTest",
-      "note": "anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt runs the nested scope on a direct executor inside the loser."
+      "tests": "BatchRaceKTest,BatchRaceFreezeOrderTest#aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers",
+      "note": "BatchRaceFreezeOrderTest reads the child token in the loser cancellation listener. Reversing the order exposes RUNNING there, even when the inline nested scope in BatchRaceKTest finishes too late to see the gap."
     },
     {
       "id": "race-cancel-closes-tally",

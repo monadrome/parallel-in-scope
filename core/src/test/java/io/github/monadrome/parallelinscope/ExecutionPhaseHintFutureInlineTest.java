@@ -100,6 +100,7 @@ class ExecutionPhaseHintFutureInlineTest {
         assertThat(listenerRan.get()).isEqualTo(listenerThrows);
         assertThat(future.callableReleased()).isTrue();
         assertThat(slot.state()).isEqualTo(ExecutionState.EXITED);
+        assertThat(future.cancellationAbortRan()).isFalse();
         if (!restoreThrows) {
             assertThat(restored).isTrue();
         }
