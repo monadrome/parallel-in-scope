@@ -1,6 +1,26 @@
 {
   "claims": [
     {
+      "id": "snapshot-consumed-before-replay",
+      "protocol": "Scoped task TTL replay",
+      "claim": "A call that overlaps the first replay must fail before it can run TTL hooks or enter the scoped task a second time.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskSubmissions.java",
+      "mutations": [
+        {
+          "find": "Object snapshot = captured.getAndSet(null);",
+          "replace": "Object snapshot = captured.get();"
+        },
+        {
+          "find": "return Transmitter.runCallableWithCaptured(snapshot, task);",
+          "replace": "try {\n                return Transmitter.runCallableWithCaptured(snapshot, task);\n            } finally {\n                captured.set(null);\n            }"
+        }
+      ],
+      "tests": "TaskSubmissionsTest#overlappingAndLaterCallsCannotReplayTheSnapshotAgain",
+      "expect": "failure",
+      "note": "The first call pauses in beforeExecute. Clearing the snapshot after execution admits a second call while that hook is still running."
+    },
+    {
       "id": "cancel-commit-before-cancel",
       "protocol": "CancellationToken bind",
       "claim": "Committing FAIL_FAST before cancelBoundWork preserves a listener's chance to fix the cause; reversing the order changes attribution.",

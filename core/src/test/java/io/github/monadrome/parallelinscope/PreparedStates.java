@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
@@ -39,6 +40,12 @@ final class PreparedStates {
     static MultiTaskContext singleTaskScope(String name) {
         return MultiTaskContext.resolve(MultiTaskContext.resolution(
                 BatchOptions.timeout(name, Duration.ofSeconds(30)).spec(), 1));
+    }
+
+    /** An unstarted task with its own single-task scope and no execution tracker. */
+    static TaskExecutionContext singleTaskContext(String name) {
+        return new TaskExecutionContext(
+                singleTaskScope(name), 0, Ticker.systemTicker().read());
     }
 
     /** Binds the token to one never-completing task future and returns it. */
