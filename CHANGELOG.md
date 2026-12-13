@@ -2,6 +2,72 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
+This release adds quorum races and cancellation hooks, reduces the cost of reading
+completed work, and makes task timing easier to interpret. **Recompile applications
+and check your logging provider** when upgrading from 0.5.x.
+
+### Quorum races
+
+- Use `Par.raceK(k, elements, function, options)` when any `k` successful replies
+  are enough. `BatchRaceResult.winnerIndices()` and `winnerValuesOrThrow()` follow
+  acceptance order. Once the quorum wins, the scope succeeds and cancels unfinished
+  work with `QUORUM_REACHED`. Add that case to exhaustive switches over
+  `CancellationReason.Kind`.
+- A failed, rejected or cancelled attempt counts as a miss. If the remaining attempts
+  cannot reach the quorum, the deciding miss supplies the cause. Inspect `results()`
+  in input order and check `executionExitConfirmed()` before releasing shared resources.
+
+### Deadlines and cancellation
+
+- Register an abort action with the beta API `Checkpoints.onCancellation(call::cancel)`
+  for clients that ignore interrupts. Close the returned registration with try-with-resources.
+  Keep the action quick because cancellation runs it synchronously, at most once.
+- Blocking checkpoint adapters honor the remaining deadline even when the timer
+  runs late. An untimed wait or sleep throws on expiry. A timed wait can return its
+  ordinary timeout result at the scope deadline. Check cancellation before retrying.
+
+### Breaking changes
+
+- **Collection signatures.** Recompile callers of `ParRuntime.pars()`, batch, group
+  and combined result accessors, and executor wait reports. Non-null collections
+  now declare Guava `ImmutableList` or `ImmutableMap`. For `Component.members()` and
+  `cycle()`, use `ImmutableSet<ParId>` for the nested element type. Lists that allow
+  null elements retain their `List` return type.
+- **Wait metrics.** Replace `TaskExitObservation.enqueued()` with
+  `observation.waitTime().compareTo(Duration.ofMillis(3)) > 0` to reproduce the old
+  threshold. This duration includes time waiting for a batch slot or for inputs to
+  a combine. Use executor metrics for queue depth.
+- **Logging.** The library uses SLF4J 2.x and supplies no provider. Add a matching
+  provider to receive warnings. Use `slf4j-jdk14` to keep JUL output, or move the
+  existing logger names to your provider and map `SEVERE`, `WARNING` and `FINE` to
+  `ERROR`, `WARN` and `DEBUG`.
+
+### Execution and result reads
+
+- Named group lookups use the frozen member map. Successful aggregate reads reuse
+  the frozen outcome, and mixed-outcome counters avoid boxing each increment.
+- Each managed task captures its own context with a smaller wrapper and reuses one
+  observation listener. Each batch reuses one refill callback. Late completions
+  skip the abandoned tail of a stopped window.
+
+### Reliability fixes
+
+- A checked submission failure now settles the batch even when rendering its cause
+  would throw. A handoff `Error` settles affected work before logging can block.
+- A refused interrupt no longer causes a later `InterruptedException` to be logged
+  as a cancellation acknowledgement.
+
+### Benchmarks and examples
+
+The Java 8 runtime baseline is unchanged. Run the opt-in
+[JMH benchmarks](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/verification/benchmarks)
+to measure your workload. Explore rejection, cancellation and late exits in the
+[failure simulator](https://monadrome.github.io/parallel-in-scope/failure-simulator.html).
+See the [development changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/CHANGELOG.md)
+for the detailed record.
+
 ## [0.5.0] - 2026-11-30
 
 Upgrading from 0.4.x: every breaking change below names what to use instead. The
