@@ -20,8 +20,8 @@
 >   through `setFuture`, and the token is bound before submission, not late-bound after it
 >   (ADR 0007). The Negative item "late binding introduces a short period in which submitted
 >   work exists before timeout and fail-fast wiring is complete" was the defect that forced it.
-> - The window is refilled by the completing element's listener, not by a submitter loop
->   parked on a completion queue; the custom completion service is gone.
+> - Each completion returns a slot to the active submitter or starts a refill on the
+>   completing thread. The custom completion service is gone.
 > - The library no longer purges executor queues on cancellation; the identity rule below now
 >   serves the executor owner's own `ThreadPoolExecutor.purge()`.
 > - `Par.map` returns a synchronous result rather than an asynchronous batch handle
@@ -32,6 +32,9 @@
 > `ConcurrentLimitExecutor` by `SlidingWindowSubmitter`, and the `TaskScopeTl`/`ThreadRelay`
 > context by `TaskExecutionContext`, handed to `ScopedCallable` explicitly at submission while
 > `TtlCallable` relays the remaining transmittable values.
+>
+> Update (2026-12-12) — [the scoped wrapper](../design/extension-and-wrapping.md#scoped-task-snapshot)
+> now relays those values through TTL's `Transmitter`. The executor still receives the future.
 
 ## Context
 

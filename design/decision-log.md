@@ -9,10 +9,8 @@ Rules for entries:
 
 - Every rejected or superseded direction carries at least one reason, so a later maintainer who
   wants to revoke the rejection knows which argument to overturn. "Superseded" alone is not a reason.
-- Entries are self-contained. Beyond the dormant proposals kept under `design/archive/` (see
-  [proposal-lifecycle.md](proposal-lifecycle.md)), the repository keeps no full-text archive of
-  retired proposals, review transcripts, or verification logs, and an entry never points at a
-  commit hash or git history to retrieve one.
+- Entries are self-contained. Keep prior choices, constraints and evidence limits here.
+  Preserve required test evidence under the verification policies.
 - A conclusion that must stay closed against re-proposal in reviews or triage belongs in an ADR;
   the entry then keeps one sentence and the ADR link.
 - `proposal:P<NNNN>` is a plain-text marker for a retired proposal number. Numbers only grow; see
@@ -27,12 +25,12 @@ ADR named here, so this log does not repeat them.
 |---|---|
 | `proposal:P0001` request cancellation input (`cancelOn`) | [cancellation-propagation.md](cancellation-propagation.md#explicit-request-cancellation-inputs) |
 | `proposal:P0025` internal cancellation token | [cancellation-propagation.md](cancellation-propagation.md#token-kernel-type) |
-| `proposal:P0025` `TaskType` as a workload-fit diagnostic (removed 2026-11-24) | [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md), [ADR 0010](../adr/0010-always-on-workload-fit-screening.md), [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) |
+| `proposal:P0025` `TaskType` as a workload-fit diagnostic | [Screening history](#workload-screening) and [removal](../adr/0016-remove-tasktype-and-workload-fit-screening.md) |
 | `proposal:P0026` runtime executor wait graph | [task-graph.md](task-graph.md) (rejected: request scope, static queries and policy switch, enumerating all cycles, aging by time, refusing on a cycle) |
 | `proposal:P0039` TaskId closed hierarchy | [task-identity.md](task-identity.md) (rejected: phantom tags + Kind enum, value-only single class, two independent top-level classes) |
 | `proposal:P0033` adopted future members | [task-group-adopted-futures.md](task-group-adopted-futures.md) |
 | `proposal:P0034` checkpoint cancellation acknowledgement | [interruption-contract.md](interruption-contract.md#per-role-rules), [synchronous-scope-exit.md](synchronous-scope-exit.md#interruption-and-bounded-cleanup) |
-| `proposal:P0024`, `proposal:P0028` comment and Javadoc layers | [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); remaining work in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from `P0029` and `P0030`) |
+| `proposal:P0024`, `proposal:P0028` comment and Javadoc layers | [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); remaining work in [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups) (from `P0029` and `P0030`) |
 
 `proposal:P0035` (execution / execution exit naming) landed in
 [interruption-contract.md](interruption-contract.md#three-owners). Its rejected names are kept here because
@@ -149,15 +147,7 @@ and [interruption-contract.md](interruption-contract.md).
   dropped.
 - Benchmark probes for this decision are not kept or maintained: their numbers were measured on
   code that no longer exists, and any performance claim requires
-  current measurements (see [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md)).
-
-### `TaskType` semantics (v0.3)
-
-The v0.3 decision kept `TaskType.MIXED` and closed the question; [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md)
-overturned it, making `TaskType` an optional diagnostic (`COMPUTE`, `BLOCKING`, `UNKNOWN`) with its
-reasons, and [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) removed `TaskType`
-altogether. The rest of the v0.3 decision stands: rejection handling belongs to the executor, as
-the previous entry records.
+  current measurements (see [measurement questions](../verification/benchmarks/README.md#measurement-questions)).
 
 ### Submission failures end the affected futures (v0.3)
 
@@ -462,14 +452,93 @@ data and executor waits are read from `ParRuntime.executorWaitReport()`
   scope cannot see the cross-request cycle and its static queries ignored the policy and read
   `false` after close.
 
-### Workload declaration and low-CPU screening removed (2026-11-24, maintainer decision)
+### Deadline-aware checkpoints and the in-task abort hook (2026-11-30, maintainer decision)
 
-`TaskType`, its submission-time comparison, and the always-on low-CPU screen were removed; the
-reasons and the rejected partial removals are in
-[ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md), and the screen's design history is
-in [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md) and
-[ADR 0010](../adr/0010-always-on-workload-fit-screening.md). Rejections harvested from the retired
-workload-fit screening contract, which bind any reintroduced screen:
+Landed in [interruption-contract.md](interruption-contract.md#checkpoint-waits): interruption is
+supported but is not cancellation; blocking adapters wait at most the remaining deadline, wake
+for other sources through a per-call interrupt window, and `Checkpoints.onCancellation` closes a
+resource on cancellation. Rejected:
+
+- Time slicing for adapter wake: slice size, wakeup cost, and condition semantics across slices
+  all need care, and latency is bounded by a constant instead of the event.
+- A timed adapter throwing when the deadline was the shorter term: a second exit path at every
+  timed call site; the next checkpoint reports the cancellation anyway.
+- An untimed adapter returning `boolean` for "deadline reached": the deadline is a cancellation
+  and is reported as one.
+- `onCancellation(Runnable)`, or `Runnable` and `AutoCloseable` overloads: a `Runnable` forces a
+  try/catch around every checked close, and the two overloads make every no-argument lambda
+  ambiguous. `AutoCloseable` makes passing the resource itself the shortest form.
+- Throwing from `onCancellation` when the scope is already cancelled: two meanings for one
+  situation, and a "may have run" case under a racing commit. .NET `CancellationToken.Register`,
+  Kotlin `invokeOnCancellation`, and Go `context.AfterFunc` all run the callback at once instead.
+- Running hooks on a dedicated executor: delivery becomes asynchronous for the one mechanism whose
+  value is promptness, and the runtime gains a thread policy.
+- `unregister()` returning whether the abort was prevented (Go's `stop()`): no use in the project;
+  deferred until one appears.
+- Removing the engine's cancellation interrupt: deferred; the windows make it a separate decision
+  that touches no adapter.
+- Renaming the `check*` adapters (for example `checkThreadJoin`): Guava's `Uninterruptibles` uses
+  the same verb-plus-overload rule, and the receiver type is already in the parameter.
+
+### JUL logging <a id="jul-logging"></a>
+
+ADR 0014 (2026-11-08) kept `java.util.logging`. JUL worked on Java 8 without a provider,
+printed warnings to stderr and preserved existing handler tests. A facade added a hard-to-remove
+dependency and risked silent loss with missing or mismatched providers in either direction
+across SLF4J 1.7 and 2.x. Removing logs entirely
+would hide late failures and risk alerts. Applications owned bridges, loop prevention, formatting,
+rolling and redaction.
+
+Reopening depended on bridge burden, missing diagnostic capabilities, isolation or provider
+selection. A migration needed Java 8 and class loader checks plus coordinated updates to tests,
+Javadoc, user guidance and failure isolation.
+
+The December review found no performance case for switching. Core logged only on failure or
+risk paths. Forcing JUL to `ALL` added bridge overhead that Logback's `LevelChangePropagator`
+could avoid. Spring Boot already bridged JUL. Per-task measurements belong in reports since even
+a guarded log call still checks the level. The cost of configuring bridges in plain applications
+ultimately justified [ADR 0017](../adr/0017-slf4j-core-logging.md), which covers the choice of
+facade, fallback, providers, and delivery guarantees.
+
+### Workload declaration and low-CPU screening <a id="workload-screening"></a>
+
+[ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) removed `TaskType`, mismatch warnings
+and low-CPU screening on 2026-11-24. It explains why the remaining signal did not justify the timing cost
+and why partial removals failed. Earlier choices matter if screening returns.
+
+**ADR 0008 (2026-10-27)** overturned v0.3's retention of `MIXED` and the queueing rules in
+ADRs 0005 and 0006. `MIXED` behaved like `IO_BOUND`, the default invented an IO declaration,
+and `CPU_BOUND` silently changed admission. Renaming the values to `COMPUTE`, `BLOCKING`
+(including mixed work), and `UNKNOWN` forced old callers to choose `rejectEnqueue` explicitly.
+Rejection handling stayed with the executor.
+
+- Task and pool labels shared one optional enum and defaulted to `UNKNOWN` without inheritance.
+  Removing both left no clue about hidden blocking. Either side alone missed wiring mistakes,
+  mandatory answers invited guesses and splitting the change meant two migrations.
+- A mismatch warning needed two known declarations. Pool size cannot reveal purpose because a
+  core-sized pool may limit downstream load. Runtime screening looked for hidden blocking because
+  authors may not know a dependency blocks. Socket reads can appear `RUNNABLE`, so sampling
+  thread states misses them. CPU saturation cannot establish the reverse mismatch, and Java 8
+  processor counts may ignore container quotas.
+
+**ADR 0010 (2026-10-30)** replaced opt-in observation with always-on screening per entry.
+Users rarely open a window for unsuspected blocking. Windows also needed sealing, overlap
+rules and unbounded name tracking.
+
+- The screen timed work only when the task or its entry declared `COMPUTE`.
+  Universal timing paid for unusable data and random sampling
+  distorted low-volume units. Per-unit thresholds missed blocking spread across many small units.
+  Execution-time epochs prevented a long healthy history hiding regressions without a rolling
+  timer or decay state. A sticky warning required comparing reports to see recovery.
+- The screen capped unit attribution, counted overflow at the entry and reported drift separately.
+  Mild local blocking could disappear in the aggregate. Mismatch warnings used entry and unit,
+  since one warning per entry could hide later wiring errors. A summary at the cap made a
+  suppression counter in the drain snapshot redundant.
+- The designs called for review if JVM timing became too expensive or unavailable, warnings
+  resisted calibration, users needed current state or more attribution capacity, or Java 8
+  gained a reliable concurrency signal.
+
+**Rejections that still constrain any reintroduced screen**
 
 - Propagating a `Throwable` from the timing, `Error` included: it comes from diagnostic code, the
   totals were immutable values replaced by compare-and-set so a failure left no torn state, and
@@ -548,7 +617,7 @@ Reopen only by explicit user decision.
 - No blanket ban on normal `CallerRunsPolicy`: inline execution on saturation is documented JDK
   behavior; the misuse to fix is reading a silent discard after shutdown as a business timeout.
 
-The remaining verification tasks are in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md).
+The remaining verification tasks are in [measurement questions](../verification/benchmarks/README.md#measurement-questions).
 
 ## Queues
 
@@ -607,7 +676,7 @@ reopen comment gates in reviews, triage, or refactor proposals.
 - Placeholder negative assertions are ruled against the real emitter and neighboring behavior
   assertions, not a historical audit's "intentional" claim.
 
-The remaining verification tasks are in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md).
+The remaining verification tasks are in [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups).
 
 ### Annotations not adopted (`proposal:P0028`)
 
@@ -657,14 +726,14 @@ searches surfaced obsolete contracts as if they were current, and links into fro
 upkeep. Rejected: keeping the archives as frozen read-only trees, because those costs remain while
 the harvested reasons already answer "why not".
 
-### Process decisions: edit links, commit autonomy, proposal mechanism
+### Process decisions: edit links, commit autonomy, proposal mechanism <a id="edit-link-policy"></a>
 
 - MkDocs edit links follow the publishing branch: `edit_uri` stays `edit/main/docs/`. A per-branch
   value was rejected because the dev-to-main merge is a manual PR with no automation to flip it, and
   a missed flip would send outside readers' edit PRs to the development line. Rewriting it at deploy
   time was rejected because it needs a workflow change and hides the published value in the workflow.
 - Commit autonomy (2026-10-29): adopted as the Autonomous Completion, delivery, review-stop, and
-  permission rules in the root [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md). Rejected: a YAML autonomy policy and a
+  permission rules in the root [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md). Rejected: a YAML autonomy policy and a
   sha256 evidence ledger (a second source of truth beside AGENTS.md and the runner configuration,
   with no consumer); a runner-owned local task inbox and state store (a maintainer issue with
   `agent/ready` already is the task description, and a new claim-and-resume path would redo the
@@ -689,8 +758,9 @@ semantics and leave the recursive shape in the public API that this change is in
 - A live contract is not rejected because it changed often: co-evolution with the implementation is
   separate from documentation drift.
 - Low adoption does not prove that the library has no users or poor quality.
-- The benchmark deferral is not lifted because "marketing is cheap"; it needs a real downstream
-  threshold.
+- The adoption review deferred benchmark claims for lack of a downstream threshold. The
+  [core benchmarks](../verification/benchmarks/README.md) now support local optimization
+  decisions. A downstream budget still needs a representative workload.
 - No community or compliance platform is built by default (reason not recorded).
 - The CompletableFuture, async, or retry pipeline is not restored: the comparison with HKJ only
   confirmed the boundary between future settlement and execution exit.
@@ -716,9 +786,10 @@ contracts were condensed; the retained findings became rules in those contracts.
   `MEMBER_CANCELLED` on the initiating member. The current scope rule is in
   [task-termination-and-scope.md](task-termination-and-scope.md#scope-termination).
 - A fused single-pass batch read (`proposal:P0007`): rejected because it regressed medium
-  batches and failed reads in local measurements; failure selection keeps one scan before
-  collecting successful values. Remaining measurements are in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from
-  `P0027`).
+  batches and failed reads in local measurements. A frozen successful batch already guarantees
+  that every element succeeded. Reads can use that fact before collecting values. Other batches
+  still select failures in input order without first collecting values. Remaining measurements
+  are in [measurement questions](../verification/benchmarks/README.md#measurement-questions) (from `P0027`).
 
 ### Artifact verification discipline (harvested from `P0023`)
 
@@ -730,7 +801,22 @@ contracts were condensed; the retained findings became rules in those contracts.
 - Rejected: rebuilding what already exists (snapshot publishing, API diff), writing the
   cache-overwrite guess as fact before confirming the mechanism, and any automatic deploy.
 
-The remaining verification tasks are in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md).
+The remaining verification tasks are in [release checks](../contributing/operations.md#release-verification-questions).
+
+### Agent workflow kept out of the repository (2026-12-05, maintainer decision)
+
+The maintainer's skills, the refactoring-review engine, and the review benchmark CLI with its
+contract (formerly `design/llm-review-benchmark.md`) live in a private workflow repository that
+installs into checkouts through ignored paths. The repository keeps the rules and gates every
+workflow must satisfy: `refactoring-review/`, `contributing/`, `verification/`, the scripts, and
+CI. The benchmark's own decisions and rejected alternatives moved with its contract.
+
+- Tracking the skills was rejected: it pointed every contributor at one workflow and forced every
+  worktree to carry it.
+- A committed hook for local extensions was rejected: each harness already reads an untracked
+  local instruction file.
+- Moving the refactoring-review rules with the engine was rejected: the engine reads them from
+  the review base commit, which needs them tracked here, and other contributors benefit from them.
 
 ## Harvested analysis inputs
 
@@ -758,23 +844,156 @@ The temporary `design/analysis/` drafts were removed before the `v0.4.0` release
 Their conclusions are either already represented by the current contracts and decision entries,
 remain as explicit proposals under `design/proposal/`, or are non-authoritative review and
 marketing material with no product contract. The cleanup does not close or approve any proposal:
-unresolved directions remain in `BACKLOG.md` or their proposal files, while `ADR` and verification
+unresolved directions remain in the owning guides or their proposal files, while `ADR` and verification
 records remain the durable history.
 
 Historical observations are not current defect evidence, and a carried item is not approved work.
 
 | Input | Where its conclusions went |
 |---|---|
-| Core concept, source-only, and contract-informed audits (2026-10-04, 2026-10-06) | Runner interrupt handoff, refill thread, terminal submission, negative clocks, and log recovery are fixed in the current contracts. Public API counter-evidence went to `proposal:P0002` (its token consolidation landed in the cancellation model; its `valuesResult` candidate, split out as `proposal:P0042`, was rejected: see "API surface reduction: retained after evaluation"); executor lifecycle and wrapper identity to [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from `P0021`); internal protocol candidates to `P0006` (archived); documentation items to [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from `P0022`) |
-| Core enhancement and design opportunity reviews (2026-10-06, 2026-10-08) | Request cancellation landed as `cancelOn`; shared budget is `P0004` (archived), subtree confirmation `P0005` (archived), drain diagnostics `P0008` (archived), named terminal input `P0009` (archived) |
-| Documentation, doc-value, and decision-brief audits (2026-10-08, 2026-10-09) | Concrete defects fixed (see the proposal defect audit row below); remaining maintenance in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from `P0022`). Reduction verdicts from an audit do not decide for the maintainer |
-| Proposal defect audit, `P0001`-`P0019` (2026-10, formerly `confirmed-proposal-defects.md`) | Only reachable failures or contradictions of active contracts were fixed. Landed: interrupted-caller failure reads (`P0014`, [interruption-contract.md](interruption-contract.md#state-query-methods)); the TIMEOUT listener registered before the redundant-bind skip (`P0015`, [task-group-cancellation.md](task-group-cancellation.md)); null-mapper rejection before admission (`P0010`, [task-group-submission.md](task-group-submission.md#batch-call-arguments)); recipe, IO-teaching, and test-name fixes (`P0011`, [extension-and-wrapping.md](extension-and-wrapping.md#self-wrapping-rules) and the naming convention); obsolete pointers and caller-responsibility Javadoc (`P0012`, [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)); the snapshot summary distinguishing gate from deploy (`P0018`, Current Development Line in operations); `P0016` (report-listener error diagnostics) landed in the request-level task graph and its rule ended with that mechanism when `proposal:P0026` replaced it (the executor wait graph announces off the admission thread and keeps no report listeners), and `P0019` as `ImmediateResult.fold`/`successful()`. `P0003` was already fixed in the baseline. The other proposals were deferred as new capabilities or for lack of a measured failure; their entries are above, with remaining directions in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from `P0021`-`P0023`, `P0027`, `P0029`, `P0030`) |
-| Comment and Javadoc audits (2026-10-09) | Gates rejected above; layering in [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); test remainder in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from `P0029`). Comment density and zero call sites are not evidence for deleting concurrency knowledge or public capability |
+| Core concept, source-only, and contract-informed audits (2026-10-04, 2026-10-06) | Runner interrupt handoff, refill thread, terminal submission, negative clocks, and log recovery are fixed in the current contracts. Public API counter-evidence went to `proposal:P0002` (its token consolidation landed in the cancellation model; its `valuesResult` candidate, split out as `proposal:P0042`, was rejected: see "API surface reduction: retained after evaluation"); executor lifecycle and wrapper identity to [measurement questions](../verification/benchmarks/README.md#measurement-questions) (from `P0021`); internal protocol candidates to `P0006` (deferred); documentation items to [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) (from `P0022`) |
+| Core enhancement and design opportunity reviews (2026-10-06, 2026-10-08) | Request cancellation landed as `cancelOn`; shared budget is `P0004` (deferred), subtree confirmation `P0005` (deferred), drain diagnostics `P0008` (deferred), named terminal input `P0009` (deferred) |
+| Documentation, doc-value, and decision-brief audits (2026-10-08, 2026-10-09) | Concrete defects fixed (see the proposal defect audit row below); remaining maintenance in [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) (from `P0022`). Reduction verdicts from an audit do not decide for the maintainer |
+| Proposal defect audit, `P0001`-`P0019` (2026-10, formerly `confirmed-proposal-defects.md`) | Only reachable failures or contradictions of active contracts were fixed. Landed: interrupted-caller failure reads (`P0014`, [interruption-contract.md](interruption-contract.md#state-query-methods)); the TIMEOUT listener registered before the redundant-bind skip (`P0015`, [task-group-cancellation.md](task-group-cancellation.md)); null-mapper rejection before admission (`P0010`, [task-group-submission.md](task-group-submission.md#batch-call-arguments)); recipe, IO-teaching, and test-name fixes (`P0011`, [extension-and-wrapping.md](extension-and-wrapping.md#self-wrapping-rules) and the naming convention); obsolete pointers and caller-responsibility Javadoc (`P0012`, [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)); the snapshot summary distinguishing gate from deploy (`P0018`, Current Development Line in operations); `P0016` (report-listener error diagnostics) landed in the request-level task graph and its rule ended with that mechanism when `proposal:P0026` replaced it (the executor wait graph announces off the admission thread and keeps no report listeners), and `P0019` as `ImmediateResult.fold`/`successful()`. `P0003` was already fixed in the baseline. The other proposals were deferred as new capabilities or for lack of a measured failure; their entries are above, with remaining directions in [measurement questions](../verification/benchmarks/README.md#measurement-questions), [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups), [release checks](../contributing/operations.md#release-verification-questions) and [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups) (from `P0021`-`P0023`, `P0027`, `P0029`, `P0030`) |
+| Comment and Javadoc audits (2026-10-09) | Gates rejected above; layering in [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md); test remainder in [test and static analysis follow-ups](../contributing/conventions.md#test-and-static-analysis-follow-ups) (from `P0029`). Comment density and zero call sites are not evidence for deleting concurrency knowledge or public capability |
 | Task-graph snapshot and convergence-lock drafts (2026-10-27) | Both implemented. Rejected: inlining TTL capture-replay-restore into `ScopedCallable` (it would hand-write the TTL contract and lose the `TtlEnhanced` marker) and letting `Transmitter.registerThreadLocal` manage `TaskExecutionContext` / `SubmissionScope` (both deliberately do not cross threads; automatic replay would let an inner task inherit the outer context) |
-| Over-design analyses (2026-09-28, 2026-10-02) | Landed deletions include task-side cycle queries, the label-graph fallback, the resident refill thread, `ActionGate`, executor tags, and forwarding layers. Internal F6-F8 residue is in `P0006` (archived) |
+| Over-design analyses (2026-09-28, 2026-10-02) | Landed deletions include task-side cycle queries, the label-graph fallback, the resident refill thread, `ActionGate`, executor tags, and forwarding layers. Internal F6-F8 residue is in `P0006` (deferred) |
 | Session issue candidates (2026-10-10) | The two-read contradiction exists only on package-private live types, while the frozen `ImmediateResult` is consistent, so it is not filed |
-| Kimi review of the 0.3.0 snapshot and the follow-up verification (2026-10-14) | Handled by issues #45-#47 and #49; the throwing-`Function` item was rejected above; the residue is BACKLOG O-13 |
-| OpenTelemetry sessions (2026-10-09/10) | Unexecuted SDK and agent verification is `P0013` (archived). Withdrawn as unproven: "the agent works everywhere", "propagation always duplicates spans", "OTel necessarily violates TTL I3" |
-| PR #56 reland branches | The checkpoint `TIMEOUT` escalation gap was reproduced and fixed in [task-group-cancellation.md](task-group-cancellation.md); the RUNNING-clock fallback is a new policy choice in `P0020` (archived), not a proven defect. Failure-read and interruption regressions were fixed in [interruption-contract.md](interruption-contract.md); a single classification carrier remains a `P0006` (archived) candidate. The O-13/O-14 teaching items (empty `failedTaskResult()` for a pure timeout, ambiguous `FAIL_FAST` history) are in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from `P0022`) with current semantics kept |
-| OSS audits (2026-10-09) | Adoption path in `P0017` (archived), artifact verification in [BACKLOG.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/BACKLOG.md) (from `P0023`). Benchmarks stay deferred until a real downstream threshold exists; `closeAndAwait` only joins two existing steps without removing a failure mode, so no new API |
-| SSOT audit, question 2 (2026-10-29) | MkDocs `edit_uri` stays `edit/main/docs/`, because the site is published only from `main`; the follow-up about publishing-time link flipping is BACKLOG O-18 |
+| Kimi review of the 0.3.0 snapshot and the follow-up verification (2026-10-14) | Handled by issues #45-#47 and #49; the throwing-`Function` item was rejected above; the residue is [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) |
+| OpenTelemetry sessions (2026-10-09/10) | Unexecuted SDK and agent verification is `P0013` (deferred). Withdrawn as unproven: "the agent works everywhere", "propagation always duplicates spans", "OTel necessarily violates TTL I3" |
+| PR #56 reland branches | The checkpoint `TIMEOUT` escalation gap was reproduced and fixed in [task-group-cancellation.md](task-group-cancellation.md); the RUNNING-clock fallback is a new policy choice in `P0020` (deferred), not a proven defect. Failure-read and interruption regressions were fixed in [interruption-contract.md](interruption-contract.md); a single classification carrier remains a `P0006` (deferred) candidate. The O-13/O-14 teaching items (empty `failedTaskResult()` for a pure timeout, ambiguous `FAIL_FAST` history) are in [documentation follow-ups](../contributing/documentation.md#documentation-follow-ups) (from `P0022`) with current semantics kept |
+| OSS audits (2026-10-09) | Adoption path in `P0017` (deferred), artifact verification in [release checks](../contributing/operations.md#release-verification-questions) (from `P0023`). The session harvest above covers benchmark scope. `closeAndAwait` only joins two existing steps without removing a failure mode, so no new API |
+| SSOT audit, question 2 (2026-10-29) | MkDocs `edit_uri` stays `edit/main/docs/`, because the site is published only from `main`. See [why deploy-time rewriting was rejected](#edit-link-policy). |
+
+### Completed Error Prone cleanup (proposal:P0003)
+
+The warning batches were addressed. The historical warning list is closed.
+Use the [diagnostic guidance](../contributing/conventions.md#error-prone-triage) for new warnings.
+
+## Deferred questions <a id="deferred-questions"></a>
+
+These IDs are retired. The questions remain open. Check the relevant live contract
+and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them.
+
+### Execution lifetime and diagnostics <a id="execution-lifetime-and-diagnostics"></a>
+
+- **proposal:P0004 • Shared root budget.** Revisit if independent synchronous roots
+  repeatedly translate a single end-to-end budget by hand. Direct coordination already
+  serves one pipeline. Explore an explicit read-only value carrying its monotonic clock
+  domain. Take the earliest of local, inherited and shared deadlines. Test exhaustion
+  before submission through token binding. Mixing wall time with monotonic time makes
+  comparisons invalid, and passing zero to a client may request an infinite wait.
+  Resolve cross-runtime clock compatibility before prototyping. Keep the budget
+  separate from mutable cancellation ownership. The sketch was never compiled.
+  Test cancellation while time remains and race cancellation with budget expiry.
+  Define the winning event and preserve caller interruption and exit guarantees.
+  A shared budget must not retain tasks, resources, callables or futures.
+- **proposal:P0005 • Descendant exit.** Revisit when a caller must safely release a
+  resource shared with descendants after a parent exits. Register before eligibility
+  and prove registration closes and descendant writes are visible to the observer.
+  A child snapshot or a momentarily empty count misses later registration. Race
+  registration with parent exit and cancellation under one bounded cleanup budget.
+  Preserve the separate meanings of direct exit confirmation and future settlement.
+  Prototype with existing exit signals. Escaped threads and asynchronous I/O fall
+  outside the proposed guarantee. Changing the default wait requires latency
+  migration guidance. The protocol was never verified.
+  Release exited descendants’ values, exceptions, closures and tracking trees.
+  A tracking record that keeps the resource alive defeats the safety goal.
+  Reject post-return polling handles and unbounded joins because they undermine
+  the synchronous scope boundary and its bounded cleanup guarantee.
+- **proposal:P0008 • Drain diagnostics.** Revisit if operators cannot identify a
+  stuck run from aggregate counts. Count signals in their actual units. Consider
+  bounded on-demand data with totals and truncation. Keeping callables, exceptions,
+  results or a history index can pin application objects. Sampling threads and
+  listener APIs add lifecycle costs. Only the existing quiescence protocol can
+  establish safe shutdown.
+- **proposal:P0020 • Deadline attribution.** Revisit on evidence that a late or
+  absent timer causes misleading attribution while the token is still running.
+  The committed timeout escalation fix does not settle this policy. Use controlled
+  token clocks and compare real cancellation with elapsed time alone across batch,
+  group and terminal, nested and independent budgets, and unexpired controls.
+  Distinguish external cancellation, self-thrown cancellation or interruption and
+  business timeouts. Throwable type alone cannot establish the winner. Preserve
+  first-wins and document any monitoring migration.
+
+### API and implementation choices
+
+- **proposal:P0006 • Shared execution protocol.** Revisit on demonstrated drift in
+  batch and group activation or cleanup. Start at shared submission machinery.
+  Preserve batch order and windowing, group names and types, and separate future
+  settlement, exit, observation publication and runner handoff. A public bridge
+  or union of options would expose incidental differences. Class length alone
+  cannot justify consolidation. If unifying terminal classification, preserve the
+  settled outcome rather than rereading a token at freeze time. Replacing the
+  timeout scheduler needs separate review of Guava completion ordering.
+  Recheck the F6–F8 candidates against current code. Compare MultiTaskContext and
+  token deadlines before consolidating storage. Test whether two factories can
+  replace UnitSpec and Resolution setters for batch and group. Recount FutureInspector
+  callers and compare both observation-scope lookups. A lightweight convergence
+  record could retain outcome, first failure, identity and settlement time until
+  final snapshot creation. Keep independent member deadlines in group orchestration.
+  If submission uses only `execute(preparedFuture)`, check whether ExecutorRuntime
+  can keep the supplied ExecutorService directly. Removing `listeningDecorator`
+  is viable only if submission still honors the chosen wrapper and preserves
+  Guava future support.
+- **proposal:P0009 • Dynamic terminal inputs.** Reopen for a concrete consumer
+  with a schema unknown at compile time. Typed keys address stable schemas and
+  same-type reordering. String lookup validates at runtime. Reuse GroupValues
+  and the prepared terminal, retain typed combine and use a distinct name to
+  avoid ambiguous lambda overloads.
+### Integration and adoption <a id="integration-and-adoption"></a>
+
+- **proposal:P0013 • OpenTelemetry.** Require a concrete integration gap before
+  adding core dependencies or a decorator API. Test pinned SDK and agent versions
+  separately. Check full context propagation, nested parent selection, span creation
+  and metric consumption independently. Reuse the existing preparation and
+  cancellation path. Close scopes on the opening thread and end task spans at
+  execution exit. Executor advice alone proves neither span creation nor universal
+  executor coverage. Check baggage and parent identity for initial and refill
+  work, members and both terminals. Run the agent in its own JVM and test
+  thread reuse for leakage. The original SDK and agent plans were unverified.
+  Force event-driven refill and terminal submission, direct and caller-runs paths,
+  prestarted and late workers, scheduler and timeout actions. Assert exact span
+  counts. A cancelled or skipped input that never starts produces no execution span.
+  Compare instrumentation on and off for standard pools, Guava adapters and custom
+  executors. Check registered executor identity and queued Runnable identity separately.
+  Verify discard policies are still rejected and cancellation and window bounds hold.
+  Test manual `Context.taskWrapping` separately and avoid it as a default
+  registration example. Only recognized TTL wrappers can be unwrapped. An opaque
+  wrapper can hide the underlying policy even when span parenting works.
+- **proposal:P0017 • Adoption.** Revisit on concrete first-use or contributor
+  friction. Run stable examples against downloaded artifacts with matching sources,
+  verify runtime and borrowed pool shutdown and show contributors their branch
+  and checks. Compare virtual threads, structured scopes and bounded cleanup
+  separately. Local installation cannot demonstrate availability, and star counts
+  cannot establish usage. Check the [public entry points](../contributing/operations.md#public-entry-points).
+  Adoption alone does not justify a 1.0 release, a community platform or reopening
+  benchmark, queue and comment rules.
+
+### Historical probes requiring fresh verification
+
+The October 2026 probes used JDK 25 with production targeting Java 8 and tests
+targeting Java 11. Neither had PIT or adversarial verification.
+
+- **Kernel surface (P0006).** Removing test-only access and transitive helpers left
+  44 public type signatures unchanged but broke compilation in 31 of 93 test files.
+  Production compilation alone missed stale Javadoc links and test-only race coverage.
+  Rebuild the caller inventory, run doclint, Error Prone and NullAway, and map each
+  test to a supported path, equivalent fixture, retained seam or justified removal
+  before changing the scope-exit contract. Check callable release, cancellation
+  cascades throwing errors at a barrier, retained group membership, close obligations
+  and runner handoff explicitly. The second probe omitted static analysis and did
+  not redo the test classification.
+- **Blocking adapters.** After a swallowed interrupt, raw timed polling could
+  outlive cleanup. A checkpoint before the wait plus flag restoration and cause
+  preservation, the generic prototype and the existing latch adapter all avoided
+  that outcome in the probe. Revisit a generic operation only for uncovered waits.
+  Compare polling, permits, locks and barriers. Timed Future.get widened checked
+  exceptions, overloaded references needed lambdas and direct duration conversion
+  could overflow where adapters saturate. Decide which sleep overloads survive.
+  Removing published adapters would require a migration for both languages,
+  tests, examples, exception messages and interrupt handling. Keeping both
+  families without a selection rule leaves callers guessing.
+- **Deadline documentation.** Check the final saturation review and whether public
+  groups can return the no-deadline sentinel described by TaskGroupResult.deadlineNanos().
+  The overflow probe returned Long.MAX_VALUE minus one for an explicit timeout.

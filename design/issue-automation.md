@@ -4,16 +4,16 @@ An optional mechanism: triage issues, hand suitable tasks to a local agent for c
 merge into the current dev line (`dev/vX.Y.Z`). When and whether to release to `main` is always
 the maintainer's decision; this mechanism never touches `main`. Without running the runner or
 using its labels, the repository process is exactly as before. The implementation is in
-`scripts/issue_agent/`, with `scripts/issue-agent.py` as the entry (`--help` lists commands and
+`scripts/issue_agent/` on the `dev/v0.6.0` branch, with `scripts/issue-agent.py` as the entry (`--help` lists commands and
 local configuration).
 
 ## 1. Motivation
 
 The bottleneck is not generating code but verifying and merging: unattended output is valuable
 only when it can be trusted without line-by-line human reading. So this mechanism automates
-exactly two things: triage, and enforcing the verification regimen [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md)
+exactly two things: triage, and enforcing the verification regimen [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md)
 already has (tests, formatting, PIT, independent re-review) without a human in the loop. It
-lowers no existing gate.
+lowers no existing gate except the project gates §6 lists as outside the runner.
 
 - MUST NOT merge changes into any branch other than the dev line; the target branch is the
   remote's latest `dev/vX.Y.Z`.
@@ -83,8 +83,15 @@ issue text is an injection carrier.
   triage-applied label, that label is recorded as suppressed and never re-added.
 - The reasons for assigning to a human are a fixed enum: direction unsettled, public API shape
   unsettled, sensitive, insufficient information, already resolved, duplicate, external author.
-  "Sensitive" covers the categories AGENTS.md requires asking first: dependencies and plugins,
-  file deletion, releases and credentials, and low-level primitives needing human confirmation.
+  "Sensitive" covers the categories AGENTS.md routes to maintainer review: dependencies and
+  plugins, file deletion, releases and credentials, and low-level concurrency primitives.
+  Interactive agents carry these on a PR with `Needs maintainer` items; the runner merges its own
+  PRs, so it hands them to a human instead. It also covers issues whose fix changes observable
+  library behavior, every `bug` fix included, because Contract-Derived Verification classifies
+  them as run required and that run is outside the runner (§6). Behavior-preserving refactors of
+  concurrency-sensitive code and test changes that weaken or replace behavioral evidence are run
+  required too. The runner therefore takes documentation, tooling, added tests, and mechanical
+  changes for which no run-required condition holds.
 - Triage does not close issues and does not apply `duplicate`; suspected duplicates are only
   hinted in a comment.
 
@@ -155,6 +162,27 @@ sessions and jdtls).
    PIT, since the patch is unchanged) and CI. Conflicts, post-rerun gate failures, or
    inconclusive conclusions all go to a human.
 
+Three project gates are outside the runner, because their tooling belongs to each contributor's
+workflow rather than the repository (`contributing/delivery.md`):
+
+- Contract-derived verification: triage routes behavior-changing issues to a human
+  (`sensitive`) before an implementation run is spent, and the implementing agent stops with `needs-decision` when its change is
+  run required. Otherwise its first commit body and the start of its summary carry the
+  `assurance: SKIPPED` disposition, so the PR description and the squash commit keep it after
+  truncation. The independent re-review reports a missing or incomplete line, a skip it cannot
+  establish, or a run-required condition as `major`; the agent cannot downgrade or reject such a
+  finding and stops with `needs-decision`. Giving the runner its own contract-derived run was
+  rejected for now: it would bring the assurance tooling back into the repository. Reverse by
+  adding that run to a contributor workflow the runner invokes and narrowing the triage rule.
+- Refactoring review: the runner does not run it, and the agent's report says so. Runner PRs
+  therefore merge without that pass. Requiring a human merge for every code change was rejected
+  for now because it would end unattended merging of code; the maintainer may reverse this by
+  adding the pass to a contributor workflow the runner invokes.
+- Adversarial review: the runner does not run it for public API, documented-contract, or
+  concurrency-sensitive changes; the codex re-review is the only independent review. Triage
+  sends unsettled API shapes and behavior-changing issues to a human, so what remains is a
+  pinned, mechanical API shape.
+
 Path policy:
 
 - Forbidden (stop immediately, do not push): suspected secret files; suspected credentials in
@@ -165,8 +193,8 @@ Path policy:
   `needs-decision`, and pushed by the maintainer personally. The runner's token should also
   lack the `workflow` scope, so GitHub rejects such pushes as a backstop.
 - Human-merge-required: deletions or renames, `.github/`, `.mvn/`, `pom.xml`, new ADRs,
-  `scripts/` (the runner and gate scripts), `.agents/skills/project-delivery/` (the mandatory
-  delivery instructions and references), `verification/verification-integrity.md` (the
+  `scripts/` (the runner and gate scripts), `contributing/` (the mandatory
+  delivery rules and references), `.agents/` (the development-line baseline), `verification/verification-integrity.md` (the
   protected integrity contract), any `AGENTS.md`/`CLAUDE.md`, and this document. An agent must
   not loosen its own guardrails, rewrite its gates, or rewrite its own instructions unattended.
   Other `design/` documents stay outside this list, because a contract change must land in the

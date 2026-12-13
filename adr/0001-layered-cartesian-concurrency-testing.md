@@ -6,8 +6,7 @@
 - Stability: stable
 - Category: non-core
 - Supersedes: None
-- Partially superseded by: [ADR 0008](0008-tasktype-as-workload-fit-diagnostic.md) (`TaskType` as a
-  declaration that never changes scheduling); [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md) (no workload
+- Partially superseded by: [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md) (no workload
   declaration exists); [ADR 0015](0015-blocking-queues-standalone-repository.md) (queue tests
   live in the standalone repository)
 
