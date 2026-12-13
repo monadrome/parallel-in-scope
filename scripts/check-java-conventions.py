@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a change introduces a violation of the library's written Java conventions.
 
-The rules restate .agents/skills/project-delivery/references/conventions.md, routed by
+The rules restate contributing/conventions.md, routed by
 the root AGENTS.md, that review used to enforce alone;
 verification/java-conventions.md owns their scope, exemptions, and limitations:
 
@@ -20,7 +20,7 @@ and normalized source text, and a key fails only when the head holds it more tim
 the base. An unchanged pre-existing violation therefore passes wherever it moves, while a
 newly added duplicate of it fails.
 
-The base is a git revision (default: the merge base of origin/dev/v0.5.0 and HEAD),
+The base is a git revision (default: the merge base of origin/dev/v0.6.0 and HEAD),
 extracted with `git archive`, or a directory given by --base-root. The head is the working
 tree's src/main/java unless --head-root names another directory. Violations print as
 `path:line: rule: message`. Exit status: 0 pass, 1 new violations, 2 the check could not run.
@@ -43,7 +43,7 @@ from typing import Iterable, Iterator, Sequence
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIR = "src/main/java"
 SOURCE_DIRS = ("core/src/main/java",)
-DEFAULT_UPSTREAM = "origin/dev/v0.5.0"
+DEFAULT_UPSTREAM = "origin/dev/v0.6.0"
 
 ACCESSOR_NAME = re.compile(r"(?:get|is)[A-Z][\w$]*")
 OVERRIDE = re.compile(r"@(?:\w+\.)*Override\b")

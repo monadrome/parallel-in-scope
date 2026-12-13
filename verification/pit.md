@@ -4,8 +4,8 @@ This is the execution and acceptance policy for mutation verification. Read it
 for executable production changes (including refactors), mutation-relevant test
 or helper changes, toolchain or build/PIT configuration changes, and investigation
 of PIT results. Build configuration remains in [pom.xml](../pom.xml);
-review rules remain in Adversarial Review in the
-[review procedure](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/.agents/skills/project-delivery/references/review.md).
+review requirements remain in Adversarial Review in the root
+[AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md#adversarial-review).
 
 The default mutation scope is the core library in `core/`. Standalone consumer
 and example modules (`demo/`, `integrations/`, and
@@ -71,7 +71,7 @@ whole audit.
 For example, a focused partition can be run with the same explicit mutator set:
 
 ```bash
-mvn -o -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.1:mutationCoverage \
+mvn -o -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage \
   '-DtargetClasses=io.github.monadrome.parallelinscope.ExecutionPhaseHintFuture*' \
   '-DtargetTests=io.github.monadrome.parallelinscope.TaskTerminationTest*,io.github.monadrome.parallelinscope.CallableReferenceReleaseTest*' \
   '-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS'
@@ -97,7 +97,7 @@ includes nested classes; comma-separated patterns allow multiple classes and
 tests. Include every relevant contract test, not just the new regression test.
 
 ```bash
-mvn -o -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.1:mutationCoverage \
+mvn -o -Ppitest -pl core test-compile org.pitest:pitest-maven:1.30.2:mutationCoverage \
   '-DtargetClasses=io.github.monadrome.parallelinscope.TouchedClass*' \
   '-DtargetTests=io.github.monadrome.parallelinscope.TouchedTest*,io.github.monadrome.parallelinscope.OtherContractTest*' \
   '-Dmutators=CONDITIONALS_BOUNDARY,NEGATE_CONDITIONALS,INCREMENTS,INVERT_NEGS,NULL_RETURNS,FALSE_RETURNS,TRUE_RETURNS,PRIMITIVE_RETURNS,EMPTY_RETURNS,VOID_METHOD_CALLS'
@@ -127,8 +127,8 @@ rerun can leave an earlier file in place. A focused inline run MUST therefore ke
 in a fresh directory unique to that run, discard any earlier report before starting, and
 archive only an XML the current run produced. Because the plugin writes only XML and HTML, the
 run MUST also redirect or tee the Maven console output into a log in that directory. A missing
-XML makes the partition `inconclusive`; an earlier report is never evidence for it. The
-archived XML is what later evidence and the delivery ledger cite.
+XML makes the partition `inconclusive`; an earlier report is never evidence for it.
+Cite the archived XML in later evidence and in any requested evaluation of PIT results.
 The core profile keeps eight workers and a 60-second per-mutant timeout by default; recovery runs
 may override `pitest.threads`, `pitest.timeoutConstant`, and `pitest.timeoutFactor` as effective
 Maven properties, and should archive parent/minion PID, CPU, RSS, and state heartbeats alongside
@@ -138,7 +138,7 @@ exclusions beside the results; report timestamps alone do not prove freshness.
 The repeatable core runner is [scripts/run-pit-core.sh](../scripts/run-pit-core.sh), the
 default for core partitions because it archives each batch's XML, log, monitor data, and run
 metadata; durable evidence is kept under
-[verification/pit-audit/](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/verification/pit-audit/2026-10-31/README.md) with its per-batch XML,
+[verification/pit-audit/](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/verification/pit-audit/2026-10-31/README.md) with its per-batch XML,
 logs, checksums, and run metadata. Its A–E class patterns are a fixed list, and root-package
 classes added after the partition inventory may be absent from every batch. Confirm the
 patterns cover every changed class, and cover an omitted class with explicit `targetClasses`
@@ -211,7 +211,7 @@ An unresolved execution failure is `blocked` or `inconclusive`, with the affecte
 scope named. A reasoned non-applicable check is `skipped`.
 
 Include this compact record in the PR or commit message; design contracts keep no PIT
-classifications ([documentation maintenance](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/.agents/skills/project-delivery/references/documentation.md#design-documents)):
+classifications ([documentation maintenance](../contributing/documentation.md#design-documents)):
 
 - Applicability and contract/failure mode.
 - Production and test scope, expansion rationale, mutators, exclusions, command,
@@ -227,3 +227,22 @@ coverage, equivalence, or disposition quality. Its gate may count `TIMED_OUT` an
 an all-`KILLED` result or a substitute for this policy's review. Runner rebase
 exemptions describe its current automation, not permission to claim stale
 evidence as final verification.
+
+## Diagnosing concurrency results <a id="diagnosing-concurrency-results"></a>
+
+Start with the observable failure. These investigations explain how to distinguish
+missing assertions from scheduling effects. Recheck callers and reachability on the
+current tree before reusing a disposition.
+
+| Symptom | Next check | Evidence |
+|---|---|---|
+| A killed mutant now times out | Identify the first test to reach the mutated transition. Compare a focused run. A lost state write can leave close spinning, and another schedule can expose the same fault through an assertion. Preserve the raw outcome. | [WaitWindow investigation](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/verification/pit-audit/2026-12-05-checkpoints-test-helper.md) |
+| A helper stops exercising a branch | Find the test that still kills the mutation and explain the clock boundary it forces. A real wait can expire before the scope clock reaches its deadline. | [Checkpoint deadline test](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/verification/pit-audit/2026-12-05-checkpoints-test-helper.md) |
+| A quorum test sometimes passes | Force a tolerated miss before both successes and between them. Assert settlement order independently of submission order. | [BatchRaceKTest](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/verification/pit-audit/2026-12-06-batch-racek-miss-ordering.md) |
+| Both constant boolean returns survive | Trace every consumer, including library callbacks. In the race audit, consumers ignored the return while tally closure and cancellation still ran. Reopen the equivalence argument if a caller branches on it. | [QuorumRace dispositions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/verification/pit-audit/2026-12-06-batch-racek-miss-ordering.md) |
+| A branch has no coverage | Trace supported entry points and validation before manufacturing an impossible state. A future constructor or call path can invalidate the argument. | [Quorum bounds](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/verification/pit-audit/2026-12-06-batch-racek-miss-ordering.md) |
+
+For a changed helper, compare individual mutants and their detecting tests. Totals can
+hide an exchange of one lost detection for another. Keep the XML, run context and
+disposition evidence required above. A short explanation cannot replace the original
+evidence for a disputed timeout or an equivalence claim.

@@ -9,7 +9,9 @@ change also removed the tests or their assertions.
 
 The gate scans Java tests under every `src/test` directory, Python
 `test_*.py` files under `scripts`, and TypeScript `*.test.ts` files under
-`tools/llm-review-bench/test`.
+`tools/llm-review-bench/test`. That TypeScript path is empty since the review bench moved to the
+maintainer's private workflow repository with the engine and skill-script tests; the rules stay
+so a returning bench is covered again.
 
 | Rule | Violation |
 |---|---|
@@ -87,7 +89,7 @@ exceptions in a later protected change.
 ## Usage
 
 ```bash
-python3 scripts/check-verification-integrity.py                    # base: merge base of origin/dev/v0.5.0 and HEAD
+python3 scripts/check-verification-integrity.py                    # base: merge base of origin/dev/v0.6.0 and HEAD
 python3 scripts/check-verification-integrity.py --base <rev>       # base repository at <rev>, via git archive
 python3 scripts/check-verification-integrity.py --base-root <dir> --head-root <dir>  # two directories, no git
 ```
@@ -105,7 +107,7 @@ CI runs the gate in the `verification-integrity` job of
 `.github/workflows/ci.yml` on pull requests, based on the merge base of `HEAD`
 and `origin/$GITHUB_BASE_REF`. Push builds do not invent a second base policy.
 The development-line reference is kept current by
-`scripts/check-project-baseline.py`.
+`scripts/check-project-baseline.py` on the `dev/v0.6.0` branch.
 
 ## Limitations
 
