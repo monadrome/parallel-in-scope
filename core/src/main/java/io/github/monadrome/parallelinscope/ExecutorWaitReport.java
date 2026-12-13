@@ -12,8 +12,8 @@ import java.util.Set;
  * Immutable snapshot of the executor waits-for structure a {@link ParRuntime} has observed.
  *
  * <p>An executor waits for another when a task execution running on the first synchronously waits — in
- * {@code Par.map}, {@code Par.mapAndCombine}, or a task group's {@code runAll()} — for work on the
- * second, and the second is starvation-prone: it parks a submission in its queue behind busy
+ * {@code Par.map}, {@code Par.mapAndCombine}, {@code Par.raceK}, or a task group's {@code runAll()}
+ * — for work on the second, and the second is starvation-prone: it parks a submission in its queue behind busy
  * workers instead of growing or rejecting. A cycle of such waits, an executor waiting on itself
  * included, is the structural shape of a thread-pool deadlock: under enough load every worker of
  * the cycle can end up waiting for work queued behind itself.

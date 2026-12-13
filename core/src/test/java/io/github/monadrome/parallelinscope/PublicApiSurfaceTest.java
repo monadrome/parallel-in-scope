@@ -20,6 +20,7 @@ class PublicApiSurfaceTest {
     private static final Set<String> EXPECTED_PUBLIC_TYPES = new TreeSet<>(Arrays.asList(
             BASE_PACKAGE + ".BatchCombinedResult",
             BASE_PACKAGE + ".BatchOptions",
+            BASE_PACKAGE + ".BatchRaceResult",
             BASE_PACKAGE + ".CancellationReason",
             BASE_PACKAGE + ".CancellationReason$Kind",
             BASE_PACKAGE + ".Checkpoints",

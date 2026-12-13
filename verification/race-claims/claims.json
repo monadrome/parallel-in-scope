@@ -364,6 +364,118 @@
       "tests": "BatchSettleAttributionTest#anElementThatThrowsItsOwnCancellationIsAUserFailure+theElementWhoseOwnCancellationTriggersTheCascadeStaysAUserFailure+aCombineThatThrowsItsOwnCancellationIsAUserFailure",
       "expect": "failure",
       "note": "Harvested from the batch settle attribution contract's revert variant \"freeze back to reading the current token\"."
+    },
+    {
+      "id": "race-commit-before-cancel",
+      "protocol": "Batch race decision",
+      "claim": "A decided race commits QUORUM_REACHED or FAIL_FAST on the batch token before cancelling the bound work; cancelling first attributes the losers from an uncommitted token as CANCELLED_BY_CALLER.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> cancelBoundWork(allFutures);",
+          "replace": "                        cancelBoundWork(allFutures);\n                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceKTest",
+      "note": "theKthSuccessWinsAndInterruptsTheRunningLoser and unclaimedCandidatesNeverRunAfterAWin assert QUORUM_REACHED on the losers."
+    },
+    {
+      "id": "race-freeze-awaits-decision",
+      "protocol": "Batch race decision",
+      "claim": "finishRace waits for the race to complete before reading the token; a settle pin can release the freezing thread before the race listener on that pin has committed the token, which then still reads RUNNING.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+      "mutations": [
+        {
+          "find": "        try {\n            Uninterruptibles.getUninterruptibly(race);\n        } catch (ExecutionException | CancellationException decided) {\n        }\n",
+          "replace": ""
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceFreezeOrderTest",
+      "note": "BatchRaceFreezeOrderTest gates the settling thread between the settle pin and the race listener on that pin; without the wait the freeze reads a RUNNING token and fails its verification."
+    },
+    {
+      "id": "race-complete-before-interrupt",
+      "protocol": "Batch race decision",
+      "claim": "A decided race completes (completing the token's future and cancelling child tokens) before it cancels the losers; interrupting first lets a nested scope running inline in a loser settle from the bare interrupt instead of reading its parent's cancellation.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "mutations": [
+        {
+          "find": "            set(null);\n        }\n        if (cancelLosers != null) {\n            cancelLosers.run();\n        }",
+          "replace": "            if (cancelLosers != null) {\n                cancelLosers.run();\n            }\n            set(null);\n        }"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceKTest",
+      "note": "anInlineNestedScopeSeesParentCancellationBeforeTheInterrupt runs the nested scope on a direct executor inside the loser."
+    },
+    {
+      "id": "race-cancel-closes-tally",
+      "protocol": "Batch race decision",
+      "claim": "Cancelling a race closes its tally before cancelling candidates; otherwise a success whose race listener runs after the cancellation joins winnerIndices after the freeze may have read it.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
+      "mutations": [
+        {
+          "find": "        tally.updateAndGet(current -> Verify.verifyNotNull(current).decided ? current : current.closed());\n",
+          "replace": ""
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceFreezeOrderTest",
+      "note": "cancellingTheRaceFreezesTheAcceptedPrefix holds the success's race listener behind a gate while the token is cancelled."
+    },
+    {
+      "id": "window-stops-after-token-commit",
+      "protocol": "Sliding-window refill",
+      "claim": "A refill checks the batch token after its commit; the commit precedes every cancellation, so a refill run by the cancellation cascade (a cancelled running element's completion listener) abandons the unclaimed indices instead of handing one to the executor.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+      "mutations": [
+        {
+          "find": "            if (settled.get()\n                    || task.isDone()\n                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {",
+          "replace": "            if (settled.get() || task.isDone()) {"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceKTest",
+      "note": "theDecisionClaimsNoFurtherElement rejects any third handoff and asserts the suffix reads QUORUM_REACHED."
+    },
+    {
+      "id": "race-decision-cancels-after-lost-commit",
+      "protocol": "Batch race decision",
+      "claim": "A deciding race cancels its losers even when another transition committed first; a cancel() held between its commit and futureToken.cancel finds the token future completed by the race and cancels nothing, so a skipped cascade leaves losers running.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> cancelBoundWork(allFutures);",
+          "replace": "                        return transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null;"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceFreezeOrderTest",
+      "note": "aDecisionAfterAnUnfinishedCancellationStillCancelsTheLosers holds cancel() in a state listener after its commit."
+    },
+    {
+      "id": "race-late-deadline-defers-to-race",
+      "protocol": "Batch race decision",
+      "claim": "A race's deadline action that lost the transition never cancels the bound work; the winner of every other transition cancels it, and a losing deadline's cascade interrupts a loser before child tokens learn of the decision, both before the race completes and in the gap where the race is done but the token bridge has not yet notified child tokens.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "mutations": [
+        {
+          "find": "                () -> false);",
+          "replace": "                () -> true);"
+        }
+      ],
+      "expect": "failure",
+      "tests": "BatchRaceFreezeOrderTest",
+      "note": "aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin fires the deadline from a QUORUM_REACHED state listener; aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers fires it from a race listener ahead of the token bridge."
     }
   ]
 }
