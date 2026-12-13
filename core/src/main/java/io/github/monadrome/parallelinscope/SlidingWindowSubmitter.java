@@ -287,7 +287,16 @@ final class SlidingWindowSubmitter<V> {
             }
             freeSlots.decrementAndGet();
             ExecutionPhaseHintFuture<V> task = tasks.get(index);
-            if (index < start) {
+            boolean initial = index < start;
+            // The token commits before cancellation reaches the views. During that gap even
+            // the initial window must stop, though an individually cancelled task frees a slot.
+            if ((!initial && (settled.get() || task.isDone()))
+                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {
+                abandonRemaining(tasks, results, index, null);
+                settleSuccess();
+                return false;
+            }
+            if (initial) {
                 try {
                     fallbackSubmit(tasks, index, onCompletion);
                 } catch (Throwable failure) {
@@ -304,15 +313,6 @@ final class SlidingWindowSubmitter<V> {
                     return false;
                 }
                 return true;
-            }
-            // The token commits before it cancels anything, so a refill run by that cascade sees
-            // the decision here and claims nothing more.
-            if (settled.get()
-                    || task.isDone()
-                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {
-                abandonRemaining(tasks, results, index, null);
-                settleSuccess();
-                return false;
             }
             try {
                 fallbackSubmit(tasks, index, onCompletion);

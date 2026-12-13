@@ -54,6 +54,10 @@ and check your logging provider** when upgrading from 0.5.x.
 
 ### Reliability fixes
 
+- A batch now stops submitting new work as soon as it observes cancellation, even while
+  filling the initial window. A race winner could previously trigger an extra handoff.
+  If the executor rejected it, that candidate reported `SUBMISSION_REJECTED` instead of
+  `QUORUM_REACHED`.
 - A checked submission failure now settles the batch even when rendering its cause
   would throw. A handoff `Error` settles affected work before logging can block.
 - A refused interrupt no longer causes a later `InterruptedException` to be logged

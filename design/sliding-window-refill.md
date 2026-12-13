@@ -8,8 +8,10 @@ wins.
 
 ## Mechanism
 
-1. The calling thread claims the initial window (`min(element count, parallelism)`) first,
-   hands off one by one, and returns the `TaskBatch`; the caller does not wait for refills.
+1. The calling thread fills the initial window (up to `min(element count, parallelism)`) one
+   element at a time and returns the `TaskBatch` without waiting for refills. Each handoff
+   checks the batch token because cancellation can commit before it reaches the element views.
+   A cancelled element alone leaves the other initial elements eligible.
 2. Each submitted element's completion listener returns its slot and requests a refill.
    The completing thread hands off the next element if it acquires the claim gate. If the
    initial submitter or another listener still holds the gate, that thread can use the freed
