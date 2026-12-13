@@ -20,11 +20,8 @@ The existing phase machine reports execution hints; it is not an interrupt deliv
 Keep delivery separate, using a volatile flag. AbstractFuture invokes `interruptTask()`
 only for the single winning `cancel(true)`, so there is only one delivery writer.
 
-The cancelling thread publishes delivery in progress before reading runner and clears
-the flag in finally after calling interrupt. The executing thread clears runner before
-waiting out delivery, then restores its entry interrupt state and returns to its owner.
-The normative MUST/MUST NOT requirements live in the interruption contract's "cancel-interrupt
-delivery stays within bounds" section.
+Apply the [delivery protocol](interruption-contract.md#cancel-interrupt-delivery) to both
+the in-progress flag and the per-future delivery marker.
 
 Volatile accesses have a total synchronization order. If cancellation reads a non-null
 runner, its flag publication precedes that read and the runner's withdrawal. The exiting
@@ -37,16 +34,22 @@ entering the execution. Self-cancellation completes delivery on the runner befor
 the exit wait. A throwing interrupt still releases the delivery flag. The wait does not
 clear the interrupt flag and ends before existing borrowed-thread restoration.
 
-The same handshake records the delivery for the late-failure log. Only after it reads a
-non-null runner, and before it calls interrupt, the cancelling thread writes the future's own
-volatile `cancellationInterruptDelivered` flag. Interrupt synchronizes-with the runner's detection
-(JLS 17.4.4), so a runner that throws `InterruptedException` because of this delivery reads the
-flag; a cancellation that reads a null runner writes nothing. A future runs at most once, so the
-flag cannot reach a later task on the same thread. The flag only selects the log level; the rule is
-in the [synchronous-exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup) and the MUST items in the interruption contract.
+For late-failure logging, interrupt synchronizes with the runner's detection (JLS 17.4.4).
+The in-progress flag was set before the interrupt, so a runner woken by this delivery sees it in
+progress and reads `cancellationInterruptDelivered` only after it is final. A canceller that reads
+a null runner writes nothing, and a refused delivery (`interrupt()` throws) leaves the marker false, so an
+independent `InterruptedException` after it stays a warning. Writing the marker before
+`interrupt()`, as the first implementation did, logged that independent exception at debug level
+when delivery was refused (rejected 2026-12-05). An override that interrupts and then throws
+leaves the marker false too, so its kernel-caused exception is logged as a warning: the marker
+errs toward the louder level when delivery is not established. A future runs at most once, so the
+flag cannot reach a later task on the same thread. The flag only selects the log level; see the
+[late-failure rules](synchronous-scope-exit.md#interruption-and-bounded-cleanup).
 
-Wait with a short `LockSupport.parkNanos` spin, as FutureTask spins with `Thread.yield` on a
-pending interrupt, using Java 8 APIs only. Do not
-hold a monitor across the overridable Thread.interrupt method. A custom interrupt that
+Waiting before exit cleanup was rejected (2026-12-05) because a custom
+`interrupt()` waiting for that cleanup would deadlock. Use a short
+`LockSupport.parkNanos` spin, as FutureTask spins with `Thread.yield` on a pending interrupt,
+using Java 8 APIs only. Do not hold a monitor across the overridable `Thread.interrupt`
+method. A custom interrupt that
 never returns also prevents safe thread handoff; a timeout cannot safely release it.
 Execution exit publication remains independent of thread handoff.
