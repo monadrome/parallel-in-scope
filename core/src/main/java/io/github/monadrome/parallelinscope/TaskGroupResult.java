@@ -212,7 +212,10 @@ public final class TaskGroupResult<R> {
      * @throws IllegalArgumentException if no member was declared with that name
      */
     public ImmediateResult<?> resultOf(String name) {
-        return resultAt(locate(name));
+        checkNotNull(name, "name cannot be null");
+        ImmediateResult<?> result = results.get(name);
+        checkArgument(result != null, "no member named '%s'", name);
+        return result;
     }
 
     /**
@@ -313,13 +316,6 @@ public final class TaskGroupResult<R> {
         text.append(" | termination=").append(termination().kind());
         if (failedTaskName() != null) text.append(", failedTask=").append(failedTaskName());
         return text.toString();
-    }
-
-    private int locate(String name) {
-        checkNotNull(name, "name cannot be null");
-        int index = names.indexOf(name);
-        checkArgument(index >= 0, "no member named '%s'", name);
-        return index;
     }
 
     private void checkIndex(int index) {
