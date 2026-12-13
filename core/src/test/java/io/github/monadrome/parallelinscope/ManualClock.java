@@ -114,6 +114,16 @@ final class ManualClock {
         }
     }
 
+    /**
+     * Advances the clock without running any task, modelling a timer that is late: deadlines
+     * crossed here fire only at the next {@link #advance}.
+     */
+    void advanceWithoutFiring(Duration duration) {
+        synchronized (lock) {
+            nanos += duration.toNanos();
+        }
+    }
+
     /** Advances the clock and runs every task whose deadline the advance crossed. */
     void advance(Duration duration) {
         synchronized (lock) {

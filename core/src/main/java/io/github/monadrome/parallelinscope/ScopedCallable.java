@@ -43,6 +43,7 @@ final class ScopedCallable<V> implements Callable<V> {
             return checkNotNull(delegate).call();
         } finally {
             releaseDelegate();
+            taskContext.closeCancellationHooks();
             taskContext.markEnded(ticker.read());
             ExecutionRecord record = taskContext.executionRecord();
             if (record != null) {
