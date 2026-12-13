@@ -134,6 +134,9 @@ final class SlidingWindowSubmitter<V> {
      * This preserves {@code SUBMISSION_REJECTED} and the original cause for every claimed
      * position even if a completion listener starts fail-fast cancellation during settlement.
      *
+     * <p>A failure before the affected future becomes terminal escapes to the caller. After
+     * publication, a failing listener cannot prevent settlement of the other claimed positions.
+     *
      * @return the first listener failure, if any, for logging once submission has settled
      */
     private @Nullable Throwable failRemainingAsSubmissionFailures(
@@ -334,6 +337,7 @@ final class SlidingWindowSubmitter<V> {
                     if (initial) {
                         initialFailure = failure;
                     }
+                    // A blocking diagnostic must not leave a waiter parked on the signal.
                     settleFailure(failure);
                     logListenerFailure(listenerFailure);
                 } finally {
@@ -350,8 +354,9 @@ final class SlidingWindowSubmitter<V> {
         }
 
         /**
-         * Stops refills when the submission signal is cancelled. Taking the remaining indices
-         * leaves a handoff already in progress responsible for its own claimed position.
+         * Stops refills when the submission signal is cancelled. The caller that wins settlement
+         * fails each unclaimed submission with {@code reason}. A handoff already in progress
+         * remains responsible for its own position.
          */
         void abandonUnclaimed(Throwable reason) {
             if (!settled.compareAndSet(false, true)) {
