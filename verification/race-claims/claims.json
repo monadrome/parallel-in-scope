@@ -490,6 +490,22 @@
       "note": "cancellingTheRaceFreezesTheAcceptedPrefix holds the success's race listener behind a gate while the token is cancelled."
     },
     {
+      "id": "initial-window-stops-after-token-commit",
+      "protocol": "Initial batch submission",
+      "claim": "The initial window stops handing off fresh elements after an interrupting token commit, even while the cascade has yet to cancel their views.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+      "mutations": [
+        {
+          "find": "            if ((!initial && (settled.get() || task.isDone()))\n                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {",
+          "replace": "            if (!initial && (settled.get() || task.isDone()\n                    || unit.cancellationToken().state().shouldInterruptCurrentThread())) {"
+        }
+      ],
+      "expect": "failure",
+      "tests": "SlidingWindowSubmitterTest#aCommittedTokenStopsTheInitialWindowBeforeTheCascadeReachesTheViews",
+      "note": "The first handoff commits cancellation on an unbound token. The remaining views stay live until the driver abandons them. A second execute would reject and change the recorded cause."
+    },
+    {
       "id": "window-stops-after-token-commit",
       "protocol": "Sliding-window refill",
       "claim": "A refill checks the batch token after its commit; the commit precedes every cancellation, so a refill run by the cancellation cascade (a cancelled running element's completion listener) abandons the unclaimed indices instead of handing one to the executor.",
@@ -497,8 +513,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
       "mutations": [
         {
-          "find": "            if (settled.get()\n                    || task.isDone()\n                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {",
-          "replace": "            if (settled.get() || task.isDone()) {"
+          "find": "            if ((!initial && (settled.get() || task.isDone()))\n                    || unit.cancellationToken().state().shouldInterruptCurrentThread()) {",
+          "replace": "            if (!initial && (settled.get() || task.isDone())) {"
         }
       ],
       "expect": "failure",
