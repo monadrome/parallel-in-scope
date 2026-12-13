@@ -25,7 +25,7 @@ nothing is new. Reviewers read this before the diff. -->
 
 <!--
 `Closes #NN` when this PR completes the issue, `Refs #NN` when it is one step
-of it. Issues are opt-in (see AGENTS.md on the dev/v0.5.0 branch, "Issue Tracking"): maintainer-driven
+of it. Issues are opt-in (see "Issue Tracking" in contributing/operations.md): maintainer-driven
 work may omit this, but then the Summary above must stand alone as the record.
 -->
 
@@ -43,7 +43,12 @@ changes don't need Java tests — delete the rows that don't apply and say so. -
 
 <!-- For applicable changes, follow verification/pit.md. Record the PIT command,
 production/test scope and rationale, raw status counts, report location, and
-dispositions with evidence. If PIT is skipped, give the applicability reason. -->
+dispositions with evidence. If PIT is skipped, give the applicability reason.
+
+When the routes require them (contributing/delivery.md), add a row for the
+refactoring review (its run report and dispositions) and one for
+contract-derived verification (its verdict, or `assurance: SKIPPED` with the
+changed scope and the semantic reason). -->
 
 ## Breaking changes
 

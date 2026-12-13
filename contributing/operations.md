@@ -1,0 +1,92 @@
+# Release And Issue Operations
+
+Read only the section matching the operation. This is not authorization to release or change workflows.
+
+## Current Development Line
+
+- All new work targets `dev/v0.6.0`, including agent pull requests. Do not
+  commit to `main` or target it with development pull requests; release
+  integration is a separate maintainer action.
+- This release uses `0.6.0` for the library, demo, samples and verification consumer.
+  The separate `dev/v0.6.0` branch uses `0.6.0-SNAPSHOT`.
+- Preserve the snapshot publishing policy: pushes to `dev/v0.6.0`, the
+  every-three-days scheduled Snapshot run, and manual Snapshot runs consult
+  Central metadata and publish only when no snapshot exists or the branch tip's
+  UTC date is later than the last publication's UTC date. Verify the library and demo before
+  deploying. The schedule lives in `.github/workflows/snapshot.yml`; GitHub
+  fires `schedule` only from the default branch's copy of that file, so opening
+  a development line or changing the workflow includes syncing that copy on
+  `main` -- a maintainer action outside the development line. A matching
+  `v0.6.0-SNAPSHOT` tag remains the manual publication path that bypasses this
+  date gate; snapshot tags never create a GitHub Release.
+- The Snapshot run's summary claims publication only from the deploy step's
+  successful outcome, never from the gate decision, and distinguishes a failed
+  or skipped deploy from a skipped gate. It does not claim that Central already
+  serves a byte-identical artifact.
+- Dependabot reads `.github/dependabot.yml` from the default branch. Sync that
+  file to `main` as a maintainer action; its update entries target `dev/v0.6.0`.
+- The Greetings workflow runs on `pull_request_target` and `issues`, which read
+  `.github/workflows/greetings.yml` from the default branch, so sync that file to
+  `main` as a maintainer action. GitHub blocks `pull_request_target` on public
+  repositories unless an Actions event policy allows it; without that policy every
+  newly opened pull request shows a Greetings `startup_failure`.
+
+## Issue Tracking
+
+- Maintainer work needs no issue. Record decisions in the implementing PR or, for direct
+  delivery, the commit body. Use a `design/` document for extended reasoning.
+- Every public API or documented-contract proposal and PR must show the best
+  user code today, the same code after the change, and the failure mode removed.
+  Breaking changes must name the migration path in their changelog entry; PRs
+  missing this rationale are not mergeable.
+- Open issues for public input, downstream discoverability, or deferred work.
+  Use `.github/ISSUE_TEMPLATE/`: `design_proposal.yml` for capabilities/contracts,
+  `bug_report.yml` for defects, `documentation.yml` for guides/Javadoc.
+- External contributors file an issue first except for the trivial changes
+  listed in `CONTRIBUTING.md`.
+- PRs implementing issues link them with `Closes #NN` / `Refs #NN`; otherwise
+  the PR description must be self-contained. Before opening or updating an
+  issue, read `CONTRIBUTING.md` section "Issue maintenance" for ownership,
+  direction updates, and milestone rules.
+- PR descriptions follow the sections of `.github/pull_request_template.md`.
+  Summarize significant decisions, review findings and their disposition. State what each
+  verification checked and what it found. Omit round-by-round history and include the
+  counts required by the applicable verification rules.
+- Issues may opt into the agent runner. Triage suggests `priority/*`, a type,
+  and `agent/eligible` or `needs-decision`; a maintainer's `agent/ready`
+  authorizes a run and `needs-decision` vetoes one. The runner is optional:
+  nothing in the normal flow depends on it. Its trust boundary, labels, and
+  gates are in `design/issue-automation.md`.
+
+## Release verification questions <a id="release-verification-questions"></a>
+
+Recheck these points against the release candidate before relying on a prior result.
+
+- Compare jar SHA-256 and cache restore order across JDK 25 install and Java 8
+  execution in current CI before attributing differences to cache overwrites.
+- Reuse docs, format and Java 8 consumer results for release. Verify isolated
+  resolution from Central after publication and record status, version and source revision.
+- Match consumer sources to the stable version checked by `scripts/verify-maven-central.sh`.
+- Pin Actions revisions and align the POM SCM tag with source. Compare two
+  clean builds for reproducibility claims and require a real JPMS consumer before naming a module.
+
+## Site migration <a id="site-migration"></a>
+
+- Plan the docs-site move off Material for MkDocs before its end of life on
+  2027-05-05 (https://zensical.org/upcoming-changes/). Its successor, Zensical,
+  cannot build this site yet: it does not support `mkdocs-static-i18n`, which
+  builds the `en`/`zh` folders, the `zh` navigation, and the language switch
+  (https://github.com/zensical/backlog/issues/1, open as of 2026-12-06). Its
+  search engine replaces the Lunr-based plugin and takes the search language
+  from `theme.language`, so check Chinese search quality. Until then, keep
+  taking 9.8.x security patches. When that backlog item lands, run `zensical
+  build` on a branch and compare both locales' pages, navigation, search, and
+  the `zh-CN` redirects. Re-check by 2027-03 at the latest. If i18n support is
+  still missing, choose between pinning the last Material release, splitting the
+  build per locale, and another multilingual generator.
+
+## Public entry points <a id="public-entry-points"></a>
+
+Verify published site and demo entry points, repository
+description, homepage and topics, private vulnerability reporting, support
+and conduct channels. Reconcile guidance with public issues, PRs and history.
