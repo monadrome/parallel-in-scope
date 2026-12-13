@@ -247,7 +247,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
     </ul>
   </div>
   <div>
-    <h2>0.5.0 变化</h2>
+    <h2>0.6.0 变化</h2>
     <ul>
       <li><a href="#f30"><span class="fid">F30</span>本版变化一览</a></li>
     </ul>
@@ -274,7 +274,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
     <li><a href="../user-guide/">使用指南（完整文本）</a></li>
     <li><a href="parallel-in-scope-architecture.html">架构与数据链路</a></li>
     <li><a href="https://monadrome.github.io/parallel-in-scope/interactive-demo.html">交互式演示（英文界面）</a></li>
-    <li><a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md">CHANGELOG</a></li>
+    <li><a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/CHANGELOG.md">CHANGELOG</a></li>
   </ul>
 </header>
 
@@ -585,7 +585,7 @@ TaskGroupResult&lt;Page&gt; result = runtime
   <div class="code"><button type="button" class="copy">复制</button><pre><code>Price price = batch.results().get(i).fold(
         value -&gt; value,                                  <span class="cm">// SUCCESS，值可能为 null</span>
         failure -&gt; {                                     <span class="cm">// FAILED：FailureCause</span>
-            LOGGER.log(Level.WARNING, "price failed for " + sku, failure.cause());
+            LOGGER.warn("price failed for {}", sku, failure.cause());
             return Price.UNKNOWN;
         },
         reason -&gt; Price.UNKNOWN);                        <span class="cm">// CANCELLED：CancellationReason</span></code></pre></div>
@@ -636,9 +636,9 @@ if (reason != null &amp;&amp; reason.kind() == CancellationReason.Kind.DEADLINE_
   </div>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>ScopeTermination termination = batch.termination();
 if (termination.kind() == ScopeTermination.Kind.FAILED) {
-    LOGGER.log(Level.WARNING, "批次失败于 " + termination.failedTask(), termination.failure());
+    LOGGER.warn("批次失败于 {}", termination.failedTask(), termination.failure());
 } else if (termination.kind() == ScopeTermination.Kind.CANCELLED) {
-    LOGGER.info("批次以 " + termination.cancellationReason().kind() + " 结束");
+    LOGGER.info("批次以 {} 结束", termination.cancellationReason().kind());
 }</code></pre></div>
   <p class="more">详见：<a href="../user-guide/#scope-termination">作用域终止</a></p>
 </section>
@@ -666,7 +666,7 @@ List&lt;Price&gt; prices = batch.orThrow().valuesOrThrow();</code></pre></div>
 
 <section class="feat" id="f23" data-feature="F23">
   <h3><span class="fid">F23</span>退出观测与遥测：<code>TaskExitObservation</code></h3>
-  <p>future 终态且确认执行退出后，库发布每个任务的最终快照 <code>TaskExitObservation&lt;T&gt;</code>：<code>taskName()</code>、<code>unitId()</code> / <code>groupId()</code>（<code>TaskId.Unit</code> / <code>TaskId.GroupRun</code>）、<code>taskIndex()</code>、submit/start/end 纳秒时间戳、<code>termination()</code>、<code>result()</code>、<code>failure()</code>、<code>enqueued()</code>，以及 <code>waitTime()</code>、<code>executionTime()</code>、<code>totalTime()</code>。批次读 <code>completions()</code>（输入顺序，元素为 null 表示返回前未确认发布），组读 <code>members()</code>（按成员名）和 <code>terminal()</code>（combine 的快照）。组结果还提供 <code>groupId()</code>、<code>groupName()</code>、<code>startTimeNanos()</code>、<code>endTimeNanos()</code>、<code>deadlineNanos()</code>。快照只冻结一次，调用返回后不会再变，指标在调用侧聚合上报即可。</p>
+  <p>future 终态且确认执行退出后，库发布每个任务的最终快照 <code>TaskExitObservation&lt;T&gt;</code>：<code>taskName()</code>、<code>unitId()</code> / <code>groupId()</code>（<code>TaskId.Unit</code> / <code>TaskId.GroupRun</code>）、<code>taskIndex()</code>、submit/start/end 纳秒时间戳、<code>termination()</code>、<code>result()</code>、<code>failure()</code>，以及 <code>waitTime()</code>、<code>executionTime()</code>、<code>totalTime()</code>。批次读 <code>completions()</code>（输入顺序，元素为 null 表示返回前未确认发布），组读 <code>members()</code>（按成员名）和 <code>terminal()</code>（combine 的快照）。组结果还提供 <code>groupId()</code>、<code>groupName()</code>、<code>startTimeNanos()</code>、<code>endTimeNanos()</code>、<code>deadlineNanos()</code>。快照只冻结一次，调用返回后不会再变，指标在调用侧聚合上报即可。</p>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskBatchResult&lt;Account&gt; batch = httpPar.map(accountIds, this::fetchAccount,
         BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
 for (TaskExitObservation&lt;Account&gt; completion : batch.completions()) {
@@ -835,7 +835,7 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
 
 <section class="feat" id="f22" data-feature="F22">
   <h3><span class="fid">F22</span>执行退出、有界清理与资源安全</h3>
-  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。取消之后才抛出的迟到异常只记日志、不改变结果：读到取消的 <code>Checkpoints</code> 调用或被内核取消中断唤醒的 JDK 阻塞调用记 <code>FINE</code>，其他一律 <code>WARNING</code>。</p>
+  <p>取消可以先落定结果，而任务代码仍在响应中断、展开 finally。所有结果终态后，调用在 <code>closeGrace</code> 内等待执行退出；没有配置时用剩余的执行预算，以 deadline 结束的运行剩余预算为零，所以超时后还要等待退出就显式设置 <code>closeGrace</code>，零宽限期不等待。<code>executionExitConfirmed()</code> 是返回时冻结的事实，释放与任务代码共享的资源前以它为闸门；<code>unexitedExecutions()</code> 列出未确认退出的任务。任务局部资源放在执行内用 try-with-resources。取消之后才抛出的迟到异常只记日志、不改变结果：读到取消的 <code>Checkpoints</code> 调用或被内核取消中断唤醒的 JDK 阻塞调用记 <code>DEBUG</code>，其他一律 <code>WARN</code>。</p>
   <table>
     <thead><tr><th>事实</th><th>读取方式</th><th>回答的问题</th></tr></thead>
     <tbody>
@@ -858,7 +858,7 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
 if (rows.executionExitConfirmed()) {
     sharedConnection.close();                    <span class="cm">// 所有直接任务代码都已退出</span>
 } else {
-    LOGGER.warning("未确认退出: " + rows.unexitedExecutions()); <span class="cm">// 由应用继续持有并稍后清理</span>
+    LOGGER.warn("未确认退出: {}", rows.unexitedExecutions()); <span class="cm">// 由应用继续持有并稍后清理</span>
 }</code></pre></div>
   <p class="more">详见：<a href="../user-guide/#task-future-attribution">即时结果</a> · <a href="../reference/cooperative-cancellation/#logging-after-cancellation">取消之后的日志</a></p>
 </section>
@@ -876,7 +876,7 @@ if (rows.executionExitConfirmed()) {
   <div class="code"><button type="button" class="copy">复制</button><pre><code>runtime.close();                                      <span class="cm">// 拒绝新工作</span>
 try {
     if (!runtime.awaitQuiescence(Duration.ofSeconds(30))) {
-        LOGGER.warning("未静止: " + runtime.snapshot()); <span class="cm">// 诊断用，不要据此分支</span>
+        LOGGER.warn("未静止: {}", runtime.snapshot()); <span class="cm">// 诊断用，不要据此分支</span>
     }
 } catch (InterruptedException interrupted) {
     Thread.currentThread().interrupt();               <span class="cm">// 恢复标志；停机流程仍需走完</span>
@@ -889,7 +889,7 @@ try {
 
 <section class="feat" id="f25" data-feature="F25">
   <h3><span class="fid">F25</span>执行器等待报告：发现死锁风险</h3>
-  <p>每个运行时都常开地记录注册的池之间“谁同步等待谁”：池 A 里的任务代码对池 B 调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，就记一条 A → B 的等待。记录的等待第一次成环（包括池等待自己）时，运行时在自有线程上打一条 JUL <code>WARNING</code>。<code>executorWaitReport().cyclicComponents()</code> 随时可读，每个分量给出 <code>members()</code> 和一个具体的 <code>cycle()</code>，执行器用其全部 <code>ParId</code> 的集合表示；<code>toString()</code> 只打印计数。报告在运行时整个生命周期内累积，是结构性风险信号，不是死锁证明。它看不到直接提交给池的任务、锁、未注册的执行器，以及没有声明生产者 <code>Par</code> 的收养 future。测试里让被测代码跑在专用运行时上再断言。</p>
+  <p>每个运行时都常开地记录注册的池之间“谁同步等待谁”：池 A 里的任务代码对池 B 调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，就记一条 A → B 的等待。记录的等待第一次成环（包括池等待自己）时，运行时在自有线程上打一条 SLF4J <code>WARN</code>。<code>executorWaitReport().cyclicComponents()</code> 随时可读，每个分量给出 <code>members()</code> 和一个具体的 <code>cycle()</code>，执行器用其全部 <code>ParId</code> 的集合表示；<code>toString()</code> 只打印计数。报告在运行时整个生命周期内累积，是结构性风险信号，不是死锁证明。它看不到直接提交给池的任务、锁、未注册的执行器，以及没有声明生产者 <code>Par</code> 的收养 future。测试里让被测代码跑在专用运行时上再断言。</p>
   <figure>
     <svg viewBox="0 0 660 210" role="img" aria-label="执行器等待图：io 与 cpu 互相等待成环，report 自环，http 与 api 指向 io 不成环">
       <defs>
@@ -1003,31 +1003,25 @@ ImmediateResult&lt;String&gt; failed = ImmediateResult.failed(
   <p class="more">详见：<a href="../testing/testing-your-code/">测试使用本库的代码</a></p>
 </section>
 
-<h2 class="group" id="g-changes">0.5.0 变化</h2>
+<h2 class="group" id="g-changes">0.6.0 变化</h2>
 
 <section class="feat" id="f30" data-feature="F30">
-  <h3><span class="fid">F30</span>本版变化一览（按当前名称）</h3>
-  <p>下表只用当前 API 名称描述变化。被移除的名称、破坏性变更和迁移步骤见 <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md">CHANGELOG</a>。</p>
+  <h3><span class="fid">F30</span>本版变化一览</h3>
   <table>
-    <thead><tr><th>变化</th><th>本页</th></tr></thead>
+    <thead><tr><th>场景</th><th>0.6.0 用法</th></tr></thead>
     <tbody>
-      <tr><td>新增 <code>JoinPolicy</code>：<code>AWAIT_ALL</code> 让每个元素或成员都跑完</td><td><a href="#f06">F06</a></td></tr>
-      <tr><td><code>adopt</code> 的 <code>ListenableScheduledFuture</code> 重载总是抛出；周期 <code>RunnableScheduledFuture</code> 在修改草稿前被拒绝</td><td><a href="#f12">F12</a></td></tr>
-      <tr><td>作用域终止由冻结结果推导，与完成先后无关</td><td><a href="#f15">F15</a></td></tr>
-      <tr><td>类型化终止是唯一的结果词汇；<code>fold</code> 为三个处理器</td><td><a href="#f13">F13</a> · <a href="#f14">F14</a></td></tr>
-      <tr><td><code>ScopeTermination</code> 直接提供 <code>failureCause()</code>、<code>cancellationReason()</code>、<code>failure()</code>、<code>failedTask()</code></td><td><a href="#f15">F15</a></td></tr>
-      <tr><td>完成观测类型命名为 <code>TaskExitObservation</code>；任务身份为封闭的 <code>TaskId.Unit</code> / <code>TaskId.GroupRun</code></td><td><a href="#f23">F23</a></td></tr>
-      <tr><td><code>directContextExecutor()</code> 在每次 <code>execute</code> 时捕获；<code>registrationContextExecutor()</code> 在创建时捕获</td><td><a href="#f27">F27</a></td></tr>
-      <tr><td>按 key 读取的 <code>GroupValues</code> 与 <code>TaskGroupResult&lt;R&gt;</code></td><td><a href="#f09">F09</a></td></tr>
-      <tr><td><code>SubmissionAwareBlockingQueue</code> 留在核心库，通用队列移到 <code>blocking-queues</code></td><td><a href="#f26">F26</a></td></tr>
-      <tr><td>不再有进程级运行时：由应用持有 <code>ParRuntime</code> 或显式传递 <code>Par</code></td><td><a href="#f01">F01</a></td></tr>
+      <tr><td>只需前 k 个成功结果</td><td>用 <a href="../user-guide/#race-k"><code>Par.raceK</code></a>，按接受顺序读取胜出者。达到目标后取消未完成的任务。</td></tr>
+      <tr><td>等待超过截止时间</td><td>阻塞检查点会按剩余时间限制等待。调用不响应中断时，可<a href="../reference/cooperative-cancellation/#on-cancellation">登记取消回调</a>。</td></tr>
+      <tr><td>升级已有应用</td><td>集合访问器的返回类型已变更，请重新编译。用自定义的 <code>waitTime()</code> 阈值替代 <code>enqueued()</code>。</td></tr>
+      <tr><td>接收库的告警</td><td>为应用<a href="../reference/diagnostics/#library-logging">配置 SLF4J 2.x 日志实现</a>。</td></tr>
     </tbody>
   </table>
-  <p class="more">详见：<a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md">CHANGELOG</a> · <a href="../user-guide/">使用指南</a></p>
+  <p class="more"><a href="../../failure-simulator.html">交互式故障模拟器（英文）</a> ·
+    <a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/CHANGELOG.md">完整升级说明</a></p>
 </section>
 
 <footer>
-  <p>相关页面：<a href="../quickstart/">快速上手</a> · <a href="../user-guide/">使用指南</a> · <a href="parallel-in-scope-architecture.html">架构与数据链路</a> · <a href="https://monadrome.github.io/parallel-in-scope/interactive-demo.html">交互式演示（英文界面）</a> · <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/CHANGELOG.md">CHANGELOG</a></p>
+  <p>相关页面：<a href="../quickstart/">快速上手</a> · <a href="../user-guide/">使用指南</a> · <a href="parallel-in-scope-architecture.html">架构与数据链路</a> · <a href="https://monadrome.github.io/parallel-in-scope/interactive-demo.html">交互式演示（英文界面）</a> · <a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/CHANGELOG.md">CHANGELOG</a></p>
   <p>本页的 API 名称与代码片段以库的公开 API 为准；行为契约以使用指南和参考文档为准。</p>
 </footer>
 </main>
