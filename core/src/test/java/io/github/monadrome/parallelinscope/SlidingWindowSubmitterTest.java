@@ -930,6 +930,31 @@ class SlidingWindowSubmitterTest {
         }
     }
 
+    @Test
+    void rejectionClaimsTheSuffixBeforeAListenerCanCancelIt() {
+        RejectedExecutionException rejection = new RejectedExecutionException("refused");
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(command -> {
+            throw rejection;
+        }));
+        try {
+            List<ExecutionPhaseHintFuture<Integer>> tasks = PreparedStates.indexFutures(2);
+            // A fail-fast listener can cancel the next future while the first one settles.
+            tasks.get(0).addListener(() -> tasks.get(1).cancel(true), MoreExecutors.directExecutor());
+            SlidingWindowSubmitter<Integer> submitter =
+                    new SlidingWindowSubmitter<>(workers, PreparedStates.windowUnit("batch", 1, 2));
+            TaskBatch<Integer> batch = submitAllWithViews(submitter, tasks);
+
+            assertThat(tasks.get(1).isCancelled()).isTrue();
+            TaskFuture<Integer> sibling = batch.results().get(1);
+            TerminationAssertions.assertSubmissionFailure(sibling.termination());
+            assertThat(sibling.failure())
+                    .isInstanceOf(SubmissionException.class)
+                    .hasCause(rejection);
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
     /**
      * The rejected command is itself a future. A listener added by the executor can throw after
      * that future completes, before the driver settles the rest of the batch and its signal.
@@ -954,7 +979,7 @@ class SlidingWindowSubmitterTest {
                             MoreExecutors.directExecutor());
             throw rejection;
         }));
-        List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 0, () -> 1, () -> 2);
+        List<ExecutionPhaseHintFuture<Integer>> tasks = PreparedStates.indexFutures(3);
 
         // All callbacks run on this thread. Capture the state before a broken backend throws.
         class ListenerLog extends Handler {
@@ -984,7 +1009,8 @@ class SlidingWindowSubmitterTest {
         ListenerLog handler = new ListenerLog();
         logger.addHandler(handler);
         try {
-            SlidingWindowSubmitter<Integer> submitter = new SlidingWindowSubmitter<>(workers, context(3, 1));
+            SlidingWindowSubmitter<Integer> submitter =
+                    new SlidingWindowSubmitter<>(workers, PreparedStates.windowUnit("batch", 1, 3));
             TaskBatch<Integer> batch = submitAllWithViews(submitter, tasks);
             handler.signal = batch.submitCanceller();
 
