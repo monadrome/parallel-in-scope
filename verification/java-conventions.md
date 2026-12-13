@@ -2,8 +2,8 @@
 
 `scripts/check-java-conventions.py` fails a change that introduces a violation
 of a Java convention already written in the "Key Conventions" section of
-[code/prose conventions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/.agents/skills/project-delivery/references/conventions.md),
-which owns the authoritative wording; the root `AGENTS.md` routes readers there. Before this gate,
+[code/prose conventions](../contributing/conventions.md),
+which owns the authoritative wording; the root [AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md) routes readers there. Before this gate,
 review alone enforced these rules. The gate only reports violations a change
 adds: existing code is migrated when it is touched, as `AGENTS.md` requires,
 not by a sweep.
@@ -96,7 +96,7 @@ asks for migration. Moving a violation to another file also reports it.
 ## Usage
 
 ```bash
-python3 scripts/check-java-conventions.py                    # base: merge base of origin/dev/v0.5.0 and HEAD
+python3 scripts/check-java-conventions.py                    # base: merge base of origin/dev/v0.6.0 and HEAD
 python3 scripts/check-java-conventions.py --base <rev>       # base: src/main/java at <rev>, via git archive
 python3 scripts/check-java-conventions.py --base-root <dir> --head-root <dir>  # two directories, no git
 ```

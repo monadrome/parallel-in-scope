@@ -12,7 +12,7 @@ do not fail by themselves: legitimate maintenance must remain possible. The requ
 CODEOWNERS entries themselves are mandatory. Narrow reviewed exceptions can be added
 to REVIEWED_EXCEPTIONS in this CODEOWNERS-protected script.
 
-The base is a git revision (default: the merge base of origin/dev/v0.5.0 and HEAD),
+The base is a git revision (default: the merge base of origin/dev/v0.6.0 and HEAD),
 or a repository directory given by --base-root. The head defaults to the working tree.
 Exit status: 0 pass, 1 integrity violations, 2 the check could not run.
 """
@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_UPSTREAM = "origin/dev/v0.5.0"
+DEFAULT_UPSTREAM = "origin/dev/v0.6.0"
 CODEOWNERS_PATH = ".github/CODEOWNERS"
 CODEOWNER = "@monadrome"
 CODEOWNERS_MAX_BYTES = 3_000_000
@@ -172,25 +172,70 @@ _GLOBAL_SLOT_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
 _SCOPE_TERMINATION_ALIAS_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     {(f"{_CORE_TESTS}TaskBatchResultTest.java", "V2", "scopeTerminationPrefersTheFailureOverAReplayOfFailFastCancellation")}
 )
+# TaskExitObservation.enqueued() was removed: it was waitTime() compared with a 3 ms threshold.
+# The three cases that only pinned that threshold are deleted, and the remaining cases lose their
+# enqueued() assertions while their timing assertions stay unchanged.
+# neverStartedSnapshotOnNegativeClockReportsZeroDurationsAndNotEnqueued was renamed
+# neverStartedSnapshotOnNegativeClockReportsZeroDurations.
+_ENQUEUED_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
+    (f"{_CORE_TESTS}TaskExitObservationTest.java", "V2", case)
+    for case in (
+        "queueWaitBeyondThresholdClassifiesAsEnqueued",
+        "queueWaitExactlyAtTheThresholdIsNotEnqueued",
+        "shortWaitOnNegativeClockIsNotEnqueued",
+        "neverStartedSnapshotOnNegativeClockReportsZeroDurationsAndNotEnqueued",
+    )
+) | frozenset(
+    (f"{_CORE_TESTS}TaskExitObservationTest.java", "V4", case)
+    for case in (
+        "completionExposesTimingMetadataAndFailure",
+        "successfulCompletionCanCarryNoFailure",
+        "startedSnapshotOnNegativeClockComputesRealDurations",
+        "startReadingAtZeroIsStartedAndComputesDurations",
+        "coincidingNonZeroStartAndEndReadingsAreStartedWithZeroExecution",
+        "memberSnapshotUsesMemberNameAndReportsZeroDurationsWhenNeverStarted",
+    )
+)
 # The arrival-order ScopeTerminationAccumulator was removed with its own unit test; the scope
 # termination is now derived at freeze time (design/task-termination-and-scope.md section 4).
 _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     {(f"{_CORE_TESTS}ScopeTerminationTest.java", "V2", "accumulatorRejectsASuccessPrimaryTermination")}
 )
 
-# Unpinned refactoring-review detectors are marked rather than refused (opt-in --require-pinned); the
-# three cases asserting the refusal are replaced by tests of the marking and the opt-in refusal.
-_UNPINNED_MARKING_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
-    ("scripts/tests/test_refactoring_review.py", "V2", name)
-    for name in (
-        "MergeTest.test_findings_without_a_valid_seat_are_not_evidence",
-        "DetectTest.test_detect_refuses_unpinned_or_seatless_detectors",
-        "DetectTest.test_merge_excludes_detectors_whose_latest_attempt_was_unpinned",
+# The agent workflow moved to the maintainer's private workflow repository together with the
+# tests of its engines and skill scripts (refactoring-review, llm-review-bench, the assurance
+# verifier and its promoted regressions, the review-explainer page checker), which run there now.
+# The project baseline check stopped reading the private assurance adapter, so its adapter cases
+# moved to that repository's project check.
+_WORKFLOW_SEPARATION_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
+    (path, "V1", path)
+    for path in (
+        "scripts/tests/test_c0001_wrong_policy_field.py",
+        "scripts/tests/test_c0002_non_object_policy.py",
+        "scripts/tests/test_c0003_absolute_input_path.py",
+        "scripts/tests/test_c0004_nested_input_symlink.py",
+        "scripts/tests/test_refactoring_review.py",
+        "scripts/tests/test_review_explainer_check_page.py",
+        "scripts/tests/test_verify_run.py",
+        *(
+            f"tools/llm-review-bench/test/{name}.test.ts"
+            for name in (
+                "adapter-argv", "cli-flow", "config", "discover", "findings", "inputs", "kimi-stream",
+                "leaderboard", "live-link", "storage", "timeout-resume", "usage", "working-rerun",
+            )
+        ),
+    )
+) | frozenset(
+    ("scripts/tests/test_check_project_baseline.py", "V2", f"ProjectBaselineTest.{case}")
+    for case in (
+        "test_adapter_base_ref_accepts_quoted_scalar_and_inline_comment",
+        "test_adapter_base_ref_reports_mismatch",
+        "test_adapter_base_ref_reports_missing_declaration",
     )
 )
 
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
-    _UNPINNED_MARKING_EXCEPTIONS
+    _WORKFLOW_SEPARATION_EXCEPTIONS
     | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
     | _TASK_STATE_REMOVAL_EXCEPTIONS
@@ -198,27 +243,7 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     | _STARVATION_OBSERVATION_REMOVAL_EXCEPTIONS
     | _GLOBAL_SLOT_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ALIAS_REMOVAL_EXCEPTIONS
-    | frozenset(
-    ("scripts/tests/test_verify_run.py", "V2", f"VerifyRunAcceptedExceptionTest.{method}")
-    for method in (
-        "test_accepts_status_allowed_by_adapter",
-        "test_rejects_status_not_allowed_by_adapter",
-        "test_rejects_missing_adapter_policy",
-        "test_accepts_pass_without_exceptions",
-        "test_rejects_missing_final_gate",
-        "test_rejects_duplicate_final_gate",
-        "test_rejects_failing_final_gate",
-        "test_rejects_pass_with_accepted_exceptions_without_exceptions",
-        "test_rejects_pass_with_unreported_exceptions",
-        "test_rejects_content_after_final_gate",
-        "test_rejects_non_pass_required_gate",
-        "test_rejects_status_checks_mismatch",
-        "test_rejects_v1_schema",
-        "test_rejects_non_utf8_report",
-        "test_rejects_empty_required_gates_and_checks",
-        "test_rejects_adapter_required_gate_mismatch",
-    )
-    )
+    | _ENQUEUED_REMOVAL_EXCEPTIONS
 )
 NON_EXCEPTIBLE_RULES = frozenset({"V6"})
 
