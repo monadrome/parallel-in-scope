@@ -30,8 +30,8 @@ and detection MUST NOT change any business result, submission, cancellation, or 
 detection.
 
 **P2 Only synchronous waits form edges.** When the execution of a unit running on executor A
-synchronously waits, in one admission (`Par.map`, `Par.mapAndCombine`, and group `runAll()` are
-all synchronous exits), on a unit running on executor B, and B is starvation-prone, record the
+synchronously waits, in one admission (`Par.map`, `Par.mapAndCombine`, `Par.raceK`, and group
+`runAll()` are all synchronous exits), on a unit running on executor B, and B is starvation-prone, record the
 edge `A → B`. Data dependencies (members or batches feeding a combine) are not waits and MUST
 NOT form edges; group membership is not an edge; top-level calls have no waiter and MUST NOT
 produce edges, and no `root` sentinel or `NA` executor MUST be introduced.
@@ -48,7 +48,7 @@ not enter this graph, and a cross-runtime cycle is invisible in any graph — a 
 spot, not a defect.
 
 **P5 One admission's waits install atomically.** All new edges of one logical admission become
-visible together: `map` / internal `submit` at most one (caller→batch), `mapAndCombine` at most
+visible together: `map` / internal `submit` and `raceK` at most one (caller→batch), `mapAndCombine` at most
 two (caller→batch, caller→combine), group `runAll` one per distinct member / combine executor;
 sliding-window refills and late-submitted combines are not new logical admissions and produce
 no edges. A group records only after all members and the combine are prepared successfully; a
@@ -69,10 +69,10 @@ its registered aliases), one concrete cycle (in wait order), and the first-obser
 each cycle edge (the waiting unit and the awaited unit). MUST NOT enumerate all simple cycles —
 a complete graph of 10 executors has about 1.11 million.
 
-**P8 Diagnostics do not run on the admission thread.** The admission thread MUST NOT invoke JUL
-or any user-replaceable handler: a handler may block or reenter, and recording happens before
+**P8 Diagnostics do not run on the admission thread.** The admission thread MUST NOT invoke the
+logging backend or any user-replaceable handler: a handler may block or reenter, and recording happens before
 bind, so blocking would leave the deadline unarmed. Newly appeared cyclic components (including
-new components after merges) are handed to a runtime-owned thread, one `WARNING` each: the
+new components after merges) are handed to a runtime-owned thread, one `WARN` each: the
 thread that installed successfully compares the old and new states' component sets, so each
 component is announced exactly once, by the installation that formed it; when a handler fails
 or the service is closed, this log record may be lost — the reliable record is the report, not
@@ -110,6 +110,7 @@ back. The graph holds no tokens, futures, or structural-parent chains.
 |---|---|---|
 | `Par.map` / internal `Par.submit` | the structural parent unit | the batch / single-task unit |
 | `Par.mapAndCombine` | the structural parent unit | the batch unit, the combine unit |
+| `Par.raceK` | the structural parent unit | the race's batch unit (`proposal:P0040`) |
 | group `runAll` (with combine) | the structural parent unit | each member, the combine; no edges between members |
 | group `runAll` adopted members | the structural parent unit | adopted members that declared a producer `Par` (a user-declared executor, see [task-group-adopted-futures.md](task-group-adopted-futures.md) A7); no edge without a declaration |
 
