@@ -12,9 +12,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * Prepares scoped tasks and hands them to executors under their submission policy.
  *
- * <p>Preparation captures TTL context and attaches lifecycle observations without running user
- * code. Submission installs only the unit's enqueue policy; executor handoff failures are recorded
- * without entering user code. Callers own cancellation binding and the choice of submission order.
+ * <p>Preparation captures TTL context and attaches lifecycle observations without calling the
+ * submitted task. Submission installs the unit's enqueue policy and records executor handoff
+ * failures. Callers own cancellation binding and the choice of submission order.
  */
 final class TaskSubmissions {
 
@@ -22,7 +22,8 @@ final class TaskSubmissions {
 
     /**
      * Wraps {@code callable} with {@link ScopedCallable} instrumentation and captures the current
-     * thread's TTL context for replay on the worker thread.
+     * thread's TTL context. Only one call can take the snapshot before replay. Competing and
+     * subsequent calls fail with {@link IllegalStateException}.
      */
     static <V> Callable<V> wrapScoped(TaskExecutionContext taskContext, Callable<V> callable) {
         return new CapturedTask<>(new ScopedCallable<>(taskContext, callable));
@@ -64,8 +65,7 @@ final class TaskSubmissions {
     }
 
     /**
-     * Relays one independently captured TTL snapshot around a scoped task. The first call takes
-     * the snapshot before replay. Concurrent and later calls fail with {@link IllegalStateException}.
+     * Relays one independently captured TTL snapshot around a scoped task.
      *
      * @param <V> the task result type
      */
