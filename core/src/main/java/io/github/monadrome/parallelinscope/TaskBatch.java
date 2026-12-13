@@ -7,6 +7,7 @@ import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
 import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
@@ -37,7 +38,7 @@ import org.jspecify.annotations.Nullable;
 final class TaskBatch<T> implements AutoCloseable {
 
     private final ListenableFuture<?> submitCanceller;
-    private final List<TaskFuture<T>> results;
+    private final ImmutableList<TaskFuture<T>> results;
     private final ExecutionExitTracker executionExit;
     private final @Nullable CancellationToken token;
     private final @Nullable Duration closeGrace;
@@ -113,7 +114,7 @@ final class TaskBatch<T> implements AutoCloseable {
      *
      * @return the individual result futures
      */
-    public List<TaskFuture<T>> results() {
+    public ImmutableList<TaskFuture<T>> results() {
         return results;
     }
 
@@ -591,7 +592,7 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** Immutable report of batch task execution state. */
     static final class BatchReport {
-        private final Map<TaskTermination.Kind, Integer> terminationCounts;
+        private final ImmutableMap<TaskTermination.Kind, Integer> terminationCounts;
         private final int pending;
         private final @Nullable Throwable firstException;
 
@@ -615,7 +616,7 @@ final class TaskBatch<T> implements AutoCloseable {
          *
          * @return the immutable termination count map, empty when the batch had no elements
          */
-        public Map<TaskTermination.Kind, Integer> terminationCounts() {
+        public ImmutableMap<TaskTermination.Kind, Integer> terminationCounts() {
             return terminationCounts;
         }
 

@@ -85,7 +85,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
     private final ImmutableList<TaskKey<?>> memberKeys;
     private final @Nullable MemberState terminal;
-    private final Map<String, TaskFuture<?>> members;
+    private final ImmutableMap<String, TaskFuture<?>> members;
     private final SettableFuture<TaskGroupReport> completion = SettableFuture.create();
 
     /**
@@ -345,7 +345,7 @@ final class TaskGroup<R> implements AutoCloseable {
      * Every plain member's future, keyed by name in declaration order. The terminal combine is not
      * part of this map; see {@link #terminalFuture()}.
      */
-    public Map<String, TaskFuture<?>> members() {
+    public ImmutableMap<String, TaskFuture<?>> members() {
         return members;
     }
 

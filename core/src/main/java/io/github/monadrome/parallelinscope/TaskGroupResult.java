@@ -33,13 +33,13 @@ public final class TaskGroupResult<R> {
     private final TaskGroupReport report;
     private final ImmutableList<String> names;
 
-    private final Map<String, ImmediateResult<?>> results;
-    private final Map<TaskKey<?>, ImmediateResult<?>> keyedResults;
-    private final Map<String, TaskExitObservation<?>> members;
+    private final ImmutableMap<String, ImmediateResult<?>> results;
+    private final ImmutableMap<TaskKey<?>, ImmediateResult<?>> keyedResults;
+    private final ImmutableMap<String, TaskExitObservation<?>> members;
     private final ImmediateResult<GroupValues> values;
     private final @Nullable ImmediateResult<R> terminalResult;
     private final @Nullable TaskExitObservation<?> terminal;
-    private final Map<String, Integer> unexitedExecutions;
+    private final ImmutableMap<String, Integer> unexitedExecutions;
 
     TaskGroupResult(
             TaskGroupReport report,
@@ -146,12 +146,12 @@ public final class TaskGroupResult<R> {
     }
 
     /** Every member's terminal result, in declaration order. The combine is separate. */
-    public Map<String, ImmediateResult<?>> results() {
+    public ImmutableMap<String, ImmediateResult<?>> results() {
         return results;
     }
 
     /** Available final member observations; an absent entry was not confirmed before return. */
-    public Map<String, TaskExitObservation<?>> members() {
+    public ImmutableMap<String, TaskExitObservation<?>> members() {
         return members;
     }
 
@@ -179,7 +179,7 @@ public final class TaskGroupResult<R> {
      * ignores cancellation keeps its adopted member's slot waiting and is counted here under the
      * member's declared name.
      */
-    public Map<String, Integer> unexitedExecutions() {
+    public ImmutableMap<String, Integer> unexitedExecutions() {
         return unexitedExecutions;
     }
 
@@ -291,7 +291,7 @@ public final class TaskGroupResult<R> {
     }
 
     /** Counts task-level termination branches for members and the optional combine. */
-    public Map<TaskTermination.Kind, Integer> terminationKindCounts() {
+    public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
         EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
         for (ImmediateResult<?> result : results.values()) {
             counts.merge(result.termination().kind(), 1, Integer::sum);
