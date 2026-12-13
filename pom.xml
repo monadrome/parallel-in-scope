@@ -150,6 +150,12 @@
             </build>
         </profile>
         <profile>
+            <id>benchmarks</id>
+            <modules>
+                <module>verification/benchmarks</module>
+            </modules>
+        </profile>
+        <profile>
             <id>contract-tests</id>
             <modules>
                 <module>verification/contract-tests</module>
