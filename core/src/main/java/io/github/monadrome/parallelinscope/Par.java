@@ -20,9 +20,10 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
-import java.util.logging.Logger;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * An execution entry bound to one executor in a {@link ParRuntime}.
@@ -33,7 +34,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Par {
 
-    private static final Logger LOGGER = Logger.getLogger(Par.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(Par.class);
 
     /** Null-object submission canceller: a single task carries no submission pipeline to stop. */
     private static final ListenableFuture<@Nullable Void> NO_SUBMISSION = Futures.immediateVoidFuture();
@@ -558,7 +559,7 @@ public final class Par {
                     + " what happens to an element that cannot start at once is left to the"
                     + " executor's own queue and rejection policy. Register a ThreadPoolExecutor"
                     + " whose work queue is a SubmissionAwareBlockingQueue to make the option effective.";
-            runtime.announce(() -> LOGGER.warning(message));
+            runtime.announce(() -> LOGGER.warn(message));
         }
     }
 
