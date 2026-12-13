@@ -224,21 +224,29 @@ class CancellationHooksTest {
         logger.setLevel(Level.ALL);
         logger.addHandler(handler);
         ExecutorService executor = Executors.newFixedThreadPool(1);
-        ParRuntime runtime =
-                ParRuntime.builder().register(ParId.of("io"), executor).build();
+        ManualClock clock = new ManualClock();
+        Duration timeout = Duration.ofMillis(100);
+        ParRuntime runtime = ParRuntime.builder()
+                .register(ParId.of("io"), executor)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
+                .build();
         try {
-            CountDownLatch released = new CountDownLatch(1);
+            AtomicBoolean aborted = new AtomicBoolean();
             TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
                     .map(
                             Collections.singletonList(0),
                             i -> {
-                                try (Checkpoints.Registration abort = Checkpoints.onCancellation(released::countDown)) {
-                                    Uninterruptibles.awaitUninterruptibly(released);
+                                try (Checkpoints.Registration abort =
+                                        Checkpoints.onCancellation(() -> aborted.set(true))) {
+                                    // Finish the deadline cascade before the resource failure can settle the future.
+                                    clock.advance(timeout);
                                 }
                                 // What a client does when its socket is closed under it.
                                 throw new IllegalStateException("stream closed");
                             },
-                            BatchOptions.timeout("io", Duration.ofMillis(100)).closeGrace(Duration.ofSeconds(5)));
+                            BatchOptions.timeout("io", timeout).closeGrace(Duration.ofSeconds(5)));
+            assertThat(aborted).isTrue();
             TerminationAssertions.assertCancelled(
                     batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
             await().atMost(5, TimeUnit.SECONDS).until(() -> !records.isEmpty());
