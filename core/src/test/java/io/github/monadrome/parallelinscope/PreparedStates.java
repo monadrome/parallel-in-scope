@@ -14,11 +14,9 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Prepared states for race-condition tests: one topology has one construction, so a fix reaches
- * every consumer. Race tests build their pre-state through these functions instead of inline
- * ad-hoc construction (see {@code verification/race-claims/README.md}). A prepared state moves
- * here when a second race test needs it or a registered claim names its topology; single-use
- * probes and workload fixtures stay in their owning test class.
+ * Share a setup here once a second race test needs it or a registered race claim names its
+ * topology. Using one factory per topology gives every test the same fixes. Keep single-use
+ * probes and workload fixtures in the tests that own them.
  */
 final class PreparedStates {
 

@@ -523,7 +523,7 @@ public final class ParRuntime implements AutoCloseable {
         return timeoutScheduler;
     }
 
-    /** The root clock domain for tokens this runtime creates; see the field documentation. */
+    /** Returns the clock for root tokens. Child tokens inherit their parent's clock. */
     Ticker ticker() {
         return ticker;
     }
