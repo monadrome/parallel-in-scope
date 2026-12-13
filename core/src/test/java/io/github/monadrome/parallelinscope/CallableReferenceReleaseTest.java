@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
-import com.alibaba.ttl.TtlCallable;
+import com.alibaba.ttl.TtlUnwrap;
 import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
@@ -283,7 +283,7 @@ class CallableReferenceReleaseTest {
         TaskExecutionContext context =
                 new TaskExecutionContext(unit, index, Ticker.systemTicker().read(), tracker.register(unit));
         Callable<String> wrapped = TaskSubmissions.wrapScoped(context, taskCode);
-        ScopedCallable<String> scoped = (ScopedCallable<String>) ((TtlCallable<String>) wrapped).unwrap();
+        ScopedCallable<String> scoped = (ScopedCallable<String>) TtlUnwrap.unwrap(wrapped);
         ExecutionPhaseHintFuture<String> future = ExecutionPhaseHintFuture.create(wrapped, context.executionRecord());
         return new Fixture(context, scoped, future);
     }

@@ -62,7 +62,7 @@ The real call stack on a worker thread (current, implemented):
 ```
 executor.execute(future)                    ← submitting thread; SubmissionScope installed
   └─ [worker] future.run()                  ← ExecutionPhaseHintFuture: phase CAS, current state via phase()
-      └─ TtlCallable.call()                 ← the library's last wrap: replay(captured) … restore(backup)
+      └─ CapturedTask.call()                ← TTL replays the snapshot and restores the worker
           └─ ScopedCallable.call()          ← install TaskExecutionContext → checkpoint → delegate
               └─ user Callable / lambda      ← the only user extension point: self-wrapping goes here (§5)
 ```
@@ -158,7 +158,7 @@ point is needed (first-principles criterion 2).**
 
 | # | Problem | Trigger | Consequence | Closure |
 |---|---|---|---|---|
-| **P9** | Registering a TTL wrapper | Passing `TtlExecutors.getTtlExecutorService(pool)` to `register` | A second capture point appears (breaks I3); the wrapper hides the physical pool structure | Runtime detection (§6) + WARNING; `TtlUnwrap.unwrap` for capability probing |
+| **P9** | Registering a TTL wrapper | Passing `TtlExecutors.getTtlExecutorService(pool)` to `register` | A second capture point appears (breaks I3); the wrapper hides the physical pool structure | Runtime detection (§6) + WARN; `TtlUnwrap.unwrap` for capability probing |
 | **P10** | Executor wrapper swallowing rejections or breaching the contract | The wrapper digests `RejectedExecutionException` internally, drops tasks, duplicates execution, or switches threads | Futures never complete or execute twice (breaks A2); the library's caller-thread fallback policy is bypassed | Contract U2 + registration-time guard (`DiscardPolicy` / `DiscardOldestPolicy` refused at registration, see L8) + submission failures must terminate the future (L7) + documentation |
 | **P11** | Executor wrapping expanding the context scope | The wrapper puts a context layer around every Runnable | Context replay extends over the future's bookkeeping and completion callbacks — semantics beyond "task code" | Contract U1: no context wrapping outside `run()` |
 
@@ -236,16 +236,16 @@ flatten parenting. A task that never enters execution gets no span for that exec
 cancellation or synchronous return is not a span-end signal for an unexited execution either.
 Agent executor advice, manual Context.taskWrapping, and TTL are different mechanisms; I3
 constrains only the library's TTL capture set and does not automatically cover every external
-store. Real SDK/agent integration verification remains with the OTel proposal `P0013`
-(archived); no general agent compatibility is claimed from examples.
+store. Real SDK and agent verification remains an
+[open OpenTelemetry question (P0013)](decision-log.md#integration-and-adoption).
+The examples establish no general agent compatibility.
 
 ### 5.4 Metrics: prefer observation snapshots over wrapping executions
 
 The library already times and attributes every task. The synchronously returned
 `TaskBatchResult.completions()` / `TaskGroupResult.members()` give terminal snapshots directly
 — no callback registration needed; `TaskExitObservation` exposes `taskName()`, `unitId()`,
-`taskIndex()`, `termination()`, `failure()`, `executionTime()`, `waitTime()`, `totalTime()`, and
-`enqueued()`:
+`taskIndex()`, `termination()`, `failure()`, `executionTime()`, `waitTime()`, and `totalTime()`:
 
 ```java
 for (TaskExitObservation<T> event : batch.completions()) {
@@ -284,8 +284,18 @@ Capture, Replay, Restore (CRR) only restores TTL bindings and does not guarantee
 the bound values: mutable `Map`s, `List`s, or context objects may still be shared by multiple
 listeners under the default copier. When value-level isolation is needed, you MUST use
 immutable/copy-on-write values or configure a TTL copier providing deep copies.
-Calling `TtlRunnable.get` inside `execute` is excluded, as that would defer the capture until
-after the current command has already started executing.
+The two obvious TTL substitutes differ from this executor. With the TTL agent loaded,
+`TtlExecutors.getTtlExecutor(MoreExecutors.directExecutor())` returns the direct executor
+unchanged (the agent short-circuit in §6), so a command's TTL writes, including a `remove()`,
+stay on the calling thread and the copier never runs. Without the agent it captures, replays,
+and restores like this executor, except for a command that is already a `TtlRunnable`: it runs
+that command as is, with no capture and no copier call at `execute`, where this executor still
+captures once. Wrapping each command with the strict `TtlRunnable.get(command)` inside
+`execute` throws on such a pre-wrapped command, and the idempotent overload
+`TtlRunnable.get(command, false, true)` returns it unchanged, skipping the capture like
+`getTtlExecutor`. A TTL-only form that matches this executor exists: wrap a fresh delegating
+`Runnable` (`TtlRunnable.get((Runnable) command::run).run()`) inside `execute`. Every caller
+would have to know to write that form; this executor fixes it in one place.
 This API covers application callbacks only and does not replace the library's internal
 framework direct callbacks, avoiding expanding application context over the future's
 bookkeeping and completion notification.
@@ -335,7 +345,7 @@ capture point outside `run()` (breaks I3, problem P9). The runtime therefore det
 wrappers at registration and probes executor capabilities on the unwrapped object:
 
 - **Detection and warning**: when the supplied executor is a TTL wrapper
-  (`TtlUnwrap.isWrapper`), registration logs one `WARNING` naming the Par id, stating the
+  (`TtlUnwrap.isWrapper`), registration logs one `WARN` naming the Par id, stating the
   double-capture cost (executor boundary + prepare) and the remedy — register the physical
   pool. Double capture comes from wrapping at the user's executor boundary, which the library
   cannot control; the warning is the only remedy. The warning is emitted from `ParRuntime`'s
@@ -373,14 +383,29 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 
 | # | Contract |
 |---|---|
-| L1 | **Single construction point**: only `TaskSubmissions.wrapScoped` calls `TtlCallable.get` library-wide; `Par`'s batch elements and terminals and `TaskGroup`'s members and terminals all call `TaskSubmissions.prepare` directly, sharing this point |
+| L1 | **Single construction point**. `TaskSubmissions.prepare` routes batch elements, library-executed group members and both kinds of terminals through `wrapScoped` for TTL capture. |
 | L2 | **Ordering and encapsulation**: `Context( ScopedCallable( user ) )`, with user code fixed innermost by construction; public API accepts only `Callable`/`Function` — no "prepared objects"; prepared objects' types and construction entries are package-private (anti-bypass, P7) |
 | L3 | **Single wrapping**: each task passes through the library's context layer and lifecycle layer exactly once each |
 | L4 | **Not configurable**: no option disables or replaces context wrapping |
 | L5 | **Attribution unchanged**: exceptions thrown by user executions (including self-wrapping) attribute `FAILED` with `USER_CODE_FAILURE`; no new `TaskTermination` vocabulary |
 | L6 | **Independent snapshots**: each `prepare` captures its context snapshot independently, never reused across tasks (P6) |
-| L7 | **`execute()` only**: submissions to user executors MUST call `execute(Runnable)` and MUST NOT call `submit()` (P8); when rejected, the future MUST be terminated (inline fallback or `SubmissionException`) — never returning a never-completing object. **Any** failure thrown by a submission call — including an `Error` thrown directly in breach of contract — MUST likewise terminate that prepared future with `SubmissionException`: no worker holds it, and after the throw no other path can complete it. "Any failure" covers `Throwable` literally: `execute(Runnable)` declares no checked exceptions, but an executor can smuggle one through generic erasure, so every catch point uniformly catches `Throwable` (initial window and sliding-window refill in `SlidingWindowSubmitter`, single submissions and group members in the shared kernel `ExecutionPhaseHintFuture.submitPrepared`, with the original throwable always kept as cause). A handoff `Error` is diagnosed once at SEVERE at the catch point that records it, the message carrying batch/member identity and phase; the batch path does not go through `submitPrepared`, so the same failure is never recorded twice. Ordinary rejections are control flow and are not logged |
+| L7 | **`execute()` only**: submissions to user executors MUST call `execute(Runnable)` and MUST NOT call `submit()` (P8); when rejected, the future MUST be terminated (inline fallback or `SubmissionException`) — never returning a never-completing object. **Any** failure thrown by a submission call — including an `Error` thrown directly in breach of contract — MUST likewise terminate that prepared future with `SubmissionException`: no worker holds it, and after the throw no other path can complete it. "Any failure" covers `Throwable` literally: `execute(Runnable)` declares no checked exceptions, but an executor can smuggle one through generic erasure, so every catch point uniformly catches `Throwable` (initial window and sliding-window refill in `SlidingWindowSubmitter`, single submissions and group members in the shared kernel `ExecutionPhaseHintFuture.submitPrepared`, with the original throwable always kept as cause). A handoff `Error` is diagnosed once at ERROR at the catch point that records it, the message carrying batch/member identity and phase, and only after the affected futures are settled, so a logging backend that blocks MUST NOT hold them pending; the batch path does not go through `submitPrepared`, so the same failure is never recorded twice. Ordinary rejections are control flow and are not logged |
 | L8 | **Refuse discarding rejection policies at registration**: when a registered `ThreadPoolExecutor` uses `DiscardPolicy` / `DiscardOldestPolicy`, `ParRuntime.Builder.build()` MUST fail with `IllegalArgumentException`, naming the Par id, the pool class, and the policy class in the message. These two policies "accept then discard": they neither execute nor throw `RejectedExecutionException`, while the submission kernel treats only the latter as a terminal signal, so `Par.map` and TaskGroup would wait forever (P10/L7). `AbortPolicy` (rejection becomes `FAILED` with `SUBMISSION_REJECTED`) and `CallerRunsPolicy` (tasks execute inline) are unaffected. The guard reads the supplied object — TTL-unwrapped, so a wrapped pool cannot slip past — once at registration: handlers installed after `build()`, custom discarding handlers, and wrappers the library cannot see through are all outside its coverage — those shapes remain constrained only by U2 |
+
+#### Why the scoped wrapper takes a single snapshot <a id="scoped-task-snapshot"></a>
+
+`TaskSubmissions.CapturedTask` calls `Transmitter.capture()` once per task. Its first caller takes
+and clears the snapshot atomically before invoking TTL's `runCallableWithCaptured`. A competing or
+later call fails with `IllegalStateException` before replay. TTL runs its hooks outside the scoped
+task and restores the worker's bindings even when user code throws. An empty snapshot still has
+work to do because it hides bindings present only on the worker. Sharing one snapshot across a
+batch would also bypass per-task copies of mutable values.
+
+TTL 2.14.5's `TtlCallable` allocates a mutable attachment table for each wrapper. Only the future
+reaches the executor, and the library uses no attachments on the private callable. The smaller
+wrapper keeps TTL's `TtlWrapper` and `TtlEnhanced` markers and delegates replay and restoration to
+TTL. Inlining those steps in `ScopedCallable` would mix context propagation with execution tracking
+and require the library to maintain TTL's cleanup protocol.
 
 ### 7.2 User-side constraints
 
@@ -418,3 +443,4 @@ Factual basis (verified line by line against the TTL 2.14.5 source):
 | Promising to cover code task code escapes asynchronously | Java 8 cannot stop user code from switching threads; only rules + negative tests can expose it (P4) |
 | Promising to propagate arbitrary `ThreadLocal`s/MDC | The propagation set is closed (A3) |
 | Optional Listening wrapping | `ListenableFuture` is an internal implementation detail; the external contract is `TaskBatchResult`/`TaskGroupResult` |
+| Replacing `ContextExecutors` with a recipe on TTL's own wrappers | The obvious substitutes break in some deployments or for pre-wrapped commands, and the one matching form needs a fresh delegating wrapper that callers would have to know to write (§5.4.1). Deleting two methods would leave that choice to every caller |
