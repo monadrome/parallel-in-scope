@@ -54,6 +54,9 @@ and check your logging provider** when upgrading from 0.5.x.
 
 ### Reliability fixes
 
+- A batch now finishes reporting a rejection even if the executor attaches a completion
+  listener that throws an `Error` and then rejects the task. A failed listener could
+  previously leave `Par.map` waiting after its deadline or hide the original rejection.
 - A batch now stops submitting new work as soon as it observes cancellation, even while
   filling the initial window. A race winner could previously trigger an extra handoff.
   If the executor rejected it, that candidate reported `SUBMISSION_REJECTED` instead of
