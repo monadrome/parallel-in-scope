@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Ticker;
 import java.time.Duration;
@@ -75,6 +76,25 @@ class ScopedCallableContextRestoreTest {
             return "outer";
         });
         assertThat(outerCallable.call()).isEqualTo("outer");
+        assertThat(TaskExecutionContext.current()).isNull();
+    }
+
+    @Test
+    void failedInlineCallRestoresTheOuterTask() throws Exception {
+        TaskExecutionContext outer = PreparedStates.singleTaskContext("outer");
+        TaskExecutionContext inner = PreparedStates.singleTaskContext("inner");
+        IllegalStateException failure = new IllegalStateException("inner failure");
+        ScopedCallable<String> failing = new ScopedCallable<>(inner, () -> {
+            assertThat(TaskExecutionContext.current()).isSameAs(inner);
+            throw failure;
+        });
+        ScopedCallable<String> enclosing = new ScopedCallable<>(outer, () -> {
+            assertThatThrownBy(failing::call).isSameAs(failure);
+            assertThat(TaskExecutionContext.current()).isSameAs(outer);
+            return "recovered";
+        });
+
+        assertThat(enclosing.call()).isEqualTo("recovered");
         assertThat(TaskExecutionContext.current()).isNull();
     }
 
