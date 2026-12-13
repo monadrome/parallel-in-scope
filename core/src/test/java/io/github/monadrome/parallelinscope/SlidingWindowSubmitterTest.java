@@ -623,6 +623,7 @@ class SlidingWindowSubmitterTest {
             assertThat(captured).anySatisfy(record -> {
                 assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
                 assertThat(record.getThrown()).isInstanceOf(AssertionError.class);
+                assertThat(record.getMessage()).contains("the initial window");
             });
         } finally {
             submitterLogger.removeHandler(handler);
@@ -755,6 +756,7 @@ class SlidingWindowSubmitterTest {
             assertThat(captured).anySatisfy(record -> {
                 assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
                 assertThat(record.getThrown()).isInstanceOf(AssertionError.class);
+                assertThat(record.getMessage()).contains("the sliding-window refill");
             });
         } finally {
             submitterLogger.removeHandler(handler);
@@ -951,6 +953,49 @@ class SlidingWindowSubmitterTest {
                     .isInstanceOf(SubmissionException.class)
                     .hasCause(rejection);
         } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancellingSubmissionReportsAListenerFailureAndSettlesTheUnclaimedSuffix() {
+        AssertionError listenerError = new AssertionError("cancelled refill listener");
+        List<Runnable> queued = new ArrayList<>();
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(queued::add));
+        Logger logger = Logger.getLogger(SlidingWindowSubmitter.class.getName());
+        List<LogRecord> captured = new ArrayList<>();
+        Handler handler = boomOnHandoffError(false, captured);
+        logger.addHandler(handler);
+        try {
+            SlidingWindowSubmitter<Integer> submitter =
+                    new SlidingWindowSubmitter<>(workers, PreparedStates.windowUnit("batch", 1, 3));
+            TaskBatch<Integer> batch = submitAllWithViews(submitter, PreparedStates.indexFutures(3));
+            batch.results()
+                    .get(1)
+                    .addListener(
+                            () -> {
+                                throw listenerError;
+                            },
+                            MoreExecutors.directExecutor());
+
+            assertThat(batch.submitCanceller().cancel(true)).isTrue();
+            assertThat(queued).hasSize(1);
+            for (int i = 1; i < 3; i++) {
+                TaskFuture<Integer> result = batch.results().get(i);
+                assertThat(result.isDone()).isTrue();
+                TerminationAssertions.assertSubmissionFailure(result.termination());
+                assertThat(result.failure())
+                        .isInstanceOf(SubmissionException.class)
+                        .hasCauseInstanceOf(InterruptedException.class);
+            }
+            assertThat(captured).anySatisfy(record -> {
+                assertThat(record.getLevel()).isEqualTo(Level.SEVERE);
+                assertThat(record.getThrown()).isSameAs(listenerError);
+            });
+            queued.get(0).run();
+            assertThat(queued).hasSize(1);
+        } finally {
+            logger.removeHandler(handler);
             workers.shutdownNow();
         }
     }
