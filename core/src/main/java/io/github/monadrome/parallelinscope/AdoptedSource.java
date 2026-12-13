@@ -29,7 +29,7 @@ import org.slf4j.LoggerFactory;
  * <p>A listener of the source that throws while the group cancels it is logged and never
  * interrupts the group's cancellation cascade or cleanup. The execution slot is released once the
  * source has settled. The group does not close the source's value; resource lifetime remains with
- * the source's own pipeline or the value's recipient. See {@code design/task-group-adopted-futures.md}.
+ * the source's own pipeline or the value's recipient.
  */
 final class AdoptedSource {
     private static final Logger LOGGER = LoggerFactory.getLogger(AdoptedSource.class);

@@ -49,7 +49,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Adopted group members: caller-supplied futures owned by the group from {@code runAll()}, cancelled
  * through its token tree, and mirrored into frozen member results. Resource lifetime remains with
- * the source's own pipeline or the value's recipient. See {@code design/task-group-adopted-futures.md}.
+ * the source's own pipeline or the value's recipient.
  */
 class TaskGroupAdoptedFutureTest {
 
