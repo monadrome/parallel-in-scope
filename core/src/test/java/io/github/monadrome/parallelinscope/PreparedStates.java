@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Prepared states for race-condition tests: one topology has one construction, so a fix reaches
@@ -87,10 +88,44 @@ final class PreparedStates {
      * test completes them, independently of their input order.
      */
     static <T> TaskBatch<T> batchOver(CancellationToken token, List<? extends ListenableFuture<T>> elements) {
+        return batchOver(token, elements, null);
+    }
+
+    /** {@link #batchOver(CancellationToken, List)} with an explicit close grace. */
+    static <T> TaskBatch<T> batchOver(
+            CancellationToken token, List<? extends ListenableFuture<T>> elements, @Nullable Duration closeGrace) {
         List<Task<T>> views = elements.stream()
                 .map(element -> Task.of("batch", token, element))
                 .collect(Collectors.toList());
-        return TaskBatch.of(ExecutionExitTracker.empty(), Futures.immediateVoidFuture(), views, token, null);
+        return TaskBatch.of(ExecutionExitTracker.empty(), Futures.immediateVoidFuture(), views, token, closeGrace);
+    }
+
+    /**
+     * Binds a first-{@code k} race over the views of {@code batch}, as {@code Par.raceK} does, with
+     * no submission pipeline. Listeners a test registered on the views' settle terminations before
+     * this call run before the race reads them.
+     */
+    static <T> QuorumRace raceOver(CancellationToken token, TaskBatch<T> batch, int k, ScheduledExecutorService timer) {
+        return raceOver(token, batch, k, timer, () -> {});
+    }
+
+    /**
+     * Binds a race as {@link #raceOver(CancellationToken, TaskBatch, int, ScheduledExecutorService)}
+     * does, with {@code firstListener} registered on the race before the bind, so it runs on race
+     * completion ahead of the token's own bridge to child tokens.
+     */
+    static <T> QuorumRace raceOver(
+            CancellationToken token,
+            TaskBatch<T> batch,
+            int k,
+            ScheduledExecutorService timer,
+            Runnable firstListener) {
+        List<Task<T>> views =
+                batch.results().stream().map(view -> (Task<T>) view).collect(Collectors.toList());
+        QuorumRace race = new QuorumRace(k, views);
+        race.addListener(firstListener, Runnable::run);
+        token.bindRace(views, Futures.immediateVoidFuture(), timer, race);
+        return race;
     }
 
     /** A parent token and its linked child. */

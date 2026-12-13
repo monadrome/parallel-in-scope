@@ -15,11 +15,13 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>{@code TIMEOUT} → {@link CancellationReason.Kind#DEADLINE_EXCEEDED}
  *   <li>{@code FAIL_FAST} → {@link CancellationReason.Kind#ABORTED_BY_FAIL_FAST}
+ *   <li>{@code QUORUM_REACHED} → {@link CancellationReason.Kind#QUORUM_REACHED}
  *   <li>{@code CANCELLED} → {@link CancellationReason.Kind#CANCELLED_BY_PARENT_SCOPE}: the
  *       token-as-a-whole was cancelled, which is the post-hoc view of the owning unit
  *   <li>{@code PROPAGATED_CANCELLED} → the token carries no reason of its own, so {@link
  *       CancellationToken#originState()} walks the parent chain: an originating {@code TIMEOUT}
- *       stays {@code DEADLINE_EXCEEDED}, anything else is {@code CANCELLED_BY_PARENT_SCOPE}
+ *       stays {@code DEADLINE_EXCEEDED}, anything else (including a won race) is {@code
+ *       CANCELLED_BY_PARENT_SCOPE}
  *   <li>{@code RUNNING}/{@code COMPLETED} → no framework cancellation path committed; the caller
  *       supplies what an unattributed cancellation means in its context via {@code whenUncommitted}
  * </ul>
@@ -46,6 +48,8 @@ final class TokenOutcomes {
                 return CancellationReason.deadlineExceeded(source);
             case FAIL_FAST:
                 return CancellationReason.abortedByFailFast(source);
+            case QUORUM_REACHED:
+                return CancellationReason.quorumReached(source);
             case PROPAGATED_CANCELLED:
                 return token.originState() == CancellationToken.State.TIMEOUT
                         ? CancellationReason.deadlineExceeded(source)

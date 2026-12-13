@@ -9,10 +9,13 @@ import static org.mockito.Mockito.verify;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -80,6 +83,50 @@ class BatchInputSnapshotTest {
             ArgumentCaptor<MultiTaskContext> admission = ArgumentCaptor.forClass(MultiTaskContext.class);
             verify(par).diagnoseAdmission(admission.capture());
             assertThat(admission.getValue().cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("NullAway")
+    void aRaceRejectsNullElementsAndAShrunkSnapshotBeforeAnyTaskRuns() {
+        ExecutorService executor = MoreExecutors.newDirectExecutorService();
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
+            Par par = spy(runtime.par(ParId.of("worker")));
+            AtomicInteger executions = new AtomicInteger();
+            BatchOptions options = BatchOptions.timeout("race-input", Duration.ofSeconds(5));
+            Collection<Integer> shrinking = new java.util.AbstractCollection<Integer>() {
+                @Override
+                public int size() {
+                    return 2;
+                }
+
+                @Override
+                public java.util.Iterator<Integer> iterator() {
+                    return Collections.singletonList(1).iterator();
+                }
+
+                @Override
+                public Object[] toArray() {
+                    return new Object[] {1};
+                }
+            };
+
+            assertThatThrownBy(
+                            () -> par.raceK(1, Arrays.asList(1, null), value -> executions.incrementAndGet(), options))
+                    .isInstanceOf(NullPointerException.class);
+            assertThatThrownBy(() -> par.raceK(2, shrinking, value -> executions.incrementAndGet(), options))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("k must be between 1 and 1");
+
+            assertThat(executions).hasValue(0);
+            ArgumentCaptor<MultiTaskContext> admission = ArgumentCaptor.forClass(MultiTaskContext.class);
+            verify(par, org.mockito.Mockito.times(2)).diagnoseAdmission(admission.capture());
+            for (MultiTaskContext unit : admission.getAllValues()) {
+                assertThat(unit.cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
+            }
         } finally {
             executor.shutdownNow();
         }
