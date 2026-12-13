@@ -223,7 +223,7 @@ class CancellationHooksTest {
         Level previous = logger.getLevel();
         logger.setLevel(Level.ALL);
         logger.addHandler(handler);
-        ExecutorService executor = Executors.newFixedThreadPool(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
         ManualClock clock = new ManualClock();
         Duration timeout = Duration.ofMillis(100);
         ParRuntime runtime = ParRuntime.builder()
@@ -239,8 +239,10 @@ class CancellationHooksTest {
                             i -> {
                                 try (Checkpoints.Registration abort =
                                         Checkpoints.onCancellation(() -> aborted.set(true))) {
-                                    // Finish the deadline cascade before the resource failure can settle the future.
-                                    clock.advance(timeout);
+                                    // The abort runs before future cancellation. Wait for the timer thread to
+                                    // finish both steps so the resource failure really is late.
+                                    CompletableFuture.runAsync(() -> clock.advance(timeout), executor)
+                                            .join();
                                 }
                                 // What a client does when its socket is closed under it.
                                 throw new IllegalStateException("stream closed");
