@@ -22,9 +22,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class TaskExitObservation<T> {
 
-    /** Queue wait beyond this threshold classifies the task as enqueued. */
-    private static final long ENQUEUE_THRESHOLD_NANOS = 3_000_000L;
-
     private final String taskName;
     private final TaskId.@Nullable Unit unitId;
     private final TaskId.@Nullable GroupRun groupId;
@@ -205,7 +202,15 @@ public final class TaskExitObservation<T> {
         return taskIndex;
     }
 
-    /** Returns the ticker reading at submission. */
+    /**
+     * Returns the ticker reading taken when the library prepared this task.
+     *
+     * <p>Every element of a batch is prepared together, before any element waits for a slot in the
+     * {@code parallelism} window, and a batch's terminal combine is prepared with them. All members
+     * and the terminal combine of one group run share the reading taken when the run starts. An
+     * adopted group member is never handed to an executor: its start reading is taken when the group
+     * connects to the adopted future, and its end reading when that future settles.
+     */
     public long submitTimeNanos() {
         return submitTimeNanos;
     }
@@ -259,31 +264,27 @@ public final class TaskExitObservation<T> {
         return failure;
     }
 
-    /**
-     * Returns whether measured queue wait exceeded three milliseconds.
-     *
-     * <p>This timing heuristic does not prove executor queue membership. The threshold is a
-     * diagnostic calibration value and may change between releases.
-     *
-     * @return {@code true} if the task started and its measured queue wait exceeded the threshold;
-     *     a task that never started — including one queued but never handed to a thread — reports
-     *     {@code false}, because no start reading exists to measure against the threshold
-     */
-    public boolean enqueued() {
-        return !neverStarted() && startTimeNanos - submitTimeNanos > ENQUEUE_THRESHOLD_NANOS;
-    }
-
     /** Returns the execution duration, or zero if the task never started. */
     public Duration executionTime() {
         return durationOrZero(endTimeNanos, startTimeNanos);
     }
 
-    /** Returns the queue wait duration, or zero if the task never started. */
+    /**
+     * Returns the time from {@link #submitTimeNanos()} to execution start, or zero if the task never
+     * started.
+     *
+     * <p>This is not executor queue time alone. It also includes a batch element's wait for a slot
+     * in the {@code parallelism} window and a terminal combine's wait for the tasks it combines; for
+     * an adopted group member it is the time until the group connected to the adopted future.
+     */
     public Duration waitTime() {
         return durationOrZero(startTimeNanos, submitTimeNanos);
     }
 
-    /** Returns the duration from submission to execution exit, or zero if the task never started. */
+    /**
+     * Returns the time from {@link #submitTimeNanos()} to execution exit, or zero if the task never
+     * started.
+     */
     public Duration totalTime() {
         return durationOrZero(endTimeNanos, submitTimeNanos);
     }

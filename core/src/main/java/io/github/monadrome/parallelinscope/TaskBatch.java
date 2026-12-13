@@ -274,7 +274,7 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /**
      * Returns the batch observation future: the input-ordered, immutable list of every element's
-     * final {@link TaskExitObservation} snapshot — identity, submit/start/end times, queue wait,
+     * final {@link TaskExitObservation} snapshot — identity, submit/start/end times, wait before start,
      * outcome, failure, and on success the result.
      *
      * <p>Each element snapshot is published only after its future is terminal <em>and</em> its task
@@ -290,7 +290,7 @@ final class TaskBatch<T> implements AutoCloseable {
      * <p>Element failure and cancellation complete this future successfully with the real outcome
      * data; it never returns {@code null}, never requires polling, and ignores cancellation ({@code
      * cancel(...)} returns {@code false}). This is the full-fidelity observation entry — timing,
-     * failures, and queue wait — while {@link #report()} stays the lightweight outcome summary.
+     * failures, and wait before start — while {@link #report()} stays the lightweight outcome summary.
      * Register immediate reactions with {@code Futures.addCallback} on an executor of the caller's
      * choice.
      *
