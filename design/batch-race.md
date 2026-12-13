@@ -109,16 +109,18 @@ effects or bound a non-cooperating execution on the caller's own thread.
 
 ## Verification
 
-The quorum tests cover the `k`th success interrupting a running loser, a tolerated miss, the
-deciding miss's cause with no further claims, impossibility interrupting blocked candidates,
-exactly `k` distinct winners under contention, `k = n` with successful nulls, unclaimed
-candidates never running after a win, nested-scope attribution, deadline and `cancelOn`
-decisions, a pre-cancelled source running nothing, rejected handoffs as misses, an
-interrupt-ignoring loser outliving a zero-grace return, no handoff after the decision, an inline
-nested scope reading parent cancellation, and argument rejection. The ordering tests gate
-the freeze-before-decision window, the late success after a cancellation, a decision
-after an unfinished cancellation, and a late deadline before and after the race completes. Ordinary `map`,
-`mapAndCombine`, and `runAll` keep their own bind outcomes and their existing tests.
+The quorum tests cover a tolerated miss, the cause of a deciding miss, rejected handoffs as
+misses, successful nulls when `k = n`, exactly `k` distinct winners under contention, and invalid
+arguments. They check that the `k`th success interrupts a running loser, an impossible quorum
+interrupts blocked candidates, and an interrupt-ignoring loser can outlive a zero-grace return.
+
+The ordering tests hold cancellation between token commitment and delivery to task futures.
+They check that the initial window and refills both stop claiming work at the next handoff
+check. Other tests cover unclaimed candidates after a win or deciding miss, a pre-cancelled
+source, nested-scope attribution (including inline execution), and `cancelOn` and deadline
+decisions. They force a freeze before a decision, a late success after cancellation, a decision
+during unfinished cancellation, and a late deadline on either side of race completion.
+Ordinary `map`, `mapAndCombine`, and `runAll` retain separate bind-outcome tests.
 
 ## Boundaries and rejected alternatives
 
