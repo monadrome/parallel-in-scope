@@ -11,6 +11,7 @@ dependencies never reach the demo or the library.
 | Resilience4j (`circuitbreaker`, `retry`) | 1.7.1 | 2.x needs Java 17 |
 | Sentinel (`sentinel-core`) | 1.8.10 | newest stable 1.8 release |
 | Spring Framework (`spring-context`) | 5.3.39 | 6.x needs Java 17 |
+| SLF4J (`slf4j-api`, `slf4j-simple`) | 2.0.20 | same line as the library's `slf4j-api`; `slf4j-simple` is the samples' logging backend |
 
 The code reads the same on Resilience4j 2.x and Spring 6 / Boot 3.
 

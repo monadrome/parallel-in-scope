@@ -20,13 +20,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/**
- * F1. CPU 密集任务排队白等
- *
- * <p>问题：CPU 密集任务在线程池队列中排队等待毫无意义——它们不需要等待外部资源， 只需要 CPU 时间。排队只增加延迟，不提升吞吐。
- *
- * <p>解决：Par.map() 通过滑动窗口控制提交量和并发度，CPU 任务不在池队列里排队。
- */
 class F1_CpuTaskQueuingTest {
 
     private static final int POOL_SIZE = 2;
@@ -43,12 +36,6 @@ class F1_CpuTaskQueuingTest {
         return hash;
     }
 
-    /**
-     * 问题复现：原生 FixedThreadPool 提交 CPU 任务，全部排队等待。
-     *
-     * <p>2 个线程的固定池提交 20 个 CPU 任务，使用 CountDownLatch 模拟同时提交。 所有任务在 2 个池线程上轮流执行，18 个任务必须在队列中排队。
-     * 主线程不参与任务执行，证明任务全部排在队列中白等。
-     */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void problem_cpuTasksQueuedInFixedThreadPool() throws Exception {
@@ -58,14 +45,12 @@ class F1_CpuTaskQueuingTest {
             AtomicInteger poolThreadTaskCount = new AtomicInteger(0);
             AtomicInteger mainThreadTaskCount = new AtomicInteger(0);
 
-            // 所有任务通过同一个 latch 同时放行，确保队列积压
             CountDownLatch started = new CountDownLatch(TASK_COUNT);
             CountDownLatch gate = new CountDownLatch(1);
 
             List<Future<Long>> futures = IntStream.range(0, TASK_COUNT)
                     .mapToObj(i -> pool.submit(() -> {
                         started.countDown();
-                        // 等待所有任务都提交后一起执行——暴露队列积压
                         try {
                             gate.await(30, TimeUnit.SECONDS);
                         } catch (InterruptedException e) {
@@ -81,17 +66,15 @@ class F1_CpuTaskQueuingTest {
                     }))
                     .collect(Collectors.toList());
 
-            // 等待所有任务进入线程池（2 个运行 + 18 个排队）
+            // 只有先取得线程的任务能递减 started。放开 gate 前，其他任务仍在排队。
             started.await(10, TimeUnit.SECONDS);
-            Thread.sleep(200); // 让线程池稳定
+            Thread.sleep(200);
 
-            // 队列深度验证：18 个任务在队列中白等
             int queueSize = ((ThreadPoolExecutor) pool).getQueue().size();
             assertThat(queueSize)
                     .as("CPU 任务全部堆积在队列中，队列深度 ≈ %d", TASK_COUNT - POOL_SIZE)
                     .isGreaterThan(TASK_COUNT - POOL_SIZE - 2);
 
-            // 所有任务在池线程执行，主线程不参与
             gate.countDown();
             for (Future<Long> f : futures) {
                 f.get(30, TimeUnit.SECONDS);
@@ -104,11 +87,7 @@ class F1_CpuTaskQueuingTest {
         }
     }
 
-    /**
-     * 解决方案：Par.map() 的滑动窗口控制并发，CPU 任务不在池队列里排队。
-     *
-     * <p>Par.map() 通过滑动窗口确保只有 parallelism 个任务在执行中，其余任务等前一个完成后才提交。
-     */
+    /** 这里测量同时执行的任务数，已提交的任务仍可能短暂排队。 */
     @Test
     @Timeout(value = 30, unit = TimeUnit.SECONDS)
     void solution_cpuTaskWithParMapSlidingWindow() throws Exception {
@@ -135,7 +114,6 @@ class F1_CpuTaskQueuingTest {
                     input,
                     i -> {
                         int cur = concurrency.incrementAndGet();
-                        // 记录峰值并发度
                         maxConcurrency.updateAndGet(prev -> Math.max(prev, cur));
                         try {
                             return cpuIntensiveWork(i);
@@ -145,7 +123,6 @@ class F1_CpuTaskQueuingTest {
                     },
                     options);
 
-            // 等待所有任务完成
             for (int i = 0;
                     i
                             < result.results().stream()
@@ -160,7 +137,6 @@ class F1_CpuTaskQueuingTest {
                         .get(30, TimeUnit.SECONDS);
             }
 
-            // 滑动窗口确保并发度受控
             assertThat(maxConcurrency.get())
                     .as("CPU 任务并发度受控: parallelism=%d, 最大并发=%d", parallelism, maxConcurrency.get())
                     .isLessThanOrEqualTo(parallelism + 1);

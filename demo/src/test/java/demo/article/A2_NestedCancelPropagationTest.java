@@ -19,21 +19,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/**
- * A2. 嵌套任务取消传播 —— 配套测试
- *
- * <p>测试 1：演示原生 ExecutorService 中，取消外层任务不会停止内层任务。
- *
- * <p>测试 2：演示 Par.map() 嵌套调用时，超时取消自动传播到内层任务。
- */
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
 class A2_NestedCancelPropagationTest {
 
-    /**
-     * 问题演示：原生 ExecutorService 中，取消外层任务不会停止内层任务。
-     *
-     * <p>外层任务提交 3 个内层任务，每个内层任务 sleep 2 秒。 取消外层 Future 后，内层任务仍正常完成，说明取消信号没有穿透到内层。
-     */
     @Test
     void testVanillaOuterCancelDoesNotStopInnerTasks() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(8);
@@ -42,7 +30,6 @@ class A2_NestedCancelPropagationTest {
         CountDownLatch innerFinished = new CountDownLatch(3);
 
         try {
-            // 提交外层任务
             Future<?> outer = pool.submit(() -> {
                 List<Future<?>> innerFutures = new ArrayList<>();
                 for (int i = 0; i < 3; i++) {
@@ -52,7 +39,7 @@ class A2_NestedCancelPropagationTest {
                             Thread.sleep(2000);
                             innerCompletedNormally.incrementAndGet();
                         } catch (InterruptedException e) {
-                            // 被中断
+                            // 只有自然完成才会增加 innerCompletedNormally。
                         } finally {
                             innerFinished.countDown();
                         }
@@ -63,20 +50,16 @@ class A2_NestedCancelPropagationTest {
                         f.get();
                     }
                 } catch (Exception e) {
-                    // 外层被取消，忽略异常
+                    // 外层等待被中断，已提交的子任务仍能继续执行。
                 }
             });
 
-            // 等待内层任务全部启动
             innerStarted.await(2, TimeUnit.SECONDS);
 
-            // 取消外层任务
             outer.cancel(true);
 
-            // 等待内层任务完成（它们不会被取消）
             boolean finished = innerFinished.await(5, TimeUnit.SECONDS);
 
-            // 断言：内层任务全部正常完成，没有被取消
             assertThat(finished).isTrue();
             assertThat(innerCompletedNormally.get()).isEqualTo(3);
 
@@ -85,12 +68,7 @@ class A2_NestedCancelPropagationTest {
         }
     }
 
-    /**
-     * 解决方案：Par.map() 嵌套调用时，超时取消自动传播到内层任务。
-     *
-     * <p>外层 Par.map() 设置 500ms 超时，内层任务 sleep 5 秒。 外层超时后，取消信号通过 CancellationToken 父子链传播到内层， 内层任务的
-     * Thread.sleep() 被中断，不会正常完成。
-     */
+    /** 内层批次继承外层截止时间，超时会中断仍在休眠的内层任务。 */
     @Test
     void testParNestedCancelPropagatesViaTimeout() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(8);
@@ -103,7 +81,6 @@ class A2_NestedCancelPropagationTest {
         CountDownLatch innerStarted = new CountDownLatch(6);
 
         try {
-            // 外层配置：500ms 超时
             BatchOptions outerOptions = BatchOptions.timeout("outer", java.time.Duration.ofMillis(500))
                     .parallelism(2);
 
@@ -112,7 +89,6 @@ class A2_NestedCancelPropagationTest {
             TaskBatchResult<String> result = par.map(
                     items,
                     outerItem -> {
-                        // 内层并行处理
                         BatchOptions innerOptions =
                                 BatchOptions.inheritTimeout("inner").parallelism(3);
 
@@ -132,7 +108,6 @@ class A2_NestedCancelPropagationTest {
                                 },
                                 innerOptions);
 
-                        // 等待内层结果（阻塞导致外层超时）
                         for (int i = 0;
                                 i
                                         < innerResult.results().stream()
@@ -155,11 +130,9 @@ class A2_NestedCancelPropagationTest {
                     },
                     outerOptions);
 
-            // 等待内层任务启动，再给足时间让超时生效
             innerStarted.await(3, TimeUnit.SECONDS);
             Thread.sleep(2000);
 
-            // 断言：内层任务被取消，没有全部正常完成
             assertThat(innerCompletedNormally.get()).isLessThan(6);
 
         } finally {
