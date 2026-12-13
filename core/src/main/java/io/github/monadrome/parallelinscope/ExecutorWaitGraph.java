@@ -210,7 +210,7 @@ final class ExecutorWaitGraph {
             Graph<ExecutorIdentity> graph,
             Table<ExecutorIdentity, ExecutorIdentity, Wait> waits) {
         List<ExecutorIdentity> cycle = cycleThrough(members, graph);
-        ImmutableList.Builder<Set<ParId>> cycleIds = ImmutableList.builder();
+        ImmutableList.Builder<ImmutableSet<ParId>> cycleIds = ImmutableList.builder();
         ImmutableList.Builder<String> witnesses = ImmutableList.builder();
         for (int index = 0; index < cycle.size(); index++) {
             ExecutorIdentity source = cycle.get(index);
@@ -219,7 +219,7 @@ final class ExecutorWaitGraph {
             Wait wait = waits.get(source, target);
             witnesses.add(wait == null ? "" : wait.witness);
         }
-        ImmutableList.Builder<Set<ParId>> memberIds = ImmutableList.builder();
+        ImmutableList.Builder<ImmutableSet<ParId>> memberIds = ImmutableList.builder();
         for (ExecutorIdentity member : members) {
             memberIds.add(aliases.get(member));
         }

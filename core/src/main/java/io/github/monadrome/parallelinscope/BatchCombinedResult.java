@@ -3,8 +3,8 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.base.Verify;
+import com.google.common.collect.ImmutableMap;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
-import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -152,7 +152,7 @@ public final class BatchCombinedResult<E, C> {
      *
      * @return unfinished execution counts by task name
      */
-    public Map<String, Integer> unexitedExecutions() {
+    public ImmutableMap<String, Integer> unexitedExecutions() {
         return elements.unexitedExecutions();
     }
 }

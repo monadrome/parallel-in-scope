@@ -6,7 +6,6 @@ import com.google.common.collect.ImmutableMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -35,25 +34,19 @@ import org.jspecify.annotations.Nullable;
  */
 public final class BatchRaceResult<T> {
 
-    private final String batchName;
-    private final List<ImmediateResult<T>> results;
-    private final List<@Nullable TaskExitObservation<T>> completions;
-    private final Map<String, Integer> unexitedExecutions;
+    private final TaskBatchResult<T> elements;
     private final ScopeTermination termination;
-    private final List<Integer> winnerIndices;
+    private final ImmutableList<Integer> winnerIndices;
 
-    BatchRaceResult(TaskBatchResult<T> elements, ScopeTermination termination, List<Integer> winnerIndices) {
-        this.batchName = elements.batchName();
-        this.results = elements.results();
-        this.completions = elements.completions();
-        this.unexitedExecutions = ImmutableMap.copyOf(elements.unexitedExecutions());
+    BatchRaceResult(TaskBatchResult<T> elements, ScopeTermination termination, ImmutableList<Integer> winnerIndices) {
+        this.elements = elements;
         this.termination = Verify.verifyNotNull(termination, "race termination is derived before freezing");
-        this.winnerIndices = ImmutableList.copyOf(winnerIndices);
+        this.winnerIndices = winnerIndices;
     }
 
     /** Terminal values or failures of every candidate, in input order. */
-    public List<ImmediateResult<T>> results() {
-        return results;
+    public ImmutableList<ImmediateResult<T>> results() {
+        return elements.results();
     }
 
     /** Returns the race's three-state logical termination. */
@@ -66,17 +59,17 @@ public final class BatchRaceResult<T> {
      * confirmed before returning.
      */
     public List<@Nullable TaskExitObservation<T>> completions() {
-        return completions;
+        return elements.completions();
     }
 
     /** Whether every direct execution exited or was atomically prevented from starting at return. */
     public boolean executionExitConfirmed() {
-        return unexitedExecutions.isEmpty();
+        return elements.executionExitConfirmed();
     }
 
     /** Executions whose exit was not confirmed at return, counted by task name. */
-    public Map<String, Integer> unexitedExecutions() {
-        return unexitedExecutions;
+    public ImmutableMap<String, Integer> unexitedExecutions() {
+        return elements.unexitedExecutions();
     }
 
     /**
@@ -84,7 +77,7 @@ public final class BatchRaceResult<T> {
      * holds exactly {@code k} distinct positions; an unsuccessful race holds the successes it
      * accepted before it stopped, possibly none.
      */
-    public List<Integer> winnerIndices() {
+    public ImmutableList<Integer> winnerIndices() {
         return winnerIndices;
     }
 
@@ -97,6 +90,7 @@ public final class BatchRaceResult<T> {
      * @throws CancellationException when the race ended by cancellation
      */
     public List<@Nullable T> winnerValuesOrThrow() {
+        String batchName = elements.batchName();
         if (termination.kind() == ScopeTermination.Kind.FAILED) {
             throw TaskBatchResult.selectedFailure(
                     Verify.verifyNotNull(termination.failure()), "race '" + batchName + "' failed");
@@ -104,6 +98,7 @@ public final class BatchRaceResult<T> {
         if (termination.kind() == ScopeTermination.Kind.CANCELLED) {
             throw new LeanCancellationException("race '" + batchName + "' ended with " + termination.diagnosticName());
         }
+        List<ImmediateResult<T>> results = elements.results();
         List<@Nullable T> values = new ArrayList<>(winnerIndices.size());
         for (int index : winnerIndices) {
             try {

@@ -58,9 +58,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ParRuntime implements AutoCloseable {
     private static final Logger LOGGER = Logger.getLogger(ParRuntime.class.getName());
-    private final Map<ParId, Par> pars;
-    private final Map<ParId, ExecutorRuntime> runtimes;
-    private final Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
+    private final ImmutableMap<ParId, Par> pars;
+    private final ImmutableMap<ParId, ExecutorRuntime> runtimes;
+    private final ImmutableMap<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
     private final @Nullable ParId defaultId;
     private final ExecutorWaitGraph executorWaits;
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -224,19 +224,19 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /** Returns the immutable id-to-entry topology; ids are the registration keys. */
-    public Map<ParId, Par> pars() {
+    public ImmutableMap<ParId, Par> pars() {
         return pars;
     }
 
     /** Package-private diagnostic topology for scope tests. */
     @VisibleForTesting
-    Map<ParId, ExecutorRuntime> runtimes() {
+    ImmutableMap<ParId, ExecutorRuntime> runtimes() {
         return runtimes;
     }
 
     /** Package-private identity index for scope tests. */
     @VisibleForTesting
-    Map<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity() {
+    ImmutableMap<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity() {
         return runtimesByIdentity;
     }
 

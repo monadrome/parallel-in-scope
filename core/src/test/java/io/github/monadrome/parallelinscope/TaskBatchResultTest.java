@@ -102,6 +102,7 @@ public class TaskBatchResultTest {
     }
 
     @Test
+    @SuppressWarnings("DoNotCall") // asserts the runtime guard behind the immutable type
     public void results_areSnapshotIntoAnImmutableList() {
         CancellationToken token = new CancellationToken();
         List<TaskFuture<String>> mutable =
@@ -116,6 +117,7 @@ public class TaskBatchResultTest {
     }
 
     @Test
+    @SuppressWarnings("DoNotCall") // asserts the runtime guard behind the immutable type
     public void batchReport_defensivelyCopiesAndExposesUnmodifiableTerminationCounts() {
         Map<TaskTermination.Kind, Integer> source = new EnumMap<>(TaskTermination.Kind.class);
         source.put(TaskTermination.Kind.SUCCESS, 1);

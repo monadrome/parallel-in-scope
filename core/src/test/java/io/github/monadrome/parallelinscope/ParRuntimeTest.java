@@ -806,6 +806,7 @@ class ParRuntimeTest {
     }
 
     @Test
+    @SuppressWarnings("DoNotCall") // asserts the runtime guard behind the immutable type
     void exposesImmutableTopology() {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         try {
