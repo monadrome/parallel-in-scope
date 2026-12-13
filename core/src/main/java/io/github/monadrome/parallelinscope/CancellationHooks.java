@@ -8,8 +8,8 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The cancellation hooks of one task execution: {@link Checkpoints#onCancellation} aborts and the
@@ -28,7 +28,7 @@ import java.util.logging.Logger;
  */
 final class CancellationHooks {
 
-    private static final Logger LOGGER = Logger.getLogger(CancellationHooks.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(CancellationHooks.class);
 
     private final CancellationToken token;
     private final String taskName;
@@ -78,7 +78,7 @@ final class CancellationHooks {
     /**
      * Whether an {@link Checkpoints#onCancellation} abort of this execution has started running.
      * Read on the execution's thread to choose the level of a late failure; a stale {@code false}
-     * only logs that failure at {@code WARNING}.
+     * only logs that failure at warn level.
      */
     boolean abortRan() {
         return abortRan;
@@ -120,7 +120,7 @@ final class CancellationHooks {
                 hook.fire();
             } catch (Throwable failure) {
                 try {
-                    LOGGER.log(Level.WARNING, failure, () -> "cancellation hook of task '" + taskName + "' failed");
+                    LOGGER.warn("cancellation hook of task '{}' failed", taskName, failure);
                 } catch (Throwable ignored) {
                 }
             }
@@ -160,7 +160,7 @@ final class CancellationHooks {
                 abort.close();
             } catch (Throwable failure) {
                 try {
-                    LOGGER.log(Level.FINE, failure, () -> "cancellation abort of task '" + taskName + "' failed");
+                    LOGGER.debug("cancellation abort of task '{}' failed", taskName, failure);
                 } catch (Throwable ignored) {
                 }
             }

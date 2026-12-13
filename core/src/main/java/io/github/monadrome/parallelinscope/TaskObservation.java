@@ -10,9 +10,9 @@ import com.google.common.util.concurrent.SettableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Per-task observation sink backing {@link TaskFuture#completionFuture()}.
@@ -34,7 +34,7 @@ import org.jspecify.annotations.Nullable;
  */
 final class TaskObservation<T> {
 
-    private static final Logger LOGGER = Logger.getLogger(TaskObservation.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(TaskObservation.class);
 
     private final SettableFuture<TaskExitObservation<T>> sink = SettableFuture.create();
     private final ListenableFuture<TaskExitObservation<T>> view;
@@ -160,18 +160,9 @@ final class TaskObservation<T> {
         try {
             sink.setException(snapshotFailure);
         } catch (Throwable listenerFailure) {
-            logQuietly(listenerFailure);
+            logQuietly("an observation listener failed", listenerFailure);
         }
-        logSnapshotFailureQuietly(snapshotFailure);
-    }
-
-    /** Reports a snapshot that could not be built; like {@link #logQuietly}, it cannot throw. */
-    @SuppressWarnings("EmptyCatch")
-    private static void logSnapshotFailureQuietly(Throwable snapshotFailure) {
-        try {
-            LOGGER.log(Level.SEVERE, "a task observation snapshot could not be built", snapshotFailure);
-        } catch (Throwable ignored) {
-        }
+        logQuietly("a task observation snapshot could not be built", snapshotFailure);
     }
 
     /**
@@ -182,14 +173,18 @@ final class TaskObservation<T> {
         try {
             sink.set(snapshot);
         } catch (Throwable failure) {
-            logQuietly(failure);
+            logQuietly("an observation listener failed", failure);
         }
     }
 
-    /** A caller-supplied JUL handler must not be able to break the path it is only observing. */
-    private static void logQuietly(Throwable failure) {
+    /**
+     * Logs {@code failure} at error level and never throws: a caller-supplied logging backend must
+     * not be able to break the path it is only observing.
+     */
+    @SuppressWarnings("EmptyCatch")
+    private static void logQuietly(String message, Throwable failure) {
         try {
-            LOGGER.log(Level.SEVERE, "an observation listener failed", failure);
+            LOGGER.error(message, failure);
         } catch (Throwable ignored) {
         }
     }
