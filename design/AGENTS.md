@@ -8,16 +8,47 @@ until superseded. Accepted ADRs' unreplaced parts remain valid; partially supers
 must be read with successors; superseded records explain history, not current behavior.
 
 Before editing design documentation, read
-[documentation maintenance](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/.agents/skills/project-delivery/references/documentation.md),
+[documentation maintenance](../contributing/documentation.md),
 which owns the full document-maintenance principles, lifecycle, and gate-coupled structures.
 In particular, principle 9 owns analysis-draft handling and principle 10 places decision
 rationale in an ADR, the owning contract's rejected alternatives, or the decision log.
 For new capabilities/contracts, also read `first-principles.md` and `proposal-lifecycle.md`;
-follow the root task route's maintainer-direction gate before implementation.
+follow the root task route: decide, record the decision with rejected alternatives, and implement
+on a PR whose `Needs maintainer` items carry it to the final confirmation.
 
 Keep the `Live contracts` and `In-flight proposals` headings and table shapes aligned with
-`scripts/check-design-routes.py`. No analysis or archive rows; do not load archived proposals
-by default. Check `git status --short design/` for uncommitted analysis inputs.
+`scripts/check-design-routes.py`. Keep analysis and deferred questions out of the tables. When revisiting a
+parked idea, read [deferred questions](decision-log.md#deferred-questions). Check `git status --short design/` for uncommitted analysis inputs.
+
+### Invariant owners <a id="invariant-owners"></a>
+
+Start with the decision that can change. Each row points to its full rule. When several
+decisions interact, follow the relevant rows together. Use the live contracts below for
+local effects, exceptions and related decisions.
+
+| Decision | Owner |
+|---|---|
+| Can settlement, execution exit or observation publication happen first? | [Completion layers](task-termination-and-scope.md#completion-layers) |
+| Can this prepared task still enter user code or release its slot? | [Execution claim](task-termination-and-scope.md#execution-claim) |
+| Which failures must be recorded before settling a handoff? | [Prepared submission](task-group-submission.md#prepared-submission) |
+| What counts as exit for externally owned execution? | [Adopted sources](task-group-adopted-futures.md#adopted-exit) |
+| Which cancellation inputs must be wired before handoff? | [Binding](cancellation-propagation.md#bind-protocol) |
+| Who commits cancellation and starts propagation? | [Token commit](cancellation-propagation.md#token-commit) |
+| Does a non-success stop siblings? | [Join policy](cancellation-propagation.md#join-policy) |
+| Which clock and arithmetic govern deadlines? | [Deadline clock domain](cancellation-propagation.md#deadline-clock-domain) |
+| Which member timers bind or escalate? | [Group deadlines](task-group-cancellation.md#group-deadline) |
+| Who preserves the waiting caller’s interrupt flag? | [Caller interruption](interruption-contract.md#caller-interruption) |
+| When can cancellation interrupt a runner? | [Interrupt delivery](interruption-contract.md#cancel-interrupt-delivery) |
+| Does a signal count as failure or cancellation, and with which reason? | [Token mapping](task-group-cancellation.md#outcome-attribution-mapping) |
+| When does a batch element pin its outcome? | [Settle attribution](batch-settle-attribution.md#settle-attribution) |
+| Which attribution reaches public observations? | [One task outcome](task-termination-and-scope.md#single-attribution) |
+| Which task or token decides the primary scope result? | [Scope termination](task-termination-and-scope.md#scope-termination) |
+| When do winners or misses decide a race? | [Race decision](batch-race.md#race-decision) |
+| Who publishes the internal group result and when? | [Group convergence](task-group-lifecycle.md#group-convergence) |
+| What freezes when a synchronous call runs out of cleanup time? | [Public return](synchronous-scope-exit.md#decision-and-boundaries) |
+| What does closing an internal group cancel and await? | [Group close](task-group-cancellation.md#close-and-execution-exit) |
+| What must be visible after an explicit execution-exit wait? | [Exit wait](task-termination-and-scope.md#exit-wait) |
+| When has a closed runtime drained? | [Runtime quiescence](task-group-lifecycle.md#runtime-quiescence) |
 
 ## Live contracts
 
@@ -28,15 +59,16 @@ by default. Check `git status --short design/` for uncommitted analysis inputs.
 | [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md) | Group declaration: the one-shot typed draft and `TaskKey<T>` reads; read when changing how groups are declared |
 | [synchronous-scope-exit.md](synchronous-scope-exit.md) | Synchronous exit of `runAll`/`map`: results, aggregate reads, cleanup, log levels of late failures; read when changing scope return or late-failure logging |
 | [task-group-api-and-options.md](task-group-api-and-options.md) | Group/Batch boundary, option and result types; read when adding an option or changing result shapes |
-| [task-group-lifecycle.md](task-group-lifecycle.md) | Group object and context lifecycles, TTL boundaries, the three parents, state machine; read when changing group runtime state or member TTL capture |
+| [task-group-lifecycle.md](task-group-lifecycle.md) | Group state, three parents, TTL capture and runtime shutdown. Read for group convergence, parent resolution or service retention |
 | [task-group-submission.md](task-group-submission.md) | Freeze and uniform submission, rejection, the shared kernel; read when changing admission or handoff |
 | [task-group-cancellation.md](task-group-cancellation.md) | Group token topology, fail-fast, deadlines, members that skip bind, `originState()` attribution; read when changing group cancellation or timeouts |
 | [task-group-observability-and-verification.md](task-group-observability-and-verification.md) | Group observation snapshots, executor-wait rules, invariants; read when changing group observation or races |
 | [task-group-terminal-combine.md](task-group-terminal-combine.md) | The optional group terminal combine; read when changing combine gating, threads, or its inline guard |
+| [batch-race.md](batch-race.md) | `Par.raceK`: the first `k` successful batch elements win and unfinished work is interrupted without making the race a cancelled scope; read when changing the race decision, its token state, or its result |
 | [batch-terminal-combine.md](batch-terminal-combine.md) | `Par.mapAndCombine` combine invariants; read when changing the batch combine's lifecycle or attribution |
 | [batch-settle-attribution.md](batch-settle-attribution.md) | Batch elements attributed when they settle; read when changing how batch outcomes freeze |
 | [task-group-adopted-futures.md](task-group-adopted-futures.md) | Group members adopting external futures; read when changing `adopt` ownership, cancellation, or values |
-| [task-termination-and-scope.md](task-termination-and-scope.md) | Task and scope termination model, the single primary termination of a Batch or Group; read when changing termination, claims, or primary-termination selection |
+| [task-termination-and-scope.md](task-termination-and-scope.md) | Batch and Group lifetime events, claims, explicit exit waits and result attribution. Read for ordering or guarantees across these events |
 
 Related decisions (load only when the task touches the corresponding decision background or boundary):
 
@@ -59,13 +91,11 @@ Related decisions (load only when the task touches the corresponding decision ba
 
 Related decisions:
 
-- [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md): no workload declaration
-  (`TaskType`), submission-time declaration comparison, or low-CPU screening; it supersedes
-  [ADR 0008](../adr/0008-tasktype-as-workload-fit-diagnostic.md) and
-  [ADR 0010](../adr/0010-always-on-workload-fit-screening.md), which keep the history.
-- [ADR 0014](../adr/0014-logging-backend-boundary.md): core logging stays on JUL, and the
-  application bridges to other logging backends through configuration or a bridge; logging
-  remains best effort, with reliable diagnosis carried by the report APIs.
+- [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) removed workload declarations,
+  comparison, and low-CPU screening. [Earlier designs](decision-log.md#workload-screening).
+- [ADR 0017](../adr/0017-slf4j-core-logging.md) moved core logging from
+  [JUL](decision-log.md#jul-logging) to `slf4j-api` without a bundled provider. Reports carry
+  reliable diagnostics.
 
 ### Cancellation and queues
 
@@ -103,13 +133,12 @@ Related decisions:
 | Document | Summary |
 |---|---|
 | [issue-automation.md](issue-automation.md) | The optional issue triage and unattended runner; read when changing the runner, its labels, or its gates |
-| [llm-review-benchmark.md](llm-review-benchmark.md) | The `/multi-review` CLI and benchmark protocol; read when changing review runs, verdicts, or metrics |
 | [proposal-lifecycle.md](proposal-lifecycle.md) | Proposal tracking, landing, and rejection; read when maintaining proposals or harvesting analysis drafts |
 
 Related decisions and engineering entries:
 
 - [ADR 0001](../adr/0001-layered-cartesian-concurrency-testing.md): layered Cartesian
-  concurrency testing; its `TaskType`-related parts are superseded by ADR 0008 and ADR 0016.
+  concurrency testing; its `TaskType`-related parts are superseded by ADR 0016.
 - [ADR 0009](../adr/0009-comment-minimization-and-placement.md): comment retention and
   placement principles; the implementation-note and local-proof placement parts are superseded
   by ADR 0012.
@@ -117,8 +146,8 @@ Related decisions and engineering entries:
   and test-runtime boundaries of the root tests versus the demo/verification consumers.
 - [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md): the layering of call
   contracts, implementation notes, and local correctness proofs.
-- Engineering rules and verification load by task: [root AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/AGENTS.md),
-  [demo/AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.5.0/demo/AGENTS.md), [PIT](../verification/pit.md),
+- Engineering rules and verification load by task: [root AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/AGENTS.md),
+  [demo/AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/AGENTS.md), [PIT](../verification/pit.md),
   [Lincheck](../verification/lincheck.md), [SpotBugs](../verification/spotbugs.md).
 
 ### Design philosophy and decision records
@@ -134,6 +163,5 @@ Related decisions and engineering entries:
 | Proposal | Summary |
 |---|---|
 | [proposal/P0041-registration-enqueue-refusal.md](proposal/P0041-registration-enqueue-refusal.md) | Declare `rejectEnqueue` once per registered executor instead of per unit; fail registration on a queue that cannot honor it; removal rejected because only refusal makes a `ThreadPoolExecutor` grow before queueing |
-| [proposal/P0040-batch-race-k.md](proposal/P0040-batch-race-k.md) | `Par.raceK`: the first `k` successful batch elements win; interrupt unfinished work on decision without treating a won race as a cancelled scope |
 | [proposal/P0037-future-path-staged-outcome-api.md](proposal/P0037-future-path-staged-outcome-api.md) | Unify Future/Result result handling with `FuturePath`'s staged API, hiding state queries and guaranteeing exhaustive handling of the four terminal stages (success, user failure, submission rejection, cancellation) through compile-time chained stages |
 | [proposal/P0036-complexity-review-signals.md](proposal/P0036-complexity-review-signals.md) | Complexity attention-routing evidence in gray evaluation; no quality score and no CI gate |

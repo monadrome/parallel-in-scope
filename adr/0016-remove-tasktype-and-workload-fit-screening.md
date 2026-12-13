@@ -7,9 +7,10 @@
   their enqueue-refusal and log-delivery rules remain
 - Stability: stable
 - Category: core
-- Supersedes: [ADR 0008](0008-tasktype-as-workload-fit-diagnostic.md) and
-  [ADR 0010](0010-always-on-workload-fit-screening.md); the `TaskType` declaration in
-  [ADR 0001](0001-layered-cartesian-concurrency-testing.md) (its decision rule and L1 row); the
+- Supersedes: ADR 0008, `TaskType` as a workload-fit diagnostic declaration between task and pool
+  (2026-10-27), and ADR 0010, Workload-fit screening becomes always-on at runtime level, judged
+  per entry (2026-10-30), both [retired](../design/decision-log.md#workload-screening). Also the
+  `TaskType` declaration in [ADR 0001](0001-layered-cartesian-concurrency-testing.md) (its decision rule and L1 row); the
   optional `TaskType` declaration in [ADR 0005](0005-globalpar-executor-binding.md) rule 10
 
 ## Context

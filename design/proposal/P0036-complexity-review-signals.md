@@ -12,7 +12,7 @@ refactoring opportunity exists.
 
 ## Current implementation
 
-`python3 scripts/refactoring-review.py plan` produces `evaluation.complexity` on core
+The refactoring-review engine's `plan` step produces `evaluation.complexity` on core
 production Java (excluding `queue`) plus evaluation evidence in the run directory, and injects
 candidates into the structure (S) lens. The evidence contains cyclomatic complexity and its
 components, line counts, maximum nesting, and base/head deltas.

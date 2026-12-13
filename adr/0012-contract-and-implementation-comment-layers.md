@@ -50,6 +50,11 @@ to review a statement reorder safely.
 
 ## Consequences
 
+**Clarification (2026-12-12).** A pointer in rule 4 can name the mechanism or its owning
+Java symbol. The contract or local proof must stand on its own. Repository paths assume a
+checkout and section numbers drift. Banning all links would also lose useful evidence from
+specifications, research papers, and upstream bugs.
+
 Users read behavior and limits without following the execution kernel. Maintainers can find local
 algorithms inside their owners, while statement proofs retain their review context. The rule changes
 comment placement; it does not change runtime behavior, API signatures, or the queue artifact boundary.

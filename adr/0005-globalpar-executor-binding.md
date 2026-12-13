@@ -8,8 +8,7 @@
 - Supersedes: None
 - Partially superseded by: [execution future simplification](../design/execution-future-simplification.md)
   (the pool-level purge policy); the "Listener SPIs removed" entry in the
-  [decision-log](../design/decision-log.md) (global listeners); [ADR 0008](0008-tasktype-as-workload-fit-diagnostic.md)
-  (`TaskType` no longer affects queueing or rejection); [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md)
+  [decision-log](../design/decision-log.md) (global listeners); [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md)
   (`TaskType` removed; rule 10)
 
 > Note (2026-10-27): `GlobalPar` is now named `ParRuntime` (v0.3.0); the assembly boundary's string
