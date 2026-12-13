@@ -1,82 +1,63 @@
-# Cooperative Cancellation
+# Cooperative Cancellation <a id="why-cooperative-cancellation"></a>
 
-## Why cooperative cancellation?
+Cancellation settles a result before the code necessarily stops. `Par.map` waits for
+all results and attempts bounded cleanup. Check `unexitedExecutions()` for direct
+executions whose exit was still unconfirmed when the result froze.
 
-Java `Thread.interrupt()` only interrupts blocking operations such as `sleep`, `wait`, and queue operations. A CPU-bound loop can ignore the interrupt flag and continue running. `parallel-in-scope` therefore uses cooperative cancellation: the framework publishes a cancellation signal and task code checks it at explicit checkpoints.
+## What the framework does automatically <a id="sliding-window-preparation"></a>
 
-## What the framework does automatically
-
-| Location | Mechanism | Application work |
-|---|---|---|
-| Before task execution | `ScopedCallable` runs `Checkpoints.checkpoint()` | None |
-| While an execution runs | Cancellation requests a runner interrupt | Use interruptible operations or client timeouts; I/O response depends on the client |
-| Sliding-window submission | `SlidingWindowSubmitter` stops submitting after cancellation | None |
-
-### Sliding-window preparation
-
-Every element has its internal execution future prepared before cancellation and deadlines are
-bound. Binding finishes before submission starts; the sliding window only controls when each
-prepared task enters the executor. Cancellation therefore reaches running executions and prevents
-unsubmitted tasks from starting. There are no placeholders or later delegate-binding steps.
-
-`Par.map` waits for all results to settle and attempts bounded cleanup before returning frozen
-`ImmediateResult` data. `unexitedExecutions()` reports direct executions whose exit was not confirmed;
-terminal cancellation alone does not prove that an execution stopped.
-
-Tasks that have not started are skipped, running executions receive an interrupt request, and unsubmitted
-tasks do not enter the executor. An interrupt request does not guarantee that blocked I/O stops.
+| When cancellation arrives | What happens |
+|---|---|
+| Outside the [submission window](../user-guide.md#submission-window) | Each future is already bound to cancellation. The submitter stops admitting work. |
+| Before user code starts | The entry checkpoint skips cancelled work. |
+| During execution | The runner receives an interrupt request. CPU loops need checkpoints and I/O may need a client timeout or [abort](#on-cancellation). |
+| During a `Checkpoints` wait | The adapter observes the deadline and wakes on other cancellation. |
 
 ## Add checkpoints to CPU-bound work
 
-```java
-BatchOptions options = BatchOptions.timeout("my-task", Duration.ofSeconds(5)).parallelism(4);
+Check every few iterations of a long loop, between expensive phases, on recursive
+entry or before costly I/O. Short functions usually need only the entry check.
 
-global.par(ParId.of("myExecutor")).map(dataList, item -> {
-    for (int i = 0; i < 1_000_000; i++) {
-        if (i % 1000 == 0) {
-            Checkpoints.checkpoint();
-        }
-        heavyComputation(item, i);
+```java
+for (int i = 0; i < items.size(); i++) {
+    if (i % 1000 == 0) {
+        Checkpoints.checkpoint();
     }
-    return result;
-}, options);
+    process(items.get(i));
+}
 ```
 
-Use the no-argument `Checkpoints.checkpoint()`: it checks the current scope unconditionally, needs no task name, and cannot go stale across a rename.
+`Checkpoints.checkpoint()` throws `LeanCancellationException` on cancellation or
+deadline expiry and does nothing outside a scoped task. `rawCheckpoint()` also
+honors the thread's interrupt flag, even outside a task, and leaves it set.
 
-The two checkpoint forms differ in what they do **outside** any scoped task:
+## Give a client the remaining budget
 
-| Checkpoint | Outside a scoped task | When cancelled |
-|---|---|---|
-| `Checkpoints.checkpoint()` | Silent no-op | Throws `LeanCancellationException` |
-| `Checkpoints.rawCheckpoint()` | Works — no scope required; also honors the thread's interrupt flag | Throws `LeanCancellationException` |
+`Checkpoints.remaining()` reads the current task's budget, capped by its ancestors.
+It returns an empty `Optional` outside a task, `Duration.ZERO` after expiry and
+`Duration.ofNanos(Long.MAX_VALUE)` for an inherited absence of a deadline.
+It never cancels, throws on cancellation or changes the interrupt flag.
+Check for cancellation separately, since a sibling can fail while time remains.
 
-`rawCheckpoint()` translates an observed interrupt but does not consume it: the interrupt flag stays set for the thread owner, matching the blocking adapters in the same class.
-
-Two utilities round out the API:
-
-| Method | Purpose |
-|---|---|
-| `Checkpoints.remaining()` | Read the current scoped task's remaining budget (`Optional<Duration>`); empty outside a scoped task, `Duration.ZERO` once the deadline has elapsed, and exactly `Duration.ofNanos(Long.MAX_VALUE)` when the scope has no deadline. Read-only: it never throws, never cancels, and does not touch the interrupt flag. |
-| `Checkpoints.propagateCancellation(ex)` | Re-throw cancellation exceptions from a catch block |
-
-`remaining()` lets a task execution hand its real budget to a downstream call instead of a separately configured timeout:
+This group member caps the call at two seconds. Its client takes whole milliseconds
+and treats zero as unlimited, so it refuses a call that would round down to zero.
 
 ```java
 .par(TaskKey.<User>named("user"), ioPar, () -> {
+    Duration limit = Duration.ofSeconds(2);
+    Duration budget = Checkpoints.remaining()
+            .filter(time -> time.compareTo(limit) < 0)
+            .orElse(limit);
     Checkpoints.checkpoint();
-    Duration budget = Checkpoints.remaining().orElse(configuredClientTimeout);
-    if (budget.isZero() || budget.equals(Duration.ofNanos(Long.MAX_VALUE))) {
-        // zero means the deadline is spent — refuse the call rather than passing a
-        // zero timeout to a client that reads zero as "wait forever"
+    if (budget.compareTo(Duration.ofMillis(1)) < 0) {
+        throw new TimeoutException("less than one millisecond left");
     }
     return fetchWithBudget(id, budget);
 })
 ```
 
-A positive budget does not prove the scope is uncancelled (fail-fast may already be committed); keep a `checkpoint()` before relying on it.
-
-Add checkpoints at a reasonable granularity: every N iterations of a long loop, between expensive phases, or at the entry to a recursive walk. Check cancellation before starting expensive I/O and configure the client's timeouts; very short functions normally need no extra checkpoint.
+The checkpoint handles an expired deadline. With a positive fraction of a millisecond
+left, the explicit `TimeoutException` is an application failure.
 
 ## Do not swallow cancellation
 
@@ -100,22 +81,58 @@ This example degrades recoverable I/O failures only; cancellation exceptions esc
 not restore the flag for an ordinary `InterruptedException`: a Function must restore and translate
 that exception with its original cause, as above. A group member's Callable can throw it directly.
 
-## Replace `Thread.sleep()` with `Checkpoints.checkSleep()`
+## Waits stop at the deadline <a id="replace-threadsleep-with-checkpointschecksleep"></a>
 
-Inside a `Par` task execution, use `Checkpoints.checkSleep()` instead of `Thread.sleep()`:
+Use `Checkpoints.checkSleep(Duration.ofSeconds(1))` or
+`Checkpoints.checkSleep(1, TimeUnit.SECONDS)` for interruptible sleep.
+All blocking adapters check cancellation on entry and cap their own waits
+at the scope deadline, even if the timer is late.
+
+| Adapter | Waits at most | When the deadline ends the wait |
+|---|---|---|
+| Without a timeout: `checkTake`, `checkPut`, `checkGet(future)`, `checkAwait(latch)`, `checkJoin(thread)`, `checkAwaitTermination(executor)` | The remaining deadline | Throws `LeanCancellationException`; the task reads `DEADLINE_EXCEEDED` |
+| `checkSleep(duration)` | The shorter of `duration` and the remaining deadline | Throws if the deadline cut the sleep short |
+| With a timeout: `checkTryLock`, `checkTryAcquire`, `checkAwait(…, timeout)`, `checkGet(…, timeout)`, `checkJoin(…, timeout)`, `checkAwaitTermination(…, timeout)` | The shorter of your timeout and the remaining deadline | Returns its normal timeout result (`false`, `TimeoutException`, or a still-alive thread). The deadline is recorded, so your next checkpoint throws |
+
+For example, a loop retrying `checkTryLock` gets `false` if the deadline ends
+its wait. Its next call throws. Other cancellations during a wait wake even
+timed adapters with `LeanCancellationException`. Outside a task there is no
+scope deadline, but the adapter still translates interruption and restores the flag.
+
+## Stop a call that ignores interruption <a id="on-cancellation"></a>
+
+If a socket, JDBC driver or HTTP client ignores interruption, register a resource
+or abort action with `Checkpoints.onCancellation`. This API is in beta and may change in a future 0.x release.
+Keep a client timeout too.
 
 ```java
-// not recommended
-Thread.sleep(1000);  // you must handle InterruptedException yourself
-
-// recommended
-Checkpoints.checkSleep(1000, TimeUnit.MILLISECONDS);  // converts the interruption for you
-Checkpoints.checkSleep(Duration.ofSeconds(1));        // same, with a Duration
+Call call = client.newCall(request);                  // OkHttp
+try (Checkpoints.Registration abort = Checkpoints.onCancellation(call::cancel);
+     Response response = call.execute()) {
+    return parse(response);
+}
 ```
 
-`Checkpoints.checkSleep()` uniformly converts `InterruptedException` into `LeanCancellationException`,
-so interruption-driven and cooperative cancellation surface as the same exception type, and a normal
-cancellation does not collect a useless stack trace.
+```java
+try (Statement statement = connection.createStatement();
+     Checkpoints.Registration abort = Checkpoints.onCancellation(statement);
+     ResultSet rows = statement.executeQuery(sql)) {
+    return readAll(rows);
+}
+```
+
+The abort must **prevent a later start**. Cancellation can win just before
+`execute()`. A driver whose `Statement.cancel()` only stops an active query
+would miss that case. Use a fast, nonblocking action safe to run concurrently
+with the call. It runs on the cancelling thread, which may be a timer, sibling,
+`cancelOn` completer or race winner. A slow abort delays other tasks.
+
+- Any cancellation source can trigger the abort, at most once. Success never does.
+- If already cancelled or expired, registration runs the abort immediately on your
+  thread and returns normally. Outside a task it registers nothing.
+- Closing the registration or finishing the task disarms it. An abort that already
+  started may still finish. Exceptions from the abort itself are logged at `DEBUG`
+  and leave the result unchanged.
 
 ## Logging after cancellation
 
@@ -126,12 +143,13 @@ the exception came from, never on its type:
 
 | Late exception, no suppressed exceptions | Level |
 |---|---|
-| Thrown by a `Checkpoints` call that read the committed cancellation | `FINE` |
-| A raw `InterruptedException` from a JDK blocking call that the engine's cancellation interrupt woke on this run | `FINE` |
-| Anything else: your own `CancellationException` or `LeanCancellationException`, a wrapped one, an `InterruptedException` the engine did not cause, or any business failure | `WARNING` |
+| Thrown by a `Checkpoints` call that read the committed cancellation | `DEBUG` |
+| Any exception from an execution whose `onCancellation` abort ran | `DEBUG` |
+| A raw `InterruptedException` from a JDK blocking call that the engine's cancellation interrupt woke on this run | `DEBUG` |
+| Anything else: your own `CancellationException` or `LeanCancellationException`, a wrapped one, an `InterruptedException` the engine did not cause, or any business failure | `WARN` |
 
 Any late exception carrying a suppressed exception, typically a failing `close()` in
-try-with-resources, stays a `WARNING` with the suppressed failure attached. The log level never
+try-with-resources, stays a `WARN` with the suppressed failure attached. The log level never
 changes the result: read cancellation counts from `terminationKindCounts()` or `TaskTermination`, not from
 the number of warnings.
 
@@ -139,48 +157,33 @@ A `Checkpoints` blocking adapter interrupted while the scope is not cancelled th
 `LeanCancellationException` type with the `InterruptedException` as cause, and the task's
 termination is a user-code failure: an interrupt alone does not say who sent it.
 
-## Cancellation sources
+## Why a task stopped <a id="cancellation-sources"></a>
 
-| Source | `CancellationReason.Kind` | Meaning |
-|---|---|---|
-| Sibling failure | `ABORTED_BY_FAIL_FAST` | Under the default `JoinPolicy.FAIL_FAST`, one task failed and its unfinished siblings were cancelled; the scope reports the failure. Under `AWAIT_ALL` a failure cancels no sibling |
-| Timeout | `DEADLINE_EXCEEDED` | The configured timeout elapsed |
-| Parent cancellation | `CANCELLED_BY_PARENT_SCOPE` | An outer scope cancelled a nested scope (`DEADLINE_EXCEEDED` when the outer cancellation was a timeout) |
-| External source `cancelOn` | `CANCELLED_BY_CALLER` | A caller-held `ListenableFuture` completing in any way — success, failure, or cancellation — cancels the whole batch or group; a winning source records `CANCELLED_BY_CALLER` on the scope; running executions are interrupted, as for every other cancellation source |
-| Direct member cancellation | `CANCELLED_BY_MEMBER` | A group member was cancelled directly, for example by adopting an already-cancelled future; the member reads `CANCELLED_BY_CALLER` and the group names it with `CANCELLED_BY_MEMBER` |
+| `CancellationReason.Kind` | Trigger |
+|---|---|
+| `ABORTED_BY_FAIL_FAST` | Under `FAIL_FAST` a failure cancels unfinished siblings. Under `AWAIT_ALL` they continue. |
+| `DEADLINE_EXCEEDED` | The effective deadline elapsed, including an inherited timeout. |
+| `CANCELLED_BY_PARENT_SCOPE` | An enclosing scope cancelled nested work for another reason. |
+| `CANCELLED_BY_CALLER` | The caller cancelled the scope, for example when a [`cancelOn` source](../user-guide.md#request-cancellation) completed in any way and won cancellation. A member reports this for direct cancellation. |
+| `CANCELLED_BY_MEMBER` | The group names the first directly cancelled member in declaration order, for example one that adopted an already-cancelled future. |
+| `QUORUM_REACHED` | `Par.raceK` accepted `k` successes. The race succeeds and unfinished candidates are cancelled. |
 
-Among cancellation sources the first to commit names the scope; a recorded member failure still
-outranks it and makes the scope `FAILED`. All sources use the same internal cancellation check. The external input is declared on the batch's
-`BatchOptions` or on `GroupStart` (before the first member); task executions never poll an application
-flag. See [Cancel when a request completes](../user-guide.md#request-cancellation).
-Nested `Par.map` calls inherit a parent token,
-so cancellation reaches child tasks at their next checkpoint or interruptible blocking operation.
-Task executions can also throw cancellation exceptions. `ImmediateResult.termination()` exposes the frozen
-task attribution; see [Immediate results](../user-guide.md#task-future-attribution).
-Interrupting the caller waiting in `map` or `runAll` does not cancel execution; those waits restore
-the interrupt flag on exit. Results expose no execution-owned token or running future;
-`asFuture().cancel(...)` always returns false.
+Among request, deadline and parent cancellations, the first to commit wins. A recorded failure
+takes priority in `map` and groups. [Races](../user-guide.md#race-k) have their own rules.
+Read [`ImmediateResult.termination()`](../user-guide.md#task-future-attribution) for each task.
+Interrupting a caller waiting in `map` or `runAll` leaves the work running. The wait restores
+the flag on exit. `asFuture().cancel(...)` always returns false.
 
 ## Nested scope cancellation propagation
 
-When a `Par.map()` call runs inside another `Par.map()`, the framework propagates cancellation
-automatically through the `CancellationToken` parent–child chain:
-
 ```text
 Outer Par.map(["A", "B", "C"])
-  ├── A → inner Par.map([1, 2, 3])    ← owns a child CancellationToken
-  ├── B → throws an exception          ← triggers the outer fail-fast
-  └── C → inner Par.map([4, 5, 6])    ← owns a child CancellationToken
+  ├── A → inner Par.map([1, 2, 3])
+  ├── B → throws
+  └── C → inner Par.map([4, 5, 6])
 ```
 
-When B fails:
-
-1. Under the default `JoinPolicy.FAIL_FAST`, the outer batch cancels A and C. They end
-   `CANCELLED` with `ABORTED_BY_FAIL_FAST`, and the outer batch reports B's failure.
-2. The cancellation reaches the inner `Par.map` calls of A and C through the parent–child chain;
-   their elements end `CANCELLED` with `CANCELLED_BY_PARENT_SCOPE`.
-3. The inner tasks of A and C respond at their next checkpoint or interruptible blocking
-   operation; ordinary I/O still depends on the client.
-
-You do not orchestrate this propagation yourself — provided the inner tasks carry enough
-checkpoints.
+If B fails first under `FAIL_FAST`, the outer batch reports B's failure. Still-running
+A and C get `ABORTED_BY_FAIL_FAST`. Their unfinished children get
+`CANCELLED_BY_PARENT_SCOPE` from the outer batch, then respond at a checkpoint
+or interruptible wait. Blocking I/O still depends on the client.
