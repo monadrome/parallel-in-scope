@@ -74,6 +74,10 @@
 
 ### Fixed
 
+- A batch now stops submitting new work as soon as it observes cancellation, even while
+  filling the initial window. A race winner could previously trigger an extra handoff.
+  If the executor rejected it, that candidate reported `SUBMISSION_REJECTED` instead of
+  `QUORUM_REACHED`.
 - A batch now records a checked exception thrown by an executor during submission even if the
   exception's `toString()` throws. Formatting the exception could previously leave the batch
   waiting. Rejected elements keep the original cause.

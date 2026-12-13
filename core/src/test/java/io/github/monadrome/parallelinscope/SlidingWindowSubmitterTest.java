@@ -490,6 +490,39 @@ class SlidingWindowSubmitterTest {
     }
 
     /**
+     * During a token commit the remaining views can still be live until the cancellation cascade
+     * reaches them. Leave the token unbound to hold that interval through the next initial claim.
+     */
+    @Test
+    void aCommittedTokenStopsTheInitialWindowBeforeTheCascadeReachesTheViews() throws Exception {
+        MultiTaskContext unit = PreparedStates.windowUnit("batch", 3, 3);
+        AtomicInteger handoffs = new AtomicInteger();
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(command -> {
+            if (handoffs.incrementAndGet() > 1) {
+                throw new RejectedExecutionException("handoff after cancellation");
+            }
+            command.run();
+            unit.cancellationToken().cancelFromCaller();
+        }));
+        try {
+            SlidingWindowSubmitter<Integer> submitter = new SlidingWindowSubmitter<>(workers, unit);
+            List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 1, () -> 2, () -> 3);
+
+            TaskBatch<Integer> batch = submitAllWithViews(submitter, tasks);
+
+            assertThat(handoffs).hasValue(1);
+            assertThat(batch.results().get(0).get(1, TimeUnit.SECONDS)).isEqualTo(1);
+            assertThat(batch.results().get(1).isCancelled()).isTrue();
+            assertThat(batch.results().get(2).isCancelled()).isTrue();
+            TerminationAssertions.assertCancelled(
+                    batch.results().get(2).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+            assertThat(batch.submitCanceller().isDone()).isTrue();
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    /**
      * L7 alignment: a handoff that throws an {@code Error} — a broken executor, or one failing
      * while enqueuing — must fail the batch like a rejection. Catching only {@code RuntimeException}
      * let the error escape {@code submitAll}, orphaning the in-flight window and leaving every

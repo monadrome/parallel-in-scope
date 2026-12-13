@@ -118,6 +118,7 @@ List<Reply> replies = race.winnerValuesOrThrow();   // 恰好两个，按被接�
 - 失败、拒绝和取消都算未命中。首次使 `k` 不可达的未命中以自身原因决定结果。
   超时、`cancelOn` 或外层取消先发生时，竞速以 `CANCELLED` 结束。
 - 获胜后竞速为 `SUCCESS`，其余未完成的元素以 `QUORUM_REACHED` 取消。
+  即使首批任务尚未提交完，竞速一旦有了结果，就会停止提交新任务。已经开始提交的任务仍可能到达执行器。
   按接受顺序读 `winnerIndices()`。`results()` 按输入排序，可能包含赶在取消前成功的其他元素。
   释放共享资源前检查 `executionExitConfirmed()`。
 

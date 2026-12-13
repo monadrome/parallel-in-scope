@@ -128,6 +128,8 @@ List<Reply> replies = race.winnerValuesOrThrow();   // exactly two, in acceptanc
   decides the race with its own cause. A deadline, `cancelOn` or enclosing cancellation that
   wins first ends the race as `CANCELLED`.
 - A win leaves the race `SUCCESS` and cancels unfinished candidates with `QUORUM_REACHED`.
+  The decision stops new submissions even while the initial window is filling.
+  A handoff already in progress can still reach the executor.
   Read `winnerIndices()` in acceptance order. `results()` is in input order and may contain
   extra successes that beat cancellation. Check `executionExitConfirmed()` before releasing
   shared resources.
