@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 
@@ -80,6 +81,11 @@ public class ExecutionPhaseHintFutureTest {
                 Thread.sleep(1L);
             }
             assertThat(future.callableReleased()).as("A reached runner cleanup").isTrue();
+            // The delivery is still held. Waiting for it must give up the CPU even after the task exits.
+            await().atMost(2, TimeUnit.SECONDS).until(() -> {
+                Thread.State state = worker.getState();
+                return state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING;
+            });
             assertThat(nextEntered.await(200, TimeUnit.MILLISECONDS))
                     .as("worker must not start another task while delivery is pending")
                     .isFalse();
