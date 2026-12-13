@@ -9,6 +9,7 @@ import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -35,6 +36,7 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SlidingWindowSubmitterTest {
@@ -169,6 +171,73 @@ class SlidingWindowSubmitterTest {
             assertThat(batch.results().get(0).get(2, TimeUnit.SECONDS)).isEqualTo(1);
             await().atMost(2, TimeUnit.SECONDS).until(batch.results().get(2)::isDone);
             assertThat(batch.results().get(2).isCancelled()).isTrue();
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    private enum WindowStop {
+        INITIAL_REJECTION,
+        REFILL_REJECTION,
+        CANCELLED_REFILL
+    }
+
+    /** Once cleanup reaches the tail, subsequent window slots must not walk the same suffix again. */
+    @ParameterizedTest
+    @EnumSource(WindowStop.class)
+    void aStoppedWindowReleasesTheTailWithoutRepeatedCleanup(WindowStop stop) throws Exception {
+        int width = 4;
+        int size = 3 * width;
+        List<ExecutionPhaseHintFuture<Integer>> tasks = PreparedStates.indexFutures(size);
+        ExecutionRecord slot = PreparedStates.trackedSlot("tail");
+        ExecutionPhaseHintFuture<Integer> tail = ExecutionPhaseHintFuture.create(() -> size - 1, slot);
+        tasks.set(size - 1, tail);
+        AtomicBoolean skippedBeforeSettlement = new AtomicBoolean();
+        slot.terminal().addListener(() -> skippedBeforeSettlement.set(!tail.isDone()), MoreExecutors.directExecutor());
+        if (stop == WindowStop.CANCELLED_REFILL) {
+            assertThat(tasks.get(width).cancel(true)).isTrue();
+        }
+
+        AtomicInteger attempts = new AtomicInteger();
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(command -> {
+            if (attempts.getAndIncrement() == (stop == WindowStop.INITIAL_REJECTION ? 0 : width)) {
+                throw new RejectedExecutionException("full");
+            }
+            command.run();
+        }));
+        try {
+            SlidingWindowSubmitter<Integer> submitter =
+                    new SlidingWindowSubmitter<>(workers, PreparedStates.windowUnit("batch", width, size));
+            AtomicInteger tailReads = new AtomicInteger();
+            List<ExecutionPhaseHintFuture<Integer>> counted = new AbstractList<ExecutionPhaseHintFuture<Integer>>() {
+                @Override
+                public ExecutionPhaseHintFuture<Integer> get(int index) {
+                    if (index == size - 1) {
+                        tailReads.incrementAndGet();
+                    }
+                    return tasks.get(index);
+                }
+
+                @Override
+                public int size() {
+                    return size;
+                }
+            };
+            TaskBatch<Integer> batch = submitter.submitAll(counted, submitter.viewsFor(tasks));
+
+            assertThat(skippedBeforeSettlement).isTrue();
+            if (stop == WindowStop.CANCELLED_REFILL) {
+                assertThat(tail.isCancelled()).isTrue();
+                assertThat(attempts).hasValue(width);
+                assertThat(batch.submitCanceller().get(2, TimeUnit.SECONDS)).isEqualTo(0);
+            } else {
+                assertThatThrownBy(() -> tail.get(2, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasRootCauseInstanceOf(RejectedExecutionException.class);
+                assertThat(attempts).hasValue(stop == WindowStop.INITIAL_REJECTION ? 1 : width + 1);
+            }
+            // One read to claim or skip, and at most one more to settle or cancel.
+            assertThat(tailReads.get()).isLessThanOrEqualTo(2);
         } finally {
             workers.shutdownNow();
         }
@@ -794,6 +863,48 @@ class SlidingWindowSubmitterTest {
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(SubmissionException.class)
                     .hasRootCauseInstanceOf(IOException.class);
+        } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    /** A checked failure can refuse to render while the driver is still settling its signal. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void checkedHandoffFailureSettlesWithoutRenderingTheCause(int accepted) throws Exception {
+        IOException failure = new IOException("cannot submit") {
+            @Override
+            public String toString() {
+                throw new AssertionError("rendered executor failure");
+            }
+        };
+        AtomicInteger attempts = new AtomicInteger();
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(command -> {
+            if (attempts.getAndIncrement() == accepted) {
+                sneakyThrow(failure);
+            }
+            command.run();
+        }));
+        try {
+            SlidingWindowSubmitter<Integer> submitter = new SlidingWindowSubmitter<>(workers, context(3, 1));
+            TaskBatch<Integer> batch = submitAllWithViews(submitter, futures(() -> 1, () -> 2, () -> 3));
+
+            assertThat(attempts).hasValue(accepted + 1);
+            if (accepted == 0) {
+                assertThat(batch.submitCanceller().get(1, TimeUnit.SECONDS)).isNull();
+            } else {
+                assertThat(batch.results().get(0).get(1, TimeUnit.SECONDS)).isEqualTo(1);
+                assertThatThrownBy(() -> batch.submitCanceller().get(1, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasRootCause(failure);
+            }
+            for (int i = accepted; i < 3; i++) {
+                ListenableFuture<Integer> result = batch.results().get(i);
+                assertThatThrownBy(() -> result.get(1, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasCauseInstanceOf(SubmissionException.class)
+                        .hasRootCause(failure);
+            }
         } finally {
             workers.shutdownNow();
         }
