@@ -21,6 +21,58 @@
       "note": "The first call pauses in beforeExecute. Clearing the snapshot after execution admits a second call while that hook is still running."
     },
     {
+      "id": "window-claims-rejection-before-settlement",
+      "protocol": "SlidingWindowSubmitter rejection",
+      "claim": "Claiming the entire rejected suffix before settling any position preserves the rejection cause when a listener cancels a sibling.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+      "mutations": [
+        {
+          "find": "claimed[pending - fromIndex] = tasks.get(pending).claimSubmissionFailure(failure);",
+          "replace": "claimed[pending - fromIndex] = true;"
+        },
+        {
+          "find": "if (claimed[pending - fromIndex]) {",
+          "replace": "if (claimed[pending - fromIndex] && tasks.get(pending).claimSubmissionFailure(failure)) {"
+        }
+      ],
+      "tests": "SlidingWindowSubmitterTest#rejectionClaimsTheSuffixBeforeAListenerCanCancelIt",
+      "expect": "failure",
+      "note": "A listener on the first element cancels the second future. Claiming one position at a time loses the second rejection."
+    },
+    {
+      "id": "window-finishes-rejection-after-listener-error",
+      "protocol": "SlidingWindowSubmitter rejection",
+      "claim": "A listener that throws after publication must leave the driver able to finish the other claimed positions and the submission signal.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+      "mutations": [
+        {
+          "find": "if (!task.isDone()) {\n                        throw thrown;",
+          "replace": "if (task.isDone()) {\n                        throw thrown;"
+        }
+      ],
+      "tests": "SlidingWindowSubmitterTest#listenerErrorDuringRejectionCannotStrandTheBatch",
+      "expect": "failure",
+      "note": "An executor attaches a throwing listener and rejects the command. Propagating the listener failure interrupts the initial or refill settlement."
+    },
+    {
+      "id": "window-settles-rejection-before-diagnostic",
+      "protocol": "SlidingWindowSubmitter rejection",
+      "claim": "A diagnostic backend that blocks must find the refill signal terminal when it receives the listener failure.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/SlidingWindowSubmitter.java",
+      "mutations": [
+        {
+          "find": "settleFailure(failure);\n                    logListenerFailure(listenerFailure);",
+          "replace": "logListenerFailure(listenerFailure);\n                    settleFailure(failure);"
+        }
+      ],
+      "tests": "SlidingWindowSubmitterTest#listenerErrorDuringRejectionCannotStrandTheBatch",
+      "expect": "failure",
+      "note": "The handler records the signal state on entry, then throws. Reporting before settlement exposes a pending signal."
+    },
+    {
       "id": "stopped-window-ignores-late-slots",
       "protocol": "SlidingWindowSubmitter claim/handoff",
       "claim": "After an unsuccessful handoff, a later slot return must not cause a new walk of an already abandoned suffix.",
