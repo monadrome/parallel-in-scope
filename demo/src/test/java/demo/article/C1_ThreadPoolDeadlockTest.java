@@ -19,37 +19,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 
-/**
- * C1. 线程池死锁 — 问题复现与解决方案
- *
- * <p>场景：外层 N 个任务占满 FixedThreadPool，每个外层任务向同一个池提交内层子任务。 内层子任务排队等线程，外层任务等内层完成——经典死锁。
- *
- * <p>Test 1: 用原生 FixedThreadPool 复现死锁
- *
- * <p>Test 2: 用 parallel-in-scope 的独立线程池方案解决死锁
- */
 class C1_ThreadPoolDeadlockTest {
 
-    /**
-     * Test 1 — 问题复现：原生 FixedThreadPool 嵌套调用导致死锁
-     *
-     * <p>1 个线程的固定池，外层任务独占唯一线程，再向同一个池提交内层子任务。 内层子任务永远排不到线程，外层任务永远等不到结果——死锁。 使用 Future.get(timeout) 捕获
-     * TimeoutException 来证明死锁发生。
-     */
     @Test
     void testDeadlockWithVanillaFixedThreadPool() {
-        // 线程池大小 = 1：外层任务独占唯一线程，内层子任务永远排不到线程 → 确定性死锁
         ExecutorService pool = Executors.newFixedThreadPool(1);
         try {
             Future<String> outer = pool.submit(() -> {
-                // 向同一个池提交内层子任务
                 Future<String> inner = pool.submit(() -> "inner-result");
-                // 阻塞等待内层结果——但唯一线程已被自己占住，内层永远无法执行
+                // 外层占住唯一的工作线程，直到等待超时，子任务才有机会运行。
                 return inner.get(2, TimeUnit.SECONDS);
             });
 
-            // 内层 get(2s) 超时后，外层 Callable 抛出 TimeoutException
-            // Future.get() 将其包装为 ExecutionException(TimeoutException)
+            // 外层 future 用 ExecutionException 包装内层 get 的超时。
             assertThatThrownBy(() -> outer.get(5, TimeUnit.SECONDS))
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseInstanceOf(TimeoutException.class);
@@ -59,11 +41,7 @@ class C1_ThreadPoolDeadlockTest {
         }
     }
 
-    /**
-     * Test 2 — 解决方案：parallel-in-scope 使用独立线程池避免嵌套死锁
-     *
-     * <p>外层和内层任务分别注册到不同的线程池（outer-pool 和 inner-pool）， 内层子任务不会和外层任务争抢线程，彻底消除循环等待。
-     */
+    /** 内层工作使用独立的池，无需等外层让出线程。 */
     @Test
     void testNestedParMapWithSeparatePoolsNoDeadlock() {
         ExecutorService outerPool = Executors.newFixedThreadPool(2);
@@ -78,7 +56,6 @@ class C1_ThreadPoolDeadlockTest {
             Par par = config.par(ParId.of("outer-pool"));
             Par innerPar = config.par(ParId.of("inner-pool"));
 
-            // 外层：4 个任务，滑动窗口并行度 2
             BatchOptions outerOpts = BatchOptions.timeout("outer-task", java.time.Duration.ofMillis(10_000))
                     .parallelism(2);
 
@@ -86,7 +63,6 @@ class C1_ThreadPoolDeadlockTest {
             TaskBatchResult<String> result = par.map(
                     items,
                     item -> {
-                        // 内层：使用独立的 inner-pool，不会和外层死锁
                         BatchOptions innerOpts = BatchOptions.timeout("inner-task", java.time.Duration.ofMillis(5_000))
                                 .parallelism(2);
 
@@ -98,7 +74,6 @@ class C1_ThreadPoolDeadlockTest {
                                 },
                                 innerOpts);
 
-                        // 收集内层结果
                         StringBuilder sb = new StringBuilder();
                         for (int i = 0;
                                 i
@@ -122,7 +97,6 @@ class C1_ThreadPoolDeadlockTest {
                     },
                     outerOpts);
 
-            // 验证所有外层任务正常完成，无死锁
             assertThatCode(() -> {
                         for (int i = 0;
                                 i

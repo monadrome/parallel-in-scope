@@ -1,146 +1,89 @@
-# 批量调用最佳实践：HTTP/DB/RPC 完整方案
+# 批量调用实践
 
+## 从第一个批次到限流
 
-批量调用是后端开发中最常见的并发场景。两个最典型场景的完整问题导向分析（含原生写法复现）见
-[G5. 批量 HTTP 调用](G5-batch-http-calls.md)（并发控制 + 超时 + fail-fast）与
-[G6. 数据库批量查询](G6-batch-db-query.md)（分片并行）。本文补充一个混合 IO 场景，
-并汇总跨场景通用的模式与反模式。
+[快速上手](../../../../docs/zh/quickstart.md)说明依赖、线程池和运行时的配置。
+[QuickStartTest](../../../src/test/java/demo/article/QuickStartTest.java) 可逐步运行以下操作。
 
----
-
-## 场景：混合 IO 调用
-
-一个请求需要同时调 HTTP、查 DB、读缓存，三种 IO 混在一个批次里：
-
-```java
-BatchOptions opts = BatchOptions.timeout("mixed-io", java.time.Duration.ofMillis(5000))
-        .parallelism(6);   // 统一 5 秒超时
-
-TaskBatchResult<Object> result = par.map( tasks, task -> {
-    if (task instanceof HttpRequest) {
-        return httpClient.execute((HttpRequest) task);   // HTTP 调用
-    } else if (task instanceof DbQuery) {
-        return jdbcTemplate.query((DbQuery) task);        // DB 查询
-    } else {
-        return cacheClient.get((CacheKey) task);          // 缓存读取
-    }
-}, opts);
-
-// fail-fast: 任何一个失败，其余自动取消
-String report = result.reportString();
-```
-
-关于超时：用统一的 `BatchOptions.timeout` 即可，不需要每个任务设不同超时。原因：
-- 框架级超时是"兜底"，防止任务永远挂起
-- 如果某个调用需要更细粒度的超时，在任务内部自己处理（比如 HTTP client 的 connectTimeout/readTimeout）
-- 这样保持 `BatchOptions` 简洁，任务逻辑自包含
-
----
-
-## 通用模式
-
-### 1. 超时必须设
-
-不设超时 = 任务可能永远挂起。API 不提供默认超时：`timeout(name, Duration)` 与
-`inheritTimeout(name)` 两个工厂必须显式二选一——都不调用就构造不出选项对象。根据业务场景
-显式设置：
+1. 注册线程池，取得 `Par par = runtime.defaultPar()`。
+2. 对 `[1, 2, 3]` 求平方，`valuesOrThrow()` 按输入顺序返回 `[1, 4, 9]`。
+3. 将整批预算从 5 秒改为 500 毫秒。根调用用 `timeout`，只有嵌套任务能用 `inheritTimeout`。
+4. 把输入扩到 8 项，限制同时在途的任务数。
+5. 从冻结结果读计数和首个失败。
 
 ```java
-// 快速 HTTP 调用
-BatchOptions.timeout("http", java.time.Duration.ofMillis(3000));
-
-// 数据库查询
-BatchOptions.timeout("db", java.time.Duration.ofMillis(30000));
-
-// 文件处理
-BatchOptions.timeout("file", java.time.Duration.ofMillis(120000));
-```
-
-### 2. 并行度要匹配资源
-
-`parallelism` 不是越大越好，要匹配下游资源：
-
-| 场景 | 推荐 parallelism | 原因 |
-|------|-------------------|------|
-| HTTP 调用 | 5-10 | 别把下游打爆 |
-| DB 查询 | = 连接池大小 | 超了就排队等连接 |
-| 缓存读取 | 10-20 | 缓存通常能扛更高并发 |
-| 文件 IO | 3-5 | 磁盘 IO 是瓶颈 |
-
-### 3. 用 reportString() / terminationKindCounts() 快速判断
-
-```java
-// 一行看全貌
-String report = result.reportString();
-// "SUCCESS:8,FAILED:1,CANCELLED:1 | firstException=..."
-
-// 结构化访问
+TaskBatchResult<Integer> result = par.map(
+        Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8), n -> n * 2,
+        BatchOptions.timeout("process", Duration.ofSeconds(5)).parallelism(2));
+System.out.println(result.reportString()); // SUCCESS:8
 Map<TaskTermination.Kind, Integer> counts = result.terminationKindCounts();
 Optional<ImmediateResult<Integer>> firstFailed = result.failedTaskResult();
 ```
 
-生产环境中，可以把 `reportString()` 打到日志里，配合 `completions()` 的可用终态快照做监控告警（见 G1）。
-返回结果已确定；资源关闭仍是尽力保证。清理超时时查看 `unexitedExecutions()`，
-`executionExitConfirmed()` 只覆盖直接任务，嵌套任务需分别确认。
+## 混合 I/O
 
-### 4. 异常不要吞
-
-在 lambda 里 catch 异常返回 null 是最常见的坑：
+[BatchBestPracticesTest](../../../src/test/java/demo/article/BatchBestPracticesTest.java)
+把数据库、缓存和 HTTP 请求放进同一批次。第三项模拟 HTTP 503，触发快速失败。
 
 ```java
-// 错误: 吞掉了异常，report 永远显示 SUCCESS:10
-par.map( items, item -> {
-    try {
-        return riskyCall(item);
-    } catch (Exception e) {
-        return null;  // 隐藏了失败！
-    }
-}, opts);
+TaskBatchResult<String> replies = par.map(
+        Arrays.asList("db-1", "cache-1", "http-1", "db-2", "cache-2"),
+        this::fetch, BatchOptions.timeout("mixed-io", Duration.ofSeconds(5)).parallelism(3));
 ```
 
-让异常自然抛出，框架会自动记录到 `terminationKindCounts()` / `failedTaskResult()` 里，fail-fast 也会正确触发。
+- **超时**　整个批次共用截止时间。阻塞调用另设连接、读取或查询超时，避免中断后仍占用连接。
+  参见[批量 HTTP 调用](#http)。
+- **并发度**　省略 `parallelism` 会允许整批提交。按下游可承受的并发量设置正值。
+  例如[数据库分片查询](#database)要给其他请求留出连接。
+  不同资源需要不同线程池时，用[任务组](../../../../docs/zh/user-guide.md#task-group)。
+- **失败**　让异常传出映射函数。捕获异常返回 null 会被记作成功。
+  默认快速失败，尚未提交的元素也可能是 `CANCELLED`。想保留各自结果可选 `JoinPolicy.AWAIT_ALL`。
+- **清理**　任务内用 try-with-resources。释放共享资源前检查 `executionExitConfirmed()`，
+  对未确认的任务查看 `unexitedExecutions()`。嵌套调用需分别确认。
 
----
+逐项处理用 `results()` 和 `ImmediateResult.termination()`。计数和延迟的区别见
+[结果报告与退出观测](G1-completion-future-monitoring.md)。
 
-## 反模式
+## G5. 批量 HTTP 调用 <a id="http"></a>
 
-**1. 大批量无界提交（不写 `parallelism` 或显式 `Integer.MAX_VALUE`）**
+[G5 测试](../../../src/test/java/demo/article/G5_BatchHttpCallsTest.java)
+模拟下游失败。`CompletableFuture.allOf` 等所有请求结束，以下批次默认在首个失败时取消未完成的请求。
 
 ```java
-// 错误: 大批量不设限 = 没有并发控制
-// 注意这也是默认状态：缺省 parallelism 即 Integer.MAX_VALUE（解析时被任务总数封顶）
-BatchOptions.timeout("bad", java.time.Duration.ofMillis(3000)).parallelism(Integer.MAX_VALUE);
+TaskBatchResult<String> replies = httpPar.map(services, this::callService,
+        BatchOptions.timeout("batch-http", Duration.ofSeconds(5)).parallelism(4));
 ```
 
-正确做法：设一个合理的值，匹配下游资源；`.parallelism(n)` 的显式值必须为正。
+同一批最多四项在途。超时也会触发取消。请求是否及时释放连接，
+取决于客户端能否响应中断、[中止操作](../../../../docs/zh/reference/cooperative-cancellation.md#on-cancellation)
+和自身超时。不要把已经耗尽的预算传给以零表示无限等待的客户端。
 
-**2. 不设超时**
+## G6. 数据库分片查询 <a id="database"></a>
+
+[G6 测试](../../../src/test/java/demo/article/G6_BatchDbQueryTest.java)
+把一万个 ID 分成十片，每片一千个。下面假定 DAO 对每片都返回非 null 列表。
 
 ```java
-// 错误: 根级调用必须显式声明超时 —— 两个工厂都不调用根本拿不到选项对象
-// BatchOptions.name("bad");            // 不存在这种写法
-BatchOptions.timeout("bad", Duration.ofSeconds(5));   // 正确：显式超时
-BatchOptions.inheritTimeout("nested");                // 正确：继承外层 scoped task 的 deadline
+List<List<Long>> shards = new ArrayList<>();
+for (int i = 0; i < ids.size(); i += 1000) {
+    shards.add(new ArrayList<>(ids.subList(i, Math.min(i + 1000, ids.size()))));
+}
+TaskBatchResult<List<User>> result = dbPar.map(shards, userDao::selectByIds,
+        BatchOptions.timeout("db-batch-query", Duration.ofSeconds(30)).parallelism(5));
+List<User> users = new ArrayList<>();
+for (List<User> rows : result.valuesOrThrow()) {
+    users.addAll(rows);
+}
 ```
 
-正确做法：根据场景在两个工厂之间显式二选一。根级调用不能选 `inheritTimeout`——没有外层 scoped task 时 `Par.map` 会抛 `IllegalArgumentException`。
+`valuesOrThrow()` 在全部成功后按分片顺序返回结果。每片内的行序由查询决定。
+五个在途分片只是本批的上限。多个请求共享连接池时，还要限制总连接数。
+在应用中复用线程池，查询结束后由任务释放连接。
 
-**3. 在 lambda 里 catch 异常返回 null**
+## H1. 空输入和 null <a id="empty"></a>
 
-```java
-// 错误: 隐藏失败，report 永远是 SUCCESS
-par.map( items, item -> {
-    try {
-        return call(item);
-    } catch (Exception e) {
-        log.error("failed", e);
-        return null;  // 框架认为这是成功!
-    }
-}, opts);
-```
-
-正确做法：让异常抛出，用 `reportString()` 统一处理。
-
----
-
-> 完整测试代码：[BatchBestPracticesTest.java](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/demo/src/test/java/demo/article/BatchBestPracticesTest.java)
+[H1 测试](../../../src/test/java/demo/article/H1_NullEmptyInputTest.java)
+比较 null、空集合和普通输入。使用有效配置时，`map` 对 null 集合和空集合都不提交任务，
+结果成功，`results()` 和 `terminationKindCounts()` 为空。
+集合里的 null 元素会在执行前被拒绝，映射函数本身即使输入为空也不能是 null。
+映射函数返回 null 则是合法的成功值。
