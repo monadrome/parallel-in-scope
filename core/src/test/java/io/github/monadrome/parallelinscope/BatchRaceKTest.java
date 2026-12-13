@@ -114,10 +114,17 @@ class BatchRaceKTest {
         assertThat(race.completions()).hasSize(3).doesNotContainNull();
     }
 
-    /** A fast failure does not defeat the race while two successes remain reachable. */
+    /**
+     * A failure does not defeat the race while two successes remain reachable. The successes wait
+     * until the failing candidate's run has returned, so the miss settles before the quorum and
+     * cannot be cancelled with {@code QUORUM_REACHED} instead.
+     */
     @Test
     void aMissIsToleratedWhileKSuccessesRemainReachable() {
-        Par replicas = par(3);
+        pool = Executors.newFixedThreadPool(3);
+        SettleSignallingExecutor settling = new SettleSignallingExecutor(pool, 3);
+        runtime = ParRuntime.builder().register(ParId.of("pool"), settling).build();
+        Par replicas = runtime.par(ParId.of("pool"));
         IllegalStateException unavailable = new IllegalStateException("replica down");
 
         BatchRaceResult<String> race = replicas.raceK(
@@ -125,8 +132,10 @@ class BatchRaceKTest {
                 Arrays.asList("down", "b", "c"),
                 replica -> {
                     if (replica.equals("down")) {
+                        settling.markCurrentRun();
                         throw unavailable;
                     }
+                    SettleSignallingExecutor.await(settling.markedRunReturned());
                     return "reply-" + replica;
                 },
                 BatchOptions.timeout("read", TIMEOUT));
@@ -134,6 +143,46 @@ class BatchRaceKTest {
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactlyInAnyOrder(1, 2);
         assertThat(race.results().get(0).failure()).isSameAs(unavailable);
+    }
+
+    /**
+     * A miss after an accepted success is tolerated while that success and the remaining candidate
+     * can still reach {@code k}: reachability counts accepted winners, not only undecided ones. Two
+     * nested settle signals order the runs as success {@code b}, then the miss, then success
+     * {@code c}.
+     */
+    @Test
+    void aMissAfterAnAcceptedSuccessIsToleratedWhileKRemainsReachable() {
+        pool = Executors.newFixedThreadPool(3);
+        SettleSignallingExecutor afterMiss = new SettleSignallingExecutor(pool, 3);
+        SettleSignallingExecutor afterFirstSuccess = new SettleSignallingExecutor(afterMiss, 3);
+        runtime = ParRuntime.builder()
+                .register(ParId.of("pool"), afterFirstSuccess)
+                .build();
+        Par replicas = runtime.par(ParId.of("pool"));
+        IllegalStateException unavailable = new IllegalStateException("replica down");
+
+        BatchRaceResult<String> race = replicas.raceK(
+                2,
+                Arrays.asList("b", "down", "c"),
+                replica -> {
+                    if (replica.equals("b")) {
+                        afterFirstSuccess.markCurrentRun();
+                        return "reply-b";
+                    }
+                    if (replica.equals("down")) {
+                        SettleSignallingExecutor.await(afterFirstSuccess.markedRunReturned());
+                        afterMiss.markCurrentRun();
+                        throw unavailable;
+                    }
+                    SettleSignallingExecutor.await(afterMiss.markedRunReturned());
+                    return "reply-c";
+                },
+                BatchOptions.timeout("read", TIMEOUT));
+
+        TerminationAssertions.assertScopeSucceeded(race.termination());
+        assertThat(race.winnerIndices()).containsExactly(0, 2);
+        assertThat(race.results().get(1).failure()).isSameAs(unavailable);
     }
 
     /** With parallelism one, the second failure of four decides k = 3 and claims nothing more. */
