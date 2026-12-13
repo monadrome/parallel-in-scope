@@ -277,9 +277,10 @@ final class SlidingWindowSubmitter<V> {
         }
 
         /**
-         * Hands off one claimed element. Initial-window claims skip a terminal element without
-         * disturbing live siblings; refill claims treat one as the batch winding down and abandon
-         * the rest. Returns {@code false} when the batch is settled and the drain must stop.
+         * Hands off one claimed element. An interrupting batch decision stops both initial and
+         * refill handoffs. While the batch is open, the initial window skips a terminal element
+         * and continues with its siblings. During refill, a terminal element ends submission.
+         * Returns {@code false} when the drain must stop.
          */
         private boolean handoff(int index) {
             if (index >= size) {
