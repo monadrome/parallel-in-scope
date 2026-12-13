@@ -3,13 +3,13 @@ package io.github.monadrome.parallelinscope;
 import com.google.common.base.Joiner;
 import com.google.common.base.Throwables;
 import com.google.common.base.Verify;
+import com.google.common.collect.EnumMultiset;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -21,11 +21,14 @@ import org.jspecify.annotations.Nullable;
 /**
  * Frozen results of a synchronous parallel batch. No accessor waits or cancels work.
  *
- * <p>Aggregate reads follow the same rule as {@link TaskGroupResult}: {@link #orThrow()} is the
- * failure gate, and {@link #valuesOrThrow()} passes through it. The selected failure is the first
- * element in input order whose termination is a failure; it is
- * rethrown as-is when unchecked and wrapped in {@link CompletionException} when checked. A batch
- * that did not succeed without recording such a failure throws {@link CancellationException}.
+ * <p>{@link #orThrow()} and {@link #valuesOrThrow()} check the frozen elements. They rethrow the
+ * first failure in input order as-is when unchecked and wrap a checked failure in
+ * {@link CompletionException}. If any element was cancelled and none failed, they throw
+ * {@link CancellationException}.
+ *
+ * <p>When the caller cancels during a terminal combine, {@link #termination()} can record
+ * cancellation even though every element succeeded. The element values remain readable.
+ * {@link BatchCombinedResult#orThrow()} also checks the combine itself.
  *
  * <p>Under {@link JoinPolicy#FAIL_FAST} a failed batch typically holds the failure, the elements
  * that succeeded before it, and siblings cancelled with {@link
@@ -105,7 +108,7 @@ public final class TaskBatchResult<T> {
      *
      * @return the values in input order
      * @throws CompletionException wrapping the selected failure when it is checked
-     * @throws CancellationException when the batch did not succeed and no element recorded a failure
+     * @throws CancellationException when an element was cancelled and none failed
      */
     public List<@Nullable T> valuesOrThrow() {
         orThrow();
@@ -129,10 +132,13 @@ public final class TaskBatchResult<T> {
      *
      * @return this result
      * @throws CompletionException wrapping the recorded failure when it is checked
-     * @throws CancellationException when no element recorded a failure
+     * @throws CancellationException when an element was cancelled and none failed
      */
     @CanIgnoreReturnValue
     public TaskBatchResult<T> orThrow() {
+        if (termination.successful()) {
+            return this;
+        }
         ImmediateResult<T> firstCancelled = null;
         for (int index = 0; index < results.size(); index++) {
             ImmediateResult<T> result = results.get(index);
@@ -155,11 +161,26 @@ public final class TaskBatchResult<T> {
 
     /** Counts task-level termination branches without conflating cancellation causes. */
     public ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
-        EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
-        for (ImmediateResult<T> result : results) {
-            counts.merge(result.termination().kind(), 1, Integer::sum);
+        return countTerminations(termination.successful(), results);
+    }
+
+    /**
+     * Counts tasks by termination kind, returning an empty map for no tasks. Set
+     * {@code allSuccessful} to true only when every supplied task is known to have succeeded.
+     * Batch and group success give that guarantee. Reaching a race quorum does not.
+     */
+    static ImmutableMap<TaskTermination.Kind, Integer> countTerminations(
+            boolean allSuccessful, Collection<? extends ImmediateResult<?>> tasks) {
+        if (allSuccessful) {
+            return tasks.isEmpty() ? ImmutableMap.of() : ImmutableMap.of(TaskTermination.Kind.SUCCESS, tasks.size());
         }
-        return Maps.immutableEnumMap(counts);
+        EnumMultiset<TaskTermination.Kind> counts = EnumMultiset.create(TaskTermination.Kind.class);
+        for (ImmediateResult<?> result : tasks) {
+            counts.add(result.termination().kind());
+        }
+        ImmutableMap.Builder<TaskTermination.Kind, Integer> totals = ImmutableMap.builder();
+        counts.forEachEntry(totals::put);
+        return totals.build();
     }
 
     /**
@@ -170,6 +191,9 @@ public final class TaskBatchResult<T> {
      * @return the first failed element's result, or empty
      */
     public Optional<ImmediateResult<T>> failedTaskResult() {
+        if (termination.successful()) {
+            return Optional.empty();
+        }
         for (ImmediateResult<T> result : results) {
             if (isRecordedFailure(result)) {
                 return Optional.of(result);
