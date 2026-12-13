@@ -12,7 +12,7 @@ on:
         description: Existing release tag to publish
         required: true
         type: string
-        default: v0.5.0
+        default: v0.6.0
 
 env:
   RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
@@ -34,13 +34,13 @@ jobs:
       - name: Validate release tag
         run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT)?$ ]]'
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           ref: refs/tags/${{ env.RELEASE_TAG }}
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: pip
@@ -73,44 +73,48 @@ jobs:
       # Build JDK: release builds run the same enforcer as CI, which requires JDK 25; the
       # published artifact still targets release 8 bytecode.
       - name: Set up build JDK
-        uses: actions/setup-java@v6
-        env:
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: 25
           distribution: temurin
           cache: maven
-          server-id: central
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_PASSWORD
-          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
-          gpg-passphrase: GPG_PASSPHRASE
 
       - name: Verify the tag matches the Maven version
         run: |
+          set -euo pipefail
           mvn --version
-          MAVEN_VERSION="$(mvn -q -DforceStdout help:evaluate -Dexpression=project.version)"
-          test "v${MAVEN_VERSION}" = "$RELEASE_TAG"
+          version="$(mvn -B -ntp -q -DforceStdout help:evaluate -Dexpression=project.version | tail -n 1)"
+          test "v$version" = "$RELEASE_TAG"
+          echo "LIBRARY_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Prepare the release notes by topic
+        if: ${{ !contains(env.RELEASE_TAG, '-SNAPSHOT') }}
+        run: |
+          awk -v heading="[$LIBRARY_VERSION]" '
+            $1 == "##" { if (found) exit; found = ($2 == heading); next }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"
 
       - name: Verify library and demo
         run: |
-          LIBRARY_VERSION="$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)"
           mvn -B -ntp spotless:check
           mvn -B -ntp clean install
+          installed="$HOME/.m2/repository/io/github/monadrome/parallel-in-scope/$LIBRARY_VERSION"
+          sha256sum "$installed/parallel-in-scope-$LIBRARY_VERSION.jar" > "$RUNNER_TEMP/installed.sha256"
           mvn -B -ntp -f demo/pom.xml spotless:check
           mvn -B -ntp -f demo/pom.xml -Dparallel-in-scope.version="$LIBRARY_VERSION" package
 
       - name: Set up Java 8 runtime
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: 8
           distribution: temurin
-          cache: maven
+          # Restoring the Maven cache here could replace the jar we just installed.
 
       - name: Verify Java 8 consumers
-        env:
-          LIBRARY_VERSION: 0.5.0
         run: |
+          sha256sum --check "$RUNNER_TEMP/installed.sha256"
           MAVEN_BASEDIR="$GITHUB_WORKSPACE/verification/maven-central-consumer" \
             mvn -B -ntp -f verification/maven-central-consumer \
             -Dparallel-in-scope.version="$LIBRARY_VERSION" clean test
@@ -121,13 +125,12 @@ jobs:
       # Maven deploy needs the build JDK again: the repository .mvn/jvm.config contains
       # JDK 25 module flags that Java 8 correctly rejects.
       - name: Restore build JDK 25 for publish
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         env:
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         with:
           java-version: 25
           distribution: temurin
-          cache: maven
           server-id: central
           server-username: MAVEN_USERNAME
           server-password: MAVEN_PASSWORD
@@ -154,4 +157,4 @@ jobs:
         if: ${{ !contains(env.RELEASE_TAG, '-SNAPSHOT') }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$RELEASE_TAG" --generate-notes --verify-tag
+        run: gh release create "$RELEASE_TAG" --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md"
