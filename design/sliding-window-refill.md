@@ -23,6 +23,12 @@ wins.
 4. The batch's terminal state is published by a `SettableFuture` (the `submitCanceller`): all
    elements claimed is success, a handoff failure is a shared submission failure, and a
    cancellation callback abandons the remaining unclaimed elements.
+5. Both handoff paths [claim the rejected suffix before settling it](task-group-submission.md#prepared-submission).
+   An executor can attach a direct listener to the command and then reject it. The listener
+   can throw after the future publishes its failure. The driver checks that publication,
+   finishes the other claimed positions and settles the submission signal before reporting
+   the first listener failure. Logging inside the loop could stall later positions. Replacing
+   the handoff cause would lose the executor's rejection.
 
 ## MUST
 

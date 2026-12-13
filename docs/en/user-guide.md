@@ -66,7 +66,10 @@ Choose a window that fits downstream capacity. The default (`Integer.MAX_VALUE`,
 size) permits submitting everything at once. A nonpositive value throws `IllegalArgumentException`.
 
 An executor handoff failure yields `SUBMISSION_REJECTED` with a `SubmissionException` retaining
-the cause, even an `Error`. Validation and closed-runtime errors throw directly.
+the cause, even an `Error`. If an executor attaches a completion listener and then rejects
+the task, an error from that listener leaves the rejection intact. The batch reports the
+same rejection for the remaining unsubmitted elements. Validation and closed-runtime
+errors throw directly.
 
 To refuse queueing, install `SubmissionAwareBlockingQueue` and opt in per batch.
 `rejectEnqueue` defaults to false. Other queues ignore it and the first such request per `Par`

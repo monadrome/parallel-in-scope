@@ -62,7 +62,8 @@ List<Account> accounts = batch.valuesOrThrow();
 显式传入非正值会抛出 `IllegalArgumentException`。
 
 执行器交接失败记为 `SUBMISSION_REJECTED`，`SubmissionException` 保留原始原因，包括 `Error`。
-参数错误、运行时已关闭等准入错误直接抛出。
+如果执行器先给任务添加完成监听器再拒绝任务，即使监听器抛出 `Error`，批次也会保留原始拒绝原因，
+其余尚未提交的元素也会报告同一原因。参数错误、运行时已关闭等准入错误直接抛出。
 
 要拒绝入队，在物理池安装 `SubmissionAwareBlockingQueue`，并按批次启用 `rejectEnqueue`（默认关闭）。
 其他队列忽略此选项，每个 `Par` 首次遇到这种请求时由运行时自有线程告警。

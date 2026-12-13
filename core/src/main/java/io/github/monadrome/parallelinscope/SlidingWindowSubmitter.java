@@ -108,7 +108,7 @@ final class SlidingWindowSubmitter<V> {
                     closeGrace);
         }
 
-        RefillDriver driver = new RefillDriver(tasks, results);
+        RefillDriver driver = new RefillDriver(tasks);
         driver.drain();
 
         int remaining = tasks.size() - Math.min(tasks.size(), parallelism());
@@ -130,22 +130,47 @@ final class SlidingWindowSubmitter<V> {
     }
 
     /**
-     * Records a shared submission failure for every unsubmitted element from {@code fromIndex}.
+     * Claims every remaining submission failure before settling any affected future.
+     * This preserves {@code SUBMISSION_REJECTED} and the original cause for every claimed
+     * position even if a completion listener starts fail-fast cancellation during settlement.
      *
-     * <p>Every affected element retains {@code SUBMISSION_REJECTED} with the original handoff cause,
-     * even if fail-fast cancellation races settlement. Already handed-off elements are cancelled by
-     * the ordinary fail-fast cascade.
+     * @return the first listener failure, if any, for logging once submission has settled
      */
-    private void failRemainingAsSubmissionFailures(
+    private @Nullable Throwable failRemainingAsSubmissionFailures(
             List<? extends ExecutionPhaseHintFuture<V>> tasks, int fromIndex, Throwable failure) {
         int size = tasks.size();
         boolean[] claimed = new boolean[size - fromIndex];
         for (int pending = fromIndex; pending < size; pending++) {
             claimed[pending - fromIndex] = tasks.get(pending).claimSubmissionFailure(failure);
         }
+        Throwable listenerFailure = null;
         for (int pending = fromIndex; pending < size; pending++) {
             if (claimed[pending - fromIndex]) {
-                tasks.get(pending).settleSubmissionFailure();
+                ExecutionPhaseHintFuture<V> task = tasks.get(pending);
+                try {
+                    task.settleSubmissionFailure();
+                } catch (Throwable thrown) {
+                    // The executor can attach a direct listener before rejecting the runnable.
+                    // Once the failure is published, that listener must not strand the suffix.
+                    if (!task.isDone()) {
+                        throw thrown;
+                    }
+                    if (listenerFailure == null) {
+                        listenerFailure = thrown;
+                    }
+                }
+            }
+        }
+        return listenerFailure;
+    }
+
+    /** Reports a failed completion callback after the submission signal has settled. */
+    private void logListenerFailure(@Nullable Throwable failure) {
+        if (failure != null) {
+            try {
+                LOGGER.error(
+                        "completion listener failed while settling rejected tasks in batch '{}'", unit.name(), failure);
+            } catch (Throwable ignored) {
             }
         }
     }
@@ -216,7 +241,6 @@ final class SlidingWindowSubmitter<V> {
     private final class RefillDriver {
 
         private final List<? extends ExecutionPhaseHintFuture<V>> tasks;
-        private final List<Task<V>> results;
         private final int size;
         private final int start;
         private final AtomicInteger nextIndex = new AtomicInteger();
@@ -228,9 +252,8 @@ final class SlidingWindowSubmitter<V> {
         private final Runnable onCompletion = this::onComplete;
         private @Nullable Throwable initialFailure;
 
-        RefillDriver(List<? extends ExecutionPhaseHintFuture<V>> tasks, List<Task<V>> results) {
+        RefillDriver(List<? extends ExecutionPhaseHintFuture<V>> tasks) {
             this.tasks = tasks;
-            this.results = results;
             this.size = tasks.size();
             this.start = Math.min(size, parallelism());
             this.freeSlots = new AtomicInteger(start);
@@ -293,40 +316,28 @@ final class SlidingWindowSubmitter<V> {
             // the initial window must stop, though an individually cancelled task frees a slot.
             if ((!initial && (settled.get() || task.isDone()))
                     || unit.cancellationToken().state().shouldInterruptCurrentThread()) {
-                abandonRemaining(tasks, results, index, null);
+                cancelRemaining(tasks, index);
                 settleSuccess();
                 return false;
             }
-            if (initial) {
-                try {
-                    fallbackSubmit(tasks, index, onCompletion);
-                } catch (Throwable failure) {
-                    // Catching Throwable, not RuntimeException | Error: a hostile executor can
-                    // sneak a checked failure through generics erasure, and every handoff failure
-                    // must reach the same shared-verdict settlement.
-                    try {
-                        failRemainingAsSubmissionFailures(tasks, index, failure);
-                        initialFailure = failure;
-                        settleFailure(failure);
-                    } finally {
-                        logHandoffError(failure, index, "the initial window");
-                    }
-                    return false;
-                }
-                return true;
-            }
             try {
                 fallbackSubmit(tasks, index, onCompletion);
-                refillCount.incrementAndGet();
+                if (!initial) {
+                    refillCount.incrementAndGet();
+                }
                 return true;
             } catch (Throwable failure) {
-                // As in the initial window, contain any handoff failure on the thread running
-                // the loop, including a caller still submitting the initial window.
+                // An executor can also throw a checked failure through generics erasure.
+                // Keep the original handoff failure even if a completion listener throws.
                 try {
-                    abandonRemaining(tasks, results, index, failure);
+                    Throwable listenerFailure = failRemainingAsSubmissionFailures(tasks, index, failure);
+                    if (initial) {
+                        initialFailure = failure;
+                    }
                     settleFailure(failure);
+                    logListenerFailure(listenerFailure);
                 } finally {
-                    logHandoffError(failure, index, "the sliding-window refill");
+                    logHandoffError(failure, index, initial ? "the initial window" : "the sliding-window refill");
                 }
                 return false;
             }
@@ -339,16 +350,15 @@ final class SlidingWindowSubmitter<V> {
         }
 
         /**
-         * Abandons every element from the first unclaimed index on, then marks the signal settled
-         * so an in-flight refill disposes of its own claimed index instead of handing it off. The
-         * claim-first ordering ensures that an index is owned by exactly one path, and abandoning
-         * is idempotent when both overlap.
+         * Stops refills when the submission signal is cancelled. Taking the remaining indices
+         * leaves a handoff already in progress responsible for its own claimed position.
          */
         void abandonUnclaimed(Throwable reason) {
             if (!settled.compareAndSet(false, true)) {
                 return;
             }
-            abandonRemaining(tasks, results, nextIndex.getAndSet(size), reason);
+            int firstUnclaimed = nextIndex.getAndSet(size);
+            logListenerFailure(failRemainingAsSubmissionFailures(tasks, firstUnclaimed, reason));
         }
 
         private void settleSuccess() {
@@ -370,45 +380,13 @@ final class SlidingWindowSubmitter<V> {
     }
 
     /**
-     * Completes every future that will never receive a submission so the batch always reaches a
-     * terminal state. Directly cancelling the prepared future produces {@code CANCELLED}; a
-     * cancelled refill signal or a failed handoff records its cause as a submission failure.
-     * Without this cleanup, the batch's synchronous result would wait on elements that no worker
-     * will ever settle, and the recorded cause would be lost.
-     *
-     * <p>The abandoned prepared futures are never submitted, so their execution slots are released here
-     * as skipped — exactly once, guarded by the same atomic state the cancel-before-run path uses.
-     * The skip runs before the future is settled so that a caller observing the abandonment (a
-     * thrown {@code valuesOrThrow}, a report) already finds the prepared execution released and its slot
-     * published.
-     *
-     * @param tasks the prepared task futures, positionally aligned with {@code result}
-     * @param result the batch futures
-     * @param fromIndex the first never-submitted future index (inclusive)
-     * @param reason the failure reported for the abandoned futures, or {@code null} to cancel them
-     *     when the batch is already being cancelled
+     * Cancels the suffix of a cancelled batch. Publish each skipped execution before the future
+     * settles so a caller observing cancellation also sees that its slot has been released.
      */
-    private static <V> void abandonRemaining(
-            List<? extends ExecutionPhaseHintFuture<V>> tasks,
-            List<Task<V>> result,
-            int fromIndex,
-            @Nullable Throwable reason) {
-        if (reason == null) {
-            for (int i = fromIndex; i < result.size(); i++) {
-                tasks.get(i).skipExecution();
-                tasks.get(i).cancel(true);
-            }
-            return;
-        }
-        int size = result.size();
-        boolean[] claimed = new boolean[size - fromIndex];
-        for (int i = fromIndex; i < size; i++) {
-            claimed[i - fromIndex] = tasks.get(i).claimSubmissionFailure(reason);
-        }
-        for (int i = fromIndex; i < size; i++) {
-            if (claimed[i - fromIndex]) {
-                tasks.get(i).settleSubmissionFailure();
-            }
+    private static <V> void cancelRemaining(List<? extends ExecutionPhaseHintFuture<V>> tasks, int fromIndex) {
+        for (int i = fromIndex; i < tasks.size(); i++) {
+            tasks.get(i).skipExecution();
+            tasks.get(i).cancel(true);
         }
     }
 }
