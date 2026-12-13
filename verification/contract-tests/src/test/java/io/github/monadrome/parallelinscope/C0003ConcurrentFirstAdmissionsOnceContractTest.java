@@ -125,7 +125,7 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
 
         void awaitCountContaining(String fragment, int expected, long seconds) throws InterruptedException {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
-            while (countContaining(fragment) < expected && System.nanoTime() < deadline) {
+            while (countContaining(fragment) < expected && System.nanoTime() - deadline < 0) {
                 Thread.sleep(50);
             }
         }
