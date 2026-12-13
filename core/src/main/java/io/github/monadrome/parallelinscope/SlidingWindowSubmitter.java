@@ -258,6 +258,9 @@ final class SlidingWindowSubmitter<V> {
                 try {
                     while (nextIndex.get() < size && freeSlots.get() > 0) {
                         if (!handoff(nextIndex.getAndIncrement())) {
+                            // The suffix is already settled or belongs to cancellation. Late
+                            // completions must not walk it again when they return their slots.
+                            nextIndex.set(size);
                             return;
                         }
                     }
