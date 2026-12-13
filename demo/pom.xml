@@ -19,7 +19,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>8</maven.compiler.release>
         <parallel-in-scope.version>0.6.0</parallel-in-scope.version>
-        <junit-jupiter.version>5.14.4</junit-jupiter.version>
+        <junit-jupiter.version>5.14.5</junit-jupiter.version>
         <assertj.version>3.27.7</assertj.version>
     </properties>
 
@@ -70,7 +70,7 @@
             <plugin>
                 <groupId>com.diffplug.spotless</groupId>
                 <artifactId>spotless-maven-plugin</artifactId>
-                <version>3.10.4</version>
+                <version>3.12.0</version>
                 <configuration>
                     <java>
                         <palantirJavaFormat>
@@ -83,7 +83,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.6.4</version>
+                <version>3.7.0</version>
                 <configuration>
                     <mainClass>demo.basic.BasicParDemo</mainClass>
                     <cleanupDaemonThreads>false</cleanupDaemonThreads>
