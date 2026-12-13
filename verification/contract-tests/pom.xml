@@ -7,7 +7,7 @@
     <parent>
         <groupId>io.github.monadrome</groupId>
         <artifactId>parallel-in-scope-parent</artifactId>
-        <version>0.5.0</version>
+        <version>0.6.0</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -24,6 +24,12 @@
             <groupId>io.github.monadrome</groupId>
             <artifactId>parallel-in-scope</artifactId>
             <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <version>2.0.20</version>
             <scope>test</scope>
         </dependency>
         <dependency>
