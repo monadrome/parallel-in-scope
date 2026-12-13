@@ -476,6 +476,38 @@
       "expect": "failure",
       "tests": "BatchRaceFreezeOrderTest",
       "note": "aLateDeadlineDoesNotCancelLosersBeforeChildTokensLearnOfTheWin fires the deadline from a QUORUM_REACHED state listener; aDeadlineInTheCompletionPublicationGapDoesNotCancelLosers fires it from a race listener ahead of the token bridge."
+    },
+    {
+      "id": "wait-window-exit-waits-for-interrupt",
+      "protocol": "Checkpoints wait window",
+      "claim": "A blocking adapter whose wait-window interrupt is in flight does not return until that interrupt has landed on its thread, so a window interrupt never reaches code after the adapter call or a later task on the same thread.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationHooks.java",
+      "mutations": [
+        {
+          "find": "                while (state.get() == INTERRUPTING) {\n                    Thread.yield();\n                }\n",
+          "replace": ""
+        }
+      ],
+      "expect": "failure",
+      "tests": "CancellationHooksTest#anInterruptSentThroughAWindowLandsBeforeTheAdapterReturns",
+      "note": "The waiter thread overrides interrupt() to hold the canceller between INTERRUPTING and INTERRUPTED while the awaited element arrives; without the exit wait the adapter returns before the interrupt lands."
+    },
+    {
+      "id": "wait-window-reread-after-open",
+      "protocol": "Checkpoints wait window",
+      "claim": "A cancellation that commits after an adapter's entry check but before its window's listener can observe it is not lost: the adapter re-reads the token after opening the window and throws instead of waiting.",
+      "method": "code-proof",
+      "note": "Gap justification: the window sits between the entry check and the token read in Wait.begin; no deterministic test pauses there.",
+      "proof": "Wait.begin opens the window (adding it to the execution's hooks, whose token listener is already registered) and then reads token.state(). A commit ordered before that read is seen by the read, and the adapter throws without waiting. A commit ordered after it runs the listener, whose iteration of the ConcurrentHashMap key set starts after the CAS and so observes the window added before the read; the listener interrupts through the window. Either way the cancellation reaches the adapter."
+    },
+    {
+      "id": "abort-reread-after-register",
+      "protocol": "Checkpoints.onCancellation",
+      "claim": "An abort registered while its scope commits a cancellation runs exactly once: either the commit's listener sees it, or the registration's own re-read of the token fires it, and the abort's once-flag drops the second delivery.",
+      "method": "code-proof",
+      "note": "Gap justification: the interleaving inside the commit has no deterministic test; CancellationHooksTest covers the already-cancelled and already-expired paths.",
+      "proof": "onCancellation adds the abort to the execution's hooks and then reads token.state(). A commit ordered before the read is seen by it and the abort fires inline; a commit ordered after it runs the listener, which observes the abort added before the read. If both happen, CancellationHooks.Abort.fire() is guarded by compareAndSet(ARMED, FIRED), so the abort runs once."
     }
   ]
 }

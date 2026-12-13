@@ -198,13 +198,16 @@ public final class ImmediateResult<T> {
     /**
      * The throwable stored for a cancellation-attributed task: the task's own cancellation
      * exception when the future failed with one, otherwise a {@link LeanCancellationException}
-     * naming the cancellation reason and chaining the settled signal.
+     * naming the cancellation reason and chaining the settled signal (none when the future holds a
+     * value, which happens only after an {@link Checkpoints#onCancellation} abort ran).
      */
     private static Throwable cancellationFailure(TaskFuture<?> task, TaskTermination<?> termination) {
         Throwable settled;
         try {
             Futures.getDone(task);
-            throw new AssertionError("cancelled task has a successful value");
+            /* A value attributed as a cancellation: an onCancellation abort ran before the call
+             * returned it, so the value is the closed resource's artifact, not the task's result. */
+            return leanCancellation(task.taskName(), termination);
         } catch (ExecutionException failure) {
             settled = Verify.verifyNotNull(failure.getCause());
             if (settled instanceof CancellationException) {

@@ -274,6 +274,44 @@ class ParMapAndCombineTest {
         }
     }
 
+    /**
+     * Regression: the combine's child token reaches the shared deadline on its own clock before the
+     * batch timer runs. It commits its own TIMEOUT, which never reaches the batch token, so the
+     * combine's cancellation acknowledgement was attributed as a user failure. The scheduler here
+     * never runs the timer, so the backstop is the only path.
+     */
+    @Test
+    void aCombineThatReachesTheDeadlineBeforeTheTimerIsAttributedToTheDeadline() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        ManualClock clock = new ManualClock();
+        runtime = ParRuntime.builder()
+                .register(ParId.of("worker"), executor)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
+                .build();
+        try {
+            Par par = runtime.par(ParId.of("worker"));
+            BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
+                    Arrays.asList(1, 2),
+                    value -> value,
+                    BatchOptions.timeout("combine-deadline", Duration.ofMillis(100)),
+                    par,
+                    values -> {
+                        // Moves the shared clock past the deadline without running the timer: the
+                        // manual scheduler fires only through clock.advance.
+                        clock.advanceWithoutFiring(Duration.ofMillis(150));
+                        Checkpoints.checkpoint();
+                        return 0;
+                    });
+
+            assertThat(result.batchResult().terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 2);
+            TerminationAssertions.assertCancelled(
+                    result.terminalResult().termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     @Test
     void nullElementValuesArePassedToTheCombine() throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);

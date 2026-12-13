@@ -16,6 +16,12 @@ final class TaskExecutionContext {
     private volatile long startTimeNanos;
     private volatile long endTimeNanos;
 
+    /** Created on first use by the execution's own thread; read by other threads only through hooks. */
+    private @Nullable CancellationHooks cancellationHooks;
+
+    /** Set at execution exit if any abort ran; read by the runner when it logs a late failure. */
+    private volatile boolean cancellationAbortRan;
+
     TaskExecutionContext(MultiTaskContext multiTaskContext, int taskIndex, long submitTimeNanos) {
         this(multiTaskContext, taskIndex, submitTimeNanos, null);
     }
@@ -99,5 +105,40 @@ final class TaskExecutionContext {
 
     void markEnded(long timeNanos) {
         endTimeNanos = timeNanos;
+    }
+
+    /**
+     * Returns this execution's cancellation hooks, creating them on first use. Call only on the
+     * execution's own thread while it runs.
+     */
+    CancellationHooks cancellationHooks() {
+        CancellationHooks hooks = cancellationHooks;
+        if (hooks == null) {
+            hooks = new CancellationHooks(multiTaskContext.cancellationToken(), multiTaskContext.name());
+            cancellationHooks = hooks;
+        }
+        return hooks;
+    }
+
+    /**
+     * Execution exit: disarms every cancellation hook still registered and stops listening on the
+     * token, so no abort of this execution runs afterwards. Call on the execution's own thread.
+     */
+    void closeCancellationHooks() {
+        CancellationHooks hooks = cancellationHooks;
+        if (hooks != null) {
+            hooks.close();
+            if (hooks.abortRan()) {
+                cancellationAbortRan = true;
+            }
+        }
+    }
+
+    /**
+     * Whether an {@link Checkpoints#onCancellation} abort of this execution ran; valid once the
+     * execution has exited. Only selects the log level of a late failure.
+     */
+    boolean cancellationAbortRan() {
+        return cancellationAbortRan;
     }
 }

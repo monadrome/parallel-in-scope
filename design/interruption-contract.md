@@ -3,7 +3,7 @@
 > This document is the authoritative full text of the rules for handling the interrupt flag and
 > `InterruptedException`: the general rule and P1–P4 (§1), the core design (§2), the per-role
 > rules (§3). §5 is the JDK/Guava background the rules rely on,
-> and §6 is the historical lessons. `core/AGENTS.md` holds only the summary; on conflict this
+> and §6 is the historical lessons. [core/AGENTS.md](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/core/AGENTS.md) holds only the summary; on conflict this
 > document wins.
 
 ## 1. Principles
@@ -28,12 +28,9 @@ Every interruption question can start with "whose decision is this":
 | How to respond to cancellation and interruption while running | The task code | The library only issues a cooperative request; it cannot force arbitrary code to stop (§5.1) |
 | Policy for a thread's interrupt flag | The thread owner, and the execution boundaries it delegates through interface contracts | An ordinary library method must not decide the meaning of interruption on the caller's behalf (P2) |
 
-**Task code** is the code the user hands to `Par` / `TaskGroup` for execution; it is where
-responsibility for responding to cancellation and interruption lives. An **execution** is one run
-of the task code; `executionExitConfirmed()`, `awaitExecutionExit`, and similar APIs confirm the
-exit of an execution. A **Task** is the caller-visible future handle. The three are not
-interchangeable: execution exit does not imply success, failure, cancellation, handle settlement,
-resource release, or that nested executions have exited (`proposal:P0035`).
+**Task code** is the code the user gives `Par` or `TaskGroup` to run. It owns the response
+to interruption during that execution. The [completion layers](task-termination-and-scope.md#completion-layers)
+define what its exit establishes (`proposal:P0035`).
 
 ### 1.3 The four principles
 
@@ -70,22 +67,19 @@ methods are called precisely, and often, from cleanup paths, where the flag is i
 
 ### 2.1 Cancellation is the semantics; interruption is the mechanism <a id="cancellation-is-the-semantics"></a>
 
-`Thread.interrupt()` is a cooperative request, not a command (§5.1). This library's cancellation
-semantics are carried by `CancellationToken`: a cancellation source commits the token state first,
-then cancels the bound futures; interruption is only one means of letting blocked task code
-observe the cancellation promptly. "The task is cancelled", "the future is terminal", "the
-interrupt has been delivered", and "the execution has exited" are four distinct facts and cannot
-stand in for one another. Attribution reads the token at convergence; it is not reverse-inferred
-from the interrupt flag or from exception types.
+`Thread.interrupt()` is a cooperative request (§5.1). Delivery can wake blocked code, but
+a [committed cancellation](cancellation-propagation.md#token-commit), future settlement,
+interrupt delivery and [execution exit](task-termination-and-scope.md#completion-layers)
+are distinct events. The flag cannot establish
+[why a task terminated](task-group-cancellation.md#outcome-attribution-mapping).
 
-### 2.2 Caller interruption is not a cancellation signal <a id="caller-interruption"></a>
+### 2.2 Caller interruption is not a cancellation signal <a id="caller-interruption" data-invariant></a>
 
-The execution contract of the synchronous entry points `Par.map` / group `runAll` is in the
-[synchronous exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup): while waiting for results and during
-bounded cleanup they do not exit in response to interruption, and the flag is restored when the
-wait ends. Interruption of the calling thread — whether the flag was already set on entry or
-arrives during the wait — does not cancel executions, does not turn into a result Left, and does
-not skip or reset the cleanup budget. Deadlines, fail-fast, ancestor cancellation, `cancelOn`
+Synchronous batch and group calls wait uninterruptibly for results and during
+[bounded cleanup](synchronous-scope-exit.md#decision-and-boundaries), then restore the flag.
+An interruption present on entry or received while waiting MUST NOT cancel work, change
+a result, or skip or reset the cleanup budget. Deadlines, fail-fast, ancestor cancellation,
+`cancelOn`
 request sources, and task-code rules remain in force. Reading completed results and
 `ImmediateResult.asFuture()` does not consume the flag. `ParRuntime.awaitQuiescence` still
 propagates `InterruptedException`.
@@ -169,7 +163,7 @@ task cancellation flag to the caller, and cannot be regarded as a semantics-free
 existing precise-restoration requirement is INV-3 in the
 [extension and wrapping contract](extension-and-wrapping.md).
 
-### 2.4 Cancel-interrupt delivery stays within bounds <a id="cancel-interrupt-delivery"></a>
+### 2.4 Cancel-interrupt delivery stays within bounds <a id="cancel-interrupt-delivery" data-invariant></a>
 
 - The cancelling side MUST publish that interrupt delivery is in progress before reading the
   runner, and MUST publish the end of delivery in `finally`, including paths where
@@ -182,18 +176,18 @@ existing precise-restoration requirement is INV-3 in the
   tasks cannot substitute for the delivery handshake.
 - The delivery handshake MUST record "this future's cancellation interruption has been delivered
   to this run": the record is written to the future's own volatile marker only when a non-null
-  runner was read, before `Thread.interrupt()`. The interrupt and the interrupted thread's
-  detection of it synchronize (JLS 17.4.4), so a runner that throws `InterruptedException`
-  because of this interrupt necessarily reads the marker; a cancellation before the runner
-  publishes or after it is revoked does not write the marker. A future runs at most once, so the
-  marker MUST NOT be read by a later task reusing the same thread. The marker only decides the
+  runner was read, and only after `Thread.interrupt()` returns normally, before the end of
+  delivery is published. A refused delivery (`Thread.interrupt()` throws) MUST NOT write it.
+  The runner MUST classify a late failure only after its exit cleanup and the wait for any
+  registered delivery, and before it restores the entry interrupt flag; it MUST NOT wait for
+  delivery before that cleanup, because a custom `Thread.interrupt()` may itself wait for it.
+  A later task reusing the same thread MUST NOT read this marker. It only decides the
   log level of late failures ([synchronous exit contract](synchronous-scope-exit.md#interruption-and-bounded-cleanup)) and
   MUST NOT participate in results or attribution. `proposal:P0034`
 
-See [runner interrupt delivery fix](runner-interrupt-delivery.md) for the implementation and
-verification basis. This handshake only waits for delivery to finish; it does not wait for user
-task code to respond to cancellation, and the end of task-code observation is not equivalent to
-the thread handoff having completed.
+The [runner proof](runner-interrupt-delivery.md#protocol-and-proof) covers volatile ordering
+and detection of the interrupt. The handshake waits only for delivery. User code can ignore
+the request, and execution exit can precede thread handoff.
 
 Separate delivery failure from the receiver responding to interruption: when thread A's call to
 `B.interrupt()` throws `SecurityException`, the exception happens on A; it is not B's blocking
@@ -207,6 +201,80 @@ must also check these follow-up steps. OpenJDK `FutureTask.cancel` runs `finishC
 outer `finally` — a reference for completion notification being independent of delivery success.
 §3.3's uninterruptible waits cannot compensate for a lost completion notification.
 
+### 2.5 Checkpoints are deadline-aware and wake through their own window <a id="checkpoint-waits"></a>
+
+Task code can observe cancellation without handling interruption through
+`Checkpoints.checkpoint()`, blocking adapters and `onCancellation` aborts.
+
+Deadline (blocking adapters inside a scoped task with a finite deadline):
+
+- An adapter MUST NOT wait past the scope's deadline. It MUST read that deadline on the token's
+  [own clock](cancellation-propagation.md#deadline-clock-domain) independently of timer delivery.
+- An adapter without a timeout, and `checkSleep`, MUST wait at most the remaining deadline. When
+  the deadline passes first, they MUST commit `TIMEOUT` through the existing backstop and throw the
+  cancellation acknowledgement. They have no result that can say "gave up".
+- An adapter with a timeout MUST wait at most `min(timeout, remaining deadline)` and then return
+  its ordinary timeout result (`false`, `TimeoutException`, or a still-alive thread for
+  `checkJoin`) whichever term was shorter. When the deadline expired it MUST commit `TIMEOUT`
+  before returning, so the reason stays `DEADLINE_EXCEEDED` and the next checkpoint throws. It
+  MUST NOT throw a cancellation for reaching the deadline: its type already says "gave up". An
+  interrupt that arrives because the deadline expired is reported the same way, with the flag
+  restored. This holds only when the deadline is the scope's recorded cancellation (`TIMEOUT`,
+  or a propagated cancellation that originated in one): when another source committed first, the
+  adapter MUST throw that cancellation even if the deadline has also passed since.
+- The deadline backstop MUST NOT record `TIMEOUT` over a decision an ancestor already committed:
+  when the nearest committed ancestor's propagation has not reached the token yet, the backstop
+  records that propagation (`PROPAGATED_CANCELLED`) instead. Each token keeps its own first
+  transition, so a token that already recorded its own `TIMEOUT` keeps it, and its descendants
+  inherit it, even if a farther ancestor committed something else earlier.
+- When a timed JDK wait returns before the token's clock reaches the deadline (a token on another
+  clock), the adapter MUST wait again for the time still left. Only an expired deadline on the
+  token's clock counts.
+- The entry check is unchanged: an already-cancelled or already-expired scope throws before any
+  wait. Without a deadline, and outside a scoped task, an adapter behaves as the JDK call.
+
+Wake (any other cancellation source):
+
+- While an adapter waits inside a scoped task, it MUST hold an interrupt window registered on the
+  execution's token. A cancellation that commits while the window is open interrupts the
+  adapter's thread through the window only.
+- The window MUST be opened before the adapter re-reads the token, and a token found committed at
+  that read MUST make the adapter throw without waiting.
+- An interrupt sent through a window MUST land on the adapter's thread before the adapter call
+  returns: the canceller publishes `INTERRUPTING` before `Thread.interrupt()` and `INTERRUPTED` in
+  `finally`, and the adapter's exit waits out `INTERRUPTING`. A window interrupt MUST NOT reach
+  code after the adapter or a later task on the same thread.
+- If the awaited event completes while a window interrupt is in flight, the adapter MUST return
+  its result: it has already taken the element or acquired the permit or lock, and throwing would
+  lose it. The interrupt still lands before the return, and the next checkpoint throws.
+- Translation after waking MUST go through the single policy point (§3.1). The engine's own
+  cancellation interrupt (§2.4) is unchanged; one cancellation can therefore wake an adapter
+  through both, and the user sees one exception.
+
+`Checkpoints.onCancellation(AutoCloseable)` shares the window's registration machinery: one state
+listener per execution, firing only for interrupting states, each hook at most once, and every
+hook disarmed at execution exit (`ScopedCallable`'s `finally`, before `markEnded`). One hook's
+failure MUST NOT keep the execution's other hooks from firing. No order between hooks is promised:
+a hook registered while a commit is in progress can run on the registering thread before an
+earlier one runs on the cancelling thread.
+An execution whose abort ran and that then returns a value or fails with an `Exception` MUST be
+attributed through the token, as the cancellation: the abort runs before the cascade cancels the
+execution future, so the guarded call's outcome can settle the future first, and that outcome is an
+artifact of the closed resource (an exception, or a value read from a truncated stream), not the
+task's result. An `Error` MUST stay a failure. Accepted residual: an unrelated `Exception` or a
+genuine value produced after the abort ran is attributed as the cancellation too; the cancellation
+committed before the abort, and the cascade alone would have recorded the same outcome. An abort
+registered on an already-cancelled or already-expired scope MUST run at once on the registering
+thread and the call MUST return normally. Abort failures MUST be logged at `DEBUG` and MUST NOT
+change results.
+
+Rejected: time slicing (waiting in short slices and checking the token between them) — many
+details to keep right (slice size, wakeup cost, condition semantics across slices) and latency
+fixed by a constant instead of by the event; a timed adapter throwing when the deadline was the
+shorter term — a second exit path at every timed call site, while the next checkpoint already
+reports the cancellation; removing the engine's cancellation interrupt — deferred, a separate
+decision the windows make self-contained.
+
 ## 3. Per-role rules <a id="per-role-rules"></a>
 
 Interruption handling depends on the role and the interface contract; it cannot be judged by the
@@ -216,19 +284,17 @@ mere presence of `catch` or `finally`.
 
 | Situation | Action |
 |---|---|
-| Wants to respond to cancellation | Call `Checkpoints.checkpoint()`; use the `Checkpoints` wrappers for blocking operations (`checkSleep`, etc.) |
+| Wants to respond to cancellation | Call `Checkpoints.checkpoint()`; use the `Checkpoints` wrappers for blocking operations (`checkSleep`, etc.); they are deadline-aware (§2.5) |
+| Blocked in a call that ignores interruption (socket read, JDBC, synchronous HTTP) | Register `Checkpoints.onCancellation(resource)` around the call; the abort must leave the resource unusable (`close()`, OkHttp `Call.cancel()`) and must not block |
 | Caught `InterruptedException` and wants to exit | Rethrow it (`call() throws Exception` allows this), or restore the flag and return |
 | Must finish a definite wait or necessary cleanup after catching | Record the interruption; restore before completing or exiting exceptionally, sharing the original time budget (§3.3) |
 | An ordinary middle layer with no duty to keep running | Propagate, or restore and exit; must not merely log and continue ordinary business operations |
 
 Task code throwing `InterruptedException` is supported. The task supervision boundary records the
 original exception into the future as the report of an execution failure; it does not require
-mechanically restoring the worker flag for every task exception. Cancellation attribution still
-follows the committed token state: with a framework cancellation committed, attribute per the
-token; without one, a self-thrown `InterruptedException` or `CancellationException` stays
-`FAILED` with `USER_CODE_FAILURE`. Exception types only help recognize cancellation shapes; they do not prove
-source — see [cancellation and attribution](task-group-cancellation.md) and
-[batch settle attribution](batch-settle-attribution.md).
+mechanically restoring the worker flag for every task exception.
+[Settle classification](task-group-cancellation.md#outcome-attribution-mapping)
+determines whether the exception signals cancellation.
 
 Every checkpoint in the library converges on a single private policy point inside `Checkpoints`
 (restore the flag + translate with cause preserved into `LeanCancellationException`, and decide
@@ -249,10 +315,8 @@ Checkpoint cancellation confirmations are marked by source and attributed by tok
   and apply the same deadline backstop: committed states carry the marker; uncommitted states
   MUST keep an unmarked `LeanCancellationException` (whose cause is the original interruption),
   and attribution stays `FAILED` with `USER_CODE_FAILURE`.
-- The marker is only used for late-failure logging ([synchronous exit contract](synchronous-scope-exit.md)
-  §4) and MUST NOT participate in attribution; attribution conclusions come only from the token,
-  and the exception type only decides whether this failure is handed to the token for
-  attribution ([cancellation and attribution](task-group-cancellation.md#outcome-attribution-mapping)). No new
+- The marker is only used for [late-failure logging](synchronous-scope-exit.md#interruption-and-bounded-cleanup)
+  and MUST NOT participate in attribution. No new
   `TaskTermination` is added: whether the confirmation arrives before or after settlement
   depends on a race with the cascade, and a new name would split one cancellation into two
   terminations; the execution-exit fact is already expressed by `executionExitConfirmed()`.

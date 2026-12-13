@@ -11,6 +11,7 @@ import static io.github.monadrome.parallelinscope.CancellationToken.State.QUORUM
 import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
@@ -504,16 +505,67 @@ final class CancellationToken {
     }
 
     /**
+     * Returns the originating state of the nearest ancestor that has committed a cancellation, or
+     * {@code null} when no ancestor has. An ancestor commits before it cancels its bound work and
+     * before its completion propagates to this token, so during that gap this token still reads
+     * {@code RUNNING} while an ancestor has already decided.
+     *
+     * @return the nearest committed ancestor's {@link #originState()}, or {@code null}
+     */
+    @Nullable
+    State ancestorCancellation() {
+        for (CancellationToken ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
+            if (ancestor.state().shouldInterruptCurrentThread()) {
+                return ancestor.originState();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Commits {@code PROPAGATED_CANCELLED} when an ancestor has already committed a cancellation
+     * whose propagation has not reached this token yet, then cancels this token's future as that
+     * propagation would. Racing the propagation is harmless: the first transition wins.
+     *
+     * <p>Used by the {@link Checkpoints} deadline backstop so that an expired deadline does not
+     * record {@code TIMEOUT} over a decision an ancestor already made.
+     *
+     * @return whether an ancestor's cancellation is now this token's state
+     */
+    boolean commitAncestorCancellation() {
+        if (state() != RUNNING || ancestorCancellation() == null) {
+            return false;
+        }
+        if (transitionTo(PROPAGATED_CANCELLED)) {
+            futureToken.cancel(true);
+        }
+        return state() == PROPAGATED_CANCELLED;
+    }
+
+    /**
      * Registers a callback invoked synchronously right after a terminal transition commits and
      * before the associated cancellation actions run.
      *
-     * <p>Intended for {@link TaskGroup}: a group listens on a member token so a member timeout
-     * escalates to the group before cascade cancellation runs. It is not a general-purpose hook. A
-     * listener registered after the token left {@code RUNNING} is never invoked. Listener failures
-     * are logged and swallowed; they must not break cancellation.
+     * <p>Two users: {@link TaskGroup} listens on a member token so a member timeout escalates to
+     * the group before cascade cancellation runs, and {@link CancellationHooks} listens on an
+     * execution's token to fire its {@link Checkpoints} hooks. A listener whose registration
+     * completes after the commit's notification began is not invoked, so a caller that must not
+     * miss the commit re-reads {@link #state()} after registering. Listener failures are logged and
+     * swallowed; they must not break cancellation.
      */
     void addStateListener(Consumer<State> listener) {
         stateListeners.add(Objects.requireNonNull(listener, "listener cannot be null"));
+    }
+
+    /** Removes a listener added by {@link #addStateListener}; removing an absent listener does nothing. */
+    void removeStateListener(Consumer<State> listener) {
+        stateListeners.remove(listener);
+    }
+
+    /** Test probe: the number of registered state listeners, to check that hooks do not leak. */
+    @VisibleForTesting
+    int stateListenerCount() {
+        return stateListeners.size();
     }
 
     /** Commits a terminal transition from {@code RUNNING}, notifying state listeners when it wins. */

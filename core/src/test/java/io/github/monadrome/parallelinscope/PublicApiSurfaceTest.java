@@ -53,6 +53,7 @@ class PublicApiSurfaceTest {
             BASE_PACKAGE + ".TaskTermination$Kind",
             // Nested types are named with the binary '$' separator; the visibility of a nested
             // type is part of the API just like a top-level one, so it is pinned here too.
+            BASE_PACKAGE + ".Checkpoints$Registration",
             BASE_PACKAGE + ".ExecutorWaitReport$Component",
             BASE_PACKAGE + ".ParRuntime$Builder",
             BASE_PACKAGE + ".TaskId$GroupRun",

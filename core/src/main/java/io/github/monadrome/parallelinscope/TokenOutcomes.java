@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CancellationException;
 import org.jspecify.annotations.Nullable;
 
@@ -72,5 +73,37 @@ final class TokenOutcomes {
      */
     static boolean causedByCancellation(@Nullable Throwable failure) {
         return failure instanceof CancellationException || failure instanceof InterruptedException;
+    }
+
+    /**
+     * Whether a settled execution's failure signals observed cancellation: the failure has a
+     * cancellation shape, or it is an {@link Exception} from an execution whose {@link
+     * Checkpoints#onCancellation} abort ran, which is expected to make the guarded call throw
+     * whatever its resource throws when closed. An {@link Error} is never treated as the abort's
+     * effect. Like the shape, this only decides whether the failure is attributed through the
+     * token, which a cancellation committed before the abort; the reason still comes from the
+     * token.
+     *
+     * @param failure the execution's failure
+     * @param settled the settled future, inspected for an abort marker when it is the engine's
+     * @return whether to attribute {@code failure} through the token
+     */
+    static boolean causedByCancellation(@Nullable Throwable failure, ListenableFuture<?> settled) {
+        return causedByCancellation(failure) || (failure instanceof Exception && abortRan(settled));
+    }
+
+    /**
+     * Whether {@code settled} is an engine execution whose {@link Checkpoints#onCancellation}
+     * abort ran. Such an execution's own result, a value or an {@link Exception}, may be an
+     * artifact of the closed resource (a read that saw end-of-stream and returned truncated
+     * data), and a cancellation was committed before the abort ran, so the settle paths attribute
+     * it through the token instead of recording it as the execution's outcome.
+     *
+     * @param settled the settled future
+     * @return whether an abort of its execution ran
+     */
+    static boolean abortRan(ListenableFuture<?> settled) {
+        return settled instanceof ExecutionPhaseHintFuture
+                && ((ExecutionPhaseHintFuture<?>) settled).cancellationAbortRan();
     }
 }
