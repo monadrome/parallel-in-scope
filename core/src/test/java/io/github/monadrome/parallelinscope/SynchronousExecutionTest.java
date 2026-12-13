@@ -53,6 +53,8 @@ class SynchronousExecutionTest {
         TaskBatchResult<String> batch =
                 par.map(Arrays.asList(1, 2), i -> i == 1 ? "one" : null, BatchOptions.timeout("batch", TIMEOUT));
         assertThat(batch.valuesOrThrow()).containsExactly("one", null);
+        assertThat(batch.orThrow()).isSameAs(batch);
+        assertThat(batch.failedTaskResult()).isEmpty();
         assertThat(batch.results()).hasSize(2);
         assertThat(batch.results().get(1).valueOrThrow()).isNull();
         assertThat(batch.executionExitConfirmed()).isTrue();
@@ -111,6 +113,7 @@ class SynchronousExecutionTest {
                 .hasMessageContaining("group with 3 members");
         TaskGroupResult<Void> empty = runtime.group("empty", TIMEOUT).runAll();
         assertThat(empty.valuesOrThrow().size()).isZero();
+        assertThat(empty.terminationKindCounts()).isEmpty();
         assertThat(empty.terminalResult()).isNull();
         assertThatThrownBy(empty::terminalValueOrThrow).isInstanceOf(IllegalStateException.class);
     }
