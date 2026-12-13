@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, dev/v0.5.0 ]
+    branches: [ main, dev/v0.6.0 ]
   pull_request:
 
 concurrency:
@@ -123,6 +123,12 @@ jobs:
       - name: Verify library bytecode targets Java 8
         run: python3 scripts/check-java-bytecode.py core/target/classes --release 8
 
+      - name: Smoke-test the benchmarks against the library just installed
+        run: |
+          mvn -B -ntp -Pbenchmarks -pl verification/benchmarks spotless:check package
+          # Exercise every case in one JVM. Only local measurements use separate forks.
+          java -jar verification/benchmarks/target/benchmarks.jar -foe true -f 0 -wi 0 -i 1 -r 50ms
+
       - name: Verify scheduled adoption compiler diagnostics
         run: python3 scripts/check-adopt-compile-contract.py
 
@@ -132,7 +138,7 @@ jobs:
 
       - name: Upload race-claim evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: race-claims-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.java-version }}
           path: target/race-claims/
@@ -171,7 +177,7 @@ jobs:
 
       - name: Upload build test reports
         if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-test-reports-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -210,7 +216,7 @@ jobs:
 
       - name: Upload hidden contract test reports
         if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: hidden-contract-test-reports-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -279,7 +285,7 @@ jobs:
 
       - name: Upload runtime test reports
         if: ${{ failure() || cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runtime-test-reports-${{ matrix.java-version }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
