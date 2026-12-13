@@ -182,7 +182,7 @@ final class CancellationHooks {
      * The interrupt window of one blocking adapter call.
      *
      * <p>States: {@code WAITING → DONE} when the adapter exits first, or {@code WAITING →
-     * INTERRUPTING → INTERRUPTED → DONE} when cancellation fires first. {@link #fire()} interrupts
+     * INTERRUPTING → INTERRUPTED} when cancellation fires first; both end states are final. {@link #fire()} interrupts
      * the adapter's thread only after winning {@code WAITING → INTERRUPTING}, and {@link #close()}
      * waits out {@code INTERRUPTING} before returning. So an interrupt sent through a window lands
      * on the adapter's thread before that adapter call returns, and never reaches later code or a
@@ -229,7 +229,6 @@ final class CancellationHooks {
                 while (state.get() == INTERRUPTING) {
                     Thread.yield();
                 }
-                state.set(DONE);
             }
             hooks.remove(this);
         }
