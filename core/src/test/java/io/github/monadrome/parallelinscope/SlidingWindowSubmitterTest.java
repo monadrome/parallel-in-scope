@@ -34,6 +34,7 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -925,6 +926,96 @@ class SlidingWindowSubmitterTest {
                     .hasCauseInstanceOf(SubmissionException.class)
                     .hasRootCauseInstanceOf(IOException.class);
         } finally {
+            workers.shutdownNow();
+        }
+    }
+
+    /**
+     * The rejected command is itself a future. A listener added by the executor can throw after
+     * that future completes, before the driver settles the rest of the batch and its signal.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2})
+    void listenerErrorDuringRejectionCannotStrandTheBatch(int accepted) throws Exception {
+        RejectedExecutionException rejection = new RejectedExecutionException("refused");
+        AssertionError listenerError = new AssertionError("listener failed");
+        AtomicInteger attempts = new AtomicInteger();
+        List<Runnable> handedOff = new ArrayList<>();
+        ListeningExecutorService workers = MoreExecutors.listeningDecorator(handoffExecutor(command -> {
+            if (attempts.getAndIncrement() < accepted) {
+                handedOff.add(command);
+                return;
+            }
+            ((ListenableFuture<?>) command)
+                    .addListener(
+                            () -> {
+                                throw listenerError;
+                            },
+                            MoreExecutors.directExecutor());
+            throw rejection;
+        }));
+        List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 0, () -> 1, () -> 2);
+
+        // All callbacks run on this thread. Capture the state before a broken backend throws.
+        class ListenerLog extends Handler {
+            @Nullable
+            ListenableFuture<?> signal;
+
+            int reports;
+            boolean allSettled;
+
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getThrown() == listenerError && record.getLevel() == Level.SEVERE) {
+                    reports++;
+                    allSettled = tasks.stream().allMatch(ListenableFuture::isDone)
+                            && (accepted == 0 || (signal != null && signal.isDone()));
+                    throw new AssertionError("logging failed");
+                }
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        }
+        Logger logger = Logger.getLogger(SlidingWindowSubmitter.class.getName());
+        ListenerLog handler = new ListenerLog();
+        logger.addHandler(handler);
+        try {
+            SlidingWindowSubmitter<Integer> submitter = new SlidingWindowSubmitter<>(workers, context(3, 1));
+            TaskBatch<Integer> batch = submitAllWithViews(submitter, tasks);
+            handler.signal = batch.submitCanceller();
+
+            // Run after the caller has the batch, forcing the refill through its completion listener.
+            for (int i = 0; i < accepted; i++) {
+                handedOff.get(i).run();
+                assertThat(batch.results().get(i).get(1, TimeUnit.SECONDS)).isEqualTo(i);
+            }
+            assertThat(attempts).hasValue(accepted + 1);
+            assertThat(batch.submitCanceller().isDone()).isTrue();
+            if (accepted == 0) {
+                assertThat(batch.submitCanceller().get(1, TimeUnit.SECONDS)).isNull();
+            } else {
+                assertThatThrownBy(() -> batch.submitCanceller().get(1, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasCause(rejection);
+            }
+            for (int i = accepted; i < tasks.size(); i++) {
+                TaskFuture<Integer> result = batch.results().get(i);
+                assertThat(result.isDone()).isTrue();
+                TerminationAssertions.assertSubmissionFailure(result.termination());
+                assertThatThrownBy(() -> result.get(1, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasCauseInstanceOf(SubmissionException.class)
+                        .hasRootCause(rejection);
+            }
+            assertThat(tasks).allMatch(ExecutionPhaseHintFuture::callableReleased);
+            assertThat(handler.reports).isOne();
+            assertThat(handler.allSettled).isTrue();
+        } finally {
+            logger.removeHandler(handler);
             workers.shutdownNow();
         }
     }
