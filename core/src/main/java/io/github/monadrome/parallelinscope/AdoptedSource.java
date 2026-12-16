@@ -91,15 +91,24 @@ final class AdoptedSource {
         if (record != null) {
             record.claim();
         }
-        cancelSource(true);
-        mirror.cancel(false);
-        source.addListener(
-                () -> {
-                    if (record != null) {
-                        record.exited();
-                    }
-                },
-                directExecutor());
+        // The mirror propagates cancellation once, including when startup already cancelled it.
+        mirror.cancel(true);
+        if (record == null) {
+            return;
+        }
+        if (source.isDone()) {
+            record.exited();
+            return;
+        }
+        try {
+            source.addListener(record::exited, directExecutor());
+        } catch (Throwable failure) {
+            // Settlement can race a rejected registration. Only release a confirmed exit.
+            if (source.isDone()) {
+                record.exited();
+            }
+            throw failure;
+        }
     }
 
     private void sourceSettled() {
@@ -140,7 +149,7 @@ final class AdoptedSource {
      * The member future the group sees: settled only from the source, and propagating its own
      * cancellation to the source with the same {@code wasInterrupted()} flag; a framework cascade
      * always cancels with {@code cancel(true)}, while the mirror's own {@code cancel(false)} only
-     * completes it as cancelled after the source already settled or was abandoned.
+     * completes it as cancelled after the source already settled.
      */
     private final class Mirror extends AbstractFuture<Object> {
         void settleFrom(ListenableFuture<?> settled) {

@@ -375,6 +375,18 @@ class RequestCancellationTest {
     }
 
     @Test
+    void aCheckedRegistrationFailureSeversTheListenerEvenWhenItWasAlreadyRegistered() {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<Void> pending = SettableFuture.create();
+        Exception failure = new Exception("registration failed");
+        ListenableFuture<Void> signal = PreparedStates.failingSignal(pending, failure);
+
+        assertThatThrownBy(() -> token.cancelOn(signal)).isSameAs(failure);
+        assertThat(pending.set(null)).isTrue();
+        assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
+    }
+
+    @Test
     void aSourceThatRejectsTheListenerAfterRecordingItIsSeveredAndTheFailureRethrown() throws Exception {
         CancellationToken token = CancellationToken.create();
         TrackingFuture<Void> source = new TrackingFuture<Void>().rejectingListeners();

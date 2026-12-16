@@ -249,7 +249,9 @@ TaskGroupResult<Page> result = global
 ```
 
 **Ownership.** Adopt a future once per group. From `runAll()` the group owns cancellation.
-Failed admission cancels all adopted futures. A stale stage or wrong thread leaves them untouched.
+If admission fails, the group requests cancellation of every adopted future and rethrows the
+admission error. Check `getSuppressed()` on that error for additional cleanup failures.
+A stale stage or wrong thread leaves the sources untouched.
 Group cancellation calls `cancel(true)` on unfinished sources. Cancelling one yourself counts as
 direct member cancellation and triggers fail-fast under the default policy. Success passes through
 and failure retains the original throwable in `FailureCause`.

@@ -2,23 +2,36 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 import com.google.common.util.concurrent.AbstractFuture;
+import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
+import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * A group whose startup fails after preparation (here: its cancellation signal refuses the listener)
- * throws from {@code runAll}, runs no execution, and leaves nothing behind that would keep the runtime
- * from quiescing.
- */
+/** Failed admission preserves the startup failure, runs no tasks and drains all prepared work. */
 class TaskGroupStartupFailureTest {
 
     private static final ParId WORKER = ParId.of("worker");
@@ -27,11 +40,16 @@ class TaskGroupStartupFailureTest {
     private ExecutorService executor;
     private ParRuntime runtime;
 
-    /** A caller-owned signal whose {@code addListener} throws, failing admission after preparation. */
-    private static final class RefusingSignal extends AbstractFuture<Object> {
+    /** A caller-owned future that rejects listener registration. */
+    private static final class RefusingFuture extends AbstractFuture<Object> {
+        private final IllegalStateException failure = new IllegalStateException("addListener refused");
+
+        private Runnable beforeRefusal = () -> {};
+
         @Override
         public void addListener(Runnable listener, Executor executor) {
-            throw new IllegalStateException("addListener refused");
+            beforeRefusal.run();
+            throw failure;
         }
     }
 
@@ -48,11 +66,43 @@ class TaskGroupStartupFailureTest {
     }
 
     @Test
+    void preparationFailureCancelsTheAlreadyPreparedPrefix() {
+        IllegalStateException failure = new IllegalStateException("second member failed preparation");
+        Par second = spy(runtime.par(WORKER));
+        doThrow(failure).when(second).diagnoseAdmission(any(MultiTaskContext.class));
+        SettableFuture<Integer> source = SettableFuture.create();
+        AdoptedSource first = new AdoptedSource("first", source);
+        TaskGroupDefinition definition = new TaskGroupDefinition(
+                "prepare",
+                TIMEOUT,
+                Duration.ZERO,
+                null,
+                JoinPolicy.AWAIT_ALL,
+                Arrays.asList(
+                        TaskGroupDefinition.Slot.adopted(TaskKey.named("first"), null),
+                        new TaskGroupDefinition.Slot(TaskKey.named("second"), second, TaskOptions.inheritTimeout())),
+                null);
+        TaskGroup.RunBindings bindings =
+                new TaskGroup.RunBindings(new Callable<?>[] {null, () -> 2}, new AdoptedSource[] {first, null}, null);
+
+        // Check the preparation boundary before the draft discards the remaining payloads.
+        try {
+            assertThatThrownBy(() -> runtime.whileOpen(() -> TaskGroup.prepare(runtime, definition, bindings)))
+                    .isSameAs(failure);
+            assertThat(first.mirror().isCancelled()).isTrue();
+            assertThat(source.isCancelled()).isTrue();
+        } finally {
+            bindings.discard(failure);
+        }
+        assertThat(bindings.taskSlotCleared(1)).isTrue();
+    }
+
+    @Test
     void failedStartupRunsNoExecutionAndLetsTheRuntimeQuiesce() throws Exception {
         AtomicBoolean ran = new AtomicBoolean();
 
         assertThatThrownBy(() -> runtime.group("refused", TIMEOUT)
-                        .cancelOn(new RefusingSignal())
+                        .cancelOn(new RefusingFuture())
                         .par(TaskKey.<Integer>named("only"), runtime.par(WORKER), () -> {
                             ran.set(true);
                             return 1;
@@ -71,12 +121,212 @@ class TaskGroupStartupFailureTest {
         SettableFuture<Integer> source = SettableFuture.create();
 
         assertThatThrownBy(() -> runtime.group("refused-adopted", TIMEOUT)
-                        .cancelOn(new RefusingSignal())
+                        .cancelOn(new RefusingFuture())
                         .adopt(TaskKey.<Integer>named("adopted"), source)
                         .runAll())
                 .hasMessage("addListener refused");
 
         assertThat(source.isCancelled()).isTrue();
+        runtime.close();
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    @Test
+    void closedRuntimeStillCancelsEverySourceWithoutConnectingIt() {
+        RefusingFuture first = new RefusingFuture();
+        SettableFuture<Integer> second = SettableFuture.create();
+        GroupStep step = runtime.group("closed", TIMEOUT)
+                .adopt(TaskKey.named("first"), first)
+                .adopt(TaskKey.named("second"), second);
+        runtime.close();
+
+        assertThatThrownBy(step::runAll)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closed");
+        assertThat(first.isCancelled()).isTrue();
+        assertThat(second.isCancelled()).isTrue();
+    }
+
+    @Test
+    void failedStartupReleasesSettledSourcesEvenWhenTheyRejectListeners() throws Exception {
+        RefusingFuture signal = new RefusingFuture();
+        RefusingFuture first = new RefusingFuture();
+        SettableFuture<Integer> second = SettableFuture.create();
+
+        assertThatThrownBy(() -> runtime.group("refused", TIMEOUT)
+                        .cancelOn(signal)
+                        .adopt(TaskKey.named("first"), first)
+                        .adopt(TaskKey.named("second"), second)
+                        .runAll())
+                .isSameAs(signal.failure);
+        assertThat(first.isCancelled()).isTrue();
+        assertThat(second.isCancelled()).isTrue();
+        runtime.close();
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedStartupTracksPendingSourcesAndContinuesAfterListenerFailure(boolean listenerFails) throws Exception {
+        RefusingFuture signal = new RefusingFuture();
+        AssertionError cleanup = new AssertionError("listener registration failed");
+        SettableFuture<Integer> pending = SettableFuture.create();
+        List<Boolean> interrupts = new ArrayList<>();
+        ListenableFuture<Integer> source = new SimpleForwardingListenableFuture<Integer>(pending) {
+            @Override
+            public boolean cancel(boolean mayInterruptIfRunning) {
+                interrupts.add(mayInterruptIfRunning);
+                return false;
+            }
+
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                super.addListener(listener, executor);
+                if (listenerFails) {
+                    throw cleanup;
+                }
+            }
+        };
+        SettableFuture<Integer> next = SettableFuture.create();
+
+        assertThatThrownBy(() -> runtime.group("pending", TIMEOUT)
+                        .cancelOn(signal)
+                        .adopt(TaskKey.named("pending"), source)
+                        .adopt(TaskKey.named("next"), next)
+                        .runAll())
+                .isSameAs(signal.failure);
+        if (listenerFails) {
+            assertThat(signal.failure.getSuppressed()).containsExactly(cleanup);
+        } else {
+            assertThat(signal.failure.getSuppressed()).isEmpty();
+        }
+        assertThat(interrupts).containsExactly(true);
+        assertThat(next.isCancelled()).isTrue();
+        runtime.close();
+        assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+        pending.set(1);
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    @Test
+    void aSourceSettlingDuringFailedListenerRegistrationStillReleasesItsSlot() throws Exception {
+        RefusingFuture signal = new RefusingFuture();
+        IllegalStateException cleanup = new IllegalStateException("listener rejected");
+        SettableFuture<Integer> pending = SettableFuture.create();
+        ListenableFuture<Integer> source = new SimpleForwardingListenableFuture<Integer>(pending) {
+            @Override
+            public boolean cancel(boolean mayInterruptIfRunning) {
+                return false;
+            }
+
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                pending.set(1);
+                throw cleanup;
+            }
+        };
+
+        assertThatThrownBy(() -> runtime.group("settled", TIMEOUT)
+                        .cancelOn(signal)
+                        .adopt(TaskKey.named("settled"), source)
+                        .runAll())
+                .isSameAs(signal.failure);
+        assertThat(signal.failure.getSuppressed()).containsExactly(cleanup);
+        assertThat(pending.isDone()).isTrue();
+        runtime.close();
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    @Test
+    void aCheckedFailureEscapingTheSignalStillAbandonsPreparedWork() throws Exception {
+        Exception failure = new Exception("signal registration failed");
+        ListenableFuture<Void> signal = PreparedStates.failingSignal(SettableFuture.create(), failure);
+        SettableFuture<Integer> source = SettableFuture.create();
+
+        assertThatThrownBy(() -> runtime.group("checked", TIMEOUT)
+                        .cancelOn(signal)
+                        .adopt(TaskKey.named("adopted"), source)
+                        .par(TaskKey.<Integer>named("later"), runtime.par(WORKER), () -> 1)
+                        .runAll())
+                .isSameAs(failure);
+        assertThat(source.isCancelled()).isTrue();
+        runtime.close();
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    @Test
+    void failedStartupCommitsCancellationBeforeRetiringMembersAndKeepsCleanupFailures() throws Exception {
+        RefusingFuture signal = new RefusingFuture();
+        AssertionError cleanup = new AssertionError("member listener failed");
+        Par par = runtime.par(WORKER);
+        TaskGroupDefinition definition = new TaskGroupDefinition(
+                "refused",
+                TIMEOUT,
+                Duration.ZERO,
+                signal,
+                JoinPolicy.AWAIT_ALL,
+                Arrays.asList(
+                        new TaskGroupDefinition.Slot(TaskKey.named("first"), par, TaskOptions.inheritTimeout()),
+                        new TaskGroupDefinition.Slot(TaskKey.named("second"), par, TaskOptions.inheritTimeout())),
+                null);
+        TaskGroup.RunBindings bindings =
+                new TaskGroup.RunBindings(new Callable<?>[] {() -> 1, () -> 2}, new AdoptedSource[2], null);
+        TaskGroup<?> group = runtime.whileOpen(() -> {
+            TaskGroup<?> prepared = TaskGroup.prepare(runtime, definition, bindings);
+            // Register after the group's own observers so the first member can still be classified.
+            signal.beforeRefusal = () -> prepared.futureAt(0)
+                    .addListener(
+                            () -> {
+                                throw cleanup;
+                            },
+                            Runnable::run);
+            assertThatThrownBy(() -> prepared.start(runtime, definition)).isSameAs(signal.failure);
+            return prepared;
+        });
+
+        assertThat(signal.failure.getSuppressed()).containsExactly(cleanup);
+        assertThat(group.futureAt(0).isCancelled()).isTrue();
+        assertThat(group.futureAt(1).isCancelled()).isTrue();
+        TaskGroupReport report = group.convergenceFuture().get(2, TimeUnit.SECONDS);
+        TerminationAssertions.assertScopeCancelled(
+                report.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+        runtime.close();
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFailingTimerCleanupPreservesTheStartupFailureAndRetiresAllMembers(boolean sameFailure) throws Exception {
+        AssertionError startup = new AssertionError("member timer failed");
+        AssertionError cleanup = sameFailure ? startup : new AssertionError("group timer cleanup failed");
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        ScheduledFuture<?> groupTimer = mock(ScheduledFuture.class);
+        when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
+                .thenAnswer(ignored -> groupTimer)
+                .thenThrow(startup);
+        when(groupTimer.cancel(false)).thenThrow(cleanup);
+        runtime.close();
+        runtime = ParRuntime.builder()
+                .register(WORKER, executor)
+                .timeoutScheduler(scheduler)
+                .build();
+        AtomicBoolean ran = new AtomicBoolean();
+        Par par = runtime.par(WORKER);
+
+        assertThatThrownBy(() -> runtime.group("timers", TIMEOUT)
+                        .par(TaskKey.<Integer>named("short"), par, TaskOptions.timeout(Duration.ofSeconds(1)), () -> {
+                            ran.set(true);
+                            return 1;
+                        })
+                        .par(TaskKey.<Integer>named("other"), par, () -> 2)
+                        .runAll())
+                .isSameAs(startup);
+        if (sameFailure) {
+            assertThat(startup.getSuppressed()).isEmpty();
+        } else {
+            assertThat(startup.getSuppressed()).containsExactly(cleanup);
+        }
+        assertThat(ran).isFalse();
         runtime.close();
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
     }
