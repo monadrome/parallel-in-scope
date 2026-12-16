@@ -765,6 +765,7 @@ public final class Checkpoints {
             return new Wait(token, window, callerDeadline, timed);
         }
 
+        /** Returns zero at or beyond the caller's limit and {@link #UNBOUNDED} when it has none. */
         private long callerRemainingNanos() {
             return callerDeadline == UNBOUNDED ? UNBOUNDED : Math.max(0L, callerDeadline - System.nanoTime());
         }
