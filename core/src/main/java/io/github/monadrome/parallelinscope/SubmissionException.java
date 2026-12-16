@@ -1,8 +1,8 @@
 package io.github.monadrome.parallelinscope;
 
 /**
- * Identifies a failure that occurred while handing a prepared task to its executor, before user
- * code started. {@code TaskGroup} classifies member failures by this type, so it must stay
+ * Identifies a failed executor handoff or listener registration for an adopted member.
+ * {@code TaskGroup} classifies member failures by this type, so it must stay
  * a distinct shared type rather than being wrapped anonymously.
  */
 final class SubmissionException extends RuntimeException {

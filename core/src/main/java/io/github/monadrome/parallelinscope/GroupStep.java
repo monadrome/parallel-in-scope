@@ -50,7 +50,8 @@ public interface GroupStep {
 
     /**
      * Declares another member as an adopted future. The group owns and cancels the source from
-     * {@code runAll()} onward; it does not submit work for this member. The source must represent
+     * {@code runAll()} onward. Listener rejection follows the same rules as {@link
+     * GroupStart#adopt(TaskKey, ListenableFuture)}. The source must represent
      * one finite operation. A {@link java.util.concurrent.RunnableScheduledFuture} whose {@code
      * isPeriodic()} returns {@code true} is rejected before it is registered, leaving this draft and
      * the source untouched. A non-periodic scheduled future remains supported through this overload.
