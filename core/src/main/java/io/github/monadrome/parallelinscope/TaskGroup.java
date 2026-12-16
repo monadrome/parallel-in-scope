@@ -767,7 +767,7 @@ final class TaskGroup<R> implements AutoCloseable {
             for (MemberState member : membersAndTerminal) {
                 bindMemberDeadline(member, global);
             }
-        } catch (RuntimeException | Error failure) {
+        } catch (Throwable failure) {
             if (cancellation != null) {
                 cancellation.sever();
             }
@@ -803,15 +803,22 @@ final class TaskGroup<R> implements AutoCloseable {
     private void abandonStartup(Throwable failure) {
         try {
             groupToken.cancel();
-        } catch (RuntimeException | Error cleanupFailure) {
-            failure.addSuppressed(cleanupFailure);
+        } catch (Throwable cleanupFailure) {
+            suppressCleanupFailure(failure, cleanupFailure);
         }
         for (MemberState member : membersAndTerminal) {
             try {
                 member.future.cancel(true);
-            } catch (RuntimeException | Error cleanupFailure) {
-                failure.addSuppressed(cleanupFailure);
+            } catch (Throwable cleanupFailure) {
+                suppressCleanupFailure(failure, cleanupFailure);
             }
+        }
+    }
+
+    private static void suppressCleanupFailure(Throwable failure, Throwable cleanupFailure) {
+        // A failing dependency can rethrow the same exception during teardown.
+        if (cleanupFailure != failure) {
+            failure.addSuppressed(cleanupFailure);
         }
     }
 
@@ -1273,7 +1280,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
         /**
          * The adopted source of one member. Unlike an execution it stays in this carrier, so {@link
-         * #discard()} can still abandon it if admission fails after preparation took it.
+         * #discard(Throwable)} can still abandon it if admission fails after preparation took it.
          */
         AdoptedSource adoptedAt(int memberIndex) {
             return com.google.common.base.Verify.verifyNotNull(
@@ -1296,13 +1303,17 @@ final class TaskGroup<R> implements AutoCloseable {
             return taken;
         }
 
-        /** Clears every payload still held; used when preparation or admission never consumed them. */
-        void discard() {
+        /** Releases every remaining payload and preserves the original admission failure. */
+        void discard(Throwable failure) {
             Arrays.fill(taskCodes, null);
             combiner = null;
             for (AdoptedSource source : adoptedSources) {
                 if (source != null) {
-                    source.abandon();
+                    try {
+                        source.abandon();
+                    } catch (Throwable cleanupFailure) {
+                        suppressCleanupFailure(failure, cleanupFailure);
+                    }
                 }
             }
         }

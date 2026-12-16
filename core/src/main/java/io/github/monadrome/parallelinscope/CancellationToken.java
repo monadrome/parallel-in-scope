@@ -394,7 +394,7 @@ final class CancellationToken {
         }
         try {
             signal.addListener(link::sourceCompleted, directExecutor());
-        } catch (RuntimeException | Error failure) {
+        } catch (Throwable failure) {
             link.sever();
             throw failure;
         }

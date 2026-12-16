@@ -199,8 +199,8 @@ final class GroupDraft {
         TaskGroup.RunBindings payloads = takePayloads();
         try {
             return cast(owner.submitPreparedGroup(definition, payloads));
-        } catch (RuntimeException | Error failure) {
-            payloads.discard();
+        } catch (Throwable failure) {
+            payloads.discard(failure);
             throw failure;
         }
     }
