@@ -222,7 +222,7 @@ class CheckpointsTest {
     }
 
     @Test
-    void conditionQueueAndSemaphoreAdaptersDelegateToTheirPrimitives() {
+    void conditionQueueAndSemaphoreAdaptersDelegateToTheirPrimitives() throws Exception {
         ReentrantLock lock = new ReentrantLock();
         Condition condition = lock.newCondition();
         lock.lock();
@@ -235,8 +235,16 @@ class CheckpointsTest {
         }
 
         ArrayBlockingQueue<Integer> queue = new ArrayBlockingQueue<>(2);
-        Checkpoints.checkPut(queue, 3);
-        assertThat(Checkpoints.checkTake(queue)).isEqualTo(3);
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> Checkpoints.checkPut(queue, 3)).get(2, TimeUnit.SECONDS);
+            assertThat(queue).containsExactly(3);
+            assertThat(worker.submit(() -> Checkpoints.checkTake(queue)).get(2, TimeUnit.SECONDS))
+                    .isEqualTo(3);
+            assertThat(queue).isEmpty();
+        } finally {
+            worker.shutdownNow();
+        }
 
         Semaphore semaphore = new Semaphore(1);
         assertThat(Checkpoints.checkTryAcquire(semaphore, Duration.ofMillis(1))).isTrue();
