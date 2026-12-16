@@ -251,10 +251,17 @@ TaskGroupResult<Page> result = global
 **Ownership.** Adopt a future once per group. From `runAll()` the group owns cancellation.
 If admission fails, the group requests cancellation of every adopted future and rethrows the
 admission error. Check `getSuppressed()` on that error for additional cleanup failures.
+Exceptions thrown by a source's `cancel` call are logged separately.
 A stale stage or wrong thread leaves the sources untouched.
 Group cancellation calls `cancel(true)` on unfinished sources. Cancelling one yourself counts as
 direct member cancellation and triggers fail-fast under the default policy. Success passes through
 and failure retains the original throwable in `FailureCause`.
+
+If a future throws while the group attaches its completion listener, an existing result or
+cancellation stands. Otherwise the member reports `SUBMISSION_REJECTED` and the group requests
+`cancel(true)` on that source. Check the member failure's `getCause()` for the original error.
+Under `AWAIT_ALL` the remaining members still run. A source that refuses cancellation and all
+completion listeners can prevent the runtime from reaching quiescence.
 
 **Scheduling.** Use one group per tick. `ListenableScheduledFuture` overloads always throw
 `UnsupportedOperationException`. For a one-shot scheduled result, pass a `ListenableFuture`

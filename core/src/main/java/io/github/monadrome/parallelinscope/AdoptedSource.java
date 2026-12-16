@@ -53,7 +53,7 @@ final class AdoptedSource {
         this.source = source;
     }
 
-    /** The member future the group binds and classifies; settled only through the source. */
+    /** The member future the group binds and classifies. */
     ListenableFuture<Object> mirror() {
         return mirror;
     }
@@ -75,7 +75,31 @@ final class AdoptedSource {
         verify(verifyNotNull(prepared.executionRecord()).claim(), "adopted member '%s' already left UNCLAIMED", name);
         prepared.markStarted(System.nanoTime());
         connected = true;
-        source.addListener(this::sourceSettled, directExecutor());
+        try {
+            source.addListener(this::sourceSettled, directExecutor());
+        } catch (Throwable failure) {
+            connectionFailed(failure);
+        }
+    }
+
+    /**
+     * Registration can throw before or after invoking the listener. Preserve any earlier outcome
+     * and observe actual exit even if the source declines cancellation or retained the listener.
+     */
+    private void connectionFailed(Throwable failure) {
+        if (mirror.rejectConnection(failure)) {
+            cancelSource(true);
+        } else {
+            warn("listener registration for adopted member '{}' failed after completion", failure);
+        }
+        if (settled.get()) {
+            return;
+        }
+        try {
+            releaseWhenSettled(this::sourceSettled);
+        } catch (Throwable refusal) {
+            warn("could not register an exit listener for adopted member '{}'", refusal);
+        }
     }
 
     /**
@@ -94,22 +118,22 @@ final class AdoptedSource {
         // The mirror propagates cancellation once, including when startup already cancelled it.
         mirror.cancel(true);
         if (record != null) {
-            releaseWhenSettled(record);
+            releaseWhenSettled(record::exited);
         }
     }
 
     /** A source that declined cancellation keeps its execution slot until it settles. */
-    private void releaseWhenSettled(ExecutionRecord record) {
+    private void releaseWhenSettled(Runnable release) {
         if (source.isDone()) {
-            record.exited();
+            release.run();
             return;
         }
         try {
-            source.addListener(record::exited, directExecutor());
+            source.addListener(release, directExecutor());
         } catch (Throwable failure) {
             // Settlement can race a rejected registration. Only release a confirmed exit.
             if (source.isDone()) {
-                record.exited();
+                release.run();
             }
             throw failure;
         }
@@ -124,7 +148,9 @@ final class AdoptedSource {
         try {
             verifyNotNull(prepared.executionRecord()).exited();
         } finally {
-            mirror.settleFrom(source);
+            if (!mirror.isDone()) {
+                mirror.settleFrom(source);
+            }
         }
     }
 
@@ -138,24 +164,33 @@ final class AdoptedSource {
         try {
             source.cancel(mayInterruptIfRunning);
         } catch (Throwable listenerFailure) {
-            try {
-                LOGGER.warn(
-                        "a listener of adopted member '{}' failed while the group cancelled it", name, listenerFailure);
-            } catch (Throwable ignored) {
-            }
+            warn("a listener of adopted member '{}' failed while the group cancelled it", listenerFailure);
         }
         if (connected && source.isDone()) {
             sourceSettled();
         }
     }
 
+    /** A failing logging backend must never interrupt cancellation or the remaining submissions. */
+    private void warn(String message, Throwable failure) {
+        try {
+            LOGGER.warn(message, name, failure);
+        } catch (Throwable ignored) {
+        }
+    }
+
     /**
-     * The member future the group sees: settled only from the source, and propagating its own
-     * cancellation to the source with the same {@code wasInterrupted()} flag; a framework cascade
+     * The member future propagates its own cancellation to the source with the same
+     * {@code wasInterrupted()} flag. A framework cascade
      * always cancels with {@code cancel(true)}, while the mirror's own {@code cancel(false)} only
      * completes it as cancelled after the source already settled.
      */
     private final class Mirror extends AbstractFuture<Object> {
+        /** Returns whether the handoff failure won the race with cancellation or inline delivery. */
+        boolean rejectConnection(Throwable failure) {
+            return setException(new SubmissionException(failure));
+        }
+
         void settleFrom(ListenableFuture<?> settled) {
             if (settled.isCancelled()) {
                 cancel(false);
