@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -38,29 +39,28 @@ class ParRuntimeQuiescenceTest {
     void snapshotCountsAnInFlightGroupAsUndrainedWithUnexitedExecutions() throws Exception {
         ThreadPoolExecutor executor = buffering();
         runtime = ParRuntime.builder().register(ParId.of("io"), executor).build();
-        CountDownLatch release = new CountDownLatch(1);
+        BlockedExecution execution = new BlockedExecution();
         AtomicReference<TaskGroupResult<Void>> result = new AtomicReference<>();
 
         Thread runner = new Thread(() -> {
             result.set(runtime.group("drain-group", TIMEOUT)
-                    .par(TaskKey.named("member"), runtime.par(ParId.of("io")), () -> {
-                        release.await();
-                        return 1;
-                    })
+                    .par(TaskKey.named("member"), runtime.par(ParId.of("io")), execution)
                     .runAll());
         });
         runner.start();
-        awaitStarted(executor);
+        try {
+            assertThat(execution.started.await(5, TimeUnit.SECONDS)).isTrue();
 
-        ParRuntimeSnapshot snapshot = runtime.snapshot();
-        assertThat(snapshot.undrainedBatches())
-                .as("an admitted group run is retained until its futures settle")
-                .isEqualTo(1);
-        assertThat(snapshot.unexitedExecutionSignals())
-                .as("the group's execution signal is tracked until every member execution exits")
-                .isEqualTo(1);
-
-        release.countDown();
+            ParRuntimeSnapshot snapshot = runtime.snapshot();
+            assertThat(snapshot.undrainedBatches())
+                    .as("an admitted group run is retained until its futures settle")
+                    .isEqualTo(1);
+            assertThat(snapshot.unexitedExecutionSignals())
+                    .as("the group's execution signal is tracked until every member execution exits")
+                    .isEqualTo(1);
+        } finally {
+            execution.release.countDown();
+        }
         runner.join(10_000L);
         assertThat(result.get()).isNotNull();
         runtime.close();
@@ -76,32 +76,20 @@ class ParRuntimeQuiescenceTest {
     void snapshotCountsAnInFlightSingleSubmitAsUndrained() throws Exception {
         ThreadPoolExecutor executor = buffering();
         runtime = ParRuntime.builder().register(ParId.of("io"), executor).build();
-        CountDownLatch release = new CountDownLatch(1);
-        AtomicReference<TaskFuture<Integer>> submitted = new AtomicReference<>();
+        BlockedExecution execution = new BlockedExecution();
+        TaskFuture<Integer> submitted =
+                runtime.par(ParId.of("io")).submit("single", execution, TaskOptions.timeout(TIMEOUT));
+        try {
+            assertThat(execution.started.await(5, TimeUnit.SECONDS)).isTrue();
 
-        Thread runner = new Thread(() -> {
-            submitted.set(runtime.par(ParId.of("io"))
-                    .submit(
-                            "single",
-                            () -> {
-                                release.await();
-                                return 1;
-                            },
-                            TaskOptions.timeout(TIMEOUT)));
-        });
-        runner.start();
-        runner.join(10_000L);
-        awaitStarted(executor);
-
-        assertThat(runtime.snapshot().undrainedBatches())
-                .as("a submitted task's completion aggregate is retained until it settles")
-                .isEqualTo(1);
-        assertThat(runtime.snapshot().unexitedExecutionSignals()).isEqualTo(1);
-
-        release.countDown();
-        TaskFuture<Integer> settled = submitted.get();
-        assertThat(settled).isNotNull();
-        assertThat(settled.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+            assertThat(runtime.snapshot().undrainedBatches())
+                    .as("a submitted task's completion aggregate is retained until it settles")
+                    .isEqualTo(1);
+            assertThat(runtime.snapshot().unexitedExecutionSignals()).isEqualTo(1);
+        } finally {
+            execution.release.countDown();
+        }
+        assertThat(submitted.get(10, TimeUnit.SECONDS)).isEqualTo(1);
         runtime.close();
         org.awaitility.Awaitility.await()
                 .atMost(5, TimeUnit.SECONDS)
@@ -113,23 +101,19 @@ class ParRuntimeQuiescenceTest {
     void awaitQuiescenceAfterCloseWaitsOutStillRunningExecutions() throws Exception {
         ThreadPoolExecutor executor = buffering();
         runtime = ParRuntime.builder().register(ParId.of("io"), executor).build();
-        CountDownLatch release = new CountDownLatch(1);
-        TaskFuture<Integer> task = runtime.par(ParId.of("io"))
-                .submit(
-                        "execution",
-                        () -> {
-                            release.await();
-                            return 1;
-                        },
-                        TaskOptions.timeout(TIMEOUT));
-        awaitStarted(executor);
+        BlockedExecution execution = new BlockedExecution();
+        TaskFuture<Integer> task =
+                runtime.par(ParId.of("io")).submit("execution", execution, TaskOptions.timeout(TIMEOUT));
+        try {
+            assertThat(execution.started.await(5, TimeUnit.SECONDS)).isTrue();
 
-        runtime.close();
-        assertThat(runtime.awaitQuiescence(Duration.ofMillis(300)))
-                .as("quiescence does not arrive while the admitted execution is still running")
-                .isFalse();
-
-        release.countDown();
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(Duration.ofMillis(300)))
+                    .as("quiescence does not arrive while the admitted execution is still running")
+                    .isFalse();
+        } finally {
+            execution.release.countDown();
+        }
         assertThat(task.get(10, TimeUnit.SECONDS)).isEqualTo(1);
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(10)))
                 .as("the drain completes once the execution exits")
@@ -143,12 +127,15 @@ class ParRuntimeQuiescenceTest {
         return pool;
     }
 
-    /** Waits until the pool has at least one active worker, so a submitted execution has started. */
-    private static void awaitStarted(ThreadPoolExecutor executor) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 10_000L;
-        while (executor.getActiveCount() == 0 && System.currentTimeMillis() < deadline) {
-            Thread.sleep(10L);
+    private static final class BlockedExecution implements Callable<Integer> {
+        private final CountDownLatch started = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+
+        @Override
+        public Integer call() throws InterruptedException {
+            started.countDown();
+            release.await();
+            return 1;
         }
-        assertThat(executor.getActiveCount()).isGreaterThan(0);
     }
 }
