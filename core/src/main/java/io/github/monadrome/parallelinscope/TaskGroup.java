@@ -454,10 +454,10 @@ final class TaskGroup<R> implements AutoCloseable {
      * completed. A {@code true} result also covers tasks that will never be entered (cancelled,
      * rejected, or never submitted) and establishes a happens-before edge from every task execution's
      * writes to this thread; once {@code true}, the result cannot be invalidated by a task starting
-     * late. {@code false} means the budget elapsed while at least one execution had not exited, which
-     * may include tasks that have not started yet. A {@code true} result additionally waits out the
-     * member observation publication barrier, so every member's {@link
-     * TaskFuture#completionFuture()} is already done with its final snapshot.
+     * late. A {@code true} result also guarantees that every member's {@link
+     * TaskFuture#completionFuture()} holds its final snapshot. A {@code false} result means the
+     * budget elapsed while an execution or the publication of its snapshot was still pending.
+     * Pending executions include tasks that have not started yet.
      *
      * <p>This method never cancels tasks and does not require a prior {@link #close()}; the budget
      * is an independent cleanup wait that neither extends the group's execution deadline nor

@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -17,6 +18,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Acceptance tests for {@link TaskGroup#close()} and {@link TaskGroup#awaitExecutionExit(Duration)}:
@@ -41,6 +44,50 @@ class TaskGroupExecutionExitTest {
         }
         if (interrupted) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void executionExitWaitsForPublicationAfterTheCallableHasExited(boolean combine) throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        ParRuntime global =
+                ParRuntime.builder().register(ParId.of("worker"), executor).build();
+        CountDownLatch exited = new CountDownLatch(1);
+        CountDownLatch publish = new CountDownLatch(1);
+        TransmittableThreadLocal<String> local = PreparedStates.pauseAfterExecution(exited, publish);
+        try {
+            local.set("captured");
+            Par par = global.par(ParId.of("worker"));
+            TaskGroup<?> group;
+            TaskFuture<String> member;
+            if (combine) {
+                TaskGroup<String> combined = global.groupDraft("observation", TIMEOUT)
+                        .adopt(KEY_QUICK_INTEGER, Futures.immediateFuture(1))
+                        .combineValues(KEY_OUTER_STRING, par, values -> local.get())
+                        .submitAll();
+                group = combined;
+                member = combined.terminalFuture().orElseThrow();
+            } else {
+                group = global.groupDraft("observation", TIMEOUT)
+                        .par(KEY_OUTER_STRING, par, local::get)
+                        .submitAll();
+                member = group.futureOf(KEY_OUTER_STRING);
+            }
+            assertThat(exited.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(member.executionState()).isEqualTo(ExecutionState.EXITED);
+            assertThat(member.completionFuture().isDone()).isFalse();
+            assertThat(group.awaitExecutionExit(Duration.ZERO)).isFalse();
+
+            publish.countDown();
+            assertThat(group.awaitExecutionExit(Duration.ofSeconds(5))).isTrue();
+            assertThat(member.completionFuture().isDone()).isTrue();
+            assertThat(member.get(5, TimeUnit.SECONDS)).isEqualTo("captured");
+        } finally {
+            publish.countDown();
+            local.remove();
+            global.close();
+            executor.shutdownNow();
         }
     }
 
