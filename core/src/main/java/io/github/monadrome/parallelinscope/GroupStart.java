@@ -75,11 +75,15 @@ public interface GroupStart {
      *
      * <p>The member succeeds with the source's value and fails with its failure as a {@link
      * FailureCause.Kind#USER_CODE_FAILURE}; cancellation is attributed through the group like
-     * any member's. The library runs no execution for it: no executor submission or TTL replay
-     * applies. Its execution-exit slot is released when the source settles, so {@link
+     * any member's. If listener registration throws before the member settles, the member fails
+     * with {@link FailureCause.Kind#SUBMISSION_REJECTED} and the group requests cancellation of the
+     * source. An earlier result or cancellation stands. The library submits no execution for
+     * this member and performs no TTL replay. Its execution-exit slot is released when the
+     * source settles, so {@link
      * TaskGroupResult#executionExitConfirmed()} also confirms that every adopted source settled. A
-     * source that ignores cancellation keeps the group's bounded cleanup wait waiting and is
-     * reported among the unfinished executions.
+     * source that ignores cancellation can outlast the cleanup budget and appear among the
+     * unfinished executions. If it also refuses all completion listeners, the runtime may
+     * never confirm exit.
      *
      * <p>The group never closes the source's value. Resource lifetime belongs to the source's own
      * pipeline or the value's recipient. A {@link com.google.common.util.concurrent.ClosingFuture}

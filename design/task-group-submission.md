@@ -111,7 +111,8 @@ fail-fast/timeout/cancel, in declaration order. Because a direct executor can ex
 some or even all members being terminal during the loop is legitimate behavior.
 
 After successfully crossing full registration, a single executor rejection, executor handoff
-`Error`, inline user exception, or fail-fast is expressed through member results and
+`Error`, [adopted listener rejection](task-group-adopted-futures.md#ownership-and-cancellation),
+inline user exception, or fail-fast is expressed through member results and
 `TaskGroupResult`, and `runAll()` SHOULD still return results normally rather than throw for a
 task run result. Only declaration-validation failures, a closed ParRuntime, or framework-level
 preparation errors that cannot build the complete run object may throw directly from the
@@ -122,7 +123,9 @@ caller's `cancelOn` signal fails (for example its `addListener` throws) or the g
 bind fails, the start-up path first terminates the group token, then cancels all prepared
 futures, so execution-exit slots, retains, and adopted ownership are released through normal
 convergence, and the runtime can still reach quiescence; failures during cleanup are attached
-as suppressed to the start-up failure the caller sees.
+as suppressed to the start-up failure the caller sees. The [adoption cancellation
+rule](task-group-adopted-futures.md#ownership-and-cancellation) still applies. Exceptions from
+the source's `cancel` call are logged because they can come from a listener running inline.
 
 ### 7.3 Prepared single-task submission <a id="prepared-submission" data-invariant></a>
 

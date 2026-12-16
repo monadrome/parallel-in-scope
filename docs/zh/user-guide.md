@@ -226,9 +226,14 @@ TaskGroupResult<Page> result = global
 
 **所有权**　同一个 future 在组内只能收养一次。从 `runAll()` 起，组接管取消。
 如果准入失败，组会请求取消所有被收养的 future，并重新抛出原来的准入异常。
-清理期间的其他异常可通过该异常的 `getSuppressed()` 查看。
+清理期间的其他异常可通过该异常的 `getSuppressed()` 查看。调用来源的 `cancel` 时抛出的异常单独记入日志。
 阶段过期或线程不符时，组不会触碰这些来源。组取消时对未完成的来源调用
 `cancel(true)`。自行取消来源属于直接取消成员，默认触发快速失败。成功值原样传递，失败时 `FailureCause` 保留原异常。
+
+如果组注册完成监听器时 future 抛出异常，已确定的结果或取消状态保持不变。否则，该成员以
+`SUBMISSION_REJECTED` 失败，组会对该来源调用 `cancel(true)`。通过成员异常的
+`getCause()` 可查看原始异常。使用 `AWAIT_ALL` 时，其他成员仍会执行。
+如果来源拒绝取消，也拒绝所有完成监听器，运行时可能一直无法确认所有工作都已结束。
 
 **定时任务**　周期调度留给应用，每次触发单独构组。`ListenableScheduledFuture` 重载总是抛
 `UnsupportedOperationException`。一次性定时结果可用 `ListenableFuture` 类型的引用传入。
