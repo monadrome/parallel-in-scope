@@ -440,33 +440,32 @@ class TaskBatchResultExecutionExitTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
-        // Element 2 must throw only after element 1's execution has run: the fail-fast cancellation
-        // it triggers cancels the sibling future, and an unordered throw wins that race on a
-        // slow runner, cancelling element 1 instead of observing its SUCCESS.
-        CountDownLatch firstExecutionRan = new CountDownLatch(1);
+        // Fail-fast can still cancel a returned callable until its future publishes the value.
+        CountDownLatch firstSettled = new CountDownLatch(1);
+        IllegalStateException failure = new IllegalStateException("boom");
         try {
             TaskBatch<Integer> batch = global.par(ParId.of("worker"))
                     .submitBatch(
                             Arrays.asList(1, 2),
                             value -> {
                                 if (value == 2) {
-                                    if (!Uninterruptibles.awaitUninterruptibly(
-                                            firstExecutionRan, 10, TimeUnit.SECONDS)) {
-                                        throw new IllegalStateException("element 1 never ran");
+                                    if (!Uninterruptibles.awaitUninterruptibly(firstSettled, 10, TimeUnit.SECONDS)) {
+                                        throw new IllegalStateException("element 1 never settled");
                                     }
-                                    throw new IllegalStateException("boom");
+                                    throw failure;
                                 }
-                                firstExecutionRan.countDown();
                                 return value;
                             },
                             options("mixed"));
+            batch.results().get(0).addListener(firstSettled::countDown, MoreExecutors.directExecutor());
 
             assertThat(batch.awaitExecutionExit(Duration.ofSeconds(2))).isTrue();
             // Execution exit is published before the future goes terminal (listeners run in between),
             // so read outcomes only after the futures themselves complete.
             assertThat(batch.results().get(0).get(2, TimeUnit.SECONDS)).isEqualTo(1);
             assertThatThrownBy(() -> batch.results().get(1).get(2, TimeUnit.SECONDS))
-                    .hasCauseInstanceOf(IllegalStateException.class);
+                    .hasCauseInstanceOf(IllegalStateException.class)
+                    .hasCauseReference(failure);
             TerminationAssertions.assertSuccess(batch.results().get(0).termination());
             TerminationAssertions.assertUserFailure(batch.results().get(1).termination());
         } finally {
