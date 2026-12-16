@@ -795,8 +795,8 @@ final class TaskGroup<R> implements AutoCloseable {
      * Releases everything {@link #prepare} acquired after startup failed and before any submission,
      * then returns; the caller rethrows {@code failure}. No execution runs. On return the group token
      * is terminal and every prepared future is cancelled, so retention and execution-exit tracking
-     * drain and the runtime can quiesce. A failure during this cleanup is added to
-     * {@code failure} as suppressed instead of replacing it.
+     * drain and the runtime can quiesce. Each distinct cleanup error is suppressed on
+     * {@code failure}. Rethrowing the startup error itself leaves it unchanged.
      *
      * @param failure the startup failure the caller will rethrow
      */
