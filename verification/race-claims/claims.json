@@ -207,16 +207,32 @@
     {
       "id": "adopted-end-time-before-mirror-settle",
       "protocol": "TaskGroup adopted member",
-      "claim": "AdoptedSource.sourceSettled writes the end time before it settles the mirror, so convergence, which the mirror's settle can trigger synchronously, snapshots a final end time; the mirror settles only through this listener, never by copying an already-done source.",
+      "claim": "An adopted source's end time precedes publication of its outcome. A synchronously converging group sees that time. A member already cancelled or rejected keeps its outcome.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/AdoptedSource.java",
       "tests": "TaskGroupAdoptedFutureTest#theConvergedReportCarriesTheSettleTimeOfAnAdoptedMember+aSourceThatCompletesWhileItsEarlierListenersRunStillReportsItsEndTime",
       "expect": "failure",
-      "note": "The source end time is written before the mirror settles; the cited adopted-future tests fail when this ordering is reversed.",
+      "note": "Reverse only the publication order and keep the guard for members already complete.",
       "mutations": [
         {
-          "find": "        prepared.markEnded(System.nanoTime());\n        try {\n            verifyNotNull(prepared.executionRecord()).exited();\n        } finally {\n            mirror.settleFrom(source);\n        }",
-          "replace": "        try {\n            verifyNotNull(prepared.executionRecord()).exited();\n        } finally {\n            mirror.settleFrom(source);\n        }\n        prepared.markEnded(System.nanoTime());"
+          "find": "        prepared.markEnded(System.nanoTime());\n        try {\n            verifyNotNull(prepared.executionRecord()).exited();\n        } finally {\n            if (!mirror.isDone()) {\n                mirror.settleFrom(source);\n            }\n        }",
+          "replace": "        try {\n            verifyNotNull(prepared.executionRecord()).exited();\n        } finally {\n            if (!mirror.isDone()) {\n                mirror.settleFrom(source);\n            }\n        }\n        prepared.markEnded(System.nanoTime());"
+        }
+      ]
+    },
+    {
+      "id": "adopted-exit-rechecked-after-listener-refusal",
+      "protocol": "TaskGroup adopted member",
+      "claim": "A source that settles while rejecting the exit listener releases its execution slot before the refusal leaves cleanup. The earlier member rejection stands.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/AdoptedSource.java",
+      "tests": "AdoptedSourceConnectionTest#settlementDuringARejectedExitRegistrationStillDrainsTheSlot",
+      "expect": "failure",
+      "note": "The future refuses its first listener and cancellation, then completes inside the second registration before throwing. Without the final check, no listener can report its exit.",
+      "mutations": [
+        {
+          "find": "            if (source.isDone()) {\n                release.run();\n            }\n            throw failure;",
+          "replace": "            throw failure;"
         }
       ]
     },
