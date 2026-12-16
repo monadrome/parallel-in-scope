@@ -173,13 +173,36 @@
       "expect": "failure"
     },
     {
+      "id": "combined-batch-waits-for-submission",
+      "protocol": "Combined batch freezing",
+      "claim": "A settled terminal combine cannot release the caller while batch submission is pending, even with zero cleanup grace.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
+      "mutations": [
+        {
+          "find": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal) {\n        awaitElementsAndSubmission();",
+          "replace": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal) {"
+        }
+      ],
+      "tests": "TaskBatchObservationBarrierTest#combinedResultWaitsForSubmissionEvenWithZeroCleanupBudget",
+      "expect": "failure",
+      "note": "The element and terminal have both succeeded. Only the independently controlled submission signal is pending."
+    },
+    {
       "id": "taskgroup-observation-publication",
       "protocol": "TaskGroup.awaitExecutionExit observation publication",
       "claim": "A true awaitExecutionExit result must wait until every member observation future carries the final snapshot after execution exit settlement.",
-      "method": "code-proof",
+      "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
-      "note": "Gap justification: the publication runs inside a Guava listener on the member-completion thread, and the window between the execution-exit barrier and that listener has no external gate; holding the member future's listener list was rejected as a gate because Guava listener order is an implementation detail, and kernel code is not modified solely for testability. Close the gap when a deterministic gate becomes available.",
-      "proof": "TaskGroup.awaitExecutionExit waits for each member and terminal observation view after execution exit settlement. The observation listener publishes the frozen snapshot only after the execution exit barrier, and the await loop returns false on timeout before claiming confirmation; the per-member wait is the ordering guard even though no deterministic test currently covers its publication window."
+      "mutations": [
+        {
+          "find": "                    member.view.observationView(), budgetNanos, startNanos, \"member observation signal\")) {\n                return false;",
+          "replace": "                    member.view.observationView(), budgetNanos, startNanos, \"member observation signal\")) {\n                return true;"
+        }
+      ],
+      "tests": "TaskGroupExecutionExitTest#executionExitWaitsForPublicationAfterTheCallableHasExited",
+      "expect": "failure",
+      "note": "A TTL afterExecute hook pauses context restoration after the callable exits and before its result is published. A zero budget must report false for both a plain member and a terminal combine."
     },
     {
       "id": "adopted-end-time-before-mirror-settle",

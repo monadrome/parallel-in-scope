@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -25,6 +27,37 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** The lightweight observation barrier preserves publication, freezing, and optional-view semantics. */
 @Timeout(value = 15, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class TaskBatchObservationBarrierTest {
+
+    @Test
+    void combinedResultWaitsForSubmissionEvenWithZeroCleanupBudget() throws Exception {
+        CountDownLatch waiting = new CountDownLatch(1);
+        SettableFuture<@Nullable Void> submitted = SettableFuture.create();
+        ListenableFuture<@Nullable Void> submission = new SimpleForwardingListenableFuture<@Nullable Void>(submitted) {
+            @Override
+            public @Nullable Void get() throws InterruptedException, ExecutionException {
+                waiting.countDown();
+                return super.get();
+            }
+        };
+        CancellationToken token = CancellationToken.create();
+        TaskBatch<Integer> batch = PreparedStates.batchOver(
+                token, Collections.singletonList(Futures.immediateFuture(7)), Duration.ZERO, submission);
+        Task<Integer> terminal = Task.of("terminal", token, Futures.immediateFuture(14));
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        try {
+            Future<BatchCombinedResult<Integer, Integer>> frozen = caller.submit(() -> batch.finishCombined(terminal));
+            assertThat(waiting.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(frozen.isDone()).isFalse();
+
+            submitted.set(null);
+            BatchCombinedResult<Integer, Integer> result = frozen.get(5, TimeUnit.SECONDS);
+            assertThat(result.batchResult().valuesOrThrow()).containsExactly(7);
+            assertThat(result.terminalValueOrThrow()).isEqualTo(14);
+        } finally {
+            submitted.set(null);
+            caller.shutdownNow();
+        }
+    }
 
     /** A terminal task still waits within the cleanup budget for its final observation. */
     @ParameterizedTest

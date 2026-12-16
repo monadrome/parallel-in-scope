@@ -1,16 +1,19 @@
 package io.github.monadrome.parallelinscope;
 
+import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.stream.Collectors;
@@ -48,6 +51,17 @@ final class PreparedStates {
     static TaskExecutionContext singleTaskContext(String name) {
         return new TaskExecutionContext(
                 singleTaskScope(name), 0, Ticker.systemTicker().read());
+    }
+
+    /** Pauses context restoration after user code exits and before its result reaches the future. */
+    static TransmittableThreadLocal<String> pauseAfterExecution(CountDownLatch exited, CountDownLatch publish) {
+        return new TransmittableThreadLocal<String>() {
+            @Override
+            protected void afterExecute() {
+                exited.countDown();
+                Uninterruptibles.awaitUninterruptibly(publish);
+            }
+        };
     }
 
     /** A source that records the listener, then lets a checked exception escape registration. */
@@ -121,10 +135,19 @@ final class PreparedStates {
     /** {@link #batchOver(CancellationToken, List)} with an explicit close grace. */
     static <T> TaskBatch<T> batchOver(
             CancellationToken token, List<? extends ListenableFuture<T>> elements, @Nullable Duration closeGrace) {
+        return batchOver(token, elements, closeGrace, Futures.immediateVoidFuture());
+    }
+
+    /** An element batch with a separately controlled submission signal. */
+    static <T> TaskBatch<T> batchOver(
+            CancellationToken token,
+            List<? extends ListenableFuture<T>> elements,
+            @Nullable Duration closeGrace,
+            ListenableFuture<?> submission) {
         List<Task<T>> views = elements.stream()
                 .map(element -> Task.of("batch", token, element))
                 .collect(Collectors.toList());
-        return TaskBatch.of(ExecutionExitTracker.empty(), Futures.immediateVoidFuture(), views, token, closeGrace);
+        return TaskBatch.of(ExecutionExitTracker.empty(), submission, views, token, closeGrace);
     }
 
     /**
