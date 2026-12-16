@@ -122,7 +122,11 @@ final class AdoptedSource {
         }
     }
 
-    /** A source that declined cancellation keeps its execution slot until it settles. */
+    /**
+     * Runs {@code release} on confirmed settlement. Registration may throw after retaining or
+     * invoking the callback, so the action must be idempotent. Recheck before rethrowing so an
+     * exit during registration is still observed.
+     */
     private void releaseWhenSettled(Runnable release) {
         if (source.isDone()) {
             release.run();
@@ -186,7 +190,10 @@ final class AdoptedSource {
      * completes it as cancelled after the source already settled.
      */
     private final class Mirror extends AbstractFuture<Object> {
-        /** Returns whether the handoff failure won the race with cancellation or inline delivery. */
+        /**
+         * Publishes the listener registration error as a {@link SubmissionException}. Returns
+         * true only if this failure won the race with cancellation or inline delivery.
+         */
         boolean rejectConnection(Throwable failure) {
             return setException(new SubmissionException(failure));
         }
