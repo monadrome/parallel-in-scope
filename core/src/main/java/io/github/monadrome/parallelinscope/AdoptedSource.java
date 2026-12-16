@@ -93,9 +93,13 @@ final class AdoptedSource {
         }
         // The mirror propagates cancellation once, including when startup already cancelled it.
         mirror.cancel(true);
-        if (record == null) {
-            return;
+        if (record != null) {
+            releaseWhenSettled(record);
         }
+    }
+
+    /** A source that declined cancellation keeps its execution slot until it settles. */
+    private void releaseWhenSettled(ExecutionRecord record) {
         if (source.isDone()) {
             record.exited();
             return;
