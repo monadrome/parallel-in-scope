@@ -1009,7 +1009,11 @@ final class TaskGroup<R> implements AutoCloseable {
             publishValues(decided);
         } catch (Throwable failure) {
             if (!values.isDone()) {
-                values.cancel(false);
+                try {
+                    values.cancel(false);
+                } catch (Throwable listenerFailure) {
+                    suppressCleanupFailure(failure, listenerFailure);
+                }
             }
             logValuesFailure(failure);
         }
