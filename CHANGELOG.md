@@ -74,6 +74,17 @@
 
 ### Fixed
 
+- A group now keeps the original startup error and requests interrupting cancellation of
+  every adopted future, even if cleaning up an earlier member fails. A throwing recovery
+  listener can no longer prevent the group from publishing completion.
+- If an adopted future throws while registering its completion listener after admission,
+  `runAll()` now returns the group result. A value, failure or cancellation already published
+  by the group member still wins. A finished source can still be delivering its value.
+  If the member is pending, it reports `SUBMISSION_REJECTED`, the group requests
+  cancellation of that source, and `AWAIT_ALL` continues with the other members. If your code
+  caught the registration exception around `runAll()`, check the member's
+  `failure().getCause()` after testing its failure kind. The runtime still needs evidence
+  that the source finished before it can confirm exit.
 - A batch now finishes reporting a rejection even if the executor attaches a completion
   listener that throws an `Error` and then rejects the task. A failed listener could
   previously leave `Par.map` waiting after its deadline or hide the original rejection.

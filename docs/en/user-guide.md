@@ -257,8 +257,8 @@ Group cancellation calls `cancel(true)` on unfinished sources. Cancelling one yo
 direct member cancellation and triggers fail-fast under the default policy. Success passes through
 and failure retains the original throwable in `FailureCause`.
 
-If a future throws while the group attaches its completion listener, an existing result or
-cancellation stands. Otherwise the member reports `SUBMISSION_REJECTED` and the group requests
+If a future throws while the group attaches its completion listener, the member keeps any
+result or cancellation it has already published. Otherwise the member reports `SUBMISSION_REJECTED` and the group requests
 `cancel(true)` on that source. Check the member failure's `getCause()` for the original error.
 Under `AWAIT_ALL` the remaining members still run. A source that refuses cancellation and all
 completion listeners can prevent the runtime from reaching quiescence.
