@@ -110,6 +110,26 @@ class CheckpointsDeadlineTest {
     }
 
     @Test
+    void zeroCallerTimeoutDoesNotRetryWhenTheEventArrivesJustAfterThePoll() {
+        AtomicInteger polls = new AtomicInteger();
+        CountDownLatch latch = new CountDownLatch(1) {
+            @Override
+            public boolean await(long timeout, TimeUnit unit) throws InterruptedException {
+                assertThat(timeout).isZero();
+                polls.incrementAndGet();
+                boolean ready = super.await(timeout, unit);
+                countDown();
+                return ready;
+            }
+        };
+
+        assertThat(Checkpoints.checkAwait(latch, Duration.ZERO)).isFalse();
+        assertThat(polls).hasValue(1);
+        assertThat(latch.getCount()).isZero();
+        assertThat(Checkpoints.checkAwait(latch, Duration.ZERO)).isTrue();
+    }
+
+    @Test
     void aTimedAdapterWhoseOwnTimeoutIsShorterReturnsAtItsTimeoutAndLeavesTheScopeRunning() throws Exception {
         MultiTaskContext scope = scope(LONG);
         long started = System.nanoTime();
