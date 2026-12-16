@@ -6,12 +6,19 @@ import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -28,8 +35,31 @@ class AdoptedSourceConnectionTest {
     private final ParRuntime runtime =
             ParRuntime.builder().register(WORKER, executor).build();
 
+    private final Logger logger = Logger.getLogger(AdoptedSource.class.getName());
+    private final List<Throwable> warnings = new ArrayList<>();
+    private final Handler capture = new Handler() {
+        @Override
+        public void publish(LogRecord record) {
+            if (record.getLevel() == Level.WARNING) {
+                warnings.add(record.getThrown());
+            }
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void close() {}
+    };
+
+    @BeforeEach
+    void captureWarnings() {
+        logger.addHandler(capture);
+    }
+
     @AfterEach
     void tearDown() {
+        logger.removeHandler(capture);
         runtime.close();
         executor.shutdownNow();
     }
@@ -38,6 +68,8 @@ class AdoptedSourceConnectionTest {
     @EnumSource(JoinPolicy.class)
     void refusedHandoffFailsOnlyThisMemberUntilThePolicyDecides(JoinPolicy policy) throws Exception {
         RefusingSource source = new RefusingSource();
+        AssertionError cancellationFailure = new AssertionError("listener failed during cancellation");
+        source.failDuringCancellation(cancellationFailure);
         AtomicInteger calls = new AtomicInteger();
 
         TaskGroupResult<Void> result = runtime.group("refused", TIMEOUT)
@@ -52,6 +84,7 @@ class AdoptedSourceConnectionTest {
         assertThat(source.isCancelled()).isTrue();
         assertThat(source.interrupted).isTrue();
         assertThat(source.cancellations).hasValue(1);
+        assertThat(warnings).containsExactly(cancellationFailure);
         if (policy == JoinPolicy.AWAIT_ALL) {
             assertThat(calls).hasValue(1);
             assertThat(result.resultOf(SIBLING).valueOrThrow()).isEqualTo(1);
@@ -77,6 +110,7 @@ class AdoptedSourceConnectionTest {
 
         TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
         assertThat(source.cancellations).hasValue(1);
+        assertThat(warnings).containsExactly(source.refusal);
         assertThat(source.isCancelled()).isTrue();
         assertThat(source.interrupted).isTrue();
         assertThat(result.executionExitConfirmed()).isTrue();
@@ -134,6 +168,11 @@ class AdoptedSourceConnectionTest {
         assertThat(result.resultOf(SOURCE).failure()).hasCauseReference(source.refusal);
         assertThat(source.cancelRequests).hasValue(1);
         assertThat(source.registrations).hasValue(2);
+        if (retainedThenThrew) {
+            assertThat(warnings).containsExactly(source.refusal);
+        } else {
+            assertThat(warnings).isEmpty();
+        }
         assertThat(result.executionExitConfirmed()).isFalse();
         assertThat(result.unexitedExecutions()).containsEntry("source", 1);
         runtime.close();
@@ -171,6 +210,14 @@ class AdoptedSourceConnectionTest {
         final IllegalStateException refusal = new IllegalStateException("listener refused");
         final AtomicInteger cancellations = new AtomicInteger();
         volatile boolean interrupted;
+
+        void failDuringCancellation(AssertionError failure) {
+            super.addListener(
+                    () -> {
+                        throw failure;
+                    },
+                    MoreExecutors.directExecutor());
+        }
 
         @Override
         public void addListener(Runnable listener, Executor executor) {
