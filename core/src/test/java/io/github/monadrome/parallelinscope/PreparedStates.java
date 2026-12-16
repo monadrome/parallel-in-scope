@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import com.google.common.base.Ticker;
+import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
@@ -10,6 +11,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +48,22 @@ final class PreparedStates {
     static TaskExecutionContext singleTaskContext(String name) {
         return new TaskExecutionContext(
                 singleTaskScope(name), 0, Ticker.systemTicker().read());
+    }
+
+    /** A source that records the listener, then lets a checked exception escape registration. */
+    static ListenableFuture<Void> failingSignal(SettableFuture<Void> signal, Exception failure) {
+        return new SimpleForwardingListenableFuture<Void>(signal) {
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                super.addListener(listener, executor);
+                throwUnchecked(failure);
+            }
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <E extends Throwable> void throwUnchecked(Throwable failure) throws E {
+        throw (E) failure;
     }
 
     /** Binds the token to one never-completing task future and returns it. */
