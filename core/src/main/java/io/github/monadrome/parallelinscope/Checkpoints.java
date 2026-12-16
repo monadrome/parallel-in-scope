@@ -765,9 +765,13 @@ public final class Checkpoints {
             return new Wait(token, window, callerDeadline, timed);
         }
 
+        private long callerRemainingNanos() {
+            return callerDeadline == UNBOUNDED ? UNBOUNDED : Math.max(0L, callerDeadline - System.nanoTime());
+        }
+
         /** The next JDK wait: the shorter of the caller's time left and the scope's deadline. */
         long nextNanos() {
-            long caller = callerDeadline == UNBOUNDED ? UNBOUNDED : Math.max(0L, callerDeadline - System.nanoTime());
+            long caller = callerRemainingNanos();
             CancellationToken current = token;
             long deadline = current == null ? UNBOUNDED : current.remaining().toNanos();
             return Math.min(caller, deadline);
@@ -782,7 +786,7 @@ public final class Checkpoints {
          *     another cancellation is already committed
          */
         boolean ended() {
-            boolean callerLimitReached = callerDeadline != UNBOUNDED && System.nanoTime() - callerDeadline >= 0;
+            boolean callerLimitReached = callerRemainingNanos() == 0;
             CancellationToken current = token;
             boolean deadlineExpired = current != null && commitExpiredDeadline(current);
             if (callerLimitReached) {
