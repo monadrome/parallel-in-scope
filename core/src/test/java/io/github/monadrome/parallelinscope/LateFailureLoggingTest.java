@@ -12,14 +12,17 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -111,31 +114,25 @@ class LateFailureLoggingTest {
 
     @Test
     void blockingAdapterAcknowledgementAfterKernelInterruptIsNotAWarning() throws Exception {
-        // A request-source cancellation has no clock, so only an interrupt can wake the adapter;
-        // the translated interrupt is the acknowledgement's cause.
-        ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<>(1);
         SettableFuture<Void> disconnect = SettableFuture.create();
-        CountDownLatch waiting = new CountDownLatch(1);
-        Thread canceller = new Thread(() -> {
-            try {
-                waiting.await();
-                Thread.sleep(50L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+        CountDownLatch cancelled = new CountDownLatch(1);
+        ArrayBlockingQueue<Integer> empty = onPoll(() -> executor.execute(() -> {
             disconnect.set(null);
-        });
-        canceller.start();
+            cancelled.countDown();
+        }));
         TaskBatchResult<Integer> batch = par.map(
                 Collections.singletonList(1),
                 i -> {
-                    waiting.countDown();
-                    return Checkpoints.checkTake(empty);
+                    try {
+                        return Checkpoints.checkTake(empty);
+                    } finally {
+                        // The wait hook can interrupt before the cancellation reaches the future.
+                        Verify.verify(Uninterruptibles.awaitUninterruptibly(cancelled, 5, TimeUnit.SECONDS));
+                    }
                 },
                 BatchOptions.timeout("take", Duration.ofSeconds(5))
                         .cancelOn(disconnect)
                         .closeGrace(Duration.ofSeconds(2)));
-        canceller.join();
 
         TerminationAssertions.assertScopeCancelled(batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
         LogRecord record = singleRecord();
@@ -143,6 +140,39 @@ class LateFailureLoggingTest {
         assertThat(record.getThrown())
                 .isInstanceOf(CheckpointCancellation.class)
                 .hasCauseInstanceOf(InterruptedException.class);
+    }
+
+    @Test
+    void blockingAdapterAcknowledgementBeforeFutureCancellationIsNotALateFailure() throws Exception {
+        MultiTaskContext scope = PreparedStates.singleTaskScope("take");
+        CountDownLatch polling = new CountDownLatch(1);
+        ArrayBlockingQueue<Integer> empty = onPoll(polling::countDown);
+        ExecutionPhaseHintFuture<Integer> future = TaskSubmissions.prepare(
+                new TaskExecutionContext(scope, 0, System.nanoTime()), () -> Checkpoints.checkTake(empty));
+        Future<?> run = executor.submit(future);
+        assertThat(polling.await(5, TimeUnit.SECONDS)).isTrue();
+        // Leave the token unbound so only the wait hook interrupts the execution.
+        scope.cancellationToken().cancelFromCaller();
+        run.get(5, TimeUnit.SECONDS);
+
+        assertThatThrownBy(future::get)
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(CheckpointCancellation.class)
+                .hasRootCauseInstanceOf(InterruptedException.class);
+        TerminationAssertions.assertCancelled(
+                Task.settleTermination("take", scope.cancellationToken(), future),
+                CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+        assertThat(records).isEmpty();
+    }
+
+    private static ArrayBlockingQueue<Integer> onPoll(Runnable entered) {
+        return new ArrayBlockingQueue<Integer>(1) {
+            @Override
+            public @Nullable Integer poll(long timeout, TimeUnit unit) throws InterruptedException {
+                entered.run();
+                return super.poll(timeout, unit);
+            }
+        };
     }
 
     @Test
