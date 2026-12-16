@@ -942,6 +942,34 @@ class TaskGroupTest {
     }
 
     @Test
+    void anEmptyNestedGroupInheritsTheDeadlineWithoutKeepingACancellationLink() throws Exception {
+        ExecutorService executor = MoreExecutors.newDirectExecutorService();
+        try (ParRuntime global =
+                ParRuntime.builder().register(ParId.of("direct"), executor).build()) {
+            TaskExecutionContext parent = PreparedStates.singleTaskContext("parent");
+            TaskGroup<Void> group = TaskSubmissions.wrapScoped(
+                            parent, () -> global.groupDraft("empty", TIMEOUT).submitAll())
+                    .call();
+            Task<TaskGroupReport> completed = (Task<TaskGroupReport>) group.convergenceFuture();
+            TerminationAssertions.assertScopeSucceeded(
+                    Objects.requireNonNull(completed.get(2, TimeUnit.SECONDS)).termination());
+            assertThat(completed.deadlineNanos())
+                    .isEqualTo(parent.multiTaskContext().cancellationToken().deadlineNanos());
+
+            // A queued continuation shares the group's token. Cancelling it must stay caller-attributed.
+            List<Runnable> queued = new ArrayList<>();
+            Task<String> continuation = completed.transform(TaskGroupReport::groupName, queued::add);
+            assertThat(queued).hasSize(1);
+            parent.multiTaskContext().cancellationToken().cancel();
+            assertThat(continuation.cancel(false)).isTrue();
+            TerminationAssertions.assertCancelled(
+                    Objects.requireNonNull(continuation.termination()), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void emptyGroupCompletesImmediatelyAndSubmitAfterCloseIsRejected() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
