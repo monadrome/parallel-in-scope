@@ -3,7 +3,10 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
 
+import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
@@ -11,7 +14,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 
 /**
  * Completion contract of {@link TaskGroup#valuesFuture()}:
@@ -28,6 +35,54 @@ class TaskGroupValuesFutureTest {
     private static final TaskKey<Integer> KEY_SECOND_INTEGER = TaskKey.named("second");
 
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedValuesConstructionCancelsValuesBeforeConvergenceEvenIfAListenerThrows(boolean listenerFails)
+            throws Exception {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        SettableFuture<Integer> source = SettableFuture.create();
+        try (ParRuntime global =
+                ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
+            TaskGroup<Void> group = global.groupDraft("values", TIMEOUT)
+                    .adopt(KEY_SECOND_INTEGER, source)
+                    .submitAll();
+            AtomicBoolean cancelledAtConvergence = new AtomicBoolean();
+            group.convergenceFuture()
+                    .addListener(
+                            () -> cancelledAtConvergence.set(
+                                    group.valuesFuture().isCancelled()),
+                            directExecutor());
+            AssertionError publication = new AssertionError("values unavailable");
+            AssertionError listener = new AssertionError("values listener failed");
+            if (listenerFails) {
+                group.valuesFuture()
+                        .addListener(
+                                () -> {
+                                    throw listener;
+                                },
+                                directExecutor());
+            }
+
+            // Settle on this thread so the fault is confined to constructing this group's values.
+            try (MockedStatic<GroupValues> factory = mockStatic(GroupValues.class)) {
+                factory.when(() -> GroupValues.of(any(), any(), any())).thenThrow(publication);
+                assertThat(source.set(7)).isTrue();
+            }
+            assertThat(group.valuesFuture().isCancelled()).isTrue();
+            assertThat(group.convergenceFuture().isDone()).isTrue();
+            assertThat(cancelledAtConvergence).isTrue();
+            if (listenerFails) {
+                assertThat(publication.getSuppressed()).containsExactly(listener);
+            } else {
+                assertThat(publication.getSuppressed()).isEmpty();
+            }
+            TerminationAssertions.assertScopeSucceeded(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
 
     @Test
     void aSuccessfulGroupPublishesItsOrderedValues() throws Exception {
