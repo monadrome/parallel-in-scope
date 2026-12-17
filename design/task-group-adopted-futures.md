@@ -100,7 +100,9 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   before publishing the outcome. The mirror MUST NOT directly copy an already-completed
   source because `setFuture` can bypass earlier listeners.
   If `addListener` throws after binding, the first outcome wins. A completed mirror MUST keep
-  its cancellation or delivered outcome. Otherwise the member MUST fail with
+  its cancellation or delivered outcome. The source can finish and release its execution
+  slot while the callback is still reading its value. Until the mirror publishes that value,
+  registration failure can still win. A pending member MUST fail with
   [`SUBMISSION_REJECTED`](task-group-submission.md#group-admission) retaining the registration
   error as the cause of `SubmissionException`. The group MUST apply its join policy and request
   `cancel(true)` on the rejected source. The error MUST NOT escape from `runAll()` or skip
