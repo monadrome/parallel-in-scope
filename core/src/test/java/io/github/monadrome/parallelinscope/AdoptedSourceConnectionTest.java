@@ -3,14 +3,22 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.google.common.util.concurrent.AbstractFuture;
+import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -145,6 +153,60 @@ class AdoptedSourceConnectionTest {
         assertThat(result.executionExitConfirmed()).isTrue();
         runtime.close();
         assertThat(runtime.awaitQuiescence(TIMEOUT)).isTrue();
+    }
+
+    @Test
+    void registrationCanFailWhileTheFinishedSourceIsStillDeliveringItsValue() throws Exception {
+        SettableFuture<String> finished = SettableFuture.create();
+        CountDownLatch registered = new CountDownLatch(1);
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        IllegalStateException refusal = new IllegalStateException("registration refused during delivery");
+        ListenableFuture<String> source = new SimpleForwardingListenableFuture<String>(finished) {
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                super.addListener(listener, executor);
+                registered.countDown();
+                if (!Uninterruptibles.awaitUninterruptibly(reading, 5, TimeUnit.SECONDS)) {
+                    throw new AssertionError("the callback never began reading the value");
+                }
+                throw refusal;
+            }
+
+            @Override
+            public @Nullable String get() throws InterruptedException, ExecutionException {
+                reading.countDown();
+                if (!release.await(10, TimeUnit.SECONDS)) {
+                    throw new AssertionError("the group waited for delivery after rejecting the member");
+                }
+                return super.get();
+            }
+        };
+
+        ExecutorService producer = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> delivery =
+                    producer.submit(() -> registered.await(5, TimeUnit.SECONDS) && finished.set("late delivery"));
+            TaskGroupResult<Void> result = runtime.group("delivery", TIMEOUT)
+                    .closeGrace(Duration.ZERO)
+                    .adopt(SOURCE, source)
+                    .runAll();
+
+            assertThat(finished.isDone()).isTrue();
+            assertThat(delivery.isDone()).isFalse();
+            assertThat(result.executionExitConfirmed()).isTrue();
+            TerminationAssertions.assertSubmissionFailure(
+                    result.resultOf(SOURCE).termination());
+            assertThat(result.resultOf(SOURCE).failure()).hasCauseReference(refusal);
+            release.countDown();
+            assertThat(delivery.get(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(result.resultOf(SOURCE).failure()).hasCauseReference(refusal);
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(TIMEOUT)).isTrue();
+        } finally {
+            release.countDown();
+            producer.shutdownNow();
+        }
     }
 
     @ParameterizedTest
