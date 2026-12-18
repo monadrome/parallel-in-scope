@@ -1,16 +1,16 @@
 # Dependabot reads this file from the repository's default branch. Maintainers must
-# sync this configuration to main; target-branch keeps generated PRs on dev/v0.6.0.
+# sync this configuration to main; target-branch keeps generated PRs on dev/v0.7.0.
 version: 2
 updates:
   - package-ecosystem: maven
     directory: /
-    target-branch: dev/v0.6.0
+    target-branch: dev/v0.7.0
     schedule:
       interval: daily
       time: "02:00"
   - package-ecosystem: maven
     directory: /demo
-    target-branch: dev/v0.6.0
+    target-branch: dev/v0.7.0
     schedule:
       interval: daily
       time: "02:00"
@@ -20,7 +20,7 @@ updates:
         update-types: [version-update:semver-major]
   - package-ecosystem: maven
     directory: /verification/maven-central-consumer
-    target-branch: dev/v0.6.0
+    target-branch: dev/v0.7.0
     schedule:
       interval: daily
       time: "02:00"
@@ -30,7 +30,7 @@ updates:
         update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
-    target-branch: dev/v0.6.0
+    target-branch: dev/v0.7.0
     schedule:
       interval: daily
       time: "02:00"
