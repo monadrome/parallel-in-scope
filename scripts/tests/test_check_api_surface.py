@@ -298,6 +298,14 @@ class MainTest(unittest.TestCase):
         self.commit("migration")
         self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 0)
 
+    def test_rewrapping_sentences_across_bullets_is_not_new_content(self):
+        start = "## [Unreleased]\n\n"
+        self.write("CHANGELOG.md", start + "- First change. Update docs.\n- Second change.\n")
+        self.base = self.commit("baseline")
+        self.write("CHANGELOG.md", start + "- First change.\n- Update docs. Second change.\n")
+        self.commit("move sentence")
+        self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
+
     def test_joining_existing_bullets_is_not_new_content(self):
         start = "## [Unreleased]\n\n"
         self.write("CHANGELOG.md", start + "- First change\n- Second change\n")
