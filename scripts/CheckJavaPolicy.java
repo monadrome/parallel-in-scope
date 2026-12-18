@@ -358,6 +358,18 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         }
     }
 
+    private static String routeFlags(CompilationUnitTree old, CompilationUnitTree now) {
+        var left = new RouteScanner();
+        var right = new RouteScanner();
+        left.scan(old, null);
+        right.scan(now, null);
+        var flags = new ArrayList<String>();
+        if (!left.primitives.equals(right.primitives)) flags.add("primitive");
+        if (!left.assertions.equals(right.assertions)) flags.add("assertions");
+        if (!old.toString().equals(now.toString())) flags.add("code");
+        return String.join(",", flags);
+    }
+
     private static void routes(String[] args) throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         var log = new DiagnosticCollector<JavaFileObject>();
@@ -368,15 +380,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             while (iter.hasNext()) {
                 var old = iter.next();
                 var now = iter.next();
-                var left = new RouteScanner();
-                var right = new RouteScanner();
-                left.scan(old, null);
-                right.scan(now, null);
-                var flags = new ArrayList<String>();
-                if (!left.primitives.equals(right.primitives)) flags.add("primitive");
-                if (!left.assertions.equals(right.assertions)) flags.add("assertions");
-                if (!old.toString().equals(now.toString())) flags.add("code");
-                System.out.println(String.join(",", flags));
+                System.out.println(routeFlags(old, now));
             }
             if (log.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR)) {
                 throw new IOException("could not parse Java route inputs");

@@ -66,32 +66,41 @@ def module_errors(name, pom, version, slf4j):
                 yield f"provider or bridge exported by library: {component}"
 
     if name in (".", "core"):
-        if pom.get("properties/java.release") != "8" or pom.get(".//requireJavaVersion/version") != "[25,)":
-            yield "preserve Java 8 production target and JDK 25 build floor"
-        if pom.xml.findall(".//plugin[artifactId='maven-shade-plugin']"):
-            yield "benchmark shading belongs outside the library"
-        if name == ".":
-            if [m.text for m in pom.xml.findall("modules/module")] != ["core"]:
-                yield "only core belongs in the default reactor"
-            if pom.get("profiles/profile[id='benchmarks']/modules/module") != "verification/benchmarks":
-                yield "keep benchmarks in their opt-in profile"
-            return
-        if pom.get("parent/version") != version or pom.get(".//configuration/release") != "8":
-            yield "core parent version or compiler release drift"
-        for dep in ("org.jspecify:jspecify", "org.slf4j:slf4j-api"):
-            if deps.get(dep, ("", ""))[1] != "compile":
-                yield f"{dep} must be compile visible"
-        if not slf4j.startswith("2.0.") or deps.get("org.slf4j:slf4j-jdk14") != (slf4j, "test"):
-            yield "use SLF4J 2.0 with the JDK bridge confined to tests"
-        args = " ".join(arg.text or "" for arg in pom.xml.findall(".//compilerArgs/arg")).split()
-        for flag in ("-Xplugin:ErrorProne", "-Xep:NullAway:ERROR", "-XepOpt:NullAway:OnlyNullMarked=true"):
-            if flag not in args:
-                yield f"missing compiler option {flag}"
-        for path in (".//excludes/exclude", ".//execution[id='lincheck-test']//includes/include"):
-            if "**/*LincheckTest.java" not in [e.text for e in pom.xml.findall(path)]:
-                yield f"missing Lincheck selection in {path}"
-        return
+        yield from library_errors(name, pom, version, slf4j)
+    else:
+        yield from consumer_errors(name, pom, version, slf4j)
 
+
+def library_errors(name, pom, version, slf4j):
+    deps = pom.dependencies
+    if pom.get("properties/java.release") != "8" or pom.get(".//requireJavaVersion/version") != "[25,)":
+        yield "preserve Java 8 production target and JDK 25 build floor"
+    if pom.xml.findall(".//plugin[artifactId='maven-shade-plugin']"):
+        yield "benchmark shading belongs outside the library"
+    if name == ".":
+        if [m.text for m in pom.xml.findall("modules/module")] != ["core"]:
+            yield "only core belongs in the default reactor"
+        if pom.get("profiles/profile[id='benchmarks']/modules/module") != "verification/benchmarks":
+            yield "keep benchmarks in their opt-in profile"
+        return
+    if pom.get("parent/version") != version or pom.get(".//configuration/release") != "8":
+        yield "core parent version or compiler release drift"
+    for dep in ("org.jspecify:jspecify", "org.slf4j:slf4j-api"):
+        if deps.get(dep, ("", ""))[1] != "compile":
+            yield f"{dep} must be compile visible"
+    if not slf4j.startswith("2.0.") or deps.get("org.slf4j:slf4j-jdk14") != (slf4j, "test"):
+        yield "use SLF4J 2.0 with the JDK bridge confined to tests"
+    args = " ".join(arg.text or "" for arg in pom.xml.findall(".//compilerArgs/arg")).split()
+    for flag in ("-Xplugin:ErrorProne", "-Xep:NullAway:ERROR", "-XepOpt:NullAway:OnlyNullMarked=true"):
+        if flag not in args:
+            yield f"missing compiler option {flag}"
+    for path in (".//excludes/exclude", ".//execution[id='lincheck-test']//includes/include"):
+        if "**/*LincheckTest.java" not in [e.text for e in pom.xml.findall(path)]:
+            yield f"missing Lincheck selection in {path}"
+
+
+def consumer_errors(name, pom, version, slf4j):
+    deps = pom.dependencies
     if pom.xml.find("parent") is not None or pom.xml.find(".//systemPath") is not None:
         yield "standalone consumers must resolve the library as an artifact"
     for elem in pom.xml.iter():
@@ -169,7 +178,11 @@ def ci_errors(branch):
             if marker not in script:
                 yield f"{name}: missing {marker}"
 
-    snapshot = workflows["snapshot"]
+    yield from snapshot_errors(workflows["snapshot"], branch)
+    yield from release_errors(workflows["release"])
+
+
+def snapshot_errors(snapshot, branch):
     triggers = snapshot["on"]
     if (branch not in triggers["push"]["branches"] or "workflow_dispatch" not in triggers
             or not any(" */3 * *" in s["cron"] for s in triggers["schedule"])
@@ -184,12 +197,16 @@ def ci_errors(branch):
                     for s in publish[gate + 1:deploy])
             and any("steps.deploy.outcome" in str(s.get("env", {})) for s in publish[deploy + 1:])):
         yield "snapshot must check metadata and verify the build before deploy, then report its outcome"
-    release = steps(workflows["release"])
+
+
+def release_errors(workflow):
+    release = steps(workflow)
     if not any('test "v$version" = "$RELEASE_TAG"' in s.get("run", "") for s in release):
         yield "release must verify the Maven version against the tag"
     for step in release:
         if "gh release create" in step.get("run", "") and "!contains(env.RELEASE_TAG, '-SNAPSHOT')" not in step.get("if", ""):
             yield "snapshot tags cannot create a release"
+
 
 def navigation(items):
     for item in items:
