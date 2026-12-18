@@ -1,5 +1,7 @@
 """Positive and negative cases for project policy and delivery classification."""
 
+from contextlib import redirect_stderr
+import io
 from pathlib import Path
 import runpy
 import subprocess
@@ -24,12 +26,16 @@ class ProjectPolicyTest(unittest.TestCase):
     def test_real_configuration_detects_mutations(self):
         read = project["read"]
         cases = [
+            ("core/pom.xml", "<artifactId>slf4j-api</artifactId>",
+             "<artifactId>slf4j-api</artifactId><optional>true</optional>", "compile visible"),
+            (".github/workflows/ci.yml", "python3 scripts/check-change-policy", "# python3 scripts/check-change-policy", "missing"),
             ("core/pom.xml", "OnlyNullMarked=true", "OnlyNullMarked=false", "compiler option"),
             ("core/pom.xml", "slf4j-jdk14", "slf4j-simple", "JDK bridge"),
             ("pom.xml", "<module>core", "<module>demo", "reactor"),
             ("demo/pom.xml", "<junit-jupiter.version>5.", "<junit-jupiter.version>6.", "JUnit 5"),
             ("integrations/pom.xml", "<spring.version>5.", "<spring.version>6.", "integration boundary"),
             (".github/dependabot.yml", "target-branch:", "old-target:", "Dependabot"),
+            (".github/workflows/ci.yml", "  verification-integrity:", "  verification-integrity:\n    continue-on-error: true", "integrity"),
             (".github/workflows/ci.yml", "8, 11, 17", "8, 17", "JDK matrix"),
             (".github/workflows/snapshot.yml", "steps.deploy.outcome", "steps.gate.outcome", "snapshot"),
             ("mkdocs/mkdocs.yml", "locale: zh", "locale: lost", "Chinese builds"),
@@ -94,6 +100,50 @@ class ChangePolicyTest(unittest.TestCase):
         self.assertNotIn("primitive", results["literal"])
         self.assertIn("code", results["added"])
 
+    def test_distinguish_javadoc_implementation_and_public_surface(self):
+        source = "public class Example { /** Old */ public int count() { return 0; } }"
+        cases = {"doc": (source, source.replace("Old", "New")),
+                 "body": (source, source.replace("return 0", "return 1")),
+                 "return": (source, source.replace("int", "long")),
+                 "implicit": ("public interface Step { void run(); }", "public interface Step {}"),
+                 "hidden": ("class Helper { public void old() {} }", "class Helper {}"),
+                 "literal": (source.replace("0", '"Old"'), source.replace("0", '"New"'))}
+        routes = change["java_routes"](cases)
+        self.assertNotIn("code", routes["doc"])
+        self.assertIn("code", routes["literal"])
+        self.assertIn("code", routes["body"])
+        self.assertNotIn("api", routes["body"])
+        self.assertNotIn("api", routes["hidden"])
+        for kind in ("return", "implicit"):
+            self.assertIn("api", routes[kind])
+            levels = {level for level, _ in change["classify"]("core/src/main/java/Example.java", "", "", routes[kind])}
+            self.assertIn("PR", levels)
+
+    def test_primitive_scope_and_full_assertions(self):
+        source = "class C { void a(){ %s } void b(){ %s } }"
+        sync = "synchronized(this) {}"
+        chain = "assertThat(x).isEqualTo(2);"
+        routes = change["java_routes"]({
+            "moved": (source % (sync, ""), source % ("", sync)),
+            "fluent": (source % (chain, ""), source % (chain.replace("2", "3"), "")),
+            "assert": (source % ("assert x;", ""), source % ("assert !x;", ""))})
+        self.assertIn("primitive", routes["moved"])
+        self.assertIn("assertions", routes["fluent"])
+        self.assertIn("assertions", routes["assert"])
+
+    def test_sensitive_paths_are_checked_in_intermediate_commits(self):
+        errors = change["commit_errors"]
+        with patch.dict(errors.__globals__, content=lambda *args: ""):
+            self.assertIn("sensitive", " ".join(errors("", "", {".env": "A"}, "test: intermediate")))
+
+    def test_only_visible_new_proposal_dispositions_count(self):
+        errors = change["history_errors"]
+        path = "design/proposal/P0001-case.md"
+        changes = {path: "D", "design/decision-log.md": "M", "design/AGENTS.md": "M"}
+        for record in ("<!-- proposal:P0001 -->", "~~" + "~\nproposal:P0001\n~~~", "proposal:P00010"):
+            with patch.dict(errors.__globals__, content=lambda *args: record, git=lambda *args: path):
+                self.assertIn("disposition", " ".join(errors("a", "b", changes)))
+
     def test_paths_and_waiver_boundaries(self):
         def levels(path, *flags):
             return {level for level, _ in change["classify"](path, "", "new", flags)}
@@ -105,12 +155,44 @@ class ChangePolicyTest(unittest.TestCase):
         self.assertIn("ERROR", levels(".env"))
         self.assertEqual(levels("README.md"), set())
 
+    def test_added_references_and_prose_diagnostics(self):
+        check = change["classify"]
+        old = "Previous line in README.md:42"
+        self.assertEqual(list(check("CHANGELOG.md", old, old + "\n- New release")), [])
+        for path, text in (("CHANGELOG.md", "See source.py:7"), ("verification/guide.md", "commit abc1223")):
+            self.assertIn("ERROR", {level for level, _ in check(path, "", text)})
+        self.assertIn("REVIEW", {level for level, _ in check("README.md", "", "Example canceled tasks.")})
+        self.assertEqual(list(check("README.md", "", "Example cancelled tasks.")), [])
+
+    def test_accepted_adr_cannot_be_retired_or_change_status_in_isolation(self):
+        errors = change["history_errors"]
+        path = "adr/0001-example.md"
+        def contents(rev, p):
+            return "- Status: Accepted" if rev == "old" else "- Status: Superseded"
+        with patch.dict(errors.__globals__, content=contents, git=lambda *args: path):
+            deleted = list(errors("old", "new", {path: "D", "design/decision-log.md": "M"}))
+            self.assertIn("Superseded", " ".join(deleted))
+            changed = list(errors("old", "new", {path: "M"}))
+            self.assertIn("route", " ".join(changed))
+            self.assertEqual(list(errors("old", "new", {path: "M", "design/AGENTS.md": "M"})), [])
+
+    def test_classification_of_new_adr_navigation_needs_explicit_review(self):
+        levels = {level for level, _ in change["classify"]("README.md", "", "[Decision](adr/0010-why.md)")}
+        self.assertIn("REVIEW", levels)
+
+    def test_rule_ids_cannot_be_reactivated(self):
+        errors = change["history_errors"]
+        old = "### S01 Retired\n"
+        with patch.dict(errors.__globals__, content=lambda rev, p: old if rev == "old" else "### S01 Reused\n"):
+            self.assertIn("retired", " ".join(errors("old", "new", {"refactoring-review/lenses/structure.md": "M"})))
+
     def test_governance_requires_both_commit_fields(self):
         policy = change["commit_errors"]
         files = {"verification/static-policy.md": "M"}
         text = "docs: describe policy\n\nMUST: check visible text"
-        self.assertIn("MUST NOT:", " ".join(policy("", "", files, text)))
-        self.assertEqual(list(policy("", "", files, text + "\nMUST NOT: count fenced examples")), [])
+        with patch.dict(policy.__globals__, content=lambda *args: ""):
+            self.assertIn("MUST NOT:", " ".join(policy("", "", files, text)))
+            self.assertEqual(list(policy("", "", files, text + "\nMUST NOT: count fenced examples")), [])
 
     def test_cross_document_link_needs_stable_heading_id(self):
         check = change["markdown_errors"]
@@ -122,6 +204,19 @@ class ChangePolicyTest(unittest.TestCase):
             doc.write_text('## Topic <a id="topic"></a>\n', encoding="utf-8")
             self.assertEqual(list(check("source.md", "", link)), [])
 
+    def test_major_annotation_processor_version_requires_review(self):
+        current = project["read"]("core/pom.xml")
+        major = current.replace("<errorprone.version>2.", "<errorprone.version>3.")
+        self.assertNotEqual(current, major)
+        self.assertTrue(change["dependency_review"](current, major))
+
+    def test_compiler_policy_is_enabled_for_pushes(self):
+        workflow = project["config"](".github/workflows/ci.yml")
+        commands = project["commands"](workflow["jobs"]["build"])
+        invocations = [line for line in commands.splitlines() if "check-adopt-compile-contract.py" in line]
+        self.assertTrue(invocations)
+        self.assertTrue(all("--base" in line for line in invocations))
+
     def test_dependency_upgrade_classification(self):
         def model(version):
             return f"""<project><dependencies><dependency><groupId>g</groupId>
@@ -130,6 +225,30 @@ class ChangePolicyTest(unittest.TestCase):
         self.assertFalse(review(model("1.0"), model("1.2")))
         self.assertTrue(review(model("1.0"), model("2.0")))
         self.assertTrue(review("<project/>", model("1.0")))
+
+    def test_git_preflight_uses_committed_targets_and_an_ancestor(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            def git(*args):
+                return subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+                                       "-c", "commit.gpgsign=false", *args], cwd=root, capture_output=True,
+                                      text=True, check=True).stdout.strip()
+            git("init", "-q")
+            doc = root / "target.md"
+            doc.write_text("## Title", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "test: example")
+            git("commit", "--allow-empty", "-qm", "test: other")
+            other = git("rev-parse", "HEAD")
+            git("checkout", "--detach", "HEAD^")
+            doc.write_text('## Title <a id="title"></a>', encoding="utf-8")
+            with patch.dict(change["git"].__globals__, ROOT=root):
+                errors = change["markdown_errors"]("source.md", "", "[Heading](target.md#title)", "HEAD")
+                self.assertIn("explicit heading", " ".join(errors))
+                with patch.object(sys, "argv", ["check-change-policy", "--base", other]), \
+                        redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                    change["main"]()
+                self.assertIn("ancestor", err.getvalue())
 
     def test_retirement_and_renumbering_use_parent_tree(self):
         with tempfile.TemporaryDirectory() as directory:

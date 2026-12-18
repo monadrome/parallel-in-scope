@@ -286,7 +286,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     }
 
     private String constant(ExpressionTree expression) {
-        if (expression instanceof LiteralTree literal && literal.getValue() instanceof String text) return text;
+        if (expression instanceof LiteralTree literal && literal.getValue() != null) return literal.getValue().toString();
         if (expression instanceof ParenthesizedTree parens) return constant(parens.getExpression());
         if (expression instanceof BinaryTree binary && binary.getKind() == Tree.Kind.PLUS) {
             String lhs = constant(binary.getLeftOperand());
@@ -295,11 +295,13 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         }
         if ((expression instanceof IdentifierTree || expression instanceof MemberSelectTree)
                 && trees.getElement(TreePath.getPath(unit(), expression)) instanceof VariableElement field
-                && field.getConstantValue() instanceof String text) return text;
+                && field.getConstantValue() != null) return field.getConstantValue().toString();
         return null;
     }
 
     private void checkMessage(ExpressionTree arg, boolean template) {
+        var type = trees.getTypeMirror(TreePath.getPath(unit(), arg));
+        if (type == null || !types.erasure(type).toString().equals("java.lang.String")) return;
         String message = constant(arg);
         if (message == null || message.isEmpty()) return;
         var token = java.util.regex.Pattern.compile("[A-Za-z_$][\\w.$]*").matcher(message);
@@ -391,10 +393,10 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
 
     private void checkDemoScript() throws IOException {
         var listed = new TreeSet<String>();
-        var command = java.util.regex.Pattern.compile("(?:^|\\s)-Dexec\\.mainClass=([\\w.$]+)(?=\\s|$)");
+        var command = java.util.regex.Pattern.compile("(?:^|[\\s;])['\"]?-Dexec\\.mainClass=['\"]?([\\w.$]+)['\"]?(?=[\\s;]|$)");
         for (String line : Files.readAllLines(root.resolve("demo/scripts/run-demos.sh"))) {
             var match = command.matcher(line.split("#", 2)[0]);
-            if (match.find()) listed.add(match.group(1));
+            while (match.find()) listed.add(match.group(1));
         }
         for (String main : listed) {
             if (!mains.contains(main)) {
@@ -433,31 +435,104 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
 
     // Compare compiler trees, including bodies, so a comment edit cannot trigger a
     // code-only route and an edit inside an existing synchronized block can.
-    private static class RouteScanner extends TreeScanner<Void, Void> {
+    private static class RouteScanner extends TreePathScanner<Void, Void> {
         final List<String> primitives = new ArrayList<>();
         final List<String> assertions = new ArrayList<>();
 
+        private String primitive(Tree tree) {
+            var scope = new ArrayDeque<String>();
+            for (Tree parent : getCurrentPath()) {
+                if (parent instanceof ClassTree type) scope.addFirst(type.getSimpleName().toString());
+                if (parent instanceof MethodTree method) scope.addFirst(method.getName() + "(" + method.getParameters() + ")");
+                if (parent instanceof IfTree branch) scope.addFirst("if " + branch.getCondition());
+            }
+            return scope + tree.toString();
+        }
+
+        @Override public Void visitAssert(AssertTree tree, Void p) {
+            assertions.add(tree.toString());
+            return super.visitAssert(tree, p);
+        }
+
+        private String assertion() {
+            TreePath path = getCurrentPath();
+            while (path.getParentPath() != null && path.getParentPath().getLeaf() instanceof MemberSelectTree select
+                    && select.getExpression() == path.getLeaf()
+                    && path.getParentPath().getParentPath().getLeaf() instanceof MethodInvocationTree call
+                    && call.getMethodSelect() == select) {
+                path = path.getParentPath().getParentPath();
+            }
+            return path.getLeaf().toString();
+        }
+
         @Override public Void visitSynchronized(SynchronizedTree tree, Void p) {
-            primitives.add(tree.toString());
+            primitives.add(primitive(tree));
             return super.visitSynchronized(tree, p);
         }
 
         @Override public Void visitMethod(MethodTree tree, Void p) {
-            if (tree.getModifiers().getFlags().contains(Modifier.SYNCHRONIZED)) primitives.add(tree.toString());
+            if (tree.getModifiers().getFlags().contains(Modifier.SYNCHRONIZED)) primitives.add(primitive(tree));
             return super.visitMethod(tree, p);
         }
 
         @Override public Void visitMemberReference(MemberReferenceTree tree, Void p) {
-            if (tree.getName().contentEquals("interrupt")) primitives.add(tree.toString());
+            if (tree.getName().contentEquals("interrupt")) primitives.add(primitive(tree));
             return super.visitMemberReference(tree, p);
         }
 
         @Override public Void visitMethodInvocation(MethodInvocationTree tree, Void p) {
             String name = tree.getMethodSelect() instanceof MemberSelectTree select
                     ? select.getIdentifier().toString() : tree.getMethodSelect().toString();
-            if (name.equals("interrupt") && tree.getArguments().isEmpty()) primitives.add(tree.toString());
-            if (name.matches("assert.*|fail|verify")) assertions.add(tree.toString());
+            if (name.equals("interrupt") && tree.getArguments().isEmpty()) primitives.add(primitive(tree));
+            if (name.matches("assert.*|fail|verify")) assertions.add(assertion());
             return super.visitMethodInvocation(tree, p);
+        }
+    }
+
+    // A compilation unit's pretty-printer preserves Javadoc. Printing its individual
+    // declarations drops documentation without interpreting comment-like strings.
+    private static List<String> declarations(CompilationUnitTree unit) {
+        var result = new ArrayList<String>();
+        result.add(String.valueOf(unit.getPackage()));
+        result.add(String.valueOf(unit.getModule()));
+        unit.getImports().forEach(t -> result.add(t.toString()));
+        unit.getTypeDecls().forEach(t -> result.add(t.toString()));
+        return result;
+    }
+
+    private static Set<String> publicSurface(CompilationUnitTree unit) {
+        var signatures = new TreeSet<String>();
+        for (Tree top : unit.getTypeDecls()) {
+            if (top instanceof ClassTree type && type.getModifiers().getFlags().contains(Modifier.PUBLIC)) {
+                addSignatures(signatures, String.valueOf(unit.getPackageName()), type);
+            }
+        }
+        return signatures;
+    }
+
+    private static void addSignatures(Set<String> signatures, String prefix, ClassTree type) {
+        String owner = prefix + "." + type.getSimpleName();
+        signatures.add(Arrays.asList(owner, type.getKind(), type.getModifiers(), type.getTypeParameters(),
+                type.getExtendsClause(), type.getImplementsClause(), type.getPermitsClause()).toString());
+        for (Tree member : type.getMembers()) {
+            var modifiers = switch (member) {
+                case ClassTree nested -> nested.getModifiers();
+                case MethodTree method -> method.getModifiers();
+                case VariableTree field -> field.getModifiers();
+                default -> null;
+            };
+            if (modifiers == null || modifiers.getFlags().contains(Modifier.PRIVATE)) continue;
+            if (type.getKind() != Tree.Kind.INTERFACE && type.getKind() != Tree.Kind.ANNOTATION_TYPE && Collections.disjoint(modifiers.getFlags(),
+                    Set.of(Modifier.PUBLIC, Modifier.PROTECTED))) continue;
+            if (member instanceof ClassTree nested) {
+                addSignatures(signatures, owner, nested);
+            } else if (member instanceof MethodTree method) {
+                var parameters = method.getParameters().stream().map(p -> p.getType().toString()).toList();
+                signatures.add(Arrays.asList(owner, modifiers, method.getName(), method.getTypeParameters(),
+                        method.getReturnType(), parameters, method.getThrows(), method.getDefaultValue()).toString());
+            } else if (member instanceof VariableTree field) {
+                signatures.add(Arrays.asList(owner, modifiers, field.getName(), field.getType()).toString());
+            }
         }
     }
 
@@ -469,7 +544,8 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         var flags = new ArrayList<String>();
         if (!left.primitives.equals(right.primitives)) flags.add("primitive");
         if (!left.assertions.equals(right.assertions)) flags.add("assertions");
-        if (!old.toString().equals(now.toString())) flags.add("code");
+        if (!declarations(old).equals(declarations(now))) flags.add("code");
+        if (!publicSurface(old).equals(publicSurface(now))) flags.add("api");
         return String.join(",", flags);
     }
 

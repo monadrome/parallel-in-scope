@@ -81,12 +81,14 @@ def check_document(path: Path) -> list[str]:
 
 def successor_errors(records):
     """An ADR replacing an active record must be newer and linked from the old header."""
+    records = {name: "\n".join(line for _, line in unfenced_lines(text)).split("\n## ", 1)[0]
+               for name, text in records.items()}
     for name, text in records.items():
         for field in re.findall(r"(?m)^- Supersedes: (.*(?:\n  .*)*)", text):
             for target in re.findall(r"\]\(([0-9]{4}-[^)]+\.md)\)", field):
                 if target >= name or target not in records:
                     yield f"adr/{name}: invalid superseded record {target}"
-                elif not any(name in ref for ref in re.findall(
+                elif not any(name in re.findall(r"\]\(([^)]+)\)", ref) for ref in re.findall(
                         r"(?m)^- (?:Partially superseded by|Superseded by): (.*(?:\n  .*)*)", records[target])):
                     yield f"adr/{target}: missing reverse successor link to {name}"
 
@@ -98,7 +100,7 @@ def main() -> int:
         for document in sorted(ADR_ROOT.glob("*.md")):
             if document.name != "AGENTS.md":
                 errors.extend(check_document(document))
-                records[document.name] = document.read_text(encoding="utf-8").split("\n## ", 1)[0]
+                records[document.name] = document.read_text(encoding="utf-8")
         errors.extend(successor_errors(records))
     if errors:
         print("ADR conformance failed:", file=sys.stderr)

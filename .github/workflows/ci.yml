@@ -144,13 +144,18 @@ jobs:
           java -jar verification/benchmarks/target/benchmarks.jar -foe true -f 0 -wi 0 -i 1 -r 50ms
 
       - name: Verify Java declarations, public examples and compiler diagnostics
+        env:
+          PREVIOUS_HEAD: ${{ github.event.before }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             BASE="$(git merge-base HEAD "origin/$GITHUB_BASE_REF")"
-            python3 scripts/check-adopt-compile-contract.py --base "$BASE"
+          elif git cat-file -e "$PREVIOUS_HEAD^{commit}" 2>/dev/null; then
+            BASE="$PREVIOUS_HEAD"
           else
-            python3 scripts/check-adopt-compile-contract.py
+            # Initial branch push or a previous tip outside the fetched history.
+            BASE="$(git rev-parse --verify HEAD^ 2>/dev/null || git rev-parse HEAD)"
           fi
+          python3 scripts/check-adopt-compile-contract.py --base "$BASE"
 
       - name: Verify registered race claims
         timeout-minutes: 30

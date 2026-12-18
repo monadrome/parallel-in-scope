@@ -272,6 +272,23 @@ class MainTest(unittest.TestCase):
                 self.commit("edit")
                 self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
 
+    def test_empty_markup_and_reflow_of_shared_lines_are_not_content(self):
+        initial = "## [Unreleased]\n\n- Set A\n  before running.\n- Set B\n  before running.\n"
+        self.write("CHANGELOG.md", initial)
+        self.base = self.commit("original")
+        for text in (initial+'<a id="unique"></a>', initial+"[](new.html)", initial.replace("A\n  ", "A ")):
+            self.write("CHANGELOG.md", text)
+            self.commit("format")
+            self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
+
+    def test_reversing_the_migration_direction_counts_as_new_text(self):
+        start = "## [Unreleased]\n\n"
+        self.write("CHANGELOG.md", start + "- Replace one with two.\n")
+        self.base = self.commit("baseline")
+        self.write("CHANGELOG.md", start + "- Replace two with one.\n")
+        self.commit("migration")
+        self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 0)
+
     def test_a_removal_without_a_changelog_update_fails(self):
         code, out, err, summary = self.run_check("evolving-base", "evolving-changed")
         self.assertEqual(code, 1, err)

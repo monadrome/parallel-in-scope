@@ -97,19 +97,24 @@ def markdown_files(root: Path) -> list[str]:
     )
 
 
+def line_violations(line: str):
+    if HASH_RETRIEVAL.search(line):
+        yield "hash-based retrieval"
+    if LINE_SUFFIX.search(line):
+        yield "line-number reference"
+    if COMMIT_HASH.search(line) or (DIGIT_HASH.search(line) and COMMIT_CONTEXT.search(line)):
+        yield "commit-hash reference"
+    if HISTORY_RETRIEVAL.search(line):
+        yield "git-history retrieval"
+
+
 def violations(root: Path) -> list[str]:
     found: list[str] = []
     for relative in markdown_files(root):
         text = (root / relative).read_text(encoding="utf-8")
         for number, line in enumerate(text.splitlines(), 1):
-            if HASH_RETRIEVAL.search(line):
-                found.append(f"{relative}:{number}: hash-based retrieval: {line.strip()}")
-            if LINE_SUFFIX.search(line):
-                found.append(f"{relative}:{number}: line-number reference: {line.strip()}")
-            if COMMIT_HASH.search(line) or (DIGIT_HASH.search(line) and COMMIT_CONTEXT.search(line)):
-                found.append(f"{relative}:{number}: commit-hash reference: {line.strip()}")
-            if HISTORY_RETRIEVAL.search(line):
-                found.append(f"{relative}:{number}: git-history retrieval: {line.strip()}")
+            for reason in line_violations(line):
+                found.append(f"{relative}:{number}: {reason}: {line.strip()}")
     return found
 
 
