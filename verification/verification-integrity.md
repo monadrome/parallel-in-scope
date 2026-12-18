@@ -22,6 +22,17 @@ so a returning bench is covered again.
 | V5 constant assertion | The head adds a constant-true/false or self-comparing assertion, including self-comparisons with trailing message or delta arguments. Existing occurrences are grandfathered by baseline subtraction. |
 | V6 owner-protection loss | A required `.github/CODEOWNERS` entry is absent or no longer contains `@monadrome`, a later matching rule removes that owner's effective coverage of a protected file (including an ownerless rule), or the file reaches GitHub's 3 MB loading limit. This rule has no exception mechanism. |
 
+The three reviewed contract renumberings from the 0.6.0 release also count as
+moves. C-0074 through C-0076 became C-0077 through C-0079 respectively.
+The checker pins both paths and the SHA-256 of each reviewed file before and
+after renumbering. Only the class declaration and tag changed in those pairs.
+For these six paths the reviewed comparison accepts Git's complete LF to CRLF
+checkout conversion. Mixed line endings and ordinary exact moves still compare
+the original bytes.
+A missing, pre-existing or changed destination leaves V1 active. A later test
+with the same name needs its own review. Matching the declaration text alone
+could mistake a string or comment for evidence of a rename.
+
 V3 resolves pytest aliases only while the imported name is not shadowed by a
 function-local binding, and retains every wildcard import source.
 
