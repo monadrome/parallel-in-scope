@@ -31,8 +31,9 @@
   task's scope is cancelled, to stop a call that does not respond to interruption. The abort runs
   at most once, on the cancelling thread, for every cancellation source; it runs at once if the
   scope is already cancelled; it ends with the registration or the task's execution. Abort
-  failures are logged at `DEBUG`, and a late failure from an execution whose abort ran is logged at
-  `DEBUG` instead of `WARN`. A task whose abort ran reads the scope's cancellation even if the
+  failures are logged at `DEBUG`. After an abort runs, a late failure is logged at `DEBUG`
+  unless it carries a suppressed exception, in which case it stays at `WARN`.
+  A task whose abort ran reads the scope's cancellation even if the
   aborted call then returned a value or threw an exception first; an `Error` stays a failure.
 
 ### Changed
