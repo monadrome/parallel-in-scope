@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -579,13 +580,13 @@ class ExecutorWaitGraphTest {
         int count = 6500;
         List<ExecutorIdentity> chain = new ArrayList<>();
         ImmutableSetMultimap.Builder<ExecutorIdentity, ParId> aliases = ImmutableSetMultimap.builder();
-        ImmutableSetMultimap.Builder<ExecutorIdentity, ExecutorIdentity> edges = ImmutableSetMultimap.builder();
+        ImmutableMap.Builder<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> edges = ImmutableMap.builder();
         for (int i = 0; i < count; i++) {
             ExecutorIdentity node = executor();
             chain.add(node);
             aliases.put(node, ParId.of("e" + i));
             if (i > 0) {
-                edges.put(chain.get(i - 1), node);
+                edges.put(chain.get(i - 1), ImmutableSet.of(node));
             }
         }
         ExecutorWaitGraph graph = new ExecutorWaitGraph(aliases.build(), new Announcements(announcements::add));
@@ -593,7 +594,7 @@ class ExecutorWaitGraphTest {
         assertThat(acyclic.dependencies()).hasSize(count - 1);
         assertThat(acyclic.cyclicComponents()).isEmpty();
 
-        edges.put(chain.get(count - 1), chain.get(count - 2));
+        edges.put(chain.get(count - 1), ImmutableSet.of(chain.get(count - 2)));
         ExecutorWaitReport cyclic = graph.analyze(edges.build());
         assertThat(cyclic.cyclicComponents())
                 .singleElement()

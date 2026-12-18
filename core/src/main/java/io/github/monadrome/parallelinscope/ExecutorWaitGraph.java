@@ -5,6 +5,7 @@ import static com.google.common.base.Verify.verifyNotNull;
 
 import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
+import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -48,11 +49,7 @@ final class ExecutorWaitGraph {
 
         Version(ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> targets) {
             this.targets = targets;
-            this.report = Suppliers.memoize(() -> {
-                ImmutableSetMultimap.Builder<ExecutorIdentity, ExecutorIdentity> pairs = ImmutableSetMultimap.builder();
-                targets.forEach(pairs::putAll);
-                return analyze(pairs.build());
-            });
+            this.report = Suppliers.memoize(() -> analyze(targets));
         }
 
         ImmutableSet<ExecutorIdentity> targetsOf(ExecutorIdentity from) {
@@ -140,13 +137,18 @@ final class ExecutorWaitGraph {
     }
 
     /** Projects a complete set of registered pairs without consulting the current version. */
-    ExecutorWaitReport analyze(ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
+    ExecutorWaitReport analyze(ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> edges) {
+        // Read the published adjacency sets directly. The transpose is needed only while
+        // finding components, so it can be reclaimed before allocating the detached pairs.
+        ImmutableList<ExecutorWaitReport.Component> components = cyclicComponents(edges);
         ImmutableList.Builder<ExecutorWaitReport.Dependency> dependencies = ImmutableList.builder();
-        for (Map.Entry<ExecutorIdentity, ExecutorIdentity> edge : edges.entries()) {
-            dependencies.add(
-                    new ExecutorWaitReport.Dependency(aliases.get(edge.getKey()), aliases.get(edge.getValue())));
-        }
-        return new ExecutorWaitReport(dependencies.build(), cyclicComponents(edges));
+        edges.forEach((from, targets) -> {
+            ImmutableSet<ParId> source = aliases.get(from);
+            for (ExecutorIdentity to : targets) {
+                dependencies.add(new ExecutorWaitReport.Dependency(source, aliases.get(to)));
+            }
+        });
+        return new ExecutorWaitReport(dependencies.build(), components);
     }
 
     private ImmutableList<ImmutableSet<ParId>> labels(List<ExecutorIdentity> nodes) {
@@ -163,7 +165,7 @@ final class ExecutorWaitGraph {
      * the dependencies between distinct members.
      */
     private static List<ExecutorIdentity> cycleThrough(
-            List<ExecutorIdentity> members, ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
+            List<ExecutorIdentity> members, ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> edges) {
         ExecutorIdentity start = members.get(0);
         if (members.size() == 1) {
             return ImmutableList.of(start);
@@ -174,7 +176,7 @@ final class ExecutorWaitGraph {
         frontier.add(start);
         while (!frontier.isEmpty()) {
             ExecutorIdentity node = frontier.remove();
-            for (ExecutorIdentity next : edges.get(node)) {
+            for (ExecutorIdentity next : edges.getOrDefault(node, ImmutableSet.of())) {
                 if (!inside.contains(next) || (node.equals(start) && next.equals(start))) {
                     continue;
                 }
@@ -200,7 +202,7 @@ final class ExecutorWaitGraph {
      * lone executor is cyclic only through a self-loop.
      */
     private ImmutableList<ExecutorWaitReport.Component> cyclicComponents(
-            ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> waits) {
+            ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> waits) {
         Map<ExecutorIdentity, ExecutorIdentity> roots = componentRoots(waits);
         // Neither depth-first finish order nor edge insertion order determines public ordering.
         Map<ExecutorIdentity, List<ExecutorIdentity>> groups = new LinkedHashMap<>();
@@ -213,7 +215,8 @@ final class ExecutorWaitGraph {
         ImmutableList.Builder<ExecutorWaitReport.Component> components = ImmutableList.builder();
         for (List<ExecutorIdentity> members : groups.values()) {
             ExecutorIdentity first = members.get(0);
-            if (members.size() > 1 || waits.containsEntry(first, first)) {
+            if (members.size() > 1
+                    || waits.getOrDefault(first, ImmutableSet.of()).contains(first)) {
                 components.add(new ExecutorWaitReport.Component(labels(members), labels(cycleThrough(members, waits))));
             }
         }
@@ -222,13 +225,18 @@ final class ExecutorWaitGraph {
 
     /** Groups endpoints by mutual reachability. Each root identifies exactly one component. */
     private static Map<ExecutorIdentity, ExecutorIdentity> componentRoots(
-            ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
+            ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> edges) {
         // Kosaraju's algorithm visits each edge in both directions. In reverse finish order,
         // the transpose can only reach this component or one already assigned. Both walks
         // are iterative and retain linear space even for a long chain of acyclic dependencies.
-        Traverser<ExecutorIdentity> forward = Traverser.forGraph(edges::get);
+        Traverser<ExecutorIdentity> forward = Traverser.forGraph(node -> edges.getOrDefault(node, ImmutableSet.of()));
         ImmutableList<ExecutorIdentity> finished = ImmutableList.copyOf(forward.depthFirstPostOrder(edges.keySet()));
-        ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> incoming = edges.inverse();
+        ArrayListMultimap<ExecutorIdentity, ExecutorIdentity> incoming = ArrayListMultimap.create();
+        edges.forEach((from, targets) -> {
+            for (ExecutorIdentity to : targets) {
+                incoming.put(to, from);
+            }
+        });
         Map<ExecutorIdentity, ExecutorIdentity> roots = new HashMap<>();
         ArrayDeque<ExecutorIdentity> frontier = new ArrayDeque<>();
         for (ExecutorIdentity root : finished.reverse()) {
