@@ -76,8 +76,10 @@ final class ExecutorWaitGraph {
     }
 
     /**
-     * Reads all targets before publishing any. An adopted source may have no declared producer.
-     * A failed read drops the entire admission and leaves execution unaffected.
+     * For a registered caller, reads indices from zero (inclusive) to {@code count} (exclusive)
+     * before publishing any dependency. Null targets (such as undeclared producers) and
+     * unregistered executors contribute no edge. If a read throws a runtime exception, the
+     * admission contributes nothing and the failure is reported asynchronously, best effort.
      */
     void record(@Nullable ExecutorIdentity from, int count, IntFunction<@Nullable ExecutorIdentity> targetAt) {
         if (from == null || !aliases.containsKey(from)) {
@@ -85,32 +87,32 @@ final class ExecutorWaitGraph {
         }
         try {
             Version version = verifyNotNull(current.get());
-            Set<ExecutorIdentity> added = null;
+            Set<ExecutorIdentity> candidateTargets = null;
             for (int index = 0; index < count; index++) {
                 ExecutorIdentity target = targetAt.apply(index);
                 if (target != null && missing(version, from, target)) {
-                    if (added == null) {
-                        added = new LinkedHashSet<>();
+                    if (candidateTargets == null) {
+                        candidateTargets = new LinkedHashSet<>();
                     }
-                    added.add(target);
+                    candidateTargets.add(target);
                 }
             }
-            if (added != null) {
-                install(version, from, added);
+            if (candidateTargets != null) {
+                install(version, from, candidateTargets);
             }
         } catch (RuntimeException failure) {
             announcements.deliver(() -> LOGGER.warn("Recording an executor dependency failed", failure));
         }
     }
 
-    private void install(Version version, ExecutorIdentity from, Set<ExecutorIdentity> added) {
+    private void install(Version version, ExecutorIdentity from, Set<ExecutorIdentity> candidateTargets) {
         // Edges only accumulate. A failed CAS can make a candidate redundant but never
         // invalidate the targets already read, so retries need no access to the submitting group.
-        while (!version.edges.get(from).containsAll(added)) {
+        while (!version.edges.get(from).containsAll(candidateTargets)) {
             ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> next =
                     ImmutableSetMultimap.<ExecutorIdentity, ExecutorIdentity>builder()
                             .putAll(version.edges)
-                            .putAll(from, added)
+                            .putAll(from, candidateTargets)
                             .build();
             if (current.compareAndSet(version, new Version(next))) {
                 return;
@@ -181,14 +183,14 @@ final class ExecutorWaitGraph {
     /**
      * The cyclic strongly connected components of {@code waits}, ordered by the registration order
      * of their first member. Two executors share a component exactly when each reaches the other; a
-     * lone executor is cyclic only through a self-loop. The implementation computes reachability
-     * once per node.
+     * lone executor is cyclic only through a self-loop.
      */
     private ImmutableList<ExecutorWaitReport.Component> cyclicComponents(
             ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> waits) {
         ImmutableGraph<ExecutorIdentity> graph = graphOf(waits);
         List<ExecutorIdentity> nodes = new ArrayList<>(aliases.keySet());
         nodes.retainAll(graph.nodes());
+        // Compute reachability once per node for all mutual-reachability checks.
         Map<ExecutorIdentity, Set<ExecutorIdentity>> reach = reachabilityByNode(graph);
         Set<ExecutorIdentity> assigned = new HashSet<>();
         ImmutableList.Builder<ExecutorWaitReport.Component> components = ImmutableList.builder();
