@@ -79,6 +79,8 @@ if [ "$code" -ne 0 ]; then
   fail "happy path: expected exit 0, got $code"
 elif [ "$(grep -c '^args:' "$FAKE_MVN_LOG")" -ne 1 ]; then
   fail "happy path: expected exactly one mvn invocation"
+elif ! grep -qF -- "-Dparallel-in-scope.publishedSnapshots=true" "$FAKE_MVN_LOG"; then
+  fail "happy path: remote snapshot resolution was not explicitly enabled"
 elif ! grep -qF -- "-f $consumer_dir/pom.xml" "$FAKE_MVN_LOG"; then
   fail "happy path: mvn did not build the consumer project"
 elif ! grep -qF -- "MAVEN_BASEDIR=$consumer_dir" "$FAKE_MVN_LOG"; then

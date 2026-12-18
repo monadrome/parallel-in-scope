@@ -117,6 +117,7 @@ jobs:
           sha256sum --check "$RUNNER_TEMP/installed.sha256"
           MAVEN_BASEDIR="$GITHUB_WORKSPACE/verification/maven-central-consumer" \
             mvn -B -ntp -f verification/maven-central-consumer \
+            -Dparallel-in-scope.expectedJar="$GITHUB_WORKSPACE/core/target/parallel-in-scope-$LIBRARY_VERSION.jar" \
             -Dparallel-in-scope.version="$LIBRARY_VERSION" clean test
           MAVEN_BASEDIR="$GITHUB_WORKSPACE/demo" \
             mvn -B -ntp -f demo \

@@ -37,6 +37,7 @@ rm -rf "$artifact_dir"
 for attempt in $(seq 1 12); do
   if mvn -B -ntp -U \
       -f "$consumer_dir/pom.xml" \
+      -Dparallel-in-scope.publishedSnapshots=true \
       -Dmaven.repo.local="$tmp_repo" \
       -Dparallel-in-scope.version="$version" \
       -Dtest=MavenCentralConsumerTest#publishedArtifactCanBeResolvedAndUsed \
