@@ -85,6 +85,7 @@ Stop and reclassify when scope crosses a gate.
 | Dependency/build | Run `python3 scripts/check-dependency-updates.py`, `mvn test` and the local runtime-consumer matrix. Apply Permissions for PRs. |
 | Public API, documented contract (including workflow/governance) or new mechanism | Apply Design Decisions and contract-derived verification. Require a PR unless confined to agent instructions or delivery rules. |
 | Cancellation, interruption, deadline, visibility, context propagation, executor binding or queue behavior | State invariants and interleavings, test every race with shared fixtures, run registered race checks and the full suite. Compilation or one green run cannot prove race safety. Require adversarial review and contract-derived verification. |
+| Open a new development line | Follow [development-line rollover](contributing/operations.md#development-line-rollover) before creating the branch. Apply all routes for the files carried over. |
 | Release, snapshot, merge into `main` or issue-runner delivery | Follow Permissions or the runner's `design/issue-automation.md` route exclusively. |
 
 For either route requiring [contract-derived verification](contributing/delivery.md#contract-derived-verification),

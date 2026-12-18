@@ -34,6 +34,28 @@ Read only the section matching the operation. This is not authorization to relea
   repositories unless an Actions event policy allows it; without that policy every
   newly opened pull request shows a Greetings `startup_failure`.
 
+## Development-line rollover <a id="development-line-rollover"></a>
+
+1. Compare the last development tip, published tag, default branch and prior rollover.
+   Account for release-only fixes, metadata and tests as well as development-only tooling.
+   Check the published tag's ancestry after integration. An ancestry-only merge cannot
+   prove that the release contents survived.
+2. Create the next line from the verified development tip. Preserve release changes on
+   the new line through the normal delivery path. Apply the
+   [ADR stability rule](../adr/AGENTS.md#file-and-status-rules) and route any hidden
+   regression reconciliation to a separate maintenance context. Verify that renumbered
+   cases still exist and retain their assertions.
+3. Update the tracked baseline, gate defaults, development snapshots, stable examples,
+   branch targets and contributor workflow copies. Run the baseline check and the
+   [refactoring maintenance checks](../refactoring-review/AGENTS.md#maintenance-rules)
+   when changing the review configuration. Verify the committed diff under the matching
+   delivery routes before requesting a merge.
+4. Compare the effective default-branch workflows, Dependabot targets and any
+   `DEV_BRANCH` override with [Current Development Line](#current-development-line).
+   List outstanding syncs and old-line PRs for the maintainer. A green development
+   push alone says nothing about scheduled jobs. Opening the line authorizes no
+   release, manual publication or edit to `main`.
+
 ## Issue Tracking
 
 - Maintainer work needs no issue. Record decisions in the implementing PR or, for direct
