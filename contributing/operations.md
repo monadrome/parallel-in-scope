@@ -23,9 +23,11 @@ Read only the section matching the operation. This is not authorization to relea
   `v0.7.0-SNAPSHOT` tag remains the manual publication path that bypasses this
   date gate; snapshot tags never create a GitHub Release.
 - CI and tag verification compare the jar loaded by the public consumer with
-  the library built from that checkout. Remote snapshots are disabled for
-  local builds. `scripts/verify-maven-central.sh` opts into remote resolution
-  with a fresh local repository to verify an already published artifact.
+  the library built from that checkout. The release workflow provides the
+  check even for earlier tags. The consumer POM disables its Central snapshot
+  repository by default. Local Maven settings can still supply other repositories.
+  `scripts/verify-maven-central.sh` opts into remote resolution with a fresh
+  local repository to verify an already published artifact.
 - The Snapshot run's summary claims publication only from the deploy step's
   successful outcome, never from the gate decision, and distinguishes a failed
   or skipped deploy from a skipped gate. It does not claim that Central already

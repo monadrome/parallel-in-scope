@@ -115,10 +115,27 @@ jobs:
       - name: Verify Java 8 consumers
         run: |
           sha256sum --check "$RUNNER_TEMP/installed.sha256"
-          MAVEN_BASEDIR="$GITHUB_WORKSPACE/verification/maven-central-consumer" \
-            mvn -B -ntp -f verification/maven-central-consumer \
-            -Dparallel-in-scope.expectedJar="$GITHUB_WORKSPACE/core/target/parallel-in-scope-$LIBRARY_VERSION.jar" \
-            -Dparallel-in-scope.version="$LIBRARY_VERSION" clean test
+          # A manually selected tag can predate the consumer's own byte check.
+          # Run a workflow-supplied witness alongside its tests in a disposable copy.
+          consumer="$(mktemp -d)"
+          cp -R verification/maven-central-consumer/{pom.xml,src} "$consumer/"
+          cat > "$consumer/src/test/java/LoadedLibraryTest.java" <<'JAVA'
+          import io.github.monadrome.parallelinscope.Par;
+          import java.nio.file.Files;
+          import java.nio.file.Paths;
+          import org.junit.jupiter.api.Test;
+
+          class LoadedLibraryTest {
+              @Test
+              void recordLoadedJar() throws Exception {
+                  Files.copy(Paths.get(Par.class.getProtectionDomain().getCodeSource().getLocation().toURI()),
+                          Paths.get(System.getProperty("loaded.jar")));
+              }
+          }
+          JAVA
+          MAVEN_BASEDIR="$consumer" mvn -B -ntp -f "$consumer" \
+            -Dloaded.jar="$consumer/loaded.jar" -Dparallel-in-scope.version="$LIBRARY_VERSION" clean test
+          cmp "$consumer/loaded.jar" "core/target/parallel-in-scope-$LIBRARY_VERSION.jar"
           MAVEN_BASEDIR="$GITHUB_WORKSPACE/demo" \
             mvn -B -ntp -f demo \
             -Dparallel-in-scope.version="$LIBRARY_VERSION" test
