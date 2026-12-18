@@ -9,7 +9,9 @@ The standalone `blocking-queues` implementation and tests belong to its separate
 
 ## Current Development Line <a id="current-development-line"></a>
 
-- All new work targets `dev/v0.7.0`, including agent pull requests; never develop on `main`.
+- All new work targets `dev/v0.7.0`, including agent pull requests. Only an explicitly
+  requested [rollover](contributing/operations.md#development-line-rollover) targets the
+  next line before the baseline moves. Never develop on `main`.
 - `.agents/project-baseline.json` is the checked source for the development line and upstream.
 - Run `git fetch origin` at task start, before each commit, and before each push.
   Before preparing changes to an existing PR or its branch, verify
@@ -85,6 +87,7 @@ Stop and reclassify when scope crosses a gate.
 | Dependency/build | Run `python3 scripts/check-dependency-updates.py`, `mvn test` and the local runtime-consumer matrix. Apply Permissions for PRs. |
 | Public API, documented contract (including workflow/governance) or new mechanism | Apply Design Decisions and contract-derived verification. Require a PR unless confined to agent instructions or delivery rules. |
 | Cancellation, interruption, deadline, visibility, context propagation, executor binding or queue behavior | State invariants and interleavings, test every race with shared fixtures, run registered race checks and the full suite. Compilation or one green run cannot prove race safety. Require adversarial review and contract-derived verification. |
+| Open a new development line | Follow [development-line rollover](contributing/operations.md#development-line-rollover) before creating the branch. Apply all routes for the files carried over. |
 | Release, snapshot, merge into `main` or issue-runner delivery | Follow Permissions or the runner's `design/issue-automation.md` route exclusively. |
 
 For either route requiring [contract-derived verification](contributing/delivery.md#contract-derived-verification),
@@ -179,12 +182,11 @@ for test selection, formatting, checks, static analysis, metrics and remote CI.
 
 ## Independent Review
 
-Every non-empty change gets an independent review before delivery: a reviewer other than the
-author covers the complete diff, including metadata. An agent-authored change is reviewed on a
-different model family than its author. A failed, timed-out, or unreadable review is blocked,
-not clean; confirmed findings are fixed in follow-up commits and re-reviewed. A code change gets
-the refactoring review in the [delivery rules](contributing/delivery.md) first. The project
-does not prescribe review tooling.
+Every non-empty change gets a fresh, read-only reviewer other than its author. Cover the
+complete diff, including metadata. For agent-authored work prefer reviewers from different
+model families. If they cannot meet the review requirements, follow the
+[reviewer fallback](contributing/delivery.md#reviewer-fallback). Run refactoring review first
+for code changes. Fix confirmed findings in follow-up commits and re-review them.
 
 ## Adversarial Review <a id="adversarial-review"></a>
 
@@ -197,10 +199,10 @@ completion.
 
 ## Verification And Completion <a id="verification-and-completion"></a>
 
-Complete the applicable local checks, reviews and delivery steps. Each required gate must pass,
-have a valid skip, or remain blocked by an external cause after a retry. Report blocked gates
-with their causes, fix failures caused by the change and name each decision made on the
-maintainer's behalf.
+Complete the applicable local checks, reviews and delivery steps. Only a pass or a valid
+skip satisfies a required gate. Follow [blocked delivery](contributing/delivery.md#blocked-delivery)
+for unresolved gates. Fix failures caused by the change and name each decision made on
+the maintainer's behalf.
 
 Local workflow defaults yield to [delivery rules](contributing/delivery.md) through cleanup.
 Skip metrics, ledger records and review archives unless explicitly requested for a scoped

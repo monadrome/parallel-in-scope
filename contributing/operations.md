@@ -56,6 +56,38 @@ Read only the section matching the operation. This is not authorization to relea
   repositories unless an Actions event policy allows it; without that policy every
   newly opened pull request shows a Greetings `startup_failure`.
 
+## Development-line rollover <a id="development-line-rollover"></a>
+
+1. Compare the last development tip, published tag, default branch and prior rollover.
+   Account for release-only fixes, metadata and tests as well as development-only tooling.
+   Check the published tag's ancestry after integration. An ancestry-only merge cannot
+   prove that the release contents survived.
+2. The optional issue runner defaults to the highest numbered remote development
+   branch. Before publishing the new branch, have the maintainer pause any active
+   runner or pin `ISSUE_AGENT_BASE_BRANCH` to the previous line until activation.
+   For a scheduled runner, set the pin in its active `$ISSUE_AGENT_HOME/config.env`
+   (default `~/.issue-agent/config.env`). Check the effective base in the job's
+   environment before publishing. An environment variable set only in the
+   installer's shell does not persist, and job variables override the file.
+   Create the requested branch from the verified development tip. For the rollover PR
+   only, use the fetched new branch as the development tip for ownership, rebase,
+   verification and review. Keep the normal path protections and maintainer merge
+   authority. Ordinary work moves when the baseline change lands. At that point
+   restore the runner's default or update its pin.
+3. Apply the [ADR stability rule](../adr/AGENTS.md#file-and-status-rules) and route any hidden
+   regression reconciliation to a separate maintenance context. Verify that renumbered
+   cases still exist and retain their assertions.
+4. Update the tracked baseline, gate defaults, development snapshots, stable examples,
+   branch targets and contributor workflow copies. Run the baseline check and the
+   [refactoring maintenance checks](../refactoring-review/AGENTS.md#maintenance-rules)
+   when changing the review configuration. Verify the committed diff under the matching
+   delivery routes before requesting a merge.
+5. Compare the effective default-branch workflows, Dependabot targets and any
+   `DEV_BRANCH` override with [Current Development Line](#current-development-line).
+   List outstanding syncs and old-line PRs for the maintainer. A green development
+   push alone says nothing about scheduled jobs. Opening the line authorizes no
+   release, manual publication or edit to `main`.
+
 ## Issue Tracking
 
 - Maintainer work needs no issue. Record decisions in the implementing PR or, for direct
