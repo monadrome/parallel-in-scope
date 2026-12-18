@@ -234,20 +234,20 @@ _WORKFLOW_SEPARATION_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     )
 )
 
-# The v0.6.0 release already used C-0074 through C-0076. It preserved these
-# three development tests as C-0077 through C-0079 with only class and tag IDs changed.
-_RELEASE_060_CONTRACT_RENAMES = frozenset(
-    (path, "V1", path)
-    for path in (
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0074ClosedAdmissionContractTest.java",
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0075RejectedAdoptedHandoffContractTest.java",
-        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0076AdoptedCancellationFailureContractTest.java",
+# The release assigned these three development IDs to other cases. A reviewed
+# renumbering must preserve the whole file except for its class and tag.
+_CONTRACT_DIR = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+_RELEASE_060_CONTRACT_RENAMES = {
+    f"{_CONTRACT_DIR}C{old}{subject}ContractTest.java": f"{_CONTRACT_DIR}C{new}{subject}ContractTest.java"
+    for old, new, subject in (
+        ("0074", "0077", "ClosedAdmission"),
+        ("0075", "0078", "RejectedAdoptedHandoff"),
+        ("0076", "0079", "AdoptedCancellationFailure"),
     )
-)
+}
 
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
-    _RELEASE_060_CONTRACT_RENAMES
-    | _WORKFLOW_SEPARATION_EXCEPTIONS
+    _WORKFLOW_SEPARATION_EXCEPTIONS
     | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
     | _TASK_STATE_REMOVAL_EXCEPTIONS
@@ -297,6 +297,7 @@ class TestFile:
     digest: str
     tests: tuple[TestCase, ...]
     markers: tuple[Violation, ...]
+    renumbered_digest: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -958,6 +959,17 @@ def is_protected_file(relative: str) -> bool:
     )
 
 
+def renumbered_digest(path: Path, text: str, target: str) -> str | None:
+    new_name = Path(target).stem
+    old_id, new_id = path.stem[1:5], new_name[1:5]
+    tag = f'@Tag("C-{old_id}")'
+    declaration = f"class {path.stem}"
+    if text.count(tag) != 1 or text.count(declaration) != 1:
+        return None
+    renamed = text.replace(tag, f'@Tag("C-{new_id}")').replace(declaration, f"class {new_name}")
+    return hashlib.sha256(renamed.encode("utf-8")).hexdigest()
+
+
 def scan_tests(root: Path) -> dict[str, TestFile]:
     files: dict[str, TestFile] = {}
     for relative, path in repository_files(root):
@@ -970,7 +982,11 @@ def scan_tests(root: Path) -> dict[str, TestFile]:
             raise CheckError(f"cannot read {path}: {error}") from error
         digest = hashlib.sha256(raw).hexdigest()
         if path.suffix == ".java":
-            files[relative] = scan_java(relative, text, digest)
+            java = scan_java(relative, text, digest)
+            if relative in _RELEASE_060_CONTRACT_RENAMES:
+                expected = renumbered_digest(path, text, _RELEASE_060_CONTRACT_RENAMES[relative])
+                java = dataclasses.replace(java, renumbered_digest=expected)
+            files[relative] = java
         elif path.suffix == ".py":
             files[relative] = scan_python(relative, text, digest)
         else:
@@ -978,7 +994,7 @@ def scan_tests(root: Path) -> dict[str, TestFile]:
     return files
 
 
-def exact_moves(base: dict[str, TestFile], head: dict[str, TestFile]) -> dict[str, str]:
+def preserved_moves(base: dict[str, TestFile], head: dict[str, TestFile]) -> dict[str, str]:
     base_only = set(base) - set(head)
     head_only = set(head) - set(base)
     base_hashes: dict[str, list[str]] = collections.defaultdict(list)
@@ -987,11 +1003,17 @@ def exact_moves(base: dict[str, TestFile], head: dict[str, TestFile]) -> dict[st
         base_hashes[base[path].digest].append(path)
     for path in sorted(head_only):
         head_hashes[head[path].digest].append(path)
-    return {
+    moves = {
         base_paths[0]: head_hashes[digest][0]
         for digest, base_paths in base_hashes.items()
         if len(base_paths) == 1 and len(head_hashes.get(digest, [])) == 1
     }
+    for path, target in _RELEASE_060_CONTRACT_RENAMES.items():
+        if path not in base_only or target not in head_only or path in moves or target in moves.values():
+            continue
+        if head[target].digest == base[path].renumbered_digest:
+            moves[path] = target
+    return moves
 
 
 def align_base_files(base: dict[str, TestFile], moves: dict[str, str]) -> dict[str, TestFile]:
@@ -1011,7 +1033,7 @@ def grouped_tests(file: TestFile) -> dict[str, list[TestCase]]:
 
 
 def compare_tests(base: dict[str, TestFile], head: dict[str, TestFile]) -> tuple[list[Violation], dict[str, TestFile]]:
-    moves = exact_moves(base, head)
+    moves = preserved_moves(base, head)
     aligned = align_base_files(base, moves)
     found: list[Violation] = []
     for path, file in base.items():

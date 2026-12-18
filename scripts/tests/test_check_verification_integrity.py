@@ -106,6 +106,34 @@ class JavaIntegrityTest(TreeTest):
         head = self.tree("head", {moved: JAVA_TEST})
         self.assertEqual(self.run_check(base, head)[0], 0)
 
+    def test_release_renumbering_requires_the_preserved_test(self):
+        folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+        for old, new, subject in [
+            ("0074", "0077", "ClosedAdmission"),
+            ("0075", "0078", "RejectedAdoptedHandoff"),
+            ("0076", "0079", "AdoptedCancellationFailure"),
+        ]:
+            name = f"C{old}{subject}ContractTest"
+            original = folder + name + ".java"
+            renamed = original.replace(old, new)
+            source = f'@Tag("C-{old}")\n' + JAVA_TEST.replace("SampleTest", name)
+            expected = source.replace(old, new)
+            base = self.tree(f"base-{old}", {original: source})
+            head = self.tree(f"preserved-{old}", {renamed: expected})
+            self.assertEqual(self.run_check(base, head)[0], 0)
+            for case, changes in [
+                ("missing", {}),
+                ("weakened", {renamed: expected.replace("assertTrue(value);", "")}),
+                ("different-oracle", {renamed: expected.replace("assertTrue", "assertFalse")}),
+                ("wrong-tag", {renamed: expected.replace(f"C-{new}", f"C-{old}")}),
+                ("unrelated", {renamed.replace(subject, "Other"): expected}),
+            ]:
+                with self.subTest(original=original, case=case):
+                    head = self.tree(f"{case}-{old}", changes)
+                    code, out, _ = self.run_check(base, head)
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"{original}: V1:", out)
+
     def test_deleting_or_renaming_one_test_case_fails(self):
         two_tests = JAVA_TEST.replace(
             "\n}\n", "    @Test\n    void other() {\n        assertNotNull(value);\n    }\n}\n"
