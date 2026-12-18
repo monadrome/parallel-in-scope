@@ -54,6 +54,7 @@ class PublicApiSurfaceTest {
             // type is part of the API just like a top-level one, so it is pinned here too.
             BASE_PACKAGE + ".Checkpoints$Registration",
             BASE_PACKAGE + ".ExecutorWaitReport$Component",
+            BASE_PACKAGE + ".ExecutorWaitReport$Dependency",
             BASE_PACKAGE + ".ParRuntime$Builder",
             BASE_PACKAGE + ".TaskId$GroupRun",
             BASE_PACKAGE + ".TaskId$Unit"));

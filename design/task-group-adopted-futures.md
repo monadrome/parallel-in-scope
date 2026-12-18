@@ -154,12 +154,10 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
 
 ### Observation compatibility
 
-- A6 When a producer `Par` is declared, the member unit's node takes that `Par`'s executor
-  identity and starvation-prone determination, and a nested `runAll()`'s waits are recorded
-  as-is per [task-graph.md](task-graph.md) P2–P5: an execution on executor A adopting a future
-  completed by A is a self-loop. The producer is a user-declared fact the library does not
-  verify; without a declaration the node has no executor and MUST NOT form edges. The producer
-  must belong to the same runtime.
+- A6 A nested `runAll()` MUST include the declared producer's registered executor in
+  [the admission](task-graph.md#admission-points), even if the source has completed.
+  The producer must belong to the same runtime. The library cannot verify the declaration.
+  Without one, the adopted member MUST NOT contribute an edge.
 - A7 Adoption MUST NOT wrap, submit, cancel (other than the source), or reorder tasks
   on the producer pool; when the source is queued on the waiter's own pool, the wait graph
   shows the self-loop, and the group ends `CANCELLED` with `DEADLINE_EXCEEDED` per its

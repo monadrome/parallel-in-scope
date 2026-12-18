@@ -12,7 +12,7 @@
   per entry (2026-10-30), both [retired](../design/decision-log.md#workload-screening). Also the
   `TaskType` declaration in [ADR 0001](0001-layered-cartesian-concurrency-testing.md) (its decision rule and L1 row); the
   optional `TaskType` declaration in [ADR 0005](0005-globalpar-executor-binding.md) rule 10
-- Partially superseded by: [ADR 0018](0018-executor-owned-queue-admission.md) (retained refusal option and warning)
+- Partially superseded by: [executor dependencies](../design/task-graph.md) (cycle warnings), [ADR 0018](0018-executor-owned-queue-admission.md) (retained refusal option and warning)
 
 ## Context
 
@@ -50,8 +50,8 @@ only to serve it.
    because neither consumer ever changed admission, queueing, rejection, cancellation, deadlines,
    or outcomes.
 2. Queue admission belongs to the executor ([ADR 0018](0018-executor-owned-queue-admission.md)).
-3. The executor wait graph's cycle warnings and the registration warnings stay delivered
-   on a runtime-owned thread, never on the admission thread.
+3. [Executor dependencies](../design/task-graph.md) are available on demand. Remaining
+   registration warnings use a runtime-owned thread.
 4. Pool-purpose checks belong to the application: a service that needs an IO pool can accept only
    an application type wrapping that pool's `Par`, so wiring the wrong pool fails to compile.
    Finding blocking calls on compute threads belongs to tools that observe the calls themselves,
@@ -116,3 +116,5 @@ Costs and risks:
 
 On 2026-12-18, ADR 0018 replaced the original decision to keep the refusal option
 and warn when a queue could not honor it.
+
+On 2026-12-18 the executor graph stopped issuing the cycle warnings previously listed here.

@@ -95,7 +95,6 @@ table.kv td code, table.kv th code { white-space: normal; }
 .tree .lane { margin: 4px 0 0 26px; }
 svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
 svg .node { fill: var(--card); stroke: var(--line); stroke-width: 2; }
-svg .node.prone { stroke: var(--run); }
 svg .node.cyc { stroke: var(--fail); stroke-width: 3; }
 svg .edge { fill: none; stroke: var(--muted); stroke-width: 2; }
 svg .edge.cyc { stroke: var(--fail); }
@@ -599,11 +598,11 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
 
 <!-- (e) Executor wait report -->
 <section class="card" id="wait-report" data-feature="F25 F02" aria-labelledby="wait-h">
-  <h2 id="wait-h">8. Executor wait report: spotting nested-pool deadlock risk</h2>
+  <h2 id="wait-h">8. Executor dependencies in nested calls</h2>
   <div class="tags"><span class="tag">F25 executorWaitReport</span><span class="tag">F02 ParId vs pool</span></div>
-  <p>Every runtime records which registered pools synchronously wait on which: a task running on pool A that calls
-  <code>map</code>, <code>mapAndCombine</code>, or <code>runAll</code> onto pool B waits from A to B, if B is
-  starvation-prone. A <code>ParId</code> is only a lookup key: <code>io</code> and <code>http</code> below name one pool,
+  <p>A task on executor A that selects B in a nested <code>map</code>, <code>mapAndCombine</code>,
+  <code>raceK</code> or <code>runAll</code> adds the dependency A → B at admission.
+  The ids <code>io</code> and <code>http</code> below name one pool,
   so the report shows them as one executor.</p>
   <div class="controls">
     <label>Calling task runs on<select id="w-from">
@@ -623,8 +622,7 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
   <div class="grid2">
     <div>
       <svg id="w-svg" viewBox="0 0 460 270" width="100%" role="img" aria-label="Executor wait graph"></svg>
-      <p class="note">Blue outline: starvation-prone (buffering queue). The cached pool hands off through a zero-capacity
-      queue, so waiting on it is never recorded.</p>
+      <p class="note">Try a call to the cached pool. Its direct handoff still contributes an edge.</p>
     </div>
     <div>
       <table class="kv" id="w-table" aria-label="Wait report"></table>
@@ -644,9 +642,9 @@ ParRuntime runtime = ParRuntime.builder()
 // in a test, on a dedicated runtime:
 service.handleRequest();
 assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></pre>
-  <p class="note">The report accumulates for the runtime's lifetime: it is a structural risk signal, not a deadlock proof.
-  The first cycle, a self-loop included, logs one SLF4J <code>WARN</code> from a runtime-owned thread. A component's
-  <code>toString()</code> is count-only. The report cannot see direct pool submissions, locks, unregistered executors,
+  <p class="note">Dependencies accumulate across requests. A cycle can include work that never ran.
+  Inspect <code>dependencies()</code> for all edges. The runtime emits no cycle warning.
+  The report cannot see direct pool submissions, locks, unregistered executors,
   or adopted futures without a producer <code>Par</code>. <code>ParId.of(value)</code> validates once: non-null,
   non-blank, used verbatim.</p>
   <p class="docs">Docs: <a href="reference/diagnostics/#observe-nested-work">Diagnostics: observe nested work</a></p>
@@ -680,9 +678,8 @@ assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></p
     <code>DiscardOldestPolicy</code>: they drop a task without running it or throwing, so its future would never complete.
     <code>AbortPolicy</code> (recorded as <code>SUBMISSION_REJECTED</code>) and <code>CallerRunsPolicy</code> (runs inline) are
     fine.</li>
-    <li>Register the physical pool. An executor the library cannot see through, such as a <code>listeningDecorator</code>
-    wrapper or <code>Executors.newSingleThreadExecutor()</code>, is accepted with a warning and blocking-risk detection
-    disabled for it. A buffering queue makes a pool starvation-prone; a zero-capacity handoff (a cached pool) does not.</li>
+    <li>Register the physical pool to expose its rejection policy. Opaque executors still participate
+    in the dependency graph.</li>
     <li>The executor's queue applies to all submissions. The general-purpose
     <code>DrainingBlockingQueue</code> and <code>ResizableBlockingQueue</code> live in the separate
     <code>io.github.monadrome:blocking-queues</code> artifact.</li>
@@ -1803,15 +1800,15 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
   /* ---------- 8. Executor wait report ---------- */
   (function waitReport() {
     var POOLS = [
-      { id: "ioPool", ids: ["io", "http"], prone: true, x: 100, y: 80 },
-      { id: "dbPool", ids: ["db"], prone: true, x: 360, y: 80 },
-      { id: "elasticPool", ids: ["elastic"], prone: false, x: 230, y: 215 }
+      { id: "ioPool", ids: ["io", "http"], x: 100, y: 80 },
+      { id: "dbPool", ids: ["db"], x: 360, y: 80 },
+      { id: "elasticPool", ids: ["elastic"], x: 230, y: 215 }
     ];
     var BY_ID = {};
     POOLS.forEach(function (p, i) { p.ids.forEach(function (id) { BY_ID[id] = i; }); });
-    var edges, lines, warned;
+    var edges, lines;
     function setName(p) { return "{" + POOLS[p].ids.join(", ") + "}"; }
-    function reset() { edges = []; lines = ["report created with the runtime; no waits recorded"]; warned = false; render(); }
+    function reset() { edges = []; lines = ["report created with the runtime; no dependencies recorded"]; render(); }
     function hasEdge(a, b) { return edges.some(function (e) { return e[0] === a && e[1] === b; }); }
     function components() {
       var index = 0, stack = [], idx = {}, low = {}, on = {}, out = [];
@@ -1853,14 +1850,9 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       var label = (from === "top" ? "top-level caller" : "task on " + from) + " calls map onto " + to;
       if (from === "top") { lines.push(label + ": no waiting pool, nothing recorded"); return; }
       var a = BY_ID[from], b = BY_ID[to];
-      if (!POOLS[b].prone) { lines.push(label + ": " + setName(b) + " hands off through a zero-capacity queue, so it is not starvation-prone; nothing recorded"); return; }
       if (hasEdge(a, b)) { lines.push(label + ": wait " + setName(a) + " → " + setName(b) + " already recorded"); return; }
       edges.push([a, b]);
-      lines.push(label + ": recorded wait " + setName(a) + " → " + setName(b) + (a === b ? " (one pool waiting on itself)" : ""));
-      if (!warned && components().length) {
-        warned = true;
-        lines.push("SLF4J WARN, logged once from a runtime-owned thread: the recorded waits form a cycle (deadlock risk)");
-      }
+      lines.push(label + ": recorded dependency " + setName(a) + " → " + setName(b) + (a === b ? " (self-loop)" : ""));
     }
     function render() {
       var comps = components();
@@ -1915,7 +1907,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
         add("path", { d: "M" + sx + "," + sy + " Q" + cx + "," + cy + " " + tx + "," + ty, "class": cls, "marker-end": marker });
       });
       POOLS.forEach(function (p, i) {
-        add("circle", { cx: p.x, cy: p.y, r: R, "class": "node" + (p.prone ? " prone" : "") + (cyc[i] ? " cyc" : "") });
+        add("circle", { cx: p.x, cy: p.y, r: R, "class": "node" + (cyc[i] ? " cyc" : "") });
         add("text", { x: p.x, y: p.y - 4, "text-anchor": "middle" }, p.id);
         add("text", { x: p.x, y: p.y + 13, "text-anchor": "middle" }, "{" + p.ids.join(", ") + "}");
       });
@@ -1924,7 +1916,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
         rows.push(["component " + (i + 1) + ": members()", "[" + c.map(setName).join(", ") + "]"]);
         rows.push(["component " + (i + 1) + ": cycle()", cycleOf(c).map(setName).join(" → ") + " → back to the start"]);
       });
-      rows.push(["Recorded waits", edges.length ? edges.map(function (e) { return setName(e[0]) + " → " + setName(e[1]); }).join("; ") : "none"]);
+      rows.push(["`dependencies()`", edges.length ? edges.map(function (e) { return setName(e[0]) + " → " + setName(e[1]); }).join("; ") : "none"]);
       fillTable($("w-table"), rows);
       writeLog($("w-log"), lines);
     }

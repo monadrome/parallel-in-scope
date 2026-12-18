@@ -86,7 +86,7 @@ Related decisions (load only when the task touches the corresponding decision ba
 
 | Document | Summary |
 |---|---|
-| [task-graph.md](task-graph.md) | Runtime executor wait graph; read when changing wait recording, cycle detection, or its reports |
+| [task-graph.md](task-graph.md) | Executor dependencies at admission, including the warning changes to ADRs 0016 and 0017. Read for recording, cycles and reports |
 | [task-identity.md](task-identity.md) | Unit and group-run identities (`TaskId`); read when minting or comparing task identities |
 
 Related decisions:

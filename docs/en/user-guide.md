@@ -27,8 +27,8 @@ Par databasePar = global.par(ParId.of("database"));
 `Par.id()` returns the lookup key. Two keys can share one physical executor, identified by
 object reference. `build()` freezes bindings and policies. `par(id)` rejects unknown keys.
 
-[Register physical pools](reference/executor-registration.md) so the runtime can detect
-blocking risks. Avoid rejection handlers that silently drop tasks. The application owns
+[Register physical pools](reference/executor-registration.md) so the runtime can inspect
+rejection policies. Avoid rejection handlers that silently drop tasks. The application owns
 queue cleanup and pool shutdown.
 
 ## Execute a batch <a id="batch"></a>
@@ -514,7 +514,9 @@ For partial results, [fold individual outcomes](#task-future-attribution). Group
 
 ## Diagnose problems
 
-For nested waits, [look for cycles](reference/diagnostics.md#observe-nested-work). For task
+For nested calls, inspect [executor dependencies and cycles](reference/diagnostics.md#observe-nested-work)
+with `runtime.executorWaitReport()`. The report includes handoff and opaque executors.
+A cycle can span requests and produces no automatic warning. For task
 duration and outcome, [read final observations](reference/diagnostics.md#completion-snapshots).
 [Configure a logging provider](reference/diagnostics.md#library-logging) to see warnings.
 

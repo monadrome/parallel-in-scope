@@ -1,7 +1,7 @@
 # Executor registration
 
 [Register the physical pool](../user-guide.md#build-the-execution-topology)
-so `ParRuntime` can check its rejection handler and identify waits that could starve workers.
+so `ParRuntime` can check its rejection handler.
 
 ## The Executor contract and rejection policies
 
@@ -17,9 +17,9 @@ the result waiting for a task that will never run.
 ## Visibility: register the physical pool
 
 `newFixedThreadPool` and `newCachedThreadPool` expose a `ThreadPoolExecutor`.
-`newSingleThreadExecutor`, Guava's `listeningDecorator` and `ForkJoinPool` hide
-the information needed to detect starvation. Registration accepts opaque executors
-with a warning. TTL wrappers allow inspection but cause double context capture.
+`newSingleThreadExecutor`, Guava's `listeningDecorator` and `ForkJoinPool` do
+not expose a `ThreadPoolExecutor` rejection handler. Registration accepts them
+silently. TTL wrappers allow inspection but cause double context capture and a warning.
 For one visible worker, construct the pool directly.
 
 ```java
@@ -27,12 +27,12 @@ ExecutorService reportPool = new ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
 ```
 
-## Starvation-prone pools
+## Interpreting a dependency
 
 Once the pool reaches `corePoolSize` it offers work to the queue before growing.
 A buffering queue can strand a child behind the workers waiting for it, even with
 a high `maximumPoolSize`. A zero-capacity `SynchronousQueue` cannot hold that
 child. If handoff fails, the pool tries to grow or invokes its rejection handler.
 
-The [executor wait report](diagnostics.md#observe-nested-work) records waits
-on pools with visible buffering capacity and warns when a cycle forms.
+The [executor wait report](diagnostics.md#observe-nested-work) includes both cases and
+executors whose queues are opaque. The application decides which dependencies warrant attention.

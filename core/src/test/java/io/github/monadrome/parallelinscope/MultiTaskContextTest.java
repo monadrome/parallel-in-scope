@@ -36,16 +36,16 @@ class MultiTaskContextTest {
                     MultiTaskContext.resolution(options.spec(), 3).executor(par));
 
             assertThat(context.effectiveParallelism()).isEqualTo(3);
-            assertThat(context.node().executor()).isSameAs(executor.identity());
-            assertThat(context.node().executorLabel()).isEqualTo("http");
-            assertThat(context.node().starvationProne()).isEqualTo(executor.starvationProne());
+            assertThat(context.executor()).isSameAs(executor.identity());
+            assertThat(context.parentExecutor()).isNull();
+            assertThat(context.name()).isEqualTo("io");
             assertThat(context.taskCount()).isEqualTo(3);
             assertThat(context.remaining().isNegative()).isFalse();
         }
     }
 
     @Test
-    void theUnitResolvesExactlyOneNodeCarryingItsOwnFacts() {
+    void theUnitKeepsItsOwnIdentityAndInheritsTheEarlierDeadline() {
         ManualClock clock = new ManualClock();
         MultiTaskContext parent = MultiTaskContext.resolve(MultiTaskContext.resolution(
                         BatchOptions.timeout("outer", Duration.ofSeconds(30)).spec(), 1)
@@ -59,18 +59,18 @@ class MultiTaskContextTest {
                         6)
                 .structuralParent(parent));
 
-        TaskNode node = child.node();
-        assertThat(child.node()).isSameAs(node);
-        assertThat(node.id()).isEqualTo(child.unitId());
-        assertThat(node.name()).isEqualTo("inner");
-        assertThat(node.taskCount()).isEqualTo(6);
-        assertThat(node.parallelism()).isEqualTo(4);
-        assertThat(node.budget()).isEqualTo(Duration.ofSeconds(20));
-        assertThat(node.executor()).isNull();
-        assertThat(node.starvationProne()).isFalse();
-        assertThat(child.structuralParentNode()).isSameAs(parent.node());
-        assertThat(parent.structuralParentNode()).isNull();
-        assertThat(node).isNotEqualTo(parent.node());
+        assertThat(child.unitId()).isNotEqualTo(parent.unitId());
+        assertThat(child.name()).isEqualTo("inner");
+        assertThat(child.taskCount()).isEqualTo(6);
+        assertThat(child.effectiveParallelism()).isEqualTo(4);
+        assertThat(child.remaining()).isEqualTo(Duration.ofSeconds(20));
+        assertThat(child.deadlineNanos()).isEqualTo(parent.deadlineNanos());
+        assertThat(child.executor()).isNull();
+        assertThat(child.parentExecutor()).isNull();
+        assertThat(child.structuralParent()).isSameAs(parent);
+        assertThat(parent.structuralParent()).isNull();
+        clock.advance(Duration.ofSeconds(2));
+        assertThat(child.remaining()).isEqualTo(Duration.ofSeconds(18));
     }
 
     @Test
@@ -144,10 +144,10 @@ class MultiTaskContextTest {
         assertThat(parent.taskCount()).isEqualTo(2);
         assertThat(parent.structuralParent()).isNull();
         assertThat(child.structuralParent()).isSameAs(parent);
-        assertThat(child.structuralParentNode()).isEqualTo(parent.node());
+        assertThat(child.unitId()).isNotEqualTo(parent.unitId());
         assertThat(child.cancellationToken()).isNotSameAs(parent.cancellationToken());
-        assertThat(child.node().executor()).isNull();
-        assertThat(child.node().executorLabel()).isNull();
+        assertThat(child.executor()).isNull();
+        assertThat(child.parentExecutor()).isNull();
     }
 
     /** Minimal executor identity object; no tasks are submitted by this test. */

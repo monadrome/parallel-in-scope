@@ -100,7 +100,7 @@ class NestedSamePoolAdmissionTest {
 
         assertThat(inner.termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);
         assertThat(inner.termination().value()).isNotEqualTo(outerThread.get());
-        assertThat(par.runtime().executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(par.runtime().executorWaitReport().cyclicComponents()).hasSize(1);
     }
 
     @Test
@@ -113,7 +113,7 @@ class NestedSamePoolAdmissionTest {
         FailureCause cause = inner.termination().failureCause();
         assertThat(cause).isNotNull();
         assertThat(cause.kind()).isEqualTo(FailureCause.Kind.SUBMISSION_REJECTED);
-        assertThat(par.runtime().executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(par.runtime().executorWaitReport().cyclicComponents()).hasSize(1);
     }
 
     @Test
@@ -126,6 +126,6 @@ class NestedSamePoolAdmissionTest {
         assertThat(inner.termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);
         assertThat(outerThread.get()).isNotNull();
         assertThat(inner.termination().value()).isEqualTo(outerThread.get());
-        assertThat(par.runtime().executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(par.runtime().executorWaitReport().cyclicComponents()).hasSize(1);
     }
 }

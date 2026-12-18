@@ -598,7 +598,7 @@ final class TaskGroup<R> implements AutoCloseable {
                     definition.joinPolicy());
             if (structuralParent != null) {
                 env.executorWaits()
-                        .record(structuralParent.node(), group.membersAndTerminal.size(), group::awaitedUnitAt);
+                        .record(structuralParent.executor(), group.membersAndTerminal.size(), group::targetAt);
             }
         } catch (Throwable failure) {
             cancelPrepared(states, terminal);
@@ -1163,8 +1163,8 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     /** Returns a member or terminal awaited by the caller; member-to-combine data flow adds no edge. */
-    private TaskNode awaitedUnitAt(int index) {
-        return membersAndTerminal.get(index).node();
+    private @Nullable ExecutorIdentity targetAt(int index) {
+        return membersAndTerminal.get(index).context.multiTaskContext().executor();
     }
 
     /** Internal per-run state of one frozen member or of the terminal combine. */
@@ -1252,11 +1252,6 @@ final class TaskGroup<R> implements AutoCloseable {
         private boolean callableReleased() {
             ExecutionPhaseHintFuture<Object> task = prepared;
             return task == null || task.callableReleased();
-        }
-
-        /** This member's unit as a task-graph node. */
-        private TaskNode node() {
-            return context.multiTaskContext().node();
         }
     }
 

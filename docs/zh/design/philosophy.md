@@ -84,16 +84,12 @@ for (Item item : items) {
 运行时把开头的等待记为 `shared-pool → shared-pool`。换成两个请求，这个问题更难看出来。
 请求甲占着 A 等 B，请求乙占着 B 等 A。单看任何一个请求都没有环，放进同一个 `ParRuntime` 的等待图里就有了。
 
-图只记录被等待的池可能把子任务排在阻塞线程后面的同步等待。缓冲队列能接收子任务，
-即使 `maximumPoolSize` 很大，池子也可能没有机会扩容。零容量的 `SynchronousQueue`
-无法交接时，池子只能尝试扩容或调用拒绝处理器。注册时要让库[看见物理池](../reference/executor-registration.md)。
+图记录嵌套调用在准入时选定的执行器。缓冲池可以把子任务排在等待它的线程后面，
+使用 `SynchronousQueue` 的池则需要直接交接。两种情况都可能形成自环，
+后果取决于[执行器策略](../reference/executor-registration.md)。
 
-新出现的有环强连通分量会触发异步 `WARN`。日志可能丢，报告会保留每个分量和其中一个具体的环。
-我会在测试里用独立的运行时，执行完请求后检查[等待报告](../reference/diagnostics.md#nested-observation)。
-
-```java
-assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
-```
+我会在测试里用独立的运行时，执行完请求后主动查看[依赖报告](../reference/diagnostics.md#nested-observation)。
+`dependencies()` 列出全部依赖，`cyclicComponents()` 给出有环分量和每个分量中的一个环。
 
 环里的节点是任务绑定的执行器。使用 `CallerRunsPolicy` 时，任务可能在另一个池子的线程上运行。
 这些等待未必同时发生，所以不能单凭报告拒绝一次提交。

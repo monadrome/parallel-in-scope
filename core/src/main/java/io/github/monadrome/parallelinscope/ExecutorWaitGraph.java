@@ -3,12 +3,11 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Verify.verifyNotNull;
 
+import com.google.common.base.Supplier;
+import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
-import com.google.common.collect.ImmutableTable;
-import com.google.common.collect.Table;
 import com.google.common.graph.Graph;
 import com.google.common.graph.GraphBuilder;
 import com.google.common.graph.Graphs;
@@ -17,6 +16,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,210 +27,125 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The executor waits-for graph one {@link ParRuntime} accumulates over its lifetime.
- *
- * <p>Nodes are the executors registered with the runtime, keyed by {@link ExecutorIdentity}. An
- * admission records an edge from the executor of the waiting unit to the executor of each unit it
- * synchronously waits for, when both are registered here and the awaited one is starvation-prone.
- * Edges only accumulate, so the graph is bounded by the square of the registered executors.
+ * Records dependencies between registered executor objects at nested admission. Each successful
+ * update publishes all of one admission's new edges together. Only readers analyze cycles.
  */
 final class ExecutorWaitGraph {
-
     private static final Logger LOGGER = LoggerFactory.getLogger(ExecutorWaitGraph.class);
 
     private final ImmutableSetMultimap<ExecutorIdentity, ParId> aliases;
-    private final ImmutableMap<ExecutorIdentity, Integer> registrationOrder;
     private final Announcements announcements;
-    private final AtomicReference<State> state;
+    private final AtomicReference<Version> current;
 
-    /**
-     * Creates an empty graph over the runtime's registrations.
-     *
-     * @param aliases every id each registered executor is registered under, in registration order
-     * @param announcements the runtime's delivery for cycle warnings
-     */
     ExecutorWaitGraph(ImmutableSetMultimap<ExecutorIdentity, ParId> aliases, Announcements announcements) {
         this.aliases = checkNotNull(aliases, "aliases cannot be null");
         this.announcements = checkNotNull(announcements, "announcements cannot be null");
-        ImmutableMap.Builder<ExecutorIdentity, Integer> order = ImmutableMap.builder();
-        int position = 0;
-        for (ExecutorIdentity identity : aliases.keySet()) {
-            order.put(identity, position++);
-        }
-        this.registrationOrder = order.build();
-        this.state = new AtomicReference<>(State.empty());
+        current = new AtomicReference<>(new Version(ImmutableSetMultimap.of()));
     }
 
-    /** Records that {@code waiter}'s execution synchronously waits for {@code awaited}. */
-    void record(@Nullable TaskNode waiter, TaskNode awaited) {
-        if (waiter == null) {
-            return;
+    /** A reader may finish analyzing an old version after another admission publishes a new one. */
+    private final class Version {
+        final ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges;
+        final Supplier<ExecutorWaitReport> report;
+
+        Version(ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
+            this.edges = edges;
+            this.report = Suppliers.memoize(() -> analyze(edges));
         }
-        ExecutorIdentity from = waiter.executor();
+    }
+
+    /** Records a nested batch, race or single task. A top-level call has no source. */
+    void record(@Nullable ExecutorIdentity from, @Nullable ExecutorIdentity to) {
+        record(from, to, null);
+    }
+
+    /** Records a batch and its optional terminal combine as peers of the same caller. */
+    void record(@Nullable ExecutorIdentity from, @Nullable ExecutorIdentity batch, @Nullable ExecutorIdentity combine) {
         if (from == null || !aliases.containsKey(from)) {
             return;
         }
-        ExecutorIdentity to = newWaitTarget(from, awaited, current().waits);
-        if (to == null) {
-            return;
+        // Keep repeated admissions on a single immutable read, without constructing a target list.
+        Version version = verifyNotNull(current.get());
+        if (missing(version, from, batch) || missing(version, from, combine)) {
+            record(from, 2, index -> index == 0 ? batch : combine);
         }
-        installOrAnnounce(ImmutableList.of(new Wait(from, to, waiter + " -> " + awaited)));
     }
 
-    /**
-     * Records that {@code waiter}'s execution synchronously waits for both {@code firstAwaited} and
-     * {@code secondAwaited}: the two-target form of {@link #record(TaskNode, int, IntFunction)}, so
-     * both new waits become visible together.
-     */
-    void record(@Nullable TaskNode waiter, TaskNode firstAwaited, TaskNode secondAwaited) {
-        if (waiter == null) {
-            return;
-        }
-        ExecutorIdentity from = waiter.executor();
-        if (from == null || !aliases.containsKey(from)) {
-            return;
-        }
-        Table<ExecutorIdentity, ExecutorIdentity, Wait> known = current().waits;
-        ExecutorIdentity first = newWaitTarget(from, firstAwaited, known);
-        ExecutorIdentity second = newWaitTarget(from, secondAwaited, known);
-        if (first == null && second == null) {
-            return;
-        }
-        ImmutableList.Builder<Wait> missing = ImmutableList.builder();
-        if (first != null) {
-            missing.add(new Wait(from, first, waiter + " -> " + firstAwaited));
-        }
-        if (second != null) {
-            missing.add(new Wait(from, second, waiter + " -> " + secondAwaited));
-        }
-        installOrAnnounce(missing.build());
+    private boolean missing(Version version, ExecutorIdentity from, @Nullable ExecutorIdentity to) {
+        return to != null && aliases.containsKey(to) && !version.edges.containsEntry(from, to);
     }
 
     /**
-     * Records one admission: {@code waiter}'s execution synchronously waits for every unit read through
-     * {@code awaitedAt} at indices {@code [0, awaitedCount)}. The accessor must be total over that
-     * range and return non-null units. A top-level admission, without a waiter, records nothing.
-     * The admission's new waits become visible together. A failure of the recording itself is
-     * reported asynchronously and never fails the admission; a failure while reading the units
-     * discards the whole admission.
+     * Reads all targets before publishing any. An adopted source may have no declared producer.
+     * A failed read drops the entire admission and leaves execution unaffected.
      */
-    void record(@Nullable TaskNode waiter, int awaitedCount, IntFunction<TaskNode> awaitedAt) {
-        if (waiter == null) {
-            return;
-        }
-        ExecutorIdentity from = waiter.executor();
+    void record(@Nullable ExecutorIdentity from, int count, IntFunction<@Nullable ExecutorIdentity> targetAt) {
         if (from == null || !aliases.containsKey(from)) {
             return;
         }
-        Table<ExecutorIdentity, ExecutorIdentity, Wait> known = current().waits;
-        List<Wait> missing = null;
         try {
-            for (int index = 0; index < awaitedCount; index++) {
-                TaskNode target = awaitedAt.apply(index);
-                ExecutorIdentity to = newWaitTarget(from, target, known);
-                if (to == null) {
-                    continue;
+            Version version = verifyNotNull(current.get());
+            Set<ExecutorIdentity> added = null;
+            for (int index = 0; index < count; index++) {
+                ExecutorIdentity target = targetAt.apply(index);
+                if (target != null && missing(version, from, target)) {
+                    if (added == null) {
+                        added = new LinkedHashSet<>();
+                    }
+                    added.add(target);
                 }
-                if (missing == null) {
-                    missing = new ArrayList<>(awaitedCount);
-                }
-                missing.add(new Wait(from, to, waiter + " -> " + target));
+            }
+            if (added != null) {
+                install(version, from, added);
             }
         } catch (RuntimeException failure) {
-            announcements.deliver(() -> LOGGER.warn("Reading executor wait units failed", failure));
-            return;
-        }
-        if (missing != null) {
-            installOrAnnounce(missing);
+            announcements.deliver(() -> LOGGER.warn("Recording an executor dependency failed", failure));
         }
     }
 
-    /**
-     * The executor of {@code target} when this admission records a new edge from {@code from} to
-     * it, or null when the target is ineligible for an edge or the edge is already known.
-     */
-    private @Nullable ExecutorIdentity newWaitTarget(
-            ExecutorIdentity from, TaskNode target, Table<ExecutorIdentity, ExecutorIdentity, Wait> known) {
-        ExecutorIdentity to = target.executor();
-        if (to == null || !target.starvationProne() || !aliases.containsKey(to) || known.contains(from, to)) {
-            return null;
-        }
-        return to;
-    }
-
-    private void installOrAnnounce(List<Wait> missing) {
-        try {
-            install(missing);
-        } catch (RuntimeException failure) {
-            announcements.deliver(() -> LOGGER.warn("Recording an executor wait failed", failure));
+    private void install(Version version, ExecutorIdentity from, Set<ExecutorIdentity> added) {
+        // Edges only accumulate. A failed CAS can make a candidate redundant but never
+        // invalidate the targets already read, so retries need no access to the submitting group.
+        while (!version.edges.get(from).containsAll(added)) {
+            ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> next =
+                    ImmutableSetMultimap.<ExecutorIdentity, ExecutorIdentity>builder()
+                            .putAll(version.edges)
+                            .putAll(from, added)
+                            .build();
+            if (current.compareAndSet(version, new Version(next))) {
+                return;
+            }
+            version = verifyNotNull(current.get());
         }
     }
 
-    /** The current snapshot. */
+    /** Returns both views of one immutable version, shared by readers until the next update. */
     ExecutorWaitReport report() {
-        return current().report;
+        Version version = verifyNotNull(current.get());
+        return verifyNotNull(version.report.get());
     }
 
-    private State current() {
-        return verifyNotNull(state.get());
-    }
-
-    private void install(List<Wait> missing) {
-        while (true) {
-            State current = current();
-            State next = current.with(missing, this);
-            if (next == current) {
-                return;
-            }
-            if (state.compareAndSet(current, next)) {
-                announceNewComponents(current, next);
-                return;
-            }
+    private ExecutorWaitReport analyze(ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
+        ImmutableList.Builder<ExecutorWaitReport.Dependency> dependencies = ImmutableList.builder();
+        for (Map.Entry<ExecutorIdentity, ExecutorIdentity> edge : edges.entries()) {
+            dependencies.add(
+                    new ExecutorWaitReport.Dependency(aliases.get(edge.getKey()), aliases.get(edge.getValue())));
         }
+        return new ExecutorWaitReport(dependencies.build(), cyclicComponents(edges));
     }
 
-    /** Announces exactly those components formed by the successful installation. */
-    private void announceNewComponents(State previous, State installed) {
-        for (ExecutorWaitReport.Component component : installed.componentsAbsentFrom(previous)) {
-            announcements.deliver(() -> LOGGER.warn(warning(component)));
+    private ImmutableList<ImmutableSet<ParId>> labels(List<ExecutorIdentity> nodes) {
+        ImmutableList.Builder<ImmutableSet<ParId>> result = ImmutableList.builder();
+        for (ExecutorIdentity node : nodes) {
+            result.add(aliases.get(node));
         }
-    }
-
-    private static String warning(ExecutorWaitReport.Component component) {
-        return "Potential executor deadlock: " + component
-                + ". A task execution on each of these starvation-prone pools synchronously waits for work"
-                + " queued on the next, so under load every worker of the cycle can wait for work queued"
-                + " behind itself. This is a wait structure the ParRuntime has observed at some point,"
-                + " not proof that the waits overlap or that threads are deadlocked now; see"
-                + " ParRuntime.executorWaitReport().";
-    }
-
-    private ExecutorWaitReport.Component component(
-            List<ExecutorIdentity> members,
-            Graph<ExecutorIdentity> graph,
-            Table<ExecutorIdentity, ExecutorIdentity, Wait> waits) {
-        List<ExecutorIdentity> cycle = cycleThrough(members, graph);
-        ImmutableList.Builder<ImmutableSet<ParId>> cycleIds = ImmutableList.builder();
-        ImmutableList.Builder<String> witnesses = ImmutableList.builder();
-        for (int index = 0; index < cycle.size(); index++) {
-            ExecutorIdentity source = cycle.get(index);
-            ExecutorIdentity target = cycle.get((index + 1) % cycle.size());
-            cycleIds.add(aliases.get(source));
-            Wait wait = waits.get(source, target);
-            witnesses.add(wait == null ? "" : wait.witness);
-        }
-        ImmutableList.Builder<ImmutableSet<ParId>> memberIds = ImmutableList.builder();
-        for (ExecutorIdentity member : members) {
-            memberIds.add(aliases.get(member));
-        }
-        return new ExecutorWaitReport.Component(
-                ImmutableSet.copyOf(members), memberIds.build(), cycleIds.build(), witnesses.build());
+        return result.build();
     }
 
     /**
      * The shortest cycle through the first member, restricted to the component. A lone member is
      * its own self-loop; a larger component skips the first member's self-loop so the cycle shows
-     * how the members wait on one another.
+     * the dependencies between distinct members.
      */
     private static List<ExecutorIdentity> cycleThrough(List<ExecutorIdentity> members, Graph<ExecutorIdentity> graph) {
         ExecutorIdentity start = members.get(0);
@@ -263,93 +178,6 @@ final class ExecutorWaitGraph {
         throw new AssertionError("strongly connected component without a cycle through " + start);
     }
 
-    /** One wait between two executors with the first pair of task units observed behind it. */
-    private static final class Wait {
-        final ExecutorIdentity from;
-        final ExecutorIdentity to;
-        final String witness;
-
-        Wait(ExecutorIdentity from, ExecutorIdentity to, String witness) {
-            this.from = from;
-            this.to = to;
-            this.witness = witness;
-        }
-    }
-
-    /** One immutable version of the graph and the report derived from it. */
-    private static final class State {
-        private static final State EMPTY = new State(
-                ImmutableTable.<ExecutorIdentity, ExecutorIdentity, Wait>of(),
-                ExecutorWaitReport.empty(),
-                ImmutableSet.<ImmutableSet<ExecutorIdentity>>of());
-
-        final ImmutableTable<ExecutorIdentity, ExecutorIdentity, Wait> waits;
-        final ExecutorWaitReport report;
-        final ImmutableSet<ImmutableSet<ExecutorIdentity>> componentKeys;
-
-        private State(
-                ImmutableTable<ExecutorIdentity, ExecutorIdentity, Wait> waits,
-                ExecutorWaitReport report,
-                ImmutableSet<ImmutableSet<ExecutorIdentity>> componentKeys) {
-            this.waits = waits;
-            this.report = report;
-            this.componentKeys = componentKeys;
-        }
-
-        static State empty() {
-            return EMPTY;
-        }
-
-        /**
-         * This state plus every wait in {@code added} it lacks; this same instance when it lacks
-         * none.
-         */
-        State with(List<Wait> added, ExecutorWaitGraph owner) {
-            ImmutableTable.Builder<ExecutorIdentity, ExecutorIdentity, Wait> builder = ImmutableTable.builder();
-            builder.putAll(waits);
-            Map<ExecutorIdentity, Set<ExecutorIdentity>> fresh = new HashMap<>();
-            boolean grew = false;
-            for (Wait wait : added) {
-                if (waits.contains(wait.from, wait.to)) {
-                    continue;
-                }
-                Set<ExecutorIdentity> targets = fresh.get(wait.from);
-                if (targets == null) {
-                    targets = new HashSet<>();
-                    fresh.put(wait.from, targets);
-                }
-                if (targets.add(wait.to)) {
-                    builder.put(wait.from, wait.to, wait);
-                    grew = true;
-                }
-            }
-            if (!grew) {
-                return this;
-            }
-            ImmutableTable<ExecutorIdentity, ExecutorIdentity, Wait> next = builder.build();
-            ImmutableList<ExecutorWaitReport.Component> components = owner.cyclicComponents(next);
-            ImmutableSet.Builder<ImmutableSet<ExecutorIdentity>> keys = ImmutableSet.builder();
-            for (ExecutorWaitReport.Component component : components) {
-                keys.add(component.identities());
-            }
-            return new State(next, ExecutorWaitReport.of(components), keys.build());
-        }
-
-        /**
-         * Returns this state's components whose identity sets were absent from {@code previous},
-         * retaining report order. Component identity sets are the announcement deduplication keys.
-         */
-        ImmutableList<ExecutorWaitReport.Component> componentsAbsentFrom(State previous) {
-            ImmutableList.Builder<ExecutorWaitReport.Component> added = ImmutableList.builder();
-            for (ExecutorWaitReport.Component component : report.cyclicComponents()) {
-                if (!previous.componentKeys.contains(component.identities())) {
-                    added.add(component);
-                }
-            }
-            return added.build();
-        }
-    }
-
     /**
      * The cyclic strongly connected components of {@code waits}, ordered by the registration order
      * of their first member. Two executors share a component exactly when each reaches the other; a
@@ -357,10 +185,10 @@ final class ExecutorWaitGraph {
      * once per node.
      */
     private ImmutableList<ExecutorWaitReport.Component> cyclicComponents(
-            ImmutableTable<ExecutorIdentity, ExecutorIdentity, Wait> waits) {
+            ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> waits) {
         ImmutableGraph<ExecutorIdentity> graph = graphOf(waits);
-        List<ExecutorIdentity> nodes = new ArrayList<>(graph.nodes());
-        nodes.sort((left, right) -> Integer.compare(position(left), position(right)));
+        List<ExecutorIdentity> nodes = new ArrayList<>(aliases.keySet());
+        nodes.retainAll(graph.nodes());
         Map<ExecutorIdentity, Set<ExecutorIdentity>> reach = reachabilityByNode(graph);
         Set<ExecutorIdentity> assigned = new HashSet<>();
         ImmutableList.Builder<ExecutorWaitReport.Component> components = ImmutableList.builder();
@@ -371,7 +199,7 @@ final class ExecutorWaitGraph {
             List<ExecutorIdentity> members = mutuallyReachableMembers(node, nodes, reach);
             assigned.addAll(members);
             if (members.size() > 1 || graph.hasEdgeConnecting(node, node)) {
-                components.add(component(members, graph, waits));
+                components.add(new ExecutorWaitReport.Component(labels(members), labels(cycleThrough(members, graph))));
             }
         }
         return components.build();
@@ -379,11 +207,11 @@ final class ExecutorWaitGraph {
 
     /** Builds the directed executor graph, retaining self-loops used by the report contract. */
     private static ImmutableGraph<ExecutorIdentity> graphOf(
-            ImmutableTable<ExecutorIdentity, ExecutorIdentity, Wait> waits) {
+            ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> waits) {
         ImmutableGraph.Builder<ExecutorIdentity> builder =
                 GraphBuilder.directed().allowsSelfLoops(true).<ExecutorIdentity>immutable();
-        for (Table.Cell<ExecutorIdentity, ExecutorIdentity, Wait> cell : waits.cellSet()) {
-            builder.putEdge(checkNotNull(cell.getRowKey()), checkNotNull(cell.getColumnKey()));
+        for (Map.Entry<ExecutorIdentity, ExecutorIdentity> edge : waits.entries()) {
+            builder.putEdge(edge.getKey(), edge.getValue());
         }
         return builder.build();
     }
@@ -409,10 +237,5 @@ final class ExecutorWaitGraph {
             }
         }
         return members;
-    }
-
-    private int position(ExecutorIdentity identity) {
-        Integer position = registrationOrder.get(identity);
-        return position == null ? Integer.MAX_VALUE : position;
     }
 }

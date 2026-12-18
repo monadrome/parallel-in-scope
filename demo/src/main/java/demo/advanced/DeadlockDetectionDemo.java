@@ -15,9 +15,8 @@ import java.util.concurrent.Executors;
 /**
  * 线程池等待风险诊断示例：演示嵌套调用形成的潜在等待环
  *
- * <p>运行时常开地记录执行器之间的同步等待：嵌套调用第一次在饥饿型线程池上形成等待环时，
- * {@code ParRuntime} 在自有线程上打一条 SLF4J {@code WARN}；任何时候都可以用
- * {@code executorWaitReport()} 读出有环的执行器分量与见证。
+ * <p>运行时在嵌套调用准入时记录执行器依赖。用 {@code executorWaitReport().dependencies()}
+ * 查看全部依赖，用 {@code cyclicComponents()} 查看有环分量。成环时不会自动告警。
  *
  * <p>场景：同一个固定大小线程池（4 线程）被嵌套调用占用，形成潜在循环等待：
  *
@@ -33,7 +32,7 @@ import java.util.concurrent.Executors;
  * <ul>
  *   <li>拆分线程池 — 内外层使用不同池（推荐）
  *   <li>增大线程池 — 确保线程数 > 嵌套层总并发数
- *   <li>使用 CachedThreadPool — 通常不会把这个池识别为饥饿易感池，但仍需结合实际等待关系判断
+ *   <li>使用 CachedThreadPool 时仍会记录自环，直接交接和扩容会影响实际进度
  * </ul>
  */
 public class DeadlockDetectionDemo {
@@ -79,7 +78,7 @@ public class DeadlockDetectionDemo {
             if (!report.cyclicComponents().isEmpty()) {
                 long elapsed = System.currentTimeMillis() - start;
                 System.out.println("[main] 观察到执行器等待环风险，批次耗时 " + elapsed + "ms");
-                System.out.println("[main] 4 个线程全被 task-A 占住");
+                System.out.println("[main] 若 4 个线程全被 task-A 占住");
                 System.out.println("[main] task-B 需要线程但排在忙碌 worker 后面 → 可能无法取得进展");
             } else if (result.termination().kind() == ScopeTermination.Kind.CANCELLED) {
                 System.out.println("[main] 批次已结束，但没有观察到执行器等待环；请结合结果和线程池状态继续排查");

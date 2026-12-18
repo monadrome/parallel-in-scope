@@ -891,7 +891,8 @@ class ParRuntimeTest {
             ExecutorWaitReport report = runtime.executorWaitReport();
             assertThat(report).isNotNull();
             assertThat(report.cyclicComponents()).isEmpty();
-            assertThat(report.toString()).contains("no executor wait cycle observed");
+            assertThat(report.dependencies()).isEmpty();
+            assertThat(report).hasToString("ExecutorWaitReport[dependencies=0, cyclicComponents=0]");
         } finally {
             runtime.close();
             executor.shutdownNow();

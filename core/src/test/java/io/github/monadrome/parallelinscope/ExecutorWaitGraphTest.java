@@ -11,8 +11,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -22,14 +25,8 @@ import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * The runtime-level executor waits-for graph in isolation: which waits become edges, how cyclic
- * strongly connected components are reported and announced, and that concurrent installations
- * neither lose a wait nor announce a component twice.
- */
+/** Atomic recording, alias projection and cycle analysis over immutable versions. */
 class ExecutorWaitGraphTest {
-    private static final AtomicInteger UNIT_IDS = new AtomicInteger();
-
     private final List<ExecutorService> executors = new ArrayList<>();
     private final ConcurrentLinkedQueue<Runnable> announcements = new ConcurrentLinkedQueue<>();
 
@@ -54,22 +51,6 @@ class ExecutorWaitGraphTest {
         return new ExecutorWaitGraph(aliases.build(), new Announcements(announcements::add));
     }
 
-    private static TaskNode unit(String name, ExecutorIdentity executor) {
-        return unit(name, executor, true);
-    }
-
-    private static TaskNode unit(String name, ExecutorIdentity executor, boolean starvationProne) {
-        return new TaskNode(
-                TaskId.unit(String.valueOf(UNIT_IDS.incrementAndGet())),
-                name,
-                executor,
-                null,
-                starvationProne,
-                1,
-                1,
-                Long.MAX_VALUE);
-    }
-
     private static List<ImmutableSet<ParId>> ids(String... names) {
         List<ImmutableSet<ParId>> ids = new ArrayList<>();
         for (String name : names) {
@@ -84,7 +65,7 @@ class ExecutorWaitGraphTest {
         ExecutorWaitGraph graph = graph(a, "a");
         ExecutorWaitReport before = graph.report();
 
-        graph.record(null, unit("child", a));
+        graph.record(null, a);
 
         assertThat(graph.report()).isSameAs(before);
         assertThat(graph.report().cyclicComponents()).isEmpty();
@@ -92,35 +73,35 @@ class ExecutorWaitGraphTest {
     }
 
     @Test
-    void aNestedWaitOnTheSameStarvationPronePoolIsASelfLoopAnnouncedOnce() {
+    void aRepeatedSelfDependencyReusesTheSnapshotWithoutLogging() {
         ExecutorIdentity a = executor();
         ExecutorWaitGraph graph = graph(a, "a");
-        TaskNode outer = unit("outer", a);
 
-        graph.record(outer, unit("inner", a));
+        graph.record(a, a);
         ExecutorWaitReport first = graph.report();
-        graph.record(outer, unit("inner-again", a));
+        graph.record(a, a);
 
         assertThat(graph.report()).isSameAs(first);
         assertThat(first.cyclicComponents()).hasSize(1);
         ExecutorWaitReport.Component component = first.cyclicComponents().get(0);
         assertThat(component.members()).containsExactly(ImmutableSet.of(ParId.of("a")));
         assertThat(component.cycle()).containsExactly(ImmutableSet.of(ParId.of("a")));
-        assertThat(component.toString()).isEqualTo("Component[members=1, cycle=1, witnesses=1]");
-        assertThat(component.witnesses())
-                .singleElement()
-                .satisfies(witness -> assertThat(witness).contains("outer[").contains("inner["));
-        assertThat(announcements).hasSize(1);
+        assertThat(component.toString()).isEqualTo("Component[members=1, cycle=1]");
+        assertThat(first.dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParId.of("a"));
+            assertThat(edge.to()).isEqualTo(edge.from());
+        });
+        assertThat(announcements).isEmpty();
     }
 
     @Test
-    void waitsOnAPoolThatCannotStarveTheWaiterAreNotEdges() {
+    void aDirectExecutorCanHaveASelfDependency() {
         ExecutorIdentity a = executor();
         ExecutorWaitGraph graph = graph(a, "a");
 
-        graph.record(unit("outer", a), unit("inner", a, false));
+        graph.record(a, a);
 
-        assertThat(graph.report().cyclicComponents()).isEmpty();
+        assertThat(graph.report().cyclicComponents()).hasSize(1);
     }
 
     @Test
@@ -129,9 +110,10 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity foreign = executor();
         ExecutorWaitGraph graph = graph(registered, "registered");
 
-        graph.record(unit("foreign-caller", foreign), unit("child", registered));
-        graph.record(unit("caller", registered), unit("foreign-child", foreign));
-        graph.record(unit("caller", registered), unit("child", foreign));
+        graph.record(foreign, registered);
+        graph.record(registered, foreign);
+        graph.record(registered, null);
+        assertThat(graph.report().dependencies()).isEmpty();
 
         assertThat(graph.report().cyclicComponents()).isEmpty();
     }
@@ -142,20 +124,24 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity b = executor();
         ExecutorWaitGraph graph = graph(a, "a", b, "b");
 
-        graph.record(unit("request-1", a), unit("load", b));
+        graph.record(a, b);
         assertThat(graph.report().cyclicComponents()).isEmpty();
         assertThat(announcements).isEmpty();
-        graph.record(unit("request-2", b), unit("save", a));
+        graph.record(b, a);
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
         ExecutorWaitReport.Component component =
                 graph.report().cyclicComponents().get(0);
         assertThat(component.members()).containsExactlyElementsOf(ids("a", "b"));
         assertThat(component.cycle()).containsExactlyElementsOf(ids("a", "b"));
-        assertThat(component.toString()).isEqualTo("Component[members=2, cycle=2, witnesses=2]");
-        assertThat(component.witnesses().get(0)).contains("request-1[");
-        assertThat(component.witnesses().get(1)).contains("request-2[");
-        assertThat(announcements).hasSize(1);
+        assertThat(component.toString()).isEqualTo("Component[members=2, cycle=2]");
+        assertThat(graph.report().dependencies())
+                .extracting(ExecutorWaitReport.Dependency::from)
+                .contains(ImmutableSet.of(ParId.of("b")));
+        assertThat(graph.report().dependencies())
+                .extracting(ExecutorWaitReport.Dependency::to)
+                .contains(ImmutableSet.of(ParId.of("a")), ImmutableSet.of(ParId.of("b")));
+        assertThat(announcements).isEmpty();
     }
 
     @Test
@@ -165,9 +151,9 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity c = executor();
         ExecutorWaitGraph graph = graph(a, "a", b, "b", c, "c");
 
-        graph.record(unit("c-self", c), unit("c-child", c));
-        graph.record(unit("b-to-a", b), unit("on-a", a));
-        graph.record(unit("a-to-b", a), unit("on-b", b));
+        graph.record(c, c);
+        graph.record(b, a);
+        graph.record(a, b);
 
         List<ExecutorWaitReport.Component> components = graph.report().cyclicComponents();
         assertThat(components).hasSize(2);
@@ -177,32 +163,26 @@ class ExecutorWaitGraphTest {
     }
 
     @Test
-    void theReportCountsItsComponentsOrSaysNoneWasObserved() {
+    void theReportSummarizesBothViewsWithoutLabels() {
         ExecutorIdentity a = executor();
         ExecutorIdentity b = executor();
         ExecutorWaitGraph graph = graph(a, "a", b, "b");
-        assertThat(graph.report()).hasToString("no executor wait cycle observed");
-        assertThat(ExecutorWaitReport.empty()).hasToString("no executor wait cycle observed");
+        assertThat(graph.report()).hasToString("ExecutorWaitReport[dependencies=0, cyclicComponents=0]");
+        graph.record(a, b);
+        assertThat(graph.report()).hasToString("ExecutorWaitReport[dependencies=1, cyclicComponents=0]");
 
-        graph.record(unit("a-self", a), unit("a-child", a));
-        graph.record(unit("b-self", b), unit("b-child", b));
+        graph.record(a, a);
+        graph.record(b, b);
 
-        // The report prints only the component count; the cycles stay readable through the
-        // component accessor.
-        assertThat(graph.report().toString()).isEqualTo("ExecutorWaitReport[cyclicComponents=2]");
+        assertThat(graph.report().toString()).isEqualTo("ExecutorWaitReport[dependencies=3, cyclicComponents=2]");
     }
 
     @Test
-    void aComponentRequiresACycleWithOneWitnessPerWait() {
+    void aComponentRequiresANonEmptyCycle() {
         ImmutableList<ImmutableSet<ParId>> cycle = ImmutableList.of(ImmutableSet.of(ParId.of("a")));
-        assertThatThrownBy(() -> new ExecutorWaitReport.Component(
-                        ImmutableSet.of(), cycle, ImmutableList.<ImmutableSet<ParId>>of(), ImmutableList.<String>of()))
+        assertThatThrownBy(() -> new ExecutorWaitReport.Component(cycle, ImmutableList.of()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("needs a cycle");
-        assertThatThrownBy(() -> new ExecutorWaitReport.Component(
-                        ImmutableSet.of(), cycle, cycle, ImmutableList.of("one", "two")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("cycle has 1 waits but 2 witnesses");
     }
 
     @Test
@@ -210,12 +190,16 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity shared = executor();
         ExecutorWaitGraph graph = graph(shared, "orders", shared, "billing");
 
-        graph.record(unit("outer", shared), unit("inner", shared));
+        graph.record(shared, shared);
 
         ExecutorWaitReport.Component component =
                 graph.report().cyclicComponents().get(0);
         assertThat(component.members()).containsExactly(ImmutableSet.of(ParId.of("orders"), ParId.of("billing")));
-        assertThat(component.toString()).isEqualTo("Component[members=1, cycle=1, witnesses=1]");
+        assertThat(graph.report().dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParId.of("orders"), ParId.of("billing"));
+            assertThat(edge.to()).isEqualTo(edge.from());
+        });
+        assertThat(component.toString()).isEqualTo("Component[members=1, cycle=1]");
     }
 
     @Test
@@ -225,10 +209,10 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity c = executor();
         ExecutorWaitGraph graph = graph(a, "a", b, "b", c, "c");
 
-        List<TaskNode> awaited = Arrays.asList(unit("member-b", b), unit("member-c", c));
-        graph.record(unit("group-caller", a), awaited.size(), awaited::get);
-        graph.record(unit("back-from-b", b), unit("to-a", a));
-        graph.record(unit("back-from-c", c), unit("to-a", a));
+        List<ExecutorIdentity> awaited = Arrays.asList(b, c);
+        graph.record(a, awaited.size(), awaited::get);
+        graph.record(b, a);
+        graph.record(c, a);
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
         assertThat(graph.report().cyclicComponents().get(0).members()).containsExactlyElementsOf(ids("a", "b", "c"));
@@ -241,7 +225,7 @@ class ExecutorWaitGraphTest {
         ExecutorWaitGraph graph = graph(a, "a");
         ExecutorWaitReport before = graph.report();
 
-        graph.record(unit("caller", a), unit("foreign-child", foreign), unit("not-starvation-prone", a, false));
+        graph.record(a, foreign, null);
 
         assertThat(graph.report()).isSameAs(before);
         assertThat(announcements).isEmpty();
@@ -253,20 +237,25 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity b = executor();
         ExecutorIdentity c = executor();
         ExecutorWaitGraph graph = graph(a, "a", b, "b", c, "c");
-        graph.record(unit("known-waiter", a), unit("known-child", b));
+        graph.record(a, b);
 
-        graph.record(unit("two-target", a), unit("known-child-again", b), unit("new-child", c));
-        graph.record(unit("back-from-c", c), unit("to-a", a));
+        graph.record(a, b, c);
+        assertThat(graph.report().dependencies()).hasSize(2);
+        graph.record(c, a);
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
         ExecutorWaitReport.Component component =
                 graph.report().cyclicComponents().get(0);
         assertThat(component.members()).containsExactlyElementsOf(ids("a", "c"));
         assertThat(component.cycle()).containsExactlyElementsOf(ids("a", "c"));
-        assertThat(component.toString()).isEqualTo("Component[members=2, cycle=2, witnesses=2]");
-        assertThat(component.witnesses().get(0)).contains("new-child[");
-        assertThat(component.witnesses().get(1)).contains("back-from-c[");
-        assertThat(announcements).hasSize(1);
+        assertThat(component.toString()).isEqualTo("Component[members=2, cycle=2]");
+        assertThat(graph.report().dependencies())
+                .extracting(ExecutorWaitReport.Dependency::from)
+                .contains(ImmutableSet.of(ParId.of("c")));
+        assertThat(graph.report().dependencies())
+                .extracting(ExecutorWaitReport.Dependency::to)
+                .contains(ImmutableSet.of(ParId.of("a")), ImmutableSet.of(ParId.of("c")));
+        assertThat(announcements).isEmpty();
     }
 
     @Test
@@ -275,20 +264,25 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity b = executor();
         ExecutorIdentity c = executor();
         ExecutorWaitGraph graph = graph(a, "a", b, "b", c, "c");
-        graph.record(unit("known-waiter", a), unit("known-child", c));
+        graph.record(a, c);
 
-        graph.record(unit("two-target", a), unit("new-child", b), unit("known-child-again", c));
-        graph.record(unit("back-from-b", b), unit("to-a", a));
+        graph.record(a, b, c);
+        assertThat(graph.report().dependencies()).hasSize(2);
+        graph.record(b, a);
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
         ExecutorWaitReport.Component component =
                 graph.report().cyclicComponents().get(0);
         assertThat(component.members()).containsExactlyElementsOf(ids("a", "b"));
         assertThat(component.cycle()).containsExactlyElementsOf(ids("a", "b"));
-        assertThat(component.toString()).isEqualTo("Component[members=2, cycle=2, witnesses=2]");
-        assertThat(component.witnesses().get(0)).contains("new-child[");
-        assertThat(component.witnesses().get(1)).contains("back-from-b[");
-        assertThat(announcements).hasSize(1);
+        assertThat(component.toString()).isEqualTo("Component[members=2, cycle=2]");
+        assertThat(graph.report().dependencies())
+                .extracting(ExecutorWaitReport.Dependency::from)
+                .contains(ImmutableSet.of(ParId.of("b")));
+        assertThat(graph.report().dependencies())
+                .extracting(ExecutorWaitReport.Dependency::to)
+                .contains(ImmutableSet.of(ParId.of("a")), ImmutableSet.of(ParId.of("b")));
+        assertThat(announcements).isEmpty();
     }
 
     @Test
@@ -298,58 +292,63 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity c = executor();
         ExecutorWaitGraph graph = graph(a, "a", b, "b", c, "c");
 
-        graph.record(unit("two-target", a), unit("on-b", b), unit("on-c", c));
-        graph.record(unit("back-from-b", b), unit("to-a", a));
-        graph.record(unit("back-from-c", c), unit("to-a", a));
+        graph.record(a, b, c);
+        assertThat(graph.report().dependencies()).hasSize(2);
+        graph.record(b, a);
+        graph.record(c, a);
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
         ExecutorWaitReport.Component component =
                 graph.report().cyclicComponents().get(0);
         assertThat(component.members()).containsExactlyElementsOf(ids("a", "b", "c"));
         assertThat(component.cycle()).containsExactlyElementsOf(ids("a", "b"));
-        assertThat(announcements).hasSize(2);
+        assertThat(announcements).isEmpty();
     }
 
     @Test
-    void aTwoTargetWaitOnTheSameExecutorTwiceKeepsTheFirstWitness() {
+    void aTwoTargetWaitOnTheSameExecutorTwiceRecordsOneDependency() {
         ExecutorIdentity a = executor();
         ExecutorWaitGraph graph = graph(a, "a");
 
-        graph.record(unit("caller", a), unit("first-child", a), unit("second-child", a));
+        graph.record(a, a, a);
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
         ExecutorWaitReport.Component component =
                 graph.report().cyclicComponents().get(0);
         assertThat(component.members()).containsExactlyElementsOf(ids("a"));
         assertThat(component.cycle()).containsExactlyElementsOf(ids("a"));
-        assertThat(component.toString()).isEqualTo("Component[members=1, cycle=1, witnesses=1]");
-        assertThat(component.witnesses())
-                .singleElement()
-                .satisfies(
-                        witness -> assertThat(witness).contains("first-child[").doesNotContain("second-child["));
-        assertThat(announcements).hasSize(1);
+        assertThat(component.toString()).isEqualTo("Component[members=1, cycle=1]");
+        assertThat(graph.report().dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParId.of("a"));
+            assertThat(edge.to()).isEqualTo(edge.from());
+        });
+        assertThat(announcements).isEmpty();
     }
 
     @Test
-    void componentsThatMergeAreAnnouncedAgainAsTheMergedComponent() {
+    void mergedComponentsKeepAllSelfEdgesOutsideTheRepresentativeCycle() {
         ExecutorIdentity a = executor();
         ExecutorIdentity b = executor();
         ExecutorWaitGraph graph = graph(a, "a", b, "b");
 
-        graph.record(unit("a-self", a), unit("a-child", a));
-        graph.record(unit("b-self", b), unit("b-child", b));
+        graph.record(a, a);
+        graph.record(b, b);
         assertThat(graph.report().cyclicComponents()).hasSize(2);
-        assertThat(announcements).hasSize(2);
+        assertThat(announcements).isEmpty();
 
-        graph.record(unit("a-to-b", a), unit("on-b", b));
-        assertThat(announcements).hasSize(2);
-        graph.record(unit("b-to-a", b), unit("on-a", a));
+        graph.record(a, b);
+        assertThat(announcements).isEmpty();
+        graph.record(b, a);
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
         ExecutorWaitReport.Component merged = graph.report().cyclicComponents().get(0);
         assertThat(merged.members()).containsExactlyElementsOf(ids("a", "b"));
         assertThat(merged.cycle()).containsExactlyElementsOf(ids("a", "b"));
-        assertThat(announcements).hasSize(3);
+        assertThat(announcements).isEmpty();
+        assertThat(graph.report().dependencies())
+                .hasSize(4)
+                .filteredOn(edge -> edge.from().equals(edge.to()))
+                .hasSize(2);
     }
 
     @Test
@@ -365,11 +364,7 @@ class ExecutorWaitGraphTest {
         ExecutorWaitGraph graph = graph(registrations.toArray());
 
         for (ExecutorIdentity from : pools) {
-            List<TaskNode> awaited = new ArrayList<>();
-            for (ExecutorIdentity to : pools) {
-                awaited.add(unit("child", to));
-            }
-            graph.record(unit("caller", from), awaited.size(), awaited::get);
+            graph.record(from, pools.size(), pools::get);
         }
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
@@ -385,7 +380,11 @@ class ExecutorWaitGraphTest {
                     throw new RejectedExecutionException("shut down");
                 }));
 
-        graph.record(unit("outer", a), unit("inner", a));
+        graph.record(a, 1, index -> {
+            throw new IllegalStateException("broken target");
+        });
+        assertThat(graph.report().dependencies()).isEmpty();
+        graph.record(a, a);
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
     }
@@ -411,9 +410,12 @@ class ExecutorWaitGraphTest {
         logger.addHandler(failing);
         logger.setUseParentHandlers(false);
         try {
-            graph.record(unit("outer", a), unit("inner", a));
+            graph.record(a, 1, index -> {
+                throw new IllegalStateException("broken target");
+            });
             assertThat(announcements).hasSize(1);
             announcements.remove().run();
+            assertThat(graph.report().dependencies()).isEmpty();
         } finally {
             logger.removeHandler(failing);
             logger.setUseParentHandlers(parents);
@@ -421,7 +423,7 @@ class ExecutorWaitGraphTest {
     }
 
     @Test
-    void concurrentAdmissionsClosingOneRingNeitherLoseAWaitNorAnnounceTwice() throws Exception {
+    void concurrentAdmissionsClosingOneRingNeitherLoseAnEdgeNorLogACycle() throws Exception {
         int ring = 6;
         for (int round = 0; round < 200; round++) {
             announcements.clear();
@@ -445,7 +447,7 @@ class ExecutorWaitGraphTest {
                     } catch (Exception failure) {
                         throw new AssertionError(failure);
                     }
-                    graph.record(unit("caller", from), unit("child", to));
+                    graph.record(from, to);
                 });
                 threads.add(thread);
                 thread.start();
@@ -456,7 +458,8 @@ class ExecutorWaitGraphTest {
             }
             assertThat(graph.report().cyclicComponents()).hasSize(1);
             assertThat(graph.report().cyclicComponents().get(0).cycle()).hasSize(ring);
-            assertThat(announcements).hasSize(1);
+            assertThat(graph.report().dependencies()).hasSize(ring);
+            assertThat(announcements).isEmpty();
             shutDown();
             executors.clear();
         }
@@ -476,7 +479,7 @@ class ExecutorWaitGraphTest {
                 } catch (Exception failure) {
                     throw new AssertionError(failure);
                 }
-                graph.record(unit("outer", a), 1, ignored -> unit("inner", a));
+                graph.record(a, 1, ignored -> a);
             });
             started.add(thread);
             thread.start();
@@ -486,7 +489,8 @@ class ExecutorWaitGraphTest {
         }
 
         assertThat(graph.report().cyclicComponents()).hasSize(1);
-        assertThat(announcements).hasSize(1);
+        assertThat(announcements).isEmpty();
+        assertThat(graph.report().dependencies()).hasSize(1);
         assertThat(ImmutableList.copyOf(graph.report().cyclicComponents().get(0).cycle()))
                 .containsExactly(ImmutableSet.of(ParId.of("a")));
     }
@@ -497,14 +501,56 @@ class ExecutorWaitGraphTest {
         ExecutorWaitGraph graph = graph(a, "a");
         ExecutorWaitReport before = graph.report();
 
-        graph.record(unit("caller", a), 2, index -> {
+        graph.record(a, 2, index -> {
             if (index == 0) {
-                return unit("self", a);
+                return a;
             }
             throw new IllegalStateException("broken source");
         });
 
         assertThat(graph.report()).isSameAs(before);
+        assertThat(before.dependencies()).isEmpty();
         assertThat(announcements).hasSize(1);
+    }
+
+    @Test
+    void aStaleGroupWriterRetriesWithoutPublishingAPrefixOrLosingAConcurrentEdge() throws Exception {
+        ExecutorIdentity a = executor();
+        ExecutorIdentity b = executor();
+        ExecutorIdentity c = executor();
+        ExecutorWaitGraph graph = graph(a, "a", b, "b", c, "c");
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch proceed = new CountDownLatch(1);
+        ExecutorService writer = Executors.newSingleThreadExecutor();
+        executors.add(writer);
+        AtomicInteger reads = new AtomicInteger();
+        Future<?> update = writer.submit(() -> graph.record(a, 3, index -> {
+            reads.incrementAndGet();
+            if (index == 0) {
+                return b;
+            }
+            reading.countDown();
+            SettleSignallingExecutor.await(proceed);
+            return index == 1 ? c : null;
+        }));
+        try {
+            SettleSignallingExecutor.await(reading);
+            ExecutorWaitReport before = graph.report();
+            assertThat(before.dependencies()).isEmpty();
+            graph.record(a, b, a);
+            ExecutorWaitReport during = graph.report();
+            assertThat(during.dependencies()).hasSize(2);
+            proceed.countDown();
+            update.get(5, TimeUnit.SECONDS);
+            assertThat(graph.report().dependencies())
+                    .extracting(ExecutorWaitReport.Dependency::to)
+                    .containsExactlyInAnyOrderElementsOf(ids("a", "b", "c"));
+            assertThat(reads).hasValue(3);
+            assertThat(before.dependencies()).isEmpty();
+            assertThat(during.dependencies()).hasSize(2);
+            assertThat(announcements).isEmpty();
+        } finally {
+            proceed.countDown();
+        }
     }
 }

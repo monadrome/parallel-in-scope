@@ -134,10 +134,10 @@ public interface GroupStart {
 
     /**
      * Declares the first member as an adopted future completed by work on {@code producer}'s
-     * registered executor. The attribution feeds only the runtime's executor wait report: a group
-     * run from a task execution waits for the producer's executor like it waits for a {@code par}
-     * member's. It never submits, wraps, or reroutes work. Declare a producer only when that
-     * executor completes the source; a wrong attribution records a wrong wait. The source must
+     * registered executor. The attribution feeds only the runtime's executor wait report: a nested
+     * group records the selected producer even if the source has already completed.
+     * It never submits, wraps, or reroutes work. Declare a producer only when that executor
+     * completes the source. A wrong attribution records a wrong dependency. The source must
      * satisfy the same finite-operation rule as {@link #adopt(TaskKey, ListenableFuture)}; in
      * particular, periodic scheduled futures must not be adopted.
      *

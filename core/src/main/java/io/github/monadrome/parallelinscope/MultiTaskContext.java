@@ -21,20 +21,32 @@ import org.jspecify.annotations.Nullable;
  */
 final class MultiTaskContext {
 
-    /** Process-local unit identities: graph keys and diagnostics only, never persisted. */
+    /** Process-local unit identities: observation identities only, never persisted. */
     private static final AtomicLong UNIT_SEQUENCE = new AtomicLong();
 
-    private final TaskNode node;
+    private final TaskId.Unit unitId;
+    private final String name;
+    private final int taskCount;
+    private final int effectiveParallelism;
+    private final @Nullable ExecutorIdentity executor;
     private final long deadlineNanos;
     private final CancellationToken cancellationToken;
     private final @Nullable MultiTaskContext structuralParent;
 
     private MultiTaskContext(
-            TaskNode node,
+            TaskId.Unit unitId,
+            String name,
+            int taskCount,
+            int effectiveParallelism,
+            @Nullable ExecutorIdentity executor,
             long deadlineNanos,
             CancellationToken cancellationToken,
             @Nullable MultiTaskContext structuralParent) {
-        this.node = node;
+        this.unitId = unitId;
+        this.name = name;
+        this.taskCount = taskCount;
+        this.effectiveParallelism = effectiveParallelism;
+        this.executor = executor;
         this.deadlineNanos = deadlineNanos;
         this.cancellationToken = cancellationToken;
         this.structuralParent = structuralParent;
@@ -109,11 +121,7 @@ final class MultiTaskContext {
             return this;
         }
 
-        /**
-         * The entry the unit is submitted through: the unit's node takes its executor's identity,
-         * its id as display label, and whether an execution blocked on the unit can starve it.
-         * Diagnostic and graph state only, never a submission target.
-         */
+        /** The registered executor identity used in diagnostics. */
         Resolution executor(Par par) {
             this.par = checkNotNull(par, "par cannot be null");
             return this;
@@ -187,18 +195,12 @@ final class MultiTaskContext {
         int effective = Math.min(requested, resolution.taskCount);
         long deadline = resolveDeadlineNanos(spec.timeout(), deadlineCeiling, resolutionTime);
         Par par = resolution.par;
-        ExecutorRuntime executor = par == null ? null : par.executorRuntime();
-        TaskNode node = new TaskNode(
+        return new MultiTaskContext(
                 TaskId.unit(String.valueOf(UNIT_SEQUENCE.incrementAndGet())),
                 spec.name(),
-                executor == null ? null : executor.identity(),
-                par == null ? null : par.id().value(),
-                executor != null && executor.starvationProne(),
-                effective,
                 resolution.taskCount,
-                Deadlines.remaining(deadline, resolutionTime));
-        return new MultiTaskContext(
-                node,
+                effective,
+                par == null ? null : par.executorRuntime().identity(),
                 deadline,
                 new CancellationToken(cancellationParent, deadline, domain, resolution.timeoutScheduler),
                 parent);
@@ -224,35 +226,32 @@ final class MultiTaskContext {
      * name.
      */
     String name() {
-        return node.name();
+        return name;
     }
 
-    /** Stable identity for this one unit instance; never use name as graph identity. */
+    /** Stable identity for this unit instance, independent of its display name. */
     TaskId.Unit unitId() {
-        return node.id();
+        return unitId;
     }
 
     int taskCount() {
-        return node.taskCount();
+        return taskCount;
     }
 
     int effectiveParallelism() {
-        return node.parallelism();
+        return effectiveParallelism;
     }
 
-    /** This unit as a task-graph node: created once at resolution, shared by every graph it joins. */
-    TaskNode node() {
-        return node;
-    }
-
-    /**
-     * The structural parent's node, or null at the top level. Graph edges are written by the
-     * admission, not derived from this pointer; most admissions use it as their caller.
-     */
+    /** The registered executor or declared producer, absent for an unattributed source. */
     @Nullable
-    TaskNode structuralParentNode() {
-        MultiTaskContext parent = structuralParent;
-        return parent == null ? null : parent.node;
+    ExecutorIdentity executor() {
+        return executor;
+    }
+
+    /** The structural caller’s executor, absent for top-level admissions. */
+    @Nullable
+    ExecutorIdentity parentExecutor() {
+        return structuralParent == null ? null : structuralParent.executor;
     }
 
     long deadlineNanos() {

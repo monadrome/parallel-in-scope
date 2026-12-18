@@ -130,16 +130,7 @@ public final class ParRuntime implements AutoCloseable {
      */
     private static ExecutorRuntime runtimeFor(ParId id, ExecutorService executor, Announcements announcements) {
         ExecutorService introspectable = TtlUnwrap.unwrap(executor);
-        if (!(introspectable instanceof ThreadPoolExecutor)) {
-            announcements.deliver(() -> LOGGER.warn("Par '" + id + "' is registered with "
-                    + executor.getClass().getName()
-                    + ", which this library cannot see through:"
-                    + " blocking-risk detection is disabled for it. If this executor only"
-                    + " decorates a physical ThreadPoolExecutor, register that pool itself"
-                    + " instead of the wrapper to keep it. An executor that starts a fresh"
-                    + " thread per task, such as Executors.newVirtualThreadPerTaskExecutor(),"
-                    + " cannot be starved by a child queued on the same pool, so this feature does not apply to it."));
-        } else {
+        if (introspectable instanceof ThreadPoolExecutor) {
             RejectedExecutionHandler policy = ((ThreadPoolExecutor) introspectable).getRejectedExecutionHandler();
             if (policy instanceof ThreadPoolExecutor.DiscardPolicy
                     || policy instanceof ThreadPoolExecutor.DiscardOldestPolicy) {
@@ -198,16 +189,13 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /**
-     * Returns the executor waits-for structure this runtime has observed so far.
+     * Returns the dependencies recorded at nested admission by this runtime, including after
+     * close. A nested batch, race or group adds dependencies from its caller's registered
+     * executor to each selected executor, including combines and declared adopted producers.
      *
-     * <p>Every nested synchronous call — {@code Par.map}, {@code Par.mapAndCombine}, {@code
-     * Par.raceK}, or a task group's {@code runAll()} made inside a task execution — records which
-     * registered executor waits
-     * for which; no scope or switch is needed. When those waits first form a cycle among
-     * starvation-prone pools, the runtime also logs one warning per cyclic component,
-     * from a runtime-owned thread rather than the submitting one. The report accumulates for the
-     * runtime's lifetime and is a structural risk signal, not a deadlock proof; see {@link
-     * ExecutorWaitReport}.
+     * <p>Read {@link ExecutorWaitReport#dependencies()} for all pairs or {@link
+     * ExecutorWaitReport#cyclicComponents()} for cycles. The runtime makes no starvation
+     * prediction and emits no cycle warning. The first read after a change analyzes the graph.
      *
      * @return the current immutable snapshot
      */

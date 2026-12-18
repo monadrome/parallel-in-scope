@@ -4,26 +4,33 @@
 
 ## 观测嵌套工作 <a id="nested-observation"></a>
 
-测试单个请求时给它独立的 `ParRuntime`。`ioPool` 仍由应用管理。
+用独立的 `ParRuntime` 检查单个请求。下面的测试检查在应用的 `ioPool` 上运行的任务
+是否又选择了同一个执行器。
 
 ```java
-try (ParRuntime runtime = ParRuntime.builder().register(ParId.of("io"), ioPool).build()) {
+ParId io = ParId.of("io");
+try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
     service.handleRequest(runtime);
-    assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
+    assertThat(runtime.executorWaitReport().dependencies())
+            .noneMatch(edge -> edge.from().contains(io) && edge.to().contains(io));
 }
 ```
 
-嵌套调用 `map`、`mapAndCombine`、`raceK` 或 `runAll` 时，运行时记录从调用方所在池
-到每个被等待的[易饥饿线程池](executor-registration.md)的等待。顶层调用和汇总的数据依赖不增加等待。
+嵌套调用 `map`、`mapAndCombine`、`raceK` 或 `runAll` 时，运行时在准入时记录依赖。
+每条边从调用任务绑定的执行器指向选定的执行器，包括汇总任务和收养的 future 声明的生产方。
+顶层调用、成员向汇总任务传递数据都不产生边。
 
-- `cyclicComponents()` 列出所有有环强连通分量，包括自环。用 `members()` 查看成员，
-  用 `cycle()` 查看按等待顺序排列的一个环。同一执行器的多个别名算一个节点。
-  `toString()` 只显示计数，首次观察到等待的任务对留在库内。
-- 等待在运行时生命周期内跨请求累积。环提示死锁风险，构成环的等待未必同时发生，池里也可能还有空闲线程。
-  新出现的有环分量各触发一次异步 `WARN`，日志丢失仍可查报告。
-- 即使 `CallerRunsPolicy` 借用其他线程，等待也记在任务指定的池上。
-  图看不到锁、其他运行时、未注册或结构不可见的池、未声明生产者的外部 future 和直接提交的任务。
-  对于直接提交，监控池大小、活跃线程数、队列深度和完成数。池满、队列增长且完成数不动时告警。
+- `dependencies()` 列出所有去重后的有向边。`from()` 和 `to()` 分别包含相应执行器对象
+  注册的全部 id。包装器和底层执行器是两个对象。
+- `cyclicComponents()` 列出有环强连通分量，包括自环。用 `members()` 查看成员，
+  用 `cycle()` 查看一个代表性的环。大分量中的自环等其他边仍可在 `dependencies()` 中查看。
+- 快照跨请求累积，运行时关闭后仍可读取。保存快照只保留标签，不会持有执行器。
+  运行时不会在成环时告警，需要主动读取报告。
+
+例如，A 上的任务选择 B 执行批次，选择 A 汇总。即使批次失败、汇总从未提交，
+报告里也有 A → B 和 A → A。任务还可能在调用线程上执行或被拒绝。判断是否发生饥饿，
+要结合[执行器策略](executor-registration.md)和实际完成进度。直接提交、锁、未注册的端点
+和没有声明生产方的外部 future 都不在图中。
 
 ## 完成观测 <a id="completion-snapshots"></a>
 

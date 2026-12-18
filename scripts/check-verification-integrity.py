@@ -275,6 +275,32 @@ _QUEUE_ADMISSION_REMOVAL_EXCEPTIONS = frozenset(
     )
 )
 
+# TaskNode's unit metadata moved to MultiTaskContext. Graph tests now cover all executor
+# shapes, detached dependencies and silent cycles. Only recording failures still log.
+_EXECUTOR_DEPENDENCY_EXCEPTIONS = frozenset({
+    (f"{_CORE_TESTS}TaskNodeTest.java", "V1", f"{_CORE_TESTS}TaskNodeTest.java"),
+}) | frozenset(
+    (f"{_CORE_TESTS}{name}.java", "V2", case)
+    for name, case in (
+        ("ExecutorRuntimeTest", "aBufferingQueueMakesAPoolStarvationProne"),
+        ("ExecutorRuntimeTest", "aHandoffQueueForcesANewWorkerEvenWhenTheThreadBoundIsSmall"),
+        ("ExecutorRuntimeTest", "anUnboundedThreadBoundDoesNotSaveABufferingQueue"),
+        ("ExecutorRuntimeTest", "cachedPoolWithHandoffQueueCanAlwaysAddAThread"),
+        ("ExecutorRuntimeTest", "executorWithoutReadableStructureClaimsNoStarvation"),
+        ("ExecutorRuntimeTest", "fixedPoolWithUnboundedQueueIsStillStarvationProne"),
+        ("ExecutorWaitAdmissionTest", "aNestedMapOnAPoolThatCannotStarveRecordsNoWait"),
+        ("ExecutorWaitAdmissionTest", "theCycleWarningRunsOffTheAdmittingThreadAndABlockedHandlerDelaysNoAdmission"),
+        ("ExecutorWaitGraphTest", "aComponentRequiresACycleWithOneWitnessPerWait"),
+        ("ExecutorWaitGraphTest", "aNestedWaitOnTheSameStarvationPronePoolIsASelfLoopAnnouncedOnce"),
+        ("ExecutorWaitGraphTest", "aTwoTargetWaitOnTheSameExecutorTwiceKeepsTheFirstWitness"),
+        ("ExecutorWaitGraphTest", "componentsThatMergeAreAnnouncedAgainAsTheMergedComponent"),
+        ("ExecutorWaitGraphTest", "concurrentAdmissionsClosingOneRingNeitherLoseAWaitNorAnnounceTwice"),
+        ("ExecutorWaitGraphTest", "theReportCountsItsComponentsOrSaysNoneWasObserved"),
+        ("ExecutorWaitGraphTest", "waitsOnAPoolThatCannotStarveTheWaiterAreNotEdges"),
+        ("MultiTaskContextTest", "theUnitResolvesExactlyOneNodeCarryingItsOwnFacts"),
+    )
+)
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     _RELEASE_060_CONTRACT_RENAMES
     | _WORKFLOW_SEPARATION_EXCEPTIONS
@@ -287,6 +313,7 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     | _SCOPE_TERMINATION_ALIAS_REMOVAL_EXCEPTIONS
     | _ENQUEUED_REMOVAL_EXCEPTIONS
     | _QUEUE_ADMISSION_REMOVAL_EXCEPTIONS
+    | _EXECUTOR_DEPENDENCY_EXCEPTIONS
 )
 NON_EXCEPTIBLE_RULES = frozenset({"V6"})
 
