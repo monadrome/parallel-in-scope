@@ -110,6 +110,27 @@ class SnapshotGateTest(unittest.TestCase):
         body = METADATA.format(stamp=" 20261217235959\n", version=f" {VERSION} ")
         self.check_gate("yes", body=body)
 
+    def test_default_maven_namespace_applies_to_every_field(self):
+        valid = METADATA.format(stamp="20261217235959", version=VERSION)
+        namespace = "http://maven.apache.org/METADATA/1.1.0"
+        qualified = valid.replace("<metadata ", f'<metadata xmlns="{namespace}" ')
+        self.check_gate("yes", body=qualified)
+        self.check_gate(None, body=qualified.replace(namespace, "urn:other"))
+        self.check_gate(None, body=qualified.replace("<lastUpdated>", '<lastUpdated xmlns="">'))
+
+    def test_only_xml_whitespace_separates_records_and_pads_fields(self):
+        valid = METADATA.format(stamp="20261217235959", version=VERSION)
+        records = ("<snapshotVersions>\n<snapshotVersion><extension>jar</extension>"
+                   "<value>1.2.3-20261217.235959-1</value><updated>20261217235959</updated>"
+                   "</snapshotVersion>\n</snapshotVersions>")
+        full = valid.replace("</versioning>", records + "</versioning>")
+        self.check_gate("yes", body=full)
+        for marker in ("<snapshotVersions>", "<snapshotVersion>", "</updated>", "</snapshotVersion>",
+                       "</groupId>", "<groupId>", "<lastUpdated>"):
+            with self.subTest(marker=marker):
+                self.check_gate(None, body=full.replace(marker, marker + "\u00a0"))
+        self.check_gate(None, body=full.replace("<snapshotVersions>", "<snapshotVersions>partial"))
+
     def test_stable_version_skips_the_lookup(self):
         self.check_gate("no", version="1.2.3")
         self.assertFalse((self.root / "requested").exists())

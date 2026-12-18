@@ -132,18 +132,32 @@ jobs:
 
           path, group, artifact, version = sys.argv[1:]
           root = ET.parse(path).getroot()
+          # Maven emits both unqualified and METADATA/1.1.0 records.
+          namespace = "{http://maven.apache.org/METADATA/1.1.0}" if root.tag.startswith("{") else ""
+          whitespace = " \t\r\n"
+          containers = {"metadata", "versioning", "snapshot", "snapshotVersions", "snapshotVersion",
+                        "versions", "plugins", "plugin"}
+          for node in root.iter():
+              if not node.tag.startswith(namespace) or (not namespace and node.tag.startswith("{")):
+                  sys.exit("::error::Unexpected Maven metadata namespace.")
+              node.tag = node.tag[len(namespace):]
+              if (node.tail or "").strip(whitespace):
+                  sys.exit("::error::Unexpected text between Maven metadata fields.")
+              if node.tag in containers:
+                  if (node.text or "").strip(whitespace):
+                      sys.exit("::error::Unexpected text in a Maven metadata record.")
+              elif len(node):
+                  sys.exit("::error::Expected a scalar Maven metadata field.")
+
           def scalar(parent, name):
               elements = parent.findall(name)
-              if len(elements) != 1 or len(elements[0]):
+              if len(elements) != 1:
                   sys.exit(f"::error::Expected one scalar {name} in Central metadata.")
-              return (elements[0].text or "").strip()
+              return (elements[0].text or "").strip(whitespace)
 
           if root.tag != "metadata" or len(root.findall("versioning")) != 1:
               sys.exit("::error::Expected a single Maven versioning record.")
           versioning = root.find("versioning")
-          for container in (root, versioning):
-              if (container.text or "").strip() or any((child.tail or "").strip() for child in container):
-                  sys.exit("::error::Unexpected text between Maven metadata fields.")
           for field, expected in (("groupId", group), ("artifactId", artifact), ("version", version)):
               if scalar(root, field) != expected:
                   sys.exit(f"::error::Unexpected {field} in Central metadata.")

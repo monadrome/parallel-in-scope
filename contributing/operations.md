@@ -22,12 +22,19 @@ Read only the section matching the operation. This is not authorization to relea
   `main` -- a maintainer action outside the development line. A matching
   `v0.7.0-SNAPSHOT` tag remains the manual publication path that bypasses this
   date gate; snapshot tags never create a GitHub Release.
-- CI and tag verification compare the jar loaded by the public consumer with
-  the library built from that checkout. The release workflow provides the
-  check even for earlier tags. The consumer POM disables its Central snapshot
-  repository by default. Local Maven settings can still supply other repositories.
-  `scripts/verify-maven-central.sh` opts into remote resolution with a fresh
-  local repository to verify an already published artifact.
+- CI and Release compare the jar loaded by the public consumer with the
+  library built from that checkout. A [tag push runs the workflow in the
+  tagged commit](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#workflow-triggers).
+  Push a publication tag only for a commit that includes the loaded-jar check.
+  For an earlier tag, the maintainer must [run Release manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+  Select a trusted branch containing the updated workflow and supply the
+  existing tag as the `tag` input. Pushing the old tag again cannot add the check.
+- The consumer POM disables its Central snapshot repository by default.
+  Local Maven settings can still supply other repositories. To check an
+  already published artifact, `scripts/verify-maven-central.sh` enables the
+  public repository with a fresh cache and empty user and global settings.
+  Run it where Central is reachable directly. A private mirror or a proxy
+  configured only in those settings cannot satisfy the probe.
 - The Snapshot run's summary claims publication only from the deploy step's
   successful outcome, never from the gate decision, and distinguishes a failed
   or skipped deploy from a skipped gate. It does not claim that Central already

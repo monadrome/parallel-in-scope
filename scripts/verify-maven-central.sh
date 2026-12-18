@@ -31,11 +31,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 artifact_dir="$tmp_repo/io/github/monadrome/parallel-in-scope/$version"
 
-# Remove the local copy so this check proves Maven Central can serve the artifact.
-rm -rf "$artifact_dir"
+# An empty local cache alone can still be populated by a private mirror.
+# Isolate only this probe. Leave the user's normal Maven configuration intact.
+settings="$tmp_repo/settings.xml"
+printf '%s\n' '<settings/>' > "$settings"
 
 for attempt in $(seq 1 12); do
-  if mvn -B -ntp -U \
+  if MAVEN_SKIP_RC=true MAVEN_ARGS= mvn -B -ntp -U \
+      --global-settings "$settings" --settings "$settings" \
       -f "$consumer_dir/pom.xml" \
       -Dparallel-in-scope.publishedSnapshots=true \
       -Dmaven.repo.local="$tmp_repo" \
