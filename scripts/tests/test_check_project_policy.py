@@ -67,7 +67,10 @@ class ProjectPolicyTest(unittest.TestCase):
 
     def test_ci_guards_at_command_boundary(self):
         workflow = project["ROOT"] / ".github/workflows/ci.yml"
-        text = workflow.read_text(encoding="utf-8")
+        original = workflow.read_text(encoding="utf-8")
+        # Mutate the command, even if a preceding comment quotes it.
+        text = "".join(line for line in original.splitlines(keepends=True)
+                       if not line.lstrip().startswith("#"))
         change_cmd = 'python3 scripts/check-change-policy.py --base "$BASE"'
         run_tests = "python3 -m unittest discover -s scripts -t scripts"
         cases = [
@@ -90,7 +93,8 @@ class ProjectPolicyTest(unittest.TestCase):
             with self.subTest(new=new, old=old):
                 self.assertIn(old, text)
                 self.assert_policy_exit(workflow, text.replace(old, new, 1), 1)
-        self.assert_policy_exit(workflow, text.replace(change_cmd, change_cmd + "  # PR"), 0)
+        commented = text.replace(change_cmd, "# " + change_cmd + "\n          " + change_cmd + "  # PR")
+        self.assert_policy_exit(workflow, commented, 0)
 
     def assert_policy_exit(self, workflow, edited, status):
         read_text = Path.read_text
