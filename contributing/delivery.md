@@ -27,8 +27,8 @@ delete its branch once the pushed tip contains the change.
 ## Exploratory Design Loading <a id="exploratory-design-loading"></a>
 
 For large refactors, removals and dependency redesigns, generate options from the requested
-end state, explicit requirements, first principles and live safety invariants. Treat the
-current API and implementation as candidates.
+end state, explicit requirements, first principles and live correctness and safety invariants.
+Treat the current API and implementation as candidates.
 
 Before recommending or implementing, evaluate the options against actual usage, selling
 points, implementation and test structure, migration costs and historical rejection records.

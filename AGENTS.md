@@ -102,9 +102,9 @@ including complexity transferred to callers or other components. Prefer paramete
 existing mechanisms. Explain material tradeoffs and report unrelated improvements separately.
 
 - Before implementing a new capability, public API, documented contract or new mechanism,
-  read the owning contract. Record decisions and rejected alternatives there under
-  documentation maintenance. Update the live contract directly for
-  settled, immediate work. Only multi-PR redesigns need proposals.
+  apply the full [design principles](design/first-principles.md) and owning contract.
+  Record decisions and rejected alternatives there under documentation maintenance.
+  Update the live contract for settled work. Only multi-PR redesigns need proposals.
 - For API, contract and mechanism changes list decisions under `Needs maintainer` in the PR.
   For workflow/governance contracts, session direction or a `Needs maintainer` entry replaces
   a proposal. For changes confined to agent instructions or delivery rules, record decisions
