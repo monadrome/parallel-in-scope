@@ -2,6 +2,8 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.alibaba.ttl.threadpool.TtlExecutors;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.List;
@@ -19,7 +21,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 
-/** A blocked cycle warning handler must leave the admitting worker free to finish a nested map. */
+/** A blocked TTL registration warning must leave the same runtime free to finish a nested map. */
 @Isolated
 @Tag("C-0004")
 class C0004OffThreadBlockingHandlerContractTest {
@@ -35,14 +37,19 @@ class C0004OffThreadBlockingHandlerContractTest {
         AtomicReference<Thread> publishing = new AtomicReference<>();
         BlockingQueue<LogRecord> delivered = new LinkedBlockingQueue<>();
 
-        try (WaitCycleWarnings capture = WaitCycleWarnings.listen(record -> {
+        try (RuntimeWarnings capture = RuntimeWarnings.listen(record -> {
                     publishing.set(Thread.currentThread());
                     started.countDown();
                     if (Uninterruptibles.awaitUninterruptibly(release, 30, TimeUnit.SECONDS)) {
                         delivered.add(record);
                     }
                 });
-                ParRuntime runtime = ParRuntime.builder().register(id, pool).build()) {
+                ParRuntime runtime = ParRuntime.builder()
+                        .register(id, TtlExecutors.getTtlExecutorService(pool))
+                        .build()) {
+            // Keep the handler blocked across both admissions and the report read.
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(publishing.get()).isNotSameAs(Thread.currentThread());
             Par par = runtime.par(id);
             Future<TaskBatchResult<Integer>> submission = caller.submit(() -> par.map(
                     List.of(1),
@@ -52,9 +59,9 @@ class C0004OffThreadBlockingHandlerContractTest {
                         return par.map(
                                         List.of(value),
                                         item -> {
-                                            assertThat(Uninterruptibles.awaitUninterruptibly(
-                                                            started, 10, TimeUnit.SECONDS))
-                                                    .isTrue();
+                                            assertThat(runtime.executorWaitReport()
+                                                            .dependencies())
+                                                    .hasSize(1);
                                             return item;
                                         },
                                         BatchOptions.inheritTimeout("inner"))
@@ -63,11 +70,17 @@ class C0004OffThreadBlockingHandlerContractTest {
                     },
                     BatchOptions.timeout("outer", Duration.ofSeconds(30))));
 
-            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
             TaskBatchResult<Integer> result = submission.get(10, TimeUnit.SECONDS);
             assertThat(result.termination().successful()).isTrue();
             assertThat(result.valuesOrThrow()).containsExactly(1);
-            assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(1);
+            ExecutorWaitReport report = runtime.executorWaitReport();
+            assertThat(report.dependencies()).singleElement().satisfies(edge -> {
+                assertThat(edge.from()).containsExactly(id);
+                assertThat(edge.to()).containsExactly(id);
+            });
+            assertThat(report.cyclicComponents())
+                    .singleElement()
+                    .satisfies(component -> assertThat(component.cycle()).containsExactly(ImmutableSet.of(id)));
             assertThat(admitting.get()).isNotNull();
             assertThat(publishing.get()).isNotNull();
             assertThat(publishing.get()).isNotSameAs(admitting.get());
@@ -77,7 +90,9 @@ class C0004OffThreadBlockingHandlerContractTest {
             LogRecord record = delivered.poll(10, TimeUnit.SECONDS);
             assertThat(record).isNotNull();
             assertThat(record.getLevel()).isEqualTo(Level.WARNING);
-            assertThat(delivered).isEmpty();
+            assertThat(record.getLoggerName()).isEqualTo(ParRuntime.class.getName());
+            assertThat(record.getMessage()).contains(id.value(), "TTL");
+            assertThat(delivered.poll(1, TimeUnit.SECONDS)).isNull();
         } finally {
             release.countDown();
             caller.shutdownNow();
