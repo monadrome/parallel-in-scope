@@ -91,6 +91,13 @@ class JavaPolicyTest(unittest.TestCase):
         result = self.inspect(body.replace("Bad reason.", "bad reason"))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_numeric_constant_in_exception_message(self):
+        result = self.inspect("""class Example {
+            static final int LIMIT = 20;
+            void use() { throw new IllegalArgumentException("Bad limit " + LIMIT + "."); }
+        }""")
+        self.assertIn("exception message", result.stderr)
+
     def test_resolve_public_documentation_and_nullable_api(self):
         result = self.inspect("""class Internal {}
             /** See {@link Internal} and {@link Missing}. */
@@ -112,5 +119,9 @@ class JavaPolicyTest(unittest.TestCase):
         result = self.inspect("class Example {}")
         self.assertIn("missing demo.Sample", result.stderr)
         self.assertIn("unknown demo.SampleOld", result.stderr)
+        script.write_text('mvn "-Dexec.mainClass=demo.Sample"; mvn -Dexec.mainClass=demo.Other\n', encoding="utf-8")
+        result = self.inspect("class Example {}")
+        self.assertIn("unknown demo.Other", result.stderr)
+        self.assertNotIn("missing demo.Sample", result.stderr)
         script.write_text("mvn -Dexec.mainClass=demo.Sample\n", encoding="utf-8")
         self.assertEqual(self.inspect("class Example {}").returncode, 0)

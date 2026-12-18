@@ -12,6 +12,7 @@ verification/java-conventions.md owns their scope, exemptions, and limitations:
   `labeled`, in lowercase, capitalized, or uppercase form, alone or as a camelCase part)
   where the convention is the doubled-l form;
 - R4: `Objects.requireNonNull`, where the convention is Guava `checkNotNull`.
+- R5: repository document paths inside Java comments.
 
 Only library sources are scanned: `*.java` under src/main/java, minus the queue package.
 The check is diff-scoped by baseline subtraction, not by hunk line numbers. Both the base
@@ -108,6 +109,7 @@ class Source:
     text: str
     code: str
     literals: dict[int, int]
+    comments: list[tuple[int, int]]
 
     def line_of(self, offset: int) -> int:
         return self.text.count("\n", 0, offset) + 1
@@ -143,16 +145,19 @@ def mask(text: str) -> Source:
     """Blank comments and the contents of string and character literals, preserving offsets."""
     out: list[str] = []
     literals: dict[int, int] = {}
+    comments = []
     i, n = 0, len(text)
     while i < n:
         if text.startswith("//", i):
             end = text.find("\n", i)
             end = n if end < 0 else end
+            comments.append((i, end))
             out.append(blank(text[i:end]))
             i = end
         elif text.startswith("/*", i):
             end = text.find("*/", i + 2)
             end = n if end < 0 else end + 2
+            comments.append((i, end))
             out.append(blank(text[i:end]))
             i = end
         elif text[i] in "\"'":
@@ -177,7 +182,7 @@ def mask(text: str) -> Source:
     code = "".join(out)
     if len(code) != len(text):
         raise CheckError("internal error: masking changed the text length")
-    return Source(text, code, literals)
+    return Source(text, code, literals, comments)
 
 
 def matching_paren(code: str, open_index: int) -> int:
@@ -430,12 +435,14 @@ def check_spelling(path: str, source: Source) -> Iterator[Violation]:
 
 def check_null_checks(path: str, source: Source) -> Iterator[Violation]:
     static_import = re.search(r"\bimport\s+static\s+java\.util\.Objects\.(?:requireNonNull|\*)\s*;", source.code)
+    local = re.search(r"\b[\w$<>\[\]]+\s+requireNonNull\s*\([^)]*\)\s*(?:throws [^{]+)?\{", source.code)
     for match in REQUIRE_NON_NULL.finditer(source.code):
         prefix = source.code[:match.start()].rstrip()
+        prefix = re.sub(r"(?<=\.)\s*<[^;{}()]+>\s*$", "", prefix)
         if prefix.endswith((".", "::")):
             if not re.search(r"\bObjects\s*(?:\.|::)$", prefix):
                 continue
-        elif not static_import or not source.code[match.end():].lstrip().startswith("("):
+        elif local or not static_import or not source.code[match.end():].lstrip().startswith("("):
             continue
         yield Violation(
             path, source.line_of(match.start()), "R4",
@@ -444,7 +451,19 @@ def check_null_checks(path: str, source: Source) -> Iterator[Violation]:
         )
 
 
-CHECKS = (check_accessors, check_messages, check_spelling, check_null_checks)
+def check_comment_paths(path: str, source: Source) -> Iterator[Violation]:
+    local = re.compile(r"(?<![\w/])(?:\.\.?/)*(?:(?:design|docs|adr|verification|contributing|refactoring-review)"
+                       r"/[\w./-]+|AGENTS|CHANGELOG|README|CONTRIBUTING)\.md\b")
+    for start, end in source.comments:
+        comment = source.text[start:end]
+        for match in local.finditer(comment):
+            if re.search(r"https?://\S*$", comment[:match.start()]):
+                continue
+            yield Violation(path, source.line_of(start + match.start()), "R5",
+                            "explain the constraint locally instead of citing a repository document", match.group())
+
+
+CHECKS = (check_accessors, check_messages, check_spelling, check_null_checks, check_comment_paths)
 
 
 def source_roots(root: Path) -> list[tuple[str, Path]]:

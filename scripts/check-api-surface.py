@@ -16,7 +16,6 @@ The report goes to stdout and, when set, $GITHUB_STEP_SUMMARY. Exit status: 0 pa
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 import dataclasses
 import os
 import re
@@ -243,20 +242,35 @@ def changed_paths(base: str) -> set[str]:
     return {path for path in listing.decode("utf-8", "replace").split("\0") if path}
 
 
-def unreleased(revision: str) -> Counter[str]:
+def unreleased(revision: str) -> list[str]:
     if not git("ls-tree", revision, "--", CHANGELOG):
-        return Counter()
+        return []
     active = False
-    entries = set()
+    paragraphs = []
+    current = []
     for _, line in unfenced_lines(git("show", f"{revision}:{CHANGELOG}").decode()):
-        if re.match(r"^ {0,3}#{1,2}\s", line):
-            active = line.strip() == "## [Unreleased]"
-        elif active and not line.lstrip().startswith("#"):
-            content = " ".join(line.split())
-            if re.search(r"\w", content):
-                entries.add(content)
-    # Ignore repeated lines and count words across line boundaries to tolerate reflow.
-    return Counter(word for line in entries for word in re.findall(r"\w+", line))
+        heading = re.match(r"^ {0,3}(#{1,6})\s", line)
+        if heading or not line.strip() or re.match(r"^\s*[-+*]\s", line):
+            if current:
+                paragraphs.append(tuple(current))
+                current = []
+        if heading:
+            if len(heading[1]) <= 2:
+                active = line.strip() == "## [Unreleased]"
+        elif active and not re.match(r"^ {0,3}\[[^]]+]:\s", line):
+            label = re.sub(r"!?\[([^]]*)]\([^)]*\)", r"\1", line)
+            current.extend(re.findall(r"\w+", re.sub(r"</?[a-zA-Z][^>]*>", "", label)))
+    if current:
+        paragraphs.append(tuple(current))
+    # Deduplicate wrapped entries as a whole, preserving shared continuation lines.
+    return [word for paragraph in dict.fromkeys(paragraphs) for word in paragraph]
+
+
+def new_unreleased_text(base: str) -> bool:
+    # A subsequence of the old words is only reflow or deletion. Order matters
+    # when an entry reverses the direction of a migration.
+    previous = iter(unreleased(base))
+    return any(word not in previous for word in unreleased("HEAD"))
 
 
 @dataclasses.dataclass
@@ -328,7 +342,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         changed = changed_paths(base)
         removed, added = diff(extract(args.base_classes), extract(args.head_classes))
         documented = set()
-        if removed and CHANGELOG in changed and unreleased("HEAD") - unreleased(base):
+        if removed and CHANGELOG in changed and new_unreleased_text(base):
             documented.add(CHANGELOG)
     except (ApiSurfaceError, UnicodeError) as error:
         print(f"API surface check could not run: {error}", file=sys.stderr)

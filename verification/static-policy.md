@@ -16,7 +16,7 @@ independent review. Missing inputs and parse failures need investigation.
 | Committed range | `check-change-policy.py --base <merge-base>` checks ordinary commit headers, selected governance body lines, visible proposal and ADR numbering, retirement records, refactoring rule IDs, public documentation anchors and frozen records. | Meaning of a contract, historical evidence outside the current tree and the completeness of a migration |
 | Java declarations | `CheckJavaPolicy.java` inspects compiler trees. Core production symbols resolve against the Maven classpath with annotation processing disabled. Other modules are parsed separately without resolution. | Behavioral effects, reflection and obligations behind aliases or delegated calls |
 | Java callers | The compile-contract step builds positive and deliberately invalid Java 8 group, option and key uses, both quickstarts and both complete MDC bridge examples. | Incomplete fragments, runtime effects and user-supplied clients |
-| Public removals | The API gate requires new visible text in the Unreleased section. Deleted text, comments, headings, repeated lines and fenced examples alone do not qualify. | Whether the entry actually explains each break, its replacement and migration |
+| Public removals | The API gate requires new visible text in the Unreleased section. Deleted words, reflow, comments, headings, repeated paragraphs and fenced examples alone do not qualify. | Whether the entry actually explains each break, its replacement and migration |
 
 The project policy compares the supported declarations in this checkout. It uses
 the current Maven coordinates and workflow steps rather than trying to implement Maven
@@ -32,6 +32,13 @@ change. A call named `interrupt` can belong to a different class. Take a PR for 
 ambiguous match or resolve it by reviewing the declaration. Supplying `--ff` applies
 only the user's existing waiver for ordinary core code. No option authorizes a push.
 
+The supplied base must be an ancestor. Cross-document anchors are read from
+the committed tree. The range scan checks intermediate ordinary commits for
+sensitive paths and new secret patterns. Public core declaration edits require
+a PR even with a waiver. Source comparison sees declared types and modifiers.
+Confirm the resolved public surface on compiled classes, especially when
+imports, inherited members or implicit declarations change.
+
 A PR prints route findings. The agent records maintainer decisions under
 `Needs maintainer` and follows [delivery rules](../contributing/delivery.md).
 Ordinary commits touching the selected governance contracts need both normative body
@@ -41,6 +48,14 @@ Use `--maintenance` only for the path and ancestry part of a hidden recovery han
 That mode does not read the files, establish review status or replace the recovery job.
 
 ## Where judgment remains
+
+The CI compiler pass uses the merge base for a PR and the previous tip for a
+push. With no reachable previous tip it uses the first parent, or the current
+revision on a root commit. An invisible proposal marker cannot record a
+retirement. A retired ADR needs prior supersession and a destination with its
+title and date. The checker can require a route edit but a reviewer must
+confirm ownership. New ADR navigation and doubled-l spelling outside core
+produce review notices so explicit requests and external names remain possible.
 
 The compiler checks structure, while cancellation timing, interrupt restoration and
 resource lifetime remain obligations of the owning contracts and tests. Review

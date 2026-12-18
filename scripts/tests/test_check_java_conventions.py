@@ -152,6 +152,16 @@ class RuleTest(unittest.TestCase):
         text = "import static java.util.Objects.*;\n" + java_class("void run() { requireNonNull(this); }")
         self.assertIn("R4", rules_in(text))
 
+    def test_local_document_pointers_only_in_comments(self):
+        self.assertEqual(rules_in(java_class('    /** See design/guide.md#feature. */ int n;')), ["R5"])
+        self.assertEqual(rules_in(java_class('    // https://example.org/design/spec.md\n'
+                                             '    String s = "design/guide.md";')), [])
+
+    def test_r4_explicit_type_arguments_and_unrelated_local_method(self):
+        self.assertIn("R4", rules_in(java_class('Object o = java.util.Objects.<String>requireNonNull(null);')))
+        text = "import static java.util.Objects.*;\n" + java_class("void requireNonNull() { requireNonNull(); }")
+        self.assertEqual(rules_in(text), [])
+
     def test_r2_accepts_only_percent_s(self):
         self.assertEqual(rules_in(message_call('"x must be positive, got %s"')), [])
         for message in ('"x is %d"', '"x is %1$s"', '"x is %.2f"', '"50%% of %s"', '"50% of %s"'):

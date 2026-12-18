@@ -91,6 +91,10 @@ not a mandated one.
 R4 rationale: code/prose conventions prefer `Preconditions.checkNotNull` over
 `Objects.requireNonNull`.
 
+R5 reports new repository Markdown paths in Java comments. State the reason
+locally so the reader can understand the code in isolation. External URLs and
+literal string contents are outside this rule.
+
 ## Baseline subtraction
 
 The gate scans two trees, the base and the head, with the same rules. Each

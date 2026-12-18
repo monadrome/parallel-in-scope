@@ -85,8 +85,11 @@ def library_errors(name, pom, version, slf4j):
         return
     if pom.get("parent/version") != version or pom.get(".//configuration/release") != "8":
         yield "core parent version or compiler release drift"
+    optional = {d.findtext("groupId", "") + ":" + d.findtext("artifactId", "")
+                for d in pom.xml.findall("dependencies/dependency")
+                if pom.resolve(d.findtext("optional", "false")).strip().lower() == "true"}
     for dep in ("org.jspecify:jspecify", "org.slf4j:slf4j-api"):
-        if deps.get(dep, ("", ""))[1] != "compile":
+        if deps.get(dep, ("", ""))[1] != "compile" or dep in optional:
             yield f"{dep} must be compile visible"
     if not slf4j.startswith("2.0.") or deps.get("org.slf4j:slf4j-jdk14") != (slf4j, "test"):
         yield "use SLF4J 2.0 with the JDK bridge confined to tests"
@@ -142,7 +145,9 @@ def steps(workflow):
 
 
 def commands(job):
-    return "\n".join(s["run"] for s in job["steps"] if "run" in s and s.get("if") != "false")
+    return "\n".join(re.sub(r"(?:^|\s)#.*", "", line) for step in job["steps"]
+                     if step.get("if") != "false" and step.get("continue-on-error") != "true"
+                     for line in step.get("run", "").splitlines())
 
 
 def ci_errors(branch):
@@ -173,7 +178,10 @@ def ci_errors(branch):
         "build": ["check-api-surface.py", "check-race-claims.py", "check-adopt-compile-contract.py --base"],
     }
     for name, markers in required.items():
-        script = commands(jobs[name])
+        job = jobs[name]
+        if job.get("if") == "false" or job.get("continue-on-error") == "true":
+            yield f"{name}: verification jobs must block on failure"
+        script = commands(job)
         for marker in markers:
             if marker not in script:
                 yield f"{name}: missing {marker}"

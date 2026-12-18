@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import posixpath
 from collections import Counter
 import tempfile
 from pathlib import Path
@@ -17,6 +18,8 @@ from proposal_md import unfenced_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
+reference_errors = runpy.run_path(str(SCRIPTS / "check-doc-refs.py"))["line_violations"]
+SPELLING = runpy.run_path(str(SCRIPTS / "check-java-conventions.py"))["SINGLE_L"]
 PROTECTED = runpy.run_path(str(SCRIPTS / "check-verification-integrity.py"))["is_protected_file"]
 Pom = runpy.run_path(str(SCRIPTS / "check-project-policy.py"))["Pom"]
 MARKER = re.compile(r"\bproposal:P([0-9]{4})\b")
@@ -60,6 +63,37 @@ def sequence(kind, current, introduced):
             yield f"{kind} {number:04}: expected next id {highest:04}"
 
 
+def visible_text(text):
+    return "\n".join(line for _, line in unfenced_lines(text))
+
+
+def disposition_lines(parent, commit, paths):
+    for path, status in paths.items():
+        if status == "D" or not path.endswith(".md") or path.endswith("/AGENTS.md"):
+            continue
+        if not (re.fullmatch(r"design/[^/]+\.md", path) or path == "docs/zh/design/idea-graveyard.md"):
+            continue
+        old = visible_text(content(parent, path)) if status != "A" else ""
+        yield path, "\n".join(added(old, visible_text(content(commit, path))))
+
+
+def adr_history(parent, commit, paths, path):
+    before = visible_text(content(parent, path))
+    if paths[path] == "D":
+        if not re.search(r"(?m)^- Status: Superseded\s*$", before):
+            yield f"{path}: only a Superseded record can be retired"
+        title = re.search(r"(?m)^# ADR \d{4}: (.+)", before)
+        date = re.search(r"(?m)^- Date: (\d{4}-\d\d-\d\d)", before)
+        if not (title and date and any(title[1] in text and date[1] in text
+                                      for _, text in disposition_lines(parent, commit, paths))):
+            yield f"{path}: retirement destination must retain the record title and date"
+        return
+    fields = re.compile(r"(?m)^- (?:Status|Supersedes|Superseded by|Partially superseded by): .*(?:\n  .*)*")
+    if fields.findall(before) != fields.findall(visible_text(content(commit, path))):
+        if not any(p.endswith("/AGENTS.md") and paths[p] != "D" for p in paths):
+            yield f"{path}: update the owning subject route in the same commit"
+
+
 def history_errors(parent, commit, paths):
     # Inspect each landed step so the final diff cannot conceal an intermediate retirement.
     names = list(paths)
@@ -74,24 +108,28 @@ def history_errors(parent, commit, paths):
             if kind == "proposal":
                 for path in previous:
                     if re.fullmatch(r"design/[^/]+\.md", path) and path != "design/AGENTS.md":
-                        known.update(map(int, MARKER.findall(content(parent, path))))
+                        known.update(map(int, MARKER.findall(visible_text(content(parent, path)))))
             yield from sequence(kind, known, new - removed)
             if (new or removed) and kind == "proposal" and "design/AGENTS.md" not in paths:
                 yield "proposal intake or retirement must update design/AGENTS.md in the same commit"
             for number in removed - new:
                 if kind == "proposal":
                     marker = f"proposal:P{number:04}"
-                    if not any(re.fullmatch(r"design/[^/]+\.md", p) and p != "design/AGENTS.md"
-                               and paths[p] != "D" and marker in content(commit, p) for p in paths):
+                    if not any(p.startswith("design/") and f"{number:04}" in MARKER.findall(text)
+                               for p, text in disposition_lines(parent, commit, paths)):
                         yield f"missing same-commit disposition for {marker}"
-                elif not any(p.startswith(("design/", "docs/")) and paths[p] != "D" for p in paths):
-                    yield f"ADR {number:04}: missing retirement destination"
     for path, status in paths.items():
-        if path.startswith("refactoring-review/lenses/") and status != "A":
-            old = RULE.findall(content(parent, path))
-            new = RULE.findall(content(commit, path)) if status != "D" else []
+        if RECORD.match(path) and status != "A":
+            yield from adr_history(parent, commit, paths, path)
+        if path.startswith("refactoring-review/lenses/"):
+            before = content(parent, path) if status != "A" else ""
+            after = content(commit, path) if status != "D" else ""
+            old, new = RULE.findall(before), RULE.findall(after)
             if set(old) - set(new) or len(new) != len(set(new)):
                 yield f"{path}: preserve unique rule ids and retire rules in place"
+            retired = re.compile(r"^### ([A-Z][0-9]{2})\b(?:[ \t]+Retired\b|[^\n]*\n\s*Retired\b)", re.M | re.I)
+            if set(retired.findall(before)) - set(retired.findall(after)):
+                yield f"{path}: do not reactivate a retired rule id"
 
 
 def java_routes(files):
@@ -113,7 +151,8 @@ def dependency_review(before, after):
         if not text:
             return {}
         model = Pom(text)
-        return {**model.coordinates(".//dependency"), **model.coordinates(".//plugin")}
+        return {(kind, name): version for kind in (".//dependency", ".//plugin", ".//annotationProcessorPaths/path")
+                for name, version in model.coordinates(kind).items()}
 
     previous = versions(before)
     for artifact, (version, _) in versions(after).items():
@@ -131,6 +170,8 @@ def classify(path, before, after, flags=()):
     if path.startswith(".github/workflows/") or path == "mkdocs/requirements.txt":
         yield "MAINTAINER", "workflow or site dependencies"
     if path.endswith(".java"):
+        if "api" in flags and path.startswith("core/src/main/java/"):
+            yield "PR", "public declaration change requires rationale and API review"
         if "primitive" in flags:
             yield "MAINTAINER", "review low-level concurrency primitive and alternatives"
         elif "code" in flags and path.startswith("core/"):
@@ -146,16 +187,24 @@ def classify(path, before, after, flags=()):
         yield "ERROR", "released migration guides are frozen"
     if FORBIDDEN_RE.search(path) or any(SECRET_RE.search(line) for line in added(before, after)):
         yield "ERROR", "sensitive file or content, values withheld"
+    if path in {"README.md", "README.zh-CN.md", "mkdocs/mkdocs.yml"} and any(
+            re.search(r"\badr/\d{4}-", line) for line in added(before, after)):
+        yield "REVIEW", "new ADR navigation needs an explicit request"
+    if path.endswith((".md", ".java")) and not path.startswith(("design/analysis/", "design/archive/")):
+        if any(SPELLING.search(line) for line in added(before, after)):
+            yield "REVIEW", "check doubled-l spelling and preserve third-party names and quotations"
     if path.endswith(".md"):
-        for error in markdown_errors(path, before, after):
+        for error in markdown_errors(path, before, after, "HEAD"):
             yield "ERROR", error
 
 
-def markdown_errors(path, before, after):
+def markdown_errors(path, before, after, revision=None):
     visible = "\n".join(line for _, line in unfenced_lines(after))
     previous = "\n".join(line for _, line in unfenced_lines(before))
     lines = list(added(previous, visible))
     for line in lines:
+        if path == "CHANGELOG.md" or path.startswith(("verification/", "refactoring-review/")):
+            yield from reference_errors(line)
         if re.search(r"\.[a-z]+#L\d+\b", line):
             yield "cite a symbol or stable anchor instead of a line"
         if re.search(r"\[.?" + MARKER.pattern + r".?]\(", line):
@@ -163,13 +212,19 @@ def markdown_errors(path, before, after):
         for target, anchor in re.findall(r"\]\(([^()\s#]+\.md)#([^()\s]+)\)", line):
             if ":" in target or target.startswith("/") or path == "CHANGELOG.md":
                 continue
-            dest = (ROOT / path).parent / target
-            if not dest.resolve().is_relative_to(ROOT) or dest.resolve().is_relative_to(ROOT / HIDDEN):
+            dest = posixpath.normpath(posixpath.join(posixpath.dirname(path), target))
+            if dest == path or dest.startswith(("../", HIDDEN)):
                 continue
-            if dest.is_file() and dest.resolve() != (ROOT / path).resolve():
-                heading = re.compile(r'^#{1,6}\s.+<a id="' + re.escape(anchor) + r'"(?: data-invariant)?></a>')
-                if not any(heading.match(text) for _, text in unfenced_lines(dest.read_text(encoding="utf-8"))):
-                    yield f"cross-document link needs an explicit heading anchor: {target}#{anchor}"
+            if revision is None:
+                text = (ROOT / dest).read_text(encoding="utf-8")
+            else:
+                if not git("ls-tree", revision, "--", dest):
+                    yield f"missing committed document: {target}"
+                    continue
+                text = content(revision, dest)
+            heading = re.compile(r'^#{1,6}\s.+<a id="' + re.escape(anchor) + r'"(?: data-invariant)?></a>')
+            if not any(heading.match(line) for _, line in unfenced_lines(text)):
+                yield f"cross-document link needs an explicit heading anchor: {target}#{anchor}"
     ids = re.compile(r'<a id="([^"]+)"(?: data-invariant)?></a>')
     old, new = Counter(ids.findall(previous)), Counter(ids.findall(visible))
     for anchor in new:
@@ -182,6 +237,17 @@ def markdown_errors(path, before, after):
 
 
 def commit_errors(parent, commit, paths, message):
+    for path, status in paths.items():
+        if path.startswith(HIDDEN) or status == "D":
+            continue
+        if FORBIDDEN_RE.search(path):
+            yield "sensitive file in commit, path withheld"
+            continue
+        if path.endswith((".png", ".jpg", ".gif", ".pdf", ".ico", ".woff2", ".zip")):
+            continue
+        old = content(parent, path) if status != "A" else ""
+        if any(SECRET_RE.search(line) for line in added(old, content(commit, path))):
+            yield "sensitive content in commit, values withheld"
     if not HEADER.match(message):
         yield "use a Conventional Commit and lowercase summary"
     governance = {"contributing/delivery.md", "verification/verification-integrity.md",
@@ -210,10 +276,11 @@ def main():
     parser.add_argument("--maintenance", action="store_true", help="check hidden handoff ancestry and paths only")
     args = parser.parse_args()
     base = git("rev-parse", "--verify", "--end-of-options", args.base + "^{commit}").strip()
+    if subprocess.call(["git", "merge-base", "--is-ancestor", base, "HEAD"], cwd=ROOT):
+        parser.error("--base must be an ancestor of HEAD, use the merge base")
     commits = git("rev-list", "--reverse", base + "..HEAD").splitlines()
     if args.maintenance:
-        return int(not commits or subprocess.call(["git", "merge-base", "--is-ancestor", base, "HEAD"], cwd=ROOT)
-                   or any(not path.startswith(HIDDEN) for c in commits for path in changes(c + "^", c)))
+        return int(not commits or any(not path.startswith(HIDDEN) for c in commits for path in changes(c + "^", c)))
     failed = False
     for commit in commits:
         parents = git("show", "-s", "--format=%P", commit).split()
