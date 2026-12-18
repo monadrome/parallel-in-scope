@@ -1,6 +1,6 @@
 """Positive and negative cases for project policy and delivery classification."""
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
 import runpy
@@ -64,6 +64,46 @@ class ProjectPolicyTest(unittest.TestCase):
                     errors = [*project["build_errors"](branch), *project["ci_errors"](branch),
                               *project["site_errors"](), *project["verification_errors"]()]
                 self.assertIn(message, "\n".join(errors))
+
+    def test_ci_guards_at_command_boundary(self):
+        workflow = project["ROOT"] / ".github/workflows/ci.yml"
+        text = workflow.read_text(encoding="utf-8")
+        change_cmd = 'python3 scripts/check-change-policy.py --base "$BASE"'
+        run_tests = "python3 -m unittest discover -s scripts -t scripts"
+        cases = [
+            ("  pull_request:\n", "  pull_request:\n    paths: ['demo/**']\n"),
+            ("  push:\n", "  push:\n    paths-ignore: ['scripts/**']\n"),
+            ("  docs:\n", "  docs:\n    if: ${{ false }}\n"),
+            ("  docs:\n", "  docs:\n    continue-on-error: true\n"),
+            ("if: github.event_name == 'pull_request'", "if: github.event_name == 'push'"),
+            ("  docs:\n", "  docs:\n    defaults:\n      run:\n        shell: bash {0}\n"),
+            (change_cmd, "echo " + change_cmd),
+            (change_cmd, change_cmd + " || true"),
+            (change_cmd, change_cmd.replace('"$BASE"', "HEAD")),
+            ('BASE="$(git merge-base HEAD "origin/$GITHUB_BASE_REF")"', "BASE=HEAD"),
+            ('python3 scripts/check-java-conventions.py --base "$BASE"', "true"),
+            (run_tests, "true"),
+            ("run: " + run_tests, "continue-on-error: true\n        run: " + run_tests),
+            ("python3 scripts/check-project-policy.py", "true"),
+        ]
+        for old, new in cases:
+            with self.subTest(new=new, old=old):
+                self.assertIn(old, text)
+                self.assert_policy_exit(workflow, text.replace(old, new, 1), 1)
+        self.assert_policy_exit(workflow, text.replace(change_cmd, change_cmd + "  # PR"), 0)
+
+    def assert_policy_exit(self, workflow, edited, status):
+        read_text = Path.read_text
+
+        def read(path, *args, **kwargs):
+            return edited if path == workflow else read_text(path, *args, **kwargs)
+
+        with patch.object(Path, "read_text", read), redirect_stdout(io.StringIO()), \
+                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as result:
+            runpy.run_path(str(SCRIPTS / "check-project-policy.py"), run_name="__main__")
+        self.assertEqual(result.exception.code, status, err.getvalue())
+        if status:
+            self.assertIn("CI", err.getvalue())
 
     def test_invalid_snapshot_conditions_are_diagnostic_failures(self):
         for invalid in ("${{ }}", ["false"]):
