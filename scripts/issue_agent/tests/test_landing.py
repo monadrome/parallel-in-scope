@@ -296,6 +296,8 @@ class AssuranceReviewTest(unittest.TestCase):
                      json.dumps(approved | {"verdict": "changes-requested",
                                             "assurance": {"decision": "confirmed", "reason": ""}}),
                      json.dumps(objection | {"extra": True}), json.dumps(objection)[:-1],
+                     json.dumps(objection | {"assurance": {"decision": "confirmed", "reason": ""}}),
+                     '{"findings":[{"details":[1,2},{"severity":"major","summary":"Dropped issue"}]}',
                      '{"findings":[{"details":[],"summary" "bad"},{"severity":"major","summary":"Dropped issue"}]}',
                      '{"findings":[{"bad": ]},{"severity":"major","summary":"Dropped issue"}]}',
                      "Do not approve.\n" + json.dumps(missing),

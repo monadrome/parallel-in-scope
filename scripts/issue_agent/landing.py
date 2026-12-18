@@ -130,9 +130,11 @@ def independent_review(run: Run) -> Optional[dict]:
                 review["notes"] = "\n".join(filter(None, (review["notes"], result.objection)))
             return review
         incomplete = not result.ok or review is None
-        if result.objection or (incomplete and result.output.get("verdict") == "changes-requested"):
+        notes = result.output.get("notes")
+        objection = result.objection or (notes.strip() if incomplete and isinstance(notes, str) else "")
+        if objection or (incomplete and result.output.get("verdict") == "changes-requested"):
             return {"verdict": "incomplete", "findings": (review or {}).get("findings", []),
-                    "notes": result.objection or "Changes requested in an incomplete review.",
+                    "notes": objection or "Changes requested in an incomplete review.",
                     "assurance": {"decision": "unconfirmed", "reason": "An objection needs maintainer review."}}
         if review is None:
             continue

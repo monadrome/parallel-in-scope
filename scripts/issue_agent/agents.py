@@ -294,6 +294,9 @@ def next_finding(text: str, start: int) -> Optional[int]:
             objects += 1
         elif mark == "}":
             objects = max(0, objects - 1)
+            # Closing the broken item also ends any unclosed array inside it.
+            if not objects and text.startswith("{", start):
+                arrays = 0
         elif mark == "[":
             arrays += 1
         elif mark == "]":
