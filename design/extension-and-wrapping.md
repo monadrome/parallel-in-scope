@@ -352,10 +352,8 @@ wrappers at registration and probes executor capabilities on the unwrapped objec
   registration path — the message needs the Par id, and `ExecutorRuntime` stays free of logging
   side effects — and fires at most once per new registered identity, through the guarded log
   delivery (a throwing handler must not alter what `build()` observes).
-- **Capability probing reads the unwrapped object**: blocking-risk classification, starvation
-  determination, and the registration-time "opaque" warning all
-  read `TtlUnwrap.unwrap(suppliedExecutor)`, held by `ExecutorRuntime` as its introspectable
-  executor.
+- **Combine guards inspect the unwrapped executor** via `TtlUnwrap.unwrap(suppliedExecutor)`.
+  Reporting dependencies needs only the registered object's identity.
 - **Identity stays with the registered object**: `ExecutorIdentity` follows the object passed
   to `register`, never the unwrapped pool — the same physical pool registered as two objects
   would otherwise be merged, changing executor-graph semantics (INV-11).

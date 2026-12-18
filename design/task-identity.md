@@ -1,6 +1,6 @@
 # Task identity contract
 
-Attribution identity for observations and the executor wait graph: two disjoint identity spaces,
+Attribution identity for observations uses two disjoint identity spaces,
 each a label the library mints and records, never a handle for reading results. Landed from
 `proposal:P0039`; the rejected-alternatives section keeps the superseded shapes.
 
@@ -21,9 +21,9 @@ each a label the library mints and records, never a handle for reading results. 
   hierarchy: the base constructor is private, `Unit` and `GroupRun` are the only kinds, and the
   runtime class carries the kind into `equals`/`hashCode` together with the label. A third kind
   MUST NOT be added without amending this contract.
-- A slot typed for one kind MUST NOT accept the other. `TaskNode.id` is a unit id because only
-  units enter the executor wait graph; a group run holds no thread and MUST NOT become a graph
-  node.
+- A slot typed for one kind MUST NOT accept the other. The execution context carries a
+  unit id. Executor dependencies use registered executor objects and MUST NOT use
+  unit or group-run ids as graph nodes.
 - One observation record MUST name at most one identity space: a member or batch record carries
   a unit id, a group's own summary carries only a group-run id, and a derived view carries
   neither.
@@ -44,7 +44,7 @@ each a label the library mints and records, never a handle for reading results. 
   plus generic noise in every identity signature.
 - Kind-enum-only single class: value-level separation intercepts a wrong kind only when `equals`
   runs; a wrong-kind id can flow silently into a slot that never compares it and surface far
-  from the mistake, for example a group-run id filed as a graph node id.
+  from the mistake, for example a group-run id filed as a unit id.
 - Two independent top-level classes (`UnitId`/`GroupRunId`): loses the common supertype that
   heterogeneous id collections, uniform rendering, and records carrying either space rely on,
   and duplicates label validation and equality logic.

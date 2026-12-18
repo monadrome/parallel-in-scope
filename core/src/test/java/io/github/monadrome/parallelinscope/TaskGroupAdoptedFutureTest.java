@@ -1009,10 +1009,32 @@ class TaskGroupAdoptedFutureTest {
         List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).cycle()).containsExactly(ImmutableSet.of(ParId.of("io")));
-        assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1, witnesses=1]");
-        assertThat(cycles.get(0).witnesses())
-                .singleElement()
-                .satisfies(witness -> assertThat(witness).contains("outer[").contains("loaded["));
+        assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1]");
+        assertThat(runtime.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParId.of("io"));
+            assertThat(edge.to()).isEqualTo(edge.from());
+        });
+    }
+
+    @Test
+    void aCompletedSourceStillRecordsItsDeclaredProducer() {
+        ParRuntime runtime = runtime(pool(2));
+        TaskKey<String> key = TaskKey.named("loaded");
+        List<String> values = io(runtime)
+                .map(
+                        Collections.singletonList("outer"),
+                        value -> runtime.groupInheriting("inner")
+                                .adopt(key, io(runtime), Futures.immediateFuture(value))
+                                .runAll()
+                                .valuesOrThrow()
+                                .valueOf(key),
+                        BatchOptions.timeout("outer", TIMEOUT))
+                .valuesOrThrow();
+        assertThat(values).containsExactly("outer");
+        assertThat(runtime.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParId.of("io"));
+            assertThat(edge.to()).isEqualTo(edge.from());
+        });
     }
 
     @Test
@@ -1033,6 +1055,7 @@ class TaskGroupAdoptedFutureTest {
                         BatchOptions.timeout("outer", TIMEOUT))
                 .valuesOrThrow();
 
+        assertThat(runtime.executorWaitReport().dependencies()).isEmpty();
         assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
     }
 

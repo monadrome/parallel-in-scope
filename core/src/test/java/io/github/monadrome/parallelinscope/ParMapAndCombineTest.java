@@ -505,7 +505,7 @@ class ParMapAndCombineTest {
 
     /**
      * A top-level combined batch has no caller, so nothing waits for either unit and no executor wait
-     * is recorded, even on two starvation-prone pools.
+     * is recorded, even with two distinct registered pools.
      */
     @Test
     void topLevelCombinedBatchRecordsNoExecutorWait() throws Exception {

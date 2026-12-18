@@ -32,7 +32,7 @@ Rejected alternatives for the `TaskExitObservation` timing fields, which batches
 
 - Leaving per-task timing to executor metrics: a batch element's `waitTime()` includes its wait for
   a sliding-window slot, which no executor-level timer sees, and registering a timing wrapper in
-  place of the physical pool disables the library's blocking-risk detection for that pool.
+  place of the physical pool can hide its rejection policy.
 - A boolean queue classification: `enqueued()` was removed for 0.6.0. It was `waitTime()` compared
   with a fixed threshold the library could change between releases, and it did not prove that the
   task sat in an executor queue. Callers compare `waitTime()` with a threshold they own.
@@ -79,19 +79,19 @@ fake-group-batch -> A/B/C
 Rules:
 
 - one `runAll`'s waits are installed as **one set**: when created inside a scoped task, the
-  structural parent unit's executor waits on the starvation-prone executors of each member and
-  the combine; a Group created on a request thread has no waiter and records nothing;
+  structural caller depends on all selected executors, including the combine and any
+  declared producers. A top-level call records nothing.
 - no waits MUST be recorded between members, or between members and the combine, and no group
   node MUST be fabricated; the groupId/memberName membership is written only into Group
   telemetry;
 - when a member callable calls `Par.map()` inside, the existing
   `TaskExecutionContext.current()` makes that Batch the member's real structural child, and the
   member's executor waits on that Batch's executor;
-- members on the same physical executor do not produce self-loop/deadlock warnings merely for
+- members on the same physical executor produce no self-loop merely for
   being in the same group;
 - a Group whose preparation fails MUST NOT record any waits;
-- recording and warning MUST NOT change the Group's submission, cancellation, deadline, or
-  results; warnings do not run on the submitting thread.
+- recording MUST NOT change the Group's submission, cancellation, deadline, or
+  results.
 
 ## 13. Concurrency invariants <a id="concurrency-invariants"></a>
 

@@ -193,7 +193,7 @@ batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic di
 | `ParRuntime.whileOpen()` | Linearization of the integral submit against shutdown |
 | `ParRuntime.timeoutScheduler()` | Group/member deadlines |
 | `ParRuntime.retainUntilComplete()` | Retain internal services until frozen members complete |
-| `Par`/`ExecutorRuntime` | executor, identity, label, blocking risk |
+| `Par`/`ExecutorRuntime` | executor, identity, label |
 | `ScopedCallable` | current task, checkpoint, timing, execution-exit publication, restoration |
 | `TaskExecutionContext` | Single-member task execution identity and timing |
 | `ExecutionPhaseHintFuture` | run/cancel execution-rights race and current-phase query |

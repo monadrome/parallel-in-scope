@@ -168,10 +168,7 @@ class ParRuntimePoliciesTest {
 
     @Test
     void aThrowingLogHandlerCannotAlterTheBuild() {
-        // Both registration warnings go through the guarded announcements path, so a user JUL
-        // handler that throws cannot reach the thread building the runtime. A direct
-        // announcements executor keeps delivery synchronous with the build, and the attempt
-        // count proves both warning stations ran inside the guard rather than not running at all.
+        // Run delivery synchronously to prove the TTL warning reaches the failing handler.
         Logger runtimeLogger = Logger.getLogger(ParRuntime.class.getName());
         AtomicInteger publishAttempts = new AtomicInteger();
         Handler throwing = new Handler() {
@@ -188,8 +185,7 @@ class ParRuntimePoliciesTest {
             public void close() {}
         };
         runtimeLogger.addHandler(throwing);
-        // A delegated executor service is not a ThreadPoolExecutor, so it triggers the
-        // "cannot see through" warning; the TTL wrapper triggers the double-capture warning.
+        // The opaque service alone needs no warning.
         ExecutorService foreign = Executors.newSingleThreadExecutor();
         ThreadPoolExecutor physical =
                 new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
@@ -202,7 +198,7 @@ class ParRuntimePoliciesTest {
                     .build();
             runtime.close();
 
-            assertThat(publishAttempts).hasValue(2);
+            assertThat(publishAttempts).hasValue(1);
         } finally {
             runtimeLogger.removeHandler(throwing);
             foreign.shutdownNow();

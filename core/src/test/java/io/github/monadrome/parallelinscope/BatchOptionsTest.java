@@ -93,7 +93,7 @@ class BatchOptionsTest {
         assertThat(context.name()).isEqualTo("write");
         assertThat(context.taskCount()).isEqualTo(2);
         assertThat(context.effectiveParallelism()).isEqualTo(2);
-        assertThat(context.node().parallelism()).isEqualTo(2);
+        assertThat(context.structuralParent()).isNull();
         assertThat(context.remaining().toMillis()).isLessThanOrEqualTo(3_000);
     }
 

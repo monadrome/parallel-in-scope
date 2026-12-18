@@ -24,7 +24,7 @@ Par databasePar = global.par(ParId.of("database"));
 `ParId` 不可变，拒绝 null 和空白名称，保留大小写和首尾空格。`Par.id()` 返回查询键。
 多个键可共享同一个执行器，物理池按对象引用区分。`build()` 后绑定和策略固定，`par(id)` 拒绝未知键。
 
-[注册物理线程池](reference/executor-registration.md)才能检测阻塞风险。避免静默丢弃任务的拒绝策略。
+[注册物理线程池](reference/executor-registration.md)可让运行时检查拒绝策略。避免静默丢弃任务的拒绝策略。
 应用负责清理队列和关闭线程池。
 
 ## 用 `map` 执行批次 <a id="batch"></a>

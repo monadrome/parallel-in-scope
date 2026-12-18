@@ -4,7 +4,6 @@ import com.alibaba.ttl.TtlUnwrap;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.util.Objects;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 
@@ -21,13 +20,11 @@ final class ExecutorRuntime {
     private final ListeningExecutorService submissionExecutor;
     private final boolean adapter;
     private final ExecutorIdentity identity;
-    private final boolean starvationProne;
 
     ExecutorRuntime(ExecutorService suppliedExecutor) {
         this.suppliedExecutor = Objects.requireNonNull(suppliedExecutor);
         this.introspectableExecutor = TtlUnwrap.unwrap(suppliedExecutor);
         this.identity = new ExecutorIdentity(suppliedExecutor);
-        this.starvationProne = detectStarvationProne(introspectableExecutor);
         if (suppliedExecutor instanceof ListeningExecutorService) {
             this.submissionExecutor = (ListeningExecutorService) suppliedExecutor;
             this.adapter = false;
@@ -63,34 +60,10 @@ final class ExecutorRuntime {
     }
 
     /**
-     * Whether a task execution on this executor can be starved of a thread while it blocks on a child
-     * task's result.
-     *
-     * <p>{@code false} for executors whose queue cannot be read: no fact, no claim.
-     */
-    boolean starvationProne() {
-        return starvationProne;
-    }
-
-    /**
-     * Returns whether the executor visibly buffers work behind busy workers.
-     */
-    private static boolean detectStarvationProne(ExecutorService executor) {
-        return executor instanceof ThreadPoolExecutor && queueCapacity(((ThreadPoolExecutor) executor).getQueue()) > 0;
-    }
-
-    /**
      * Whether the pool behind this executor is a {@link ThreadPoolExecutor}, read through {@link
      * #introspectableExecutor()} so a TTL-wrapped pool still counts.
      */
     boolean threadPoolBacked() {
         return introspectableExecutor instanceof ThreadPoolExecutor;
-    }
-
-    /**
-     * Returns the queue's reported total capacity without integer overflow.
-     */
-    private static long queueCapacity(BlockingQueue<Runnable> queue) {
-        return (long) queue.size() + queue.remainingCapacity();
     }
 }

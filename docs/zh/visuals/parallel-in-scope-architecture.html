@@ -434,7 +434,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
       <tr><td><code>AbortPolicy</code></td><td>该任务失败，<code>FailureCause.Kind.SUBMISSION_REJECTED</code>，保留原始异常</td></tr>
       <tr><td><code>CallerRunsPolicy</code></td><td>在提交线程上内联运行，适用第 4 节的借用线程规则</td></tr>
       <tr><td><code>DiscardPolicy</code> / <code>DiscardOldestPolicy</code></td><td>直接注册时 <code>ParRuntime.Builder.build()</code> 拒绝，因为被丢弃的任务永远不会结束</td></tr>
-      <tr><td>不透明执行器（如 Guava 装饰器）</td><td>接受并警告，关闭阻塞风险检测；请注册物理池</td></tr>
+      <tr><td>不透明执行器（如 Guava 装饰器）</td><td>记录依赖，但看不到底层池的拒绝策略</td></tr>
     </tbody>
   </table>
   <p class="note">
@@ -446,7 +446,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
 <section class="card" id="detection">
   <h2>6 检测链路：执行器等待图</h2>
   <svg class="diagram" viewBox="0 0 760 260" role="img" aria-labelledby="det-title">
-    <title id="det-title">嵌套同步调用在准入时记录执行器之间的等待边，第一次出现环时记录一条 WARN</title>
+    <title id="det-title">嵌套调用在准入时记录执行器依赖，读取报告时分析环</title>
     <defs>
       <marker id="arr6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
       <marker id="arr6w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead-warn" d="M0,0 L10,5 L0,10 z"/></marker>
@@ -469,22 +469,19 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
     <text class="small" x="610" y="84" text-anchor="middle">Component: members(), cycle()</text>
     <text class="small" x="610" y="102" text-anchor="middle">随时可读，包括 close() 之后</text>
     <rect class="warnbox" x="470" y="146" width="280" height="86" rx="8"/>
-    <text class="title" x="610" y="170" text-anchor="middle">首次出现的环：一条 SLF4J WARN</text>
-    <text class="small" x="610" y="192" text-anchor="middle">由 runtime 自有线程记录</text>
-    <text class="small" x="610" y="210" text-anchor="middle">不在准入线程上，不影响结果</text>
+    <text class="title" x="610" y="170" text-anchor="middle">dependencies()</text>
+    <text class="small" x="610" y="192" text-anchor="middle">全部有向边，包括自环</text>
+    <text class="small" x="610" y="210" text-anchor="middle">按需分析，不自动告警</text>
     <path class="edge" d="M430,80 L468,70" marker-end="url(#arr6)"/>
     <path class="edge" d="M430,170 L468,185" marker-end="url(#arr6)"/>
   </svg>
   <p>
-    线程转储看不到这种死锁：线程停在等待 future，而不是 <code>BLOCKED</code>。所以 runtime 在准入时记录真实的同步等待：
-    运行在池 A 上的任务调用 <code>map</code> / <code>mapAndCombine</code> / <code>runAll()</code> 把工作交给池 B，
-    且 B 会让任务排队等待时，记录一条 A → B 的边。顶层调用没有等待方，不产生边；数据依赖和组成员关系也不是边。
+    池 A 上的任务嵌套调用 map、mapAndCombine、raceK 或 runAll() 选用池 B，准入时就记录 A → B。
+    顶层调用、组成员关系和汇总的数据流不会产生边。执行器是否能排队不影响记录。
   </p>
   <p>
-    第一次形成环（包括自环）时，runtime 自有的线程记录一条 <code>WARN</code>。这是"曾观察到的结构性风险"，
-    不是死锁证明：池可能有余量。空报告也不代表没有死锁：直接提交、锁、未注册或不透明的执行器、
-    没有声明生产方 <code>Par</code> 的 <code>adopt</code> future 都不在图里。测试中用专用 runtime 断言
-    <code>runtime.executorWaitReport().cyclicComponents()</code> 为空。
+    依赖可能来自不同请求，甚至包括从未执行的汇总任务。判断是否饥饿还要看执行器的实际进度。
+    直接提交、锁、未注册的执行器和未声明生产方的 future 不在图里。
   </p>
   <p class="note">详见 <a href="../reference/diagnostics/">诊断</a>。</p>
 </section>

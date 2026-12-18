@@ -319,16 +319,16 @@ Optional&lt;Par&gt; search = runtime.find(ParId.of("search"));  <span class="cm"
 
 <section class="feat" id="f03" data-feature="F03">
   <h3><span class="fid">F03</span>执行器注册规则</h3>
-  <p>注册的执行器必须遵守 <code>Executor</code> 契约：交给 <code>execute()</code> 的任务恰好执行一次。因此 <code>build()</code> 拒绝直接注册、拒绝策略为 <code>DiscardPolicy</code> 或 <code>DiscardOldestPolicy</code> 的 <code>ThreadPoolExecutor</code>，这两种策略接受任务后静默丢弃，任务的 future 永远不会完成。库看不透的执行器（例如 Guava 的 <code>listeningDecorator(...)</code>、<code>Executors.newSingleThreadExecutor()</code> 返回的包装器）会被接受并告警一次，但对它的阻塞风险检测失效，所以请注册物理池本身。</p>
+  <p>注册的执行器必须遵守 <code>Executor</code> 契约：交给 <code>execute()</code> 的任务恰好执行一次。因此 <code>build()</code> 拒绝直接注册、拒绝策略为 <code>DiscardPolicy</code> 或 <code>DiscardOldestPolicy</code> 的 <code>ThreadPoolExecutor</code>，这两种策略接受任务后静默丢弃，任务的 future 永远不会完成。库看不透的执行器（例如 Guava 的 <code>listeningDecorator(...)</code>、<code>Executors.newSingleThreadExecutor()</code> 返回的包装器）仍会记录依赖。注册物理池可以让库检查拒绝策略。</p>
   <table>
     <thead><tr><th>注册的形态</th><th>结果</th></tr></thead>
     <tbody>
       <tr><td><code>ThreadPoolExecutor</code> + <code>AbortPolicy</code></td><td>可用；拒绝记为 <code>SUBMISSION_REJECTED</code> 失败</td></tr>
       <tr><td><code>ThreadPoolExecutor</code> + <code>CallerRunsPolicy</code></td><td>可用；被拒绝的任务在提交线程 inline 执行</td></tr>
       <tr><td><code>ThreadPoolExecutor</code> + <code>DiscardPolicy</code> / <code>DiscardOldestPolicy</code></td><td><code>build()</code> 拒绝</td></tr>
-      <tr><td>装饰器、看不透的执行器</td><td>接受并告警一次；阻塞风险检测失效</td></tr>
-      <tr><td>有缓冲队列的池（如 <code>LinkedBlockingQueue</code>）</td><td>饥饿易感：worker 全忙时子任务排在已阻塞的 worker 后面</td></tr>
-      <tr><td>零容量交接队列（cached pool）</td><td>不饥饿易感：池会开新线程或显式拒绝</td></tr>
+      <tr><td>装饰器、看不透的执行器</td><td>记录依赖，无法检查底层池的拒绝策略</td></tr>
+      <tr><td>有缓冲队列的池（如 <code>LinkedBlockingQueue</code>）</td><td>线程全忙时子任务可能排在等待它的线程后面</td></tr>
+      <tr><td>零容量交接队列（cached pool）</td><td>直接交接失败时，池尝试扩容或调用拒绝处理器</td></tr>
     </tbody>
   </table>
   <div class="code"><button type="button" class="copy">复制</button><pre><code><span class="cm">// 需要单线程池时显式构造物理池，而不是 Executors.newSingleThreadExecutor()</span>
@@ -889,7 +889,7 @@ try {
 
 <section class="feat" id="f25" data-feature="F25">
   <h3><span class="fid">F25</span>执行器等待报告：发现死锁风险</h3>
-  <p>每个运行时都常开地记录注册的池之间“谁同步等待谁”：池 A 里的任务代码对池 B 调用 <code>map</code>、<code>mapAndCombine</code> 或 <code>runAll</code>，就记一条 A → B 的等待。记录的等待第一次成环（包括池等待自己）时，运行时在自有线程上打一条 SLF4J <code>WARN</code>。<code>executorWaitReport().cyclicComponents()</code> 随时可读，每个分量给出 <code>members()</code> 和一个具体的 <code>cycle()</code>，执行器用其全部 <code>ParId</code> 的集合表示；<code>toString()</code> 只打印计数。报告在运行时整个生命周期内累积，是结构性风险信号，不是死锁证明。它看不到直接提交给池的任务、锁、未注册的执行器，以及没有声明生产者 <code>Par</code> 的收养 future。测试里让被测代码跑在专用运行时上再断言。</p>
+  <p>池 A 上的任务嵌套调用 <code>map</code>、<code>mapAndCombine</code>、<code>raceK</code> 或 <code>runAll</code> 选用池 B，准入时就记录 A → B。用 <code>executorWaitReport().dependencies()</code> 查看所有依赖，用 <code>cyclicComponents()</code> 查看有环分量。运行时不会自动告警。依赖跨请求累积，任务可能从未执行。锁、直接提交和未声明生产方的 future 不在图中。</p>
   <figure>
     <svg viewBox="0 0 660 210" role="img" aria-label="执行器等待图：io 与 cpu 互相等待成环，report 自环，http 与 api 指向 io 不成环">
       <defs>

@@ -260,7 +260,7 @@ member C ──┘
 ```
 
 - members→combine is a data dependency, not a wait; it MUST NOT be recorded in the executor
-  wait graph and does not participate in deadlock cycle detection — no thread blocks on it. The
+  wait graph and does not participate in dependency cycle detection — no thread blocks on it. The
   waiter of the combine is the caller, and the caller's waits on members and the combine are
   installed as one set (see [task-graph.md](task-graph.md#admission-points)). MUST NOT fabricate
   single-parent edges or a fictitious group batch node.

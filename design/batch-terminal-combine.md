@@ -33,7 +33,7 @@ the batch combine's mechanism invariants.
   terminal, no element thread blocks waiting for it, and a same-pool combine recorded as a wait
   would be falsely reported as an executor self-loop. The caller's wait on the combine MUST be
   recorded: the caller synchronously waits for the combine, and a combine returning to the
-  caller's own starvation-prone pool is a real executor self-loop. MUST NOT fabricate group
+  caller's own executor creates a self-loop even if the combine is skipped. MUST NOT fabricate group
   memberships or arbitrary DAGs. The combine's child token gets no independent bind — its
   deadline and cascade are carried by the batch token, from the same source as the rule for
   group members whose deadline equals the group's skipping bind. For the same reason, a

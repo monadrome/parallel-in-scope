@@ -8,28 +8,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-/**
- * The executor waits every public admission records into its runtime's wait graph: nested map,
- * mapAndCombine, and group calls; foreign runtimes and pools that cannot starve; and that the cycle
- * warning never runs on the admitting thread.
- *
- * <p>Every buffering pool has spare threads, so a structural self-loop still runs to completion while
- * the graph reports it.
- */
+/** Dependencies observed by the runtime across nested public calls. */
 class ExecutorWaitAdmissionTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
@@ -95,6 +84,7 @@ class ExecutorWaitAdmissionTest {
         runtime.par(ParId.of("io")).map(Arrays.asList(1, 2), value -> value, BatchOptions.timeout("top", TIMEOUT));
 
         assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(runtime.executorWaitReport().dependencies()).isEmpty();
     }
 
     @Test
@@ -106,19 +96,21 @@ class ExecutorWaitAdmissionTest {
         List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).cycle()).containsExactlyElementsOf(ids("io"));
-        assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1, witnesses=1]");
-        assertThat(cycles.get(0).witnesses())
-                .singleElement()
-                .satisfies(witness -> assertThat(witness).contains("outer[").contains("inner["));
+        assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1]");
+        assertThat(runtime.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParId.of("io"));
+            assertThat(edge.to()).isEqualTo(edge.from());
+        });
     }
 
     @Test
-    void aNestedMapOnAPoolThatCannotStarveRecordsNoWait() {
+    void aNestedMapOnAHandoffPoolRecordsTheSelectedExecutor() {
         ParRuntime runtime = runtime("direct", handoff());
 
         assertThat(nested(runtime, "direct", "direct")).containsExactly(2, 3);
 
-        assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(1);
+        assertThat(runtime.executorWaitReport().dependencies()).hasSize(1);
     }
 
     @Test
@@ -220,6 +212,7 @@ class ExecutorWaitAdmissionTest {
 
         TerminationAssertions.assertScopeSucceeded(result.termination());
         assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(runtime.executorWaitReport().dependencies()).isEmpty();
     }
 
     @Test
@@ -262,61 +255,71 @@ class ExecutorWaitAdmissionTest {
     }
 
     @Test
-    void theCycleWarningRunsOffTheAdmittingThreadAndABlockedHandlerDelaysNoAdmission() throws Exception {
-        ParRuntime runtime = runtime("io", buffering());
-        Logger logger = Logger.getLogger(ExecutorWaitGraph.class.getName());
-        CountDownLatch published = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        AtomicReference<@Nullable String> warningThread = new AtomicReference<>();
-        AtomicReference<@Nullable String> message = new AtomicReference<>();
-        Handler blocking = new Handler() {
-            @Override
-            public void publish(LogRecord record) {
-                warningThread.set(Thread.currentThread().getName());
-                message.set(record.getMessage());
-                published.countDown();
-                try {
-                    release.await(10, TimeUnit.SECONDS);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-
-            @Override
-            public void flush() {}
-
-            @Override
-            public void close() {}
-        };
-        boolean parents = logger.getUseParentHandlers();
-        logger.addHandler(blocking);
-        logger.setUseParentHandlers(false);
-        try {
-            AtomicReference<@Nullable String> admittingThread = new AtomicReference<>();
-            runtime.par(ParId.of("io"))
-                    .map(
-                            Arrays.asList(1),
-                            value -> {
-                                admittingThread.set(Thread.currentThread().getName());
-                                return runtime.par(ParId.of("io"))
-                                        .map(Arrays.asList(value), item -> item, BatchOptions.inheritTimeout("inner"))
-                                        .valuesOrThrow()
-                                        .get(0);
-                            },
-                            BatchOptions.timeout("outer", TIMEOUT))
-                    .valuesOrThrow();
-            nested(runtime, "io", "io");
-
-            assertThat(published.await(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(warningThread.get()).isNotNull().isNotEqualTo(admittingThread.get());
-            assertThat(message.get())
-                    .contains("Potential executor deadlock")
-                    .contains("Component[members=1, cycle=1, witnesses=1]")
-                    .doesNotContain("[io] -> [io]");
-        } finally {
-            release.countDown();
-            logger.removeHandler(blocking);
-            logger.setUseParentHandlers(parents);
+    void anInlineCycleCanBeInspectedAfterCloseWithoutLogging() throws Exception {
+        ExecutorService direct = com.google.common.util.concurrent.MoreExecutors.newDirectExecutorService();
+        pools.add(direct);
+        List<Runnable> announcements = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(ParId.of("direct"), direct)
+                .announcements(announcements::add)
+                .build()) {
+            assertThat(nested(runtime, "direct", "direct")).containsExactly(2, 3);
+            ExecutorWaitReport snapshot = runtime.executorWaitReport();
+            runtime.close();
+            assertThat(runtime.executorWaitReport()).isSameAs(snapshot);
+            assertThat(snapshot.dependencies()).hasSize(1);
+            assertThat(snapshot.cyclicComponents()).hasSize(1);
+            assertThat(announcements).isEmpty();
         }
+    }
+
+    @Test
+    void aSkippedCombineStillContributesItsSelectedExecutor() {
+        ParRuntime runtime = runtime("caller", buffering(), "batch", buffering());
+        Par caller = runtime.par(ParId.of("caller"));
+        AtomicInteger combines = new AtomicInteger();
+        List<Boolean> outcomes = caller.map(
+                        Arrays.asList(1),
+                        value -> runtime.par(ParId.of("batch"))
+                                .mapAndCombine(
+                                        Arrays.asList(value),
+                                        ignored -> {
+                                            throw new IllegalStateException("element");
+                                        },
+                                        BatchOptions.inheritTimeout("batch"),
+                                        caller,
+                                        values -> combines.incrementAndGet())
+                                .terminalResult()
+                                .successful(),
+                        BatchOptions.timeout("outer", TIMEOUT))
+                .valuesOrThrow();
+
+        assertThat(outcomes).containsExactly(false);
+        assertThat(combines).hasValue(0);
+        ExecutorWaitReport snapshot = runtime.executorWaitReport();
+        assertThat(snapshot.dependencies())
+                .extracting(ExecutorWaitReport.Dependency::from)
+                .containsOnly(ImmutableSet.of(ParId.of("caller")));
+        assertThat(snapshot.dependencies())
+                .extracting(ExecutorWaitReport.Dependency::to)
+                .containsExactlyInAnyOrderElementsOf(ids("caller", "batch"));
+        assertThat(snapshot.cyclicComponents())
+                .singleElement()
+                .satisfies(component -> assertThat(component.cycle()).containsExactlyElementsOf(ids("caller")));
+    }
+
+    @Test
+    void admissionDoesNotInspectTheQueue() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(4, 4, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>()) {
+            @Override
+            public java.util.concurrent.BlockingQueue<Runnable> getQueue() {
+                throw new AssertionError("queue inspection");
+            }
+        };
+        pools.add(pool);
+        ParRuntime runtime = runtime("pool", pool);
+
+        assertThat(nested(runtime, "pool", "pool")).containsExactly(2, 3);
+        assertThat(runtime.executorWaitReport().dependencies()).hasSize(1);
     }
 }

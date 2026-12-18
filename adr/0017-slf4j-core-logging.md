@@ -8,6 +8,7 @@
 - Category: non-core
 - Supersedes: ADR 0014, Core logging stays on JUL, backend integration is the application's
   responsibility (2026-11-08, [retired](../design/decision-log.md#jul-logging))
+- Partially superseded by: [executor dependencies](../design/task-graph.md) and [ADR 0018](0018-executor-owned-queue-admission.md) (warning examples)
 
 ## Context
 
@@ -40,8 +41,10 @@ arguments are costly to build guards the call with the level check.
 The logging behaviors of ADR 0014 remain in force, restated against SLF4J:
 
 1. Admission threads must not directly call the logging backend for runtime diagnostics: the
-   registration, executor-wait, and enqueue-refusal warnings go through the runtime-owned
-   announcements executor. Failure-path records (a failing listener or hook, a late failure, an
+   TTL registration warning and dependency recording errors use the runtime-owned
+   announcements executor. See [executor dependencies](../design/task-graph.md) and
+   [queue admission](0018-executor-owned-queue-admission.md) for retired warnings.
+   Failure-path records (a failing listener or hook, a late failure, an
    executor handoff `Error`) are logged on the thread that catches the failure.
 2. A logging delivery or backend failure must not change task, cancellation, or cleanup results.
 3. Logging is best effort; diagnostic information that must be read reliably must be provided
@@ -126,3 +129,5 @@ class-loader boundaries, and the delivery-isolation rules above.
 
 On 2026-12-12 the references to the retired ADR 0014 and its December notes were condensed.
 The decision and alternatives are unchanged.
+
+On 2026-12-18 the executor graph stopped issuing the cycle warnings previously listed here.
