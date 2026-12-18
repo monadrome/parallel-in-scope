@@ -152,17 +152,19 @@ sessions and jdtls).
    leniently, because a provider may ignore the output schema and wrap JSON in a code block; an
    unknown severity counts as major, and a conclusion without a `findings` list is no conclusion.
    When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
-   requirement. A second missing verdict or an invalid assurance assessment blocks
-   delivery. A nonzero reviewer exit invalidates even parseable output.
+   requirement. A second missing verdict or invalid assessment blocks delivery.
+   Preserve an explicit `run-required` objection even in an otherwise malformed response.
+   A nonzero reviewer exit invalidates even parseable output.
 5. CI: read check runs by commit SHA; the run is finished only when the check set is stable and
    all complete; failure logs go back to the agent, and re-review follows the fix. A workflow
    chained by `workflow_run` that appears later than other checks is outside the wait scope;
    this repository has none. Waiting on check suites instead was rejected: a suite that never
    runs would hang the wait.
-6. Rebase onto the dev line's latest before merging. On a changed base or head, rerun
-   the gates (except PIT when the patch is unchanged), independent review and CI.
-   A clean verdict on the previous range cannot confirm the new one. Stop for a human
-   on conflict, post-rebase findings or inconclusive results.
+6. Rebase onto the dev line's latest before merging. Recheck all gates including
+   PIT evidence, independent review and CI for a new head. When only the base
+   changes, refer the PR to a maintainer because head-keyed CI may be stale.
+   A clean verdict on the previous range cannot confirm the new one. Stop for a
+   human on conflict, any post-rebase finding or inconclusive results.
 
 Three project gates are outside the runner, because their tooling belongs to each contributor's
 workflow rather than the repository (`contributing/delivery.md`):
@@ -218,6 +220,10 @@ external comments must not speak through a maintainer issue's public comments.
 
 - When no human is needed, squash-merge into the dev line with `--match-head-commit` pinning
   the verified head; the merge commit carries contract items and `Closes`/`Refs`.
+- Before review, compare the published PR head and the summary containing the
+  assurance decision with the trusted local record. Before merging, MUST recheck
+  both and the reviewed base SHA. A mismatch stops automatic landing. Edited
+  remote prose never becomes reviewer input.
 - Before merging, MUST re-read the PR's target branch: a PR may have been retargeted, and
   anything other than the current dev line refuses the merge. A window remains between reading
   and merging (GitHub's merge API cannot be conditioned on the target branch), so read once
@@ -247,7 +253,8 @@ external comments must not speak through a maintainer issue's public comments.
   tick.
 - Wrap-up, recovery, timeout reclamation, and post-maintainer-merge cleanup share one settling
   step: write the marker, change labels, convert blocked or needs-decision PRs to drafts. When
-  the PR state is unreadable, no draft conversion; when the PR is already merged or closed,
+  a draft conversion fails on an open, ready PR, keep the claim for recovery.
+  When the PR state is unreadable, no draft conversion. When the PR is already merged or closed,
   draft conversion is rejected by GitHub and the runner does not treat it as a failure.
 - When recovering a locally stale run, take the terminal state in this order:
   1. The local terminal-state record. The record must belong to the same issue and this

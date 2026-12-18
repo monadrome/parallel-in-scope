@@ -133,8 +133,18 @@ class GitHub:
     def pr_edit_body(self, pr: int, body: str) -> None:
         self._gh("pr", "edit", str(pr), "--repo", self.config.repo, "--body-file", "-", stdin=body)
 
+    def pr_review_state(self, pr: int) -> dict:
+        fields = "body,baseRefOid,headRefOid"
+        return json.loads(self._gh("pr", "view", str(pr), "--repo", self.config.repo, "--json", fields).stdout)
+
     def pr_to_draft(self, pr: int) -> None:
-        self._gh("pr", "ready", str(pr), "--repo", self.config.repo, "--undo", check=False)
+        try:
+            self._gh("pr", "ready", str(pr), "--repo", self.config.repo, "--undo")
+        except CommandError:
+            result = self._gh("pr", "view", str(pr), "--repo", self.config.repo, "--json", "state,isDraft")
+            status = json.loads(result.stdout)
+            if status.get("state") not in ("CLOSED", "MERGED") and status.get("isDraft") is not True:
+                raise
 
     def commit_checks(self, sha: str) -> List[dict]:
         path = f"repos/{self.config.repo}/commits/{sha}/check-runs?per_page=100"

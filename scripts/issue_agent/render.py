@@ -72,6 +72,10 @@ def run_comment(run_id: str, headline: str, details: Sequence[str], marker: Mapp
     return "\n".join(lines)
 
 
+def pr_summary(report: Mapping) -> str:
+    return sanitize(report.get("summary") or "", 6000)
+
+
 def pr_body(number: int, report: Mapping, gates: Sequence, pit: Mapping) -> str:
     rows = [f"| {cell(item)} | agent |" for item in report.get("verification") or []]
     rows += [f"| runner gate `{g.name}` | {g.status}{': ' + cell(g.detail) if g.detail else ''} |" for g in gates]
@@ -81,7 +85,7 @@ def pr_body(number: int, report: Mapping, gates: Sequence, pit: Mapping) -> str:
     return "\n".join([
         "## Summary",
         "",
-        sanitize(report.get("summary") or "", 6000),
+        pr_summary(report),
         "",
         "Contract items added or changed:",
         "",

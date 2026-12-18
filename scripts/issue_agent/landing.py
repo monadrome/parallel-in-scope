@@ -41,8 +41,23 @@ def republish(run: Run) -> None:
     run.gh.pr_edit_body(run.pr, render.pr_body(run.issue.number, run.report, run.gates, run.pit))
 
 
+def published_review_matches(run: Run, *, check_base: bool) -> bool:
+    state = run.gh.pr_review_state(run.pr)
+    # Treat edits as a handoff. Never feed arbitrary remote Markdown to an agent.
+    summary = render.pr_summary(run.report)
+    body = (state.get("body") or "").replace("\r\n", "\n")
+    return (
+        summary.startswith("assurance: SKIPPED")
+        and body.startswith(f"## Summary\n\n{summary}\n\nContract items added or changed:")
+        and state.get("headRefOid") == run.pushed_sha
+        and (not check_base or state.get("baseRefOid") == run.base_sha)
+    )
+
+
 def review_loop(run: Run, *, after_rebase: bool = False) -> Optional[Outcome]:
     while True:
+        if not published_review_matches(run, check_base=False):
+            return Outcome("needs-decision", "the published assurance record or PR head no longer matches the request")
         run.review_count += 1
         review = independent_review(run)
         if review is None:
@@ -52,13 +67,13 @@ def review_loop(run: Run, *, after_rebase: bool = False) -> Optional[Outcome]:
         run.history.append(review)
         if review["assurance"]["decision"] != "confirmed":
             return Outcome("needs-decision", "the independent reviewer requires contract-derived verification")
+        if after_rebase and review["findings"]:
+            return Outcome("blocked", "independent review found issues after rebase")
         blocking = schemas.blocking_findings(review)
         if not blocking:
             if review["verdict"] != "clean":
                 return Outcome("blocked", "the reviewer requested changes without a blocking finding")
             return None
-        if after_rebase:
-            return Outcome("blocked", "independent review found blocking issues after rebase")
         if run.review_count >= run.config.review_rounds:
             return Outcome("blocked", f"{len(blocking)} blocking review findings remain after {run.review_count} rounds")
         stop = fix(run, "independent review", render.findings_text(blocking)) or local_gates(run)
@@ -75,7 +90,7 @@ def independent_review(run: Run) -> Optional[dict]:
     diffstat = git(run.clone, "diff", "--stat", f"{run.base_sha}..{run.pushed_sha}")
     prompt = agents.render("review", values(
         run,
-        summary=run.report.get("summary") or "",
+        summary=render.pr_summary(run.report),
         contract_items=agents.joined(run.report.get("contract_items") or []),
         pit=pit_text(run),
         head_sha=run.pushed_sha,
@@ -160,9 +175,12 @@ def land(run: Run) -> Outcome:
     fresh_base = workspace.rebase_onto_base(run.config, run.clone, run.base_sha)
     if fresh_base is None:
         return Outcome("review", f"rebasing onto {run.config.base_branch} conflicts; resolve and merge by hand")
-    if fresh_base != run.base_sha or head(run) != run.pushed_sha:
+    current = head(run)
+    if fresh_base != run.base_sha and current == run.pushed_sha:
+        return Outcome("needs-decision", "the base changed without a new head for fresh CI")
+    if current != run.pushed_sha:
         run.base_sha = fresh_base
-        failed = check_gates(run, check_pit=False)
+        failed = check_gates(run, check_pit=True)
         reasons = human_reasons(run)
         if failed or reasons:
             detail = "; ".join([f"{g.name}: {g.detail[:200]}" for g in failed] + reasons)
@@ -179,6 +197,8 @@ def land(run: Run) -> Outcome:
         return stop
     if not run.gh.holds_claim(run.issue.number, run.claim_sha):
         return Outcome("blocked", "this run no longer holds its claim tag; another runner may own the issue now")
+    if not published_review_matches(run, check_base=True):
+        return Outcome("blocked", "the PR range or assurance record changed after independent review")
     merged = merge(run)
     if isinstance(merged, Outcome):
         return merged

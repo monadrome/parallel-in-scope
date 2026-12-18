@@ -70,12 +70,15 @@ FINDING_FIELDS = ("file", "summary", "evidence", "suggestion")
 
 
 def normalize_review(raw) -> Optional[dict]:
-    if not isinstance(raw, dict) or raw.get("verdict") not in ("clean", "changes-requested"):
-        return None
-    if not isinstance(raw.get("findings"), list):
+    if not isinstance(raw, dict):
         return None
     assessment = _normalize_assurance(raw.get("assurance"))
     if assessment is None:
+        return None
+    if raw.get("verdict") not in ("clean", "changes-requested") or not isinstance(raw.get("findings"), list):
+        # An explicit objection survives a malformed envelope. Never retry it into an approval.
+        if assessment["decision"] == "run-required":
+            return {"verdict": "changes-requested", "findings": [], "notes": "", "assurance": assessment}
         return None
     findings = []
     for item in raw["findings"]:

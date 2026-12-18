@@ -207,6 +207,9 @@ class AssuranceReviewTest(unittest.TestCase):
         self.run.base_sha = "a" * 40
         self.run.pushed_sha = "b" * 40
         self.run.report = {"summary": "assurance: SKIPPED for docs only, no runtime or evidence change."}
+        self.state = {"baseRefOid": self.run.base_sha, "headRefOid": self.run.pushed_sha,
+                      "body": "## Summary\n\n" + self.run.report["summary"] + "\n\nContract items added or changed:"}
+        self.run.gh.pr_review_state = mock.Mock(return_value=self.state.copy())
         self.review = {"verdict": "clean", "findings": [], "notes": ""}
         self.assessment = {"decision": "confirmed", "reason": "Only prose changed. The API and tests are unchanged."}
 
@@ -217,6 +220,54 @@ class AssuranceReviewTest(unittest.TestCase):
                 mock.patch.object(landing.agents, "codex_review",
                                   return_value=agents.AgentResult(True, self.review)) as self.reviewer:
             return landing.review_loop(self.run)
+
+    def test_an_objection_in_a_malformed_envelope_is_final(self):
+        for broken in ({"findings": None}, {"verdict": "unknown"}):
+            with self.subTest(broken=broken):
+                self.review = {"verdict": "clean", "findings": []} | broken
+                outcome = self.execute_review({"decision": "run-required", "reason": "Behavior changed."})
+                self.assertEqual(outcome.state, "needs-decision")
+                self.assertEqual(self.reviewer.call_count, 1)
+                self.assertIn("Behavior changed.", self.run.gh.pr_comment.call_args.args[1])
+
+    def test_minor_findings_after_rebase_require_a_human(self):
+        self.review["findings"] = [{"severity": "minor", "summary": "New ambiguity"}]
+        self.review["assurance"] = self.assessment
+        with mock.patch.object(landing, "independent_review", return_value=self.review):
+            outcome = landing.review_loop(self.run, after_rebase=True)
+        self.assertIsNotNone(outcome)
+        self.assertEqual(outcome.state, "blocked")
+
+    def test_missing_published_skip_stops_before_review(self):
+        self.run.gh.pr_review_state.return_value["body"] = "outdated"
+        outcome = self.execute_review(self.assessment)
+        self.assertIsNotNone(outcome)
+        self.assertEqual(outcome.state, "needs-decision")
+        self.reviewer.assert_not_called()
+
+    def test_new_base_or_changed_published_summary_prevents_merge(self):
+        self.run.gh.holds_claim = mock.Mock(return_value=True)
+        self.run.gh.merge_pr = mock.Mock(return_value="c" * 40)
+        self.run.gh.pr_base = mock.Mock(return_value=self.run.config.base_branch)
+        self.run.gh.delete_branch = mock.Mock()
+        self.run.report["title"] = "docs: clarify usage"
+        for changed in ({"baseRefOid": "new-base"}, {"body": "removed"}, {"headRefOid": "unreviewed"}):
+            with self.subTest(changed=changed), mock.patch.object(
+                landing.workspace, "rebase_onto_base", return_value=self.run.base_sha
+            ), mock.patch.object(landing, "head", return_value=self.run.pushed_sha):
+                self.run.gh.pr_review_state.return_value = self.state | changed
+                self.assertEqual(landing.land(self.run).state, "blocked")
+                self.run.gh.merge_pr.assert_not_called()
+
+    def test_failed_draft_transition_is_not_silently_accepted(self):
+        gh = GitHub(types.SimpleNamespace(repo="o/r", gh_bin="gh"))
+        failure = CommandError(["gh"], subprocess.CompletedProcess([], 1, "", "unavailable"))
+        gh._gh = mock.Mock(side_effect=[failure, subprocess.CompletedProcess([], 0, '{"state":"OPEN","isDraft":false}', "")])
+        with self.assertRaises(CommandError):
+            gh.pr_to_draft(12)
+        for state in ('{"state":"OPEN","isDraft":true}', '{"state":"CLOSED"}', '{"state":"MERGED"}'):
+            gh._gh = mock.Mock(side_effect=[failure, subprocess.CompletedProcess([], 0, state, "")])
+            gh.pr_to_draft(12)
 
     def test_a_clean_verdict_alone_cannot_confirm_a_skip(self):
         for assessment in (None, {}, self.assessment | {"reason": "  "}, self.assessment | {"reason": 1},
@@ -260,6 +311,7 @@ class AssuranceReviewTest(unittest.TestCase):
         self.run.gh.pr_base = mock.Mock(return_value=self.run.config.base_branch)
         self.run.gh.delete_branch = mock.Mock()
         self.run.report["title"] = "docs: clarify usage"
+        self.run.gh.pr_review_state.return_value["headRefOid"] = "rebased"
         with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
                 mock.patch.object(landing, "head", return_value="rebased"), \
                 mock.patch.object(landing, "check_gates", return_value=[]), \
@@ -270,6 +322,14 @@ class AssuranceReviewTest(unittest.TestCase):
         review.assert_called_once_with(self.run)
         self.assertEqual(outcome.state, "blocked")
         self.run.gh.merge_pr.assert_not_called()
+
+    def test_base_only_advance_cannot_reuse_head_ci(self):
+        with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
+                mock.patch.object(landing, "head", return_value=self.run.pushed_sha), \
+                mock.patch.object(landing, "wait_ci") as wait:
+            outcome = landing.land(self.run)
+        self.assertEqual(outcome.state, "needs-decision")
+        wait.assert_not_called()
 
     def test_failed_reviewer_exit_invalidates_parseable_output(self):
         self.run.config.codex_bin = "codex"
