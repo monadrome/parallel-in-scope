@@ -20,18 +20,25 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("C-0082")
 class C0082GroupCombineCallerRunsContractTest {
 
+    // JUnit also shuts down the pools if interruption cuts short an explicit cleanup wait.
+    @AutoClose("shutdownNow")
+    private ExecutorService elementExecutor;
+
+    @AutoClose("shutdownNow")
+    private ThreadPoolExecutor combinePool;
+
     // CONTRACT-TDD-003 C-03
     @Test
     public void candidate003callerRunsPoolCannotExecuteSuccessfulGroupsTerminalCombine() throws Exception {
-        ExecutorService elementExecutor = MoreExecutors.newDirectExecutorService();
-        ThreadPoolExecutor combinePool =
-                new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new SynchronousQueue<Runnable>());
+        elementExecutor = MoreExecutors.newDirectExecutorService();
+        combinePool = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new SynchronousQueue<Runnable>());
         combinePool.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         ParRuntime runtime = null;
         CountDownLatch workerStarted = new CountDownLatch(1);

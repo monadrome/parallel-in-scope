@@ -11,17 +11,21 @@ import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("C-0083")
 class C0083ApplicationExecutorOwnershipContractTest {
 
+    // JUnit also shuts down the pools if interruption cuts short an explicit cleanup wait.
+    @AutoClose("shutdownNow")
+    private ThreadPoolExecutor applicationPool;
+
     // CONTRACT-TDD-004 C-04
     @Test
     public void candidate004closingRuntimeLeavesApplicationPoolOpen() throws Exception {
-        ThreadPoolExecutor applicationPool =
-                new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>());
+        applicationPool = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>());
         ParRuntime runtime = null;
 
         try {

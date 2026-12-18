@@ -24,11 +24,22 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 @Tag("C-0081")
 class C0081ExecutorHandoffContractTest {
+
+    // JUnit also shuts down the pools if interruption cuts short an explicit cleanup wait.
+    @AutoClose("shutdownNow")
+    private ThreadPoolExecutor bufferedPool;
+
+    @AutoClose("shutdownNow")
+    private ThreadPoolExecutor rejectingPool;
+
+    @AutoClose("shutdownNow")
+    private ExecutorService mapCaller;
 
     // CONTRACT-TDD-002 C-02
     @Test
@@ -44,12 +55,10 @@ class C0081ExecutorHandoffContractTest {
                 return accepted;
             }
         };
-        ThreadPoolExecutor bufferedPool = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, bufferedQueue);
-        ThreadPoolExecutor rejectingPool =
-                new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new SynchronousQueue<Runnable>());
+        bufferedPool = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, bufferedQueue);
+        rejectingPool = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new SynchronousQueue<Runnable>());
         rejectingPool.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
-        ExecutorService mapCaller =
-                MoreExecutors.listeningDecorator(java.util.concurrent.Executors.newSingleThreadExecutor());
+        mapCaller = MoreExecutors.listeningDecorator(java.util.concurrent.Executors.newSingleThreadExecutor());
         ParRuntime runtime = null;
         CountDownLatch bufferedStarted = new CountDownLatch(1);
         CountDownLatch releaseBuffered = new CountDownLatch(1);
