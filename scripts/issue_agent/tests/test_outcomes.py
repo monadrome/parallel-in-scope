@@ -108,9 +108,9 @@ class FinishTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def finish(self, gh, state, completes=True):
+    def finish(self, gh, state, completes=True, gates=()):
         run = types.SimpleNamespace(issue=gh.issue(7), report={"completes_issue": completes}, pr=12, run_id="r1",
-                                    spent=1.0, gates=[], branch="auto/issue-7-x-r1", claim_sha="claim-sha",
+                                    spent=1.0, gates=gates, branch="auto/issue-7-x-r1", claim_sha="claim-sha",
                                     directory=Path(self.tmp.name))
         with mock.patch.object(outcomes, "machine_id", return_value=ME):
             outcomes.finish(CONFIG, gh, run, pipeline.Outcome(state, "r", "abc123def456789"))
@@ -137,6 +137,10 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(blocked.labels, {labels.BLOCKED})
         self.assertNotIn("draft", kinds(review))
         self.assertEqual(review.labels, {labels.REVIEW})
+
+        held = FakeGitHub([labels.WORKING])
+        self.finish(held, "needs-decision", gates=[types.SimpleNamespace(name="pit", status="pass")])
+        self.assertIn("verify PIT evidence", held.calls[0][1])
 
     def test_a_run_that_lost_its_claim_leaves_the_successor_alone(self):
         gh = FakeGitHub([labels.WORKING])
@@ -368,6 +372,12 @@ class HousekeepingTest(unittest.TestCase):
             self.sweep(gh)
         self.assertEqual(gh.calls, [])
         self.assertEqual(gh.labels, {labels.WORKING})
+
+        gh = FakeGitHub([labels.WORKING], marker=old, claims=theirs(OLD))
+        previous = gh.issue(7)
+        gh.marker = old | {"run": "successor", "pr": 19}
+        outcomes.recover(CONFIG, gh, previous, "r9", "claim-sha")
+        self.assertEqual(gh.calls, [])
 
     def test_recovery_rechecks_the_claim_after_fetching_an_issue(self):
         for machine in (ME, "machine-other"):

@@ -289,7 +289,10 @@ class AssuranceReviewTest(unittest.TestCase):
             Path(args[args.index("-o") + 1]).write_text(reply)
             return 0
 
+        missing = {k: v for k, v in approved.items() if k != "notes"}
         for text in (fence + "\nDo not approve.", "Run required.\n" + fence,
+                     "Do not approve.\n" + json.dumps(missing),
+                     '{"findings":[{"bad" 0,"text":"[x]"},{"severity":"major","summary":"Dropped issue"}]}',
                      '{"verdict":"changes-requested",',
                      '{"findings":[{"broken" 0},{"severity":"major","summary":"Dropped issue"}]}',
                      json.dumps(approved | {"findings": [{"severity": "minor"}]})):
@@ -304,6 +307,15 @@ class AssuranceReviewTest(unittest.TestCase):
                 self.assertEqual(invoke.call_count, 1)
                 if "Dropped issue" in text:
                     self.assertIn("Dropped issue", self.run.gh.pr_comment.call_args.args[1])
+
+        text = "Check cancellation.\n" + json.dumps(approved | {
+            "assurance": {"decision": "run-required", "reason": "Need evidence."}})
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(agents, "agent_env", return_value={}), \
+                mock.patch.object(landing, "git", return_value="docs.md"), \
+                mock.patch.object(agents, "run_logged", side_effect=finish) as invoke:
+            self.run.directory = Path(tmp)
+            self.assertEqual(landing.review_loop(self.run).state, "needs-decision")
+        self.assertIn("Check cancellation.", self.run.gh.pr_comment.call_args.args[1])
 
     def test_duplicate_decisions_cannot_replace_an_objection(self):
         raw = ('{"verdict":"clean","findings":[],"assurance":{"decision":"run-required",'
@@ -369,6 +381,7 @@ class AssuranceReviewTest(unittest.TestCase):
         separate = '\n'.join(json.dumps({"assurance": {"decision": "run-required", "reason": reason}})
                              for reason in ("lost order", "flaky test"))
         self.assertEqual(agents.incomplete_review(separate)["assurance"], review["assurance"])
+        self.assertEqual(agents.incomplete_review(separate[:-2])["assurance"], review["assurance"])
 
     def test_timeout_recovers_written_objections_but_cannot_approve(self):
         self.run.config.codex_bin = "codex"
@@ -478,6 +491,18 @@ class AssuranceReviewTest(unittest.TestCase):
         self.run.gh.pr_edit_body.assert_not_called()
         push.assert_not_called()
 
+        for owned in (False, True):
+            self.run.pushed_sha = self.state["headRefOid"]
+            self.run.gh.holds_claim = mock.Mock(return_value=owned)
+            self.run.gh.pr_review_state.side_effect = [self.state, self.state | {
+                "headRefOid": "fixed", "body": "Skip withdrawn while pushing."}]
+            with self.subTest(owned=owned), mock.patch.object(landing, "fix", return_value=None), \
+                    mock.patch.object(landing, "local_gates", return_value=None), \
+                    mock.patch.object(landing.workspace, "push", return_value="fixed") as push:
+                self.assertIsNotNone(landing.fix_and_republish(self.run, "CI", "failed"))
+                self.assertEqual(push.called, owned)
+                self.run.gh.pr_edit_body.assert_not_called()
+
     def test_failed_draft_transition_is_not_silently_accepted(self):
         gh = GitHub(types.SimpleNamespace(repo="o/r", gh_bin="gh"))
         failure = CommandError(["gh"], subprocess.CompletedProcess([], 1, "", "unavailable"))
@@ -530,8 +555,8 @@ class AssuranceReviewTest(unittest.TestCase):
         self.run.gh.pr_base = mock.Mock(return_value=self.run.config.base_branch)
         self.run.gh.delete_branch = mock.Mock()
         self.run.report["title"] = "docs: clarify usage"
-        self.run.gh.pr_review_state.return_value["headRefOid"] = "rebased"
-        self.run.gh.pr_review_state.return_value["baseRefOid"] = "fresh"
+        original = self.state | {"baseRefOid": "fresh"}
+        self.run.gh.pr_review_state.side_effect = [original, original | {"headRefOid": "rebased"}]
         with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
                 mock.patch.object(landing, "head", return_value="rebased"), \
                 mock.patch.object(landing, "check_gates", return_value=[]), \
@@ -542,6 +567,18 @@ class AssuranceReviewTest(unittest.TestCase):
         review.assert_called_once_with(self.run)
         self.assertEqual(outcome.state, "blocked")
         self.run.gh.merge_pr.assert_not_called()
+
+        self.run.pushed_sha = self.state["headRefOid"]
+        self.run.gh.pr_review_state.side_effect = [original | {"body": "Skip withdrawn."}]
+        with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
+                mock.patch.object(landing, "head", return_value="rebased"), \
+                mock.patch.object(landing, "check_gates", return_value=[]), \
+                mock.patch.object(landing.workspace, "push") as push, \
+                mock.patch.object(landing.workspace, "export_patch") as export:
+            outcome = landing.land(self.run)
+            push.assert_not_called()
+            export.assert_called_once()
+            self.assertIn("fresh..rebased", outcome.reason)
 
     def test_base_only_advance_cannot_reuse_head_ci(self):
         with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \

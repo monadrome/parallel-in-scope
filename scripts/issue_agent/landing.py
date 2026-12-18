@@ -43,7 +43,13 @@ def fix_and_republish(run: Run, kind: str, details: str) -> Optional[Outcome]:
         return stop
     if not published_review_matches(run, check_base=False, summary=previous):
         return Outcome("needs-decision", "the published assurance record or PR head changed during the fix")
+    if not run.gh.holds_claim(run.issue.number, run.claim_sha):
+        return Outcome("blocked", "this run lost its claim during the fix")
     run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
+    if not published_review_matches(run, check_base=False, summary=previous):
+        return Outcome("needs-decision", "the published assurance record or PR head changed during the push")
+    if not run.gh.holds_claim(run.issue.number, run.claim_sha):
+        return Outcome("blocked", "this run lost its claim during the push")
     run.gh.pr_edit_body(run.pr, render.pr_body(run.issue.number, run.report, run.gates, run.pit))
     return None
 
@@ -112,6 +118,8 @@ def independent_review(run: Run) -> Optional[dict]:
                                      run.logs / f"review-{run.review_count}-{attempt}.log", run.config.review_timeout_min)
         review = schemas.normalize_review(result.output)
         if review and review["assurance"]["decision"] == "run-required":
+            if result.objection:
+                review["notes"] = "\n".join(filter(None, (review["notes"], result.objection)))
             return review
         if not result.ok and (result.objection or result.output.get("verdict") == "changes-requested"):
             return {"verdict": "incomplete", "findings": (review or {}).get("findings", []),
@@ -232,6 +240,10 @@ def land(run: Run) -> Outcome:
             return hold_rebase(run, current, "needs-decision", "PIT evidence needs maintainer verification.")
         return Outcome("needs-decision", f"a maintainer must verify PIT evidence against {current}")
     if current != run.pushed_sha:
+        if not published_review_matches(run, check_base=True):
+            return hold_rebase(run, current, "needs-decision", "The published record changed during rebase.")
+        if not run.gh.holds_claim(run.issue.number, run.claim_sha):
+            return hold_rebase(run, current, "blocked", "This run lost its claim during rebase.")
         run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
         stop = overdue(run) or review_loop(run, after_rebase=True)
         if stop:

@@ -157,11 +157,11 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
     except UnicodeError:
         return AgentResult(False, incomplete_review(raw.decode("utf-8", errors="replace")), error="invalid UTF-8")
     output = parse_json_object(text)
+    extra = review_prose(text) if output is not None else ""
     if not review_envelope(output):
-        return AgentResult(False, incomplete_review(text), error=f"{status} without a parseable verdict")
+        return AgentResult(False, incomplete_review(text), error=f"{status} without a parseable verdict", objection=extra)
     # Readable prose may contain an objection. Keep it visible without trying to
     # infer approval or refusal from natural language.
-    extra = review_prose(text)
     if extra:
         return AgentResult(False, output, error=status, objection=extra)
     if code != 0:
@@ -229,7 +229,14 @@ def incomplete_review(text: str) -> dict:
         try:
             value, _ = decoder.raw_decode(text, field.end())
         except ValueError:
-            continue
+            if key != "assurance":
+                continue
+            # A final reason string can outlive its closing object delimiter.
+            # This decoder is used only to retain objections.
+            try:
+                value = decoder.decode(text[field.end():].rstrip().removesuffix(",") + "}")
+            except ValueError:
+                continue
         if key == "assurance" and isinstance(value, dict) and value.get("decision") == "run-required":
             prior = evidence.get("assurance", {}).get("reason")
             if prior:
@@ -257,7 +264,8 @@ def complete_items(decoder: json.JSONDecoder, text: str, start: int) -> list:
         except ValueError:
             # Resume at a possible next object, without treating an incomplete
             # last object or the following top-level field as a finding.
-            boundary = re.search(r",\s*(?=\{)|\]", text[start:])
+            tokens = re.finditer(r'"(?:[^"\\]|\\.)*"|,\s*(?=\{)|\]', text[start:])
+            boundary = next((m for m in tokens if not m[0].startswith('"')), None)
             if not boundary or boundary[0] == "]":
                 break
             start += boundary.start()
