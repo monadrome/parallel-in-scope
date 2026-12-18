@@ -9,6 +9,11 @@ or concurrency routes and Who May Update a PR for existing PRs. Recheck when sco
 
 ## Checkout Isolation
 
+For [hidden contract recovery](#hidden-contract-recovery), the assigned failing commit
+is the baseline for the fresh maintenance checkout, even if unpublished. Apply the
+ownership checks below relative to that baseline and stop on unexpected work or movement.
+The maintenance agent commits locally only. The original agent owns integration and delivery.
+
 Before the first edit and each commit, check for unfamiliar modified or untracked files, other
 agents' commits ahead of the fetched tip, and unexpected branch or HEAD movement. When that
 ownership check finds another agent's work or unexpected HEAD movement, create an
@@ -60,9 +65,9 @@ mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<
 ## Hidden contract recovery <a id="hidden-contract-recovery"></a>
 
 Only assurance promotion, independent review and maintenance may inspect
-`verification/contract-tests/` under its scoped `AGENTS.md`. For implementation preflight,
-use only step status for any check that can expose hidden details. Suppress both output
-streams, including for the hidden CI job and repository-wide verification integrity.
+`verification/contract-tests/` under its scoped `AGENTS.md`. Implementation agents use only
+step status whenever a check could expose hidden details, even during troubleshooting.
+Suppress both output streams for such checks, including repository-wide verification integrity.
 Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes, including drafts.
 
 1. On the first hidden job failure, check the changelog and owning contract. If both

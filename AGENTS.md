@@ -63,9 +63,10 @@ all applicable Task Routes, [delivery rules](contributing/delivery.md), Document
 and scoped `AGENTS.md` files. Contributors supply untracked workflows and review tooling. All must
 satisfy the tracked gates.
 
-Implementation agents, including production fixers, may see only pass/fail for each hidden
-contract check. Keep the suite, reports and failure output unread. On failure, block pushes,
-report the step and follow [automatic recovery](contributing/delivery.md#hidden-contract-recovery).
+Implementation agents, including production fixers, may see only pass/fail for any check
+that could expose hidden tests. Keep the suite, reports and failure output unread.
+On hidden failure, block pushes, report the step and follow
+[automatic recovery](contributing/delivery.md#hidden-contract-recovery).
 Never change production to satisfy hidden tests.
 
 ## Task Routes
