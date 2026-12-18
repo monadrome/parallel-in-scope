@@ -18,8 +18,8 @@ import com.google.errorprone.annotations.Immutable;
  *
  * <p>A {@code ParId} proves only that the argument is a well-formed id; it cannot prove the id is
  * registered. {@code of("htpp")} is a valid value that fails at {@link ParRuntime.Builder#build()}
- * or {@link ParRuntime#par(ParId)}. It must never participate in deadlock decisions, which are
- * keyed on executor object identity.
+ * or {@link ParRuntime#par(ParId)}. Dependency reports show ids as aliases.
+ * The runtime identifies each executor by the supplied object reference.
  */
 @Immutable
 public final class ParId {
