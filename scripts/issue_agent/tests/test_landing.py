@@ -72,6 +72,7 @@ class RebaseRecheckTest(unittest.TestCase):
                                    delete_branch=mock.Mock())
         run = types.SimpleNamespace(gh=gh, human_paths=[], unresolved=[], gates=[], config=types.SimpleNamespace(base_branch="dev/v0.3.0"),
                                     clone=Path("/x"), base_sha="b", pushed_sha="p", deadline=0.0, pr=12, branch="auto/issue-7-x",
+                                    directory=Path("/tmp/none"), run_id="r1",
                                     issue=types.SimpleNamespace(number=7), claim_sha="c",
                                     report={"title": "fix: x y z", "summary": "s", "completes_issue": True})
 
@@ -82,11 +83,13 @@ class RebaseRecheckTest(unittest.TestCase):
         with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
                 mock.patch.object(landing, "head", return_value="rebased"), \
                 mock.patch.object(landing, "check_gates", side_effect=recheck), \
+                mock.patch.object(landing.workspace, "export_patch") as export, \
                 mock.patch.object(landing.workspace, "push", return_value="rebased") as push, \
                 mock.patch.object(landing, "wait_ci", return_value=("green", [])):
             outcome = landing.land(run)
         self.assertEqual(outcome.state, "review")
         self.assertIn("reverse-verify is inconclusive", outcome.reason)
+        export.assert_called_once_with(run.clone, "fresh", run.directory / "held.patch")
         push.assert_not_called()
         gh.merge_pr.assert_not_called()
 
@@ -296,6 +299,31 @@ class AssuranceReviewTest(unittest.TestCase):
         self.assertIsNone(agents.parse_json_object(raw))
         self.assertEqual(agents.incomplete_review(raw).get("assurance", {}).get("decision"), "run-required")
 
+    def test_wrappers_cannot_supply_approval_or_conceal_evidence(self):
+        self.run.config.codex_bin = "codex"
+        confirmed = json.dumps(self.review | {"assurance": CONFIRMED})
+        veto = self.review | {"assurance": {"decision": "run-required", "reason": "Not verified"}}
+        duplicate = '{"findings":[{"severity":"major","summary":"Lost cancellation","summary":"other"}]}'
+
+        def finish(args, *unused, **kwargs):
+            Path(args[args.index("-o") + 1]).write_text(text)
+            return 0
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(agents, "agent_env", return_value={}), \
+                mock.patch.object(agents, "run_logged", side_effect=finish):
+            root = Path(tmp)
+            for text in ("[" + confirmed + ",", "[" + confirmed + "]", "\ufeff[" + confirmed,
+                         json.dumps({"review": veto}), duplicate):
+                with self.subTest(text=text):
+                    result = agents.codex_review(self.run.config, "prompt", schemas.REVIEW, root, root / "review.log", 1)
+                    self.assertFalse(result.ok)
+                    if "run-required" in text:
+                        self.assertEqual(result.output["assurance"], veto["assurance"])
+                    if text == duplicate:
+                        finding = schemas.normalize_review(result.output)["findings"][0]
+                        self.assertIn("Lost cancellation", finding["summary"])
+                        self.assertIn("other", finding["summary"])
+
     def test_timeout_recovers_written_objections_but_cannot_approve(self):
         self.run.config.codex_bin = "codex"
 
@@ -479,11 +507,31 @@ class AssuranceReviewTest(unittest.TestCase):
                     mock.patch.object(gates, "secret_scan", return_value=gates.Gate("scan", "pass")), \
                     mock.patch.object(gates, "fresh_verify", return_value=[]) as verify, \
                     mock.patch.object(gates, "repo_checks", return_value=gates.Gate("docs", "pass")), \
+                    mock.patch.object(landing.workspace, "export_patch") as export, \
                     mock.patch.object(landing.workspace, "push") as push:
                 outcome = landing.land(self.run)
             push.assert_not_called()
             verify.assert_called_once()
             self.assertIn("core/target/pit-reports/mutations.xml", outcome.reason)
+            self.assertEqual(outcome.state, "blocked")
+            self.assertIn("held.patch", outcome.reason)
+            self.assertIn(self.run.pushed_sha, outcome.reason)
+            self.assertIn("fresh..rebased", outcome.reason)
+            export.assert_called_once_with(self.run.clone, "fresh", self.run.directory / "held.patch")
+
+    def test_terminal_gate_never_exports_a_prohibited_change(self):
+        for gate in gates.TERMINAL_GATES:
+            failure = gates.Gate(gate, "fail", "cannot proceed")
+            with self.subTest(gate=gate), mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
+                    mock.patch.object(landing, "head", return_value="rebased"), \
+                    mock.patch.object(landing, "check_gates", return_value=[failure]), \
+                    mock.patch.object(landing.workspace, "export_patch") as export, \
+                    mock.patch.object(landing.workspace, "push") as push:
+                outcome = landing.land(self.run)
+                export.assert_not_called()
+                push.assert_not_called()
+                self.assertEqual(outcome.state, "blocked")
+                self.assertIn("fresh..rebased", outcome.reason)
 
     def test_rebase_cannot_carry_forward_an_existing_pit_report(self):
         def recheck(run, check_pit):

@@ -152,8 +152,10 @@ sessions and jdtls).
    against the contracts. Blocker/major findings go back to the agent for reproduction and
    disposition (retain, downgrade, reject — rejection needs evidence) and fixing; re-review
    rounds are capped, and each round's conclusion is posted on the PR. Output is parsed
-   leniently, because a provider may ignore the output schema and wrap JSON in a code block; an
-   unknown severity counts as major, and a conclusion without a `findings` list is no conclusion.
+   leniently around ordinary prose or a Markdown fence. Only a complete review
+   object can approve. Nested or truncated wrappers can supply objections
+   only. An unknown severity counts as major. A conclusion without a `findings`
+   list is no conclusion.
    When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
    requirement. A second missing verdict or invalid assessment blocks delivery.
    A timeout or nonzero reviewer exit cannot approve a change. After process
@@ -180,10 +182,11 @@ sessions and jdtls).
    Reject reports older than a changed production, test, helper or build input.
    The raw XML does not identify a commit. A passing tally still needs a
    maintainer to confirm the final inputs before merge. A rebase requires
-   fresh evidence on the new head. When the runner holds the rebased work
-   for this check, it saves `held.patch` in the run directory and reports
-   both the published head and the unpublished range. The maintainer must
-   recheck PIT, review and CI on the final commits. When only the base
+   fresh evidence on the new head. If local gates stop an unpublished rebase,
+   report both the published head and the unpublished range. Save `held.patch`
+   in the run directory unless path policy or the secret scan prohibited
+   the change. The maintainer must recheck local gates, applicable PIT
+   evidence, review and CI on the final commits. When only the base
    changes, refer the PR to a maintainer because head-keyed CI may be stale.
    A clean verdict on the previous range cannot confirm the new one. Stop for a
    human on conflict, any post-rebase finding or inconclusive results.

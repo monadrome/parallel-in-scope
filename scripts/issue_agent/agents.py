@@ -155,16 +155,32 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
     except UnicodeError:
         return AgentResult(False, incomplete_review(raw.decode("utf-8", errors="replace")), error="invalid UTF-8")
     output = parse_json_object(text)
-    if output is None:
+    if not review_envelope(output):
         return AgentResult(False, incomplete_review(text), error=f"{status} without a parseable verdict")
     if code != 0:
         return AgentResult(False, output, error=status)
     return AgentResult(True, output)
 
 
+def review_envelope(output: Optional[dict]) -> bool:
+    if output is None or output.keys() - {"assurance", "verdict", "findings", "notes"}:
+        return False
+    assessment = output.get("assurance")
+    return (isinstance(assessment, dict) and not assessment.keys() - {"decision", "reason"}
+            and isinstance(assessment.get("decision"), str) and isinstance(assessment.get("reason"), str)
+            and isinstance(output.get("notes", ""), str) and isinstance(output.get("findings"), list)
+            and output.get("verdict") in ("clean", "changes-requested"))
+
+
 def incomplete_review(text: str) -> dict:
     """A truncated response can supply objections but never approval."""
-    decoder = json.JSONDecoder()
+    def retain_values(pairs):
+        result = {}
+        for key, value in pairs:
+            result[key] = [result[key], value] if key in result else value
+        return result
+
+    decoder = json.JSONDecoder(object_pairs_hook=retain_values)
     evidence = {}
     for field in re.finditer(r'("(?:[^"\\]|\\.)*")\s*:\s*', text):
         try:
@@ -217,7 +233,9 @@ def parse_json_object(text: str) -> Optional[dict]:
 
     candidates = [text]
     start, end = text.find("{"), text.rfind("}")
-    if 0 <= start < end:
+    # Markdown fences and prose are allowed, but an inner object in a broken
+    # array or quoted JSON fragment is not a complete reviewer response.
+    if 0 <= start < end and not re.search(r'[\[\]"]', text[:start] + text[end + 1:]):
         candidates.append(text[start:end + 1])
     for candidate in candidates:
         try:

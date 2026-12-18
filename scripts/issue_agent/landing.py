@@ -4,7 +4,7 @@ import time
 from typing import List, Optional
 
 from . import agents, render, schemas, workspace
-from .gates import pit_tally
+from .gates import TERMINAL_GATES, pit_tally
 from .github import failed_checks
 from .outcomes import machine_id, post_run
 from .pipeline import Outcome, Run, check_gates, fix, head, implement, local_gates, overdue, values
@@ -181,6 +181,15 @@ def human_reasons(run: Run) -> List[str]:
     return reasons
 
 
+def hold_rebase(run: Run, current: str, state: str, reason: str, *, prohibited: bool = False) -> Outcome:
+    location = f"PR remains at {run.pushed_sha}. Unpublished {run.base_sha}..{current} in run {run.run_id}."
+    if prohibited:
+        return Outcome("blocked", f"{location} No patch exported. {reason}")
+    workspace.export_patch(run.clone, run.base_sha, run.directory / "held.patch")
+    return Outcome(state, f"{location} Saved as held.patch. Recheck local gates, PIT when applicable, "
+                   f"review and CI before merging. {reason}")
+
+
 def land(run: Run) -> Outcome:
     reasons = human_reasons(run)
     if reasons:
@@ -197,13 +206,12 @@ def land(run: Run) -> Outcome:
         reasons = human_reasons(run)
         if failed or reasons:
             detail = "; ".join([f"{g.name}: {g.detail[:200]}" for g in failed] + reasons)
-            return Outcome("blocked" if failed else "review", f"after rebasing onto {run.config.base_branch}: {detail}")
+            return hold_rebase(run, current, "blocked" if failed else "review", detail,
+                               prohibited=any(g.name in TERMINAL_GATES for g in failed))
     if any(g.name == "pit" and g.status == "pass" for g in run.gates):
         # The raw mutation XML has no commit ID. Timestamps catch stale results but cannot prove freshness.
         if current != run.pushed_sha:
-            workspace.export_patch(run.clone, run.base_sha, run.directory / "held.patch")
-            return Outcome("needs-decision", f"PR remains at {run.pushed_sha}. Unpublished {run.base_sha}..{current} "
-                           f"is saved as held.patch in run {run.run_id}. Recheck PIT, review and CI before merging.")
+            return hold_rebase(run, current, "needs-decision", "PIT evidence needs maintainer verification.")
         return Outcome("needs-decision", f"a maintainer must verify PIT evidence against {current}")
     if current != run.pushed_sha:
         run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
