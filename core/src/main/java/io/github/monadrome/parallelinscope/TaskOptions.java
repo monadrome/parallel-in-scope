@@ -10,8 +10,7 @@ import org.jspecify.annotations.Nullable;
  * Immutable execution policy for exactly one task — a task-group
  * member, or a terminal combine.
  *
- * <p>This type carries only what one task execution reads: its deadline policy and its
- * enqueue-rejection policy. A task's name comes from its {@link GroupStart#par} or
+ * <p>A task's name comes from its {@link GroupStart#par} or
  * {@link GroupStep#combine} declaration. A single task has no parallelism to limit. A batch declares
  * {@link BatchOptions}; group-level configuration is declared by {@link ParRuntime#group} and the
  * whole-scope methods on {@link GroupStart}.
@@ -24,14 +23,12 @@ import org.jspecify.annotations.Nullable;
 @CheckReturnValue
 @Immutable
 public final class TaskOptions {
-    private static final TaskOptions INHERITED = new TaskOptions(null, false);
+    private static final TaskOptions INHERITED = new TaskOptions(null);
 
     private final @Nullable Duration timeout;
-    private final boolean rejectEnqueue;
 
-    private TaskOptions(@Nullable Duration timeout, boolean rejectEnqueue) {
+    private TaskOptions(@Nullable Duration timeout) {
         this.timeout = timeout;
-        this.rejectEnqueue = rejectEnqueue;
     }
 
     /** Returns options whose deadline is inherited from the enclosing scope. */
@@ -50,17 +47,7 @@ public final class TaskOptions {
      * @throws IllegalArgumentException if {@code timeout} is negative or zero
      */
     public static TaskOptions timeout(Duration timeout) {
-        return new TaskOptions(Validation.requirePositive(timeout, "timeout"), false);
-    }
-
-    /**
-     * Returns a copy of these options with the given enqueue-rejection policy.
-     *
-     * <p>The policy is honored only when the registered executor's queue is a {@link
-     * SubmissionAwareBlockingQueue}; with any other queue this flag is inert.
-     */
-    public TaskOptions rejectEnqueue(boolean rejectEnqueue) {
-        return new TaskOptions(timeout, rejectEnqueue);
+        return new TaskOptions(Validation.requirePositive(timeout, "timeout"));
     }
 
     /** The explicit execution timeout; empty means the enclosing scope's deadline is inherited. */
@@ -68,13 +55,8 @@ public final class TaskOptions {
         return Optional.ofNullable(timeout);
     }
 
-    /** Returns whether enqueue refusal is requested; it has effect only with a {@link SubmissionAwareBlockingQueue}. */
-    public boolean rejectEnqueue() {
-        return rejectEnqueue;
-    }
-
     /** Adapts this policy to the kernel carrier of the task named {@code name}. */
     UnitSpec spec(String name) {
-        return new UnitSpec(name, 1, timeout, rejectEnqueue);
+        return new UnitSpec(name, 1, timeout);
     }
 }

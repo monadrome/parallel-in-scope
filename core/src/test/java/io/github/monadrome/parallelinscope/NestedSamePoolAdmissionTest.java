@@ -8,8 +8,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -18,20 +21,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Records what {@code rejectEnqueue} does for the case it exists for: a nested batch on the pool whose
- * only core worker is running the outer element.
- *
- * <p>Every pool here uses a {@link SubmissionAwareBlockingQueue} with spare capacity, so the only
- * variable is the flag on the inner batch and the pool's maximum size and rejection handler. Without
- * the flag the inner element queues behind the blocked worker until the inherited deadline expires.
- * With it the refused offer makes {@code ThreadPoolExecutor.execute} grow a worker below the maximum,
- * and at the maximum invoke the rejection handler: an abort ends the inner element as a submission
- * failure before the deadline, and {@code CallerRunsPolicy} runs it on the blocked outer worker.
- *
- * <p>The executor wait graph classifies a pool by its queue capacity alone, so every case reports the
- * same self-loop whether or not the flag removes the starvation.
+ * The outer worker synchronously awaits its child. A buffer holds the child behind that
+ * worker. Direct handoff leaves growth and saturation behavior to the executor.
  */
-class NestedSamePoolEnqueueRefusalTest {
+class NestedSamePoolAdmissionTest {
 
     private static final Duration DEADLINE = Duration.ofSeconds(2);
     private static final Duration EXIT_WAIT = Duration.ofSeconds(10);
@@ -49,9 +42,8 @@ class NestedSamePoolEnqueueRefusalTest {
         }
     }
 
-    private Par oneCoreWorker(int maximumPoolSize, RejectedExecutionHandler handler) {
-        ThreadPoolExecutor pool = new ThreadPoolExecutor(
-                1, maximumPoolSize, 1L, TimeUnit.MINUTES, new SubmissionAwareBlockingQueue<>(4), handler);
+    private Par oneCoreWorker(int maximumPoolSize, BlockingQueue<Runnable> queue, RejectedExecutionHandler handler) {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(1, maximumPoolSize, 1L, TimeUnit.MINUTES, queue, handler);
         pools.add(pool);
         ParRuntime runtime =
                 ParRuntime.builder().register(ParId.of("shared"), pool).build();
@@ -63,8 +55,7 @@ class NestedSamePoolEnqueueRefusalTest {
      * Runs one outer element that runs one inner element on the same pool, records the outer worker's
      * thread name, and returns the inner result, whose value is the thread that ran the inner element.
      */
-    private static ImmediateResult<String> nestedOnSamePool(
-            Par par, boolean rejectEnqueue, AtomicReference<@Nullable String> outerThread) {
+    private static ImmediateResult<String> nestedOnSamePool(Par par, AtomicReference<@Nullable String> outerThread) {
         AtomicReference<@Nullable ImmediateResult<String>> inner = new AtomicReference<>();
         par.map(
                 Collections.singletonList("outer"),
@@ -73,7 +64,7 @@ class NestedSamePoolEnqueueRefusalTest {
                     ImmediateResult<String> result = par.map(
                                     Collections.singletonList("inner"),
                                     value -> Thread.currentThread().getName(),
-                                    BatchOptions.inheritTimeout("inner").rejectEnqueue(rejectEnqueue))
+                                    BatchOptions.inheritTimeout("inner"))
                             .results()
                             .get(0);
                     inner.set(result);
@@ -86,59 +77,55 @@ class NestedSamePoolEnqueueRefusalTest {
         return Objects.requireNonNull(inner.get());
     }
 
-    private void assertReportsSelfLoop() {
-        assertThat(runtimes.get(0).executorWaitReport().cyclicComponents()).hasSize(1);
-    }
-
     @Test
-    void withoutRefusalTheInnerElementQueuesBehindTheBlockedWorkerUntilTheDeadline() {
-        Par par = oneCoreWorker(2, new ThreadPoolExecutor.AbortPolicy());
+    void aBufferedInnerElementQueuesBehindTheBlockedWorkerUntilTheDeadline() {
+        Par par = oneCoreWorker(2, new ArrayBlockingQueue<>(4), new ThreadPoolExecutor.AbortPolicy());
 
-        ImmediateResult<String> inner = nestedOnSamePool(par, false, new AtomicReference<>());
+        ImmediateResult<String> inner = nestedOnSamePool(par, new AtomicReference<>());
 
         assertThat(inner.termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
         CancellationReason reason = inner.termination().cancellationReason();
         assertThat(reason).isNotNull();
         assertThat(reason.kind()).isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);
-        assertReportsSelfLoop();
+        assertThat(par.runtime().executorWaitReport().cyclicComponents()).hasSize(1);
     }
 
     @Test
-    void refusalBelowTheMaximumGrowsAWorkerAndTheInnerElementSucceeds() {
-        Par par = oneCoreWorker(2, new ThreadPoolExecutor.AbortPolicy());
+    void directHandoffBelowTheMaximumGrowsAWorkerAndTheInnerElementSucceeds() {
+        Par par = oneCoreWorker(2, new SynchronousQueue<>(), new ThreadPoolExecutor.AbortPolicy());
 
         AtomicReference<@Nullable String> outerThread = new AtomicReference<>();
 
-        ImmediateResult<String> inner = nestedOnSamePool(par, true, outerThread);
+        ImmediateResult<String> inner = nestedOnSamePool(par, outerThread);
 
         assertThat(inner.termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);
         assertThat(inner.termination().value()).isNotEqualTo(outerThread.get());
-        assertReportsSelfLoop();
+        assertThat(par.runtime().executorWaitReport().cyclicComponents()).isEmpty();
     }
 
     @Test
-    void refusalAtTheMaximumWithAbortEndsTheInnerElementAsASubmissionFailure() {
-        Par par = oneCoreWorker(1, new ThreadPoolExecutor.AbortPolicy());
+    void directHandoffAtTheMaximumWithAbortEndsTheInnerElementAsASubmissionFailure() {
+        Par par = oneCoreWorker(1, new SynchronousQueue<>(), new ThreadPoolExecutor.AbortPolicy());
 
-        ImmediateResult<String> inner = nestedOnSamePool(par, true, new AtomicReference<>());
+        ImmediateResult<String> inner = nestedOnSamePool(par, new AtomicReference<>());
 
         assertThat(inner.termination().kind()).isEqualTo(TaskTermination.Kind.FAILED);
         FailureCause cause = inner.termination().failureCause();
         assertThat(cause).isNotNull();
         assertThat(cause.kind()).isEqualTo(FailureCause.Kind.SUBMISSION_REJECTED);
-        assertReportsSelfLoop();
+        assertThat(par.runtime().executorWaitReport().cyclicComponents()).isEmpty();
     }
 
     @Test
-    void refusalAtTheMaximumWithCallerRunsRunsTheInnerElementOnTheBlockedOuterWorker() {
-        Par par = oneCoreWorker(1, new ThreadPoolExecutor.CallerRunsPolicy());
+    void directHandoffAtTheMaximumWithCallerRunsRunsTheInnerElementOnTheBlockedOuterWorker() {
+        Par par = oneCoreWorker(1, new SynchronousQueue<>(), new ThreadPoolExecutor.CallerRunsPolicy());
         AtomicReference<@Nullable String> outerThread = new AtomicReference<>();
 
-        ImmediateResult<String> inner = nestedOnSamePool(par, true, outerThread);
+        ImmediateResult<String> inner = nestedOnSamePool(par, outerThread);
 
         assertThat(inner.termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);
         assertThat(outerThread.get()).isNotNull();
         assertThat(inner.termination().value()).isEqualTo(outerThread.get());
-        assertReportsSelfLoop();
+        assertThat(par.runtime().executorWaitReport().cyclicComponents()).isEmpty();
     }
 }

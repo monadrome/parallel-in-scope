@@ -9,16 +9,9 @@ detector families Error Prone does not implement:
 - annotation versus runtime-contract mismatches
   (`NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE`)
 
-The default CI build does not run the profile. With the reviewed baseline
-applied, a full scan of the current tree produces 27 findings: 20 medium, 7 low.
-Without the baseline it is 29: the two excluded high findings are both
-`NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE` on defensive null checks,
-reviewed as false positives in [`spotbugs-exclude.xml`](spotbugs-exclude.xml).
-The medium findings are
-`CT_CONSTRUCTOR_THROW` (finalizer-attack heuristic; this library has no
-finalizers), `EI_EXPOSE_REP` (intentional result/monitor views),
-`AT_*` on the weak-consistency `QueueSpliterator`, and one benign
-`TaskBatch.reportString()` `getMessage()` null. None is a confirmed defect.
+The default CI build does not run this profile. The [reviewed baseline](spotbugs-exclude.xml)
+excludes the defensive null check in the group member cast. Recheck the full output when
+changing the baseline.
 
 ## Run
 

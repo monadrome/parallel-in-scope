@@ -22,8 +22,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * An execution entry bound to one executor in a {@link ParRuntime}.
@@ -34,19 +32,12 @@ import org.slf4j.LoggerFactory;
  */
 public final class Par {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(Par.class);
-
     /** Null-object submission canceller: a single task carries no submission pipeline to stop. */
     private static final ListenableFuture<@Nullable Void> NO_SUBMISSION = Futures.immediateVoidFuture();
 
     private final ParRuntime runtime;
     private final ExecutorRuntime executorRuntime;
     private final ParId id;
-
-    /**
-     * One-shot latch for the inert enqueue-refusal diagnostic; see {@link #diagnoseAdmission}.
-     */
-    private final AtomicBoolean enqueueRefusalWarningIssued = new AtomicBoolean();
 
     private Par(ParRuntime runtime, ParId id, ExecutorRuntime executorRuntime) {
         this.runtime = Objects.requireNonNull(runtime, "runtime cannot be null");
@@ -300,13 +291,11 @@ public final class Par {
     }
 
     private MultiTaskContext admitUnit(UnitSpec spec, int taskCount, @Nullable MultiTaskContext parent) {
-        MultiTaskContext unit = MultiTaskContext.resolve(MultiTaskContext.resolution(spec, taskCount)
+        return MultiTaskContext.resolve(MultiTaskContext.resolution(spec, taskCount)
                 .structuralParent(parent)
                 .ticker(runtime.ticker())
                 .timeoutScheduler(runtime.timeoutScheduler())
                 .executor(this));
-        diagnoseAdmission(unit);
-        return unit;
     }
 
     /**
@@ -329,7 +318,7 @@ public final class Par {
                         callableMapper.apply(list.get(index))))
                 .collect(toImmutableList());
         MultiTaskContext terminalUnit =
-                MultiTaskContext.resolve(MultiTaskContext.resolution(new UnitSpec(unit.name(), 1, null, false), 1)
+                MultiTaskContext.resolve(MultiTaskContext.resolution(new UnitSpec(unit.name(), 1, null), 1)
                         .structuralParent(unit)
                         .cancellationParent(unit.cancellationToken())
                         .deadlineCeilingNanos(unit.deadlineNanos())
@@ -366,10 +355,7 @@ public final class Par {
         AtomicBoolean terminalSubmitted = new AtomicBoolean();
         Runnable submitTerminal = () -> {
             if (terminalSubmitted.compareAndSet(false, true) && !terminalFuture.isDone()) {
-                TaskSubmissions.submitScoped(
-                        terminalFuture,
-                        terminalUnit,
-                        combinePar.executorRuntime().submissionExecutor());
+                terminalFuture.submitPrepared(combinePar.executorRuntime().submissionExecutor());
             }
         };
         if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
@@ -499,7 +485,7 @@ public final class Par {
         ListenableFuture<?> completion = unit.cancellationToken()
                 .bind(Collections.singletonList(future), NO_SUBMISSION, runtime.timeoutScheduler());
         runtime.trackAdmission(completion, executionExit);
-        TaskSubmissions.submitScoped(future, unit, executorRuntime.submissionExecutor());
+        future.submitPrepared(executorRuntime.submissionExecutor());
         return view;
     }
 
@@ -540,27 +526,6 @@ public final class Par {
         TaskBatch<R> result = submitter.submitAll(tasks, views);
         submitCanceller.setFuture(result.submitCanceller());
         return result;
-    }
-
-    /**
-     * Reports once per Par that a unit admitted through this entry requested an enqueue refusal that
-     * cannot take effect here; never changes whether or how the unit is admitted, queued, or
-     * completed. The message is delivered on a runtime-owned thread, so a logging handler that throws
-     * or blocks never reaches the caller.
-     */
-    void diagnoseAdmission(MultiTaskContext unit) {
-        if (!unit.rejectEnqueue() || executorRuntime.enqueueRefusalEffective()) {
-            return;
-        }
-        if (enqueueRefusalWarningIssued.compareAndSet(false, true)) {
-            String message = "Par '" + id + "' requested rejectEnqueue, but its executor "
-                    + executorRuntime.introspectableExecutor().getClass().getName()
-                    + " does not use a SubmissionAwareBlockingQueue, so enqueue refusal is inert there:"
-                    + " what happens to an element that cannot start at once is left to the"
-                    + " executor's own queue and rejection policy. Register a ThreadPoolExecutor"
-                    + " whose work queue is a SubmissionAwareBlockingQueue to make the option effective.";
-            runtime.announce(() -> LOGGER.warn(message));
-        }
     }
 
     private static <T> TaskBatch<T> emptyBatchResult() {

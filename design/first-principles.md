@@ -48,7 +48,7 @@
 
 ### Context
 
-- All thread bindings (TTL, `TaskExecutionContext`, `SubmissionScope`) are stack-wise
+- All thread bindings (TTL and `TaskExecutionContext`) are stack-wise
   install/restore, covering normal, exceptional, cancelled, rejected, and inline paths.
 - No implicit state: no current-group ThreadLocal, no promise to propagate ordinary
   ThreadLocal/MDC.

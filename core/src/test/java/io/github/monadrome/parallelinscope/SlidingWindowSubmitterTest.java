@@ -54,13 +54,13 @@ class SlidingWindowSubmitterTest {
     }
 
     @Test
-    void installsSubmissionScopeForInitialAndSlidingWindowSubmissions() throws Exception {
-        ConcurrentLinkedQueue<MultiTaskContext> submittedBatches = new ConcurrentLinkedQueue<>();
+    void handsTheOriginalFuturesToTheExecutorForBothInitialAndRefillSubmissions() throws Exception {
+        ConcurrentLinkedQueue<Runnable> commands = new ConcurrentLinkedQueue<>();
         ThreadPoolExecutor worker =
                 new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>()) {
                     @Override
                     public void execute(Runnable command) {
-                        submittedBatches.add(SubmissionScope.current());
+                        commands.add(command);
                         super.execute(command);
                     }
                 };
@@ -69,13 +69,13 @@ class SlidingWindowSubmitterTest {
             MultiTaskContext batch = context(2, 1);
             SlidingWindowSubmitter<Integer> executor = new SlidingWindowSubmitter<>(workers, batch);
 
-            assertThat(submitAllWithViews(executor, futures(() -> 1, () -> 2)).results())
+            List<ExecutionPhaseHintFuture<Integer>> tasks = futures(() -> 1, () -> 2);
+            assertThat(submitAllWithViews(executor, tasks).results())
                     .extracting(future -> future.get(1, TimeUnit.SECONDS))
                     .containsExactly(1, 2);
-            await().atMost(1, TimeUnit.SECONDS)
-                    .untilAsserted(() -> assertThat(submittedBatches).hasSize(2));
-            assertThat(submittedBatches).containsOnly(batch);
-            assertThat(SubmissionScope.current()).isNull();
+            assertThat(commands).hasSize(2);
+            assertThat(commands.poll()).isSameAs(tasks.get(0));
+            assertThat(commands.poll()).isSameAs(tasks.get(1));
         } finally {
             workers.shutdownNow();
         }

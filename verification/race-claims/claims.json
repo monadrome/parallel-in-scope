@@ -471,8 +471,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ExecutionPhaseHintFuture.java",
       "mutations": [
         {
-          "find": "            try {\n                SubmissionScope.restore(borrowedScope);\n                if (interruptedOnEntry) {\n                    Thread.currentThread().interrupt();\n                } else {\n                    Thread.interrupted();\n                }\n            } finally {\n                phase.set(ExecutionPhase.TERMINAL);\n            }",
-          "replace": "            SubmissionScope.restore(borrowedScope);\n            if (interruptedOnEntry) {\n                Thread.currentThread().interrupt();\n            } else {\n                Thread.interrupted();\n            }\n            phase.set(ExecutionPhase.TERMINAL);"
+          "find": "            try {\n                if (interruptedOnEntry) {\n                    Thread.currentThread().interrupt();\n                } else {\n                    Thread.interrupted();\n                }\n            } finally {\n                phase.set(ExecutionPhase.TERMINAL);\n            }",
+          "replace": "            if (interruptedOnEntry) {\n                Thread.currentThread().interrupt();\n            } else {\n                Thread.interrupted();\n            }\n            phase.set(ExecutionPhase.TERMINAL);"
         }
       ],
       "tests": "ExecutionPhaseHintFutureTest#failedEntryFlagRestorationStillPublishesTerminal",

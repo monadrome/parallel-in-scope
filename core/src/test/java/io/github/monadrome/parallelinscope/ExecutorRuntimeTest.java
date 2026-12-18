@@ -27,7 +27,7 @@ class ExecutorRuntimeTest {
             ExecutorRuntime runtime = new ExecutorRuntime(pool);
 
             assertThat(runtime.starvationProne()).isTrue();
-            assertThat(runtime.enqueueRefusalEffective()).isFalse();
+            assertThat(runtime.threadPoolBacked()).isTrue();
         } finally {
             pool.shutdownNow();
         }
@@ -55,20 +55,6 @@ class ExecutorRuntimeTest {
             assertThat(runtime.starvationProne()).isFalse();
         } finally {
             executor.shutdownNow();
-        }
-    }
-
-    @Test
-    void poolWithSubmissionAwareBlockingQueueHonorsRejectEnqueue() {
-        ThreadPoolExecutor pool =
-                new ThreadPoolExecutor(1, 4, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue<>(8));
-        try {
-            ExecutorRuntime runtime = new ExecutorRuntime(pool);
-
-            assertThat(runtime.starvationProne()).isTrue();
-            assertThat(runtime.enqueueRefusalEffective()).isTrue();
-        } finally {
-            pool.shutdownNow();
         }
     }
 
@@ -113,10 +99,10 @@ class ExecutorRuntimeTest {
             ExecutorRuntime decoratedRuntime = new ExecutorRuntime(decorated);
 
             assertThat(singleRuntime.starvationProne()).isFalse();
-            assertThat(singleRuntime.enqueueRefusalEffective()).isFalse();
+            assertThat(singleRuntime.threadPoolBacked()).isFalse();
             // A user-supplied decorator hides the physical pool, so the queue is unreadable too.
             assertThat(decoratedRuntime.starvationProne()).isFalse();
-            assertThat(decoratedRuntime.enqueueRefusalEffective()).isFalse();
+            assertThat(decoratedRuntime.threadPoolBacked()).isFalse();
         } finally {
             single.shutdownNow();
             decorated.shutdownNow();
@@ -130,7 +116,7 @@ class ExecutorRuntimeTest {
         // way through. Identity deliberately does not follow, so one physical pool registered both
         // bare and wrapped stays two entries in the executor graph.
         ThreadPoolExecutor physical =
-                new ThreadPoolExecutor(1, 4, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue<>(8));
+                new ThreadPoolExecutor(1, 4, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8));
         ExecutorService wrapped = TtlExecutors.getTtlExecutorService(physical);
         try {
             assertThat(TtlUnwrap.isWrapper(wrapped)).isTrue();
@@ -140,7 +126,7 @@ class ExecutorRuntimeTest {
             assertThat(runtime.suppliedExecutor()).isSameAs(wrapped);
             assertThat(runtime.introspectableExecutor()).isSameAs(physical);
             assertThat(runtime.starvationProne()).isTrue();
-            assertThat(runtime.enqueueRefusalEffective()).isTrue();
+            assertThat(runtime.threadPoolBacked()).isTrue();
             assertThat(runtime.identity()).isNotEqualTo(new ExecutorRuntime(physical).identity());
         } finally {
             physical.shutdownNow();

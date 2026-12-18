@@ -26,12 +26,17 @@ import org.junit.jupiter.api.Test;
 class TaskGroupCombineNestedGuardTest {
 
     private static ThreadPoolExecutor saturatingPool(String threadName) {
+        return saturatingPool(threadName, new java.util.concurrent.ArrayBlockingQueue<>(100));
+    }
+
+    private static ThreadPoolExecutor saturatingPool(
+            String threadName, java.util.concurrent.BlockingQueue<Runnable> queue) {
         return new ThreadPoolExecutor(
                 2,
                 2,
                 0,
                 TimeUnit.SECONDS,
-                new SubmissionAwareBlockingQueue<>(100),
+                queue,
                 r -> new Thread(r, threadName),
                 new ThreadPoolExecutor.CallerRunsPolicy());
     }
@@ -156,7 +161,8 @@ class TaskGroupCombineNestedGuardTest {
         // outer combine's worker, not a caller thread. That is the same violation one level down.
         ExecutorService memberPool = Executors.newFixedThreadPool(2, r -> new Thread(r, "member"));
         ThreadPoolExecutor outerCombinePool = saturatingPool("outer-combine");
-        ThreadPoolExecutor innerCombinePool = saturatingPool("inner-combine");
+        ThreadPoolExecutor innerCombinePool =
+                saturatingPool("inner-combine", new java.util.concurrent.SynchronousQueue<>());
         ParRuntime runtime = ParRuntime.builder()
                 .register(ParId.of("m"), memberPool)
                 .register(ParId.of("outer"), outerCombinePool)
@@ -195,7 +201,7 @@ class TaskGroupCombineNestedGuardTest {
                                         .combineValues(
                                                 TaskKey.<String>named("inner-sum"),
                                                 runtime.par(ParId.of("inner")),
-                                                TaskOptions.inheritTimeout().rejectEnqueue(true),
+                                                TaskOptions.inheritTimeout(),
                                                 inner -> {
                                                     innerThread.set(Thread.currentThread()
                                                             .getName());

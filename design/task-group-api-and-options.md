@@ -80,16 +80,15 @@ type lets `parallelism` be written in a member position — a field "parsed but 
 the user believes a concurrency cap was set, and the runtime silently ignores it. Fields must
 be inexpressible at the type level, not warned against in documentation.
 
-`BatchOptions` is accepted only by `Par.map` / `Par.mapAndCombine`, and `TaskOptions` only by the
+`BatchOptions` is accepted only by `Par.map` / `Par.mapAndCombine` / `Par.raceK`, and `TaskOptions` only by the
 `par(...)` and `combine(...)` declarations. The rule that decides each type's fields is "Fields
 equal the consumption set" below.
 
-The public queue types' names describe their contracts directly (proposal:P0038):
-`SubmissionAwareBlockingQueue` reads `rejectEnqueue` from the submission scope and refuses
-enqueue only when that option is true; `ResizableBlockingQueue` provides bounded FIFO and
-caller-driven capacity changes through `setCapacity(int)`. Both MUST keep their existing
-enqueue, dynamic-capacity, and concurrency semantics; `DrainingBlockingQueue`'s draining-close
-contract is unaffected by this naming consolidation.
+Queue admission belongs to the registered executor
+([ADR 0018](../adr/0018-executor-owned-queue-admission.md)). Batch, task and group options
+MUST NOT request or override queue admission. The batch window limits submitted, unfinished
+elements independently of the executor's queue. A handoff failure follows the
+[submission contract](task-group-submission.md#prepared-submission).
 
 > Note: the `runOnCallerThread` field once appeared in this table and was deleted before the
 > 0.3.0 release (rejection handling belongs to the executor's `RejectedExecutionHandler`); the
@@ -105,7 +104,7 @@ and both must be declared before the first `par`.
 its consumers read: member and combine identities come from declaration names, and a single
 task is one execution with no fan-out, so `TaskOptions` MUST NOT contain name, parallelism, or
 listeners; a group is not a single task execution, so group-level configuration MUST NOT
-contain parallelism or rejectEnqueue.
+contain parallelism.
 
 **The discriminator is statically decided by the call site.** As far as "one unit's options" is
 concerned, this replaces the former single product type with role-divided products: `Par.map`
@@ -123,7 +122,7 @@ state (omitting the declaration is a compile error), and the two declarations ca
 (both factories return terminal instances). This is stronger than the former "validate exactly
 one of the two at `build()`"; the constraint's semantics are unchanged.
 
-**Immutable withers, no mutable intermediate state.** `rejectEnqueue(...)`/`parallelism(...)`/
+**Immutable withers, no mutable intermediate state.** `parallelism(...)`/`joinPolicy(...)`/
 `closeGrace(...)`/`cancelOn(...)` return new instances, leaving the original unchanged; no Builder and no intermediate mutable state. No-arg factories (such as
 `TaskOptions.inheritTimeout()`) MAY return a shared immutable instance.
 
@@ -149,8 +148,7 @@ any resolution result or execution behavior):
   equivalent to passing `TaskOptions.inheritTimeout()`. Omitting relaxes no constraint — a
   member is always bounded by the group deadline and cannot gain unbounded execution from this;
   that forced choice was already made and documented at group level, so the member-side second
-  declaration normally carries no information. Pass options explicitly when a tighter budget or
-  an enqueue policy is needed;
+  declaration normally carries no information. Pass options explicitly for a tighter budget;
 - a member is a single task and produces no multiple execution instances; a member's internal
   nested submissions (`Par.map`, nested groups) read the nested submission's own options;
 - options hold no run state and are safe to reuse; options carrying a request source
@@ -169,12 +167,6 @@ separately at admission. The resolution entry and the three-parent decoupling se
 
 #### 3.2.1 Admission diagnostics
 
-- Enqueue refusal is expressed only by `rejectEnqueue`: `SubmissionAwareBlockingQueue.offer`
-  reads nothing else, and the inert-refusal warning also targets only `rejectEnqueue`. Every
-  unit is checked at admission (batch, single task, group member, group combine): the first unit
-  through a `Par` that requests refusal while that entry's executor does not use a
-  `SubmissionAwareBlockingQueue` logs one warning. A `Par.mapAndCombine`'s terminal combine does
-  not request enqueue refusal.
 - Diagnostics MUST only log or enter reports; they MUST NOT fail a task, batch, or group, and
   MUST NOT replace its result. Logs MUST be delivered on a runtime-owned thread; the admission
   thread MUST NOT invoke log handlers: a handler throwing or blocking, the delivery executor
@@ -186,8 +178,7 @@ Rejected alternatives:
 
 - A workload label driving enqueue refusal (the former `CPU_BOUND`): a diagnostic label doubling
   as a behavior switch — one wrong label corrupts both documentation and execution semantics,
-  making users afraid to declare casually; users who need enqueue refusal write
-  `rejectEnqueue(true)` explicitly.
+  making users afraid to declare casually.
 - A workload declaration on tasks and entries, compared at submission and screened by thread CPU
   time: the comparison sees only deliberate declarations wired to the wrong pool and the screen
   is an uncalibrated heuristic on the execution path; the reasons are in

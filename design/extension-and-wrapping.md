@@ -60,7 +60,7 @@ the library are all outside the guarantees (I2/I3 in §2).
 The real call stack on a worker thread (current, implemented):
 
 ```
-executor.execute(future)                    ← submitting thread; SubmissionScope installed
+executor.execute(future)                    ← submitting thread
   └─ [worker] future.run()                  ← ExecutionPhaseHintFuture: phase CAS, current state via phase()
       └─ CapturedTask.call()                ← TTL replays the snapshot and restores the worker
           └─ ScopedCallable.call()          ← install TaskExecutionContext → checkpoint → delegate
@@ -353,7 +353,7 @@ wrappers at registration and probes executor capabilities on the unwrapped objec
   side effects — and fires at most once per new registered identity, through the guarded log
   delivery (a throwing handler must not alter what `build()` observes).
 - **Capability probing reads the unwrapped object**: blocking-risk classification, starvation
-  determination, `rejectEnqueue` effectiveness, and the registration-time "opaque" warning all
+  determination, and the registration-time "opaque" warning all
   read `TtlUnwrap.unwrap(suppliedExecutor)`, held by `ExecutorRuntime` as its introspectable
   executor.
 - **Identity stays with the registered object**: `ExecutorIdentity` follows the object passed

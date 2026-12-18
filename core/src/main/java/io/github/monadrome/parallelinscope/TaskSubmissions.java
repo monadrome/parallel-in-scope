@@ -5,16 +5,12 @@ import static com.google.common.base.Preconditions.checkState;
 import com.alibaba.ttl.TransmittableThreadLocal.Transmitter;
 import com.alibaba.ttl.spi.TtlWrapper;
 import java.util.concurrent.Callable;
-import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Prepares scoped tasks and hands them to executors under their submission policy.
- *
- * <p>Preparation captures TTL context and attaches lifecycle observations without calling the
- * submitted task. Submission installs the unit's enqueue policy and records executor handoff
- * failures. Callers own cancellation binding and the choice of submission order.
+ * Captures TTL context and attaches lifecycle observations to prepared tasks.
+ * Callers bind cancellation before handing the prepared futures to their executors.
  */
 final class TaskSubmissions {
 
@@ -44,24 +40,6 @@ final class TaskSubmissions {
                 wrapScoped(taskContext, callable), taskContext.executionRecord(), taskContext::cancellationAbortRan);
         future.observation(TaskObservation.forTask(taskContext, future));
         return future;
-    }
-
-    /**
-     * Submits a prepared future to {@code executor} with the unit's {@link SubmissionScope}
-     * installed, so enqueue policies see the submitting unit. A rejection fails the future with a
-     * {@link SubmissionException} without running user code.
-     *
-     * <p>The scope installed here covers the submission only. An executor that runs the task inside
-     * {@code execute()} would otherwise leave it installed around the execution as well, which {@link
-     * ExecutionPhaseHintFuture#run()} undoes.
-     */
-    static void submitScoped(ExecutionPhaseHintFuture<?> future, MultiTaskContext unit, Executor executor) {
-        MultiTaskContext previous = SubmissionScope.install(unit);
-        try {
-            future.submitPrepared(executor);
-        } finally {
-            SubmissionScope.restore(previous);
-        }
     }
 
     /**

@@ -71,13 +71,13 @@ the task, an error from that listener leaves the rejection intact. The batch rep
 same rejection for the remaining unsubmitted elements. Validation and closed-runtime
 errors throw directly.
 
-To refuse queueing, install `SubmissionAwareBlockingQueue` and opt in per batch.
-`rejectEnqueue` defaults to false. Other queues ignore it and the first such request per `Par`
-logs a warning on a runtime thread.
+Choose queueing and rejection policies on the [registered executor](reference/executor-registration.md).
+This pool can buffer up to 64 commands across callers. The window limits this batch to four
+submitted, unfinished elements.
 
 ```java
 ThreadPoolExecutor cpuPool = new ThreadPoolExecutor(
-        4, 4, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue<>(64));
+        4, 4, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(64));
 
 ParRuntime global = ParRuntime.builder()
         .register(ParId.of("cpu"), cpuPool)
@@ -85,12 +85,17 @@ ParRuntime global = ParRuntime.builder()
 
 TaskBatchResult<Score> scores = global.par(ParId.of("cpu")).map(
         records, this::score,
-        BatchOptions.timeout("score", Duration.ofSeconds(5)).rejectEnqueue(true));
+        BatchOptions.timeout("score", Duration.ofSeconds(5)).parallelism(4));
 ```
 
-A refused `offer` makes the pool add a worker or invoke its rejection handler. Once this fixed
-pool has created all four workers, even idle workers need a queue to receive more work.
-Every refused offer then goes to the rejection handler.
+For direct handoff use a `SynchronousQueue`. If no worker is waiting to receive a task, the
+pool tries to grow or invokes its rejection handler. This applies to every submission, including
+refills. A completing worker may submit the next element before it can accept work again.
+Even a window of one can then hit rejection on a one-worker pool.
+
+Keep synchronous waits outside pools the awaited work needs. For a single final operation
+after a successful batch, call `mapAndCombine` from an external caller instead of waiting
+inside a worker. Check [observed waits](reference/diagnostics.md) in integration tests.
 
 ### Let every element finish <a id="join-policy"></a>
 
@@ -523,7 +528,7 @@ The application owns any periodic cleanup and its shutdown.
 `DrainingBlockingQueue` and `ResizableBlockingQueue` are not part of this library. They live in the
 standalone [blocking-queues](https://github.com/monadrome/blocking-queues) project
 (`io.github.monadrome:blocking-queues`, package `io.github.monadrome.queues`), which documents
-their usage and contracts.
+their usage and contracts. Declare that dependency directly if you use these queues.
 
 ## Integration recipes
 

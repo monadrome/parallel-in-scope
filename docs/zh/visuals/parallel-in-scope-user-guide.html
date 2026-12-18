@@ -543,11 +543,11 @@ Profile profile = result.terminalValueOrThrow();</code></pre></div>
 
 <section class="feat" id="f11" data-feature="F11">
   <h3><span class="fid">F11</span>成员选项：<code>TaskOptions</code></h3>
-  <p>需要给单个成员或 combine 不同的预算时，用带 <code>TaskOptions</code> 的 <code>par</code> / <code>combine</code> 重载：<code>TaskOptions.timeout(duration)</code> 可以缩短该成员的 deadline，但始终被组的 deadline 封顶；<code>TaskOptions.inheritTimeout()</code> 沿用组的预算；<code>rejectEnqueue(boolean)</code> 见 <a href="#f26">F26</a>。成员超时同样取消整组。<code>TaskOptions</code> 刻意不提供成员级 <code>cancelOn</code>：请求取消属于整个作用域，在 <code>GroupStart</code> 上声明一次。</p>
+  <p>需要给单个成员或 combine 不同的预算时，用带 <code>TaskOptions</code> 的 <code>par</code> / <code>combine</code> 重载：<code>TaskOptions.timeout(duration)</code> 可以缩短该成员的 deadline，但始终被组的 deadline 封顶；<code>TaskOptions.inheritTimeout()</code> 沿用组的预算。成员超时同样取消整组。<code>TaskOptions</code> 刻意不提供成员级 <code>cancelOn</code>：请求取消属于整个作用域，在 <code>GroupStart</code> 上声明一次。</p>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskGroupResult&lt;Void&gt; result = runtime.group("profile", Duration.ofSeconds(3))
         .par(userKey, databasePar, TaskOptions.timeout(Duration.ofMillis(800)),
                 () -&gt; loadUser(userId))                    <span class="cm">// 不超过 800ms，也不超过组的 3s</span>
-        .par(accountKey, httpPar, TaskOptions.inheritTimeout().rejectEnqueue(true),
+        .par(accountKey, httpPar, TaskOptions.inheritTimeout(),
                 () -&gt; loadAccount(userId))
         .runAll();</code></pre></div>
   <p class="more">详见：<a href="../user-guide/#task-group">执行异构任务组</a> · <a href="../user-guide/#request-cancellation">请求完成时取消执行</a></p>
@@ -920,10 +920,11 @@ assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></p
 </section>
 
 <section class="feat" id="f26" data-feature="F26">
-  <h3><span class="fid">F26</span>入队准入：<code>SubmissionAwareBlockingQueue</code> 与 <code>rejectEnqueue</code></h3>
-  <p><code>rejectEnqueue</code> 是唯一改变入队准入的选项，批次用 <code>BatchOptions.rejectEnqueue(true)</code>，组成员用 <code>TaskOptions.rejectEnqueue(true)</code>，默认是 false。只有核心库里的 <code>SubmissionAwareBlockingQueue</code> 读取它；换成其他队列它不起作用，首次这样提交时运行时会告警一次。启用后 <code>offer</code> 被拒绝，池要么开新线程、要么走拒绝处理器，而不是把任务缓冲起来。空闲 worker 只从队列取任务，所以固定大小的池建满 worker 之后，每个被拒绝的任务都会走拒绝处理器。该队列的容量可用 <code>setCapacity(int)</code> 调整。通用的 <code>DrainingBlockingQueue</code> 与 <code>ResizableBlockingQueue</code> 位于独立构件 <code>io.github.monadrome:blocking-queues</code>。</p>
+  <h3><span class="fid">F26</span>执行器的队列与拒绝策略</h3>
+  <p>批次通过 <code>parallelism</code> 控制窗口大小。下面的池子能为所有调用方合计缓冲 64 个任务。
+  如需直接交接，改用 <code>SynchronousQueue</code>。没有线程接手时，池子会尝试扩容或调用拒绝处理器。</p>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>ThreadPoolExecutor cpuPool = new ThreadPoolExecutor(
-        4, 4, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue&lt;&gt;(64));
+        4, 4, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue&lt;&gt;(64));
 
 ParRuntime runtime = ParRuntime.builder()
         .register(ParId.of("cpu"), cpuPool)
@@ -931,7 +932,7 @@ ParRuntime runtime = ParRuntime.builder()
 
 TaskBatchResult&lt;Score&gt; scores = runtime.par(ParId.of("cpu")).map(
         records, this::score,
-        BatchOptions.timeout("score", Duration.ofSeconds(5)).rejectEnqueue(true));</code></pre></div>
+        BatchOptions.timeout("score", Duration.ofSeconds(5)).parallelism(4));</code></pre></div>
   <p class="more">详见：<a href="../user-guide/#batch">执行批次</a></p>
 </section>
 

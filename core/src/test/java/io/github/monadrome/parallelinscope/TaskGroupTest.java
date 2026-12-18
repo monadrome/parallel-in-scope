@@ -790,7 +790,7 @@ class TaskGroupTest {
                     Objects.requireNonNull(result.members().get("later")).termination(),
                     CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
             assertThat(calls).hasValue(0);
-            assertThat(SubmissionScope.current()).isNull();
+            assertThat(TaskExecutionContext.current()).isNull();
         } finally {
             global.close();
             rejecting.shutdownNow();
@@ -1009,19 +1009,6 @@ class TaskGroupTest {
             global.close();
             direct.shutdownNow();
         }
-    }
-
-    @Test
-    void omittedMemberOptionsDefaultToAnInheritedTimeoutAndTheStandardPolicy() {
-        // The par overload that omits options declares TaskOptions.inheritTimeout(), so those are
-        // the member's options: no budget of its own and the standard policy. No accessor exposes
-        // the declared options any more, so the defaults are pinned at their source; the runtime
-        // consequence of the inherited timeout is asserted by
-        // memberWithInheritedTimeoutResolvesToTheGroupDeadline.
-        TaskOptions options = TaskOptions.inheritTimeout();
-
-        assertThat(options.timeout()).isEmpty();
-        assertThat(options.rejectEnqueue()).isFalse();
     }
 
     @Test

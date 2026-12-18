@@ -242,10 +242,6 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             return;
         }
         boolean interruptedOnEntry = Thread.interrupted();
-        MultiTaskContext borrowedScope = SubmissionScope.current();
-        if (borrowedScope != null) {
-            SubmissionScope.restore(null);
-        }
         runner = Thread.currentThread();
         boolean skipped = !claimExecution();
         Callable<V> taskCode = callable;
@@ -276,7 +272,6 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
                 logLateFailure(lateFailure);
             }
             try {
-                SubmissionScope.restore(borrowedScope);
                 if (interruptedOnEntry) {
                     Thread.currentThread().interrupt();
                 } else {

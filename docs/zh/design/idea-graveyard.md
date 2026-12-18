@@ -107,7 +107,7 @@ BatchOptions options = BatchOptions.timeout("fetch", Duration.ofSeconds(30))
 
 总在当前线程运行可用 `MoreExecutors.newDirectExecutorService()`，
 饱和时才这样做可用 `ThreadPoolExecutor` 的 `CallerRunsPolicy`。
-内核的 `run()` 隔离借用线程的中断标志和 `SubmissionScope`。
+内核的 `run()` 隔离借用线程的中断标志。
 其他 `ExecutorService` 需要自行包装拒绝后执行 `run()` 的逻辑，
 而任何执行器侧方案都无法复现原选项在批次提交机制内部占用提交线程的节流时序。
 

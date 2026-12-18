@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * Contract pins for {@link TaskOptions}: the two timeout factories, immutable withers, defaults, and
+ * Contract pins for {@link TaskOptions}: the two timeout factories, defaults, and
  * the field set a single task execution is allowed to declare.
  */
 class TaskOptionsTest {
@@ -29,7 +29,7 @@ class TaskOptionsTest {
         // No name, no parallelism, no listener: identity comes from the name declared to the
         // group chain (or the explicit name at Par.submit) and a single task has no fan-out to
         // limit, so those fields must not exist rather than be silently ignored.
-        assertThat(names).isEqualTo(new TreeSet<>(Arrays.asList("inheritTimeout", "rejectEnqueue", "timeout")));
+        assertThat(names).isEqualTo(new TreeSet<>(Arrays.asList("inheritTimeout", "timeout")));
     }
 
     @Test
@@ -38,25 +38,11 @@ class TaskOptionsTest {
     }
 
     @Test
-    void defaultsAreEnqueueing() {
-        TaskOptions options = TaskOptions.timeout(Duration.ofSeconds(30));
-
-        assertThat(options.rejectEnqueue()).isFalse();
-    }
-
-    @Test
-    void withersReturnNewInstancesWithoutMutatingTheOriginal() {
-        TaskOptions base = TaskOptions.timeout(Duration.ofSeconds(1));
-
-        TaskOptions derived = base.rejectEnqueue(true);
-
-        assertThat(base.rejectEnqueue()).isFalse();
-        assertThat(derived.rejectEnqueue()).isTrue();
-        assertThat(derived.timeout()).contains(Duration.ofSeconds(1));
-
-        TaskOptions inherited = TaskOptions.inheritTimeout();
-        assertThat(inherited.rejectEnqueue(true).rejectEnqueue()).isTrue();
-        assertThat(inherited.rejectEnqueue()).isFalse();
+    void explicitTimeoutIsRetainedIndependentlyOfInheritedOptions() {
+        Duration limit = Duration.ofSeconds(3);
+        TaskOptions explicit = TaskOptions.timeout(limit);
+        assertThat(explicit.timeout()).contains(limit);
+        assertThat(TaskOptions.inheritTimeout().timeout()).isEmpty();
     }
 
     @SuppressWarnings("NullAway")
@@ -70,13 +56,11 @@ class TaskOptionsTest {
 
     @Test
     void specCarriesTheKeyNameAndNoFanOut() {
-        UnitSpec spec =
-                TaskOptions.timeout(Duration.ofSeconds(3)).rejectEnqueue(false).spec("get-user");
+        UnitSpec spec = TaskOptions.timeout(Duration.ofSeconds(3)).spec("get-user");
 
         assertThat(spec.name()).isEqualTo("get-user");
         assertThat(spec.requestedParallelism()).isEqualTo(1);
         assertThat(spec.timeout()).isEqualTo(Duration.ofSeconds(3));
-        assertThat(spec.rejectEnqueue()).isFalse();
     }
 
     @Test

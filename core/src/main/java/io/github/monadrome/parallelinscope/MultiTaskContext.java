@@ -28,19 +28,16 @@ final class MultiTaskContext {
     private final long deadlineNanos;
     private final CancellationToken cancellationToken;
     private final @Nullable MultiTaskContext structuralParent;
-    private final boolean rejectEnqueue;
 
     private MultiTaskContext(
             TaskNode node,
             long deadlineNanos,
             CancellationToken cancellationToken,
-            @Nullable MultiTaskContext structuralParent,
-            boolean rejectEnqueue) {
+            @Nullable MultiTaskContext structuralParent) {
         this.node = node;
         this.deadlineNanos = deadlineNanos;
         this.cancellationToken = cancellationToken;
         this.structuralParent = structuralParent;
-        this.rejectEnqueue = rejectEnqueue;
     }
 
     /**
@@ -204,8 +201,7 @@ final class MultiTaskContext {
                 node,
                 deadline,
                 new CancellationToken(cancellationParent, deadline, domain, resolution.timeoutScheduler),
-                parent,
-                spec.rejectEnqueue());
+                parent);
     }
 
     /**
@@ -280,9 +276,5 @@ final class MultiTaskContext {
     @Nullable
     MultiTaskContext structuralParent() {
         return structuralParent;
-    }
-
-    boolean rejectEnqueue() {
-        return rejectEnqueue;
     }
 }

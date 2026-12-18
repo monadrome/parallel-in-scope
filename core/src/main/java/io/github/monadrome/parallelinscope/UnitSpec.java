@@ -20,13 +20,11 @@ final class UnitSpec {
     private final String name;
     private final int requestedParallelism;
     private final @Nullable Duration timeout;
-    private final boolean rejectEnqueue;
 
-    UnitSpec(String name, int requestedParallelism, @Nullable Duration timeout, boolean rejectEnqueue) {
+    UnitSpec(String name, int requestedParallelism, @Nullable Duration timeout) {
         this.name = name;
         this.requestedParallelism = requestedParallelism;
         this.timeout = timeout;
-        this.rejectEnqueue = rejectEnqueue;
     }
 
     /** The logical unit name: a batch name for batches, the key name for group members. */
@@ -46,9 +44,5 @@ final class UnitSpec {
     @Nullable
     Duration timeout() {
         return timeout;
-    }
-
-    boolean rejectEnqueue() {
-        return rejectEnqueue;
     }
 }

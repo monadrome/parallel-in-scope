@@ -162,7 +162,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
     <li><a href="#results"><span class="fid">F23</span>Exit observations: <code>TaskExitObservation</code></a></li>
     <li><a href="#runtime"><span class="fid">F24</span>Runtime lifecycle and shutdown</a></li>
     <li><a href="#wait-report"><span class="fid">F25</span>Executor wait report</a></li>
-    <li><a href="#queue"><span class="fid">F26</span>Queue admission: <code>SubmissionAwareBlockingQueue</code></a></li>
+    <li><a href="#queue"><span class="fid">F26</span>Executor queue admission</a></li>
     <li><a href="#context"><span class="fid">F27</span>Context propagation (TTL) and context executors</a></li>
     <li><a href="#results"><span class="fid">F28</span>Guava and <code>CompletableFuture</code> interop</a></li>
     <li><a href="#operations"><span class="fid">F29</span>Operational rules and integrations</a></li>
@@ -358,7 +358,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       <li><strong>TaskOptions.</strong> <code>TaskOptions.timeout(duration)</code> or <code>inheritTimeout()</code> can
       shorten a member or combine deadline, capped by the group's. A member timeout cancels the whole group. There is no
       member-level <code>cancelOn</code>: request cancellation belongs to the scope (<code>GroupStart.cancelOn</code>,
-      before the first member). <code>rejectEnqueue</code> is the other member option.</li>
+      before the first member).</li>
       <li><strong>adopt.</strong> From <code>runAll()</code> on, the group owns each adopted future and cancels it with
       <code>cancel(true)</code> when it cancels unfinished members. Cancelling it yourself is a direct member
       cancellation. A successful future reads <code>SUCCESS</code>, a failed one <code>FAILED</code> with its own
@@ -655,15 +655,13 @@ assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></p
 <!-- (f) Queue admission -->
 <section class="card" id="queue" data-feature="F26 F03" aria-labelledby="queue-h">
   <h2 id="queue-h">9. Queue admission and executor registration</h2>
-  <div class="tags"><span class="tag">F26 SubmissionAwareBlockingQueue</span><span class="tag">F03 registration rules</span></div>
-  <p>A <code>ThreadPoolExecutor</code> offers a task to its queue before it grows past its core size. With
-  <code>SubmissionAwareBlockingQueue</code> and <code>rejectEnqueue(true)</code> the queue refuses that offer, so the pool
-  grows a thread or runs its rejection handler instead of buffering. The tasks below run long, so every worker stays
-  busy while the batch is submitted.</p>
+  <div class="tags"><span class="tag">F26 Queue admission</span><span class="tag">F03 registration rules</span></div>
+  <p>A <code>ThreadPoolExecutor</code> offers a task to its queue before it grows past its core size.
+  A bounded queue buffers work. A <code>SynchronousQueue</code> can hand work to a waiting worker.
+  Here every worker stays busy during submission, so each failed handoff leads to growth or the rejection handler.</p>
   <div class="controls">
     <label>Pool<select id="q-shape"><option value="fixed">core 2, max 2 (fixed)</option><option value="grow">core 2, max 4</option></select></label>
-    <label>Queue (capacity 4)<select id="q-queue"><option value="aware">SubmissionAwareBlockingQueue</option><option value="linked">LinkedBlockingQueue</option></select></label>
-    <label class="inline"><input type="checkbox" id="q-reject" checked> <code>rejectEnqueue(true)</code></label>
+    <label>Queue<select id="q-queue"><option value="buffer">ArrayBlockingQueue (capacity 4)</option><option value="handoff">SynchronousQueue (direct handoff)</option></select></label>
     <label>Rejection handler<select id="q-handler">
       <option value="AbortPolicy">AbortPolicy</option>
       <option value="CallerRunsPolicy">CallerRunsPolicy</option>
@@ -685,8 +683,7 @@ assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></p
     <li>Register the physical pool. An executor the library cannot see through, such as a <code>listeningDecorator</code>
     wrapper or <code>Executors.newSingleThreadExecutor()</code>, is accepted with a warning and blocking-risk detection
     disabled for it. A buffering queue makes a pool starvation-prone; a zero-capacity handoff (a cached pool) does not.</li>
-    <li><code>rejectEnqueue</code> defaults to <code>false</code> and is read only by <code>SubmissionAwareBlockingQueue</code>;
-    on any other queue it is inert, and the first such submission logs one warning. The general-purpose
+    <li>The executor's queue applies to all submissions. The general-purpose
     <code>DrainingBlockingQueue</code> and <code>ResizableBlockingQueue</code> live in the separate
     <code>io.github.monadrome:blocking-queues</code> artifact.</li>
   </ul>
@@ -1947,38 +1944,38 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
   (function queueAdmission() {
     var CAPACITY = 4;
     function render(submitted) {
-      var shape = $("q-shape").value, queue = $("q-queue").value, reject = $("q-reject").checked;
+      var shape = $("q-shape").value, queue = $("q-queue").value;
       var handler = $("q-handler").value, awaitAll = $("q-await").checked, n = +$("q-n").value;
       $("q-n-out").textContent = String(n);
       var max = shape === "fixed" ? 2 : 4;
       var lane = $("q-lane");
       clear(lane);
-      var queueType = queue === "aware" ? "SubmissionAwareBlockingQueue" : "LinkedBlockingQueue";
-      $("q-code").textContent = "ThreadPoolExecutor pool = new ThreadPoolExecutor(\n        2, " + max + ", 60L, TimeUnit.SECONDS,\n        new " + queueType + "<>(" + CAPACITY + "),\n        new ThreadPoolExecutor." + handler + "());\n"
+      var handoff = queue === "handoff";
+      var queueType = handoff ? "SynchronousQueue<>()" : "ArrayBlockingQueue<>(" + CAPACITY + ")";
+      $("q-code").textContent = "ThreadPoolExecutor pool = new ThreadPoolExecutor(\n        2, " + max + ", 60L, TimeUnit.SECONDS,\n        new " + queueType + ",\n        new ThreadPoolExecutor." + handler + "());\n"
         + "ParRuntime runtime = ParRuntime.builder()\n        .register(ParId.of(\"cpu\"), pool)\n        .build();\n"
         + "TaskBatchResult<Score> scores = runtime.par(ParId.of(\"cpu\")).map(\n        records, this::score,\n        BatchOptions.timeout(\"score\", Duration.ofSeconds(5))"
-        + (reject ? ".rejectEnqueue(true)" : "") + (awaitAll ? "\n                .joinPolicy(JoinPolicy.AWAIT_ALL)" : "") + ");";
+        + (awaitAll ? "\n                .joinPolicy(JoinPolicy.AWAIT_ALL)" : "") + ");";
       if (handler === "DiscardPolicy" || handler === "DiscardOldestPolicy") {
         $("q-summary").textContent = "ParRuntime.Builder.build() throws IllegalArgumentException: " + handler
           + " would drop a task without running it or throwing, so its future would never complete. Nothing is submitted.";
         return;
       }
-      var workers = 0, queued = 0, failFast = false, tasks = [];
-      var refusing = queue === "aware" && reject;
+      var workers = 0, queued = 0, rejectedSuffix = false, tasks = [];
       for (var i = 0; i < n; i++) {
         var t = { i: i };
-        if (failFast) {
-          t.state = "cancelled"; t.text = "never submitted · CANCELLED · ABORTED_BY_FAIL_FAST";
+        if (rejectedSuffix) {
+          t.state = "failed"; t.text = "never submitted · FAILED · SUBMISSION_REJECTED";
         } else if (workers < 2) {
           workers++; t.state = "running"; t.text = "core worker " + workers;
-        } else if (!refusing && queued < CAPACITY) {
+        } else if (!handoff && queued < CAPACITY) {
           queued++; t.state = "prepared"; t.text = "buffered in the queue (" + queued + "/" + CAPACITY + ")";
         } else if (workers < max) {
           workers++; t.state = "running"; t.text = "offer refused: pool grows worker " + workers;
         } else if (handler === "AbortPolicy") {
           t.state = "failed"; t.text = "AbortPolicy · FAILED · SUBMISSION_REJECTED";
+          rejectedSuffix = true;
           if (!awaitAll) {
-            failFast = true;
             tasks.forEach(function (p) {
               if (p.state === "running" || p.state === "prepared") {
                 p.text = (p.state === "running" ? "was running" : "was queued") + " · CANCELLED · ABORTED_BY_FAIL_FAST";
@@ -1996,18 +1993,12 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       var inline = tasks.filter(function (t) { return t.state === "inline"; }).length;
       var summary = (submitted ? "Submitted " + n + " elements. " : "")
         + "Workers: " + workers + " of " + max + "; queued: " + queued + ". ";
-      if (queue === "linked" && reject) {
-        summary += "rejectEnqueue(true) is inert on LinkedBlockingQueue: the first such submission logs one warning and tasks are buffered as usual. ";
-      } else if (refusing) {
-        summary += "The queue refused every offer, so nothing waits behind a busy worker. ";
-      }
-      if (rejected) { summary += rejected + " element(s) reached AbortPolicy and failed as SUBMISSION_REJECTED" + (awaitAll ? "; AWAIT_ALL let the others continue." : "; FAIL_FAST then cancelled the rest. "); }
+      if (rejected) { summary += "AbortPolicy rejected one handoff. Including the unsubmitted suffix, " + rejected + " element(s) failed as SUBMISSION_REJECTED. " + (awaitAll ? "AWAIT_ALL lets previously accepted work finish." : "FAIL_FAST cancels unfinished accepted work."); }
       if (inline) { summary += inline + " element(s) ran inline on the caller before waiting began; the caller's entry interrupt state is restored afterwards."; }
-      if (max === 2 && refusing && n > 2) { summary += " A fixed pool cannot grow: once it has all its workers, every refused task reaches the handler, even while a worker is about to become idle."; }
       $("q-summary").textContent = summary;
     }
     $("q-submit").addEventListener("click", function () { render(true); });
-    ["q-shape", "q-queue", "q-reject", "q-handler", "q-await"].forEach(function (id) { $(id).addEventListener("change", function () { render(false); }); });
+    ["q-shape", "q-queue", "q-handler", "q-await"].forEach(function (id) { $(id).addEventListener("change", function () { render(false); }); });
     $("q-n").addEventListener("input", function () { render(false); });
     render(false);
   })();

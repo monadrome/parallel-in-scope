@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -23,12 +24,8 @@ import org.junit.jupiter.api.Test;
  * makes every task borrow the submitting thread, so the thread state that crosses that boundary is no
  * longer an edge case reachable only under pool saturation: it is the whole behavior of the executor.
  *
- * <p>Two things used to cross it. A task execution that restores its interrupt flag — the textbook response
- * to {@code InterruptedException} — left that flag on the caller, and the caller's next library call
- * then failed: {@code valuesOrThrow()} threw {@code LeanCancellationException: interrupted while
- * awaiting batch values} for a batch in which every element had succeeded. And {@code
- * SubmissionScope}, which wraps the submission action, stayed installed while the execution ran, so a
- * submission the execution made on its own behalf inherited the enclosing unit's enqueue policy.
+ * <p>A borrowed execution must restore the caller's interrupt flag and the enclosing task context,
+ * even if the execution itself starts nested work on a direct executor.
  *
  * <p>What must not change is the TTL contract. The snapshot is captured at prepare and replayed around
  * the execution, which on a borrowed thread degenerates to swap-in, run, swap-back. The execution therefore sees
@@ -72,42 +69,13 @@ class DirectExecutorSafetyTest {
     }
 
     @Test
-    void anExecutionRunningOnTheSubmittingThreadSeesNoSubmissionScope() throws Exception {
-        ExecutorService direct = MoreExecutors.newDirectExecutorService();
-        ParRuntime runtime =
-                ParRuntime.builder().register(ParId.of("d"), direct).build();
-        AtomicReference<String> seen = new AtomicReference<>("<never ran>");
-        try {
-            runtime.par(ParId.of("d"))
-                    .submitBatch(
-                            Arrays.asList(1),
-                            i -> {
-                                MultiTaskContext unit = SubmissionScope.current();
-                                seen.set(unit == null ? "null" : unit.name());
-                                return "ok";
-                            },
-                            BatchOptions.timeout("outer", Duration.ofSeconds(5)))
-                    .valuesOrThrow();
-
-            // The pooled path has always shown null here; the borrowed path must agree, or a nested
-            // raw submission from inside the execution picks up this unit's enqueue policy by accident.
-            assertThat(seen.get()).isEqualTo("null");
-        } finally {
-            runtime.close();
-            direct.shutdownNow();
-        }
-    }
-
-    @Test
     void theCallersOwnScopeIsRestoredAfterTheExecutionDisturbsIt() throws Exception {
-        // The submitting thread may itself be inside a batch of its own. Isolation must put back what
-        // it found rather than merely clearing, or an outer submission loop loses its scope midway.
         ThreadPoolExecutor outerPool = new ThreadPoolExecutor(
                 1,
                 1,
                 0,
                 TimeUnit.SECONDS,
-                new SubmissionAwareBlockingQueue<>(50),
+                new ArrayBlockingQueue<>(50),
                 r -> new Thread(r, "outer-worker"),
                 new ThreadPoolExecutor.AbortPolicy());
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
@@ -121,29 +89,29 @@ class DirectExecutorSafetyTest {
                     .submitBatch(
                             Arrays.asList(1, 2),
                             i -> {
-                                // A nested batch on the direct executor: its executions borrow this
-                                // worker, which is itself mid-submission for the outer batch.
-                                try {
-                                    runtime.par(ParId.of("d"))
-                                            .submitBatch(
-                                                    Arrays.asList(9),
-                                                    j -> {
-                                                        MultiTaskContext unit = SubmissionScope.current();
-                                                        innerSaw.set(unit == null ? "null" : unit.name());
-                                                        return "inner";
-                                                    },
-                                                    BatchOptions.timeout("inner", Duration.ofSeconds(5)))
-                                            .valuesOrThrow();
-                                } catch (java.util.concurrent.ExecutionException e) {
-                                    throw new IllegalStateException(e);
-                                }
+                                TaskExecutionContext before = TaskExecutionContext.current();
+                                assertThat(before).isNotNull();
+                                runtime.par(ParId.of("d"))
+                                        .map(
+                                                Arrays.asList(9),
+                                                j -> {
+                                                    TaskExecutionContext current = java.util.Objects.requireNonNull(
+                                                            TaskExecutionContext.current());
+                                                    innerSaw.set(current.multiTaskContext()
+                                                            .name());
+                                                    assertThat(current).isNotSameAs(before);
+                                                    return "inner";
+                                                },
+                                                BatchOptions.inheritTimeout("inner"))
+                                        .orThrow();
+                                assertThat(TaskExecutionContext.current()).isSameAs(before);
                                 return "outer" + i;
                             },
                             BatchOptions.timeout("outer", Duration.ofSeconds(10)))
                     .valuesOrThrow();
 
             assertThat(out).containsExactly("outer1", "outer2");
-            assertThat(innerSaw.get()).isEqualTo("null");
+            assertThat(innerSaw.get()).isEqualTo("inner");
         } finally {
             runtime.close();
             outerPool.shutdownNow();
@@ -240,7 +208,7 @@ class DirectExecutorSafetyTest {
         // ThreadPoolExecutor.runWorker already clears the flag before each task. Two sequential
         // batches on a single-threaded pool, the first of which dirties the flag.
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
-                1, 1, 0, TimeUnit.SECONDS, new SubmissionAwareBlockingQueue<>(50), r -> new Thread(r, "solo-worker"));
+                1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(50), r -> new Thread(r, "solo-worker"));
         ParRuntime runtime = ParRuntime.builder().register(ParId.of("p"), pool).build();
         try {
             List<String> first = runtime.par(ParId.of("p"))

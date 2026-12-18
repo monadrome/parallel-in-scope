@@ -622,7 +622,6 @@ class AwaitAllJoinPolicyTest {
                         .joinPolicy(JoinPolicy.AWAIT_ALL)
                         .parallelism(2)
                         .closeGrace(Duration.ZERO)
-                        .rejectEnqueue(true)
                         .cancelOn(SettableFuture.create())
                         .joinPolicy())
                 .isEqualTo(JoinPolicy.AWAIT_ALL);

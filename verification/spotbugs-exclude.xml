@@ -8,18 +8,6 @@
 -->
 <FindBugsFilter>
     <!--
-      The @Nullable on this override marks the runtime null check, not an accepted null value.
-      SpotBugs reads the requireNonNull/throw as "must be non-null" and reports the annotation
-      as contradictory. Changing the public annotation is an API decision, so the finding stays
-      excluded until that decision is made.
-    -->
-    <Match>
-        <Class name="io.github.monadrome.parallelinscope.SubmissionAwareBlockingQueue"/>
-        <Method name="offer"/>
-        <Bug pattern="NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/>
-    </Match>
-
-    <!--
       Package-private helper that accepts a nullable value and re-asserts it before the cast.
       The annotation describes the input; the requireNonNull is the assertion, not a contract
       that null is accepted.

@@ -406,7 +406,7 @@ were removed with the typed-key declarations in 0.4.0 (the one-shot TaskGroup co
 [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md) §2). The purge
 runtime knobs and `purgePolicy()` were removed with automatic purge in 0.3.0 (Queues section
 below). The standalone queue classes stay public but ship from the `blocking-queues` artifact,
-not from core (Queues section below; `SubmissionAwareBlockingQueue` stays in core). The other
+not from core (Queues section below). The other
 retained items still stand.
 
 ### Process-wide installation slot removed (2026-11-28, maintainer decision)
@@ -620,6 +620,18 @@ Reopen only by explicit user decision.
 The remaining verification tasks are in [measurement questions](../verification/benchmarks/README.md#measurement-questions).
 
 ## Queues
+
+- **Executor-owned admission (2026-12-18, rejection of `proposal:P0041`).** Moving refusal
+  to registration could catch incompatible queues and remove repeated flags, but would still
+  force every selected offer to fail even with a worker waiting. Splitting one pool into
+  aliases cannot isolate capacity. Checking a flag at submission retains a second policy,
+  while rejecting all buffering pools would exclude valid workloads. Core now leaves
+  admission to executors ([ADR 0018](../adr/0018-executor-owned-queue-admission.md)).
+  A direct handoff pool can grow or reject when no worker is waiting. It loses selective
+  bypass on a shared queue. A historical wait cycle cannot establish a live stall, and a
+  future sibling failure can release a wait after the last offer. Keep the
+  [wait report](task-graph.md) diagnostic and the [batch window](sliding-window-refill.md)
+  independent of queue admission.
 
 - The queue boundary is held by [ADR 0013](../adr/0013-standalone-blocking-queues-artifact.md)
   (standalone artifact) and [ADR 0015](../adr/0015-blocking-queues-standalone-repository.md)

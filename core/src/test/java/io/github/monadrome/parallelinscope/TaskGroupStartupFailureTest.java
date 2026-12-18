@@ -69,7 +69,7 @@ class TaskGroupStartupFailureTest {
     void preparationFailureCancelsTheAlreadyPreparedPrefix() {
         IllegalStateException failure = new IllegalStateException("second member failed preparation");
         Par second = spy(runtime.par(WORKER));
-        doThrow(failure).when(second).diagnoseAdmission(any(MultiTaskContext.class));
+        doThrow(failure).when(second).executorRuntime();
         SettableFuture<Integer> source = SettableFuture.create();
         AdoptedSource first = new AdoptedSource("first", source);
         TaskGroupDefinition definition = new TaskGroupDefinition(

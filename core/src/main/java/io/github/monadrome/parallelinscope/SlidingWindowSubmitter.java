@@ -178,16 +178,6 @@ final class SlidingWindowSubmitter<V> {
         }
     }
 
-    private void fallbackSubmit(List<? extends ExecutionPhaseHintFuture<V>> tasks, int i, Runnable onComplete) {
-        ExecutionPhaseHintFuture<V> task = tasks.get(i);
-        MultiTaskContext previous = SubmissionScope.install(unit);
-        try {
-            submit(task, onComplete);
-        } finally {
-            SubmissionScope.restore(previous);
-        }
-    }
-
     /**
      * Submits a prepared future to the worker pool. The listener is registered before the handoff,
      * so a task rejected or cancelled before it runs still releases its window slot when it
@@ -324,7 +314,7 @@ final class SlidingWindowSubmitter<V> {
                 return false;
             }
             try {
-                fallbackSubmit(tasks, index, onCompletion);
+                submit(task, onCompletion);
                 if (!initial) {
                     refillCount.incrementAndGet();
                 }

@@ -3,11 +3,11 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.mockStatic;
 
 import com.google.common.util.concurrent.MoreExecutors;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 /** Input snapshots keep sequential collections linear and reject null elements before execution. */
 class BatchInputSnapshotTest {
@@ -60,9 +60,12 @@ class BatchInputSnapshotTest {
     @SuppressWarnings("NullAway")
     void nullElementsAreRejectedBeforeAnyTaskRuns(boolean combined) {
         ExecutorService executor = MoreExecutors.newDirectExecutorService();
-        try (ParRuntime runtime =
-                ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
-            Par par = spy(runtime.par(ParId.of("worker")));
+        List<MultiTaskContext> admissions = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                        .register(ParId.of("worker"), executor)
+                        .build();
+                MockedStatic<MultiTaskContext> ignored = captureAdmissions(admissions)) {
+            Par par = runtime.par(ParId.of("worker"));
             List<Integer> input = Arrays.asList(1, null, 3);
             AtomicInteger executions = new AtomicInteger();
             BatchOptions options = BatchOptions.timeout("null-input", Duration.ofSeconds(5));
@@ -80,9 +83,8 @@ class BatchInputSnapshotTest {
                     })
                     .isInstanceOf(NullPointerException.class);
             assertThat(executions).hasValue(0);
-            ArgumentCaptor<MultiTaskContext> admission = ArgumentCaptor.forClass(MultiTaskContext.class);
-            verify(par).diagnoseAdmission(admission.capture());
-            assertThat(admission.getValue().cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
+            assertThat(admissions).hasSize(1);
+            assertThat(admissions.get(0).cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
         } finally {
             executor.shutdownNow();
         }
@@ -92,9 +94,12 @@ class BatchInputSnapshotTest {
     @SuppressWarnings("NullAway")
     void aRaceRejectsNullElementsAndAShrunkSnapshotBeforeAnyTaskRuns() {
         ExecutorService executor = MoreExecutors.newDirectExecutorService();
-        try (ParRuntime runtime =
-                ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
-            Par par = spy(runtime.par(ParId.of("worker")));
+        List<MultiTaskContext> admissions = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                        .register(ParId.of("worker"), executor)
+                        .build();
+                MockedStatic<MultiTaskContext> ignored = captureAdmissions(admissions)) {
+            Par par = runtime.par(ParId.of("worker"));
             AtomicInteger executions = new AtomicInteger();
             BatchOptions options = BatchOptions.timeout("race-input", Duration.ofSeconds(5));
             Collection<Integer> shrinking = new java.util.AbstractCollection<Integer>() {
@@ -122,14 +127,24 @@ class BatchInputSnapshotTest {
                     .hasMessageContaining("k must be between 1 and 1");
 
             assertThat(executions).hasValue(0);
-            ArgumentCaptor<MultiTaskContext> admission = ArgumentCaptor.forClass(MultiTaskContext.class);
-            verify(par, org.mockito.Mockito.times(2)).diagnoseAdmission(admission.capture());
-            for (MultiTaskContext unit : admission.getAllValues()) {
+            assertThat(admissions).hasSize(2);
+            for (MultiTaskContext unit : admissions) {
                 assertThat(unit.cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
             }
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    /** Capture real units on the calling thread before input snapshotting can fail. */
+    private static MockedStatic<MultiTaskContext> captureAdmissions(List<MultiTaskContext> admissions) {
+        return mockStatic(MultiTaskContext.class, invocation -> {
+            Object value = invocation.callRealMethod();
+            if (value instanceof MultiTaskContext) {
+                admissions.add((MultiTaskContext) value);
+            }
+            return value;
+        });
     }
 
     /** Linked input that records indexed traversal without changing its collection behavior. */
