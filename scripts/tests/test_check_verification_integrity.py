@@ -70,7 +70,7 @@ class TreeTest(unittest.TestCase):
         for relative, text in files.items():
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            path.write_bytes(text.encode("utf-8"))
         if codeowners is not None:
             path = root / integrity.CODEOWNERS_PATH
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -87,6 +87,12 @@ class TreeTest(unittest.TestCase):
 
 
 class JavaIntegrityTest(TreeTest):
+    def test_fixture_tree_preserves_bytes_for_move_digests(self):
+        for name, source in (("lf", JAVA_TEST), ("crlf", JAVA_TEST.replace("\n", "\r\n"))):
+            with self.subTest(name=name):
+                tree = self.tree(name, {JAVA_PATH: source})
+                self.assertEqual((tree / JAVA_PATH).read_bytes(), source.encode("utf-8"))
+
     def test_an_unchanged_tree_passes(self):
         base = self.tree("base", {JAVA_PATH: JAVA_TEST})
         head = self.tree("head", {JAVA_PATH: JAVA_TEST})
