@@ -234,16 +234,25 @@ _WORKFLOW_SEPARATION_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     )
 )
 
-# The release assigned these three development IDs to other cases. A reviewed
-# renumbering must preserve the whole file except for its class and tag.
+# Only the three file pairs reviewed at the 0.6.0 rollover qualify. Both raw
+# SHA-256 digests are pinned so no later edit can reuse a path as permission.
 _CONTRACT_DIR = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
 _RELEASE_060_CONTRACT_RENAMES = {
-    f"{_CONTRACT_DIR}C{old}{subject}ContractTest.java": f"{_CONTRACT_DIR}C{new}{subject}ContractTest.java"
-    for old, new, subject in (
-        ("0074", "0077", "ClosedAdmission"),
-        ("0075", "0078", "RejectedAdoptedHandoff"),
-        ("0076", "0079", "AdoptedCancellationFailure"),
-    )
+    _CONTRACT_DIR + "C0074ClosedAdmissionContractTest.java": (
+        _CONTRACT_DIR + "C0077ClosedAdmissionContractTest.java",
+        "09c722840fd00bd5fa9ddc430453c6f8a7e3efc7317a6ecaf79f30f83b43b62a",
+        "53979835e30d492edfa9b991107019f3f112c306c47e16fdf994e30cd691b33a",
+    ),
+    _CONTRACT_DIR + "C0075RejectedAdoptedHandoffContractTest.java": (
+        _CONTRACT_DIR + "C0078RejectedAdoptedHandoffContractTest.java",
+        "0a885a38814227463d4042874e2fee99aa0ce798c4e49509aaea3c394485b65a",
+        "232a3e61180aedfbe917bba59b7c0940ae619050c35b059606d2b1491ff49582",
+    ),
+    _CONTRACT_DIR + "C0076AdoptedCancellationFailureContractTest.java": (
+        _CONTRACT_DIR + "C0079AdoptedCancellationFailureContractTest.java",
+        "05e03fbcf9833927d77c4e383f69cabc38a4352ce05865efb08c2ed7eebaa087",
+        "a5b9e5b7f3c48a986047d484fb4f0d3fefbef8cab97dc9c2c52f21c0c3c964da",
+    ),
 }
 
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
@@ -297,7 +306,6 @@ class TestFile:
     digest: str
     tests: tuple[TestCase, ...]
     markers: tuple[Violation, ...]
-    renumbered_digest: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -652,23 +660,6 @@ def java_assumptions(source: Source, path: str) -> Iterator[Violation]:
             yield violation(source, path, match.start(), close_index + 1, "V3", "new constant-failing test assumption")
 
 
-def renumbered_digest(path: str, source: Source) -> str | None:
-    target = _RELEASE_060_CONTRACT_RENAMES.get(path)
-    if target is None:
-        return None
-    old_name, new_name = Path(path).stem, Path(target).stem
-    # Match the reviewed top-level declaration, never text in a comment or an oracle.
-    pattern = rf'^@Tag\("C-{old_name[1:5]}"\)\r?\nclass {old_name}\b'
-    match = re.search(pattern, source.text, re.MULTILINE)
-    if not match or not source.code.startswith("@Tag(", match.start()):
-        return None
-    if "{" in source.code[:match.start()] or not source.code[:match.end()].endswith("class " + old_name):
-        return None
-    declaration = match.group().replace(old_name, new_name).replace("C-" + old_name[1:5], "C-" + new_name[1:5])
-    renamed = source.text[:match.start()] + declaration + source.text[match.end():]
-    return hashlib.sha256(renamed.encode("utf-8")).hexdigest()
-
-
 def scan_java(path: str, text: str, digest: str) -> TestFile:
     source = mask_c_like(text)
     tests = [test for match in JAVA_TEST.finditer(source.code) if (test := java_test_at(source, path, match)) is not None]
@@ -677,7 +668,7 @@ def scan_java(path: str, text: str, digest: str) -> TestFile:
     for match in JAVA_DISABLED.finditer(source.code):
         end = annotation_end(source.code, match.end())
         markers.append(violation(source, path, match.start(), end, "V3", "new @Disabled or @Ignore test annotation"))
-    return TestFile(digest, tuple(tests), tuple(markers), renumbered_digest(path, source))
+    return TestFile(digest, tuple(tests), tuple(markers))
 
 
 def dotted_name(node: ast.AST) -> str:
@@ -1010,10 +1001,10 @@ def preserved_moves(base: dict[str, TestFile], head: dict[str, TestFile]) -> dic
         for digest, base_paths in base_hashes.items()
         if len(base_paths) == 1 and len(head_hashes.get(digest, [])) == 1
     }
-    for path, target in _RELEASE_060_CONTRACT_RENAMES.items():
+    for path, (target, before, after) in _RELEASE_060_CONTRACT_RENAMES.items():
         if path not in base_only or target not in head_only or path in moves or target in moves.values():
             continue
-        if head[target].digest == base[path].renumbered_digest:
+        if base[path].digest == before and head[target].digest == after:
             moves[path] = target
     return moves
 

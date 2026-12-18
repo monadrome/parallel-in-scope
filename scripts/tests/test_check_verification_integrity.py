@@ -1,6 +1,7 @@
 """Tests for scripts/check-verification-integrity.py."""
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import shutil
@@ -106,6 +107,12 @@ class JavaIntegrityTest(TreeTest):
         head = self.tree("head", {moved: JAVA_TEST})
         self.assertEqual(self.run_check(base, head)[0], 0)
 
+    def approve_fixture(self, original, renamed, source, expected):
+        moves = integrity._RELEASE_060_CONTRACT_RENAMES
+        self.assertEqual(moves[original][0], renamed)
+        pair = (renamed, hashlib.sha256(source.encode()).hexdigest(), hashlib.sha256(expected.encode()).hexdigest())
+        self.enterContext(mock.patch.dict(moves, {original: pair}))
+
     def test_release_renumbering_requires_the_preserved_test(self):
         folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
         for old, new, subject in [
@@ -120,6 +127,9 @@ class JavaIntegrityTest(TreeTest):
             expected = source.replace(old, new)
             base = self.tree(f"base-{old}", {original: source})
             head = self.tree(f"preserved-{old}", {renamed: expected})
+            self.approve_fixture(original, renamed, source, expected)
+            wrong_base = self.tree(f"changed-{old}", {original: source.replace("assertTrue", "assertFalse")})
+            self.assertEqual(self.run_check(wrong_base, head)[0], 1)
             self.assertEqual(self.run_check(base, head)[0], 0)
             for case, changes in [
                 ("missing", {}),
@@ -135,6 +145,24 @@ class JavaIntegrityTest(TreeTest):
                     self.assertEqual(code, 1)
                     self.assertIn(f"{original}: V1:", out)
 
+    def test_renumbering_never_authorizes_unreviewed_content(self):
+        folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+        name = "C0074ClosedAdmissionContractTest"
+        old = folder + name + ".java"
+        new = old.replace("0074", "0077")
+        source = '@Tag("C-0074")\n' + JAVA_TEST.replace("SampleTest", name)
+        for case, text in [
+            ("new-content", source),
+            ("identifier-prefix", source.replace(name, name + "$Other")),
+            ("escaped-comment", r"\u002f\u002a" + "\n" + source + "*/\n" + JAVA_TEST),
+        ]:
+            with self.subTest(case=case):
+                base = self.tree("old-" + case, {old: text})
+                head = self.tree("new-" + case, {new: text.replace("0074", "0077")})
+                code, out, _ = self.run_check(base, head)
+                self.assertEqual(code, 1)
+                self.assertIn(f"{old}: V1:", out)
+
     def test_release_renumbering_requires_a_new_destination(self):
         folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
         name = "C0074ClosedAdmissionContractTest"
@@ -142,6 +170,7 @@ class JavaIntegrityTest(TreeTest):
         new = old.replace("0074", "0077")
         source = '@Tag("C-0074")\n' + JAVA_TEST.replace("SampleTest", name)
         existing = {new: source.replace("0074", "0077")}
+        self.approve_fixture(old, new, source, existing[new])
         base = self.tree("base", {old: source, **existing})
         head = self.tree("head", existing)
         code, out, _ = self.run_check(base, head)

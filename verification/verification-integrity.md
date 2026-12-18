@@ -24,8 +24,11 @@ so a returning bench is covered again.
 
 The three reviewed contract renumberings from the 0.6.0 release also count as
 moves. C-0074 through C-0076 became C-0077 through C-0079 respectively.
-Only the designated new path and byte-for-byte preservation outside the class
-declaration and tag qualify. A missing or changed replacement leaves V1 active.
+The checker pins both paths and the SHA-256 of each reviewed file before and
+after renumbering. Only the class declaration and tag changed in those pairs.
+A missing, pre-existing or changed destination leaves V1 active. A later test
+with the same name needs its own review. Matching the declaration text alone
+could mistake a string or comment for evidence of a rename.
 
 V3 resolves pytest aliases only while the imported name is not shadowed by a
 function-local binding, and retains every wildcard import source.
