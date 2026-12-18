@@ -40,20 +40,23 @@ Read only the section matching the operation. This is not authorization to relea
    Account for release-only fixes, metadata and tests as well as development-only tooling.
    Check the published tag's ancestry after integration. An ancestry-only merge cannot
    prove that the release contents survived.
-2. Create the requested next branch from the verified development tip. Use that new
-   branch as the base of the rollover PR while the checked baseline still names the old
-   line. Preserve the normal path protections, reviews and maintainer merge authority.
-   The new line becomes the ordinary development target when its baseline change lands.
-   Apply the
-   [ADR stability rule](../adr/AGENTS.md#file-and-status-rules) and route any hidden
+2. The optional issue runner defaults to the highest numbered remote development
+   branch. Before publishing the new branch, have the maintainer pause any active
+   runner or pin `ISSUE_AGENT_BASE_BRANCH` to the previous line until activation.
+   Create the requested branch from the verified development tip. For the rollover PR
+   only, use the fetched new branch as the development tip for ownership, rebase,
+   verification and review. Keep the normal path protections and maintainer merge
+   authority. Ordinary work moves when the baseline change lands. At that point
+   restore the runner's default or update its pin.
+3. Apply the [ADR stability rule](../adr/AGENTS.md#file-and-status-rules) and route any hidden
    regression reconciliation to a separate maintenance context. Verify that renumbered
    cases still exist and retain their assertions.
-3. Update the tracked baseline, gate defaults, development snapshots, stable examples,
+4. Update the tracked baseline, gate defaults, development snapshots, stable examples,
    branch targets and contributor workflow copies. Run the baseline check and the
    [refactoring maintenance checks](../refactoring-review/AGENTS.md#maintenance-rules)
    when changing the review configuration. Verify the committed diff under the matching
    delivery routes before requesting a merge.
-4. Compare the effective default-branch workflows, Dependabot targets and any
+5. Compare the effective default-branch workflows, Dependabot targets and any
    `DEV_BRANCH` override with [Current Development Line](#current-development-line).
    List outstanding syncs and old-line PRs for the maintainer. A green development
    push alone says nothing about scheduled jobs. Opening the line authorizes no
