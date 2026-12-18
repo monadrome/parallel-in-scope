@@ -92,6 +92,17 @@ class SnapshotGateTest(unittest.TestCase):
             with self.subTest(body=body):
                 self.check_gate(None, body=body)
 
+    def test_only_single_scalar_values_can_authorize_publication(self):
+        valid = METADATA.format(stamp="20261217235959", version=VERSION)
+        for field in ["lastUpdated", "artifactId", "groupId", "version"]:
+            with self.subTest(field=field):
+                self.check_gate(None, body=valid.replace(f"</{field}>", f"<extra/>junk</{field}>"))
+        self.check_gate(None, body=valid.replace("</versioning>", "</versioning><versioning/>"))
+
+    def test_xml_formatting_whitespace_is_ignored(self):
+        body = METADATA.format(stamp=" 20261217235959\n", version=f" {VERSION} ")
+        self.check_gate("yes", body=body)
+
     def test_stable_version_skips_the_lookup(self):
         self.check_gate("no", version="1.2.3")
         self.assertFalse((self.root / "requested").exists())

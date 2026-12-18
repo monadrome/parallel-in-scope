@@ -16,8 +16,8 @@ Read only the section matching the operation. This is not authorization to relea
   404 establishes absence. A 200 response must identify the requested Maven
   coordinates and supply a single valid UTC `lastUpdated`. Fail the gate without
   authorizing deployment on any other result, including transport errors.
-  Verify the library and demo before deploying. The schedule lives in `.github/workflows/snapshot.yml`; GitHub
-  fires `schedule` only from the default branch's copy of that file, so opening
+  Verify the library and demo before deploying. The schedule lives in
+  `.github/workflows/snapshot.yml`. GitHub fires `schedule` only from the default branch's copy of that file, so opening
   a development line or changing the workflow includes syncing that copy on
   `main` -- a maintainer action outside the development line. A matching
   `v0.7.0-SNAPSHOT` tag remains the manual publication path that bypasses this

@@ -132,13 +132,20 @@ jobs:
 
           path, group, artifact, version = sys.argv[1:]
           root = ET.parse(path).getroot()
+          def scalar(parent, name):
+              elements = parent.findall(name)
+              if len(elements) != 1 or len(elements[0]):
+                  sys.exit(f"::error::Expected one scalar {name} in Central metadata.")
+              return (elements[0].text or "").strip()
+
+          if root.tag != "metadata" or len(root.findall("versioning")) != 1:
+              sys.exit("::error::Expected a single Maven versioning record.")
           for field, expected in (("groupId", group), ("artifactId", artifact), ("version", version)):
-              if root.tag != "metadata" or [node.text for node in root.findall(field)] != [expected]:
+              if scalar(root, field) != expected:
                   sys.exit(f"::error::Unexpected {field} in Central metadata.")
-          stamps = root.findall("versioning/lastUpdated")
-          if len(stamps) != 1 or not re.fullmatch(r"[0-9]{14}", stamps[0].text or ""):
-              sys.exit("::error::Expected a single UTC lastUpdated in Central metadata.")
-          stamp = stamps[0].text
+          stamp = scalar(root.find("versioning"), "lastUpdated")
+          if not re.fullmatch(r"[0-9]{14}", stamp):
+              sys.exit("::error::Expected a UTC lastUpdated in Central metadata.")
           datetime.datetime.strptime(stamp, "%Y%m%d%H%M%S")
           print(stamp)
           PYTHON
