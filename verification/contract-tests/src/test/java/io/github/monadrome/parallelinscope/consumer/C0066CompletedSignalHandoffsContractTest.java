@@ -131,8 +131,6 @@ abstract class InlineHandoffFixture {
     }
 
     static BatchOptions options(String name, int parallelism) {
-        return BatchOptions.timeout(name, Duration.ofMinutes(1))
-                .parallelism(parallelism)
-                .rejectEnqueue(false);
+        return BatchOptions.timeout(name, Duration.ofMinutes(1)).parallelism(parallelism);
     }
 }
