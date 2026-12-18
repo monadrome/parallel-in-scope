@@ -283,8 +283,12 @@ def joins_whole_entries(paragraph, previous):
 
 def new_unreleased_entries(base: str) -> list[tuple[str, ...]]:
     previous = unreleased(base)
+    current = unreleased("HEAD")
+    old_words = iter(word for entry in previous for word in entry)
+    if all(word in old_words for entry in current for word in entry):
+        return []
     entries = []
-    for paragraph in unreleased("HEAD"):
+    for paragraph in current:
         if joins_whole_entries(paragraph, previous):
             continue
         # A subsequence of an older entry is only deletion or reflow.

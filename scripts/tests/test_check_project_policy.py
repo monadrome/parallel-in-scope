@@ -65,6 +65,15 @@ class ProjectPolicyTest(unittest.TestCase):
                               *project["site_errors"](), *project["verification_errors"]()]
                 self.assertIn(message, "\n".join(errors))
 
+    def test_invalid_snapshot_conditions_are_diagnostic_failures(self):
+        for invalid in ("${{ }}", ["false"]):
+            workflow = project["config"](".github/workflows/snapshot.yml")
+            branch = workflow["on"]["push"]["branches"][0]
+            step = next(step for step in project["steps"](workflow) if "clean install" in step.get("run", ""))
+            step["if"] = invalid
+            with self.subTest(invalid=invalid):
+                self.assertIn("snapshot", " ".join(project["snapshot_errors"](workflow, branch)))
+
     def test_snapshot_accepts_optional_expression_delimiters(self):
         workflow = project["config"](".github/workflows/snapshot.yml")
         branch = workflow["on"]["push"]["branches"][0]

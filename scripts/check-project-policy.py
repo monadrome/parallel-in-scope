@@ -199,7 +199,11 @@ def ci_errors(branch):
 
 
 def condition(step):
-    value = step.get("if", "").strip()
+    if "if" not in step:
+        return None
+    if not isinstance(step["if"], str):
+        return ""
+    value = step["if"].strip()
     if value.startswith("${{") and value.endswith("}}"):
         value = value[3:-2].strip()
     return re.sub(r"\s*==\s*", " == ", value)
@@ -217,7 +221,7 @@ def snapshot_errors(snapshot, branch):
     deploy = ids["deploy"]
     publish_when = "steps.gate.outputs.publish == 'yes'"
     if not ("lastUpdated" in executable(publish[gate]) and condition(publish[deploy]) == publish_when
-            and any(condition(s) in ("", publish_when)
+            and any(condition(s) in (None, publish_when)
                     and "clean install" in executable(s) and "demo/pom.xml" in executable(s)
                     for s in publish[gate + 1:deploy])
             and any("steps.deploy.outcome" in str(s.get("env", {})) for s in publish[deploy + 1:])):
