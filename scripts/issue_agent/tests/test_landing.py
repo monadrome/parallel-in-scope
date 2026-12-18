@@ -1,3 +1,4 @@
+import json
 import subprocess
 import tempfile
 import types
@@ -230,6 +231,51 @@ class AssuranceReviewTest(unittest.TestCase):
                 self.assertEqual(self.reviewer.call_count, 1)
                 self.assertIn("Behavior changed.", self.run.gh.pr_comment.call_args.args[1])
 
+    def test_a_failed_process_cannot_retry_an_explicit_veto_into_approval(self):
+        self.run.config.codex_bin = "codex"
+        objection = {"decision": "run-required", "reason": "Evidence weakened."}
+
+        def finish(args, *unused, **kwargs):
+            veto = invoke.call_count == 1
+            reply = self.review | {"assurance": objection if veto else self.assessment}
+            Path(args[args.index("-o") + 1]).write_text(json.dumps(reply))
+            return 1 if veto else 0
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(agents, "agent_env", return_value={}), \
+                mock.patch.object(landing, "git", return_value="docs.md"), \
+                mock.patch.object(agents, "run_logged", side_effect=finish) as invoke:
+            self.run.directory = Path(tmp)
+            outcome = landing.review_loop(self.run)
+        self.assertEqual(invoke.call_count, 1)
+        self.assertEqual(outcome.state, "needs-decision")
+        self.assertIn("Evidence weakened.", self.run.gh.pr_comment.call_args.args[1])
+
+    def test_a_failed_confirmation_is_never_counted(self):
+        approval = agents.AgentResult(False, self.review | {"assurance": self.assessment}, error="exit 1")
+        with mock.patch.object(landing, "git", return_value="docs.md"), \
+                mock.patch.object(agents, "codex_review", return_value=approval):
+            self.assertEqual(landing.review_loop(self.run).state, "blocked")
+        self.run.gh.pr_comment.assert_not_called()
+
+    def test_post_rebase_finding_survives_a_missing_assessment(self):
+        finding = {"severity": "minor", "summary": "Conflicting example"}
+        replies = [agents.AgentResult(True, self.review | {"findings": [finding]}),
+                   agents.AgentResult(True, self.review | {"assurance": self.assessment})]
+        with mock.patch.object(landing, "git", return_value="docs.md"), \
+                mock.patch.object(agents, "codex_review", side_effect=replies) as invoke:
+            outcome = landing.review_loop(self.run, after_rebase=True)
+        self.assertEqual(invoke.call_count, 1)
+        self.assertEqual(outcome.state, "blocked")
+        self.assertIn("Conflicting example", self.run.gh.pr_comment.call_args.args[1])
+
+    def test_unchanged_crlf_summary_can_be_reviewed(self):
+        extra = "\r\nThe public API is unchanged."
+        self.run.report["summary"] += extra
+        self.run.gh.pr_review_state.return_value["body"] = self.state["body"].replace(
+            "\n\nContract items", extra + "\n\nContract items")
+        self.assertIsNone(self.execute_review(self.assessment))
+        self.reviewer.assert_called_once()
+
     def test_minor_findings_after_rebase_require_a_human(self):
         self.review["findings"] = [{"severity": "minor", "summary": "New ambiguity"}]
         self.review["assurance"] = self.assessment
@@ -312,6 +358,7 @@ class AssuranceReviewTest(unittest.TestCase):
         self.run.gh.delete_branch = mock.Mock()
         self.run.report["title"] = "docs: clarify usage"
         self.run.gh.pr_review_state.return_value["headRefOid"] = "rebased"
+        self.run.gh.pr_review_state.return_value["baseRefOid"] = "fresh"
         with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
                 mock.patch.object(landing, "head", return_value="rebased"), \
                 mock.patch.object(landing, "check_gates", return_value=[]), \
@@ -319,7 +366,7 @@ class AssuranceReviewTest(unittest.TestCase):
                 mock.patch.object(landing, "independent_review", return_value=None) as review, \
                 mock.patch.object(landing, "wait_ci", return_value=("green", [])):
             outcome = landing.land(self.run)
-        review.assert_called_once_with(self.run)
+        review.assert_called_once_with(self.run, after_rebase=True)
         self.assertEqual(outcome.state, "blocked")
         self.run.gh.merge_pr.assert_not_called()
 
@@ -331,7 +378,45 @@ class AssuranceReviewTest(unittest.TestCase):
         self.assertEqual(outcome.state, "needs-decision")
         wait.assert_not_called()
 
-    def test_failed_reviewer_exit_invalidates_parseable_output(self):
+    def test_rebased_core_source_needs_fresh_module_pit_evidence_before_push(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.run.directory = Path(tmp)
+            source = "core/src/main/java/a/B.java"
+            main = self.run.clone / source
+            main.parent.mkdir(parents=True)
+            main.touch()
+            self.run.config.verify_timeout_min = 1
+            self.run.report["title"] = "fix: clarify usage"
+            entries = [("M", source)]
+            with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
+                    mock.patch.object(landing, "head", return_value="rebased"), \
+                    mock.patch.object(gates, "git", return_value=""), \
+                    mock.patch.object(gates, "changes", return_value=entries), \
+                    mock.patch.object(gates, "secret_scan", return_value=gates.Gate("scan", "pass")), \
+                    mock.patch.object(gates, "fresh_verify", return_value=[]) as verify, \
+                    mock.patch.object(gates, "repo_checks", return_value=gates.Gate("docs", "pass")), \
+                    mock.patch.object(landing.workspace, "push") as push:
+                outcome = landing.land(self.run)
+            push.assert_not_called()
+            verify.assert_called_once()
+            self.assertIn("core/target/pit-reports/mutations.xml", outcome.reason)
+
+    def test_rebase_cannot_carry_forward_an_existing_pit_report(self):
+        def recheck(run, check_pit):
+            self.assertTrue(check_pit)
+            run.gates = [gates.Gate("pit", "pass", "3 KILLED")]
+            return []
+
+        with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
+                mock.patch.object(landing, "head", return_value="rebased"), \
+                mock.patch.object(landing, "check_gates", side_effect=recheck), \
+                mock.patch.object(landing.workspace, "push") as push:
+            outcome = landing.land(self.run)
+        push.assert_not_called()
+        self.assertEqual(outcome.state, "needs-decision")
+        self.assertIn("PIT", outcome.reason)
+
+    def test_failed_reviewer_exit_cannot_reuse_an_old_verdict_file(self):
         self.run.config.codex_bin = "codex"
         self.run.config.state_dir = self.run.directory
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(agents, "agent_env", return_value={}), \
@@ -340,6 +425,7 @@ class AssuranceReviewTest(unittest.TestCase):
             (root / "review.json").write_text('{"verdict":"clean","findings":[]}', encoding="utf-8")
             result = agents.codex_review(self.run.config, "prompt", schemas.REVIEW, root, root / "review.log", 1)
             self.assertFalse(result.ok)
+            self.assertEqual(result.output, {})
 
 
 class TriageTickTest(unittest.TestCase):

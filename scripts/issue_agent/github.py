@@ -146,11 +146,20 @@ class GitHub:
             if status.get("state") not in ("CLOSED", "MERGED") and status.get("isDraft") is not True:
                 raise
 
-    def commit_checks(self, sha: str) -> List[dict]:
+    def commit_checks(self, sha: str, pr: int, base_sha: str) -> List[dict]:
         path = f"repos/{self.config.repo}/commits/{sha}/check-runs?per_page=100"
-        runs = json.loads(self._gh("api", path).stdout).get("check_runs") or []
+        response = json.loads(self._gh("api", path).stdout)
+        runs = response.get("check_runs") or []
+        complete = response.get("total_count") == len(runs)
+
+        def matches(ref: dict) -> bool:
+            base = ref.get("base") or {}
+            return (ref.get("number") == pr and (ref.get("head") or {}).get("sha") == sha
+                    and base.get("sha") == base_sha and base.get("ref") == self.config.base_branch)
+
         return [
-            {"name": r["name"], "bucket": check_bucket(r.get("status"), r.get("conclusion")), "link": r.get("html_url") or ""}
+            {"name": r["name"], "bucket": check_bucket(r.get("status"), r.get("conclusion")),
+             "link": r.get("html_url") or "", "verified": complete and any(map(matches, r.get("pull_requests") or []))}
             for r in runs
         ]
 

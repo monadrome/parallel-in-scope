@@ -191,12 +191,17 @@ def sweep_claim(config, gh, number: int, claim: dict, issue: Optional[Issue], mi
         return False
     if age < config.stale_claim_hours:
         return False
-    if issue is not None and labels.WORKING in issue.labels:
+    if issue is not None:
         marker = find_marker(issue, "run", gh.login)
-        if marker and marker[1].get("run") == claim.get("run"):
-            if not recover(config, gh, issue, claim.get("run", "")):
-                return True
-        else:
+        data = marker[1] if marker else {}
+        if claim.get("run") and data.get("run") == claim["run"]:
+            if labels.WORKING in issue.labels:
+                if not recover(config, gh, issue, claim["run"]):
+                    return True
+            elif drafts(data.get("state"), data):
+                # Label changes can succeed before the draft transition fails.
+                gh.pr_to_draft(int(data["pr"]))
+        elif labels.WORKING in issue.labels:
             settle(config, gh, number, claim.get("run", "unknown"), issue.labels, "blocked", {},
                    [f"The claim from {claim.get('host', 'another runner')} expired after {age:.0f} hours."])
     gh.release_claim(number, claim.get("sha", ""))

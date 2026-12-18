@@ -43,6 +43,10 @@ Read only the section matching the operation. This is not authorization to relea
 2. The optional issue runner defaults to the highest numbered remote development
    branch. Before publishing the new branch, have the maintainer pause any active
    runner or pin `ISSUE_AGENT_BASE_BRANCH` to the previous line until activation.
+   For a scheduled runner, set the pin in its active `$ISSUE_AGENT_HOME/config.env`
+   (default `~/.issue-agent/config.env`). Check the effective base in the job's
+   environment before publishing. An environment variable set only in the
+   installer's shell does not persist, and job variables override the file.
    Create the requested branch from the verified development tip. For the rollover PR
    only, use the fetched new branch as the development tip for ownership, rebase,
    verification and review. Keep the normal path protections and maintainer merge

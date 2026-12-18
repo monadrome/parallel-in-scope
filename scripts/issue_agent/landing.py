@@ -56,19 +56,21 @@ def published_review_matches(run: Run, *, check_base: bool) -> bool:
 
 def review_loop(run: Run, *, after_rebase: bool = False) -> Optional[Outcome]:
     while True:
-        if not published_review_matches(run, check_base=False):
+        if not published_review_matches(run, check_base=after_rebase):
             return Outcome("needs-decision", "the published assurance record or PR head no longer matches the request")
         run.review_count += 1
-        review = independent_review(run)
+        review = independent_review(run, after_rebase=after_rebase)
         if review is None:
             return Outcome("blocked", "independent review or assurance assessment missing after retry")
         comment = render.review_comment(run.review_count, run.base_sha, run.pushed_sha, run.config.codex_model, review)
         run.gh.pr_comment(run.pr, comment)
         run.history.append(review)
-        if review["assurance"]["decision"] != "confirmed":
+        if review["assurance"]["decision"] == "run-required":
             return Outcome("needs-decision", "the independent reviewer requires contract-derived verification")
         if after_rebase and review["findings"]:
             return Outcome("blocked", "independent review found issues after rebase")
+        if review["assurance"]["decision"] != "confirmed":
+            return Outcome("blocked", "the independent reviewer did not confirm the assurance skip")
         blocking = schemas.blocking_findings(review)
         if not blocking:
             if review["verdict"] != "clean":
@@ -86,7 +88,7 @@ STRICT_JSON = ("\n\nYour previous answer could not be parsed. Reply with only th
                "describes: no prose, no markdown fences.")
 
 
-def independent_review(run: Run) -> Optional[dict]:
+def independent_review(run: Run, *, after_rebase: bool = False) -> Optional[dict]:
     diffstat = git(run.clone, "diff", "--stat", f"{run.base_sha}..{run.pushed_sha}")
     prompt = agents.render("review", values(
         run,
@@ -100,8 +102,8 @@ def independent_review(run: Run) -> Optional[dict]:
     for attempt in range(2):
         result = agents.codex_review(run.config, prompt + (STRICT_JSON if attempt else ""), schemas.REVIEW, run.clone,
                                      run.logs / f"review-{run.review_count}-{attempt}.log", run.config.review_timeout_min)
-        review = schemas.normalize_review(result.output) if result.ok else None
-        if review is not None:
+        review = schemas.normalize_review(result.output, after_rebase=after_rebase)
+        if review is not None and (result.ok or review["assurance"]["decision"] == "run-required"):
             return review
     return None
 
@@ -129,11 +131,13 @@ def wait_ci(run: Run, sha: str) -> tuple:
     previous_names: Optional[frozenset] = None
     while time.monotonic() < deadline:
         time.sleep(POLL_SECONDS)
-        checks = run.gh.commit_checks(sha)
+        checks = run.gh.commit_checks(sha, run.pr, run.base_sha)
         names = frozenset(c["name"] for c in checks)
         settled = checks and all(c["bucket"] != "pending" for c in checks) and names == previous_names
         previous_names = names
         if settled:
+            if not all(c["verified"] for c in checks):
+                return "unverified", []
             failed = failed_checks(checks)
             return ("red", failed) if failed else ("green", [])
     return "timeout", []
@@ -146,6 +150,8 @@ def ci_loop(run: Run) -> Optional[Outcome]:
             return None
         if state == "timeout":
             return Outcome("blocked", f"CI did not settle within {run.config.ci_timeout_min} minutes")
+        if state == "unverified":
+            return Outcome("needs-decision", "CI cannot establish the reviewed PR, target branch and commit range")
         if attempt == run.config.ci_rounds:
             break
         details = "\n\n".join(f"Check `{c['name']}` failed. Log tail:\n{run.gh.failed_log(c['link'])}" for c in failed)
@@ -184,14 +190,17 @@ def land(run: Run) -> Outcome:
         reasons = human_reasons(run)
         if failed or reasons:
             detail = "; ".join([f"{g.name}: {g.detail[:200]}" for g in failed] + reasons)
-            return Outcome("review", f"after rebasing onto {run.config.base_branch}: {detail}")
+            return Outcome("blocked" if failed else "review", f"after rebasing onto {run.config.base_branch}: {detail}")
+        if any(g.name == "pit" and g.status == "pass" for g in run.gates):
+            # Only the implementer runs PIT. A rebase can preserve every source mtime.
+            return Outcome("needs-decision", "the rebased head requires fresh PIT evidence")
         run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
         stop = overdue(run) or review_loop(run, after_rebase=True)
         if stop:
             return stop
         state, _ = wait_ci(run, run.pushed_sha)
         if state != "green":
-            return Outcome("review", f"CI is {state} after rebasing onto {run.config.base_branch}")
+            return Outcome("blocked", f"CI is {state} after rebasing onto {run.config.base_branch}")
     stop = overdue(run)
     if stop:
         return stop

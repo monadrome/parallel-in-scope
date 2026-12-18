@@ -328,6 +328,20 @@ class HousekeepingTest(unittest.TestCase):
         self.assertEqual(gh.labels, {labels.WORKING})
         self.assertNotIn("release", kinds(gh))
 
+    def test_expired_claim_retries_draft_after_working_label_is_gone(self):
+        for state, label in [("blocked", labels.BLOCKED), ("needs-decision", labels.NEEDS_DECISION)]:
+            with self.subTest(state=state):
+                marker = {"state": state, "run": "r9", "machine": "machine-other", "pr": 12}
+                gh = FakeGitHub([label], marker=marker, claims=theirs(OLD))
+                with mock.patch.object(gh, "pr_to_draft", side_effect=gh_failure()):
+                    self.sweep(gh)
+                self.assertNotIn("release", kinds(gh))
+                self.sweep(gh)
+                self.assertEqual(gh.calls, [("draft", 12), RELEASED])
+                newer = FakeGitHub([label], marker=marker | {"run": "new"}, claims=theirs(OLD))
+                self.sweep(newer)
+                self.assertEqual(newer.calls, [RELEASED])
+
     def test_working_label_left_by_this_machine_without_a_claim_recovers(self):
         gh = FakeGitHub([labels.WORKING], marker={"state": "review", "run": "r1", "machine": ME, "pr": 12})
         self.assertTrue(self.sweep(gh))

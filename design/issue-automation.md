@@ -153,15 +153,24 @@ sessions and jdtls).
    unknown severity counts as major, and a conclusion without a `findings` list is no conclusion.
    When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
    requirement. A second missing verdict or invalid assessment blocks delivery.
-   Preserve an explicit `run-required` objection even in an otherwise malformed response.
-   A nonzero reviewer exit invalidates even parseable output.
-5. CI: read check runs by commit SHA; the run is finished only when the check set is stable and
-   all complete; failure logs go back to the agent, and re-review follows the fix. A workflow
+   A nonzero reviewer exit cannot approve a change. Preserve any explicit
+   `run-required` objection from this attempt, even when the envelope is
+   malformed or the process failed. After a rebase, keep readable findings
+   from a successful attempt even if its assessment is missing. An incomplete
+   assessment is recorded as unconfirmed and cannot authorize a merge.
+5. Read the check runs by commit SHA. Wait for a stable, completed set.
+   Each check must identify the reviewed PR, base branch, base SHA and head SHA.
+   Hand off to a maintainer when that association is missing or the set is
+   truncated. Failure logs go back to the agent, and re-review follows the fix. A workflow
    chained by `workflow_run` that appears later than other checks is outside the wait scope;
    this repository has none. Waiting on check suites instead was rejected: a suite that never
    runs would hang the wait.
 6. Rebase onto the dev line's latest before merging. Recheck all gates including
-   PIT evidence, independent review and CI for a new head. When only the base
+   PIT evidence, independent review and CI for a new head. For changes under
+   `core/src/main/java`, check the module report at
+   `core/target/pit-reports/mutations.xml`. Only the implementer runs PIT.
+   If a rebase changes a head that needs PIT, hand off for fresh evidence.
+   File timestamps alone cannot establish which commit was tested. When only the base
    changes, refer the PR to a maintainer because head-keyed CI may be stale.
    A clean verdict on the previous range cannot confirm the new one. Stop for a
    human on conflict, any post-rebase finding or inconclusive results.
@@ -254,6 +263,8 @@ external comments must not speak through a maintainer issue's public comments.
 - Wrap-up, recovery, timeout reclamation, and post-maintainer-merge cleanup share one settling
   step: write the marker, change labels, convert blocked or needs-decision PRs to drafts. When
   a draft conversion fails on an open, ready PR, keep the claim for recovery.
+  On expiry, retry the draft transition for that run’s terminal marker even
+  after the working label is gone. Leave any successor run alone.
   When the PR state is unreadable, no draft conversion. When the PR is already merged or closed,
   draft conversion is rejected by GitHub and the runner does not treat it as a failure.
 - When recovering a locally stale run, take the terminal state in this order:

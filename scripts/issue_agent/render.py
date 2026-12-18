@@ -73,7 +73,7 @@ def run_comment(run_id: str, headline: str, details: Sequence[str], marker: Mapp
 
 
 def pr_summary(report: Mapping) -> str:
-    return sanitize(report.get("summary") or "", 6000)
+    return sanitize((report.get("summary") or "").replace("\r\n", "\n"), 6000)
 
 
 def pr_body(number: int, report: Mapping, gates: Sequence, pit: Mapping) -> str:

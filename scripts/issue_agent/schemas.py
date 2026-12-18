@@ -69,23 +69,31 @@ SEVERITIES = ("blocker", "major", "minor")
 FINDING_FIELDS = ("file", "summary", "evidence", "suggestion")
 
 
-def normalize_review(raw) -> Optional[dict]:
+def normalize_review(raw, *, after_rebase: bool = False) -> Optional[dict]:
     if not isinstance(raw, dict):
         return None
     assessment = _normalize_assurance(raw.get("assurance"))
-    if assessment is None:
+    items = raw.get("findings")
+    verdict = raw.get("verdict")
+    valid_verdict = verdict in ("clean", "changes-requested")
+    if after_rebase and isinstance(items, list) and items:
+        # Never retry away a finding. The comment must distinguish incomplete output from approval.
+        if not assessment:
+            assessment = {"decision": "unconfirmed", "reason": "The post-rebase assessment is missing or invalid."}
+        if not valid_verdict:
+            verdict = "incomplete"
+    elif assessment is None:
         return None
-    if raw.get("verdict") not in ("clean", "changes-requested") or not isinstance(raw.get("findings"), list):
-        # An explicit objection survives a malformed envelope. Never retry it into an approval.
+    elif not valid_verdict or not isinstance(items, list):
         if assessment["decision"] == "run-required":
             return {"verdict": "changes-requested", "findings": [], "notes": "", "assurance": assessment}
         return None
     findings = []
-    for item in raw["findings"]:
+    for item in items:
         item = item if isinstance(item, dict) else {"summary": str(item)}
         severity = item.get("severity") if item.get("severity") in SEVERITIES else "major"
         findings.append({"severity": severity, **{k: str(item.get(k) or "") for k in FINDING_FIELDS}})
-    return {"verdict": raw["verdict"], "findings": findings, "notes": str(raw.get("notes") or ""),
+    return {"verdict": verdict, "findings": findings, "notes": str(raw.get("notes") or ""),
             "assurance": assessment}
 
 
