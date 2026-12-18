@@ -6,11 +6,13 @@
 
 - Removed both `rejectEnqueue` overloads from `BatchOptions` and `TaskOptions`, the
   `SubmissionAwareBlockingQueue` adapter and the warning for an ineffective flag. Recompile
-  callers. Delete `.rejectEnqueue(false)` and use a bounded queue such as
-  `new ArrayBlockingQueue<>(capacity)` for buffering. Replace getter checks with the
-  application's executor configuration.
-  Before removing `.rejectEnqueue(true)`, review nested waits. For a pool that must never
-  buffer, use `new SynchronousQueue<>()` and choose its rejection handler. This affects
+  callers. Remove `.rejectEnqueue(false)` and keep your existing executor configuration
+  unless it uses the removed adapter. Replace getter checks with the application's executor
+  configuration. If you used the adapter for fixed-capacity buffering, you can replace it
+  with `new ArrayBlockingQueue<>(capacity)`.
+  Remove `.rejectEnqueue(true)` and review nested waits. The flag had no effect on ordinary
+  queues. For a pool that must never buffer, use `new SynchronousQueue<>()` and choose
+  its rejection handler. This affects
   **every** submission and allows handoff to a waiting worker. It cannot reproduce selective
   refusal on a shared pool. Separate workloads with different policies or supply an executor
   that implements them. Keep synchronous waits outside pools needed by the awaited work.
