@@ -26,6 +26,9 @@ The three reviewed contract renumberings from the 0.6.0 release also count as
 moves. C-0074 through C-0076 became C-0077 through C-0079 respectively.
 The checker pins both paths and the SHA-256 of each reviewed file before and
 after renumbering. Only the class declaration and tag changed in those pairs.
+For these six paths the reviewed comparison accepts Git's complete LF to CRLF
+checkout conversion. Mixed line endings and ordinary exact moves still compare
+the original bytes.
 A missing, pre-existing or changed destination leaves V1 active. A later test
 with the same name needs its own review. Matching the declaration text alone
 could mistake a string or comment for evidence of a rename.

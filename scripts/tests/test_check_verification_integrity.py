@@ -151,6 +151,23 @@ class JavaIntegrityTest(TreeTest):
                     self.assertEqual(code, 1)
                     self.assertIn(f"{original}: V1:", out)
 
+    def test_reviewed_pairs_accept_complete_crlf_checkout_conversion_only(self):
+        old = next(iter(integrity._RELEASE_060_CONTRACT_RENAMES))
+        new = integrity._RELEASE_060_CONTRACT_RENAMES[old][0]
+        source = JAVA_TEST.replace("SampleTest", Path(old).stem)
+        target = JAVA_TEST.replace("SampleTest", Path(new).stem)
+        self.approve_fixture(old, new, source, target)
+        for before, after in [("lf", "crlf"), ("crlf", "lf"), ("crlf", "crlf")]:
+            with self.subTest(before=before, after=after):
+                base = self.tree(f"old-{before}", {old: source if before == "lf" else source.replace("\n", "\r\n")})
+                head = self.tree(f"new-{after}", {new: target if after == "lf" else target.replace("\n", "\r\n")})
+                self.assertEqual(self.run_check(base, head)[0], 0)
+        base = self.tree("original", {old: source})
+        mixed = self.tree("mixed", {new: target.replace("\n", "\r\n", 1)})
+        self.assertEqual(self.run_check(base, mixed)[0], 1)
+        other = self.tree("unrelated-crlf", {JAVA_PATH: source.replace("\n", "\r\n")})
+        self.assertEqual(self.run_check(base, other)[0], 1)
+
     def test_renumbering_never_authorizes_unreviewed_content(self):
         folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
         name = "C0074ClosedAdmissionContractTest"
