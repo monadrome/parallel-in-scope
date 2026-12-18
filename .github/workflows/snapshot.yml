@@ -135,19 +135,32 @@ jobs:
           # Maven emits both unqualified and METADATA/1.1.0 records.
           namespace = "{http://maven.apache.org/METADATA/1.1.0}" if root.tag.startswith("{") else ""
           whitespace = " \t\r\n"
-          containers = {"metadata", "versioning", "snapshot", "snapshotVersions", "snapshotVersion",
-                        "versions", "plugins", "plugin"}
           for node in root.iter():
               if not node.tag.startswith(namespace) or (not namespace and node.tag.startswith("{")):
                   sys.exit("::error::Unexpected Maven metadata namespace.")
               node.tag = node.tag[len(namespace):]
               if (node.tail or "").strip(whitespace):
                   sys.exit("::error::Unexpected text between Maven metadata fields.")
-              if node.tag in containers:
-                  if (node.text or "").strip(whitespace):
-                      sys.exit("::error::Unexpected text in a Maven metadata record.")
-              elif len(node):
-                  sys.exit("::error::Expected a scalar Maven metadata field.")
+
+          # Follow the Maven repository-metadata 1.1.0 element layout. A second
+          # record under the wrong parent must not hide a newer publication.
+          fields = {
+              "metadata": {"groupId", "artifactId", "version", "versioning", "plugins"},
+              "versioning": {"latest", "release", "versions", "lastUpdated", "snapshot", "snapshotVersions"},
+              "snapshot": {"timestamp", "buildNumber", "localCopy"},
+              "snapshotVersion": {"classifier", "extension", "value", "updated"},
+              "plugin": {"name", "prefix", "artifactId"},
+          }
+          lists = {"versions": "version", "snapshotVersions": "snapshotVersion", "plugins": "plugin"}
+          for node in root.iter():
+              children = [child.tag for child in node]
+              if node.tag in lists:
+                  if any(child != lists[node.tag] for child in children):
+                      sys.exit(f"::error::Unexpected entry in {node.tag}.")
+              elif len(set(children)) != len(children) or set(children) - fields.get(node.tag, set()):
+                  sys.exit(f"::error::Duplicate or misplaced Maven field in {node.tag}.")
+              if (node.tag in lists or node.tag in fields) and (node.text or "").strip(whitespace):
+                  sys.exit("::error::Unexpected text in a Maven metadata record.")
 
           def scalar(parent, name):
               elements = parent.findall(name)

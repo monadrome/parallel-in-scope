@@ -106,6 +106,23 @@ class SnapshotGateTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.check_gate(None, body=valid.replace(marker, marker + "incomplete"))
 
+    def test_nested_publication_fields_cannot_be_ignored(self):
+        valid = METADATA.format(stamp="20261217235959", version=VERSION)
+        later = "<lastUpdated>20261219000000</lastUpdated>"
+        for extra in (f"<versioning>{later}</versioning>", f"<snapshot>{later}</snapshot>",
+                      f"<snapshotVersions><snapshotVersion>{later}</snapshotVersion></snapshotVersions>",
+                      "<groupId>another.group</groupId>", "<snapshot/><snapshot/>"):
+            with self.subTest(extra=extra):
+                self.check_gate(None, body=valid.replace("</versioning>", extra + "</versioning>"))
+        self.check_gate(None, body=valid.replace("</metadata>", later + "</metadata>"))
+
+    def test_matching_publication_with_multiple_artifacts_is_valid(self):
+        valid = METADATA.format(stamp="20261217235959", version=VERSION)
+        artifact = "<snapshotVersion><extension>{}</extension><updated>20261217235959</updated></snapshotVersion>"
+        details = ("<snapshot><timestamp>20261217.235959</timestamp><buildNumber>3</buildNumber></snapshot>"
+                   "<snapshotVersions>" + artifact.format("pom") + artifact.format("jar") + "</snapshotVersions>")
+        self.check_gate("yes", body=valid.replace("</versioning>", details + "</versioning>"))
+
     def test_xml_formatting_whitespace_is_ignored(self):
         body = METADATA.format(stamp=" 20261217235959\n", version=f" {VERSION} ")
         self.check_gate("yes", body=body)
