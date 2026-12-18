@@ -5,6 +5,8 @@ and results unchanged.
 
 ## Observe nested work
 
+The dependency API below requires the development build `0.7.0-SNAPSHOT`.
+
 To check one request, use a dedicated `ParRuntime`. For example, this test checks
 whether a task on the application's `ioPool` selects the same executor again.
 
