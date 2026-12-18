@@ -30,11 +30,11 @@ For large refactors, removals and dependency redesigns, generate options from th
 end state, explicit requirements, first principles and live correctness and safety invariants.
 Treat the current API and implementation as candidates.
 
-Before recommending or implementing, evaluate the options against actual usage, selling
-points, implementation and test structure, adoption and migration costs, and historical
-rejection records. Follow scoped `AGENTS.md` timing. Account for affected behavior,
-documents, tests and migration paths. Existing usage informs a `0.x` decision without
-vetoing it. Keep unknown usage explicit.
+Only after options exist, load usage examples, selling points, implementation and test
+structure, adoption and migration costs, and historical rejection records. Follow scoped
+`AGENTS.md` timing. Evaluate this evidence and account for affected behavior, documents,
+tests and migration paths before recommending or implementing. Existing usage informs a
+`0.x` decision without vetoing it. Keep unknown usage explicit.
 
 ## Local Verification
 
@@ -77,11 +77,12 @@ Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes
 3. Require scoped verification and independent review. Return only commit IDs and step
    statuses to the implementation agent. If isolation is unavailable, the cause is unclear
    or unrelated, or a live guarantee fails, leave the push blocked for independent review.
-4. Verify ancestry and the changed path scope without opening the suite. Integrate only
-   reviewed maintenance commits. On the combined committed tree, rerun the entire hidden
-   job in `.github/workflows/ci.yml` and all affected checks. Require every step to pass,
-   including execution evidence. A repeat failure stops for scoped review without recursive
-   dispatch. All other delivery gates still apply.
+4. Before integration, verify descent from the failing commit and check every incoming
+   commit by path only. Reject the entire handoff if any commit is unreviewed or touches
+   files outside the suite, even if later reverted. Keep test contents hidden.
+5. On the combined committed tree, rerun the full hidden job in `.github/workflows/ci.yml`
+   and all affected checks. Require every step to pass, including execution evidence.
+   A repeat failure stops for scoped review without recursive dispatch. All other gates apply.
 
 ## Commit And Preflight
 
