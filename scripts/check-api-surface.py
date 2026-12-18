@@ -16,6 +16,7 @@ The report goes to stdout and, when set, $GITHUB_STEP_SUMMARY. Exit status: 0 pa
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import dataclasses
 import os
 import re
@@ -242,9 +243,9 @@ def changed_paths(base: str) -> set[str]:
     return {path for path in listing.decode("utf-8", "replace").split("\0") if path}
 
 
-def unreleased(revision: str) -> set[str]:
+def unreleased(revision: str) -> Counter[str]:
     if not git("ls-tree", revision, "--", CHANGELOG):
-        return set()
+        return Counter()
     active = False
     entries = set()
     for _, line in unfenced_lines(git("show", f"{revision}:{CHANGELOG}").decode()):
@@ -254,7 +255,8 @@ def unreleased(revision: str) -> set[str]:
             content = " ".join(line.split())
             if re.search(r"\w", content):
                 entries.add(content)
-    return entries
+    # Ignore repeated lines and count words across line boundaries to tolerate reflow.
+    return Counter(word for line in entries for word in re.findall(r"\w+", line))
 
 
 @dataclasses.dataclass

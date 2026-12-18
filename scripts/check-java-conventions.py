@@ -315,7 +315,8 @@ def message_findings(path: str, source: Source, pattern: re.Pattern, guava: bool
         raw = "".join(parts)
         message = decode_literal(raw)
         first = skip_space(source.text, start, end)
-        for problem in message_problems(message, guava):
+        template = guava and position == 1 and len(arguments) > 2
+        for problem in message_problems(message, template):
             yield Violation(
                 path, source.line_of(first), "R2", f'{match["name"]} message "{raw}" {problem}',
                 f'{match["name"]}:{normalize(source.text[start:end])}:{problem}',
@@ -428,7 +429,14 @@ def check_spelling(path: str, source: Source) -> Iterator[Violation]:
 
 
 def check_null_checks(path: str, source: Source) -> Iterator[Violation]:
+    static_import = re.search(r"\bimport\s+static\s+java\.util\.Objects\.(?:requireNonNull|\*)\s*;", source.code)
     for match in REQUIRE_NON_NULL.finditer(source.code):
+        prefix = source.code[:match.start()].rstrip()
+        if prefix.endswith((".", "::")):
+            if not re.search(r"\bObjects\s*(?:\.|::)$", prefix):
+                continue
+        elif not static_import or not source.code[match.end():].lstrip().startswith("("):
+            continue
         yield Violation(
             path, source.line_of(match.start()), "R4",
             "Objects.requireNonNull is not the null-check convention; use Guava checkNotNull",

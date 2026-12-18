@@ -3,11 +3,13 @@
 
 from pathlib import Path
 import argparse
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
 
@@ -179,7 +181,11 @@ def main() -> None:
             ).strip()
             baseline = json.loads((ROOT / ".agents/project-baseline.json").read_text(encoding="utf-8"))
             version = baseline["developmentLine"].removeprefix("dev/v")
-            subprocess.run(["java", "scripts/CheckJavaPolicy.java", ".", str(cp), version, base],
+            previous = directory / "base"
+            archive = subprocess.check_output(["git", "archive", base, "core/src/main/java"], cwd=ROOT)
+            with tarfile.open(fileobj=io.BytesIO(archive)) as sources:
+                sources.extractall(previous, filter="data")
+            subprocess.run(["java", "scripts/CheckJavaPolicy.java", ".", str(cp), version, str(previous)],
                            cwd=ROOT, check=True)
         verify_stages(directory, classpath)
         verify_recipes(directory, classpath)

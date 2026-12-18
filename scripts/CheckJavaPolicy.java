@@ -1,4 +1,5 @@
 import com.sun.source.doctree.DocTree;
+import com.sun.source.doctree.ReferenceTree;
 import com.sun.source.doctree.UnknownBlockTagTree;
 import com.sun.source.tree.*;
 import com.sun.source.util.*;
@@ -8,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import javax.lang.model.element.*;
+import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
@@ -57,9 +59,28 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         return trees.getElement(getCurrentPath());
     }
 
+    private boolean visible(Element symbol) {
+        for (var current = symbol; current != null && !(current instanceof PackageElement);
+                current = current.getEnclosingElement()) {
+            var modifiers = current.getModifiers();
+            if (!modifiers.contains(Modifier.PUBLIC) && !modifiers.contains(Modifier.PROTECTED)) return false;
+        }
+        return true;
+    }
+
     private void documentation() {
         var doc = trees.getDocCommentTree(getCurrentPath());
         if (doc == null) return;
+        if (core && visible(symbol())) {
+            new DocTreePathScanner<Void, Void>() {
+                @Override public Void visitReference(ReferenceTree reference, Void unused) {
+                    Element target = trees.getElement(getCurrentPath());
+                    if (target == null) fail("unresolved public Javadoc link " + reference);
+                    else if (!visible(target)) fail("non-public Javadoc link " + reference);
+                    return null;
+                }
+            }.scan(new DocTreePath(getCurrentPath(), doc), null);
+        }
         for (var tag : doc.getBlockTags()) {
             if (tag.getKind() == DocTree.Kind.AUTHOR || (preview && tag.getKind() == DocTree.Kind.SINCE)) {
                 fail("forbidden Javadoc tag " + tag.getKind());
@@ -133,8 +154,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         if (core) {
             Element variable = symbol();
             if (variable.getKind() == ElementKind.LOCAL_VARIABLE || variable.getKind() == ElementKind.RESOURCE_VARIABLE) {
-                if (variable.asType().getAnnotationMirrors().stream().anyMatch(a ->
-                        a.getAnnotationType().toString().equals("org.jspecify.annotations.Nullable"))) {
+                if (nullable(variable.asType())) {
                     fail("avoid @Nullable on a local variable");
                 }
             }
@@ -171,16 +191,15 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private boolean unchanged(Tree tree) {
         if (base.equals("-")) return false;
         try {
-            Process git = new ProcessBuilder("git", "show", base + ":" + file())
-                    .directory(root.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            String old = new String(git.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (git.waitFor() != 0) return false;
+            Path previous = Path.of(base).resolve(file());
+            if (!Files.isRegularFile(previous)) return false;
+            String old = Files.readString(previous);
             var positions = trees.getSourcePositions();
             int start = (int) positions.getStartPosition(unit(), tree);
             int end = (int) positions.getEndPosition(unit(), tree);
             String declaration = unit().getSourceFile().getCharContent(false).subSequence(start, end).toString();
             return old.contains(declaration);
-        } catch (IOException | InterruptedException ex) {
+        } catch (IOException ex) {
             throw new IllegalStateException("cannot compare " + file(), ex);
         }
     }
@@ -221,6 +240,28 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
 
     private void checkApi(String owner, ExecutableElement method) {
         String name = method.getSimpleName().toString();
+        if (owner.equals("GroupValues") && Set.of("valueAt", "valueOf").contains(name)
+                || owner.equals("TaskGroupResult") && Set.of("terminal", "terminalResult", "terminalValueOrThrow").contains(name)) {
+            if (!nullable(method.getReturnType())) fail("preserve nullable result for " + method);
+        }
+        if (owner.equals("Par") && name.equals("mapAndCombine")) {
+            for (var parameter : method.getParameters()) {
+                if (parameter.asType() instanceof DeclaredType combiner
+                        && types.erasure(combiner).toString().equals(ROOT + ".Combiner")
+                        && (combiner.getTypeArguments().isEmpty()
+                        || !(combiner.getTypeArguments().getFirst() instanceof DeclaredType list)
+                        || !types.erasure(list).toString().equals("java.util.List")
+                        || list.getTypeArguments().size() != 1 || !nullable(list.getTypeArguments().getFirst()))) {
+                    fail("combiner requires nullable list elements");
+                }
+            }
+        }
+        if (Set.of("TaskGroupResult", "TaskBatchResult", "BatchCombinedResult", "ImmediateResult").contains(owner)) {
+            if (Set.of("cancel", "shutdown", "close", "shutdownNow", "interrupt").contains(name)) fail("result lifecycle method");
+            var future = elements.getTypeElement("java.util.concurrent.Future");
+            if (types.isSubtype(types.erasure(method.getReturnType()), types.erasure(future.asType()))
+                    && !(owner.equals("ImmediateResult") && name.equals("asFuture"))) fail("result exposes a live future");
+        }
         if (name.equals("rejectEnqueue") || name.equals("runOnCallerThread")) fail("executor owns admission");
         if (owner.equals("TaskKey") && Set.of("equals", "hashCode").contains(name)) fail("keys require object identity");
         if (owner.equals("TaskOptions") && !Set.of("timeout", "inheritTimeout").contains(name)) fail("unexpected task option");
@@ -237,6 +278,45 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         if (owner.contains("Group") && method.getReturnType().toString().contains("TaskBatchResult<java.lang.Object>")) {
             fail("group cannot expose a homogeneous Object batch");
         }
+    }
+
+    private static boolean nullable(TypeMirror type) {
+        return type.getAnnotationMirrors().stream().anyMatch(a ->
+                a.getAnnotationType().toString().equals("org.jspecify.annotations.Nullable"));
+    }
+
+    private String constant(ExpressionTree expression) {
+        if (expression instanceof LiteralTree literal && literal.getValue() instanceof String text) return text;
+        if (expression instanceof ParenthesizedTree parens) return constant(parens.getExpression());
+        if (expression instanceof BinaryTree binary && binary.getKind() == Tree.Kind.PLUS) {
+            String lhs = constant(binary.getLeftOperand());
+            String rhs = constant(binary.getRightOperand());
+            return lhs == null || rhs == null ? null : lhs + rhs;
+        }
+        if ((expression instanceof IdentifierTree || expression instanceof MemberSelectTree)
+                && trees.getElement(TreePath.getPath(unit(), expression)) instanceof VariableElement field
+                && field.getConstantValue() instanceof String text) return text;
+        return null;
+    }
+
+    private void checkMessage(ExpressionTree arg, boolean template) {
+        String message = constant(arg);
+        if (message == null || message.isEmpty()) return;
+        var token = java.util.regex.Pattern.compile("[A-Za-z_$][\\w.$]*").matcher(message);
+        boolean identifier = token.lookingAt() && (token.group().replaceFirst("\\.+$", "").matches(".+?[A-Z.$_0-9].*")
+                || message.substring(token.end()).stripLeading().matches("(?s)['\"].*"));
+        if (message.stripTrailing().endsWith(".") || Character.isUpperCase(message.charAt(0)) && !identifier) {
+            fail("exception message must be a lowercase fragment");
+        }
+        if (template && message.replace("%s", "").contains("%")) fail("Guava templates accept only %s");
+    }
+
+    @Override public Void visitThrow(ThrowTree tree, Void unused) {
+        if (core && tree.getExpression() instanceof NewClassTree created && !created.getArguments().isEmpty()
+                && created.getIdentifier().toString().endsWith("Exception")) {
+            checkMessage(created.getArguments().getFirst(), false);
+        }
+        return super.visitThrow(tree, unused);
     }
 
     private void checkLogging(Element element) {
@@ -261,6 +341,16 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         if (core && symbol() instanceof ExecutableElement called) {
             String owner = called.getEnclosingElement().toString();
             String name = called.getSimpleName().toString();
+            if (owner.equals("com.google.common.base.Preconditions") || owner.equals("com.google.common.base.Verify")) {
+                int position = switch (name) {
+                    case "checkElementIndex", "checkPositionIndex" -> 2;
+                    case "checkState", "checkArgument", "checkNotNull", "verify", "verifyNotNull" -> 1;
+                    default -> -1;
+                };
+                if (position >= 0 && position < tree.getArguments().size()) {
+                    checkMessage(tree.getArguments().get(position), position == 1 && called.getParameters().size() > 2);
+                }
+            }
             if (owner.equals("org.slf4j.LoggerFactory") && name.equals("getLogger")) {
                 TypeElement enclosing = trees.getScope(getCurrentPath()).getEnclosingClass();
                 var arg = tree.getArguments().getFirst();
@@ -299,6 +389,27 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         return super.visitNewClass(tree, unused);
     }
 
+    private void checkDemoScript() throws IOException {
+        var listed = new TreeSet<String>();
+        var command = java.util.regex.Pattern.compile("(?:^|\\s)-Dexec\\.mainClass=([\\w.$]+)(?=\\s|$)");
+        for (String line : Files.readAllLines(root.resolve("demo/scripts/run-demos.sh"))) {
+            var match = command.matcher(line.split("#", 2)[0]);
+            if (match.find()) listed.add(match.group(1));
+        }
+        for (String main : listed) {
+            if (!mains.contains(main)) {
+                System.err.println("demo/scripts/run-demos.sh: unknown " + main);
+                failures++;
+            }
+        }
+        for (String main : mains) {
+            if (!listed.contains(main)) {
+                System.err.println("demo/scripts/run-demos.sh: missing " + main);
+                failures++;
+            }
+        }
+    }
+
     private static int inspect(Path root, List<Path> sources, String cp, boolean core, boolean preview, String base)
             throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
@@ -315,15 +426,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             }
             var scan = new CheckJavaPolicy(task, root, core, preview, base);
             for (var unit : units) scan.scan(unit, null);
-            if (!scan.mains.isEmpty()) {
-                String script = Files.readString(root.resolve("demo/scripts/run-demos.sh"));
-                for (String main : scan.mains) {
-                    if (!script.contains("-Dexec.mainClass=" + main)) {
-                        System.err.println("demo/scripts/run-demos.sh: missing " + main);
-                        scan.failures++;
-                    }
-                }
-            }
+            if (!core && Files.isDirectory(root.resolve("demo/src/main/java"))) scan.checkDemoScript();
             return scan.failures;
         }
     }

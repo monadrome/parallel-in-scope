@@ -12,8 +12,10 @@ not by a sweep.
 
 The [static policy](static-policy.md) compiler pass also checks the single-package
 boundary, JSpecify package defaults and local type uses, real accessor overrides,
-Javadoc tags, the core logging surface, option roles, typed identities and group
-stages. Existing private or package accessors retain their exemption while their
+Javadoc tags and public symbol links, the core logging surface, option roles,
+typed identities, group stages, result futures and selected nullable results.
+It also checks constant string fields and string concatenations in direct throws
+and resolved Guava preconditions. Existing private or package accessors retain their exemption while their
 declaration and body remain unchanged at the same path. JSpecify annotations on
 nested type arguments stay valid. Tests and consumers have separate syntax checks
 for file names, demo entry points, package boundaries and Lincheck settings.
@@ -30,7 +32,7 @@ for file names, demo entry points, package boundaries and Lincheck settings.
 | R1 accessor naming | A public or protected zero-argument method named `get[A-Z]...` or `is[A-Z]...` declared in a class, enum, or interface body (interface methods count as public unless `private`) | The method carries `@Override` or a qualified form such as `@java.lang.Override`, which marks a JDK or third-party contract such as `ExecutorService.isShutdown()` |
 | R2 exception message style | A string-literal message passed to `checkArgument`, `checkState`, `checkNotNull`, `checkElementIndex`, `checkPositionIndex`, `verify`, or `verifyNotNull` (bare, or qualified by `Preconditions.`/`Verify.`) that ends with `.`, starts with an uppercase letter, or contains a `%` that does not begin `%s` | A leading code identifier may keep its casing (below) |
 | R3 doubled-l spelling | `canceled`, `canceling`, `canceler(s)`, `cancelable`, `signaling`, `labeled` in lowercase, capitalized, or uppercase form, as a word or a camelCase part (`onCanceled`), in code, comments, or strings | None; the gate sees only added occurrences |
-| R4 null checks | `requireNonNull` in code (comments and strings are ignored) | None; use Guava `checkNotNull` |
+| R4 null checks | Qualified `Objects.requireNonNull` calls, method references and static imports | None; use Guava `checkNotNull` |
 
 R1 rationale: accessors use the bare `x()` form; JDK or third-party contracts
 keep their mandated names, and such implementations carry `@Override`.
@@ -50,10 +52,10 @@ R2 rationale: messages are lowercase fragments without a trailing period, and
 Guava's `Strings.lenientFormat` recognizes only the two-character `%s`. Every
 other `%` sequence, `%%` included, is printed verbatim, so `"50%% of %s"`
 renders as `50%% of ...` and `%d` or `%1$s` are never substituted. The check
-applies to arguments made only of `+`-joined string literals; a message held
+in the text pass applies to arguments made only of `+`-joined string literals; a message held
 in a variable or built from non-literal parts is skipped. For
 `checkElementIndex`/`checkPositionIndex` the checked argument is the
-description (third argument). Whether a message interpolates the offending
+description (third argument). The percent rule applies only to calls with formatting arguments. Whether a message interpolates the offending
 value or names an actionable alternative is not mechanically checkable and is
 left to review. A comma inside type arguments is treated as nesting, including
 `Map<String, Integer>`, an explicit method type argument such as

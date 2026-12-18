@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Successful unary and batch observations, and successful observations published through {@link
  * TaskGroupResult#members()} and {@link TaskGroupResult#terminal()}, contain the actual value,
- * including null. Snapshots inside a {@link TaskGroupReport} do not embed member or combine values;
+ * including null. Snapshots inside a group report do not embed member or combine values;
  * a group summary embeds its report instead. Terminations agree with the enclosing execution's
  * frozen results. A never-started task has zero start/end times and durations. Ticker readings may
  * otherwise be negative. Missing observations are represented explicitly by the enclosing result,
@@ -188,7 +188,7 @@ public final class TaskExitObservation<T> {
 
     /**
      * Returns the identity of the task-group run this record summarizes, or null on every record
-     * that is not a group's own summary — see {@link TaskGroup#convergenceFuture()}.
+     * that is not a group's own summary. See {@link TaskGroupResult#groupId()}.
      *
      * <p>A group run is not a task unit: it has no execution of its own, so its identity is never
      * returned by {@link #unitId()}.

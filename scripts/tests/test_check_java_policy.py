@@ -80,3 +80,37 @@ class JavaPolicyTest(unittest.TestCase):
         self.assertIn("root package", result.stderr)
         self.info.unlink()
         self.assertIn("missing package-info.java", self.inspect("class Example {}").stderr)
+
+    def test_constant_messages_and_unrelated_methods(self):
+        body = """class Example {
+            static final String REASON = "Bad reason.";
+            void requireNonNull(String arg) {}
+            void use() { requireNonNull(REASON); throw new IllegalArgumentException(REASON); }
+        }"""
+        self.assertIn("exception message", self.inspect(body).stderr)
+        result = self.inspect(body.replace("Bad reason.", "bad reason"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_resolve_public_documentation_and_nullable_api(self):
+        result = self.inspect("""class Internal {}
+            /** See {@link Internal} and {@link Missing}. */
+            public class Example {}
+            class GroupValues { public String valueAt(int index) { return ""; } }
+            class TaskBatchResult { public java.util.concurrent.Future<?> result() { return null; } }
+        """)
+        for message in ("non-public", "unresolved", "nullable result", "live future"):
+            self.assertIn(message, result.stderr)
+
+    def test_demo_main_and_run_script_match_both_ways(self):
+        demo = self.root / "demo/src/main/java/demo"
+        demo.mkdir(parents=True)
+        (demo / "Sample.java").write_text("package demo; public class Sample {"
+                "public static void main(String... args) {} }", encoding="utf-8")
+        script = self.root / "demo/scripts/run-demos.sh"
+        script.parent.mkdir()
+        script.write_text("# -Dexec.mainClass=demo.Sample\nmvn -Dexec.mainClass=demo.SampleOld\n", encoding="utf-8")
+        result = self.inspect("class Example {}")
+        self.assertIn("missing demo.Sample", result.stderr)
+        self.assertIn("unknown demo.SampleOld", result.stderr)
+        script.write_text("mvn -Dexec.mainClass=demo.Sample\n", encoding="utf-8")
+        self.assertEqual(self.inspect("class Example {}").returncode, 0)

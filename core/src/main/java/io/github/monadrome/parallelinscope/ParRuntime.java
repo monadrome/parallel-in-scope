@@ -271,7 +271,7 @@ public final class ParRuntime implements AutoCloseable {
      * task at submission time.
      *
      * <p>Submitting the chain from a thread with no enclosing scoped task fails at run preparation
-     * with {@link IllegalArgumentException}; no {@link TaskGroup} or future is created. See {@link
+     * with {@link IllegalArgumentException} before creating a group or future. See {@link
      * #group(String, Duration)} for the general contract.
      *
      * @param groupName the group name; diagnostics and result identity
