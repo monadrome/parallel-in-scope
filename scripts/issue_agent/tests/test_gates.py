@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from issue_agent import config as config_module, gates, landing
-from issue_agent.github import check_bucket
+from issue_agent.github import GitHub, check_bucket
 
 
 def git(cwd, *args):
@@ -103,6 +104,22 @@ class ReverseVerifyTest(unittest.TestCase):
 
 
 class ReverseVerifyScopeTest(unittest.TestCase):
+    def test_core_reverses_only_existing_tests_from_the_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            test = "core/src/test/java/a/OrderTest.java"
+            entries = [("M", "core/src/main/java/a/Order.java"), ("A", test)]
+            (root / test).parent.mkdir(parents=True)
+            (root / test).touch()
+            (root / "reverse-verify.log").write_text("Tests run: 1, Failures: 1, Errors: 0")
+            with mock.patch.object(gates, "export_head"), mock.patch.object(gates, "_blob", return_value=b"old"), \
+                    mock.patch.object(gates, "mvn", return_value=1) as mvn:
+                self.assertEqual(gates.reverse_verify(root, "base", entries, root, root, "", 1).status, "pass")
+                self.assertIn("-Dtest=a.OrderTest", mvn.call_args.args)
+                (root / test).unlink()
+                self.assertEqual(gates.reverse_verify(root, "base", entries, root, root, "", 1).status, "inconclusive")
+                mvn.assert_called_once()
+
     def test_bug_fix_without_a_test_change_needs_a_human(self):
         gate = gates.reverse_verify(Path("/nonexistent"), "base", [("M", "src/main/java/a/B.java")], Path("/x"), Path("/l"), "", 1)
         self.assertEqual(gate.status, "inconclusive")
@@ -133,6 +150,34 @@ class PitReportTest(unittest.TestCase):
 
 
 class PitGateTest(unittest.TestCase):
+    def test_core_rejects_a_root_report_and_a_stale_module_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = "core/src/main/java/a/B.java"
+            entries = [("M", source)]
+            (root / source).parent.mkdir(parents=True)
+            (root / source).touch()
+            old = root / gates.PIT_REPORT
+            old.parent.mkdir(parents=True)
+            old.write_text(mutations_xml("KILLED"))
+            self.assertEqual(gates.pit_gate(root, entries)[0].status, "fail")
+            current = root / "core" / gates.PIT_REPORT
+            current.parent.mkdir(parents=True)
+            old.rename(current)
+            edited = (root / source).stat().st_mtime
+            os.utime(current, (edited - 5, edited - 5))
+            self.assertEqual(gates.pit_gate(root, entries)[0].status, "fail")
+            os.utime(current, (edited + 5, edited + 5))
+            self.assertEqual(gates.pit_gate(root, entries)[0].status, "pass")
+            for file in ("core/src/test/java/a/BTest.java", "core/src/test/java/a/Fixture.java",
+                         "core/pom.xml", "pom.xml", ".mvn/maven.config"):
+                with self.subTest(file=file):
+                    (root / file).parent.mkdir(parents=True, exist_ok=True)
+                    (root / file).touch()
+                    os.utime(root / file, (edited + 10, edited + 10))
+                    gate, _ = gates.pit_gate(root, entries + [("M", file)])
+                    self.assertEqual(gate.status, "fail")
+
     def gate_for(self, xml):
         with tempfile.TemporaryDirectory() as tmp:
             clone = Path(tmp)
@@ -175,6 +220,31 @@ class ConfigTest(unittest.TestCase):
 
 
 class LandingTest(unittest.TestCase):
+    def test_green_checks_must_match_the_reviewed_pr_base_and_head(self):
+        config = types.SimpleNamespace(repo="o/r", base_branch="dev/v0.7.0", ci_timeout_min=5)
+        gh = GitHub(config)
+        run = types.SimpleNamespace(gh=gh, config=config, pr=42, base_sha="base")
+        pair = {"number": 42, "head": {"sha": "head"}, "base": {"sha": "base", "ref": config.base_branch}}
+        for refs in ([], [pair | {"number": 41}], [pair | {"head": {"sha": "old"}}],
+                     [pair | {"base": {"sha": "other", "ref": config.base_branch}}],
+                     [pair | {"base": {"sha": "base", "ref": "other"}}], [pair]):
+            with self.subTest(refs=refs), mock.patch.object(landing.time, "sleep"):
+                check = {"id": 3, "name": "build", "status": "completed", "conclusion": "success", "pull_requests": refs}
+                response = json.dumps({"check_runs": [check], "total_count": 1})
+                gh._gh = mock.Mock(return_value=subprocess.CompletedProcess([], 0, response, ""))
+                state, _ = landing.wait_ci(run, "head")
+                self.assertEqual(state, "green" if refs == [pair] else "unverified")
+
+    def test_foreign_and_replaced_check_runs_do_not_establish_stability(self):
+        docs = {"id": 1, "name": "docs", "verified": True, "bucket": "pass"}
+        build = {"id": 2, "name": "build", "verified": True, "bucket": "fail"}
+        for earlier in (docs | {"verified": False}, docs | {"id": 3}):
+            polls = [[earlier], [docs], [docs, build], [docs, build]]
+            gh = types.SimpleNamespace(commit_checks=mock.Mock(side_effect=polls))
+            run = types.SimpleNamespace(gh=gh, config=types.SimpleNamespace(ci_timeout_min=5), pr=42, base_sha="base")
+            with self.subTest(earlier=earlier), mock.patch.object(landing.time, "sleep"):
+                self.assertEqual(landing.wait_ci(run, "head"), ("red", [build]))
+
     def test_check_buckets(self):
         self.assertEqual([check_bucket("queued", None), check_bucket("completed", "success"),
                           check_bucket("completed", "skipped"), check_bucket("completed", "cancelled"),
@@ -187,8 +257,9 @@ class LandingTest(unittest.TestCase):
             [{"name": "build", "bucket": "pass", "link": ""}, {"name": "docs", "bucket": "fail", "link": "l"}],
             [{"name": "build", "bucket": "pass", "link": ""}, {"name": "docs", "bucket": "fail", "link": "l"}],
         ]
-        gh = types.SimpleNamespace(commit_checks=mock.Mock(side_effect=polls))
-        run = types.SimpleNamespace(gh=gh, config=types.SimpleNamespace(ci_timeout_min=5))
+        verified = [[dict(check, id=i + 1, verified=True) for i, check in enumerate(poll)] for poll in polls]
+        gh = types.SimpleNamespace(commit_checks=mock.Mock(side_effect=verified))
+        run = types.SimpleNamespace(gh=gh, config=types.SimpleNamespace(ci_timeout_min=5), pr=42, base_sha="base")
         with mock.patch.object(landing.time, "sleep"):
             state, failed = landing.wait_ci(run, "sha")
         self.assertEqual((state, [c["name"] for c in failed], gh.commit_checks.call_count), ("red", ["docs"], 3))

@@ -3,12 +3,14 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import string
 import subprocess
 from pathlib import Path
 from typing import Mapping, Optional, Sequence
 
 from . import config as config_module
+from . import schemas
 from .proc import run_logged, terminate_process_group
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
@@ -138,24 +140,140 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
     if config.codex_model:
         args += ["-m", config.codex_model]
     args.append(prompt)
-    code = run_logged(args, log_path, cwd=cwd, env=agent_env(config), timeout=timeout_min * 60)
+    output_path.unlink(missing_ok=True)
     try:
-        output = parse_json_object(output_path.read_text(encoding="utf-8"))
+        code = run_logged(args, log_path, cwd=cwd, env=agent_env(config), timeout=timeout_min * 60)
+        status = f"codex exited {code}"
+    except subprocess.TimeoutExpired:
+        # run_logged has stopped the process group. Retain any objections it already wrote.
+        code, status = None, "codex timed out"
+    try:
+        raw = output_path.read_bytes()
     except OSError as error:
-        return AgentResult(False, {}, error=f"codex exited {code} without a verdict: {error}")
-    if output is None:
-        return AgentResult(False, {}, error=f"codex exited {code} without a parseable verdict")
+        return AgentResult(False, {}, error=f"{status} without a verdict: {error}")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeError:
+        return AgentResult(False, incomplete_review(raw.decode("utf-8", errors="replace")), error="invalid UTF-8")
+    output = parse_json_object(text)
+    if not review_envelope(output):
+        return AgentResult(False, incomplete_review(text), error=f"{status} without a parseable verdict")
+    if code != 0:
+        return AgentResult(False, output, error=status)
     return AgentResult(True, output)
 
 
+def review_envelope(output: Optional[dict]) -> bool:
+    if output is None or output.keys() - schemas.REVIEW["properties"].keys():
+        return False
+    findings = output.get("findings")
+    if not isinstance(findings, list):
+        return False
+    for item in findings:
+        if not isinstance(item, dict) or item.keys() - schemas.FINDING["properties"].keys():
+            return False
+        if not all(isinstance(value, str) for value in item.values()):
+            return False
+    assessment = output.get("assurance")
+    return (isinstance(assessment, dict) and not assessment.keys() - {"decision", "reason"}
+            and isinstance(assessment.get("decision"), str) and isinstance(assessment.get("reason"), str)
+            and isinstance(output.get("notes", ""), str)
+            and output.get("verdict") in ("clean", "changes-requested"))
+
+
+def incomplete_review(text: str) -> dict:
+    """A truncated response can supply objections but never approval."""
+    def retain_values(pairs):
+        result = {}
+        for key, value in pairs:
+            if key == "decision" and "run-required" in (value, result.get(key)):
+                result[key] = "run-required"
+            elif key == "reason" and key in result:
+                result[key] = "\n".join(v for v in (result[key], value) if isinstance(v, str) and v.strip())
+            else:
+                result[key] = [result[key], value] if key in result else value
+        return result
+
+    decoder = json.JSONDecoder(object_pairs_hook=retain_values)
+    evidence = {}
+    for field in re.finditer(r'("(?:[^"\\]|\\.)*")\s*:\s*', text):
+        try:
+            key = json.loads(field[1])
+        except ValueError:
+            continue
+        if key == "findings":
+            items = complete_items(decoder, text, field.end())
+            if items:
+                evidence.setdefault("findings", []).extend(items)
+            continue
+        if key not in ("assurance", "decision"):
+            continue
+        try:
+            value, _ = decoder.raw_decode(text, field.end())
+        except ValueError:
+            continue
+        if key == "assurance" and isinstance(value, dict) and value.get("decision") == "run-required":
+            evidence["assurance"] = value
+        if key == "decision" and value == "run-required":
+            evidence.setdefault("assurance", {"decision": value, "reason": "Possible veto in an incomplete response."})
+    return evidence
+
+
+def complete_items(decoder: json.JSONDecoder, text: str, start: int) -> list:
+    """Recover whole items up to a broken array element or a missing closing bracket."""
+    items = []
+    delimiter = "["
+    while text.startswith(delimiter, start):
+        start += 1
+        while start < len(text) and text[start].isspace():
+            start += 1
+        try:
+            item, start = decoder.raw_decode(text, start)
+        except ValueError:
+            break
+        items.append(item)
+        while start < len(text) and text[start].isspace():
+            start += 1
+        delimiter = ","
+    return items
+
+
 def parse_json_object(text: str) -> Optional[dict]:
+    def unique_fields(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("duplicate review field")
+        return result
+
+    def prose(part):
+        # A complete quoted phrase in a heading is independent of the payload.
+        outside = re.sub(r'"(?:[^"\\]|\\.)*"', "", part)
+        stack = []
+        close = {"[": "]", "{": "}"}
+        for token in outside:
+            if token in close:
+                stack.append(close[token])
+            elif token in "]}" and (not stack or stack.pop() != token):
+                return False
+        return not stack and '"' not in outside
+
     candidates = [text]
-    start, end = text.find("{"), text.rfind("}")
-    if 0 <= start < end:
-        candidates.append(text[start:end + 1])
+    # Only Markdown line endings delimit fences. JSON strings can contain U+2028.
+    lines = re.split(r"\r\n?|\n", text)
+    fences = [i for i, line in enumerate(lines) if re.match(r"^[ \t]*(?:`{3,}|~{3,})", line)]
+    if len(fences) == 2:
+        opening, closing = fences
+        if (re.fullmatch(r" {0,3}```(?:json)?[ \t]*", lines[opening], re.IGNORECASE)
+                and re.fullmatch(r" {0,3}```[ \t]*", lines[closing])
+                and prose("\n".join(lines[:opening])) and prose("\n".join(lines[closing + 1:]))):
+            candidates.append("\n".join(lines[opening + 1:closing]))
+    elif not fences and "```" not in text and "~~~" not in text:
+        start, end = text.find("{"), text.rfind("}")
+        if 0 <= start < end and prose(text[:start]) and prose(text[end + 1:]):
+            candidates.append(text[start:end + 1])
     for candidate in candidates:
         try:
-            value = json.loads(candidate)
+            value = json.loads(candidate, object_pairs_hook=unique_fields)
         except ValueError:
             continue
         if isinstance(value, dict):

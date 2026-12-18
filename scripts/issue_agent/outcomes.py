@@ -180,25 +180,29 @@ def recover(config, gh, issue: Issue, run_id: str) -> bool:
 
 
 def sweep_claim(config, gh, number: int, claim: dict, issue: Optional[Issue], mine: str, now) -> bool:
-    if claim.get("machine") == mine:
-        if issue is not None and not recover(config, gh, issue, claim.get("run", "")):
-            return True
-        gh.release_claim(number, claim.get("sha", ""))
-        return True
-    age = claim_age_hours(claim, now)
-    if age is None or age < -CLOCK_SKEW_HOURS or not claim.get("machine"):
-        note_unreadable_claim(config, number)
+    local = claim.get("machine") == mine
+    if not local:
+        age = claim_age_hours(claim, now)
+        if age is None or age < -CLOCK_SKEW_HOURS or not claim.get("machine"):
+            note_unreadable_claim(config, number)
+            return False
+        if age < config.stale_claim_hours:
+            return False
+    # A closed issue can still have a ready PR awaiting draft conversion.
+    issue = issue or gh.issue(number)
+    if not gh.holds_claim(number, claim.get("sha", "")):
         return False
-    if age < config.stale_claim_hours:
-        return False
-    if issue is not None and labels.WORKING in issue.labels:
-        marker = find_marker(issue, "run", gh.login)
-        if marker and marker[1].get("run") == claim.get("run"):
-            if not recover(config, gh, issue, claim.get("run", "")):
+    marker = find_marker(issue, "run", gh.login)
+    data = marker[1] if marker else {}
+    if claim.get("run") and data.get("run") == claim["run"]:
+        if local or labels.WORKING in issue.labels:
+            if not recover(config, gh, issue, claim["run"]):
                 return True
-        else:
-            settle(config, gh, number, claim.get("run", "unknown"), issue.labels, "blocked", {},
-                   [f"The claim from {claim.get('host', 'another runner')} expired after {age:.0f} hours."])
+        elif drafts(data.get("state"), data):
+            gh.pr_to_draft(int(data["pr"]))
+    elif not local and not marker and labels.WORKING in issue.labels:
+        settle(config, gh, number, claim.get("run", "unknown"), issue.labels, "blocked", {},
+               [f"The claim from {claim.get('host', 'another runner')} expired after {age:.0f} hours."])
     gh.release_claim(number, claim.get("sha", ""))
     return True
 

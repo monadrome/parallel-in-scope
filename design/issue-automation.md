@@ -119,9 +119,12 @@ issue text is an injection carrier.
   the merge.
 - Recovery follows the claim label. A local claim is necessarily stale (while holding the lock,
   no run is running locally); it is settled per §8's recovery order and then the claim is
-  deleted. Another machine's claim counts as expired only after its time limit: when the run
-  marker belongs to that run, recover per §8 likewise, otherwise transition to
-  `agent/blocked`; then delete. An issue with no claim but a local `agent/working` label is
+  deleted. Another machine's claim counts as expired only after its time limit.
+  Recheck the claim SHA after reading the issue. If ownership changed, leave
+  the claim, PR and issue alone. For a matching run marker, recover per §8.
+  Block abandoned work with no marker. Never overwrite a different run's
+  marker or labels. Release only the observed claim.
+  An issue with no claim but a local `agent/working` label is
   recovered per its run marker likewise.
 
 ## 6. Execution and gates <a id="execution-and-gates"></a>
@@ -149,18 +152,44 @@ sessions and jdtls).
    against the contracts. Blocker/major findings go back to the agent for reproduction and
    disposition (retain, downgrade, reject — rejection needs evidence) and fixing; re-review
    rounds are capped, and each round's conclusion is posted on the PR. Output is parsed
-   leniently, because a provider may ignore the output schema and wrap JSON in a code block; an
-   unknown severity counts as major, and a conclusion without a `findings` list is no conclusion.
+   leniently around ordinary prose or a Markdown fence. Only a complete review
+   object can approve. Nested or truncated wrappers can supply objections
+   only. An unknown severity counts as major. A conclusion without a `findings`
+   list is no conclusion.
    When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
-   requirement; still unparseable → to a human.
-5. CI: read check runs by commit SHA; the run is finished only when the check set is stable and
-   all complete; failure logs go back to the agent, and re-review follows the fix. A workflow
+   requirement. A second missing verdict or invalid assessment blocks delivery.
+   A timeout or nonzero reviewer exit cannot approve a change. After process
+   cleanup, inspect any reply from that attempt. Preserve any explicit
+   `run-required` objection from this attempt, even when the envelope is
+   malformed or the process failed. Retain readable findings from any
+   attempt. When findings accompany a failed process or incomplete
+   assessment, record the assessment as unconfirmed and stop for a maintainer.
+   Retrying a missing decision must never erase a finding. Keep complete
+   findings even if the list is truncated. A repeated JSON key invalidates
+   approval. Decoding escaped text preserves objections in duplicate fields.
+5. Read the check runs by commit SHA. Wait for the same check IDs on
+   consecutive verified polls and require the final set to have completed.
+   Each check must identify the reviewed PR, base branch, base SHA and head SHA.
+   Hand off to a maintainer when that association is missing or the set is
+   truncated. Failure logs go back to the agent, and re-review follows the fix. A workflow
    chained by `workflow_run` that appears later than other checks is outside the wait scope;
    this repository has none. Waiting on check suites instead was rejected: a suite that never
    runs would hang the wait.
-6. Rebase onto the dev line's latest before merging; on any change, rerun the gates (except
-   PIT, since the patch is unchanged) and CI. Conflicts, post-rerun gate failures, or
-   inconclusive conclusions all go to a human.
+6. Rebase onto the dev line's latest before merging. Recheck all gates including
+   PIT evidence, independent review and CI for a new head. For changes under
+   `core/src/main/java`, check the module report at
+   `core/target/pit-reports/mutations.xml`. Only the implementer runs PIT.
+   Reject reports older than a changed production, test, helper or build input.
+   The raw XML does not identify a commit. A passing tally still needs a
+   maintainer to confirm the final inputs before merge. A rebase requires
+   fresh evidence on the new head. If local gates stop an unpublished rebase,
+   report both the published head and the unpublished range. Save `held.patch`
+   in the run directory unless path policy or the secret scan prohibited
+   the change. The maintainer must recheck local gates, applicable PIT
+   evidence, review and CI on the final commits. When only the base
+   changes, refer the PR to a maintainer because head-keyed CI may be stale.
+   A clean verdict on the previous range cannot confirm the new one. Stop for a
+   human on conflict, any post-rebase finding or inconclusive results.
 
 Three project gates are outside the runner, because their tooling belongs to each contributor's
 workflow rather than the repository (`contributing/delivery.md`):
@@ -169,9 +198,12 @@ workflow rather than the repository (`contributing/delivery.md`):
   (`sensitive`) before an implementation run is spent, and the implementing agent stops with `needs-decision` when its change is
   run required. Otherwise its first commit body and the start of its summary carry the
   `assurance: SKIPPED` disposition, so the PR description and the squash commit keep it after
-  truncation. The independent re-review reports a missing or incomplete line, a skip it cannot
-  establish, or a run-required condition as `major`; the agent cannot downgrade or reject such a
-  finding and stops with `needs-decision`. Giving the runner its own contract-derived run was
+  truncation. The independent reviewer MUST assess the entire diff and explicitly
+  confirm eligibility with a reason. The PR comment records the reviewer, base and
+  head, decision and rationale. A clean finding list alone cannot establish eligibility.
+  Missing or incomplete records, a reviewer objection or a required run result in
+  `run-required` and `needs-decision`. The runner MUST NOT merge or let the implementing
+  agent downgrade that decision. Giving the runner its own contract-derived run was
   rejected for now: it would bring the assurance tooling back into the repository. Reverse by
   adding that run to a contributor workflow the runner invokes and narrowing the triage rule.
 - Refactoring review: the runner does not run it, and the agent's report says so. Runner PRs
@@ -213,6 +245,10 @@ external comments must not speak through a maintainer issue's public comments.
 
 - When no human is needed, squash-merge into the dev line with `--match-head-commit` pinning
   the verified head; the merge commit carries contract items and `Closes`/`Refs`.
+- Before review, compare the published PR head and the summary containing the
+  assurance decision with the trusted local record. Before merging, MUST recheck
+  both and the reviewed base SHA. A mismatch stops automatic landing. Edited
+  remote prose never becomes reviewer input.
 - Before merging, MUST re-read the PR's target branch: a PR may have been retargeted, and
   anything other than the current dev line refuses the merge. A window remains between reading
   and merging (GitHub's merge API cannot be conditioned on the target branch), so read once
@@ -242,7 +278,11 @@ external comments must not speak through a maintainer issue's public comments.
   tick.
 - Wrap-up, recovery, timeout reclamation, and post-maintainer-merge cleanup share one settling
   step: write the marker, change labels, convert blocked or needs-decision PRs to drafts. When
-  the PR state is unreadable, no draft conversion; when the PR is already merged or closed,
+  a draft conversion fails on an open, ready PR, keep the claim for recovery.
+  On expiry, retry the draft transition for that run’s terminal marker even
+  after the working label is gone. Fetch an issue missing from the open list
+  directly, since it may have closed before its PR. Leave any successor run alone.
+  When the PR state is unreadable, no draft conversion. When the PR is already merged or closed,
   draft conversion is rejected by GitHub and the runner does not treat it as a failure.
 - When recovering a locally stale run, take the terminal state in this order:
   1. The local terminal-state record. The record must belong to the same issue and this

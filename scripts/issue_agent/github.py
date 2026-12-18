@@ -133,14 +133,34 @@ class GitHub:
     def pr_edit_body(self, pr: int, body: str) -> None:
         self._gh("pr", "edit", str(pr), "--repo", self.config.repo, "--body-file", "-", stdin=body)
 
-    def pr_to_draft(self, pr: int) -> None:
-        self._gh("pr", "ready", str(pr), "--repo", self.config.repo, "--undo", check=False)
+    def pr_review_state(self, pr: int) -> dict:
+        fields = "body,baseRefName,baseRefOid,headRefOid"
+        return json.loads(self._gh("pr", "view", str(pr), "--repo", self.config.repo, "--json", fields).stdout)
 
-    def commit_checks(self, sha: str) -> List[dict]:
+    def pr_to_draft(self, pr: int) -> None:
+        try:
+            self._gh("pr", "ready", str(pr), "--repo", self.config.repo, "--undo")
+        except CommandError:
+            result = self._gh("pr", "view", str(pr), "--repo", self.config.repo, "--json", "state,isDraft")
+            status = json.loads(result.stdout)
+            if status.get("state") not in ("CLOSED", "MERGED") and status.get("isDraft") is not True:
+                raise
+
+    def commit_checks(self, sha: str, pr: int, base_sha: str) -> List[dict]:
         path = f"repos/{self.config.repo}/commits/{sha}/check-runs?per_page=100"
-        runs = json.loads(self._gh("api", path).stdout).get("check_runs") or []
+        response = json.loads(self._gh("api", path).stdout)
+        runs = response.get("check_runs") or []
+        complete = response.get("total_count") == len(runs)
+
+        def matches(ref: dict) -> bool:
+            base = ref.get("base") or {}
+            return (ref.get("number") == pr and (ref.get("head") or {}).get("sha") == sha
+                    and base.get("sha") == base_sha and base.get("ref") == self.config.base_branch)
+
         return [
-            {"name": r["name"], "bucket": check_bucket(r.get("status"), r.get("conclusion")), "link": r.get("html_url") or ""}
+            {"id": r.get("id"), "name": r["name"], "bucket": check_bucket(r.get("status"), r.get("conclusion")),
+             "link": r.get("html_url") or "", "verified": complete and bool(r.get("id"))
+             and any(map(matches, r.get("pull_requests") or []))}
             for r in runs
         ]
 

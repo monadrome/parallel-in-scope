@@ -57,7 +57,9 @@ FINDING = _object({
     "suggestion": _string(),
 })
 
+ASSURANCE_DECISIONS = ("confirmed", "run-required")
 REVIEW = _object({
+    "assurance": _object({"decision": _string(ASSURANCE_DECISIONS), "reason": _string()}),
     "verdict": _string(("clean", "changes-requested")),
     "findings": {"type": "array", "items": FINDING},
     "notes": _string(),
@@ -68,16 +70,42 @@ FINDING_FIELDS = ("file", "summary", "evidence", "suggestion")
 
 
 def normalize_review(raw) -> Optional[dict]:
-    if not isinstance(raw, dict) or raw.get("verdict") not in ("clean", "changes-requested"):
+    if not isinstance(raw, dict):
         return None
-    if not isinstance(raw.get("findings"), list):
+    assessment = _normalize_assurance(raw.get("assurance"))
+    items = raw.get("findings")
+    verdict = raw.get("verdict")
+    valid_verdict = verdict in ("clean", "changes-requested")
+    if isinstance(items, list) and items:
+        # Never retry away a finding. The comment must distinguish incomplete output from approval.
+        if not assessment:
+            assessment = {"decision": "unconfirmed", "reason": "The assurance assessment is missing or invalid."}
+        if not valid_verdict:
+            verdict = "incomplete"
+    elif assessment is None:
+        return None
+    elif not valid_verdict or not isinstance(items, list):
+        if assessment["decision"] == "run-required":
+            return {"verdict": "changes-requested", "findings": [], "notes": "", "assurance": assessment}
         return None
     findings = []
-    for item in raw["findings"]:
+    for item in items:
         item = item if isinstance(item, dict) else {"summary": str(item)}
         severity = item.get("severity") if item.get("severity") in SEVERITIES else "major"
         findings.append({"severity": severity, **{k: str(item.get(k) or "") for k in FINDING_FIELDS}})
-    return {"verdict": raw["verdict"], "findings": findings, "notes": str(raw.get("notes") or "")}
+    return {"verdict": verdict, "findings": findings, "notes": str(raw.get("notes") or ""),
+            "assurance": assessment}
+
+
+def _normalize_assurance(assessment) -> Optional[dict]:
+    if not isinstance(assessment, dict) or assessment.get("decision") not in ASSURANCE_DECISIONS:
+        return None
+    reason = assessment.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        if assessment["decision"] != "run-required":
+            return None
+        reason = "Reviewer declined to confirm eligibility without a rationale."
+    return {"decision": assessment["decision"], "reason": reason.strip()}
 
 
 def blocking_findings(review: dict) -> list:

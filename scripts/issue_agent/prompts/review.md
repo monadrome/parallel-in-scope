@@ -20,7 +20,7 @@ Mutation coverage it reports:
 
 $pit
 
-Inspect the change with `git diff $base_sha..HEAD` and `git log --oneline $base_sha..HEAD`. Diff stat:
+Inspect the change with `git diff $base_sha..$head_sha` and `git log --oneline $base_sha..$head_sha`. Diff stat:
 
 $diffstat
 
@@ -30,7 +30,7 @@ $diffstat
 - Interleavings: cancellation, interruption, deadline, and completion races; what another thread can observe between two steps.
 - Contract versus implementation, including Javadoc and user documentation that now drift.
 - Test quality: would each new test fail without the fix? Does it pin the boundary the issue states, or something weaker?
-- Contract-derived verification: check the description's `assurance: SKIPPED` line against Contract-Derived Verification in `contributing/delivery.md`. A missing line, a line without the changed scope or the semantic reason, a skip you cannot establish from the diff, or a run-required condition that holds is a `major` finding.
+- Contract-derived verification: check the description's `assurance: SKIPPED` line against Contract-Derived Verification in `contributing/delivery.md`. Check the first commit body as well. Set `assurance.decision` to `confirmed` only when both records include the changed scope and semantic reason and the complete diff is skip eligible. Explain your independent assessment in `assurance.reason`. For a missing or incomplete record, any doubt about eligibility, or a required run, set `run-required`, explain why and report a `major` finding. A clean verdict alone never confirms a skip.
 - Java 8 APIs only in `src/main/java`; generics and nullability (JSpecify, NullAway); the AGENTS.md conventions on interruption (P1-P4), exception messages, accessors, spelling, and inline comments.
 
 $previous
