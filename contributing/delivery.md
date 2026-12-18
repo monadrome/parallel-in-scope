@@ -76,12 +76,16 @@ mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<
 
 ## Reviewer fallback <a id="reviewer-fallback"></a>
 
-For agent reviews and refactoring detectors, select eligible, pinned models from distinct
-families other than the author's first. Check all approved routes for a model before ruling
-it out. If the available reviewers cannot meet the required count or strength, retain them
-and fill the shortfall with GPT variants in order of Astra, Sol, Terra, Luna. Reserve the
-author's exact model for last, after exhausting the alternatives. Even then, use a separate
-reviewer in a fresh, read-only context. The author cannot review their own work.
+Start with eligible pinned non-GPT reviewers from families other than the author's.
+Prefer distinct families. Check all approved routes for each eligible model before
+excluding it as unavailable. Keep those reviewers. If they cannot meet the required count
+or strength, fill only the shortfall with GPT variants in order of Astra, Sol, Terra, Luna.
+For a non-GPT author, try any remaining approved variants in the author's family
+after the GPT alternatives. Move the author's exact model to the end. Regardless of provider, use it only when every
+other eligible alternative is exhausted. Each reviewer must be a separate agent in a
+fresh, read-only context. The author cannot self-review. Apply the same preference to
+each refactoring detector. The [issue runner](#unattended-issue-runner) keeps its own
+reviewer selection.
 
 Keep the required scope, reviewer count and strength. Prefer family diversity to reduce
 shared blind spots. A fallback relaxes only family diversity. Count each verified model
@@ -187,7 +191,9 @@ for a transient fault. If a required local check, review or assurance run remain
 finish independent work and report the failed step, cause and next action under `Needs
 maintainer`. Keep any permitted handoff in a draft PR. Honor stricter stops, including
 the hidden-contract preflight stop. Do not push directly to the development line, mark a PR
-ready or merge while a required gate is unresolved. A merge request does not waive a gate
+ready or merge while a required gate is unresolved. After [checking ownership](#pr-ownership),
+return an already-ready PR to draft. If that check fails, leave it untouched and report
+both its current state and the blocker. A merge request does not waive a gate
 or confer standing merge authority. [Remote CI](#remote-ci) distinguishes unobserved runs
 from known failures. The unattended runner retains its own gates.
 

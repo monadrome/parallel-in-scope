@@ -19,10 +19,11 @@ including rejections: the reasons are what a later run needs.
 
 Status is completed, rerun-completed, or blocked (with the failure); blocked is never empty.
 Model is the pinned model and, when the CLI routes through a gateway, the model that served it.
-Family differs is `yes`, `no`, or `unknown`. For `no`, document the
-[reviewer fallback](../contributing/delivery.md#reviewer-fallback), including any exact
-model match and how the fresh context was isolated. Mark an unverified, unpinned or
-unseated detector blocked until replaced or successfully rerun.
+Family differs is `yes`, `no`, or `unknown`. For every
+[reviewer fallback](../contributing/delivery.md#reviewer-fallback), even a `yes`, report
+the reason, any shared family or exact model match, isolation and coverage. Explain
+`unknown` and mark that detector blocked. An unverified, unpinned or unseated detector
+also remains blocked until replaced or successfully rerun.
 
 ## Dispositions
 
