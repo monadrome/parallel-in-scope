@@ -36,6 +36,10 @@ class ProjectPolicyTest(unittest.TestCase):
             ("integrations/pom.xml", "<spring.version>5.", "<spring.version>6.", "integration boundary"),
             (".github/dependabot.yml", "target-branch:", "old-target:", "Dependabot"),
             (".github/workflows/ci.yml", "  verification-integrity:", "  verification-integrity:\n    continue-on-error: true", "integrity"),
+            (".github/workflows/release.yml", 'test "v$version"', '# test "v$version"', "release"),
+            (".github/workflows/snapshot.yml", 'mvn -B -ntp clean install', '# mvn -B -ntp clean install', "snapshot"),
+            (".github/workflows/ci.yml", 'name: Verify Java declarations, public examples and compiler diagnostics',
+             "name: Compiler\n        if: github.event_name == 'pull_request'", "push"),
             (".github/workflows/ci.yml", "8, 11, 17", "8, 17", "JDK matrix"),
             (".github/workflows/snapshot.yml", "steps.deploy.outcome", "steps.gate.outcome", "snapshot"),
             ("mkdocs/mkdocs.yml", "locale: zh", "locale: lost", "Chinese builds"),
@@ -126,9 +130,11 @@ class ChangePolicyTest(unittest.TestCase):
         routes = change["java_routes"]({
             "moved": (source % (sync, ""), source % ("", sync)),
             "fluent": (source % (chain, ""), source % (chain.replace("2", "3"), "")),
+            "other_test": (source % (chain, ""), source % ("", chain)),
             "assert": (source % ("assert x;", ""), source % ("assert !x;", ""))})
         self.assertIn("primitive", routes["moved"])
         self.assertIn("assertions", routes["fluent"])
+        self.assertIn("assertions", routes["other_test"])
         self.assertIn("assertions", routes["assert"])
 
     def test_sensitive_paths_are_checked_in_intermediate_commits(self):
@@ -140,11 +146,49 @@ class ChangePolicyTest(unittest.TestCase):
         errors = change["history_errors"]
         path = "design/proposal/P0001-case.md"
         changes = {path: "D", "design/decision-log.md": "M", "design/AGENTS.md": "M"}
-        for record in ("<!-- proposal:P0001 -->", "~~" + "~\nproposal:P0001\n~~~", "proposal:P00010"):
-            with patch.dict(errors.__globals__, content=lambda *args: record, git=lambda *args: path):
-                self.assertIn("disposition", " ".join(errors("a", "b", changes)))
+        def check_record(record):
+            def contents(rev, p):
+                return record if rev == "b" else ""
+            with patch.dict(errors.__globals__, content=contents, git=lambda *args: path):
+                return " ".join(errors("a", "b", changes))
 
-    def test_paths_and_waiver_boundaries(self):
+        self.assertEqual(check_record("proposal:P0001"), "")
+        for record in ("<!-- proposal:P0001 -->", "~~~\nproposal:P0001\n~~~", "proposal:P00010"):
+            self.assertIn("disposition", check_record(record))
+
+    def test_runner_rename_coverage_and_nested_build_review(self):
+        from issue_agent import gates, policy
+        listing = "R100\tadr/0001-old.md\tcore/pom.xml\nM\tintegrations/pom.xml"
+        with patch.object(gates, "git", return_value=listing):
+            entries = gates.changes(Path("."), "base")
+        self.assertEqual(entries, [("R100", "adr/0001-old.md"), ("R100", "core/pom.xml"),
+                                   ("M", "integrations/pom.xml")])
+        forbidden, human = policy.classify_paths(entries)
+        self.assertIn("adr/0001-old.md", forbidden)
+        self.assertIn("R100 core/pom.xml", human)
+        self.assertIn("M integrations/pom.xml", human)
+
+    def test_optional_coordinate_properties(self):
+        model = project["read"]("core/pom.xml").replace(
+            "<properties>", "<properties><artifact>slf4j-api</artifact>", 1).replace(
+            "<artifactId>slf4j-api</artifactId>", "<artifactId>\x24{artifact}</artifactId><optional>true</optional>")
+        pom = project["Pom"](model)
+        errors = project["library_errors"]("core", pom, pom.get("version"), pom.dependencies["org.slf4j:slf4j-api"][0])
+        self.assertIn("compile visible", " ".join(errors))
+
+    def test_interrupt_branches_varargs_and_parameter_annotations(self):
+        branch = "class C { void m() { if (flag) { %s } else { %s } } }"
+        action = "thread.interrupt();"
+        method = "public class C { public void m(%s names) {} }"
+        routes = change["java_routes"]({
+            "branch": (branch % (action, ""), branch % ("", action)),
+            "nullable": (method % "@Nullable String", method % "String"),
+            "varargs": (method % "String...", method % "String[]")})
+        self.assertIn("primitive", routes["branch"])
+        self.assertIn("api", routes["nullable"])
+        self.assertIn("api", routes["varargs"])
+
+
         def levels(path, *flags):
             return {level for level, _ in change["classify"](path, "", "new", flags)}
         self.assertEqual(levels(".github/workflows/ci.yml"), {"PR", "MAINTAINER"})

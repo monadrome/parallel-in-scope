@@ -95,6 +95,7 @@ def verify_stages(directory: Path, classpath: str) -> None:
         'BatchOptions batch = BatchOptions.timeout("a", duration);',
         'BatchOptions inherited = BatchOptions.inheritTimeout("a");',
         'GroupStep adopted = initial.adopt(key, source);',
+        'ParRuntime.builder().register(ParId.of("pool"), (java.util.concurrent.ExecutorService) null);',
     ]
     forbidden = [
         'runtime.group("g");',
@@ -118,6 +119,7 @@ def verify_stages(directory: Path, classpath: str) -> None:
         'TaskId.Unit unit = result.groupId();',
         'batch.rejectEnqueue(true);',
         'member.rejectEnqueue(true);',
+        'ParRuntime.builder().register(ParId.of("pool"), (java.util.concurrent.Executor) null);',
     ]
     header = """import io.github.monadrome.parallelinscope.*;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -182,9 +184,12 @@ def main() -> None:
             baseline = json.loads((ROOT / ".agents/project-baseline.json").read_text(encoding="utf-8"))
             version = baseline["developmentLine"].removeprefix("dev/v")
             previous = directory / "base"
-            archive = subprocess.check_output(["git", "archive", base, "core/src/main/java"], cwd=ROOT)
-            with tarfile.open(fileobj=io.BytesIO(archive)) as sources:
-                sources.extractall(previous, filter="data")
+            for source, target in (("core/src/main/java", previous), ("src/main/java", previous / "core")):
+                if subprocess.check_output(["git", "ls-tree", base, "--", source], cwd=ROOT):
+                    archive = subprocess.check_output(["git", "archive", base, source], cwd=ROOT)
+                    with tarfile.open(fileobj=io.BytesIO(archive)) as sources:
+                        sources.extractall(target, filter="data")
+                    break
             subprocess.run(["java", "scripts/CheckJavaPolicy.java", ".", str(cp), version, str(previous)],
                            cwd=ROOT, check=True)
         verify_stages(directory, classpath)

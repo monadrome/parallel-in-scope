@@ -680,6 +680,14 @@ class InfrastructureTest(TreeTest):
         self.assertEqual(code, 1)
         self.assertIn("3 MB loading limit", out)
 
+    def test_exception_shape_rule_and_duplicate_checks(self):
+        allowed = ("tests/test_example.py", "V2", "test_old")
+        self.assertEqual(list(integrity.exception_errors([allowed])), [])
+        for invalid in ([allowed, allowed], [("x", "V6", "y")], [("x", "other", "k")],
+                        [("x", "V2")], [("", "V3", "")]):
+            with self.subTest(invalid=invalid):
+                self.assertTrue(list(integrity.exception_errors(invalid)))
+
     def test_codeowners_violations_cannot_use_reviewed_exceptions(self):
         base = self.tree("base", {})
         head = self.tree("head", {}, codeowners=None)

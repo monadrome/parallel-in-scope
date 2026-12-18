@@ -6,7 +6,8 @@
 - Stability: stable
 - Category: non-core
 - Supersedes: the same-repository reactor and version-synchronization parts of
-  [ADR 0013](0013-standalone-blocking-queues-artifact.md)
+  [ADR 0013](0013-standalone-blocking-queues-artifact.md) and the queue test location in
+  [ADR 0001](0001-layered-cartesian-concurrency-testing.md)
 - Partially superseded by: [ADR 0018](0018-executor-owned-queue-admission.md) (core adapter and dependency)
 
 ## Context

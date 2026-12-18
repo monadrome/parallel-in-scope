@@ -130,7 +130,7 @@ def classify_paths(changes: Iterable[Tuple[str, str]]) -> Tuple[List[str], List[
         if FORBIDDEN_RE.search(path) or (path.startswith("adr/") and status != "A"):
             forbidden.append(path)
         elif (status[:1] in ("D", "R") or path.startswith(HUMAN_PREFIXES) or path in HUMAN_FILES
-              or path.endswith(HUMAN_SUFFIXES)):
+              or path.endswith("/pom.xml") or path.endswith(HUMAN_SUFFIXES)):
             human.append(f"{status} {path}")
     return forbidden, human
 

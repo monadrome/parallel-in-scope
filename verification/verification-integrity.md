@@ -83,7 +83,8 @@ maintainer review. Add an exact `(path, rule, key)` tuple to
 that reviewed change. Keys are the path for V1, the test-case name for V2/V4,
 and whitespace-normalized source for V3/V5. The script is CODEOWNERS-protected;
 an exception is therefore an explicit review input rather than an inline
-self-approval in the test being changed. V6 cannot be excepted. Remove stale
+self-approval in the test being changed. The gate validates nonempty tuple
+fields and accepts only V1 through V5. V6 cannot be excepted. Remove stale
 exceptions in a later protected change.
 
 ## Usage

@@ -80,17 +80,28 @@ def check_document(path: Path) -> list[str]:
 
 
 def successor_errors(records):
-    """An ADR replacing an active record must be newer and linked from the old header."""
-    records = {name: "\n".join(line for _, line in unfenced_lines(text)).split("\n## ", 1)[0]
+    """Every relationship between active ADRs has two visible header links."""
+    headers = {name: "\n".join(line for _, line in unfenced_lines(text)).split("\n## ", 1)[0]
                for name, text in records.items()}
-    for name, text in records.items():
-        for field in re.findall(r"(?m)^- Supersedes: (.*(?:\n  .*)*)", text):
-            for target in re.findall(r"\]\(([0-9]{4}-[^)]+\.md)\)", field):
-                if target >= name or target not in records:
-                    yield f"adr/{name}: invalid superseded record {target}"
-                elif not any(name in re.findall(r"\]\(([^)]+)\)", ref) for ref in re.findall(
-                        r"(?m)^- (?:Partially superseded by|Superseded by): (.*(?:\n  .*)*)", records[target])):
-                    yield f"adr/{target}: missing reverse successor link to {name}"
+
+    def links(field):
+        entries = set()
+        for name, header in headers.items():
+            for line in re.findall(r"(?m)^- " + field + r": (.*(?:\n  .*)*)", header):
+                for target in re.findall(r"\]\((?:\./)?([0-9]{4}-[^)#]+\.md)(?:#[^)]*)?\)", line):
+                    entries.add((name, target))
+        return entries
+
+    forward = links("Supersedes")
+    backward = links("(?:Partially superseded by|Superseded by)")
+    for name, target in sorted(forward):
+        if target >= name or target not in records:
+            yield f"adr/{name}: invalid superseded record {target}"
+        elif (target, name) not in backward:
+            yield f"adr/{target}: missing reverse successor link to {name}"
+    for target, name in sorted(backward):
+        if (name, target) not in forward:
+            yield f"adr/{name}: missing forward Supersedes link to {target}"
 
 
 def main() -> int:

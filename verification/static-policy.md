@@ -23,6 +23,17 @@ the current Maven coordinates and workflow steps rather than trying to implement
 or execute workflow expressions. Change the corresponding fixture and check together
 when a deliberate change replaces a protected boundary.
 
+When a removed signature has a replacement that differs only by the
+project's doubled-l spelling, name both identifiers in the same new entry.
+Moving whole entries or deleting words does not count. Other matches are
+ambiguous. The API report points out missing implementation, test and user
+documentation changes for review.
+
+The core checker also compares declared snapshot fields against known executable
+and run-state types. It rejects direct shutdown on the executor bindings the
+runtime borrows. It cannot follow references stored in opaque values or prove
+the lifetime of aliases.
+
 ## Delivery preflight
 
 Use `--direct` on the committed range before direct agent delivery. The checker reports

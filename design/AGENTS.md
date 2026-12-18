@@ -138,7 +138,8 @@ Related decisions:
 Related decisions and engineering entries:
 
 - [ADR 0001](../adr/0001-layered-cartesian-concurrency-testing.md): layered Cartesian
-  concurrency testing; its `TaskType`-related parts are superseded by ADR 0016.
+  concurrency testing. [ADR 0015](../adr/0015-blocking-queues-standalone-repository.md)
+  moves queue tests to the standalone repository. ADR 0016 supersedes the `TaskType` rules.
 - [ADR 0009](../adr/0009-comment-minimization-and-placement.md): comment retention and
   placement principles; the implementation-note and local-proof placement parts are superseded
   by ADR 0012.

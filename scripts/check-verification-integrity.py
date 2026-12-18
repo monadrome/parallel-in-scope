@@ -1240,6 +1240,20 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def exception_errors(entries):
+    seen = set()
+    for entry in entries:
+        if not (isinstance(entry, tuple) and len(entry) == 3
+                and all(isinstance(part, str) and part.strip() for part in entry)):
+            yield "an exception requires a nonempty path, rule and key"
+        elif entry[1] not in {"V1", "V2", "V3", "V4", "V5"}:
+            yield "only V1 through V5 allow exceptions"
+        elif entry in seen:
+            yield "duplicate verification exception"
+        else:
+            seen.add(entry)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     try:
