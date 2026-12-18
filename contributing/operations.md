@@ -26,9 +26,15 @@ Read only the section matching the operation. This is not authorization to relea
   library built from that checkout. A [tag push runs the workflow in the
   tagged commit](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#workflow-triggers).
   Push a publication tag only for a commit that includes the loaded-jar check.
-  For an earlier tag, the maintainer must [run Release manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
-  Select a trusted branch containing the updated workflow and supply the
-  existing tag as the `tag` input. Pushing the old tag again cannot add the check.
+  Before using an earlier tag, compare its tree with
+  [Release](../.github/workflows/release.yml). The tag must provide the
+  documentation checks and MkDocs files, the `core/target` jar layout, the
+  demo and the Java 8 verification consumer. For example, `v0.4.0` lacks
+  the core module. Stop if any prerequisite is absent.
+  For a compatible earlier tag, the maintainer must [run Release manually](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+  on a trusted branch containing the updated workflow with the existing tag
+  as the `tag` input. This is a publication action. Pushing the old tag again
+  cannot add the check.
 - The consumer POM disables its Central snapshot repository by default.
   Local Maven settings can still supply other repositories. To check an
   already published artifact, `scripts/verify-maven-central.sh` enables the
