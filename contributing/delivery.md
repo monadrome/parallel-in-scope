@@ -31,9 +31,10 @@ end state, explicit requirements, first principles and live correctness and safe
 Treat the current API and implementation as candidates.
 
 Before recommending or implementing, evaluate the options against actual usage, selling
-points, implementation and test structure, migration costs and historical rejection records.
-Follow scoped `AGENTS.md` timing. Account for affected behavior, documents, tests and migration
-paths. Existing usage informs a `0.x` decision without vetoing it. Keep unknown usage explicit.
+points, implementation and test structure, adoption and migration costs, and historical
+rejection records. Follow scoped `AGENTS.md` timing. Account for affected behavior,
+documents, tests and migration paths. Existing usage informs a `0.x` decision without
+vetoing it. Keep unknown usage explicit.
 
 ## Local Verification
 
@@ -60,12 +61,14 @@ mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<
 
 Only assurance promotion, independent review and maintenance may inspect
 `verification/contract-tests/` under its scoped `AGENTS.md`. For implementation preflight,
-suppress stdout and stderr from each hidden check in `.github/workflows/ci.yml`, including
-`scripts/check-contract-tests.py`. A failed step blocks all pushes, including drafts.
+use only step status for any check that can expose hidden details. Suppress both output
+streams, including for the hidden CI job and repository-wide verification integrity.
+Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes, including drafts.
 
-1. If the changelog and owning contract document an intentional public API change in the
-   failing range, automatically launch a fresh maintenance agent without asking the user.
-   Otherwise stop for scoped review. A failure alone cannot establish that a test is obsolete.
+1. On the first hidden job failure, check the changelog and owning contract. If both
+   document an intentional public API change in the failing range, automatically launch
+   a fresh maintenance agent without asking the user. Otherwise stop for scoped review.
+   A failure alone cannot establish that a test is obsolete.
 2. Give that agent the base and failing commit, public contract and migration decision.
    Use an isolated checkout at the failing commit and a fresh context. The agent
    reproduces the failure and may update only hidden tests and their metadata when the
@@ -75,9 +78,10 @@ suppress stdout and stderr from each hidden check in `.github/workflows/ci.yml`,
    statuses to the implementation agent. If isolation is unavailable, the cause is unclear
    or unrelated, or a live guarantee fails, leave the push blocked for independent review.
 4. Verify ancestry and the changed path scope without opening the suite. Integrate only
-   reviewed maintenance commits. Rerun the entire hidden job on the combined committed
-   tree. Require every step to pass, including execution evidence. A repeat failure stops
-   for scoped review without recursive dispatch. All other delivery gates still apply.
+   reviewed maintenance commits. On the combined committed tree, rerun the entire hidden
+   job in `.github/workflows/ci.yml` and all affected checks. Require every step to pass,
+   including execution evidence. A repeat failure stops for scoped review without recursive
+   dispatch. All other delivery gates still apply.
 
 ## Commit And Preflight
 
