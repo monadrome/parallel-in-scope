@@ -26,6 +26,20 @@ class ReleaseConsumerTest(unittest.TestCase):
             installed.write_bytes(artifact.read_bytes())
             digest = hashlib.sha256(installed.read_bytes()).hexdigest()
             (root / "installed.sha256").write_text(f"{digest}  {installed}\n", encoding="utf-8")
+            # The Linux runner has sha256sum. Keep the fixture portable to macOS.
+            checksum = root / "sha256sum"
+            checksum.write_text(textwrap.dedent("""\
+                #!/usr/bin/env python3
+                import hashlib
+                import sys
+                from pathlib import Path
+
+                flag, manifest = sys.argv[1:]
+                expected, file = Path(manifest).read_text().rstrip().split("  ", 1)
+                actual = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+                sys.exit(0 if flag == "--check" and actual == expected else 1)
+            """), encoding="utf-8")
+            checksum.chmod(0o700)
             consumer = root / "verification/maven-central-consumer"
             (consumer / "src/test/java").mkdir(parents=True)
             (consumer / "pom.xml").touch()
@@ -43,13 +57,15 @@ class ReleaseConsumerTest(unittest.TestCase):
             """), encoding="utf-8")
             mvn.chmod(0o700)
             marker = root / "demo-ran"
-            for loaded in ("other", "missing", "checkout"):
-                with self.subTest(loaded=loaded):
+            for loaded, intact in [("other", True), ("missing", True), ("checkout", True), ("checkout", False)]:
+                with self.subTest(loaded=loaded, intact=intact):
+                    installed.write_bytes(artifact.read_bytes() if intact else b"changed")
                     marker.unlink(missing_ok=True)
                     env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"], LOADED=loaded,
                                GITHUB_WORKSPACE=tmp, RUNNER_TEMP=tmp, TMPDIR=tmp, LIBRARY_VERSION="1.2.3")
                     result = subprocess.run(["bash", "-eo", "pipefail", "-c", VERIFY], cwd=root, env=env,
                                             text=True, capture_output=True, timeout=10)
-                    self.assertEqual(result.returncode == 0, loaded == "checkout", result.stdout + result.stderr)
-                    self.assertEqual(marker.exists(), loaded == "checkout")
+                    expected = intact and loaded == "checkout"
+                    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+                    self.assertEqual(marker.exists(), expected)
             self.assertEqual(list((consumer / "src/test/java").iterdir()), [])

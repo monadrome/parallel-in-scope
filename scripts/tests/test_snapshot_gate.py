@@ -99,6 +99,13 @@ class SnapshotGateTest(unittest.TestCase):
                 self.check_gate(None, body=valid.replace(f"</{field}>", f"<extra/>junk</{field}>"))
         self.check_gate(None, body=valid.replace("</versioning>", "</versioning><versioning/>"))
 
+    def test_metadata_containers_reject_unexpected_text(self):
+        valid = METADATA.format(stamp="20261217235959", version=VERSION)
+        for marker in ['<metadata modelVersion="1.1.0">', "</groupId>", "</version>",
+                       "<versioning>", "</lastUpdated>"]:
+            with self.subTest(marker=marker):
+                self.check_gate(None, body=valid.replace(marker, marker + "incomplete"))
+
     def test_xml_formatting_whitespace_is_ignored(self):
         body = METADATA.format(stamp=" 20261217235959\n", version=f" {VERSION} ")
         self.check_gate("yes", body=body)

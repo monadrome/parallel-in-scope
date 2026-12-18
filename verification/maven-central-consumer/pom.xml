@@ -17,7 +17,8 @@
              repository after the library is installed; scripts/verify-maven-central.sh points it
              at a published version and resolves it from Maven Central into a throwaway local
              repository instead, so a locally installed copy can never satisfy the check.
-             Only the published-artifact probe may resolve remote snapshots. -->
+             The Central snapshot repository below is disabled by default. The publication
+             probe enables it. Active Maven settings can still supply other repositories. -->
         <parallel-in-scope.version>0.7.0-SNAPSHOT</parallel-in-scope.version>
         <parallel-in-scope.publishedSnapshots>false</parallel-in-scope.publishedSnapshots>
         <slf4j.version>2.0.20</slf4j.version>
