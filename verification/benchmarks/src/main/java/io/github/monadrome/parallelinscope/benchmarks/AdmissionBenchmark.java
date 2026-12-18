@@ -64,20 +64,26 @@ public class AdmissionBenchmark {
                 admission == Admission.CALLER_RUNS
                         ? new ThreadPoolExecutor.CallerRunsPolicy()
                         : new ThreadPoolExecutor.AbortPolicy());
-        if (admission == Admission.QUEUE) {
-            verify(executor.prestartCoreThread(), "missing worker");
-        } else {
-            // Hold the only worker so a handoff deterministically reaches the configured handler.
-            CountDownLatch busy = new CountDownLatch(1);
-            executor.execute(() -> {
-                busy.countDown();
-                Uninterruptibles.awaitUninterruptibly(release);
-            });
-            verify(busy.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "worker did not start");
-        }
-        ParId id = ParId.of("queue");
-        par = ParRuntime.builder().register(id, executor).build().par(id);
         options = BatchOptions.timeout("admission", TIMEOUT);
+        try {
+            if (admission == Admission.QUEUE) {
+                verify(executor.prestartCoreThread(), "missing worker");
+            } else {
+                // Hold the only worker so a handoff deterministically reaches the configured handler.
+                CountDownLatch busy = new CountDownLatch(1);
+                executor.execute(() -> {
+                    busy.countDown();
+                    Uninterruptibles.awaitUninterruptibly(release);
+                });
+                verify(busy.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "worker did not start");
+            }
+            ParId id = ParId.of("queue");
+            par = ParRuntime.builder().register(id, executor).build().par(id);
+        } catch (InterruptedException | RuntimeException | Error failure) {
+            release.countDown();
+            executor.shutdownNow();
+            throw failure;
+        }
     }
 
     @TearDown

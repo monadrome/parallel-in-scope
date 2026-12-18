@@ -1991,8 +1991,10 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       tasks.forEach(function (t) { lane.appendChild(chip("element #" + t.i, t.state, t.text)); });
       var rejected = tasks.filter(function (t) { return t.state === "failed"; }).length;
       var inline = tasks.filter(function (t) { return t.state === "inline"; }).length;
-      var summary = (submitted ? "Submitted " + n + " elements. " : "")
-        + "Workers: " + workers + " of " + max + "; queued: " + queued + ". ";
+      var unsubmitted = rejected ? rejected - 1 : 0;
+      var summary = (submitted ? "Batch size " + n + ". Handoffs attempted " + (n - unsubmitted)
+        + ". Never submitted " + unsubmitted + ". " : "")
+        + "Workers " + workers + " of " + max + ". Queued " + queued + ". ";
       if (rejected) { summary += "AbortPolicy rejected one handoff. Including the unsubmitted suffix, " + rejected + " element(s) failed as SUBMISSION_REJECTED. " + (awaitAll ? "AWAIT_ALL lets previously accepted work finish." : "FAIL_FAST cancels unfinished accepted work."); }
       if (inline) { summary += inline + " element(s) ran inline on the caller before waiting began; the caller's entry interrupt state is restored afterwards."; }
       $("q-summary").textContent = summary;

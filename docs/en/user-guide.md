@@ -93,9 +93,12 @@ pool tries to grow or invokes its rejection handler. This applies to every submi
 refills. A completing worker may submit the next element before it can accept work again.
 Even a window of one can then hit rejection on a one-worker pool.
 
-Keep synchronous waits outside pools the awaited work needs. For a single final operation
-after a successful batch, call `mapAndCombine` from an external caller instead of waiting
-inside a worker. Check [observed waits](reference/diagnostics.md) in integration tests.
+Keep synchronous waits outside pools the awaited work needs. For a single final operation,
+call [`mapAndCombine`](#batch-combine) from outside the pool and give the combine its own
+buffered executor. The last element's worker can submit the combine before returning to the
+pool. On the same one-worker handoff pool this can yield `SUBMISSION_REJECTED` even after
+every element succeeds. The combine guard also rejects an inline attempt by `CallerRunsPolicy`.
+Check [observed waits](reference/diagnostics.md) in integration tests.
 
 ### Let every element finish <a id="join-policy"></a>
 
