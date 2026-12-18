@@ -126,6 +126,7 @@ class JavaIntegrityTest(TreeTest):
                 ("weakened", {renamed: expected.replace("assertTrue(value);", "")}),
                 ("different-oracle", {renamed: expected.replace("assertTrue", "assertFalse")}),
                 ("wrong-tag", {renamed: expected.replace(f"C-{new}", f"C-{old}")}),
+                ("wrong-class", {renamed: expected.replace(f"class C{new}", f"class C{old}")}),
                 ("unrelated", {renamed.replace(subject, "Other"): expected}),
             ]:
                 with self.subTest(original=original, case=case):
@@ -133,6 +134,19 @@ class JavaIntegrityTest(TreeTest):
                     code, out, _ = self.run_check(base, head)
                     self.assertEqual(code, 1)
                     self.assertIn(f"{original}: V1:", out)
+
+    def test_release_renumbering_requires_a_new_destination(self):
+        folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+        name = "C0074ClosedAdmissionContractTest"
+        old = folder + name + ".java"
+        new = old.replace("0074", "0077")
+        source = '@Tag("C-0074")\n' + JAVA_TEST.replace("SampleTest", name)
+        existing = {new: source.replace("0074", "0077")}
+        base = self.tree("base", {old: source, **existing})
+        head = self.tree("head", existing)
+        code, out, _ = self.run_check(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{old}: V1:", out)
 
     def test_release_renumbering_cannot_replace_an_assertion_literal(self):
         folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
