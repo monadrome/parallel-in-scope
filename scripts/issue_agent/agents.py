@@ -140,20 +140,25 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
         args += ["-m", config.codex_model]
     args.append(prompt)
     output_path.unlink(missing_ok=True)
-    code = run_logged(args, log_path, cwd=cwd, env=agent_env(config), timeout=timeout_min * 60)
+    try:
+        code = run_logged(args, log_path, cwd=cwd, env=agent_env(config), timeout=timeout_min * 60)
+        status = f"codex exited {code}"
+    except subprocess.TimeoutExpired:
+        # run_logged has stopped the process group. Retain any objections it already wrote.
+        code, status = None, "codex timed out"
     try:
         raw = output_path.read_bytes()
     except OSError as error:
-        return AgentResult(False, {}, error=f"codex exited {code} without a verdict: {error}")
+        return AgentResult(False, {}, error=f"{status} without a verdict: {error}")
     try:
         text = raw.decode("utf-8")
     except UnicodeError:
         return AgentResult(False, incomplete_review(raw.decode("utf-8", errors="replace")), error="invalid UTF-8")
     output = parse_json_object(text)
     if output is None:
-        return AgentResult(False, incomplete_review(text), error=f"codex exited {code} without a parseable verdict")
+        return AgentResult(False, incomplete_review(text), error=f"{status} without a parseable verdict")
     if code != 0:
-        return AgentResult(False, output, error=f"codex exited {code}")
+        return AgentResult(False, output, error=status)
     return AgentResult(True, output)
 
 
@@ -161,18 +166,46 @@ def incomplete_review(text: str) -> dict:
     """A truncated response can supply objections but never approval."""
     decoder = json.JSONDecoder()
     evidence = {}
-    for field in re.finditer(r'"(assurance|findings)"\s*:\s*', text):
+    for field in re.finditer(r'("(?:[^"\\]|\\.)*")\s*:\s*', text):
+        try:
+            key = json.loads(field[1])
+        except ValueError:
+            continue
+        if key == "findings":
+            items = complete_items(decoder, text, field.end())
+            if items:
+                evidence.setdefault("findings", []).extend(items)
+            continue
+        if key not in ("assurance", "decision"):
+            continue
         try:
             value, _ = decoder.raw_decode(text, field.end())
         except ValueError:
             continue
-        if field[1] == "assurance" and isinstance(value, dict) and value.get("decision") == "run-required":
+        if key == "assurance" and isinstance(value, dict) and value.get("decision") == "run-required":
             evidence["assurance"] = value
-        if field[1] == "findings" and isinstance(value, list) and value:
-            evidence["findings"] = value
-    if "assurance" not in evidence and re.search(r'"decision"\s*:\s*"run-required"', text):
-        evidence["assurance"] = {"decision": "run-required", "reason": "Possible veto in an incomplete response."}
+        if key == "decision" and value == "run-required":
+            evidence.setdefault("assurance", {"decision": value, "reason": "Possible veto in an incomplete response."})
     return evidence
+
+
+def complete_items(decoder: json.JSONDecoder, text: str, start: int) -> list:
+    """Recover whole items up to a broken array element or a missing closing bracket."""
+    items = []
+    delimiter = "["
+    while text.startswith(delimiter, start):
+        start += 1
+        while start < len(text) and text[start].isspace():
+            start += 1
+        try:
+            item, start = decoder.raw_decode(text, start)
+        except ValueError:
+            break
+        items.append(item)
+        while start < len(text) and text[start].isspace():
+            start += 1
+        delimiter = ","
+    return items
 
 
 def parse_json_object(text: str) -> Optional[dict]:

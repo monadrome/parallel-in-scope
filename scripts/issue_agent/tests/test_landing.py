@@ -282,6 +282,38 @@ class AssuranceReviewTest(unittest.TestCase):
         self.assertIsNone(agents.parse_json_object(raw))
         self.assertEqual(agents.incomplete_review(raw)["assurance"]["decision"], "run-required")
 
+    def test_truncated_list_preserves_each_complete_finding(self):
+        first = {"severity": "minor", "summary": "A, B and [C]"}
+        second = {"severity": "major", "summary": "Dropped result"}
+        prefix = '{"findings":' + json.dumps([first, second])[:-1]
+        for suffix in ("", ', {"severity":"major", "summary":'):
+            with self.subTest(suffix=suffix):
+                partial = agents.incomplete_review(prefix + suffix)
+                self.assertEqual(partial.get("findings"), [first, second])
+
+    def test_json_escapes_do_not_hide_an_earlier_veto(self):
+        raw = r'{"assurance":{"decision":"run\u002drequired","decision":"confirmed","reason":"overwritten"}}'
+        self.assertIsNone(agents.parse_json_object(raw))
+        self.assertEqual(agents.incomplete_review(raw).get("assurance", {}).get("decision"), "run-required")
+
+    def test_timeout_recovers_written_objections_but_cannot_approve(self):
+        self.run.config.codex_bin = "codex"
+
+        def finish(args, *unused, **kwargs):
+            Path(args[args.index("-o") + 1]).write_text(json.dumps(reply))
+            raise subprocess.TimeoutExpired("codex", 60)
+
+        for decision in ("confirmed", "run-required"):
+            reply = self.review | {"assurance": {"decision": decision, "reason": "Already written"}}
+            with self.subTest(decision=decision), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(agents, "agent_env", return_value={}), \
+                    mock.patch.object(agents, "run_logged", side_effect=finish):
+                root = Path(tmp)
+                result = agents.codex_review(self.run.config, "prompt", schemas.REVIEW, root, root / "review.log", 1)
+                self.assertFalse(result.ok)
+                if decision == "run-required":
+                    self.assertEqual(result.output["assurance"], reply["assurance"])
+
     def test_failed_review_with_findings_is_never_a_confirmation(self):
         for rebased in (False, True):
             finding = {"severity": "minor", "summary": "Unresolved detail"}
@@ -462,9 +494,14 @@ class AssuranceReviewTest(unittest.TestCase):
         with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
                 mock.patch.object(landing, "head", return_value="rebased"), \
                 mock.patch.object(landing, "check_gates", side_effect=recheck), \
+                mock.patch.object(landing.workspace, "export_patch") as export, \
                 mock.patch.object(landing.workspace, "push") as push:
             outcome = landing.land(self.run)
         push.assert_not_called()
+        export.assert_called_once_with(self.run.clone, "fresh", self.run.directory / "held.patch")
+        self.assertIn(self.run.pushed_sha, outcome.reason)
+        self.assertIn("rebased", outcome.reason)
+        self.assertIn("held.patch", outcome.reason)
         self.assertEqual(outcome.state, "needs-decision")
         self.assertIn("PIT", outcome.reason)
 

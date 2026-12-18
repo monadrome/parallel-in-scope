@@ -200,7 +200,11 @@ def land(run: Run) -> Outcome:
             return Outcome("blocked" if failed else "review", f"after rebasing onto {run.config.base_branch}: {detail}")
     if any(g.name == "pit" and g.status == "pass" for g in run.gates):
         # The raw mutation XML has no commit ID. Timestamps catch stale results but cannot prove freshness.
-        return Outcome("needs-decision", "a maintainer must verify PIT evidence against the final head")
+        if current != run.pushed_sha:
+            workspace.export_patch(run.clone, run.base_sha, run.directory / "held.patch")
+            return Outcome("needs-decision", f"PR remains at {run.pushed_sha}. Unpublished {run.base_sha}..{current} "
+                           f"is saved as held.patch in run {run.run_id}. Recheck PIT, review and CI before merging.")
+        return Outcome("needs-decision", f"a maintainer must verify PIT evidence against {current}")
     if current != run.pushed_sha:
         run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
         stop = overdue(run) or review_loop(run, after_rebase=True)

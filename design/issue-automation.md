@@ -119,9 +119,12 @@ issue text is an injection carrier.
   the merge.
 - Recovery follows the claim label. A local claim is necessarily stale (while holding the lock,
   no run is running locally); it is settled per §8's recovery order and then the claim is
-  deleted. Another machine's claim counts as expired only after its time limit: when the run
-  marker belongs to that run, recover per §8 likewise, otherwise transition to
-  `agent/blocked`; then delete. An issue with no claim but a local `agent/working` label is
+  deleted. Another machine's claim counts as expired only after its time limit.
+  Recheck the claim SHA after reading the issue. If ownership changed, leave
+  the claim, PR and issue alone. For a matching run marker, recover per §8.
+  Block abandoned work with no marker. Never overwrite a different run's
+  marker or labels. Release only the observed claim.
+  An issue with no claim but a local `agent/working` label is
   recovered per its run marker likewise.
 
 ## 6. Execution and gates <a id="execution-and-gates"></a>
@@ -153,12 +156,15 @@ sessions and jdtls).
    unknown severity counts as major, and a conclusion without a `findings` list is no conclusion.
    When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
    requirement. A second missing verdict or invalid assessment blocks delivery.
-   A nonzero reviewer exit cannot approve a change. Preserve any explicit
+   A timeout or nonzero reviewer exit cannot approve a change. After process
+   cleanup, inspect any reply from that attempt. Preserve any explicit
    `run-required` objection from this attempt, even when the envelope is
    malformed or the process failed. Retain readable findings from any
    attempt. When findings accompany a failed process or incomplete
    assessment, record the assessment as unconfirmed and stop for a maintainer.
-   Retrying a missing decision must never erase a finding.
+   Retrying a missing decision must never erase a finding. Keep complete
+   findings even if the list is truncated. A repeated JSON key invalidates
+   approval. Decoding escaped text preserves objections in duplicate fields.
 5. Read the check runs by commit SHA. Wait for the same check IDs on
    consecutive verified polls and require the final set to have completed.
    Each check must identify the reviewed PR, base branch, base SHA and head SHA.
@@ -174,7 +180,10 @@ sessions and jdtls).
    Reject reports older than a changed production, test, helper or build input.
    The raw XML does not identify a commit. A passing tally still needs a
    maintainer to confirm the final inputs before merge. A rebase requires
-   fresh evidence on the new head. When only the base
+   fresh evidence on the new head. When the runner holds the rebased work
+   for this check, it saves `held.patch` in the run directory and reports
+   both the published head and the unpublished range. The maintainer must
+   recheck PIT, review and CI on the final commits. When only the base
    changes, refer the PR to a maintainer because head-keyed CI may be stale.
    A clean verdict on the previous range cannot confirm the new one. Stop for a
    human on conflict, any post-rebase finding or inconclusive results.
