@@ -12,7 +12,7 @@ do not fail by themselves: legitimate maintenance must remain possible. The requ
 CODEOWNERS entries themselves are mandatory. Narrow reviewed exceptions can be added
 to REVIEWED_EXCEPTIONS in this CODEOWNERS-protected script.
 
-The base is a git revision (default: the merge base of origin/dev/v0.6.0 and HEAD),
+The base is a git revision (default: the merge base of origin/dev/v0.7.0 and HEAD),
 or a repository directory given by --base-root. The head defaults to the working tree.
 Exit status: 0 pass, 1 integrity violations, 2 the check could not run.
 """
@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_UPSTREAM = "origin/dev/v0.6.0"
+DEFAULT_UPSTREAM = "origin/dev/v0.7.0"
 CODEOWNERS_PATH = ".github/CODEOWNERS"
 CODEOWNER = "@monadrome"
 CODEOWNERS_MAX_BYTES = 3_000_000
@@ -234,8 +234,20 @@ _WORKFLOW_SEPARATION_EXCEPTIONS: frozenset[tuple[str, str, str]] = frozenset(
     )
 )
 
+# The v0.6.0 release already used C-0074 through C-0076. It preserved these
+# three development tests as C-0077 through C-0079 with only class and tag IDs changed.
+_RELEASE_060_CONTRACT_RENAMES = frozenset(
+    (path, "V1", path)
+    for path in (
+        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0074ClosedAdmissionContractTest.java",
+        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0075RejectedAdoptedHandoffContractTest.java",
+        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0076AdoptedCancellationFailureContractTest.java",
+    )
+)
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
-    _WORKFLOW_SEPARATION_EXCEPTIONS
+    _RELEASE_060_CONTRACT_RENAMES
+    | _WORKFLOW_SEPARATION_EXCEPTIONS
     | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
     | _TASK_STATE_REMOVAL_EXCEPTIONS

@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** A closed runtime rejects the mixed group before user work and requests interruption of its adopted source. */
-@Tag("C-0074")
-class C0074ClosedAdmissionContractTest extends AdoptedSourceFixture {
+@Tag("C-0077")
+class C0077ClosedAdmissionContractTest extends AdoptedSourceFixture {
 
     @Test
     @DisplayName("CONTRACT-TDD-001 closed runtime admission failure cancels adopted source")
