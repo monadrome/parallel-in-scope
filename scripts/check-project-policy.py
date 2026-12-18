@@ -154,6 +154,54 @@ def commands(job):
     return "\n".join(executable(step) for step in job["steps"])
 
 
+# Pin these small run blocks as a whole. Shell prefixes and control flow can
+# disable a check even when the command itself is present on a separate line.
+DOCS_CHECKS = (
+    (None, (
+        "python3 scripts/check-project-baseline.py",
+        "python3 scripts/check-project-policy.py",
+        "python3 scripts/check-demo-articles.py",
+        "python3 scripts/check-design-content.py",
+    )),
+    ("github.event_name == 'pull_request'", (
+        'BASE="$(git merge-base HEAD "origin/$GITHUB_BASE_REF")"',
+        'python3 scripts/check-java-conventions.py --base "$BASE"',
+        'python3 scripts/check-change-policy.py --base "$BASE"',
+    )),
+    (None, ("python3 -m unittest discover -s scripts -t scripts",)),
+)
+
+
+def blocking(item):
+    return item.get("continue-on-error", "false") == "false"
+
+
+def docs_ci_errors(ci, branch):
+    events = ci["on"]
+    push = events.get("push")
+    if (not isinstance(push, dict) or set(push) != {"branches"}
+            or not isinstance(push["branches"], list) or branch not in push["branches"]
+            or any(not isinstance(name, str) or name.startswith("!") for name in push["branches"])
+            or events.get("pull_request") not in ("", {})):
+        yield "CI needs unfiltered pull requests and development branch pushes"
+
+    job = ci["jobs"]["docs"]
+    if not blocking(job) or condition(job) is not None or "needs" in job:
+        yield "CI docs job must run and block on pushes and pull requests"
+    for owner in (ci, job):
+        if owner.get("defaults", {}).get("run"):
+            yield "CI docs checks require the default shell and working directory"
+    blocks = []
+    for step in job["steps"]:
+        if not blocking(step) or "shell" in step or "working-directory" in step:
+            continue
+        lines = (line.strip() for line in executable(step).splitlines())
+        blocks.append((condition(step), tuple(line for line in lines if line)))
+    for event, commands in DOCS_CHECKS:
+        if (event, commands) not in blocks:
+            yield f"CI docs missing mandatory command block ending in {commands[-1]}"
+
+
 def ci_errors(branch):
     for item in config(".github/dependabot.yml")["updates"]:
         if item.get("target-branch") != branch:
@@ -164,8 +212,7 @@ def ci_errors(branch):
             if any("issue-agent.py" in step.get("run", "") for step in steps(workflow)):
                 yield f"{name}: issue event cannot launch the execution runner"
     ci = workflows["ci"]
-    if branch not in ci["on"]["push"]["branches"] or "pull_request" not in ci["on"]:
-        yield "CI must run on development pushes and pull requests"
+    yield from docs_ci_errors(ci, branch)
     jobs = ci["jobs"]
     runtime = jobs["runtime-consumer"]
     if set(runtime["strategy"]["matrix"]["java-version"]) != {"8", "11", "17", "21", "25"}:
@@ -178,7 +225,6 @@ def ci_errors(branch):
     required = {
         "verification-integrity": ["git merge-base", "check-verification-integrity.py --base"],
         "hidden-contract-regression": ["check-contract-tests.py", "spotless:check", "clean test", "--reports"],
-        "docs": ["check-project-baseline.py", "check-demo-articles.py", "check-project-policy.py", "check-change-policy.py"],
         "build": ["check-api-surface.py", "check-race-claims.py", "check-adopt-compile-contract.py --base"],
     }
     for name, markers in required.items():

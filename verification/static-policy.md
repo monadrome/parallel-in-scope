@@ -23,6 +23,14 @@ the current Maven coordinates and workflow steps rather than trying to implement
 or execute workflow expressions. Change the corresponding fixture and check together
 when a deliberate change replaces a protected boundary.
 
+The CI check expects unfiltered pull requests and development pushes. It compares
+three complete shell blocks in the docs job, including the merge base and script
+test discovery. Keep those commands in order, with the default shell and working
+directory. Review changes to the blocks alongside `DOCS_CHECKS`. The comparison
+ignores blank lines and comments. It cannot detect a skipped workflow from
+inside that workflow. Run `python3 scripts/check-project-policy.py` locally
+when editing CI.
+
 When a removed signature has a replacement that differs only by the
 project's doubled-l spelling, name both identifiers in the same new entry.
 Moving whole entries or deleting words does not count. Other matches are
