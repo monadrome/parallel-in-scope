@@ -74,9 +74,6 @@ class ImmediateResultFoldTest {
     void foldDispatchesOnceAndPropagatesTheHandlerExceptionUnchanged() {
         RuntimeException stored = new IllegalStateException("task");
         RuntimeException handlerFailure = new IllegalArgumentException("handler");
-        Function<Object, Integer> throwing = ignored -> {
-            throw handlerFailure;
-        };
         for (ImmediateResult<Integer> result : Arrays.asList(
                 ImmediateResult.succeeded(3),
                 ImmediateResult.<Integer>succeeded(null),
@@ -89,7 +86,18 @@ class ImmediateResultFoldTest {
                     failure -> calls.add(TaskTermination.Kind.FAILED),
                     reason -> calls.add(TaskTermination.Kind.CANCELLED));
             assertThat(calls).containsExactly(result.termination().kind());
-            assertThatThrownBy(() -> result.fold(throwing, throwing, throwing)).isSameAs(handlerFailure);
+
+            calls.clear();
+            Function<TaskTermination.Kind, Integer> throwing = kind -> {
+                calls.add(kind);
+                throw handlerFailure;
+            };
+            assertThatThrownBy(() -> result.fold(
+                            value -> throwing.apply(TaskTermination.Kind.SUCCESS),
+                            failure -> throwing.apply(TaskTermination.Kind.FAILED),
+                            reason -> throwing.apply(TaskTermination.Kind.CANCELLED)))
+                    .isSameAs(handlerFailure);
+            assertThat(calls).containsExactly(result.termination().kind());
         }
     }
 
