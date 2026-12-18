@@ -85,8 +85,12 @@ TaskBatchResult<Score> scores = global.par(ParId.of("cpu")).map(
 这个选择对池子的每次提交都生效，包括窗口补位。执行完上一项的线程可能还没回到队列就提交了下一项，
 所以单线程池即使设了 `parallelism(1)` 也可能拒绝补位。
 
-尽量让池外的调用方等待，给子任务留出执行线程。比如整批成功后只需做一次汇总，可以从池外调用
-`mapAndCombine`。集成测试里可检查[等待报告](reference/diagnostics.md)。
+让池外的调用方等待，给子任务留出执行线程。如果整批成功后只需做一次汇总，可以从池外调用
+[`mapAndCombine`](#batch-combine)，把汇总任务交给另一个带缓冲队列的线程池。
+最后一个元素所在的线程可能还没回到池里就提交了汇总任务。若两者共用一个单线程直接交接池，
+即使所有元素都已成功，汇总任务仍可能得到 `SUBMISSION_REJECTED`。
+即使配置了 `CallerRunsPolicy`，汇总任务的保护机制也会拒绝在提交线程上直接执行。
+集成测试里可检查[等待报告](reference/diagnostics.md)。
 
 ### 用 `AWAIT_ALL` 等待每个元素 <a id="join-policy"></a>
 

@@ -24,10 +24,10 @@ mvn -Pspotbugs -Dmaven.test.skip=true verify
 Full report without failing the build:
 
 ```bash
-mvn -Pspotbugs -Dspotbugs.threshold=Low -Dmaven.test.skip=true spotbugs:spotbugs
+mvn -Pspotbugs -pl core -Dspotbugs.threshold=Low -Dmaven.test.skip=true compile com.github.spotbugs:spotbugs-maven-plugin:spotbugs
 ```
 
-The report is written to `target/spotbugsXml.xml`. Triage a new finding before
+The report is written to `core/target/spotbugsXml.xml`. Triage a new finding before
 adding an exclusion; the
 baseline file is for reviewed false positives only, not for silencing whole
 detector families.
@@ -35,8 +35,6 @@ detector families.
 ## Why it is not a required gate
 
 Error Prone covers the compile-time bug patterns this library relies on. The
-SpotBugs high-priority findings on the current tree are the two reviewed
-false positives above, so making the profile mandatory would add a build step
-without a confirmed incremental defect. Keep the profile for periodic audits and
-promote it to CI only after a scan finds a real high-priority defect that Error
-Prone missed.
+high-priority scan found no additional defect after the reviewed exclusion.
+Keep the profile for periodic audits and promote it to CI only after a scan
+finds a real high-priority defect that Error Prone missed.
