@@ -107,16 +107,42 @@ jobs:
           metadata_url="https://central.sonatype.com/repository/maven-snapshots/${group_path}/${artifact_id}/${version}/maven-metadata.xml"
           echo "Reading $metadata_url"
 
-          last_updated=""
-          if metadata="$(curl -fsS --max-time 30 "$metadata_url")"; then
-            last_updated="$(printf '%s' "$metadata" | grep -o '<lastUpdated>[0-9]\{14\}' | grep -o '[0-9]\{14\}' | head -1 || true)"
-          fi
+          metadata="$(mktemp)"
+          trap 'rm -f "$metadata"' EXIT
+          status="$(curl -sS --max-time 30 --output "$metadata" --write-out '%{http_code}' "$metadata_url")"
+          case "$status" in
+            404)
+              echo "publish=yes" >> "$GITHUB_OUTPUT"
+              echo "::notice::Central serves no $version yet. Publishing."
+              exit 0
+              ;;
+            200) ;;
+            *)
+              echo "::error::Cannot determine the latest publication (Central HTTP $status)."
+              exit 1
+              ;;
+          esac
 
-          if [ -z "$last_updated" ]; then
-            echo "publish=yes" >> "$GITHUB_OUTPUT"
-            echo "::notice::Central serves no $version yet; publishing."
-            exit 0
-          fi
+          # A malformed response or a different coordinate cannot establish publication time.
+          last_updated="$(python3 - "$metadata" "$group_id" "$artifact_id" "$version" <<'PYTHON'
+          import datetime
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path, group, artifact, version = sys.argv[1:]
+          root = ET.parse(path).getroot()
+          for field, expected in (("groupId", group), ("artifactId", artifact), ("version", version)):
+              if root.tag != "metadata" or [node.text for node in root.findall(field)] != [expected]:
+                  sys.exit(f"::error::Unexpected {field} in Central metadata.")
+          stamps = root.findall("versioning/lastUpdated")
+          if len(stamps) != 1 or not re.fullmatch(r"[0-9]{14}", stamps[0].text or ""):
+              sys.exit("::error::Expected a single UTC lastUpdated in Central metadata.")
+          stamp = stamps[0].text
+          datetime.datetime.strptime(stamp, "%Y%m%d%H%M%S")
+          print(stamp)
+          PYTHON
+          )"
 
           head_stamp="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)"
           head_day="${head_stamp:0:8}"

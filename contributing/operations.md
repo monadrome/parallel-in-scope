@@ -12,8 +12,11 @@ Read only the section matching the operation. This is not authorization to relea
 - Preserve the snapshot publishing policy: pushes to `dev/v0.7.0`, the
   every-three-days scheduled Snapshot run, and manual Snapshot runs consult
   Central metadata and publish only when no snapshot exists or the branch tip's
-  UTC date is later than the last publication's UTC date. Verify the library and demo before
-  deploying. The schedule lives in `.github/workflows/snapshot.yml`; GitHub
+  UTC date is later than the last publication's UTC date. Only a completed HTTP
+  404 establishes absence. A 200 response must identify the requested Maven
+  coordinates and supply a single valid UTC `lastUpdated`. Fail the gate without
+  authorizing deployment on any other result, including transport errors.
+  Verify the library and demo before deploying. The schedule lives in `.github/workflows/snapshot.yml`; GitHub
   fires `schedule` only from the default branch's copy of that file, so opening
   a development line or changing the workflow includes syncing that copy on
   `main` -- a maintainer action outside the development line. A matching
