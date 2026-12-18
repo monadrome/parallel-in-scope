@@ -269,9 +269,10 @@ def unreleased(revision: str) -> list[tuple[str, ...]]:
 
 def new_unreleased_entries(base: str) -> list[tuple[str, ...]]:
     previous = unreleased(base)
+    previous_text = " " + " ".join(word for entry in previous for word in entry) + " "
     entries = []
     for paragraph in unreleased("HEAD"):
-        if paragraph in previous:
+        if " " + " ".join(paragraph) + " " in previous_text:
             continue
         # A subsequence of an older entry is only deletion or reflow.
         for old in previous:

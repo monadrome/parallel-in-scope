@@ -289,6 +289,14 @@ class MainTest(unittest.TestCase):
         self.commit("reorder")
         self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
 
+    def test_joining_existing_bullets_is_not_new_content(self):
+        start = "## [Unreleased]\n\n"
+        self.write("CHANGELOG.md", start + "- First change\n- Second change\n")
+        self.base = self.commit("baseline")
+        self.write("CHANGELOG.md", start + "- First change, Second change\n")
+        self.commit("combine")
+        self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
+
     def test_respelled_identifiers_require_a_mapping(self):
         removed = ["fixture.Api: public boolean isCanceled()"]
         added = ["fixture.Api: public boolean isCancelled()"]

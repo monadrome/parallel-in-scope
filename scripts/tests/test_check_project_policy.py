@@ -40,6 +40,9 @@ class ProjectPolicyTest(unittest.TestCase):
             (".github/workflows/snapshot.yml", 'mvn -B -ntp clean install', '# mvn -B -ntp clean install', "snapshot"),
             (".github/workflows/ci.yml", 'name: Verify Java declarations, public examples and compiler diagnostics',
              "name: Compiler\n        if: github.event_name == 'pull_request'", "push"),
+            (".github/workflows/ci.yml", "  build:\n", "  build:\n    if: github.event_name == 'pull_request'\n", "push"),
+            (".github/workflows/snapshot.yml", "Verify the library and the demo\n        if: steps.gate.outputs.publish == 'yes'",
+             "Verify the library and the demo\n        if: steps.gate.outputs.publish == 'no'", "snapshot"),
             (".github/workflows/ci.yml", "8, 11, 17", "8, 17", "JDK matrix"),
             (".github/workflows/snapshot.yml", "steps.deploy.outcome", "steps.gate.outcome", "snapshot"),
             ("mkdocs/mkdocs.yml", "locale: zh", "locale: lost", "Chinese builds"),
@@ -178,13 +181,16 @@ class ChangePolicyTest(unittest.TestCase):
 
     def test_interrupt_branches_varargs_and_parameter_annotations(self):
         branch = "class C { void m() { if (flag) { %s } else { %s } } }"
+        switch = "class C { void m(int i) { switch(i) { case 1: %s break; case 2: %s break; } } }"
         action = "thread.interrupt();"
         method = "public class C { public void m(%s names) {} }"
         routes = change["java_routes"]({
             "branch": (branch % (action, ""), branch % ("", action)),
+            "switch": (switch % (action, ""), switch % ("", action)),
             "nullable": (method % "@Nullable String", method % "String"),
             "varargs": (method % "String...", method % "String[]")})
         self.assertIn("primitive", routes["branch"])
+        self.assertIn("primitive", routes["switch"])
         self.assertIn("api", routes["nullable"])
         self.assertIn("api", routes["varargs"])
 
@@ -207,6 +213,17 @@ class ChangePolicyTest(unittest.TestCase):
             self.assertIn("ERROR", {level for level, _ in check(path, "", text)})
         self.assertIn("REVIEW", {level for level, _ in check("README.md", "", "Example canceled tasks.")})
         self.assertEqual(list(check("README.md", "", "Example cancelled tasks.")), [])
+
+    def test_retired_highest_number_is_reserved(self):
+        errors = change["history_errors"]
+        def history(command, *args):
+            if command == "log":
+                return "adr/0001-first.md\0adr/0002-retired.md\0"
+            self.assertEqual(command, "ls-tree")
+            return "adr/0001-first.md"
+        with patch.dict(errors.__globals__, git=history):
+            self.assertIn("expected next id 0003", " ".join(errors("old", "new", {"adr/0002-reused.md": "A"})))
+            self.assertEqual(list(errors("old", "new", {"adr/0003-fresh.md": "A"})), [])
 
     def test_accepted_adr_cannot_be_retired_or_change_status_in_isolation(self):
         errors = change["history_errors"]

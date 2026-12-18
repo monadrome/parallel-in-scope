@@ -680,6 +680,14 @@ class InfrastructureTest(TreeTest):
         self.assertEqual(code, 1)
         self.assertIn("3 MB loading limit", out)
 
+    def test_invalid_reviewed_exception_fails_the_command_even_without_a_finding(self):
+        base = self.tree("base", {})
+        head = self.tree("head", {})
+        with mock.patch.object(integrity, "REVIEWED_EXCEPTIONS", frozenset({("tests/test_example.py", "V9", "x")})):
+            code, _, err = self.run_check(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn("only V1 through V5", err)
+
     def test_exception_shape_rule_and_duplicate_checks(self):
         allowed = ("tests/test_example.py", "V2", "test_old")
         self.assertEqual(list(integrity.exception_errors([allowed])), [])
