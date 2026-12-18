@@ -65,6 +65,14 @@ class ProjectPolicyTest(unittest.TestCase):
                               *project["site_errors"](), *project["verification_errors"]()]
                 self.assertIn(message, "\n".join(errors))
 
+    def test_snapshot_accepts_optional_expression_delimiters(self):
+        workflow = project["config"](".github/workflows/snapshot.yml")
+        branch = workflow["on"]["push"]["branches"][0]
+        for step in project["steps"](workflow):
+            if "steps.gate.outputs.publish" in step.get("if", ""):
+                step["if"] = "${{ " + step["if"] + " }}"
+        self.assertEqual(list(project["snapshot_errors"](workflow, branch)), [])
+
     def test_mutations_apply_in_sequence_and_do_not_modify_the_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

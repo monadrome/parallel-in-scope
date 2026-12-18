@@ -198,6 +198,13 @@ def ci_errors(branch):
     yield from release_errors(workflows["release"])
 
 
+def condition(step):
+    value = step.get("if", "").strip()
+    if value.startswith("${{") and value.endswith("}}"):
+        value = value[3:-2].strip()
+    return re.sub(r"\s*==\s*", " == ", value)
+
+
 def snapshot_errors(snapshot, branch):
     triggers = snapshot["on"]
     if (branch not in triggers["push"]["branches"] or "workflow_dispatch" not in triggers
@@ -209,8 +216,8 @@ def snapshot_errors(snapshot, branch):
     gate = ids["gate"]
     deploy = ids["deploy"]
     publish_when = "steps.gate.outputs.publish == 'yes'"
-    if not ("lastUpdated" in executable(publish[gate]) and publish[deploy].get("if") == publish_when
-            and any(s.get("if") in (None, publish_when)
+    if not ("lastUpdated" in executable(publish[gate]) and condition(publish[deploy]) == publish_when
+            and any(condition(s) in ("", publish_when)
                     and "clean install" in executable(s) and "demo/pom.xml" in executable(s)
                     for s in publish[gate + 1:deploy])
             and any("steps.deploy.outcome" in str(s.get("env", {})) for s in publish[deploy + 1:])):

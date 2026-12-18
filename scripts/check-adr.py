@@ -88,7 +88,7 @@ def successor_errors(records):
         entries = set()
         for name, header in headers.items():
             for line in re.findall(r"(?m)^- " + field + r": (.*(?:\n  .*)*)", header):
-                line = re.sub(r"(?<!`)(`+)(?!`).*?\1(?!`)", "", line, flags=re.S)
+                line = re.sub(r"(?<!`)(`+)(?!`).*?\1(?!`)", " ", line, flags=re.S)
                 for target in re.findall(r"\]\((?:\./)?([0-9]{4}-[^)#]+\.md)(?:#[^)]*)?\)", line):
                     entries.add((name, target))
         return entries

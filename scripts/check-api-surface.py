@@ -267,12 +267,25 @@ def unreleased(revision: str) -> list[tuple[str, ...]]:
     return list(dict.fromkeys(paragraphs))
 
 
+def joins_whole_entries(paragraph, previous):
+    """Joining old bullets counts only when both endpoints are entry boundaries."""
+    for start in range(len(previous)):
+        pos = 0
+        for index in range(start, len(previous)):
+            entry = previous[index]
+            if paragraph[pos:pos + len(entry)] != entry:
+                break
+            pos += len(entry)
+            if pos == len(paragraph):
+                return True
+    return False
+
+
 def new_unreleased_entries(base: str) -> list[tuple[str, ...]]:
     previous = unreleased(base)
-    previous_text = " " + " ".join(word for entry in previous for word in entry) + " "
     entries = []
     for paragraph in unreleased("HEAD"):
-        if " " + " ".join(paragraph) + " " in previous_text:
+        if joins_whole_entries(paragraph, previous):
             continue
         # A subsequence of an older entry is only deletion or reflow.
         for old in previous:

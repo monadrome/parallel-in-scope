@@ -289,6 +289,15 @@ class MainTest(unittest.TestCase):
         self.commit("reorder")
         self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
 
+    def test_new_entry_can_overlap_parts_of_two_existing_bullets(self):
+        start = ("## [Unreleased]\n\n- The preview heading was Removed legacyMode\n"
+                 "- Use safeMode for new clients\n")
+        self.write("CHANGELOG.md", start)
+        self.base = self.commit("baseline")
+        self.write("CHANGELOG.md", start + "- Removed legacyMode. Use safeMode.\n")
+        self.commit("migration")
+        self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 0)
+
     def test_joining_existing_bullets_is_not_new_content(self):
         start = "## [Unreleased]\n\n"
         self.write("CHANGELOG.md", start + "- First change\n- Second change\n")
