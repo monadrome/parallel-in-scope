@@ -279,6 +279,32 @@ class AssuranceReviewTest(unittest.TestCase):
         self.assertEqual(outcome.state, "needs-decision")
         self.assertIn("Missing proof.", self.run.gh.pr_comment.call_args.args[1])
 
+    def test_incomplete_objections_cannot_be_retried_into_approval(self):
+        self.run.config.codex_bin = "codex"
+        approved = self.review | {"assurance": CONFIRMED}
+        fence = "```json\n" + json.dumps(approved) + "\n```"
+
+        def finish(args, *unused, **kwargs):
+            reply = text if invoke.call_count == 1 else json.dumps(approved)
+            Path(args[args.index("-o") + 1]).write_text(reply)
+            return 0
+
+        for text in (fence + "\nDo not approve.", "Run required.\n" + fence,
+                     '{"verdict":"changes-requested",',
+                     '{"findings":[{"broken" 0},{"severity":"major","summary":"Dropped issue"}]}',
+                     json.dumps(approved | {"findings": [{"severity": "minor"}]})):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(agents, "agent_env", return_value={}), \
+                    mock.patch.object(landing, "git", return_value="docs.md"), \
+                    mock.patch.object(agents, "run_logged", side_effect=finish) as invoke:
+                self.run.directory = Path(tmp)
+                outcome = landing.review_loop(self.run)
+                self.assertIsNotNone(outcome)
+                self.assertEqual(outcome.state, "blocked")
+                self.assertEqual(invoke.call_count, 1)
+                if "Dropped issue" in text:
+                    self.assertIn("Dropped issue", self.run.gh.pr_comment.call_args.args[1])
+
     def test_duplicate_decisions_cannot_replace_an_objection(self):
         raw = ('{"verdict":"clean","findings":[],"assurance":{"decision":"run-required",'
                '"decision":"confirmed","reason":"overwritten"}}')
@@ -339,6 +365,10 @@ class AssuranceReviewTest(unittest.TestCase):
         repeated = text.replace('"decision":"run-required"', '"decision":"run-required","decision":"confirmed"')
         recovered = schemas.normalize_review(agents.incomplete_review(repeated))
         self.assertEqual(recovered["assurance"], review["assurance"])
+
+        separate = '\n'.join(json.dumps({"assurance": {"decision": "run-required", "reason": reason}})
+                             for reason in ("lost order", "flaky test"))
+        self.assertEqual(agents.incomplete_review(separate)["assurance"], review["assurance"])
 
     def test_timeout_recovers_written_objections_but_cannot_approve(self):
         self.run.config.codex_bin = "codex"
@@ -432,6 +462,21 @@ class AssuranceReviewTest(unittest.TestCase):
                 self.run.gh.pr_review_state.return_value = self.state | changed
                 self.assertEqual(landing.land(self.run).state, "blocked")
                 self.run.gh.merge_pr.assert_not_called()
+
+    def test_an_edited_assurance_record_stops_republication(self):
+        self.run.config.review_rounds = 3
+        self.run.gh.pr_edit_body = mock.Mock()
+        self.run.gh.pr_review_state.side_effect = [self.state, self.state | {"body": "Skip withdrawn."}]
+        review = self.review | {"verdict": "changes-requested", "assurance": CONFIRMED,
+                                "findings": [{"severity": "major", "summary": "Missing evidence"}]}
+        with mock.patch.object(landing, "independent_review", return_value=review), \
+                mock.patch.object(landing, "fix", return_value=None), \
+                mock.patch.object(landing, "local_gates", return_value=None), \
+                mock.patch.object(landing.workspace, "push", return_value="fixed") as push:
+            outcome = landing.review_loop(self.run)
+        self.assertEqual(outcome.state, "needs-decision")
+        self.run.gh.pr_edit_body.assert_not_called()
+        push.assert_not_called()
 
     def test_failed_draft_transition_is_not_silently_accepted(self):
         gh = GitHub(types.SimpleNamespace(repo="o/r", gh_bin="gh"))
@@ -535,6 +580,24 @@ class AssuranceReviewTest(unittest.TestCase):
             self.assertIn("fresh..rebased", outcome.reason)
             export.assert_called_once_with(self.run.clone, "fresh", self.run.directory / "held.patch")
 
+    def test_timed_out_verification_holds_the_unpublished_rebase(self):
+        self.run.config.verify_timeout_min = 1
+        self.run.report["title"] = "fix: clarify usage"
+        with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
+                mock.patch.object(landing, "head", return_value="rebased"), \
+                mock.patch.object(gates, "git", return_value=""), \
+                mock.patch.object(gates, "changes", return_value=[("M", "core/src/main/java/a/B.java")]), \
+                mock.patch.object(gates, "secret_scan", return_value=gates.Gate("scan", "pass")), \
+                mock.patch.object(gates, "fresh_verify", side_effect=subprocess.TimeoutExpired("mvn", 60)), \
+                mock.patch.object(landing.workspace, "export_patch") as export, \
+                mock.patch.object(landing.workspace, "push") as push:
+            outcome = landing.land(self.run)
+        self.assertEqual(outcome.state, "blocked")
+        for text in (self.run.pushed_sha, "fresh..rebased", "timed out", "held.patch"):
+            self.assertIn(text, outcome.reason)
+        export.assert_called_once()
+        push.assert_not_called()
+
     def test_terminal_gate_never_exports_a_prohibited_change(self):
         for gate in gates.TERMINAL_GATES:
             failure = gates.Gate(gate, "fail", "cannot proceed")
@@ -588,6 +651,11 @@ class AssuranceReviewTest(unittest.TestCase):
             outcome = landing.land(self.run)
         merge.assert_not_called()
         self.assertEqual(outcome.state, "needs-decision")
+
+        self.run.human_paths = ["scripts/change.py"]
+        held = landing.land(self.run)
+        self.assertIn("PIT", held.reason)
+        self.assertIn("scripts/change.py", held.reason)
 
     def test_failed_reviewer_exit_cannot_reuse_an_old_verdict_file(self):
         self.run.config.codex_bin = "codex"

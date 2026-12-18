@@ -36,15 +36,23 @@ def open_pr(run: Run) -> Optional[Outcome]:
     return None
 
 
-def republish(run: Run) -> None:
+def fix_and_republish(run: Run, kind: str, details: str) -> Optional[Outcome]:
+    previous = render.pr_summary(run.report)
+    stop = fix(run, kind, details) or local_gates(run)
+    if stop:
+        return stop
+    if not published_review_matches(run, check_base=False, summary=previous):
+        return Outcome("needs-decision", "the published assurance record or PR head changed during the fix")
     run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
     run.gh.pr_edit_body(run.pr, render.pr_body(run.issue.number, run.report, run.gates, run.pit))
+    return None
 
 
-def published_review_matches(run: Run, *, check_base: bool) -> bool:
+def published_review_matches(run: Run, *, check_base: bool, summary: Optional[str] = None) -> bool:
     state = run.gh.pr_review_state(run.pr)
     # Treat edits as a handoff. Never feed arbitrary remote Markdown to an agent.
-    summary = render.pr_summary(run.report)
+    if summary is None:
+        summary = render.pr_summary(run.report)
     body = (state.get("body") or "").replace("\r\n", "\n")
     return (
         summary.startswith("assurance: SKIPPED")
@@ -79,10 +87,9 @@ def review_loop(run: Run, *, after_rebase: bool = False) -> Optional[Outcome]:
             return None
         if run.review_count >= run.config.review_rounds:
             return Outcome("blocked", f"{len(blocking)} blocking review findings remain after {run.review_count} rounds")
-        stop = fix(run, "independent review", render.findings_text(blocking)) or local_gates(run)
+        stop = fix_and_republish(run, "independent review", render.findings_text(blocking))
         if stop:
             return stop
-        republish(run)
 
 
 STRICT_JSON = ("\n\nYour previous answer could not be parsed. Reply with only the JSON object that the output schema "
@@ -104,9 +111,15 @@ def independent_review(run: Run) -> Optional[dict]:
         result = agents.codex_review(run.config, prompt + (STRICT_JSON if attempt else ""), schemas.REVIEW, run.clone,
                                      run.logs / f"review-{run.review_count}-{attempt}.log", run.config.review_timeout_min)
         review = schemas.normalize_review(result.output)
+        if review and review["assurance"]["decision"] == "run-required":
+            return review
+        if not result.ok and (result.objection or result.output.get("verdict") == "changes-requested"):
+            return {"verdict": "incomplete", "findings": (review or {}).get("findings", []),
+                    "notes": result.objection or "Changes requested in an incomplete review.",
+                    "assurance": {"decision": "unconfirmed", "reason": "An objection needs maintainer review."}}
         if review is None:
             continue
-        if result.ok or review["assurance"]["decision"] == "run-required":
+        if result.ok:
             return review
         if review["findings"]:
             review["assurance"] = {"decision": "unconfirmed", "reason": "The reviewer did not finish successfully."}
@@ -162,10 +175,9 @@ def ci_loop(run: Run) -> Optional[Outcome]:
         if attempt == run.config.ci_rounds:
             break
         details = "\n\n".join(f"Check `{c['name']}` failed. Log tail:\n{run.gh.failed_log(c['link'])}" for c in failed)
-        stop = fix(run, "CI", details) or local_gates(run)
+        stop = fix_and_republish(run, "CI", details)
         if stop:
             return stop
-        republish(run)
         stop = review_loop(run)
         if stop:
             return stop
@@ -197,6 +209,8 @@ def hold_rebase(run: Run, current: str, state: str, reason: str, *, prohibited: 
 def land(run: Run) -> Outcome:
     reasons = human_reasons(run)
     if reasons:
+        if any(g.name == "pit" and g.status == "pass" for g in run.gates):
+            reasons.append("a maintainer must verify PIT evidence against the final inputs")
         return Outcome("review", "; ".join(reasons))
     fresh_base = workspace.rebase_onto_base(run.config, run.clone, run.base_sha)
     if fresh_base is None:

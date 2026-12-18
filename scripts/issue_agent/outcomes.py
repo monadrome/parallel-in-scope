@@ -156,7 +156,7 @@ def interrupted_state(gh, data: dict) -> tuple:
     return "blocked", f"The runner stopped mid-run; PR #{data['pr']} is {pr_state.lower() or 'unknown'}.", pr_state == "OPEN"
 
 
-def recover(config, gh, issue: Issue, run_id: str) -> bool:
+def recover(config, gh, issue: Issue, run_id: str, claim_sha: str = "") -> bool:
     marker = find_marker(issue, "run", gh.login)
     data = marker[1] if marker else {}
     if data.get("run") != run_id:
@@ -170,11 +170,16 @@ def recover(config, gh, issue: Issue, run_id: str) -> bool:
         else:
             state, reason, confirmed_open = interrupted_state(gh, data)
             if state is None:
+                if claim_sha and not gh.holds_claim(issue.number, claim_sha):
+                    return False
                 attempts = int(data.get("attempts", 0)) + 1
                 post_run(gh, issue.number, run_id, "pr-open", [f"PR state unreadable ({attempts}/{PR_READ_ATTEMPTS}): {reason}"],
                          {**data, "attempts": attempts})
                 return False
             details, draft = [reason], confirmed_open
+    # A successor can claim the issue while the PR or local outcome is being read.
+    if claim_sha and not gh.holds_claim(issue.number, claim_sha):
+        return False
     settle(config, gh, issue.number, run_id, issue.labels, state, data, details, draft)
     return True
 
@@ -196,7 +201,7 @@ def sweep_claim(config, gh, number: int, claim: dict, issue: Optional[Issue], mi
     data = marker[1] if marker else {}
     if claim.get("run") and data.get("run") == claim["run"]:
         if local or labels.WORKING in issue.labels:
-            if not recover(config, gh, issue, claim["run"]):
+            if not recover(config, gh, issue, claim["run"], claim.get("sha", "")):
                 return True
         elif drafts(data.get("state"), data):
             gh.pr_to_draft(int(data["pr"]))

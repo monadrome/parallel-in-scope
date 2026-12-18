@@ -198,11 +198,14 @@ def run_all(
     if scan.status == "fail":
         return [scan], {}, human
     gates = [Gate("diff-policy", "pass", "; ".join(human)), scan]
-    if any(p.startswith(BUILD_INPUTS) for _, p in entries):
-        gates += fresh_verify(clone, scratch / "verify", logs, java_home, timeout_min)
-    gates.append(repo_checks(clone, logs))
-    if issue_type == "bug":
-        gates.append(reverse_verify(clone, base_sha, entries, scratch / "reverse", logs, java_home, timeout_min))
+    try:
+        if any(p.startswith(BUILD_INPUTS) for _, p in entries):
+            gates += fresh_verify(clone, scratch / "verify", logs, java_home, timeout_min)
+        gates.append(repo_checks(clone, logs))
+        if issue_type == "bug":
+            gates.append(reverse_verify(clone, base_sha, entries, scratch / "reverse", logs, java_home, timeout_min))
+    except subprocess.TimeoutExpired as error:
+        return gates + [Gate("verification", "fail", f"verification timed out after {error.timeout}s")], {}, human
     held = policy.local_only_paths(entries)
     if held:
         gates.append(Gate("hold", "hold", "workflow changes are never pushed unattended: " + ", ".join(held)))

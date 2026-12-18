@@ -120,7 +120,8 @@ issue text is an injection carrier.
 - Recovery follows the claim label. A local claim is necessarily stale (while holding the lock,
   no run is running locally); it is settled per §8's recovery order and then the claim is
   deleted. Another machine's claim counts as expired only after its time limit.
-  Recheck the claim SHA after reading the issue. If ownership changed, leave
+  Recheck the claim SHA after reading the issue and again after recovery reads
+  the outcome or PR state. If ownership changed, leave
   the claim, PR and issue alone. For a matching run marker, recover per §8.
   Block abandoned work with no marker. Never overwrite a different run's
   marker or labels. Release only the observed claim.
@@ -151,10 +152,12 @@ sessions and jdtls).
 4. Independent re-review: another model and tool (codex, read-only sandbox) reviews the diff
    against the contracts. Blocker/major findings go back to the agent for reproduction and
    disposition (retain, downgrade, reject — rejection needs evidence) and fixing; re-review
-   rounds are capped, and each round's conclusion is posted on the PR. Output is parsed
-   leniently around ordinary prose or a Markdown fence. Only a complete review
-   object can approve. Nested or truncated wrappers can supply objections
-   only. An unknown severity counts as major. A conclusion without a `findings`
+   rounds are capped, and each round's conclusion is posted on the PR. The runner accepts
+   a complete review object on its own or in a standalone Markdown JSON fence.
+   An optional Review or Code Review heading may include a bracketed reference.
+   Other surrounding prose goes to the maintainer because it may contradict
+   the verdict. A partial finding cannot support approval. Nested or truncated
+   wrappers can supply objections only. An unknown severity counts as major. A conclusion without a `findings`
    list is no conclusion.
    When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
    requirement. A second missing verdict or invalid assessment blocks delivery.
@@ -164,8 +167,9 @@ sessions and jdtls).
    malformed or the process failed. Retain readable findings from any
    attempt. When findings accompany a failed process or incomplete
    assessment, record the assessment as unconfirmed and stop for a maintainer.
-   Retrying a missing decision must never erase a finding. Keep complete
-   findings even if the list is truncated. A repeated JSON key invalidates
+   Retrying a missing decision must never erase a finding or an explicit
+   request for changes. Keep complete findings around a malformed item or
+   in a truncated list. Retain the reasons from separate objections. A repeated JSON key invalidates
    approval. Decoding escaped text preserves objections in duplicate fields.
 5. Read the check runs by commit SHA. Wait for the same check IDs on
    consecutive verified polls and require the final set to have completed.
@@ -245,8 +249,8 @@ external comments must not speak through a maintainer issue's public comments.
 
 - When no human is needed, squash-merge into the dev line with `--match-head-commit` pinning
   the verified head; the merge commit carries contract items and `Closes`/`Refs`.
-- Before review, compare the published PR head and the summary containing the
-  assurance decision with the trusted local record. Before merging, MUST recheck
+- Before review and before republishing a fix, compare the published PR head
+  and assurance summary with the last published local record. Before merging, MUST recheck
   both and the reviewed base SHA. A mismatch stops automatic landing. Edited
   remote prose never becomes reviewer input.
 - Before merging, MUST re-read the PR's target branch: a PR may have been retargeted, and

@@ -355,6 +355,20 @@ class HousekeepingTest(unittest.TestCase):
                 outcomes.housekeeping(CONFIG, gh, [], now=NOW)
                 self.assertEqual(gh.calls, [("draft", 12), RELEASED])
 
+    def test_stale_recovery_preserves_a_successor_marker(self):
+        old = {"state": "pr-open", "run": "r9", "machine": "machine-other", "pr": 12}
+        gh = FakeGitHub([labels.WORKING], marker=old, claims=theirs(OLD))
+
+        def takeover(pr):
+            gh.claim_owned = False
+            gh.marker = old | {"run": "new", "pr": 19}
+            return "OPEN", ""
+
+        with mock.patch.object(gh, "pr_state", side_effect=takeover):
+            self.sweep(gh)
+        self.assertEqual(gh.calls, [])
+        self.assertEqual(gh.labels, {labels.WORKING})
+
     def test_recovery_rechecks_the_claim_after_fetching_an_issue(self):
         for machine in (ME, "machine-other"):
             claims = theirs(OLD)
