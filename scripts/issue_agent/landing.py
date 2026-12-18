@@ -41,19 +41,24 @@ def republish(run: Run) -> None:
     run.gh.pr_edit_body(run.pr, render.pr_body(run.issue.number, run.report, run.gates, run.pit))
 
 
-def review_loop(run: Run) -> Optional[Outcome]:
+def review_loop(run: Run, *, after_rebase: bool = False) -> Optional[Outcome]:
     while True:
         run.review_count += 1
         review = independent_review(run)
         if review is None:
-            run.unresolved = ["the independent reviewer returned no verdict"]
-            return None
-        run.gh.pr_comment(run.pr, render.review_comment(run.review_count, run.pushed_sha, review))
-        blocking = schemas.blocking_findings(review)
+            return Outcome("blocked", "independent review or assurance assessment missing after retry")
+        comment = render.review_comment(run.review_count, run.base_sha, run.pushed_sha, run.config.codex_model, review)
+        run.gh.pr_comment(run.pr, comment)
         run.history.append(review)
+        if review["assurance"]["decision"] != "confirmed":
+            return Outcome("needs-decision", "the independent reviewer requires contract-derived verification")
+        blocking = schemas.blocking_findings(review)
         if not blocking:
-            run.unresolved = []
+            if review["verdict"] != "clean":
+                return Outcome("blocked", "the reviewer requested changes without a blocking finding")
             return None
+        if after_rebase:
+            return Outcome("blocked", "independent review found blocking issues after rebase")
         if run.review_count >= run.config.review_rounds:
             return Outcome("blocked", f"{len(blocking)} blocking review findings remain after {run.review_count} rounds")
         stop = fix(run, "independent review", render.findings_text(blocking)) or local_gates(run)
@@ -67,12 +72,13 @@ STRICT_JSON = ("\n\nYour previous answer could not be parsed. Reply with only th
 
 
 def independent_review(run: Run) -> Optional[dict]:
-    diffstat = git(run.clone, "diff", "--stat", f"{run.base_sha}..HEAD")
+    diffstat = git(run.clone, "diff", "--stat", f"{run.base_sha}..{run.pushed_sha}")
     prompt = agents.render("review", values(
         run,
         summary=run.report.get("summary") or "",
         contract_items=agents.joined(run.report.get("contract_items") or []),
         pit=pit_text(run),
+        head_sha=run.pushed_sha,
         diffstat=diffstat,
         previous=previous_rounds(run),
     ))
@@ -154,7 +160,7 @@ def land(run: Run) -> Outcome:
     fresh_base = workspace.rebase_onto_base(run.config, run.clone, run.base_sha)
     if fresh_base is None:
         return Outcome("review", f"rebasing onto {run.config.base_branch} conflicts; resolve and merge by hand")
-    if head(run) != run.pushed_sha:
+    if fresh_base != run.base_sha or head(run) != run.pushed_sha:
         run.base_sha = fresh_base
         failed = check_gates(run, check_pit=False)
         reasons = human_reasons(run)
@@ -162,6 +168,9 @@ def land(run: Run) -> Outcome:
             detail = "; ".join([f"{g.name}: {g.detail[:200]}" for g in failed] + reasons)
             return Outcome("review", f"after rebasing onto {run.config.base_branch}: {detail}")
         run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
+        stop = overdue(run) or review_loop(run, after_rebase=True)
+        if stop:
+            return stop
         state, _ = wait_ci(run, run.pushed_sha)
         if state != "green":
             return Outcome("review", f"CI is {state} after rebasing onto {run.config.base_branch}")

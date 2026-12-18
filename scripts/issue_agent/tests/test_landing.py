@@ -174,12 +174,15 @@ class BudgetCallSiteTest(unittest.TestCase):
         self.assertEqual(stop.state, "blocked")
 
 
+CONFIRMED = {"decision": "confirmed", "reason": "Only contributor guidance changed."}
+
+
 class ReviewRetryTest(unittest.TestCase):
     def test_an_unparseable_review_is_retried_once_with_a_strict_instruction(self):
         run = BudgetCallSiteTest().run_for(0.0)
         run.report = {"summary": "s", "contract_items": []}
         replies = [agents.AgentResult(False, {}, error="prose"),
-                   agents.AgentResult(True, {"verdict": "clean", "findings": [], "notes": ""})]
+                   agents.AgentResult(True, {"verdict": "clean", "findings": [], "notes": "", "assurance": CONFIRMED})]
         with mock.patch.object(landing, "git", return_value="1 file changed"), \
                 mock.patch.object(landing.agents, "codex_review", side_effect=replies) as review:
             verdict = landing.independent_review(run)
@@ -193,6 +196,90 @@ class ReviewRetryTest(unittest.TestCase):
         with mock.patch.object(landing, "git", return_value="x"), \
                 mock.patch.object(landing.agents, "codex_review", return_value=agents.AgentResult(False, {}, error="prose")):
             self.assertIsNone(landing.independent_review(run))
+
+
+class AssuranceReviewTest(unittest.TestCase):
+    def setUp(self):
+        self.run = BudgetCallSiteTest().run_for(0.0)
+        self.run.config.review_rounds = 3
+        self.run.config.codex_model = "review-model"
+        self.run.gh.pr_comment = mock.Mock()
+        self.run.base_sha = "a" * 40
+        self.run.pushed_sha = "b" * 40
+        self.run.report = {"summary": "assurance: SKIPPED for docs only, no runtime or evidence change."}
+        self.review = {"verdict": "clean", "findings": [], "notes": ""}
+        self.assessment = {"decision": "confirmed", "reason": "Only prose changed. The API and tests are unchanged."}
+
+    def execute_review(self, assessment=None):
+        if assessment is not None:
+            self.review["assurance"] = assessment
+        with mock.patch.object(landing, "git", return_value="docs.md"), \
+                mock.patch.object(landing.agents, "codex_review",
+                                  return_value=agents.AgentResult(True, self.review)) as self.reviewer:
+            return landing.review_loop(self.run)
+
+    def test_a_clean_verdict_alone_cannot_confirm_a_skip(self):
+        for assessment in (None, {}, self.assessment | {"reason": "  "}, self.assessment | {"reason": 1},
+                           self.assessment | {"decision": "maybe"}):
+            with self.subTest(assessment=assessment):
+                self.review.pop("assurance", None)
+                outcome = self.execute_review(assessment)
+                self.assertIsNotNone(outcome)
+                self.assertEqual(outcome.state, "blocked")
+                self.assertEqual(self.reviewer.call_count, 2)
+        self.run.gh.pr_comment.assert_not_called()
+
+    def test_objection_requires_a_human_even_with_no_findings(self):
+        outcome = self.execute_review({"decision": "run-required", "reason": "The change weakens evidence."})
+        self.assertIsNotNone(outcome)
+        self.assertEqual(outcome.state, "needs-decision")
+        self.assertEqual(self.reviewer.call_count, 1)
+        self.assertIn("run-required", self.run.gh.pr_comment.call_args.args[1])
+
+    def test_a_missing_rationale_does_not_erase_an_objection(self):
+        outcome = self.execute_review({"decision": "run-required"})
+        self.assertEqual(outcome.state, "needs-decision")
+        self.assertEqual(self.reviewer.call_count, 1)
+
+    def test_positive_assurance_does_not_override_changes_requested(self):
+        self.review["verdict"] = "changes-requested"
+        self.assertEqual(self.execute_review(self.assessment).state, "blocked")
+
+    def test_the_review_comment_records_the_exact_range_and_rationale(self):
+        self.assertIsNone(self.execute_review(self.assessment))
+        comment = self.run.gh.pr_comment.call_args.args[1]
+        self.assertIn(self.run.base_sha + ".." + self.run.pushed_sha, comment)
+        self.assertIn(self.run.config.codex_model, comment)
+        self.assertIn(self.assessment["reason"], comment)
+        self.assertIn("confirmed", comment)
+        self.assertIn(self.run.pushed_sha, self.reviewer.call_args.args[1])
+
+    def test_a_changed_range_loses_its_previous_review(self):
+        self.run.gh.holds_claim = mock.Mock(return_value=True)
+        self.run.gh.merge_pr = mock.Mock(return_value="c" * 40)
+        self.run.gh.pr_base = mock.Mock(return_value=self.run.config.base_branch)
+        self.run.gh.delete_branch = mock.Mock()
+        self.run.report["title"] = "docs: clarify usage"
+        with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
+                mock.patch.object(landing, "head", return_value="rebased"), \
+                mock.patch.object(landing, "check_gates", return_value=[]), \
+                mock.patch.object(landing.workspace, "push", return_value="rebased"), \
+                mock.patch.object(landing, "independent_review", return_value=None) as review, \
+                mock.patch.object(landing, "wait_ci", return_value=("green", [])):
+            outcome = landing.land(self.run)
+        review.assert_called_once_with(self.run)
+        self.assertEqual(outcome.state, "blocked")
+        self.run.gh.merge_pr.assert_not_called()
+
+    def test_failed_reviewer_exit_invalidates_parseable_output(self):
+        self.run.config.codex_bin = "codex"
+        self.run.config.state_dir = self.run.directory
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(agents, "agent_env", return_value={}), \
+                mock.patch.object(agents, "run_logged", return_value=1):
+            root = Path(tmp)
+            (root / "review.json").write_text('{"verdict":"clean","findings":[]}', encoding="utf-8")
+            result = agents.codex_review(self.run.config, "prompt", schemas.REVIEW, root, root / "review.log", 1)
+            self.assertFalse(result.ok)
 
 
 class TriageTickTest(unittest.TestCase):
@@ -221,16 +308,16 @@ class ReviewParsingTest(unittest.TestCase):
         self.assertIsNone(agents.parse_json_object("[1, 2]"))
 
     def test_unknown_severities_and_malformed_findings_block(self):
-        review = schemas.normalize_review({"verdict": "clean", "findings": [{"severity": "critical", "summary": "x"}, "loose"]})
+        review = schemas.normalize_review({"verdict": "clean", "assurance": CONFIRMED, "findings": [{"severity": "critical", "summary": "x"}, "loose"]})
         self.assertEqual([f["severity"] for f in review["findings"]], ["major", "major"])
         self.assertEqual(len(schemas.blocking_findings(review)), 2)
         self.assertIsNone(schemas.normalize_review({"verdict": "lgtm"}))
         self.assertIsNone(schemas.normalize_review(["not", "a", "dict"]))
 
     def test_a_verdict_without_a_findings_list_is_no_verdict(self):
-        self.assertIsNone(schemas.normalize_review({"verdict": "clean"}))
-        self.assertIsNone(schemas.normalize_review({"verdict": "clean", "findings": None}))
-        self.assertEqual(schemas.normalize_review({"verdict": "clean", "findings": []})["findings"], [])
+        self.assertIsNone(schemas.normalize_review({"verdict": "clean", "assurance": CONFIRMED}))
+        self.assertIsNone(schemas.normalize_review({"verdict": "clean", "assurance": CONFIRMED, "findings": None}))
+        self.assertEqual(schemas.normalize_review({"verdict": "clean", "assurance": CONFIRMED, "findings": []})["findings"], [])
 
 
 if __name__ == "__main__":

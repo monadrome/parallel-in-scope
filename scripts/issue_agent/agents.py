@@ -139,6 +139,8 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
         args += ["-m", config.codex_model]
     args.append(prompt)
     code = run_logged(args, log_path, cwd=cwd, env=agent_env(config), timeout=timeout_min * 60)
+    if code != 0:
+        return AgentResult(False, {}, error=f"codex exited {code}")
     try:
         output = parse_json_object(output_path.read_text(encoding="utf-8"))
     except OSError as error:

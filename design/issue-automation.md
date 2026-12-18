@@ -152,15 +152,17 @@ sessions and jdtls).
    leniently, because a provider may ignore the output schema and wrap JSON in a code block; an
    unknown severity counts as major, and a conclusion without a `findings` list is no conclusion.
    When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
-   requirement; still unparseable → to a human.
+   requirement. A second missing verdict or an invalid assurance assessment blocks
+   delivery. A nonzero reviewer exit invalidates even parseable output.
 5. CI: read check runs by commit SHA; the run is finished only when the check set is stable and
    all complete; failure logs go back to the agent, and re-review follows the fix. A workflow
    chained by `workflow_run` that appears later than other checks is outside the wait scope;
    this repository has none. Waiting on check suites instead was rejected: a suite that never
    runs would hang the wait.
-6. Rebase onto the dev line's latest before merging; on any change, rerun the gates (except
-   PIT, since the patch is unchanged) and CI. Conflicts, post-rerun gate failures, or
-   inconclusive conclusions all go to a human.
+6. Rebase onto the dev line's latest before merging. On a changed base or head, rerun
+   the gates (except PIT when the patch is unchanged), independent review and CI.
+   A clean verdict on the previous range cannot confirm the new one. Stop for a human
+   on conflict, post-rebase findings or inconclusive results.
 
 Three project gates are outside the runner, because their tooling belongs to each contributor's
 workflow rather than the repository (`contributing/delivery.md`):
@@ -169,9 +171,12 @@ workflow rather than the repository (`contributing/delivery.md`):
   (`sensitive`) before an implementation run is spent, and the implementing agent stops with `needs-decision` when its change is
   run required. Otherwise its first commit body and the start of its summary carry the
   `assurance: SKIPPED` disposition, so the PR description and the squash commit keep it after
-  truncation. The independent re-review reports a missing or incomplete line, a skip it cannot
-  establish, or a run-required condition as `major`; the agent cannot downgrade or reject such a
-  finding and stops with `needs-decision`. Giving the runner its own contract-derived run was
+  truncation. The independent reviewer MUST assess the entire diff and explicitly
+  confirm eligibility with a reason. The PR comment records the reviewer, base and
+  head, decision and rationale. A clean finding list alone cannot establish eligibility.
+  Missing or incomplete records, a reviewer objection or a required run result in
+  `run-required` and `needs-decision`. The runner MUST NOT merge or let the implementing
+  agent downgrade that decision. Giving the runner its own contract-derived run was
   rejected for now: it would bring the assurance tooling back into the repository. Reverse by
   adding that run to a contributor workflow the runner invokes and narrowing the triage rule.
 - Refactoring review: the runner does not run it, and the agent's report says so. Runner PRs

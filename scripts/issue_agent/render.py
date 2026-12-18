@@ -117,9 +117,20 @@ def squash_body(number: int, report: Mapping) -> str:
     return "\n\n".join(parts)
 
 
-def review_comment(round_number: int, head: str, review: Mapping) -> str:
+def review_comment(round_number: int, base: str, head: str, model: str, review: Mapping) -> str:
     findings = review.get("findings") or []
-    lines = [f"### Independent review, round {round_number} (`{head[:12]}`)", "", f"Verdict: **{review.get('verdict')}**", ""]
+    assessment = review["assurance"]
+    reviewer = f"Codex (requested `{cell(model)}`)" if model else "Codex"
+    lines = [
+        f"### Independent review, round {round_number}",
+        "",
+        f"{reviewer} reviewed `{base}..{head}`.",
+        f"Verdict: **{review['verdict']}**",
+        "",
+        f"Assurance skip **{assessment['decision']}**",
+        sanitize(assessment["reason"], 1500),
+        "",
+    ]
     for finding in findings:
         lines.append(f"- **{finding.get('severity')}** `{cell(finding.get('file') or '')}`: {sanitize(finding.get('summary') or '', 800)}")
         if finding.get("evidence"):
