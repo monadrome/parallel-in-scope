@@ -83,6 +83,36 @@ class BatchRaceKTest {
         return runtime.par(ParId.of("pool"));
     }
 
+    @Test
+    void winnersFollowAcceptanceOrderWhileResultsKeepInputOrder() throws Exception {
+        SettleSignallingExecutor ordered = new SettleSignallingExecutor(Executors.newFixedThreadPool(2), 2);
+        pool = ordered;
+        ParId id = ParId.of("pool");
+        runtime = ParRuntime.builder().register(id, ordered).build();
+
+        BatchRaceResult<String> race = runtime.par(id)
+                .raceK(
+                        2,
+                        Arrays.asList("a", "b"),
+                        value -> {
+                            if ("b".equals(value)) {
+                                ordered.markCurrentRun();
+                            } else {
+                                // Wait for B's settlement listeners, not just the return of B's mapper.
+                                SettleSignallingExecutor.await(ordered.markedRunReturned());
+                            }
+                            return value;
+                        },
+                        BatchOptions.timeout("reverse-acceptance", TIMEOUT).parallelism(2));
+
+        TerminationAssertions.assertScopeSucceeded(race.termination());
+        assertThat(race.winnerIndices()).containsExactly(1, 0);
+        assertThat(race.winnerValuesOrThrow()).containsExactly("b", "a");
+        assertThat(race.results()).hasSize(2);
+        assertThat(race.results().get(0).valueOrThrow()).isEqualTo("a");
+        assertThat(race.results().get(1).valueOrThrow()).isEqualTo("b");
+    }
+
     /** Two of three replicas answer; the third is interrupted and the race succeeds. */
     @Test
     void theKthSuccessWinsAndInterruptsTheRunningLoser() {

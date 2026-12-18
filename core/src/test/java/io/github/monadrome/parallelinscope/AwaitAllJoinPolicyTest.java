@@ -242,6 +242,41 @@ class AwaitAllJoinPolicyTest {
     }
 
     @Test
+    void firstDeclaredDirectCancellationWinsOverAnEarlierSiblingAndLaterRequest() {
+        runtime = ParRuntime.builder().build();
+        SettableFuture<String> first = SettableFuture.create();
+        SettableFuture<String> second = SettableFuture.create();
+        SettableFuture<String> pending = SettableFuture.create();
+        SettableFuture<Void> request = SettableFuture.create();
+        TaskKey<String> last = TaskKey.named("pending");
+        TaskGroup<Void> group = runtime.groupDraft("cancellation-order", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .cancelOn(request)
+                .adopt(M0, first)
+                .adopt(M1, second)
+                .adopt(last, pending)
+                .submitAll();
+
+        assertThat(second.cancel(false)).isTrue();
+        assertThat(first.cancel(false)).isTrue();
+        // Keep the group open so the request actually cancels the remaining member.
+        assertThat(pending.isDone()).isFalse();
+        assertThat(request.set(null)).isTrue();
+        TaskGroupResult<Void> result = group.finish();
+
+        assertThat(pending.isCancelled()).isTrue();
+        TerminationAssertions.assertCancelled(
+                result.resultOf(M0).termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        TerminationAssertions.assertCancelled(
+                result.resultOf(M1).termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
+        TerminationAssertions.assertCancelled(
+                result.resultOf(last).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+        TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.CANCELLED_BY_MEMBER);
+        assertThat(verifyNotNull(result.termination().cancellationReason()).source())
+                .isEqualTo("m0");
+    }
+
+    @Test
     void twoMemberFailuresNameTheFirstInDeclarationOrderWhicheverSettledFirst() {
         runtime = ParRuntime.builder().build();
         SettableFuture<String> first = SettableFuture.create();

@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
 /** {@code ImmediateResult.successful()} and the exhaustive {@code fold} consumer. */
@@ -65,6 +68,29 @@ class ImmediateResultFoldTest {
                 .containsEntry("SUBMISSION_REJECTED", "failed")
                 .containsEntry("CANCELLED", "cancelled")
                 .hasSize(2 + FailureCause.Kind.values().length);
+    }
+
+    @Test
+    void foldDispatchesOnceAndPropagatesTheHandlerExceptionUnchanged() {
+        RuntimeException stored = new IllegalStateException("task");
+        RuntimeException handlerFailure = new IllegalArgumentException("handler");
+        Function<Object, Integer> throwing = ignored -> {
+            throw handlerFailure;
+        };
+        for (ImmediateResult<Integer> result : Arrays.asList(
+                ImmediateResult.succeeded(3),
+                ImmediateResult.<Integer>succeeded(null),
+                ImmediateResult.<Integer>failed(FailureCause.userCodeFailure(stored)),
+                ImmediateResult.<Integer>failed(FailureCause.submissionRejected(stored)),
+                ImmediateResult.<Integer>cancelled(CancellationReason.cancelledByCaller(), stored))) {
+            List<TaskTermination.Kind> calls = new ArrayList<>();
+            result.fold(
+                    value -> calls.add(TaskTermination.Kind.SUCCESS),
+                    failure -> calls.add(TaskTermination.Kind.FAILED),
+                    reason -> calls.add(TaskTermination.Kind.CANCELLED));
+            assertThat(calls).containsExactly(result.termination().kind());
+            assertThatThrownBy(() -> result.fold(throwing, throwing, throwing)).isSameAs(handlerFailure);
+        }
     }
 
     @Test

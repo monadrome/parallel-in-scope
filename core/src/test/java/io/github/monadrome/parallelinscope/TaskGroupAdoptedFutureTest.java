@@ -586,6 +586,38 @@ class TaskGroupAdoptedFutureTest {
     }
 
     @Test
+    void rejectedDuplicateStillAllowsAnEqualButDistinctSourceOnTheSameDraft() {
+        class EqualSource extends ForwardingListenableFuture.SimpleForwardingListenableFuture<String> {
+            EqualSource(String value) {
+                super(Futures.immediateFuture(value));
+            }
+
+            @Override
+            public boolean equals(Object other) {
+                return other instanceof EqualSource;
+            }
+
+            @Override
+            public int hashCode() {
+                return 1;
+            }
+        }
+
+        EqualSource first = new EqualSource("left");
+        EqualSource second = new EqualSource("right");
+        assertThat(first).isNotSameAs(second).isEqualTo(second);
+        try (ParRuntime runtime = ParRuntime.builder().build()) {
+            GroupStep draft = runtime.group("identity", TIMEOUT).adopt(FIRST, first);
+            assertThatThrownBy(() -> draft.adopt(SECOND, first)).isInstanceOf(IllegalArgumentException.class);
+
+            GroupValues values = draft.adopt(SECOND, second).runAll().valuesOrThrow();
+            assertThat(values.size()).isEqualTo(2);
+            assertThat(values.valueOf(FIRST)).isEqualTo("left");
+            assertThat(values.valueOf(SECOND)).isEqualTo("right");
+        }
+    }
+
+    @Test
     void declarationsRejectReusedSourcesForeignProducersAndNulls() {
         ParRuntime runtime = runtime(pool(1));
         ParRuntime other = runtime(pool(1));
