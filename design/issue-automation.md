@@ -156,11 +156,12 @@ sessions and jdtls).
    a complete review object on its own or in a standalone Markdown JSON fence.
    An optional Review or Code Review heading may include a bracketed reference.
    Other surrounding prose goes to the maintainer because it may contradict
-   the verdict. A partial finding cannot support approval. Nested or truncated
-   wrappers can supply objections only. An unknown severity counts as major. A conclusion without a `findings`
+   the verdict. Keep readable notes from malformed replies for the same
+   reason and stop for a maintainer. A partial finding cannot support approval.
+   Nested or truncated wrappers can supply objections only. An unknown severity counts as major. A conclusion without a `findings`
    list is no conclusion.
-   When the re-review output cannot be parsed into a conclusion, retry once with a "JSON only"
-   requirement. A second missing verdict or invalid assessment blocks delivery.
+   If a reply has no usable conclusion, finding, objection or readable notes,
+   retry once with a "JSON only" requirement. A second missing verdict or invalid assessment blocks delivery.
    A timeout or nonzero reviewer exit cannot approve a change. After process
    cleanup, inspect any reply from that attempt. Preserve any explicit
    `run-required` objection from this attempt, even when the envelope is
@@ -249,9 +250,12 @@ external comments must not speak through a maintainer issue's public comments.
 
 - When no human is needed, squash-merge into the dev line with `--match-head-commit` pinning
   the verified head; the merge commit carries contract items and `Closes`/`Refs`.
-- Before review and before republishing a fix, compare the published PR head
-  and assurance summary with the last published local record. Before merging, MUST recheck
-  both and the reviewed base SHA. A mismatch stops automatic landing. Edited
+- Before review and before reporting a confirmation, compare the published PR
+  head and assurance summary with the last published local record. Before
+  replacing a PR description during a fix, check the entire previous body
+  both before and after pushing. If the remote record cannot be read before
+  pushing a rebase, hold the unpublished range. Before merging, MUST recheck
+  the head, assurance summary and reviewed base SHA. A mismatch stops automatic landing. Edited
   remote prose never becomes reviewer input.
 - Before merging, MUST re-read the PR's target branch: a PR may have been retargeted, and
   anything other than the current dev line refuses the merge. A window remains between reading

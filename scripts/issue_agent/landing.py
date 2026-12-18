@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import time
 from typing import List, Optional
 
@@ -37,16 +38,16 @@ def open_pr(run: Run) -> Optional[Outcome]:
 
 
 def fix_and_republish(run: Run, kind: str, details: str) -> Optional[Outcome]:
-    previous = render.pr_summary(run.report)
+    previous = render.pr_body(run.issue.number, run.report, run.gates, run.pit)
     stop = fix(run, kind, details) or local_gates(run)
     if stop:
         return stop
-    if not published_review_matches(run, check_base=False, summary=previous):
+    if not published_review_matches(run, check_base=False, previous=previous):
         return Outcome("needs-decision", "the published assurance record or PR head changed during the fix")
     if not run.gh.holds_claim(run.issue.number, run.claim_sha):
         return Outcome("blocked", "this run lost its claim during the fix")
     run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
-    if not published_review_matches(run, check_base=False, summary=previous):
+    if not published_review_matches(run, check_base=False, previous=previous):
         return Outcome("needs-decision", "the published assurance record or PR head changed during the push")
     if not run.gh.holds_claim(run.issue.number, run.claim_sha):
         return Outcome("blocked", "this run lost its claim during the push")
@@ -54,15 +55,18 @@ def fix_and_republish(run: Run, kind: str, details: str) -> Optional[Outcome]:
     return None
 
 
-def published_review_matches(run: Run, *, check_base: bool, summary: Optional[str] = None) -> bool:
+def published_review_matches(run: Run, *, check_base: bool, previous: Optional[str] = None) -> bool:
     state = run.gh.pr_review_state(run.pr)
-    # Treat edits as a handoff. Never feed arbitrary remote Markdown to an agent.
-    if summary is None:
-        summary = render.pr_summary(run.report)
+    # Before replacing the body, protect edits anywhere in the prior publication.
     body = (state.get("body") or "").replace("\r\n", "\n")
+    if previous is not None:
+        matches = body == previous.replace("\r\n", "\n")
+    else:
+        summary = render.pr_summary(run.report)
+        matches = summary.startswith("assurance: SKIPPED") and body.startswith(
+            f"## Summary\n\n{summary}\n\nContract items added or changed:")
     return (
-        summary.startswith("assurance: SKIPPED")
-        and body.startswith(f"## Summary\n\n{summary}\n\nContract items added or changed:")
+        matches
         and state.get("baseRefName") == run.config.base_branch
         and state.get("headRefOid") == run.pushed_sha
         and (not check_base or state.get("baseRefOid") == run.base_sha)
@@ -77,6 +81,10 @@ def review_loop(run: Run, *, after_rebase: bool = False) -> Optional[Outcome]:
         review = independent_review(run)
         if review is None:
             return Outcome("blocked", "independent review or assurance assessment missing after retry")
+        if review["assurance"]["decision"] == "confirmed" and not published_review_matches(
+                run, check_base=after_rebase):
+            review = {**review, "verdict": "incomplete", "assurance": {
+                "decision": "unconfirmed", "reason": "The published record changed during review."}}
         comment = render.review_comment(run.review_count, run.base_sha, run.pushed_sha, run.config.codex_model, review)
         run.gh.pr_comment(run.pr, comment)
         run.history.append(review)
@@ -121,7 +129,8 @@ def independent_review(run: Run) -> Optional[dict]:
             if result.objection:
                 review["notes"] = "\n".join(filter(None, (review["notes"], result.objection)))
             return review
-        if not result.ok and (result.objection or result.output.get("verdict") == "changes-requested"):
+        incomplete = not result.ok or review is None
+        if result.objection or (incomplete and result.output.get("verdict") == "changes-requested"):
             return {"verdict": "incomplete", "findings": (review or {}).get("findings", []),
                     "notes": result.objection or "Changes requested in an incomplete review.",
                     "assurance": {"decision": "unconfirmed", "reason": "An objection needs maintainer review."}}
@@ -240,9 +249,14 @@ def land(run: Run) -> Outcome:
             return hold_rebase(run, current, "needs-decision", "PIT evidence needs maintainer verification.")
         return Outcome("needs-decision", f"a maintainer must verify PIT evidence against {current}")
     if current != run.pushed_sha:
-        if not published_review_matches(run, check_base=True):
+        try:
+            matches = published_review_matches(run, check_base=True)
+            owned = matches and run.gh.holds_claim(run.issue.number, run.claim_sha)
+        except (CommandError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+            return hold_rebase(run, current, "blocked", f"Cannot verify the published range ({type(error).__name__}).")
+        if not matches:
             return hold_rebase(run, current, "needs-decision", "The published record changed during rebase.")
-        if not run.gh.holds_claim(run.issue.number, run.claim_sha):
+        if not owned:
             return hold_rebase(run, current, "blocked", "This run lost its claim during rebase.")
         run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
         stop = overdue(run) or review_loop(run, after_rebase=True)

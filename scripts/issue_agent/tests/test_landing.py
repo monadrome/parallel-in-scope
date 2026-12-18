@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from issue_agent import agents, gates, landing, pipeline, schemas, triage
+from issue_agent import agents, gates, landing, pipeline, render, schemas, triage
 from issue_agent.github import GitHub
 from issue_agent.issues import Issue
 from issue_agent.proc import CommandError
@@ -290,7 +290,14 @@ class AssuranceReviewTest(unittest.TestCase):
             return 0
 
         missing = {k: v for k, v in approved.items() if k != "notes"}
+        objection = approved | {"notes": "Wait for maintainer review."}
         for text in (fence + "\nDo not approve.", "Run required.\n" + fence,
+                     "Do not merge until {failure order} is verified.\n" + fence,
+                     json.dumps(approved | {"verdict": "changes-requested",
+                                            "assurance": {"decision": "confirmed", "reason": ""}}),
+                     json.dumps(objection | {"extra": True}), json.dumps(objection)[:-1],
+                     '{"findings":[{"details":[],"summary" "bad"},{"severity":"major","summary":"Dropped issue"}]}',
+                     '{"findings":[{"bad": ]},{"severity":"major","summary":"Dropped issue"}]}',
                      "Do not approve.\n" + json.dumps(missing),
                      '{"findings":[{"bad" 0,"text":"[x]"},{"severity":"major","summary":"Dropped issue"}]}',
                      '{"verdict":"changes-requested",',
@@ -305,6 +312,8 @@ class AssuranceReviewTest(unittest.TestCase):
                 self.assertIsNotNone(outcome)
                 self.assertEqual(outcome.state, "blocked")
                 self.assertEqual(invoke.call_count, 1)
+                if "Wait for maintainer" in text:
+                    self.assertIn("Wait for maintainer review.", self.run.gh.pr_comment.call_args.args[1])
                 if "Dropped issue" in text:
                     self.assertIn("Dropped issue", self.run.gh.pr_comment.call_args.args[1])
 
@@ -479,11 +488,16 @@ class AssuranceReviewTest(unittest.TestCase):
     def test_an_edited_assurance_record_stops_republication(self):
         self.run.config.review_rounds = 3
         self.run.gh.pr_edit_body = mock.Mock()
-        self.run.gh.pr_review_state.side_effect = [self.state, self.state | {"body": "Skip withdrawn."}]
+        original = self.state | {"body": render.pr_body(7, self.run.report, self.run.gates, self.run.pit)}
+        self.run.gh.pr_review_state.return_value = original
+
+        def withdraw(*args):
+            self.run.gh.pr_review_state.return_value = original | {"body": "Skip withdrawn."}
+
         review = self.review | {"verdict": "changes-requested", "assurance": CONFIRMED,
                                 "findings": [{"severity": "major", "summary": "Missing evidence"}]}
         with mock.patch.object(landing, "independent_review", return_value=review), \
-                mock.patch.object(landing, "fix", return_value=None), \
+                mock.patch.object(landing, "fix", side_effect=withdraw), \
                 mock.patch.object(landing, "local_gates", return_value=None), \
                 mock.patch.object(landing.workspace, "push", return_value="fixed") as push:
             outcome = landing.review_loop(self.run)
@@ -494,14 +508,22 @@ class AssuranceReviewTest(unittest.TestCase):
         for owned in (False, True):
             self.run.pushed_sha = self.state["headRefOid"]
             self.run.gh.holds_claim = mock.Mock(return_value=owned)
-            self.run.gh.pr_review_state.side_effect = [self.state, self.state | {
-                "headRefOid": "fixed", "body": "Skip withdrawn while pushing."}]
+            self.run.gh.pr_review_state.side_effect = [original, original | {
+                "headRefOid": "fixed", "body": original["body"] + "\nMaintainer comment inside the PR."}]
             with self.subTest(owned=owned), mock.patch.object(landing, "fix", return_value=None), \
                     mock.patch.object(landing, "local_gates", return_value=None), \
                     mock.patch.object(landing.workspace, "push", return_value="fixed") as push:
                 self.assertIsNotNone(landing.fix_and_republish(self.run, "CI", "failed"))
                 self.assertEqual(push.called, owned)
                 self.run.gh.pr_edit_body.assert_not_called()
+
+        self.run.pushed_sha = original["headRefOid"]
+        self.run.gh.pr_review_state.side_effect = [original, original | {"body": "Withdrawn during review."}]
+        self.run.gh.pr_comment.reset_mock()
+        with mock.patch.object(landing, "independent_review", return_value=self.review | {"assurance": CONFIRMED}):
+            self.assertIsNotNone(landing.review_loop(self.run))
+        for call in self.run.gh.pr_comment.call_args_list:
+            self.assertNotIn("skip **confirmed**", call.args[1])
 
     def test_failed_draft_transition_is_not_silently_accepted(self):
         gh = GitHub(types.SimpleNamespace(repo="o/r", gh_bin="gh"))
@@ -579,6 +601,18 @@ class AssuranceReviewTest(unittest.TestCase):
             push.assert_not_called()
             export.assert_called_once()
             self.assertIn("fresh..rebased", outcome.reason)
+
+        self.run.gh.pr_review_state.side_effect = CommandError(["gh"], subprocess.CompletedProcess([], 1, "", "offline"))
+        with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \
+                mock.patch.object(landing, "head", return_value="rebased"), \
+                mock.patch.object(landing, "check_gates", return_value=[]), \
+                mock.patch.object(landing.workspace, "push") as push, \
+                mock.patch.object(landing.workspace, "export_patch") as export:
+            outcome = landing.land(self.run)
+            self.assertEqual(outcome.state, "blocked")
+            self.assertIn("fresh..rebased", outcome.reason)
+            push.assert_not_called()
+            export.assert_called_once()
 
     def test_base_only_advance_cannot_reuse_head_ci(self):
         with mock.patch.object(landing.workspace, "rebase_onto_base", return_value="fresh"), \

@@ -157,9 +157,11 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
     except UnicodeError:
         return AgentResult(False, incomplete_review(raw.decode("utf-8", errors="replace")), error="invalid UTF-8")
     output = parse_json_object(text)
-    extra = review_prose(text) if output is not None else ""
+    extra = review_prose(text, parsed=output is not None)
     if not review_envelope(output):
-        return AgentResult(False, incomplete_review(text), error=f"{status} without a parseable verdict", objection=extra)
+        evidence = incomplete_review(text)
+        extra = "\n".join(filter(None, (extra, evidence.get("notes"))))
+        return AgentResult(False, evidence, error=f"{status} without a parseable verdict", objection=extra)
     # Readable prose may contain an objection. Keep it visible without trying to
     # infer approval or refusal from natural language.
     if extra:
@@ -169,11 +171,15 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
     return AgentResult(True, output)
 
 
-def review_prose(text: str) -> str:
-    prefix, suffix = text[:text.index("{")].strip(), text[text.rindex("}") + 1:].strip()
-    if suffix == "```":
-        prefix = re.sub(r"```(?:json)?$", "", prefix, flags=re.IGNORECASE).strip()
-        suffix = ""
+def review_prose(text: str, *, parsed: bool) -> str:
+    # Fence boundaries are independent of braces in the surrounding prose.
+    fence = standalone_fence(text)
+    if fence:
+        prefix, _, suffix = fence
+    elif parsed:
+        prefix, suffix = text[:text.index("{")].strip(), text[text.rindex("}") + 1:].strip()
+    else:
+        return ""
     heading = r'(?:#{1,6}[ \t]+)?(?:code[ \t]+)?review(?:[ \t]+"?\[[A-Za-z0-9_.-]+\]"?)?:?'
     if re.fullmatch(heading, prefix, re.IGNORECASE):
         prefix = ""
@@ -224,7 +230,7 @@ def incomplete_review(text: str) -> dict:
             if items:
                 evidence.setdefault("findings", []).extend(items)
             continue
-        if key not in ("assurance", "decision", "verdict"):
+        if key not in ("assurance", "decision", "verdict", "notes"):
             continue
         try:
             value, _ = decoder.raw_decode(text, field.end())
@@ -242,6 +248,8 @@ def incomplete_review(text: str) -> dict:
             if prior:
                 value = retain_values([("decision", "run-required"), ("reason", prior), ("reason", value.get("reason"))])
             evidence["assurance"] = value
+        if key == "notes" and isinstance(value, str) and value.strip():
+            evidence["notes"] = "\n".join(filter(None, (evidence.get("notes"), value)))
         if key == "verdict" and value == "changes-requested":
             evidence["verdict"] = value
         if key == "decision" and value == "run-required":
@@ -264,11 +272,10 @@ def complete_items(decoder: json.JSONDecoder, text: str, start: int) -> list:
         except ValueError:
             # Resume at a possible next object, without treating an incomplete
             # last object or the following top-level field as a finding.
-            tokens = re.finditer(r'"(?:[^"\\]|\\.)*"|,\s*(?=\{)|\]', text[start:])
-            boundary = next((m for m in tokens if not m[0].startswith('"')), None)
-            if not boundary or boundary[0] == "]":
+            boundary = next_finding(text, start)
+            if boundary is None:
                 break
-            start += boundary.start()
+            start = boundary
             delimiter = ","
             continue
         items.append(item)
@@ -276,6 +283,40 @@ def complete_items(decoder: json.JSONDecoder, text: str, start: int) -> list:
             start += 1
         delimiter = ","
     return items
+
+
+def next_finding(text: str, start: int) -> Optional[int]:
+    """Find the next object in this array, ignoring strings and inner arrays."""
+    arrays = objects = 0
+    for token in re.finditer(r'"(?:[^"\\]|\\.)*"|[{}\[\]]|,\s*(?=\{)', text[start:]):
+        mark = token[0][0]
+        if mark == "{":
+            objects += 1
+        elif mark == "}":
+            objects = max(0, objects - 1)
+        elif mark == "[":
+            arrays += 1
+        elif mark == "]":
+            if not arrays and not objects:
+                break
+            arrays = max(0, arrays - 1)
+        elif mark == "," and not arrays and not objects:
+            return start + token.start()
+    return None
+
+
+def standalone_fence(text: str):
+    # Only Markdown line endings delimit fences. JSON strings can contain U+2028.
+    lines = re.split(r"\r\n?|\n", text)
+    fences = [i for i, line in enumerate(lines) if re.match(r"^[ \t]*(?:`{3,}|~{3,})", line)]
+    if len(fences) != 2:
+        return None
+    opening, closing = fences
+    if (re.fullmatch(r" {0,3}```(?:json)?[ \t]*", lines[opening], re.IGNORECASE)
+            and re.fullmatch(r" {0,3}```[ \t]*", lines[closing])):
+        return ("\n".join(lines[:opening]).strip(), "\n".join(lines[opening + 1:closing]),
+                "\n".join(lines[closing + 1:]).strip())
+    return None
 
 
 def parse_json_object(text: str) -> Optional[dict]:
@@ -302,16 +343,12 @@ def parse_json_object(text: str) -> Optional[dict]:
         return depth == 0
 
     candidates = [text]
-    # Only Markdown line endings delimit fences. JSON strings can contain U+2028.
-    lines = re.split(r"\r\n?|\n", text)
-    fences = [i for i, line in enumerate(lines) if re.match(r"^[ \t]*(?:`{3,}|~{3,})", line)]
-    if len(fences) == 2:
-        opening, closing = fences
-        if (re.fullmatch(r" {0,3}```(?:json)?[ \t]*", lines[opening], re.IGNORECASE)
-                and re.fullmatch(r" {0,3}```[ \t]*", lines[closing])
-                and prose("\n".join(lines[:opening])) and prose("\n".join(lines[closing + 1:]))):
-            candidates.append("\n".join(lines[opening + 1:closing]))
-    elif not fences and "```" not in text and "~~~" not in text:
+    fence = standalone_fence(text)
+    if fence:
+        prefix, payload, suffix = fence
+        if prose(prefix) and prose(suffix):
+            candidates.append(payload)
+    elif "```" not in text and "~~~" not in text:
         start, end = text.find("{"), text.rfind("}")
         if 0 <= start < end and prose(text[:start]) and prose(text[end + 1:]):
             candidates.append(text[start:end + 1])
