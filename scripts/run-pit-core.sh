@@ -107,7 +107,7 @@ batch_classes() {
       printf '%s' "$package.Par,$package.Par\$1,$package.ParRuntime*,$package.SlidingWindowSubmitter*,$package.TaskSubmissions*,$package.SubmissionException*"
       ;;
     E)
-      printf '%s' "$package.Task,$package.TaskNode*,$package.ContextExecutors*,$package.TaskExecutionContext*,$package.ScopedCallable*,$package.FutureInspector*,$package.ExecutorRuntime*,$package.ExecutorWaitGraph*"
+      printf '%s' "$package.Task,$package.ContextExecutors*,$package.TaskExecutionContext*,$package.ScopedCallable*,$package.FutureInspector*,$package.ExecutorRuntime*,$package.ExecutorWaitGraph*"
       ;;
   esac
 }
