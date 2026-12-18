@@ -41,8 +41,7 @@ submission deferred until the join condition is met**:
   token), `TaskExecutionContext`, TTL snapshot, structural parent, observation, and the
   terminal future's creation and registration;
 - At join time (after all members converge successfully) only one thing happens: calling the
-  target executor's `execute()` on the already-prepared terminal future (wrapped in
-  `SubmissionScope`, outside the Group lock);
+  target executor's `execute()` on the already-prepared terminal future outside the Group lock;
 - Except for submission timing, the combine reuses all member mechanisms: cancellation
   cascading, deadline computation and escalation, rejection handling, `TokenOutcomes`
   attribution, observation snapshots (`TaskExitObservation`), and `retainUntilComplete()`.
@@ -126,13 +125,10 @@ Key points:
   (@Nullable, null when there is no combine); `members()` keeps containing only ordinary
   members;
 - `combineOptions` is `TaskOptions`, the same single-task option type members use: execution
-  behavior uses timeout/rejectEnqueue, consistent with members; a rejection records
+  it sets the timeout; a rejection records
   `SUBMISSION_REJECTED`, and if the target pool's rejection handler would execute inline
   (`CallerRunsPolicy` when saturated), the execution likewise does not run and records
-  `SUBMISSION_REJECTED` (the inline guard, §13). `rejectEnqueue` remains effective for combines:
-  the default `rejectEnqueue=false` lets `SubmissionAwareBlockingQueue` enqueue normally, with
-  the combine waiting in the queue for a worker; only an explicit refusal request hands its
-  fate to the rejection handler.
+  `SUBMISSION_REJECTED` (the inline guard, §13).
   Identity is the combine's declaration name. `TaskOptions` contains no name/listeners, so a
   combine cannot override the Group's name or cancellation policy through options (see
   [API and options](task-group-api-and-options.md#scope-options));
@@ -197,7 +193,7 @@ contract is allowed. The remaining candidates for the thread-pool path are rejec
 Two thread roles are therefore distinguished:
 
 1. **The convergence callback thread** (the last successful member's worker): performs only
-   framework actions — building the value view, wrapping `SubmissionScope`, calling
+   framework actions — building the value view and calling
    `executor.execute()` — bounded and free of user code;
 2. **A worker thread of the target `Par`**: the only thread running the user lambda;
    `TaskExecutionContext.current()`, TTL replay, and observation-snapshot publication behave

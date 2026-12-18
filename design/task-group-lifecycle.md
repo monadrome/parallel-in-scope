@@ -27,7 +27,6 @@ MultiTaskContext ─────────────────────
 TaskExecutionContext ─ created ─ queued ─ run ─ completed/event ─────
 
 Dynamic thread bindings
-SubmissionScope                    └─ executor.execute(...) ─┘
 TaskExecutionContext.current()                 └─ user callable ─┘
 
 Runtime-level observation (always on)
@@ -102,21 +101,13 @@ nests as `outer current -> member current -> outer current`.
 context and token explicitly. Installing the completed task as current would misidentify
 nested work in the observer as that task's structured child.
 
-### 4.6 SubmissionScope
-
-Each time a member actually calls the target executor's `execute`, the member unit is installed
-for that one call and restored in `finally`. Its
-lifecycle covers only one submission call — not queueing or task execution — and the restore is
-stack-wise, so a nested submission during inline execution after a rejection restores the outer
-unit.
-
-### 4.7 Executor-wait recording
+### 4.6 Executor-wait recording
 
 [Group waits](task-group-observability-and-verification.md#group-waits) belong to the
 owning runtime. Recording uses neither TTL nor a submitting-thread scope. No group TTL
 MUST be added.
 
-### 4.8 TTL boundaries
+### 4.7 TTL boundaries
 
 During group preparation, each library-executed member captures its own
 `TransmittableThreadLocal` snapshot before executor handoff. An adopted future keeps its
@@ -133,7 +124,7 @@ parent (also the waiter for executor waits), the cancellation token parent, and 
 ceiling. Group members prove these three are not always the same object, so the single
 package-private entry `MultiTaskContext.resolve(Resolution)` takes them as independent,
 order-free parameters: a `Resolution` carries the package-private carrier `UnitSpec` (name,
-requestedParallelism, timeout, rejectEnqueue) plus the task count, and unset
+requestedParallelism, timeout) plus the task count, and unset
 parent-derived values default from the structural parent — the cancellation parent to its
 token, the deadline ceiling to its deadline — while explicitly set values always win. A caller
 nesting under an enclosing scoped task therefore sets only the parent; a group member overrides

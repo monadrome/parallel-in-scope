@@ -35,8 +35,8 @@ TaskBatchResult<Result> result = par.map(items, this::process,
 对比向两个线程一次提交 20 项计算和设置 `parallelism(2)`。
 后者让其余任务在窗口外等候，仍由执行器选择执行线程。
 
-若要求池子拒绝入队，需要安装 `SubmissionAwareBlockingQueue` 并显式设置
-`rejectEnqueue(true)`。池子可以增开线程或调用拒绝处理器，固定池建满线程后只能走后者。
+要让整个池子直接交接任务，可使用 `SynchronousQueue`。没有线程接手时，池子会尝试扩容或调用拒绝处理器。
+单线程池补位时，上一项的工作线程可能还没准备好接手下一项。
 详见[滑动窗口](../../../../docs/zh/user-guide.md#submission-window)。
 
 ## I3. 何时用信号量 <a id="permits"></a>

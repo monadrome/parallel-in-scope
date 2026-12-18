@@ -7,6 +7,7 @@
 - Category: non-core
 - Supersedes: the same-repository reactor and version-synchronization parts of
   [ADR 0013](0013-standalone-blocking-queues-artifact.md)
+- Partially superseded by: [ADR 0018](0018-executor-owned-queue-admission.md) (core adapter and dependency)
 
 ## Context
 
@@ -24,12 +25,8 @@ standalone repository's `0.1.x` line.
 - Delete this repository's `blocking-queues/` module; the queue sources, tests, contract
   (`design/draining-queue-contract.md`), and release process belong solely to
   [monadrome/blocking-queues](https://github.com/monadrome/blocking-queues).
-- Core consumes the artifact as an ordinary external dependency: the parent POM's
-  `blocking-queues.version` property pins the version (currently `0.1.0`); an upgrade is a
-  deliberate dependency change following the dependency-audit route.
-- ADR 0013's artifact and package boundary decisions are unchanged: the coordinates
-  `io.github.monadrome:blocking-queues`, the package `io.github.monadrome.queues`, the artifact
-  must not depend on core, and `SubmissionAwareBlockingQueue` stays in core.
+- Core no longer ships an adapter or consumes the artifact ([ADR 0018](0018-executor-owned-queue-admission.md)).
+  The standalone artifact retains its coordinates and package.
 
 ## Alternatives Considered
 
@@ -44,7 +41,11 @@ standalone repository's `0.1.x` line.
 Positive: the queues return to a single source of truth; this repository's build, CI, and review
 scope no longer carry queue code; each artifact releases at its own cadence.
 
-Costs: `mvn test` no longer runs the queue tests (they run in the standalone repository); core
-consuming a queue fix waits for a standalone-repository release followed by a
-`blocking-queues.version` upgrade; this repository's documentation links to the queue contract
+Costs: `mvn test` no longer runs the queue tests (they run in the standalone repository).
+this repository's documentation links to the queue contract
 become cross-repository absolute links.
+
+## History
+
+On 2026-12-18, ADR 0018 replaced the original decision to pin the queue dependency in
+the parent POM and retain the adapter in core.

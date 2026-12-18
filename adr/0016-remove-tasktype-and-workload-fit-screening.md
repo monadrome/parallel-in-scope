@@ -12,6 +12,7 @@
   per entry (2026-10-30), both [retired](../design/decision-log.md#workload-screening). Also the
   `TaskType` declaration in [ADR 0001](0001-layered-cartesian-concurrency-testing.md) (its decision rule and L1 row); the
   optional `TaskType` declaration in [ADR 0005](0005-globalpar-executor-binding.md) rule 10
+- Partially superseded by: [ADR 0018](0018-executor-owned-queue-admission.md) (retained refusal option and warning)
 
 ## Context
 
@@ -48,11 +49,9 @@ only to serve it.
    and nothing is deprecated first. Code using them stops compiling; no execution behavior changes,
    because neither consumer ever changed admission, queueing, rejection, cancellation, deadlines,
    or outcomes.
-2. Enqueue refusal stays expressed only by `rejectEnqueue`, which `SubmissionAwareBlockingQueue`
-   reads, and the once-per-`Par` warning that a requested refusal is inert stays.
-3. Admission diagnostics stay delivered on a runtime-owned thread, never on the admission thread.
-   The executor wait graph's cycle warnings, the registration warnings, and the inert-refusal
-   warning keep using that path.
+2. Queue admission belongs to the executor ([ADR 0018](0018-executor-owned-queue-admission.md)).
+3. The executor wait graph's cycle warnings and the registration warnings stay delivered
+   on a runtime-owned thread, never on the admission thread.
 4. Pool-purpose checks belong to the application: a service that needs an IO pool can accept only
    an application type wrapping that pool's `Par`, so wiring the wrong pool fails to compile.
    Finding blocking calls on compute threads belongs to tools that observe the calls themselves,
@@ -112,3 +111,8 @@ Costs and risks:
   observation, application types, and blocking-call detectors all miss. (Note, 2026-11-27:
   starvation observation has since been removed, so the remaining signals are the executor wait
   graph, application types, blocking-call detectors, and executor metrics.)
+
+## History
+
+On 2026-12-18, ADR 0018 replaced the original decision to keep the refusal option
+and warn when a queue could not honor it.

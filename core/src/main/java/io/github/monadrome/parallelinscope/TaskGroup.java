@@ -668,7 +668,6 @@ final class TaskGroup<R> implements AutoCloseable {
                 return MemberState.adopted(slot.key, taskContext, adopted);
             }
             Par runPar = slot.runPar();
-            runPar.diagnoseAdmission(unit);
             TaskExecutionContext taskContext = taskContext(unit);
             Callable<Object> taskCode = payloads.takeCallable(index);
             ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(taskContext, taskCode);
@@ -681,7 +680,6 @@ final class TaskGroup<R> implements AutoCloseable {
                 TaskGroupDefinition.Slot combineSlot, Map<String, MemberState> states) {
             Par par = combineSlot.runPar();
             MultiTaskContext unit = resolveUnit(combineSlot);
-            par.diagnoseAdmission(unit);
             TaskExecutionContext taskContext = taskContext(unit);
             Combiner<Object, Object> combiner = castCombiner(payloads.takeCombiner());
             Callable<Object> taskCode = () -> assembleTerminal(combiner, states);
@@ -1234,8 +1232,8 @@ final class TaskGroup<R> implements AutoCloseable {
         }
 
         /**
-         * Starts this member after the binds: submits a prepared execution once with the member's batch
-         * scope installed unless it already settled, or connects an adopted source — always, so a
+         * Starts this member after the binds: submits a prepared execution once
+         * unless it already settled, or connects an adopted source — always, so a
          * mirror cancelled before this point still cancels its source.
          */
         private void submit() {
@@ -1246,8 +1244,7 @@ final class TaskGroup<R> implements AutoCloseable {
             }
             ExecutionPhaseHintFuture<Object> task = com.google.common.base.Verify.verifyNotNull(prepared);
             if (!task.isDone()) {
-                TaskSubmissions.submitScoped(
-                        task, context.multiTaskContext(), com.google.common.base.Verify.verifyNotNull(executor));
+                task.submitPrepared(com.google.common.base.Verify.verifyNotNull(executor));
             }
         }
 

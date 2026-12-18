@@ -65,12 +65,12 @@ List<Account> accounts = batch.valuesOrThrow();
 如果执行器先给任务添加完成监听器再拒绝任务，即使监听器抛出 `Error`，批次也会保留原始拒绝原因，
 其余尚未提交的元素也会报告同一原因。参数错误、运行时已关闭等准入错误直接抛出。
 
-要拒绝入队，在物理池安装 `SubmissionAwareBlockingQueue`，并按批次启用 `rejectEnqueue`（默认关闭）。
-其他队列忽略此选项，每个 `Par` 首次遇到这种请求时由运行时自有线程告警。
+在[注册的执行器](reference/executor-registration.md)上选择队列和拒绝策略。下面的池子能为所有调用方
+合计缓冲 64 个任务，窗口则把本批次已提交但尚未完成的元素数限制在 4 个以内。
 
 ```java
 ThreadPoolExecutor cpuPool = new ThreadPoolExecutor(
-        4, 4, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue<>(64));
+        4, 4, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(64));
 
 ParRuntime global = ParRuntime.builder()
         .register(ParId.of("cpu"), cpuPool)
@@ -78,11 +78,15 @@ ParRuntime global = ParRuntime.builder()
 
 TaskBatchResult<Score> scores = global.par(ParId.of("cpu")).map(
         records, this::score,
-        BatchOptions.timeout("score", Duration.ofSeconds(5)).rejectEnqueue(true));
+        BatchOptions.timeout("score", Duration.ofSeconds(5)).parallelism(4));
 ```
 
-`offer` 被拒绝后，线程池会增加线程或调用拒绝处理器。示例中的固定池建满 4 个线程后，
-即使有空闲线程也只能从队列取任务，此后每次拒绝入队都会触发拒绝处理器。
+如果要直接交接任务，可以用 `SynchronousQueue`。没有线程在等着接手时，线程池会尝试扩容或调用拒绝处理器。
+这个选择对池子的每次提交都生效，包括窗口补位。执行完上一项的线程可能还没回到队列就提交了下一项，
+所以单线程池即使设了 `parallelism(1)` 也可能拒绝补位。
+
+尽量让池外的调用方等待，给子任务留出执行线程。比如整批成功后只需做一次汇总，可以从池外调用
+`mapAndCombine`。集成测试里可检查[等待报告](reference/diagnostics.md)。
 
 ### 用 `AWAIT_ALL` 等待每个元素 <a id="join-policy"></a>
 
@@ -464,7 +468,7 @@ TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
 
 `DrainingBlockingQueue` 和 `ResizableBlockingQueue` 不属于本库，它们位于独立的
 [blocking-queues](https://github.com/monadrome/blocking-queues) 项目
-（`io.github.monadrome:blocking-queues`，包名 `io.github.monadrome.queues`），用法与契约见该项目文档。
+（`io.github.monadrome:blocking-queues`，包名 `io.github.monadrome.queues`），使用时请显式声明该依赖，用法与契约见该项目文档。
 
 ## Java 应用集成 <a id="integration-recipes"></a>
 

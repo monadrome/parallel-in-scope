@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -37,7 +38,7 @@ class TaskGroupCombineInlineGuardTest {
                 2,
                 0,
                 TimeUnit.SECONDS,
-                new SubmissionAwareBlockingQueue<>(100),
+                new SynchronousQueue<>(),
                 r -> new Thread(r, threadName),
                 new ThreadPoolExecutor.CallerRunsPolicy());
     }
@@ -79,11 +80,7 @@ class TaskGroupCombineInlineGuardTest {
                     .combineValues(
                             TaskKey.<String>named("sum"),
                             runtime.par(ParId.of("c")),
-                            // rejectEnqueue is requested so the queue refuses the combine and the
-                            // handler decides its fate. Without it the default enqueues onto the
-                            // 100-deep queue and the combine simply waits for a worker, which is the
-                            // correct behavior but not the one under test here.
-                            TaskOptions.inheritTimeout().rejectEnqueue(true),
+                            TaskOptions.inheritTimeout(),
                             values -> {
                                 combineThread.set(Thread.currentThread().getName());
                                 return "combined";
@@ -140,7 +137,7 @@ class TaskGroupCombineInlineGuardTest {
                     .combineValues(
                             TaskKey.<String>named("sum"),
                             runtime.par(ParId.of("c")),
-                            TaskOptions.inheritTimeout().rejectEnqueue(true),
+                            TaskOptions.inheritTimeout(),
                             values -> "combined")
                     .submitAll();
 

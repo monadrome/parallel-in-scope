@@ -29,14 +29,13 @@ from the result.
 
 ## Sliding-window scheduling
 
-`parallelism` bounds submitted, unfinished work per batch. At handoff, `SubmissionScope`
-lets `SubmissionAwareBlockingQueue` decline an offer when `rejectEnqueue` is set.
-Otherwise the underlying queue decides. The executor owns thread creation and rejection.
+`parallelism` bounds submitted, unfinished work per batch. The registered executor owns
+the queue, thread creation and rejection policy.
 
 ## Explicit execution context and deadlock visibility
 
 Only a running task has a `TaskExecutionContext` for nesting, deadlines and cancellation.
-Arbitrary executor submissions inherit neither this context nor the submission scope.
+Raw submissions to an executor do not inherit this context.
 
 A single request may wait from pool A to B while another waits from B to A.
 Only the combined view shows the cycle. Each `ParRuntime` keeps an

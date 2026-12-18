@@ -82,7 +82,7 @@ This option was removed before 0.3.0 and never shipped. It ran code on unexpecte
 threads, complicated isolation and duplicated the executor's `RejectedExecutionHandler`.
 Use `MoreExecutors.newDirectExecutorService()` for inline execution or
 `ThreadPoolExecutor.CallerRunsPolicy` for saturation. Both isolate the borrowed
-thread's interrupt flag and submission scope. Other executors need their own
+thread's interrupt flag. Other executors need their own
 run-on-rejection wrapper. No executor handler reproduces the old throttling
 at the same point in batch submission.
 

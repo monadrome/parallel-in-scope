@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Removed both `rejectEnqueue` overloads from `BatchOptions` and `TaskOptions`, the
+  `SubmissionAwareBlockingQueue` adapter and the warning for an ineffective flag. Recompile
+  callers. Delete `.rejectEnqueue(false)` and use a bounded queue such as
+  `new ArrayBlockingQueue<>(capacity)` for buffering. Replace getter checks with the
+  application's executor configuration.
+  Before removing `.rejectEnqueue(true)`, review nested waits. For a pool that must never
+  buffer, use `new SynchronousQueue<>()` and choose its rejection handler. This affects
+  **every** submission and allows handoff to a waiting worker. It cannot reproduce selective
+  refusal on a shared pool. Separate workloads with different policies or supply an executor
+  that implements them. Keep synchronous waits outside pools needed by the awaited work.
+- Core no longer brings in `io.github.monadrome:blocking-queues`. Declare that dependency
+  directly if you use its queues. For dynamic capacity, use
+  `io.github.monadrome.queues.ResizableBlockingQueue` and its `setCapacity` method.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added

@@ -245,6 +245,35 @@ _RELEASE_060_CONTRACT_RENAMES = frozenset(
     )
 )
 
+# Removal of per-unit enqueue refusal. The flag, its warning, adapter and submission
+# binding have no remaining contract. NestedSamePoolAdmissionTest covers buffering,
+# growth, abort and caller-runs with JDK queues. Inline and refill tests now verify
+# execution context restoration and the identity of the actual prepared futures.
+_QUEUE_ADMISSION_REMOVAL_EXCEPTIONS = frozenset(
+    (f"{_CORE_TESTS}{name}.java", "V1", f"{_CORE_TESTS}{name}.java")
+    for name in (
+        "InertEnqueueRefusalWarningTest",
+        "NestedSamePoolEnqueueRefusalTest",
+        "SubmissionAwareBlockingQueueTest",
+        "SubmissionScopeTest",
+    )
+) | frozenset(
+    (f"{_CORE_TESTS}{name}.java", "V2", case)
+    for name, case in (
+        ("BatchOptionsTest", "defaultsAreUncappedAndEnqueueing"),
+        ("DefaultEnqueuePolicyTest", "defaultOptionsEnqueueOntoASmartQueueInsteadOfRunningOnTheCaller"),
+        ("DefaultEnqueuePolicyTest", "requestingRejectEnqueueStillRefusesTheQueue"),
+        ("DirectExecutorSafetyTest", "anExecutionRunningOnTheSubmittingThreadSeesNoSubmissionScope"),
+        ("ExecutorRuntimeTest", "poolWithSubmissionAwareBlockingQueueHonorsRejectEnqueue"),
+        ("ParSubmitTest", "inertRejectEnqueueIsReportedOncePerParAndNeverForAQueueThatHonorsIt"),
+        ("SlidingWindowSubmitterTest", "installsSubmissionScopeForInitialAndSlidingWindowSubmissions"),
+        ("TaskGroupTest", "omittedMemberOptionsDefaultToAnInheritedTimeoutAndTheStandardPolicy"),
+        ("TaskOptionsTest", "defaultsAreEnqueueing"),
+        ("TaskOptionsTest", "withersReturnNewInstancesWithoutMutatingTheOriginal"),
+        ("TaskSubmissionsTest", "inlineExecutionRestoresTheEnqueuePolicyBeforeReturningToTheExecutor"),
+    )
+)
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     _RELEASE_060_CONTRACT_RENAMES
     | _WORKFLOW_SEPARATION_EXCEPTIONS
@@ -256,6 +285,7 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     | _GLOBAL_SLOT_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ALIAS_REMOVAL_EXCEPTIONS
     | _ENQUEUED_REMOVAL_EXCEPTIONS
+    | _QUEUE_ADMISSION_REMOVAL_EXCEPTIONS
 )
 NON_EXCEPTIBLE_RULES = frozenset({"V6"})
 

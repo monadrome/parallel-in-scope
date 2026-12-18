@@ -24,22 +24,23 @@ import org.junit.jupiter.api.Test;
 
 class TaskSubmissionsTest {
     @Test
-    void inlineExecutionRestoresTheEnqueuePolicyBeforeReturningToTheExecutor() throws Exception {
+    void inlineExecutionRestoresTaskContextBeforeReturningToTheExecutor() throws Exception {
         TaskExecutionContext context = PreparedStates.singleTaskContext("inline");
         ExecutionPhaseHintFuture<String> future = TaskSubmissions.prepare(context, () -> {
-            assertThat(SubmissionScope.current()).isNull();
+            assertThat(TaskExecutionContext.current()).isSameAs(context);
             return "done";
         });
-        AtomicReference<MultiTaskContext> afterRun = new AtomicReference<>();
+        TaskExecutionContext before = TaskExecutionContext.current();
+        AtomicReference<TaskExecutionContext> afterRun = new AtomicReference<>(context);
 
-        TaskSubmissions.submitScoped(future, context.multiTaskContext(), command -> {
+        future.submitPrepared(command -> {
             command.run();
-            afterRun.set(SubmissionScope.current());
+            afterRun.set(TaskExecutionContext.current());
         });
 
         assertThat(future.get(2, TimeUnit.SECONDS)).isEqualTo("done");
-        assertThat(afterRun.get()).isSameAs(context.multiTaskContext());
-        assertThat(SubmissionScope.current()).isNull();
+        assertThat(afterRun.get()).isSameAs(before);
+        assertThat(TaskExecutionContext.current()).isSameAs(before);
     }
 
     @Test

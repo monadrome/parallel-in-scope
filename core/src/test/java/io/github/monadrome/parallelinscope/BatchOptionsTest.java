@@ -11,27 +11,34 @@ import org.junit.jupiter.api.Test;
  * per-batch execution policy, and how those resolve into a {@link MultiTaskContext}.
  */
 class BatchOptionsTest {
+    @Test
+    void batchOptionsLeaveQueueAdmissionToTheExecutor() {
+        assertThat(java.util.Arrays.stream(BatchOptions.class.getDeclaredMethods())
+                        .filter(method -> java.lang.reflect.Modifier.isPublic(method.getModifiers()))
+                        .map(java.lang.reflect.Method::getName))
+                .doesNotContain("rejectEnqueue");
+    }
 
     @Test
-    void defaultsAreUncappedAndEnqueueing() {
+    void defaultsAreUncappedAndFailFast() {
         BatchOptions options = BatchOptions.timeout("load", Duration.ofSeconds(30));
 
         assertThat(options.name()).isEqualTo("load");
         assertThat(options.parallelism()).isEqualTo(Integer.MAX_VALUE);
-        assertThat(options.rejectEnqueue()).isFalse();
+        assertThat(options.joinPolicy()).isEqualTo(JoinPolicy.FAIL_FAST);
     }
 
     @Test
     void withersRoundTripEveryFieldWithoutMutatingTheOriginal() {
         BatchOptions base = BatchOptions.inheritTimeout("load");
 
-        BatchOptions derived = base.parallelism(3).rejectEnqueue(true).closeGrace(Duration.ofMillis(200));
+        BatchOptions derived = base.parallelism(3).closeGrace(Duration.ofMillis(200));
 
         assertThat(base.parallelism()).isEqualTo(Integer.MAX_VALUE);
-        assertThat(base.rejectEnqueue()).isFalse();
+        assertThat(base.timeout()).isEmpty();
         assertThat(base.closeGrace()).isEmpty();
         assertThat(derived.parallelism()).isEqualTo(3);
-        assertThat(derived.rejectEnqueue()).isTrue();
+        assertThat(derived.name()).isEqualTo(base.name());
         assertThat(derived.closeGrace()).contains(Duration.ofMillis(200));
         assertThat(derived.timeout()).isEmpty();
     }
@@ -80,14 +87,13 @@ class BatchOptionsTest {
         MultiTaskContext context = MultiTaskContext.resolve(MultiTaskContext.resolution(
                 BatchOptions.timeout("write", Duration.ofSeconds(3))
                         .parallelism(8)
-                        .rejectEnqueue(false)
                         .spec(),
                 2));
 
         assertThat(context.name()).isEqualTo("write");
         assertThat(context.taskCount()).isEqualTo(2);
         assertThat(context.effectiveParallelism()).isEqualTo(2);
-        assertThat(context.rejectEnqueue()).isFalse();
+        assertThat(context.node().parallelism()).isEqualTo(2);
         assertThat(context.remaining().toMillis()).isLessThanOrEqualTo(3_000);
     }
 

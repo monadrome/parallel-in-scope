@@ -42,7 +42,6 @@ class PublicApiSurfaceTest {
             BASE_PACKAGE + ".LeanCancellationException",
             BASE_PACKAGE + ".Par",
             BASE_PACKAGE + ".ParId",
-            BASE_PACKAGE + ".SubmissionAwareBlockingQueue",
             BASE_PACKAGE + ".TaskBatchResult",
             BASE_PACKAGE + ".TaskExitObservation",
             BASE_PACKAGE + ".TaskGroupResult",

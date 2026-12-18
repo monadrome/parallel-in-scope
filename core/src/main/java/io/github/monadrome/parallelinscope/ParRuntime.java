@@ -84,8 +84,6 @@ public final class ParRuntime implements AutoCloseable {
     private final ExecutorService timeoutActionPool;
 
     /** The delivery shared by every diagnostic log message of this runtime. */
-    private final Announcements announcements;
-
     private final ScheduledExecutorService timeoutScheduler;
 
     private ParRuntime(Builder builder) {
@@ -104,7 +102,6 @@ public final class ParRuntime implements AutoCloseable {
         this.defaultId = builder.defaultId;
         Announcements announcements =
                 new Announcements(builder.announcements != null ? builder.announcements : timeoutActionPool);
-        this.announcements = announcements;
         ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
         ImmutableMap.Builder<ParId, ExecutorRuntime> builtRuntimes =
                 ImmutableMap.builderWithExpectedSize(builder.executors.size());
@@ -526,14 +523,6 @@ public final class ParRuntime implements AutoCloseable {
     /** Returns the clock for root tokens. Child tokens inherit their parent's clock. */
     Ticker ticker() {
         return ticker;
-    }
-
-    /**
-     * Delivers a diagnostic log message through this runtime's {@link Announcements}; never throws,
-     * whatever the message or delivery executor does.
-     */
-    void announce(Runnable message) {
-        announcements.deliver(message);
     }
 
     private static final class DispatchingScheduledExecutorService extends AbstractExecutorService

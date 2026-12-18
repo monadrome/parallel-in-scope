@@ -25,9 +25,8 @@ class MultiTaskContextTest {
 
     @Test
     void resolvesParallelismAndRuntimeMetadata() {
-        BatchOptions options = BatchOptions.timeout("io", Duration.ofSeconds(30))
-                .parallelism(99)
-                .rejectEnqueue(false);
+        BatchOptions options =
+                BatchOptions.timeout("io", Duration.ofSeconds(30)).parallelism(99);
         try (ParRuntime runtime = ParRuntime.builder()
                 .register(ParId.of("http"), new ExecutorServiceStub())
                 .build()) {
@@ -40,7 +39,7 @@ class MultiTaskContextTest {
             assertThat(context.node().executor()).isSameAs(executor.identity());
             assertThat(context.node().executorLabel()).isEqualTo("http");
             assertThat(context.node().starvationProne()).isEqualTo(executor.starvationProne());
-            assertThat(context.rejectEnqueue()).isFalse();
+            assertThat(context.taskCount()).isEqualTo(3);
             assertThat(context.remaining().isNegative()).isFalse();
         }
     }

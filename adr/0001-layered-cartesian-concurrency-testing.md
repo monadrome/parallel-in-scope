@@ -108,7 +108,7 @@ predicates rather than executing meaningless cases. Examples of the rule:
 Each local surface owns a small JUnit `@MethodSource` or `@TestFactory`
 generator. The suite SHALL NOT introduce a general-purpose concurrency test
 DSL unless concrete duplication makes it necessary. Generated names SHALL
-expose their axes (`surface=rejection;admission=LATER;rejectEnqueue=true`).
+expose their axes (`surface=rejection;admission=LATER;queue=HANDOFF`).
 Case objects contain axis values and expected invariants only.
 
 ### Deterministic fixture rules

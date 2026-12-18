@@ -129,10 +129,8 @@ the source's `cancel` call are logged because they can come from a listener runn
 
 ### 7.3 Prepared single-task submission <a id="prepared-submission" data-invariant></a>
 
-The two-phase single-task submission kernel is the root package's package-private
-`TaskSubmissions` (`prepare` / `submitScoped`) and `ExecutionPhaseHintFuture`: `Par.map` and
-Group share the same kernel, avoiding two sets of cancellation/phase/TTL/ScopedCallable
-implementations:
+Batch and Group share `TaskSubmissions.prepare` and `ExecutionPhaseHintFuture` for context,
+observation and execution claims. Single tasks and combines use the future's own handoff:
 
 ```java
 ExecutionPhaseHintFuture<Object> prepared = TaskSubmissions.prepare(taskContext, callable);
@@ -140,7 +138,7 @@ ExecutionPhaseHintFuture<Object> prepared = TaskSubmissions.prepare(taskContext,
 
 registerAll(preparedTasks); // all futures simultaneously become the complete frozen set
 
-TaskSubmissions.submitScoped(prepared, unit, executor); // executor.execute outside group lock
+prepared.submitPrepared(executor); // executor.execute outside group lock
 ```
 
 Must guarantee:
@@ -165,7 +163,7 @@ Must guarantee:
 - retain the [phase query contract](execution-future-simplification.md#the-phase-query-contract),
   including the distinction between `CANCELLED_BEFORE_RUN` and `CANCEL_REQUESTED_RUNNING`
   and the executor owner's responsibility for physical queue cleanup;
-- `SubmissionScope` wraps only the actual `executor.execute()`;
+- The library MUST hand the prepared future to the executor without installing a queue policy.
 - the library itself does no post-rejection inline fallback (the submission-time option
   `runOnCallerThread` was deleted before the 0.3.0 release); if the executor's own rejection
   policy executes inline (`CallerRunsPolicy`, direct executor), the inline path must still
@@ -198,7 +196,6 @@ batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic di
 | `Par`/`ExecutorRuntime` | executor, identity, label, blocking risk |
 | `ScopedCallable` | current task, checkpoint, timing, execution-exit publication, restoration |
 | `TaskExecutionContext` | Single-member task execution identity and timing |
-| `SubmissionScope` | Queue policy for one executor submission |
 | `ExecutionPhaseHintFuture` | run/cancel execution-rights race and current-phase query |
 | `CancellationToken` | outer→group→member cancellation propagation and interruption |
 | `TaskSubmissions.CapturedTask` | Submission-time snapshot and restoration of configured TTL |
@@ -250,6 +247,6 @@ Group
 ```
 
 The Batch path is organized by `SlidingWindowSubmitter`'s sliding window, but its future
-creation, phase claim, SubmissionScope, rejection/inline, and scoped-callable wrapping share
-the same `TaskSubmissions` kernel with Group. Do not copy `ScopedCallable`, the execution phase
+creation, phase claim, and scoped-callable wrapping share the same kernel with Group.
+The window handles rejection for the unsubmitted suffix. Do not copy `ScopedCallable`, the execution phase
 future, or the cancellation token separately for Group.

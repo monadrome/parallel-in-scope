@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
  * execution policy applied to every element.
  *
  * <p>A batch is a fan-out over homogeneous input: its identity is shared by all elements, and its
- * concurrency limit controls the sliding window. Timeout and enqueue rejection form the execution
- * policy. {@link #cancelOn(ListenableFuture)} adds an optional caller-owned cancellation input for
+ * concurrency limit controls the sliding window. The executor decides whether to queue work.
+ * {@link #cancelOn(ListenableFuture)} adds an optional caller-owned cancellation input for
  * the whole scope, and {@link #joinPolicy(JoinPolicy)} chooses whether one failed element ends the
  * batch or every element runs to completion.
  *
@@ -27,7 +27,6 @@ public final class BatchOptions {
     private final String name;
     private final int parallelism;
     private final @Nullable Duration timeout;
-    private final boolean rejectEnqueue;
     private final @Nullable Duration closeGrace;
     private final @Nullable ListenableFuture<?> cancellationSignal;
     private final JoinPolicy joinPolicy;
@@ -36,14 +35,12 @@ public final class BatchOptions {
             String name,
             int parallelism,
             @Nullable Duration timeout,
-            boolean rejectEnqueue,
             @Nullable Duration closeGrace,
             @Nullable ListenableFuture<?> cancellationSignal,
             JoinPolicy joinPolicy) {
         this.name = Validation.requireName(name, "name");
         this.parallelism = parallelism;
         this.timeout = timeout;
-        this.rejectEnqueue = rejectEnqueue;
         this.closeGrace = closeGrace;
         this.cancellationSignal = cancellationSignal;
         this.joinPolicy = joinPolicy;
@@ -57,7 +54,7 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code name} is blank
      */
     public static BatchOptions inheritTimeout(String name) {
-        return new BatchOptions(name, Integer.MAX_VALUE, null, false, null, null, JoinPolicy.FAIL_FAST);
+        return new BatchOptions(name, Integer.MAX_VALUE, null, null, null, JoinPolicy.FAIL_FAST);
     }
 
     /**
@@ -77,7 +74,6 @@ public final class BatchOptions {
                 name,
                 Integer.MAX_VALUE,
                 Validation.requirePositive(timeout, "timeout"),
-                false,
                 null,
                 null,
                 JoinPolicy.FAIL_FAST);
@@ -93,21 +89,9 @@ public final class BatchOptions {
                 name,
                 Validation.requirePositive(parallelism, "parallelism"),
                 timeout,
-                rejectEnqueue,
                 closeGrace,
                 cancellationSignal,
                 joinPolicy);
-    }
-
-    /**
-     * Returns a copy of these options with the given enqueue-rejection policy.
-     *
-     * <p>The policy is honored only when the registered executor's queue is a {@link
-     * SubmissionAwareBlockingQueue}; with any other queue, enqueue rejection is never triggered and this flag
-     * is inert.
-     */
-    public BatchOptions rejectEnqueue(boolean rejectEnqueue) {
-        return new BatchOptions(name, parallelism, timeout, rejectEnqueue, closeGrace, cancellationSignal, joinPolicy);
     }
 
     /**
@@ -129,7 +113,6 @@ public final class BatchOptions {
                 name,
                 parallelism,
                 timeout,
-                rejectEnqueue,
                 Validation.requireNonNegative(closeGrace, "closeGrace"),
                 cancellationSignal,
                 joinPolicy);
@@ -148,13 +131,7 @@ public final class BatchOptions {
      */
     public BatchOptions cancelOn(ListenableFuture<?> signal) {
         return new BatchOptions(
-                name,
-                parallelism,
-                timeout,
-                rejectEnqueue,
-                closeGrace,
-                checkNotNull(signal, "signal cannot be null"),
-                joinPolicy);
+                name, parallelism, timeout, closeGrace, checkNotNull(signal, "signal cannot be null"), joinPolicy);
     }
 
     /**
@@ -173,7 +150,6 @@ public final class BatchOptions {
                 name,
                 parallelism,
                 timeout,
-                rejectEnqueue,
                 closeGrace,
                 cancellationSignal,
                 checkNotNull(joinPolicy, "joinPolicy cannot be null"));
@@ -199,14 +175,6 @@ public final class BatchOptions {
     }
 
     /**
-     * Returns whether enqueue refusal is requested; it has effect only with a {@link
-     * SubmissionAwareBlockingQueue}.
-     */
-    public boolean rejectEnqueue() {
-        return rejectEnqueue;
-    }
-
-    /**
      * The explicit post-convergence cleanup budget used by {@link Par#map}; empty means the budget
      * is derived from the batch's remaining deadline.
      */
@@ -228,6 +196,6 @@ public final class BatchOptions {
 
     /** Adapts these options to the kernel carrier of this batch. */
     UnitSpec spec() {
-        return new UnitSpec(name, parallelism, timeout, rejectEnqueue);
+        return new UnitSpec(name, parallelism, timeout);
     }
 }

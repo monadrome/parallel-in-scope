@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.util.concurrent.Futures;
-import com.google.common.util.concurrent.MoreExecutors;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -19,14 +17,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.logging.Handler;
-import java.util.logging.Level;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 
 /** Contract tests for {@link Par#submit(String, Callable, TaskOptions)}. */
@@ -206,80 +199,6 @@ class ParSubmitTest {
                     .isInstanceOf(IllegalStateException.class);
         } finally {
             executor.shutdownNow();
-        }
-    }
-
-    @Test
-    void inertRejectEnqueueIsReportedOncePerParAndNeverForAQueueThatHonorsIt() throws Exception {
-        ExecutorService plain = Executors.newFixedThreadPool(2);
-        ThreadPoolExecutor smart =
-                new ThreadPoolExecutor(1, 2, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue<>(4));
-        ParRuntime global = ParRuntime.builder()
-                // Two Par names on one physical pool: the diagnostic is per Par, not per executor.
-                .register(ParId.of("plain"), plain)
-                .register(ParId.of("plain-two"), plain)
-                .register(ParId.of("smart"), smart)
-                .announcements(MoreExecutors.directExecutor())
-                .build();
-        Logger parLogger = Logger.getLogger(Par.class.getName());
-        List<LogRecord> records = Collections.synchronizedList(new ArrayList<>());
-        Handler capture = new Handler() {
-            @Override
-            public void publish(LogRecord record) {
-                records.add(record);
-            }
-
-            @Override
-            public void flush() {}
-
-            @Override
-            public void close() {}
-        };
-        parLogger.addHandler(capture);
-        try {
-            Par par = global.par(ParId.of("plain"));
-            par.submit(
-                            "silent",
-                            () -> "a",
-                            TaskOptions.timeout(Duration.ofSeconds(30)).rejectEnqueue(false))
-                    .get(2, TimeUnit.SECONDS);
-            assertThat(records).isEmpty();
-
-            // A fixed pool's default queue never reads the flag: say so once, not once per task.
-            // The flag is requested explicitly because it is off by default: an inert-flag warning
-            // presupposes a caller who asked for enqueue rejection, and the default no longer does.
-            par.submit(
-                            "loud",
-                            () -> "b",
-                            TaskOptions.timeout(Duration.ofSeconds(30)).rejectEnqueue(true))
-                    .get(2, TimeUnit.SECONDS);
-            par.submit(
-                            "loud-again",
-                            () -> "c",
-                            TaskOptions.timeout(Duration.ofSeconds(30)).rejectEnqueue(true))
-                    .get(2, TimeUnit.SECONDS);
-            assertThat(records).hasSize(1);
-            assertThat(records.get(0).getLevel()).isEqualTo(Level.WARNING);
-            assertThat(records.get(0).getMessage()).contains("plain", "inert");
-
-            global.par(ParId.of("plain-two"))
-                    .submit(
-                            "loud-other",
-                            () -> "d",
-                            TaskOptions.timeout(Duration.ofSeconds(30)).rejectEnqueue(true))
-                    .get(2, TimeUnit.SECONDS);
-            assertThat(records).hasSize(2);
-
-            // A SubmissionAwareBlockingQueue reads the flag, so the caller is not warned about an inert one.
-            global.par(ParId.of("smart"))
-                    .submit("quiet", () -> "e", TaskOptions.timeout(Duration.ofSeconds(30)))
-                    .get(2, TimeUnit.SECONDS);
-            assertThat(records).hasSize(2);
-        } finally {
-            parLogger.removeHandler(capture);
-            global.close();
-            plain.shutdownNow();
-            smart.shutdownNow();
         }
     }
 

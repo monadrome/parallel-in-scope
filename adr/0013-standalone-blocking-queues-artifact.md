@@ -9,8 +9,8 @@
 - Supersedes: ADR 0006 (queues published in the same artifact as core, retired; its conclusions and
   rejection reasons are in the [decision-log](../design/decision-log.md))
 - Partially superseded by: [ADR 0015](0015-blocking-queues-standalone-repository.md) (source
-  ownership and version cadence; the artifact and package boundary and the
-  `SubmissionAwareBlockingQueue` ownership are unchanged)
+  ownership and version cadence) and [ADR 0018](0018-executor-owned-queue-admission.md)
+  (core adapter and dependency).
 
 ## Context
 
@@ -20,8 +20,7 @@ capabilities installable onto any `BlockingQueue` consumer, notably dynamic capa
 draining shutdown. Binding them inside the `parallel-in-scope` artifact forces applications that
 only need the queues to pull in unrelated core entry points and dependencies.
 
-`SubmissionAwareBlockingQueue` is not part of this split: it reads `SubmissionScope` and
-`MultiTaskContext`, and its enqueue-rejection semantics are part of core's submission protocol.
+The former submission-aware queue was specific to core because it read the submitting unit.
 
 ## Decision
 
@@ -42,13 +41,8 @@ The artifact contains:
 - `DrainingBlockingQueue`;
 - `ResizableBlockingQueue`.
 
-`parallel-in-scope` consumes `blocking-queues` as a compile dependency and continues to provide
-`SubmissionAwareBlockingQueue` in the root package. The standalone queue artifact must not depend
-on `parallel-in-scope`.
-
-Queue versioning is now independent: `blocking-queues` is released from its own repository on its
-own version line, and core pins the consumed version through the parent POM's
-`blocking-queues.version` property (ADR 0015).
+The artifacts are independent. Neither depends on the other ([ADR 0018](0018-executor-owned-queue-admission.md)).
+The queues follow their own version line (ADR 0015).
 
 ## Consequences
 
@@ -61,10 +55,6 @@ be maintained for two artifacts; core and queue versions stay in sync initially.
 
 (Note 2026-11-15: the module moved out of this repository with ADR 0015, the reactor returned to a
 single module, and the reactor and synchronization costs above disappeared with them.)
-
-`SubmissionAwareBlockingQueue` still depends on `ResizableBlockingQueue`, so core still depends
-transitively on `blocking-queues`. This split solves the standalone consumption entry point and
-product positioning; it does not promise full decoupling of core's build or release cadence.
 
 ## Alternatives Considered
 
@@ -82,3 +72,6 @@ product positioning; it does not promise full decoupling of core's build or rele
   queues use the same version number as core until evidence shows they need a different release
   cadence" and the premise of hosting the queue sources in this repository's Maven reactor; ADR
   0015 replaced them with a standalone repository and an independent version line.
+
+On 2026-12-18, ADR 0018 replaced the original decision to keep the submission-aware
+queue in core and use the standalone artifact as a compile dependency.

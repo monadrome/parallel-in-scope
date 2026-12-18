@@ -108,12 +108,12 @@ Related decisions:
 Related decisions:
 
 - [ADR 0013](../adr/0013-standalone-blocking-queues-artifact.md): the standalone artifact and
-  package boundary for general-purpose blocking queues; `SubmissionAwareBlockingQueue` remains
-  in core.
+  package boundary for general-purpose blocking queues.
 - [ADR 0015](../adr/0015-blocking-queues-standalone-repository.md): blocking-queues sources
   moved out of this repository; queue sources, tests, and the [draining queue contract](https://github.com/monadrome/blocking-queues/blob/main/design/draining-queue-contract.md)
-  belong to the standalone repository, with core consuming releases via
-  `blocking-queues.version`.
+  belong to the standalone repository.
+- [ADR 0018](../adr/0018-executor-owned-queue-admission.md) removes the core queue adapter
+  and dependency. The registered executor owns queue admission.
 - Retired ADRs (0003 automatic purge, 0004 abrupt-close, 0006 same-artifact release): their
   conclusions and rejection reasons are in the Queues section of
   [decision-log.md](decision-log.md); current rules follow execution-future-simplification,
@@ -162,6 +162,5 @@ Related decisions and engineering entries:
 ## In-flight proposals
 | Proposal | Summary |
 |---|---|
-| [proposal/P0041-registration-enqueue-refusal.md](proposal/P0041-registration-enqueue-refusal.md) | Declare `rejectEnqueue` once per registered executor instead of per unit; fail registration on a queue that cannot honor it; removal rejected because only refusal makes a `ThreadPoolExecutor` grow before queueing |
 | [proposal/P0037-future-path-staged-outcome-api.md](proposal/P0037-future-path-staged-outcome-api.md) | Unify Future/Result result handling with `FuturePath`'s staged API, hiding state queries and guaranteeing exhaustive handling of the four terminal stages (success, user failure, submission rejection, cancellation) through compile-time chained stages |
 | [proposal/P0036-complexity-review-signals.md](proposal/P0036-complexity-review-signals.md) | Complexity attention-routing evidence in gray evaluation; no quality score and no CI gate |

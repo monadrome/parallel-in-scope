@@ -105,11 +105,6 @@
     </dependencyManagement>
 
     <dependencies>
-        <dependency>
-            <groupId>io.github.monadrome</groupId>
-            <artifactId>blocking-queues</artifactId>
-            <version>${blocking-queues.version}</version>
-        </dependency>
         <!-- Core: Guava (ListenableFuture, Graph, etc.) -->
         <dependency>
             <groupId>com.google.guava</groupId>

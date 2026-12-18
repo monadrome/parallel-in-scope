@@ -73,16 +73,6 @@ final class ExecutorRuntime {
     }
 
     /**
-     * Whether a requested {@code rejectEnqueue} can actually take effect for this executor, which
-     * requires the introspectable executor to be a {@link ThreadPoolExecutor} whose work queue is a
-     * {@link SubmissionAwareBlockingQueue}, the only implementation that reads it.
-     */
-    boolean enqueueRefusalEffective() {
-        return introspectableExecutor instanceof ThreadPoolExecutor
-                && ((ThreadPoolExecutor) introspectableExecutor).getQueue() instanceof SubmissionAwareBlockingQueue;
-    }
-
-    /**
      * Returns whether the executor visibly buffers work behind busy workers.
      */
     private static boolean detectStarvationProne(ExecutorService executor) {

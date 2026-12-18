@@ -4,13 +4,16 @@ import static com.google.common.base.Verify.verify;
 import static io.github.monadrome.parallelinscope.benchmarks.BenchmarkRuntime.TIMEOUT;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.FailureCause;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
-import io.github.monadrome.parallelinscope.SubmissionAwareBlockingQueue;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -26,7 +29,7 @@ import org.openjdk.jmh.annotations.State;
 import org.openjdk.jmh.annotations.TearDown;
 import org.openjdk.jmh.annotations.Warmup;
 
-/** One single-element batch on a prestarted pool with the core submission-aware queue. */
+/** One single-element batch on a buffered pool or a saturated direct-handoff pool. */
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 @Warmup(iterations = 3, time = 1)
@@ -45,31 +48,41 @@ public class AdmissionBenchmark {
     @Param
     public Admission admission;
 
+    private final CountDownLatch release = new CountDownLatch(1);
     private ThreadPoolExecutor executor;
     private Par par;
     private BatchOptions options;
 
     @Setup
-    public void open() {
-        // At maximum worker count a refused offer goes directly to the selected handler,
-        // even when the worker is idle. No timing-dependent saturation loop is necessary.
+    public void open() throws InterruptedException {
         executor = new ThreadPoolExecutor(
                 1,
                 1,
                 0,
                 TimeUnit.MILLISECONDS,
-                new SubmissionAwareBlockingQueue<>(1),
+                admission == Admission.QUEUE ? new ArrayBlockingQueue<>(1) : new SynchronousQueue<>(),
                 admission == Admission.CALLER_RUNS
                         ? new ThreadPoolExecutor.CallerRunsPolicy()
                         : new ThreadPoolExecutor.AbortPolicy());
-        verify(executor.prestartCoreThread(), "missing worker");
+        if (admission == Admission.QUEUE) {
+            verify(executor.prestartCoreThread(), "missing worker");
+        } else {
+            // Hold the only worker so a handoff deterministically reaches the configured handler.
+            CountDownLatch busy = new CountDownLatch(1);
+            executor.execute(() -> {
+                busy.countDown();
+                Uninterruptibles.awaitUninterruptibly(release);
+            });
+            verify(busy.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS), "worker did not start");
+        }
         ParId id = ParId.of("queue");
         par = ParRuntime.builder().register(id, executor).build().par(id);
-        options = BatchOptions.timeout("admission", TIMEOUT).rejectEnqueue(admission != Admission.QUEUE);
+        options = BatchOptions.timeout("admission", TIMEOUT);
     }
 
     @TearDown
     public void close() throws InterruptedException {
+        release.countDown();
         BenchmarkRuntime.drain(par.runtime(), executor);
     }
 

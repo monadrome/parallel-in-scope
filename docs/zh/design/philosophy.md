@@ -67,20 +67,14 @@ for (Item item : items) {
 能区分同伴失败、超时、父级取消、调用方取消、成员取消和竞速已决出。
 任务读取剩余预算用 `Checkpoints.remaining()`。
 
-## `SubmissionAwareBlockingQueue` 管什么？
+## 谁决定任务能不能排队？
 
-窗口控制一个批次有多少个在途任务。池子已忙时，要不要把下一项放进队列，是另一个决定。
-给池子安装 `SubmissionAwareBlockingQueue` 后，只有显式设置 `rejectEnqueue(true)`
-才会让它因提交策略对 `offer` 返回 `false`。否则它沿用底层队列的容量规则。
+窗口控制一个批次有多少个在途任务。能否入队、能否增开线程、饱和后如何处理，都由注册的执行器决定。
 
-接下来是 `ThreadPoolExecutor` 决定增开线程还是调用拒绝处理器。任务标签不参与调度。
-例如，固定池已经建满线程，此时拒绝入队就会触发拒绝处理器，即便有线程正在等队列里的下一个任务。
+## `TaskExecutionContext` 的边界 <a id="_5"></a>
 
-## `SubmissionScope` 与 `TaskExecutionContext` <a id="_5"></a>
-
-`SubmissionScope` 只在交给执行器的那一刻提供入队策略。任务真正开始后，
-`TaskExecutionContext.current()` 才能通过 `multiTaskContext()` 给出当前任务的取消、截止时间和嵌套关系。
-两者都不会随任意 `Runnable` 传播。业务上的 `traceId` 可以随任务传递，
+任务开始后，`TaskExecutionContext.current()` 通过 `multiTaskContext()` 给出当前任务的取消、
+截止时间和嵌套关系。业务上的 `traceId` 可以随任务传递，
 而随手调用一次 `pool.submit` 并不会把工作挂进取消树。
 
 ## 回到那 10 个线程 <a id="_6"></a>
