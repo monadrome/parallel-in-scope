@@ -915,7 +915,9 @@ try {
   </figure>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>ParRuntime runtime = ParRuntime.builder().register(ParId.of("io"), ioPool).build();
 service.handleRequest();
-assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></pre></div>
+ParId io = ParId.of("io");
+assertThat(runtime.executorWaitReport().dependencies())
+    .noneMatch(edge -&gt; edge.from().contains(io) &amp;&amp; edge.to().contains(io));</code></pre></div>
   <p class="more">详见：<a href="../reference/diagnostics/#nested-observation">观测嵌套工作</a> · <a href="../reference/diagnostics/">诊断与观测</a></p>
 </section>
 
