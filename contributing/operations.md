@@ -40,8 +40,11 @@ Read only the section matching the operation. This is not authorization to relea
    Account for release-only fixes, metadata and tests as well as development-only tooling.
    Check the published tag's ancestry after integration. An ancestry-only merge cannot
    prove that the release contents survived.
-2. Create the next line from the verified development tip. Preserve release changes on
-   the new line through the normal delivery path. Apply the
+2. Create the requested next branch from the verified development tip. Use that new
+   branch as the base of the rollover PR while the checked baseline still names the old
+   line. Preserve the normal path protections, reviews and maintainer merge authority.
+   The new line becomes the ordinary development target when its baseline change lands.
+   Apply the
    [ADR stability rule](../adr/AGENTS.md#file-and-status-rules) and route any hidden
    regression reconciliation to a separate maintenance context. Verify that renumbered
    cases still exist and retain their assertions.
