@@ -83,7 +83,6 @@ public final class ParRuntime implements AutoCloseable {
     private final ScheduledExecutorService timerService;
     private final ExecutorService timeoutActionPool;
 
-    /** The delivery shared by every diagnostic log message of this runtime. */
     private final ScheduledExecutorService timeoutScheduler;
 
     private ParRuntime(Builder builder) {
