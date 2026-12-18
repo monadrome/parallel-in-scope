@@ -74,7 +74,19 @@ def normalize_review(raw) -> Optional[dict]:
         return None
     if not isinstance(raw.get("findings"), list):
         return None
-    assessment = raw.get("assurance")
+    assessment = _normalize_assurance(raw.get("assurance"))
+    if assessment is None:
+        return None
+    findings = []
+    for item in raw["findings"]:
+        item = item if isinstance(item, dict) else {"summary": str(item)}
+        severity = item.get("severity") if item.get("severity") in SEVERITIES else "major"
+        findings.append({"severity": severity, **{k: str(item.get(k) or "") for k in FINDING_FIELDS}})
+    return {"verdict": raw["verdict"], "findings": findings, "notes": str(raw.get("notes") or ""),
+            "assurance": assessment}
+
+
+def _normalize_assurance(assessment) -> Optional[dict]:
     if not isinstance(assessment, dict) or assessment.get("decision") not in ASSURANCE_DECISIONS:
         return None
     reason = assessment.get("reason")
@@ -82,13 +94,7 @@ def normalize_review(raw) -> Optional[dict]:
         if assessment["decision"] != "run-required":
             return None
         reason = "Reviewer declined to confirm eligibility without a rationale."
-    findings = []
-    for item in raw["findings"]:
-        item = item if isinstance(item, dict) else {"summary": str(item)}
-        severity = item.get("severity") if item.get("severity") in SEVERITIES else "major"
-        findings.append({"severity": severity, **{k: str(item.get(k) or "") for k in FINDING_FIELDS}})
-    return {"verdict": raw["verdict"], "findings": findings, "notes": str(raw.get("notes") or ""),
-            "assurance": {"decision": assessment["decision"], "reason": reason.strip()}}
+    return {"decision": assessment["decision"], "reason": reason.strip()}
 
 
 def blocking_findings(review: dict) -> list:
