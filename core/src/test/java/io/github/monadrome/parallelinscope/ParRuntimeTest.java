@@ -883,6 +883,14 @@ class ParRuntimeTest {
     }
 
     @Test
+    void executorAliasValuesPreserveWhitespaceAndCase() {
+        ParId alias = ParId.of(" Orders ");
+        assertThat(alias.value()).isEqualTo(" Orders ");
+        assertThat(alias).isNotEqualTo(ParId.of("Orders")).isNotEqualTo(ParId.of(" orders "));
+        assertThat(alias).hasSameHashCodeAs(ParId.of(" Orders "));
+    }
+
+    @Test
     void aFreshRuntimeReportsAnEmptyNonNullExecutorWaitReport() {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime runtime =
