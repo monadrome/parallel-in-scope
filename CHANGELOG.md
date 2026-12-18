@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Contributor checks now validate Java declarations, consumer examples, repository
+  configuration and delivery routes. API removals require new content in Unreleased.
+  Run the [static checks](verification/static-policy.md) with the build JDK and the
+  documentation dependencies. The library API is unchanged by these checks.
+
 ### Breaking changes
 
 - Removed both `rejectEnqueue` overloads from `BatchOptions` and `TaskOptions`, the

@@ -27,6 +27,12 @@ scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # default c
 gh run list --commit <sha>            # one status check for the pushed commit if still working after about 20 minutes
 python3 scripts/watch-delivery-ci.py <sha>  # watch to completion only when requested
 python3 scripts/check-project-baseline.py  # verify the development-line baseline is consistent
+python3 scripts/check-project-policy.py   # POM, workflow, site and verification structure
+python3 scripts/check-demo-articles.py    # links to supporting tests and retired claims
+BASE=$(git merge-base HEAD origin/dev/v0.7.0)
+python3 scripts/check-change-policy.py --base "$BASE"  # add --direct for direct agent delivery
+python3 scripts/check-adopt-compile-contract.py --base "$BASE"  # after core compile
+python3 -m unittest discover -s scripts -t scripts
 ```
 
 Core PIT partitions go through `scripts/run-pit-core.sh`, the durable default:

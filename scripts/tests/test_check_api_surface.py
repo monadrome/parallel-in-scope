@@ -251,6 +251,17 @@ class MainTest(unittest.TestCase):
     def document_changelog(self):
         self.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n### Breaking changes\n\n- pick takes a Collection\n")
 
+    def test_only_new_unreleased_content_counts(self):
+        initial = "# Changelog\n\n## [Unreleased]\n\n- Original entry\n"
+        self.write("CHANGELOG.md", initial)
+        self.base = self.commit("original")
+        for extra in ("\n## [0.1]\n- historic edit", "\n<!-- migration -->",
+                      "\n### Breaking changes", "\n```\n- example\n```", "\n- Original entry"):
+            with self.subTest(extra=extra):
+                self.write("CHANGELOG.md", initial + extra + "\n")
+                self.commit("unrelated")
+                self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
+
     def test_a_removal_without_a_changelog_update_fails(self):
         code, out, err, summary = self.run_check("evolving-base", "evolving-changed")
         self.assertEqual(code, 1, err)

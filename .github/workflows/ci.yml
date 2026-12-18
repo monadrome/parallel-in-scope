@@ -33,6 +33,19 @@ jobs:
       - name: Install documentation dependencies
         run: python -m pip install -r mkdocs/requirements.txt
 
+      - name: Set up the Java compiler for policy tests
+        uses: actions/setup-java@v6
+        with:
+          java-version: 25
+          distribution: temurin
+
+      - name: Check project policy and demo articles
+        run: |
+          python3 scripts/check-project-baseline.py
+          python3 scripts/check-project-policy.py
+          python3 scripts/check-demo-articles.py
+          python3 scripts/check-design-content.py
+
       - name: Check English documentation language
         run: python3 scripts/check-english-docs.py
 
@@ -56,6 +69,7 @@ jobs:
         run: |
           BASE="$(git merge-base HEAD "origin/$GITHUB_BASE_REF")"
           python3 scripts/check-java-conventions.py --base "$BASE"
+          python3 scripts/check-change-policy.py --base "$BASE"
 
       - name: Test repository scripts
         run: python3 -m unittest discover -s scripts -t scripts
@@ -129,8 +143,14 @@ jobs:
           # Exercise every case in one JVM. Only local measurements use separate forks.
           java -jar verification/benchmarks/target/benchmarks.jar -foe true -f 0 -wi 0 -i 1 -r 50ms
 
-      - name: Verify scheduled adoption compiler diagnostics
-        run: python3 scripts/check-adopt-compile-contract.py
+      - name: Verify Java declarations, public examples and compiler diagnostics
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            BASE="$(git merge-base HEAD "origin/$GITHUB_BASE_REF")"
+            python3 scripts/check-adopt-compile-contract.py --base "$BASE"
+          else
+            python3 scripts/check-adopt-compile-contract.py
+          fi
 
       - name: Verify registered race claims
         timeout-minutes: 30

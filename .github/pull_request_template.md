@@ -60,7 +60,7 @@ what to do instead. The project maintains no separate migration guides.
 
 CI checks the signatures: the build job's "Check public API changes against the
 merge base" step fails when a public or protected member of a public type is
-removed or its signature changes and this PR does not update CHANGELOG.md.
+removed or its signature changes and this PR adds no visible text to Unreleased in CHANGELOG.md.
 Additions pass and are listed in the job summary. Behavior and contract changes
 are invisible to that check and still need the entry.
 -->

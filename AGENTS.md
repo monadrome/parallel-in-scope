@@ -156,6 +156,7 @@ Follow each matching document's subject routes.
 | Reopening a deferred design or historical probe | [Deferred questions](design/decision-log.md#deferred-questions) |
 | Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
 | Workflow metrics | `verification/delivery-ledger.md` for requested evaluations, historical reports or changes to the metrics tooling |
+| Static checks and delivery classification | [Static policy](verification/static-policy.md) when changing a gate or diagnosing a finding |
 | Java convention gate | `verification/java-conventions.md` when changing the gate or diagnosing a finding |
 | Verification integrity gate | `verification/verification-integrity.md` when changing tests or verification infrastructure, or diagnosing a finding |
 

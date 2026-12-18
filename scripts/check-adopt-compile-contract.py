@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Compile Java 8 adoption consumers with the core compiler and ordinary javac."""
+"""Compile Java 8 examples and API contracts. Pass --base for the compiler policy scan."""
 
 from pathlib import Path
+import argparse
+import json
 import os
 import re
 import shutil
@@ -76,10 +78,111 @@ def verify_probe(directory: Path, error_prone: bool, forbidden: bool, logs: Path
     print(f"PASS: {directory.name}")
 
 
+def verify_stages(directory: Path, classpath: str) -> None:
+    """Positive calls must compile. Each negative call must produce its own type error."""
+    allowed = [
+        'GroupStart initial = runtime.group("g", duration).closeGrace(duration);',
+        'GroupStart nested = runtime.groupInheriting("g");',
+        'TaskGroupResult<Void> empty = initial.runAll();',
+        'GroupStep members = initial.par(key, par, TaskOptions.inheritTimeout(), () -> "v");',
+        'CombinedGroupStep<String> end = members.combine(key, par, view -> view.valueOf(key));',
+        'TaskGroupResult<String> result = end.runAll();',
+        'ImmediateResult<String> item = result.resultOf(key);',
+        'String value = values.valueOf(key);',
+        'TaskOptions member = TaskOptions.timeout(duration);',
+        'BatchOptions batch = BatchOptions.timeout("a", duration);',
+        'BatchOptions inherited = BatchOptions.inheritTimeout("a");',
+        'GroupStep adopted = initial.adopt(key, source);',
+    ]
+    forbidden = [
+        'runtime.group("g");',
+        'BatchOptions.timeout("a");',
+        'TaskOptions.timeout();',
+        'member.parallelism(2);',
+        'member.cancelOn(source);',
+        'initial.parallelism(2);',
+        'initial.combine(key, par, view -> "value");',
+        'members.closeGrace(duration);',
+        'members.cancelOn(source);',
+        'end.par(key, par, () -> "v");',
+        'end.combine(key, par, view -> "v");',
+        'initial.par(key, par, batch, () -> "v");',
+        'members.adopt(key, member, source);',
+        'initial.adopt(key, source, member);',
+        'par.map(java.util.Collections.singleton("v"), v -> v, member);',
+        'Integer badValue = values.valueOf(key);',
+        'ImmediateResult<Integer> badResult = result.resultOf(key);',
+        'initial.par(key, par, () -> 1);',
+        'TaskId.Unit unit = result.groupId();',
+        'batch.rejectEnqueue(true);',
+        'member.rejectEnqueue(true);',
+    ]
+    header = """import io.github.monadrome.parallelinscope.*;
+import com.google.common.util.concurrent.ListenableFuture;
+class StageProbe {
+  void use(ParRuntime runtime, Par par, TaskKey<String> key, ListenableFuture<String> source,
+           java.time.Duration duration, GroupValues values) {"""
+    source = directory / "StageProbe.java"
+    for bad in ([], forbidden):
+        lines = [header, *allowed, *bad, "}}"]
+        source.write_text("\n".join(lines), encoding="utf-8")
+        command = ["javac", "--release", "8", "-proc:none", "-Xlint:-options", "-XDrawDiagnostics",
+                   "-classpath", os.pathsep.join([str(ROOT / "core/target/classes"), classpath]), str(source)]
+        run = subprocess.run(command, cwd=directory, text=True, capture_output=True)
+        start = len(header.splitlines()) + len(allowed) + 1
+        expected = set(range(start, start + len(bad)))
+        actual = {int(n) for n in re.findall(r"StageProbe.java:(\d+):\d+: compiler.err.", run.stderr)}
+        if run.returncode != int(bool(bad)) or actual != expected:
+            raise RuntimeError(f"unexpected stage diagnostics: {run.stderr}")
+    print(f"PASS: {len(allowed)} allowed and {len(forbidden)} forbidden Java 8 stage calls")
+
+
+def verify_recipes(directory: Path, classpath: str) -> None:
+    for lang in ("en", "zh"):
+        def blocks(page):
+            text = (ROOT / "docs" / lang / page).read_text(encoding="utf-8")
+            return re.findall(r"(?ms)^```java\s*\n(.*?)^```[ \t]*$", text)
+
+        quickstart = blocks("quickstart.md")[0]
+        bridge, = [body for body in blocks("user-guide.md") if "public final class MdcBridge" in body]
+        source = directory / "Quickstart.java"
+        source.write_text("""import io.github.monadrome.parallelinscope.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+class Quickstart { public static void main(String[] args) throws Exception {
+""" + quickstart + "\n}}", encoding="utf-8")
+        mdc = directory / "MdcBridge.java"
+        mdc.write_text(bridge, encoding="utf-8")
+        subprocess.run(["javac", "--release", "8", "-proc:none", "-Xlint:-options", "-classpath",
+                        os.pathsep.join([str(ROOT / "core/target/classes"), classpath]), str(source), str(mdc)],
+                       cwd=directory, check=True)
+        print(f"PASS: {lang} quickstart and MDC example")
+
+
 def main() -> None:
     """Exercise all four overloads and their supported migration with and without Error Prone."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", help="also check declarations against this Git revision")
+    args = parser.parse_args()
     if not (ROOT / "core/target/classes/io/github/monadrome/parallelinscope/GroupStart.class").is_file():
         raise RuntimeError("compile core before running the adoption compiler contract")
+    with tempfile.TemporaryDirectory(prefix="stage-probe-") as tmp:
+        directory = Path(tmp)
+        cp = directory / "classpath"
+        subprocess.run(["mvn", "-B", "-ntp", "-q", "-pl", "core", "dependency:build-classpath",
+                        f"-Dmdep.outputFile={cp}"], cwd=ROOT, check=True)
+        classpath = cp.read_text(encoding="utf-8").strip()
+        if args.base:
+            base = subprocess.check_output(
+                ["git", "rev-parse", "--verify", "--end-of-options", args.base + "^{commit}"], cwd=ROOT, text=True
+            ).strip()
+            baseline = json.loads((ROOT / ".agents/project-baseline.json").read_text(encoding="utf-8"))
+            version = baseline["developmentLine"].removeprefix("dev/v")
+            subprocess.run(["java", "scripts/CheckJavaPolicy.java", ".", str(cp), version, base],
+                           cwd=ROOT, check=True)
+        verify_stages(directory, classpath)
+        verify_recipes(directory, classpath)
     logs = ROOT / "target/adopt-compile-contract"
     logs.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="adopt-compile-") as temporary:

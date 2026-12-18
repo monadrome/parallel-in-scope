@@ -21,6 +21,7 @@ PROPOSAL_ROOT = ROOT / "design" / "proposal"
 ARCHIVE_ROOT = ROOT / "design" / "archive" / "proposal"
 
 CLASS_LINE_RE = re.compile(r"(?<![\w./-])[A-Z][A-Za-z0-9_]*:\d+(?:[-,]\d+)*")
+STATUS_FIELD_RE = re.compile(r"^\s*(?:[-*+]\s+)?\**(?:Status|状态)\**\s*[:：]", re.I)
 STATUS_SECTION_RE = re.compile(r"^## (?:状态|Status)\s*$")
 
 
@@ -32,7 +33,12 @@ def check_active(label: str, text: str) -> list[str]:
         errors.append(f"{label}: missing abstract section")
     elif not match.group(1).strip():
         errors.append(f"{label}: empty abstract section")
+    header = True
     for number, line in visible:
+        if line.startswith("## "):
+            header = False
+        if header and STATUS_FIELD_RE.match(line):
+            errors.append(f"{label}:{number}: status field not allowed")
         if CLASS_LINE_RE.search(line):
             errors.append(f"{label}:{number}: line-number citation: {line.strip()}")
         if STATUS_SECTION_RE.match(line):

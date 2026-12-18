@@ -54,7 +54,7 @@ Additions, modifications, and deletions under these paths print a `PROTECTED`
 line in CI and require code-owner review through `.github/CODEOWNERS`:
 
 - the CODEOWNERS file itself and every `.github/workflows/` file;
-- every top-level `scripts/check-*.py` gate, all of `scripts/tests/`, and every
+- every top-level `scripts/check-*.py` gate, `scripts/CheckJavaPolicy.java`, all of `scripts/tests/`, and every
   `scripts/**/test_*.py` test;
 - this contract.
 

@@ -115,6 +115,12 @@ A checklist without a design choice belongs with its subject or in an authorized
   proposal MUST pass. The scan excludes proposals and analysis drafts (including those committed
   to `design/analysis/` at the user's request).
 
+Each in-flight proposal row needs one first-column link and a visible summary.
+A duplicate row is an error even if both links point at the same file.
+The [committed range check](../verification/static-policy.md) also checks numbering
+against visible historical identities and pairs retirement with a recorded disposition.
+It cannot prove the completeness of the harvest.
+
 A and B are independent: removing a route row triggers A, and keeping both a route row and a
 landed proposal triggers B. Both inspect the current tree, parse no commit diff, and build no
 state machine. A full back-reference inside a Markdown example still counts as a marker to B;
@@ -123,7 +129,7 @@ mechanism prose uses the `proposal:P<NNNN>` placeholder.
 `python3 scripts/check-proposal.py` MUST check: filename shape and id uniqueness across
 `design/proposal/` and `design/archive/proposal/` (an archived id blocks reuse); on in-flight
 proposals only, the non-empty summary as a real section and the content bans of section 2
-(line-number citations, status sections; commit hashes are covered by
+(line-number citations, status sections and header fields; commit hashes are covered by
 `scripts/check-doc-refs.py`). Legacy archive files are checked for identity only. This compatibility check
 does not authorize new archives.
 `scripts/check-doc-refs.py` and `scripts/check-local-links.py` exempt `design/archive/` as scan

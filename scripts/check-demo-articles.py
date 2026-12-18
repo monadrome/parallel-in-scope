@@ -21,6 +21,15 @@ def main() -> int:
     failures = []
     for path in sorted(ARTICLES.glob("*.md")):
         text = path.read_text(encoding="utf-8")
+        tests = re.findall(r"\]\(([^)\s]*Test\.java)(?:#([^)]*))?\)", text)
+        if not tests:
+            failures.append(f"{path}: link the complete article test")
+        for link, method in tests:
+            test = (path.parent / link).resolve()
+            if test.parent != ROOT / "demo/src/test/java/demo/article" or not test.is_file():
+                failures.append(f"{path}: missing article test {link}")
+            elif method and not re.search(r"\b" + re.escape(method) + r"\s*\(", test.read_text(encoding="utf-8")):
+                failures.append(f"{path}: missing article test method {method}")
         builder = re.search(r"ParRuntime\.builder\(\).*?\.build\(\);", text, re.S)
         if builder and ".defaultPar(" not in builder.group(0) and "config.defaultPar()" in text:
             failures.append(f"{path}: builder used with config.defaultPar() but no defaultPar registration")

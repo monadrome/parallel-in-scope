@@ -15,10 +15,7 @@ of this file once its check exists.
 - mechanizable: partly
 
 ### V02 Accessor naming
-- Smell: a new `getX()` or `isX()` accessor outside JDK or third-party mandated names.
-- Move: Rename to the bare `x()` form.
-- Tier: `T0` private, `T1` package-private, `T2` public (changelog and migration entries required).
-- mechanizable: yes
+Retired. The Java convention and compiler checks cover core accessors.
 
 ### V03 Exception message shape
 - Smell: a new message that is capitalized, ends with a period, uses a placeholder other than `%s`,
@@ -43,11 +40,7 @@ of this file once its check exists.
 - mechanizable: no
 
 ### V06 Nullness annotation misuse
-- Smell: `@Nullable` on a local variable, or a nullable value without `@Nullable` in TYPE_USE
-  position.
-- Move: remove or move the annotation.
-- Tier: `T0`.
-- mechanizable: yes
+Retired. The compiler check validates local annotation positions and NullAway checks nullable flows.
 
 ### V07 Spelling
 - Smell: British spelling outside the doubled-`l` family (`cancelled`, `cancelling`, `canceller`,

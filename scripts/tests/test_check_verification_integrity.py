@@ -29,6 +29,7 @@ integrity = load_script()
 CODEOWNERS = """/.github/CODEOWNERS @monadrome
 /.github/workflows/ @monadrome
 /scripts/check-*.py @monadrome
+/scripts/CheckJavaPolicy.java @monadrome
 /scripts/tests/ @monadrome
 /scripts/**/test_*.py @monadrome
 /verification/verification-integrity.md @monadrome

@@ -43,6 +43,7 @@ REQUIRED_CODEOWNERS = (
     "/.github/CODEOWNERS",
     "/.github/workflows/",
     "/scripts/check-*.py",
+    "/scripts/CheckJavaPolicy.java",
     "/scripts/tests/",
     "/scripts/**/test_*.py",
     "/verification/verification-integrity.md",
@@ -980,7 +981,7 @@ def is_protected_file(relative: str) -> bool:
     path = Path(relative)
     parts = path.parts
     return (
-        relative in {CODEOWNERS_PATH, "verification/verification-integrity.md"}
+        relative in {CODEOWNERS_PATH, "verification/verification-integrity.md", "scripts/CheckJavaPolicy.java"}
         or parts[:2] == (".github", "workflows")
         or (len(parts) == 2 and parts[0] == "scripts" and path.name.startswith("check-") and path.suffix == ".py")
         or parts[:2] == ("scripts", "tests")

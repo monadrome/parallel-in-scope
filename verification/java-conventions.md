@@ -8,7 +8,17 @@ review alone enforced these rules. The gate only reports violations a change
 adds: existing code is migrated when it is touched, as `AGENTS.md` requires,
 not by a sweep.
 
-## Scope
+## Compiler checks
+
+The [static policy](static-policy.md) compiler pass also checks the single-package
+boundary, JSpecify package defaults and local type uses, real accessor overrides,
+Javadoc tags, the core logging surface, option roles, typed identities and group
+stages. Existing private or package accessors retain their exemption while their
+declaration and body remain unchanged at the same path. JSpecify annotations on
+nested type arguments stay valid. Tests and consumers have separate syntax checks
+for file names, demo entry points, package boundaries and Lincheck settings.
+
+## Scope of the text gate
 
 - Library sources only: `*.java` under `core/src/main/java`.
 - Tests and the demo are out of scope for this first gate.
@@ -31,6 +41,10 @@ is still reported. Braces inside annotation arguments, including an array
 value such as `@SuppressWarnings({"unchecked"})`, neither open a type body nor
 cut the declaration prefix, so a preceding `@Override` still exempts the
 method.
+
+R2 also checks the casing and punctuation of the first literal argument in a direct
+throw of an exception type whose name ends in `Exception`. The Guava template
+rule applies only to Guava checks.
 
 R2 rationale: messages are lowercase fragments without a trailing period, and
 Guava's `Strings.lenientFormat` recognizes only the two-character `%s`. Every
@@ -125,9 +139,8 @@ case.
 
 ## Rejected alternatives
 
-- Local-variable `@Nullable` detection. Without a parser the script cannot
-  reliably tell locals from fields, parameters, and type-use positions, and
-  NullAway already enforces local nullness at compile time.
+- Text-based local annotation detection confuses declarations with nested type uses.
+  The compiler pass owns this check.
 - Inline-comment rules and comment-count or comment-length gates. The section
   "Comment gates rejected (2026-10-09)" of
   [`design/decision-log.md`](../design/decision-log.md) rejects them.

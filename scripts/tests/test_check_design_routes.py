@@ -26,6 +26,14 @@ class DesignRoutesTest(GateCase):
     def owners(self, rows):
         self.routes(prose="### Invariant owners\n\n| Decision | Owner |\n|---|---|\n" + rows)
 
+    def test_each_proposal_has_exactly_one_summary(self):
+        self.write("design/proposal/P0001-request.md", "# Proposal\n## Abstract\nSummary\n")
+        row = "| [request](proposal/P0001-request.md) | Summary |\n"
+        self.routes(proposals=row * 2)
+        self.assertIn("duplicate route", self.check().stderr)
+        self.routes(proposals=row.replace("Summary", "<!-- stale -->"))
+        self.assertIn("empty summary", self.check().stderr)
+
     def test_owner_survives_heading_rename_but_not_a_silent_retarget(self):
         self.write("design/contract.md", '## Renamed <a id="exit" data-invariant></a>\n'
                                          '## Different rule <a id="wait"></a>\n')
