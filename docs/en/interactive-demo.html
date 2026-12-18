@@ -639,9 +639,11 @@ ParRuntime runtime = ParRuntime.builder()
         .register(ParId.of("elastic"), elasticPool)
         .build();
 
-// in a test, on a dedicated runtime:
+// This service disallows nested calls back to the io pool.
 service.handleRequest();
-assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></pre>
+ParId io = ParId.of("io");
+assertThat(runtime.executorWaitReport().dependencies())
+    .noneMatch(edge -&gt; edge.from().contains(io) &amp;&amp; edge.to().contains(io));</code></pre>
   <p class="note">Dependencies accumulate across requests. A cycle can include work that never ran.
   Inspect <code>dependencies()</code> for all edges. The runtime emits no cycle warning.
   The report cannot see direct pool submissions, locks, unregistered executors,
@@ -745,7 +747,7 @@ Budget production = Checkpoints::remaining;</code></pre>
     <li>Add <code>closeGrace</code> when asserting <code>executionExitConfirmed()</code>.</li>
     <li>Read <code>Checkpoints.remaining()</code> through your own interface so a test can substitute it.</li>
     <li>Test result consumers without a runtime by returning fixed <code>ImmediateResult</code> values.</li>
-    <li>Assert an empty <code>executorWaitReport().cyclicComponents()</code> on a dedicated runtime.</li>
+    <li>Use a dedicated runtime to check which executor pairs your application allows.</li>
   </ul>
   <p class="docs">Docs: <a href="testing/testing-your-code/">Testing code that uses the library</a></p>
 </section>
@@ -1827,7 +1829,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
         }
       }
       for (var v = 0; v < POOLS.length; v++) { if (idx[v] === undefined) { strong(v); } }
-      return out;
+      return out.sort(function (a, b) { return a[0] - b[0]; });
     }
     function cycleOf(comp) {
       var start = comp[0];

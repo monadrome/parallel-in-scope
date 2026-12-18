@@ -160,15 +160,6 @@
 
 ### Breaking changes
 
-- `ParRuntime.executorWaitReport()` now includes every registered executor selected
-  by a nested admission, including opaque, inline and direct-handoff executors.
-  Cycles can include rejected tasks and skipped combines. Replace alerts based on
-  automatic cycle or opaque-executor warnings with explicit report reads. Inspect
-  `dependencies()` via `from()` and `to()` for the executor pairs your application
-  cares about. Review tests that assume `cyclicComponents().isEmpty()` for handoff
-  pools. Use executor metrics to determine whether work is making progress.
-  Holding a report after shutdown no longer keeps the executors reachable.
-
 - Log through SLF4J instead of `java.util.logging` (see `adr/0017-slf4j-core-logging.md`). The
   library now depends on `org.slf4j:slf4j-api` and ships no provider, so its records go to your
   application's SLF4J backend under the same logger names (`io.github.monadrome.parallelinscope.*`).
@@ -290,15 +281,6 @@
 
 ### Breaking changes
 
-- `ParRuntime.executorWaitReport()` now includes every registered executor selected
-  by a nested admission, including opaque, inline and direct-handoff executors.
-  Cycles can include rejected tasks and skipped combines. Replace alerts based on
-  automatic cycle or opaque-executor warnings with explicit report reads. Inspect
-  `dependencies()` via `from()` and `to()` for the executor pairs your application
-  cares about. Review tests that assume `cyclicComponents().isEmpty()` for handoff
-  pools. Use executor metrics to determine whether work is making progress.
-  Holding a report after shutdown no longer keeps the executors reachable.
-
 - Remove the process-wide installation slot: `ParRuntime.installGlobal(ParRuntime)` and
   `ParRuntime.global()` are deleted, and `close()` no longer releases a slot. Nothing in the
   library read the slot; it was a service locator that applications can hold themselves, and
@@ -374,15 +356,6 @@
 ## [0.4.0] - 2026-11-07
 
 ### Breaking changes
-
-- `ParRuntime.executorWaitReport()` now includes every registered executor selected
-  by a nested admission, including opaque, inline and direct-handoff executors.
-  Cycles can include rejected tasks and skipped combines. Replace alerts based on
-  automatic cycle or opaque-executor warnings with explicit report reads. Inspect
-  `dependencies()` via `from()` and `to()` for the executor pairs your application
-  cares about. Review tests that assume `cyclicComponents().isEmpty()` for handoff
-  pools. Use executor metrics to determine whether work is making progress.
-  Holding a report after shutdown no longer keeps the executors reachable.
 
 - Change the earlier 0.4 development `ImmediateResult.fold` from three handlers to four:
   `onValue`, `onUserFailure`, `onSubmissionFailure`, and `onCancelled`; the three-argument overload
@@ -558,15 +531,6 @@
 ## [0.3.0] - 2026-10-15
 
 ### Breaking changes
-
-- `ParRuntime.executorWaitReport()` now includes every registered executor selected
-  by a nested admission, including opaque, inline and direct-handoff executors.
-  Cycles can include rejected tasks and skipped combines. Replace alerts based on
-  automatic cycle or opaque-executor warnings with explicit report reads. Inspect
-  `dependencies()` via `from()` and `to()` for the executor pairs your application
-  cares about. Review tests that assume `cyclicComponents().isEmpty()` for handoff
-  pools. Use executor metrics to determine whether work is making progress.
-  Holding a report after shutdown no longer keeps the executors reachable.
 - Remove automatic purge, `ParRuntimePurgePolicy`, `Builder.purgePolicy(...)`, and all purge policy,
   enablement, and threshold accessors/mutators from `ParRuntime`. Executor owners perform needed
   queue cleanup with JDK `ThreadPoolExecutor.purge()`; cancellation can leave entries occupying
@@ -701,15 +665,6 @@
 ## [0.2.0] - 2026-09-10
 
 ### Breaking changes
-
-- `ParRuntime.executorWaitReport()` now includes every registered executor selected
-  by a nested admission, including opaque, inline and direct-handoff executors.
-  Cycles can include rejected tasks and skipped combines. Replace alerts based on
-  automatic cycle or opaque-executor warnings with explicit report reads. Inspect
-  `dependencies()` via `from()` and `to()` for the executor pairs your application
-  cares about. Review tests that assume `cyclicComponents().isEmpty()` for handoff
-  pools. Use executor metrics to determine whether work is making progress.
-  Holding a report after shutdown no longer keeps the executors reachable.
 
 - Replace `ParConfig`, `ParOptions`, `ExecutorResolver`, and legacy `Par` entry points with immutable `GlobalPar`, executor-bound `Par`, and per-batch options. The per-batch type is finally named `BatchOptions`; the intermediate `ExecutionOptions` and `BatchExecutionOptions` names from earlier `0.2.0-SNAPSHOT` builds do not survive.
 - Make `BatchExecutionContext` the source of task scope state, including cancellation, deadlines, nested batches, and executor identity.
