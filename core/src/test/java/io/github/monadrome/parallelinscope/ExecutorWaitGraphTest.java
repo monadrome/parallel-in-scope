@@ -363,10 +363,21 @@ class ExecutorWaitGraphTest {
         }
         ExecutorWaitGraph graph = graph(registrations.toArray());
 
-        for (ExecutorIdentity from : pools) {
+        ExecutorIdentity first = pools.get(0);
+        graph.record(first, pools.size() - 1, pools::get);
+        for (ExecutorIdentity from : pools.subList(1, pools.size())) {
             graph.record(from, pools.size(), pools::get);
         }
+        ExecutorWaitReport before = graph.report();
+        graph.record(first, pools.get(pools.size() - 1));
 
+        assertThat(before.dependencies()).hasSize(143);
+        assertThat(graph.report().dependencies()).hasSize(144);
+        assertThat(graph.report().dependencies())
+                .filteredOn(edge -> edge.from().contains(ParId.of("p0")))
+                .extracting(ExecutorWaitReport.Dependency::to)
+                .doesNotHaveDuplicates()
+                .hasSize(12);
         assertThat(graph.report().cyclicComponents()).hasSize(1);
         assertThat(graph.report().cyclicComponents().get(0).members()).hasSize(12);
         assertThat(graph.report().cyclicComponents().get(0).cycle()).hasSize(2);

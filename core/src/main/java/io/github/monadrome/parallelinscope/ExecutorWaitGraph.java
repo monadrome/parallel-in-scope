@@ -6,6 +6,7 @@ import static com.google.common.base.Verify.verifyNotNull;
 import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.graph.Traverser;
@@ -37,17 +38,25 @@ final class ExecutorWaitGraph {
     ExecutorWaitGraph(ImmutableSetMultimap<ExecutorIdentity, ParId> aliases, Announcements announcements) {
         this.aliases = checkNotNull(aliases, "aliases cannot be null");
         this.announcements = checkNotNull(announcements, "announcements cannot be null");
-        current = new AtomicReference<>(new Version(ImmutableSetMultimap.of()));
+        current = new AtomicReference<>(new Version(ImmutableMap.of()));
     }
 
     /** A reader may finish analyzing an old version after another admission publishes a new one. */
     private final class Version {
-        final ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges;
+        final ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> targets;
         final Supplier<ExecutorWaitReport> report;
 
-        Version(ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
-            this.edges = edges;
-            this.report = Suppliers.memoize(() -> analyze(edges));
+        Version(ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> targets) {
+            this.targets = targets;
+            this.report = Suppliers.memoize(() -> {
+                ImmutableSetMultimap.Builder<ExecutorIdentity, ExecutorIdentity> pairs = ImmutableSetMultimap.builder();
+                targets.forEach(pairs::putAll);
+                return analyze(pairs.build());
+            });
+        }
+
+        ImmutableSet<ExecutorIdentity> targetsOf(ExecutorIdentity from) {
+            return targets.getOrDefault(from, ImmutableSet.of());
         }
     }
 
@@ -69,7 +78,7 @@ final class ExecutorWaitGraph {
     }
 
     private boolean missing(Version version, ExecutorIdentity from, @Nullable ExecutorIdentity to) {
-        return to != null && aliases.containsKey(to) && !version.edges.containsEntry(from, to);
+        return to != null && aliases.containsKey(to) && !version.targetsOf(from).contains(to);
     }
 
     /**
@@ -105,12 +114,18 @@ final class ExecutorWaitGraph {
     private void install(Version version, ExecutorIdentity from, Set<ExecutorIdentity> candidateTargets) {
         // Edges only accumulate. A failed CAS can make a candidate redundant but never
         // invalidate the targets already read, so retries need no access to the submitting group.
-        while (!version.edges.get(from).containsAll(candidateTargets)) {
-            ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> next =
-                    ImmutableSetMultimap.<ExecutorIdentity, ExecutorIdentity>builder()
-                            .putAll(version.edges)
-                            .putAll(from, candidateTargets)
-                            .build();
+        while (!version.targetsOf(from).containsAll(candidateTargets)) {
+            // Only this caller's targets change. Share every other immutable set so a
+            // submission never copies the entire graph just to add a single pair.
+            ImmutableSet<ExecutorIdentity> updated = ImmutableSet.<ExecutorIdentity>builder()
+                    .addAll(version.targetsOf(from))
+                    .addAll(candidateTargets)
+                    .build();
+            ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> next =
+                    ImmutableMap.<ExecutorIdentity, ImmutableSet<ExecutorIdentity>>builder()
+                            .putAll(version.targets)
+                            .put(from, updated)
+                            .buildKeepingLast();
             if (current.compareAndSet(version, new Version(next))) {
                 return;
             }

@@ -42,6 +42,10 @@ Visible discard policies, TTL double capture and inline combine safety have inde
 - The writer reads all targets before attempting publication. If a concurrent writer
   wins, retry against the newer immutable version. Since edges only accumulate, the
   previously collected targets remain sufficient even when another writer added some.
+  Each attempt copies the source index and just the changed caller's target set.
+  Other sets are immutable and shared. Copying every pair before submission would
+  consume the caller's budget in proportion to unrelated edges. Recording still
+  takes time within the existing deadline, as does other admission work.
 - `executorWaitReport()` MUST return an immutable snapshot of one version, readable
   after close. The first read analyzes that version and subsequent reads reuse it.
   A racing read can finish on the old version. Its two views MUST agree, and later
