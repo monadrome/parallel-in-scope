@@ -174,7 +174,7 @@ final class RuntimeWarnings extends Handler implements AutoCloseable {
 
     @Override
     public void publish(LogRecord record) {
-        if (record.getLevel() == Level.WARNING) {
+        if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
             onWarning.accept(record);
         }
     }
