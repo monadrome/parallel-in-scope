@@ -8,14 +8,11 @@ import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
-import com.google.common.graph.Graph;
-import com.google.common.graph.GraphBuilder;
-import com.google.common.graph.Graphs;
-import com.google.common.graph.ImmutableGraph;
+import com.google.common.graph.Traverser;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -127,7 +124,8 @@ final class ExecutorWaitGraph {
         return verifyNotNull(version.report.get());
     }
 
-    private ExecutorWaitReport analyze(ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
+    /** Projects a complete set of registered pairs without consulting the current version. */
+    ExecutorWaitReport analyze(ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
         ImmutableList.Builder<ExecutorWaitReport.Dependency> dependencies = ImmutableList.builder();
         for (Map.Entry<ExecutorIdentity, ExecutorIdentity> edge : edges.entries()) {
             dependencies.add(
@@ -149,7 +147,8 @@ final class ExecutorWaitGraph {
      * its own self-loop; a larger component skips the first member's self-loop so the cycle shows
      * the dependencies between distinct members.
      */
-    private static List<ExecutorIdentity> cycleThrough(List<ExecutorIdentity> members, Graph<ExecutorIdentity> graph) {
+    private static List<ExecutorIdentity> cycleThrough(
+            List<ExecutorIdentity> members, ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
         ExecutorIdentity start = members.get(0);
         if (members.size() == 1) {
             return ImmutableList.of(start);
@@ -160,14 +159,14 @@ final class ExecutorWaitGraph {
         frontier.add(start);
         while (!frontier.isEmpty()) {
             ExecutorIdentity node = frontier.remove();
-            for (ExecutorIdentity next : graph.successors(node)) {
+            for (ExecutorIdentity next : edges.get(node)) {
                 if (!inside.contains(next) || (node.equals(start) && next.equals(start))) {
                     continue;
                 }
                 if (next.equals(start)) {
-                    List<ExecutorIdentity> path = new ArrayList<>();
+                    ArrayDeque<ExecutorIdentity> path = new ArrayDeque<>();
                     for (ExecutorIdentity step = node; step != null; step = parents.get(step)) {
-                        path.add(0, step);
+                        path.addFirst(step);
                     }
                     return ImmutableList.copyOf(path);
                 }
@@ -187,57 +186,49 @@ final class ExecutorWaitGraph {
      */
     private ImmutableList<ExecutorWaitReport.Component> cyclicComponents(
             ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> waits) {
-        ImmutableGraph<ExecutorIdentity> graph = graphOf(waits);
-        List<ExecutorIdentity> nodes = new ArrayList<>(aliases.keySet());
-        nodes.retainAll(graph.nodes());
-        // Compute reachability once per node for all mutual-reachability checks.
-        Map<ExecutorIdentity, Set<ExecutorIdentity>> reach = reachabilityByNode(graph);
-        Set<ExecutorIdentity> assigned = new HashSet<>();
-        ImmutableList.Builder<ExecutorWaitReport.Component> components = ImmutableList.builder();
-        for (ExecutorIdentity node : nodes) {
-            if (assigned.contains(node)) {
-                continue;
+        Map<ExecutorIdentity, ExecutorIdentity> roots = componentRoots(waits);
+        // Neither depth-first finish order nor edge insertion order determines public ordering.
+        Map<ExecutorIdentity, List<ExecutorIdentity>> groups = new LinkedHashMap<>();
+        for (ExecutorIdentity node : aliases.keySet()) {
+            ExecutorIdentity root = roots.get(node);
+            if (root != null) {
+                groups.computeIfAbsent(root, ignored -> new ArrayList<>()).add(node);
             }
-            List<ExecutorIdentity> members = mutuallyReachableMembers(node, nodes, reach);
-            assigned.addAll(members);
-            if (members.size() > 1 || graph.hasEdgeConnecting(node, node)) {
-                components.add(new ExecutorWaitReport.Component(labels(members), labels(cycleThrough(members, graph))));
+        }
+        ImmutableList.Builder<ExecutorWaitReport.Component> components = ImmutableList.builder();
+        for (List<ExecutorIdentity> members : groups.values()) {
+            ExecutorIdentity first = members.get(0);
+            if (members.size() > 1 || waits.containsEntry(first, first)) {
+                components.add(new ExecutorWaitReport.Component(labels(members), labels(cycleThrough(members, waits))));
             }
         }
         return components.build();
     }
 
-    /** Builds the directed executor graph, retaining self-loops used by the report contract. */
-    private static ImmutableGraph<ExecutorIdentity> graphOf(
-            ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> waits) {
-        ImmutableGraph.Builder<ExecutorIdentity> builder =
-                GraphBuilder.directed().allowsSelfLoops(true).<ExecutorIdentity>immutable();
-        for (Map.Entry<ExecutorIdentity, ExecutorIdentity> edge : waits.entries()) {
-            builder.putEdge(edge.getKey(), edge.getValue());
-        }
-        return builder.build();
-    }
-
-    /** Computes each node's reachable set once for the component grouping pass. */
-    private static Map<ExecutorIdentity, Set<ExecutorIdentity>> reachabilityByNode(
-            ImmutableGraph<ExecutorIdentity> graph) {
-        Map<ExecutorIdentity, Set<ExecutorIdentity>> reach = new HashMap<>();
-        for (ExecutorIdentity node : graph.nodes()) {
-            reach.put(node, Graphs.reachableNodes(graph, node));
-        }
-        return reach;
-    }
-
-    /** Returns every node reachable from {@code node} that can also reach it. */
-    private static List<ExecutorIdentity> mutuallyReachableMembers(
-            ExecutorIdentity node, List<ExecutorIdentity> nodes, Map<ExecutorIdentity, Set<ExecutorIdentity>> reach) {
-        List<ExecutorIdentity> members = new ArrayList<>();
-        for (ExecutorIdentity other : nodes) {
-            if (verifyNotNull(reach.get(node)).contains(other)
-                    && verifyNotNull(reach.get(other)).contains(node)) {
-                members.add(other);
+    /** Groups endpoints by mutual reachability. Each root identifies exactly one component. */
+    private static Map<ExecutorIdentity, ExecutorIdentity> componentRoots(
+            ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> edges) {
+        // Kosaraju's algorithm visits each edge in both directions. In reverse finish order,
+        // the transpose can only reach this component or one already assigned. Both walks
+        // are iterative and retain linear space even for a long chain of acyclic dependencies.
+        Traverser<ExecutorIdentity> forward = Traverser.forGraph(edges::get);
+        ImmutableList<ExecutorIdentity> finished = ImmutableList.copyOf(forward.depthFirstPostOrder(edges.keySet()));
+        ImmutableSetMultimap<ExecutorIdentity, ExecutorIdentity> incoming = edges.inverse();
+        Map<ExecutorIdentity, ExecutorIdentity> roots = new HashMap<>();
+        ArrayDeque<ExecutorIdentity> frontier = new ArrayDeque<>();
+        for (ExecutorIdentity root : finished.reverse()) {
+            if (roots.putIfAbsent(root, root) != null) {
+                continue;
+            }
+            frontier.add(root);
+            while (!frontier.isEmpty()) {
+                for (ExecutorIdentity previous : incoming.get(frontier.remove())) {
+                    if (roots.putIfAbsent(previous, root) == null) {
+                        frontier.add(previous);
+                    }
+                }
             }
         }
-        return members;
+        return roots;
     }
 }

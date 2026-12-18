@@ -518,20 +518,21 @@ class ExecutorWaitGraphTest {
         ExecutorIdentity a = executor();
         ExecutorIdentity b = executor();
         ExecutorIdentity c = executor();
-        ExecutorWaitGraph graph = graph(a, "a", b, "b", c, "c");
+        ExecutorIdentity d = executor();
+        ExecutorWaitGraph graph = graph(a, "a", b, "b", c, "c", d, "d");
         CountDownLatch reading = new CountDownLatch(1);
         CountDownLatch proceed = new CountDownLatch(1);
         ExecutorService writer = Executors.newSingleThreadExecutor();
         executors.add(writer);
         AtomicInteger reads = new AtomicInteger();
-        Future<?> update = writer.submit(() -> graph.record(a, 3, index -> {
+        Future<?> update = writer.submit(() -> graph.record(a, 4, index -> {
             reads.incrementAndGet();
             if (index == 0) {
                 return b;
             }
             reading.countDown();
             SettleSignallingExecutor.await(proceed);
-            return index == 1 ? c : null;
+            return index == 1 ? c : index == 2 ? d : null;
         }));
         try {
             SettleSignallingExecutor.await(reading);
@@ -541,16 +542,52 @@ class ExecutorWaitGraphTest {
             ExecutorWaitReport during = graph.report();
             assertThat(during.dependencies()).hasSize(2);
             proceed.countDown();
+            // B has become redundant. C and D are both fresh and must appear together.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!update.isDone() && System.nanoTime() - deadline < 0) {
+                assertThat(graph.report().dependencies().size()).isIn(2, 4);
+                Thread.yield();
+            }
             update.get(5, TimeUnit.SECONDS);
             assertThat(graph.report().dependencies())
                     .extracting(ExecutorWaitReport.Dependency::to)
-                    .containsExactlyInAnyOrderElementsOf(ids("a", "b", "c"));
-            assertThat(reads).hasValue(3);
+                    .containsExactlyInAnyOrderElementsOf(ids("a", "b", "c", "d"));
+            assertThat(reads).hasValue(4);
             assertThat(before.dependencies()).isEmpty();
             assertThat(during.dependencies()).hasSize(2);
             assertThat(announcements).isEmpty();
         } finally {
             proceed.countDown();
         }
+    }
+
+    @Test
+    void aLongChainHasNoCycleUntilItsLastTwoNodesCanReachEachOther() {
+        // Build the input once to exercise large-report analysis independently of the cost
+        // of copying thousands of successive graph versions during admission.
+        int count = 6500;
+        List<ExecutorIdentity> chain = new ArrayList<>();
+        ImmutableSetMultimap.Builder<ExecutorIdentity, ParId> aliases = ImmutableSetMultimap.builder();
+        ImmutableSetMultimap.Builder<ExecutorIdentity, ExecutorIdentity> edges = ImmutableSetMultimap.builder();
+        for (int i = 0; i < count; i++) {
+            ExecutorIdentity node = executor();
+            chain.add(node);
+            aliases.put(node, ParId.of("e" + i));
+            if (i > 0) {
+                edges.put(chain.get(i - 1), node);
+            }
+        }
+        ExecutorWaitGraph graph = new ExecutorWaitGraph(aliases.build(), new Announcements(announcements::add));
+        ExecutorWaitReport acyclic = graph.analyze(edges.build());
+        assertThat(acyclic.dependencies()).hasSize(count - 1);
+        assertThat(acyclic.cyclicComponents()).isEmpty();
+
+        edges.put(chain.get(count - 1), chain.get(count - 2));
+        ExecutorWaitReport cyclic = graph.analyze(edges.build());
+        assertThat(cyclic.cyclicComponents())
+                .singleElement()
+                .satisfies(
+                        component -> assertThat(component.members()).containsExactlyElementsOf(ids("e6498", "e6499")));
+        assertThat(acyclic.cyclicComponents()).isEmpty();
     }
 }
