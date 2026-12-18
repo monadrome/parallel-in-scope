@@ -186,7 +186,9 @@ def incomplete_review(text: str) -> dict:
     def retain_values(pairs):
         result = {}
         for key, value in pairs:
-            if key == "reason" and key in result:
+            if key == "decision" and "run-required" in (value, result.get(key)):
+                result[key] = "run-required"
+            elif key == "reason" and key in result:
                 result[key] = "\n".join(v for v in (result[key], value) if isinstance(v, str) and v.strip())
             else:
                 result[key] = [result[key], value] if key in result else value
@@ -243,17 +245,23 @@ def parse_json_object(text: str) -> Optional[dict]:
             raise ValueError("duplicate review field")
         return result
 
+    def prose(part):
+        # A complete quoted phrase in a heading is independent of the payload.
+        outside = re.sub(r'"(?:[^"\\]|\\.)*"', "", part)
+        return '"' not in outside and all(outside.count(a) == outside.count(b) for a, b in ("[]", "{}"))
+
     candidates = [text]
-    fences = text.split("```")
-    if len(fences) == 3 and not re.search(r"[\[\]{}]", fences[0] + fences[2]):
-        language, _, payload = fences[1].partition("\n")
-        if language.strip().lower() in ("", "json"):
-            candidates.append(payload)
-    start, end = text.find("{"), text.rfind("}")
-    # Markdown fences and prose are allowed, but an inner object in a broken
-    # array or quoted JSON fragment is not a complete reviewer response.
-    if len(fences) == 1 and 0 <= start < end and not re.search(r'[\[\]"]', text[:start] + text[end + 1:]):
-        candidates.append(text[start:end + 1])
+    lines = text.splitlines()
+    fences = [i for i, line in enumerate(lines) if line.strip().lower() in ("```", "```json")]
+    if len(fences) == 2:
+        opening, closing = fences
+        if (lines[closing].strip() == "```"
+                and prose("\n".join(lines[:opening])) and prose("\n".join(lines[closing + 1:]))):
+            candidates.append("\n".join(lines[opening + 1:closing]))
+    elif "```" not in text:
+        start, end = text.find("{"), text.rfind("}")
+        if 0 <= start < end and prose(text[:start]) and prose(text[end + 1:]):
+            candidates.append(text[start:end + 1])
     for candidate in candidates:
         try:
             value = json.loads(candidate, object_pairs_hook=unique_fields)

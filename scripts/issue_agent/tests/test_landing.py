@@ -332,6 +332,9 @@ class AssuranceReviewTest(unittest.TestCase):
         self.assertEqual(review["assurance"]["decision"], "run-required")
         self.assertIn("lost order", review["assurance"]["reason"])
         self.assertIn("flaky test", review["assurance"]["reason"])
+        repeated = text.replace('"decision":"run-required"', '"decision":"run-required","decision":"confirmed"')
+        recovered = schemas.normalize_review(agents.incomplete_review(repeated))
+        self.assertEqual(recovered["assurance"], review["assurance"])
 
     def test_timeout_recovers_written_objections_but_cannot_approve(self):
         self.run.config.codex_bin = "codex"
@@ -614,8 +617,19 @@ class TriageTickTest(unittest.TestCase):
 
 class ReviewParsingTest(unittest.TestCase):
     def test_quoted_intro_to_a_complete_markdown_fence_is_prose(self):
-        reply = 'Here is my "review".\n```json\n{"verdict": "clean"}\n```'
-        self.assertEqual(agents.parse_json_object(reply), {"verdict": "clean"})
+        for heading in ('Here is my "review".', 'Here is my "review [draft]".'):
+            reply = heading + '\n```json\n{"verdict": "clean"}\n```'
+            with self.subTest(heading=heading):
+                self.assertEqual(agents.parse_json_object(reply), {"verdict": "clean"})
+        notes = {"notes": "Check the ``` example."}
+        self.assertEqual(agents.parse_json_object("```json\n" + json.dumps(notes) + "\n```"), notes)
+
+    def test_quoted_or_embedded_fences_are_not_review_objects(self):
+        fence = '```json\n{"verdict": "clean"}\n```'
+        for reply in ('Example: "' + fence + '"', 'Example: ' + fence, fence + ' end',
+                      '"\n' + fence + '\n"', '[\n' + fence + '\n]', fence + '\n' + fence):
+            with self.subTest(reply=reply):
+                self.assertIsNone(agents.parse_json_object(reply))
 
     def test_fenced_or_prefixed_json_is_recovered(self):
         self.assertEqual(agents.parse_json_object('```json\n{"verdict": "clean"}\n```'), {"verdict": "clean"})
