@@ -17,8 +17,9 @@
 
 - `ParRuntime.executorWaitReport()` now includes every registered executor selected
   by a nested admission, including opaque, inline and direct-handoff executors.
-  Cycles can include rejected tasks and skipped combines. Replace alerts based on
-  automatic cycle or opaque-executor warnings with explicit report reads. Inspect
+  Cycles can include rejected tasks and skipped combines. The runtime no longer
+  warns about cycles or opaque executors. For cycle alerts, read the report explicitly.
+  For visibility checks, inspect your executor registrations at setup. Inspect
   `dependencies()` via `from()` and `to()` for the executor pairs your application
   cares about. Review tests that assume `cyclicComponents().isEmpty()` for handoff
   pools. Use executor metrics to determine whether work is making progress.

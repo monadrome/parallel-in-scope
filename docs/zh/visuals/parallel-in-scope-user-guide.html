@@ -889,6 +889,7 @@ try {
 
 <section class="feat" id="f25" data-feature="F25">
   <h3><span class="fid">F25</span>执行器等待报告：发现死锁风险</h3>
+  <p>本节使用开发版 <code>0.7.0-SNAPSHOT</code>。示例只排除直接的 io → io 依赖。</p>
   <p>池 A 上的任务嵌套调用 <code>map</code>、<code>mapAndCombine</code>、<code>raceK</code> 或 <code>runAll</code> 选用池 B，准入时就记录 A → B。用 <code>executorWaitReport().dependencies()</code> 查看所有依赖，用 <code>cyclicComponents()</code> 查看有环分量。运行时不会自动告警。依赖跨请求累积，任务可能从未执行。锁、直接提交和未声明生产方的 future 不在图中。</p>
   <figure>
     <svg viewBox="0 0 660 210" role="img" aria-label="执行器等待图：io 与 cpu 互相等待成环，report 自环，http 与 api 指向 io 不成环">

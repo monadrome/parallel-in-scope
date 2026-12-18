@@ -4,6 +4,8 @@
 
 ## 观测嵌套工作 <a id="nested-observation"></a>
 
+以下依赖查询需要开发版 `0.7.0-SNAPSHOT`。
+
 用独立的 `ParRuntime` 检查单个请求。下面的测试检查在应用的 `ioPool` 上运行的任务
 是否又选择了同一个执行器。
 

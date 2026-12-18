@@ -600,6 +600,7 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
 <section class="card" id="wait-report" data-feature="F25 F02" aria-labelledby="wait-h">
   <h2 id="wait-h">8. Executor dependencies in nested calls</h2>
   <div class="tags"><span class="tag">F25 executorWaitReport</span><span class="tag">F02 ParId vs pool</span></div>
+  <p class="note">This section uses the development build <code>0.7.0-SNAPSHOT</code>. The <code>dependencies()</code> accessor is unavailable in 0.6.0.</p>
   <p>A task on executor A that selects B in a nested <code>map</code>, <code>mapAndCombine</code>,
   <code>raceK</code> or <code>runAll</code> adds the dependency A → B at admission.
   The ids <code>io</code> and <code>http</code> below name one pool,
@@ -639,7 +640,7 @@ ParRuntime runtime = ParRuntime.builder()
         .register(ParId.of("elastic"), elasticPool)
         .build();
 
-// This service disallows nested calls back to the io pool.
+// This service disallows a direct io → io dependency.
 service.handleRequest();
 ParId io = ParId.of("io");
 assertThat(runtime.executorWaitReport().dependencies())
