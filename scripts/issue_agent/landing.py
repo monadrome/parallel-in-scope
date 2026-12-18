@@ -182,10 +182,14 @@ def human_reasons(run: Run) -> List[str]:
 
 
 def hold_rebase(run: Run, current: str, state: str, reason: str, *, prohibited: bool = False) -> Outcome:
-    location = f"PR remains at {run.pushed_sha}. Unpublished {run.base_sha}..{current} in run {run.run_id}."
+    location = f"Last pushed by this run at {run.pushed_sha}. Unpublished {run.base_sha}..{current} in run {run.run_id}."
     if prohibited:
         return Outcome("blocked", f"{location} No patch exported. {reason}")
-    workspace.export_patch(run.clone, run.base_sha, run.directory / "held.patch")
+    try:
+        workspace.export_patch(run.clone, run.base_sha, run.directory / "held.patch")
+    except (CommandError, OSError, UnicodeError) as error:
+        return Outcome("blocked", f"{location} Patch export failed ({type(error).__name__}). "
+                       f"Do not use held.patch. {reason}")
     return Outcome(state, f"{location} Saved as held.patch. Recheck local gates, PIT when applicable, "
                    f"review and CI before merging. {reason}")
 

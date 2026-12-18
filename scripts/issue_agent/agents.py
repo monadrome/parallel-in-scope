@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Mapping, Optional, Sequence
 
 from . import config as config_module
+from . import schemas
 from .proc import run_logged, terminate_process_group
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
@@ -163,12 +164,20 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
 
 
 def review_envelope(output: Optional[dict]) -> bool:
-    if output is None or output.keys() - {"assurance", "verdict", "findings", "notes"}:
+    if output is None or output.keys() - schemas.REVIEW["properties"].keys():
         return False
+    findings = output.get("findings")
+    if not isinstance(findings, list):
+        return False
+    for item in findings:
+        if not isinstance(item, dict) or item.keys() - schemas.FINDING["properties"].keys():
+            return False
+        if not all(isinstance(value, str) for value in item.values()):
+            return False
     assessment = output.get("assurance")
     return (isinstance(assessment, dict) and not assessment.keys() - {"decision", "reason"}
             and isinstance(assessment.get("decision"), str) and isinstance(assessment.get("reason"), str)
-            and isinstance(output.get("notes", ""), str) and isinstance(output.get("findings"), list)
+            and isinstance(output.get("notes", ""), str)
             and output.get("verdict") in ("clean", "changes-requested"))
 
 
@@ -177,7 +186,10 @@ def incomplete_review(text: str) -> dict:
     def retain_values(pairs):
         result = {}
         for key, value in pairs:
-            result[key] = [result[key], value] if key in result else value
+            if key == "reason" and key in result:
+                result[key] = "\n".join(v for v in (result[key], value) if isinstance(v, str) and v.strip())
+            else:
+                result[key] = [result[key], value] if key in result else value
         return result
 
     decoder = json.JSONDecoder(object_pairs_hook=retain_values)
@@ -232,10 +244,15 @@ def parse_json_object(text: str) -> Optional[dict]:
         return result
 
     candidates = [text]
+    fences = text.split("```")
+    if len(fences) == 3 and not re.search(r"[\[\]{}]", fences[0] + fences[2]):
+        language, _, payload = fences[1].partition("\n")
+        if language.strip().lower() in ("", "json"):
+            candidates.append(payload)
     start, end = text.find("{"), text.rfind("}")
     # Markdown fences and prose are allowed, but an inner object in a broken
     # array or quoted JSON fragment is not a complete reviewer response.
-    if 0 <= start < end and not re.search(r'[\[\]"]', text[:start] + text[end + 1:]):
+    if len(fences) == 1 and 0 <= start < end and not re.search(r'[\[\]"]', text[:start] + text[end + 1:]):
         candidates.append(text[start:end + 1])
     for candidate in candidates:
         try:

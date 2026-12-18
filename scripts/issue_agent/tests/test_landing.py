@@ -303,6 +303,8 @@ class AssuranceReviewTest(unittest.TestCase):
         self.run.config.codex_bin = "codex"
         confirmed = json.dumps(self.review | {"assurance": CONFIRMED})
         veto = self.review | {"assurance": {"decision": "run-required", "reason": "Not verified"}}
+        nested = json.dumps(self.review | {"assurance": CONFIRMED, "findings": [
+            {"severity": "minor", "summary": "typo", "review": veto}]})
         duplicate = '{"findings":[{"severity":"major","summary":"Lost cancellation","summary":"other"}]}'
 
         def finish(args, *unused, **kwargs):
@@ -313,7 +315,7 @@ class AssuranceReviewTest(unittest.TestCase):
                 mock.patch.object(agents, "run_logged", side_effect=finish):
             root = Path(tmp)
             for text in ("[" + confirmed + ",", "[" + confirmed + "]", "\ufeff[" + confirmed,
-                         json.dumps({"review": veto}), duplicate):
+                         json.dumps({"review": veto}), nested, duplicate):
                 with self.subTest(text=text):
                     result = agents.codex_review(self.run.config, "prompt", schemas.REVIEW, root, root / "review.log", 1)
                     self.assertFalse(result.ok)
@@ -323,6 +325,13 @@ class AssuranceReviewTest(unittest.TestCase):
                         finding = schemas.normalize_review(result.output)["findings"][0]
                         self.assertIn("Lost cancellation", finding["summary"])
                         self.assertIn("other", finding["summary"])
+
+    def test_duplicate_reasons_keep_the_veto_and_both_explanations(self):
+        text = '{"assurance":{"decision":"run-required","reason":"lost order","reason":"flaky test"}}'
+        review = schemas.normalize_review(agents.incomplete_review(text))
+        self.assertEqual(review["assurance"]["decision"], "run-required")
+        self.assertIn("lost order", review["assurance"]["reason"])
+        self.assertIn("flaky test", review["assurance"]["reason"])
 
     def test_timeout_recovers_written_objections_but_cannot_approve(self):
         self.run.config.codex_bin = "codex"
@@ -533,6 +542,14 @@ class AssuranceReviewTest(unittest.TestCase):
                 self.assertEqual(outcome.state, "blocked")
                 self.assertIn("fresh..rebased", outcome.reason)
 
+    def test_export_failure_retains_the_range_and_diagnosis(self):
+        with mock.patch.object(landing.workspace, "export_patch", side_effect=IsADirectoryError()):
+            outcome = landing.hold_rebase(self.run, "local", "blocked", "PIT result predates test edit")
+        self.assertEqual(outcome.state, "blocked")
+        for part in ("Last pushed", self.run.pushed_sha, self.run.base_sha + "..local",
+                     "PIT result predates test edit", "export failed", "IsADirectoryError"):
+            self.assertIn(part, outcome.reason)
+
     def test_rebase_cannot_carry_forward_an_existing_pit_report(self):
         def recheck(run, check_pit):
             self.assertTrue(check_pit)
@@ -550,6 +567,7 @@ class AssuranceReviewTest(unittest.TestCase):
         self.assertIn(self.run.pushed_sha, outcome.reason)
         self.assertIn("rebased", outcome.reason)
         self.assertIn("held.patch", outcome.reason)
+        self.assertIn("Last pushed", outcome.reason)
         self.assertEqual(outcome.state, "needs-decision")
         self.assertIn("PIT", outcome.reason)
 
@@ -595,6 +613,10 @@ class TriageTickTest(unittest.TestCase):
 
 
 class ReviewParsingTest(unittest.TestCase):
+    def test_quoted_intro_to_a_complete_markdown_fence_is_prose(self):
+        reply = 'Here is my "review".\n```json\n{"verdict": "clean"}\n```'
+        self.assertEqual(agents.parse_json_object(reply), {"verdict": "clean"})
+
     def test_fenced_or_prefixed_json_is_recovered(self):
         self.assertEqual(agents.parse_json_object('```json\n{"verdict": "clean"}\n```'), {"verdict": "clean"})
         self.assertEqual(agents.parse_json_object('note: {"a": {"b": 1}} end'), {"a": {"b": 1}})
