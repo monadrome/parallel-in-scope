@@ -72,6 +72,10 @@ def run_comment(run_id: str, headline: str, details: Sequence[str], marker: Mapp
     return "\n".join(lines)
 
 
+def pr_summary(report: Mapping) -> str:
+    return sanitize((report.get("summary") or "").replace("\r\n", "\n"), 6000)
+
+
 def pr_body(number: int, report: Mapping, gates: Sequence, pit: Mapping) -> str:
     rows = [f"| {cell(item)} | agent |" for item in report.get("verification") or []]
     rows += [f"| runner gate `{g.name}` | {g.status}{': ' + cell(g.detail) if g.detail else ''} |" for g in gates]
@@ -81,7 +85,7 @@ def pr_body(number: int, report: Mapping, gates: Sequence, pit: Mapping) -> str:
     return "\n".join([
         "## Summary",
         "",
-        sanitize(report.get("summary") or "", 6000),
+        pr_summary(report),
         "",
         "Contract items added or changed:",
         "",
@@ -117,9 +121,20 @@ def squash_body(number: int, report: Mapping) -> str:
     return "\n\n".join(parts)
 
 
-def review_comment(round_number: int, head: str, review: Mapping) -> str:
+def review_comment(round_number: int, base: str, head: str, model: str, review: Mapping) -> str:
     findings = review.get("findings") or []
-    lines = [f"### Independent review, round {round_number} (`{head[:12]}`)", "", f"Verdict: **{review.get('verdict')}**", ""]
+    assessment = review["assurance"]
+    reviewer = f"Codex (requested `{cell(model)}`)" if model else "Codex"
+    lines = [
+        f"### Independent review, round {round_number}",
+        "",
+        f"{reviewer} reviewed `{base}..{head}`.",
+        f"Verdict: **{review['verdict']}**",
+        "",
+        f"Assurance skip **{assessment['decision']}**",
+        sanitize(assessment["reason"], 1500),
+        "",
+    ]
     for finding in findings:
         lines.append(f"- **{finding.get('severity')}** `{cell(finding.get('file') or '')}`: {sanitize(finding.get('summary') or '', 800)}")
         if finding.get("evidence"):

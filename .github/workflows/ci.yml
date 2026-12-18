@@ -271,6 +271,7 @@ jobs:
           MAVEN_BASEDIR: ${{ github.workspace }}/verification/maven-central-consumer
         run: >-
           mvn -B -ntp
+          -Dparallel-in-scope.expectedJar="$GITHUB_WORKSPACE/core/target/parallel-in-scope-$LIBRARY_VERSION.jar"
           -Dparallel-in-scope.version="$LIBRARY_VERSION"
           clean test
 

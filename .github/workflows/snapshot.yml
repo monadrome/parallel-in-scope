@@ -107,16 +107,80 @@ jobs:
           metadata_url="https://central.sonatype.com/repository/maven-snapshots/${group_path}/${artifact_id}/${version}/maven-metadata.xml"
           echo "Reading $metadata_url"
 
-          last_updated=""
-          if metadata="$(curl -fsS --max-time 30 "$metadata_url")"; then
-            last_updated="$(printf '%s' "$metadata" | grep -o '<lastUpdated>[0-9]\{14\}' | grep -o '[0-9]\{14\}' | head -1 || true)"
-          fi
+          metadata="$(mktemp)"
+          trap 'rm -f "$metadata"' EXIT
+          status="$(curl -sS --max-time 30 --output "$metadata" --write-out '%{http_code}' "$metadata_url")"
+          case "$status" in
+            404)
+              echo "publish=yes" >> "$GITHUB_OUTPUT"
+              echo "::notice::Central serves no $version yet. Publishing."
+              exit 0
+              ;;
+            200) ;;
+            *)
+              echo "::error::Cannot determine the latest publication (Central HTTP $status)."
+              exit 1
+              ;;
+          esac
 
-          if [ -z "$last_updated" ]; then
-            echo "publish=yes" >> "$GITHUB_OUTPUT"
-            echo "::notice::Central serves no $version yet; publishing."
-            exit 0
-          fi
+          # A malformed response or a different coordinate cannot establish publication time.
+          last_updated="$(python3 - "$metadata" "$group_id" "$artifact_id" "$version" <<'PYTHON'
+          import datetime
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path, group, artifact, version = sys.argv[1:]
+          root = ET.parse(path).getroot()
+          # Maven emits both unqualified and METADATA/1.1.0 records.
+          namespace = "{http://maven.apache.org/METADATA/1.1.0}" if root.tag.startswith("{") else ""
+          whitespace = " \t\r\n"
+          for node in root.iter():
+              if not node.tag.startswith(namespace) or (not namespace and node.tag.startswith("{")):
+                  sys.exit("::error::Unexpected Maven metadata namespace.")
+              node.tag = node.tag[len(namespace):]
+              if (node.tail or "").strip(whitespace):
+                  sys.exit("::error::Unexpected text between Maven metadata fields.")
+
+          # Follow the Maven repository-metadata 1.1.0 element layout. A second
+          # record under the wrong parent must not hide a newer publication.
+          fields = {
+              "metadata": {"groupId", "artifactId", "version", "versioning", "plugins"},
+              "versioning": {"latest", "release", "versions", "lastUpdated", "snapshot", "snapshotVersions"},
+              "snapshot": {"timestamp", "buildNumber", "localCopy"},
+              "snapshotVersion": {"classifier", "extension", "value", "updated"},
+              "plugin": {"name", "prefix", "artifactId"},
+          }
+          lists = {"versions": "version", "snapshotVersions": "snapshotVersion", "plugins": "plugin"}
+          for node in root.iter():
+              children = [child.tag for child in node]
+              if node.tag in lists:
+                  if any(child != lists[node.tag] for child in children):
+                      sys.exit(f"::error::Unexpected entry in {node.tag}.")
+              elif len(set(children)) != len(children) or set(children) - fields.get(node.tag, set()):
+                  sys.exit(f"::error::Duplicate or misplaced Maven field in {node.tag}.")
+              if (node.tag in lists or node.tag in fields) and (node.text or "").strip(whitespace):
+                  sys.exit("::error::Unexpected text in a Maven metadata record.")
+
+          def scalar(parent, name):
+              elements = parent.findall(name)
+              if len(elements) != 1:
+                  sys.exit(f"::error::Expected one scalar {name} in Central metadata.")
+              return (elements[0].text or "").strip(whitespace)
+
+          if root.tag != "metadata" or len(root.findall("versioning")) != 1:
+              sys.exit("::error::Expected a single Maven versioning record.")
+          versioning = root.find("versioning")
+          for field, expected in (("groupId", group), ("artifactId", artifact), ("version", version)):
+              if scalar(root, field) != expected:
+                  sys.exit(f"::error::Unexpected {field} in Central metadata.")
+          stamp = scalar(versioning, "lastUpdated")
+          if not re.fullmatch(r"[0-9]{14}", stamp):
+              sys.exit("::error::Expected a UTC lastUpdated in Central metadata.")
+          datetime.datetime.strptime(stamp, "%Y%m%d%H%M%S")
+          print(stamp)
+          PYTHON
+          )"
 
           head_stamp="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)"
           head_day="${head_stamp:0:8}"

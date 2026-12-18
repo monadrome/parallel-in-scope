@@ -4,7 +4,7 @@
 - Date: 2026-12-05
 - Decision scope: the core library's logging API, logging backend dependencies, and the
   application-side integration boundary
-- Stability: beta
+- Stability: stable
 - Category: non-core
 - Supersedes: ADR 0014, Core logging stays on JUL, backend integration is the application's
   responsibility (2026-11-08, [retired](../design/decision-log.md#jul-logging))

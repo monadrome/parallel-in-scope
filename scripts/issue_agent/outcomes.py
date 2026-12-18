@@ -72,10 +72,14 @@ def note_unreadable_claim(config, number: int) -> None:
     notify(config, message)
 
 
-def post_run(gh, number: int, run_id: str, state: str, details: List[str], data: dict) -> None:
+def post_run(gh, number: int, run_id: str, state: str, details: List[str], data: dict) -> bool:
     marker = find_marker(gh.issue(number), "run", gh.login)
+    # Only the initial claim may replace another run's marker.
+    if marker and state != "claimed" and marker[1].get("run") != run_id:
+        return False
     body = render.run_comment(run_id, HEADLINES[state], details, {**data, "state": state, "run": run_id})
     gh.upsert_comment(number, body, marker[0] if marker else None)
+    return True
 
 
 def apply_state(config, gh, number: int, present: Iterable[str], state: str, data: dict) -> None:
@@ -93,6 +97,8 @@ def finish(config, gh, run, outcome) -> None:
     details = [outcome.reason, f"PR #{run.pr}" if run.pr else "", f"Spent ${run.spent:.2f} on Claude sessions.",
                f"Logs stay on the runner host under run `{run.run_id}`."]
     details += [f"gate {g.name}: {g.status}" for g in run.gates]
+    if any(g.name == "pit" and g.status == "pass" for g in run.gates):
+        details.append("A maintainer must verify PIT evidence against the final inputs.")
     data = {"pr": run.pr, "sha": outcome.sha, "completes": completes, "machine": machine_id(config),
             "host": socket.gethostname(), "branch": run.branch}
     record = run.directory / OUTCOME_FILE
@@ -117,12 +123,13 @@ def drafts(state: str, data: dict) -> bool:
 
 
 def settle(config, gh, number: int, run_id: str, present: Iterable[str], state: str, data: dict,
-           details: Optional[List[str]] = None, draft: Optional[bool] = None) -> None:
-    if details is not None:
-        post_run(gh, number, run_id, state, details, data)
+           details: Optional[List[str]] = None, draft: Optional[bool] = None) -> bool:
+    if details is not None and not post_run(gh, number, run_id, state, details, data):
+        return False
     apply_state(config, gh, number, present, state, data)
     if (drafts(state, data) if draft is None else draft) and data.get("pr"):
         gh.pr_to_draft(int(data["pr"]))
+    return True
 
 
 def claim_status(gh, number: int, sha: str) -> Optional[bool]:
@@ -156,7 +163,7 @@ def interrupted_state(gh, data: dict) -> tuple:
     return "blocked", f"The runner stopped mid-run; PR #{data['pr']} is {pr_state.lower() or 'unknown'}.", pr_state == "OPEN"
 
 
-def recover(config, gh, issue: Issue, run_id: str) -> bool:
+def recover(config, gh, issue: Issue, run_id: str, claim_sha: str = "") -> bool:
     marker = find_marker(issue, "run", gh.login)
     data = marker[1] if marker else {}
     if data.get("run") != run_id:
@@ -170,35 +177,43 @@ def recover(config, gh, issue: Issue, run_id: str) -> bool:
         else:
             state, reason, confirmed_open = interrupted_state(gh, data)
             if state is None:
+                if claim_sha and not gh.holds_claim(issue.number, claim_sha):
+                    return False
                 attempts = int(data.get("attempts", 0)) + 1
                 post_run(gh, issue.number, run_id, "pr-open", [f"PR state unreadable ({attempts}/{PR_READ_ATTEMPTS}): {reason}"],
                          {**data, "attempts": attempts})
                 return False
             details, draft = [reason], confirmed_open
-    settle(config, gh, issue.number, run_id, issue.labels, state, data, details, draft)
-    return True
+    # A successor can claim the issue while the PR or local outcome is being read.
+    if claim_sha and not gh.holds_claim(issue.number, claim_sha):
+        return False
+    return settle(config, gh, issue.number, run_id, issue.labels, state, data, details, draft)
 
 
 def sweep_claim(config, gh, number: int, claim: dict, issue: Optional[Issue], mine: str, now) -> bool:
-    if claim.get("machine") == mine:
-        if issue is not None and not recover(config, gh, issue, claim.get("run", "")):
-            return True
-        gh.release_claim(number, claim.get("sha", ""))
-        return True
-    age = claim_age_hours(claim, now)
-    if age is None or age < -CLOCK_SKEW_HOURS or not claim.get("machine"):
-        note_unreadable_claim(config, number)
+    local = claim.get("machine") == mine
+    if not local:
+        age = claim_age_hours(claim, now)
+        if age is None or age < -CLOCK_SKEW_HOURS or not claim.get("machine"):
+            note_unreadable_claim(config, number)
+            return False
+        if age < config.stale_claim_hours:
+            return False
+    # A closed issue can still have a ready PR awaiting draft conversion.
+    issue = issue or gh.issue(number)
+    if not gh.holds_claim(number, claim.get("sha", "")):
         return False
-    if age < config.stale_claim_hours:
-        return False
-    if issue is not None and labels.WORKING in issue.labels:
-        marker = find_marker(issue, "run", gh.login)
-        if marker and marker[1].get("run") == claim.get("run"):
-            if not recover(config, gh, issue, claim.get("run", "")):
+    marker = find_marker(issue, "run", gh.login)
+    data = marker[1] if marker else {}
+    if claim.get("run") and data.get("run") == claim["run"]:
+        if local or labels.WORKING in issue.labels:
+            if not recover(config, gh, issue, claim["run"], claim.get("sha", "")):
                 return True
-        else:
-            settle(config, gh, number, claim.get("run", "unknown"), issue.labels, "blocked", {},
-                   [f"The claim from {claim.get('host', 'another runner')} expired after {age:.0f} hours."])
+        elif drafts(data.get("state"), data):
+            gh.pr_to_draft(int(data["pr"]))
+    elif not local and not marker and labels.WORKING in issue.labels:
+        settle(config, gh, number, claim.get("run", "unknown"), issue.labels, "blocked", {},
+               [f"The claim from {claim.get('host', 'another runner')} expired after {age:.0f} hours."])
     gh.release_claim(number, claim.get("sha", ""))
     return True
 

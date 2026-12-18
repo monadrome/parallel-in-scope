@@ -108,9 +108,9 @@ class FinishTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def finish(self, gh, state, completes=True):
+    def finish(self, gh, state, completes=True, gates=()):
         run = types.SimpleNamespace(issue=gh.issue(7), report={"completes_issue": completes}, pr=12, run_id="r1",
-                                    spent=1.0, gates=[], branch="auto/issue-7-x-r1", claim_sha="claim-sha",
+                                    spent=1.0, gates=gates, branch="auto/issue-7-x-r1", claim_sha="claim-sha",
                                     directory=Path(self.tmp.name))
         with mock.patch.object(outcomes, "machine_id", return_value=ME):
             outcomes.finish(CONFIG, gh, run, pipeline.Outcome(state, "r", "abc123def456789"))
@@ -137,6 +137,10 @@ class FinishTest(unittest.TestCase):
         self.assertEqual(blocked.labels, {labels.BLOCKED})
         self.assertNotIn("draft", kinds(review))
         self.assertEqual(review.labels, {labels.REVIEW})
+
+        held = FakeGitHub([labels.WORKING])
+        self.finish(held, "needs-decision", gates=[types.SimpleNamespace(name="pit", status="pass")])
+        self.assertIn("verify PIT evidence", held.calls[0][1])
 
     def test_a_run_that_lost_its_claim_leaves_the_successor_alone(self):
         gh = FakeGitHub([labels.WORKING])
@@ -327,6 +331,71 @@ class HousekeepingTest(unittest.TestCase):
         self.sweep(gh)
         self.assertEqual(gh.labels, {labels.WORKING})
         self.assertNotIn("release", kinds(gh))
+
+    def test_expired_claim_retries_draft_after_working_label_is_gone(self):
+        for state, label in [("blocked", labels.BLOCKED), ("needs-decision", labels.NEEDS_DECISION)]:
+            with self.subTest(state=state):
+                marker = {"state": state, "run": "r9", "machine": "machine-other", "pr": 12}
+                gh = FakeGitHub([label], marker=marker, claims=theirs(OLD))
+                with mock.patch.object(gh, "pr_to_draft", side_effect=gh_failure()):
+                    self.sweep(gh)
+                self.assertNotIn("release", kinds(gh))
+                self.sweep(gh)
+                self.assertEqual(gh.calls, [("draft", 12), RELEASED])
+                newer = FakeGitHub([label], marker=marker | {"run": "new"}, claims=theirs(OLD))
+                self.sweep(newer)
+                self.assertEqual(newer.calls, [RELEASED])
+
+    def test_missing_from_open_issues_does_not_discard_a_pending_draft(self):
+        for machine in (ME, "machine-other"):
+            marker = {"state": "blocked", "run": "r9", "machine": machine, "pr": 12}
+            claims = theirs(OLD)
+            claims[7]["machine"] = machine
+            gh = FakeGitHub([labels.BLOCKED], marker=marker, claims=claims)
+            with self.subTest(machine=machine), mock.patch.object(outcomes, "machine_id", return_value=ME):
+                with mock.patch.object(gh, "issue", side_effect=gh_failure()):
+                    outcomes.housekeeping(CONFIG, gh, [], now=NOW)
+                self.assertNotIn("release", kinds(gh))
+                outcomes.housekeeping(CONFIG, gh, [], now=NOW)
+                self.assertEqual(gh.calls, [("draft", 12), RELEASED])
+
+    def test_stale_recovery_preserves_a_successor_marker(self):
+        old = {"state": "pr-open", "run": "r9", "machine": "machine-other", "pr": 12}
+        gh = FakeGitHub([labels.WORKING], marker=old, claims=theirs(OLD))
+
+        def takeover(pr):
+            gh.claim_owned = False
+            gh.marker = old | {"run": "new", "pr": 19}
+            return "OPEN", ""
+
+        with mock.patch.object(gh, "pr_state", side_effect=takeover):
+            self.sweep(gh)
+        self.assertEqual(gh.calls, [])
+        self.assertEqual(gh.labels, {labels.WORKING})
+
+        gh = FakeGitHub([labels.WORKING], marker=old, claims=theirs(OLD))
+        previous = gh.issue(7)
+        gh.marker = old | {"run": "successor", "pr": 19}
+        outcomes.recover(CONFIG, gh, previous, "r9", "claim-sha")
+        self.assertEqual(gh.calls, [])
+
+    def test_recovery_rechecks_the_claim_after_fetching_an_issue(self):
+        for machine in (ME, "machine-other"):
+            claims = theirs(OLD)
+            claims[7]["machine"] = machine
+            marker = {"state": "pr-open", "run": "successor", "machine": "another", "pr": 19}
+            gh = FakeGitHub([labels.WORKING], marker=marker, claims=claims)
+            fetched = gh.issue(7)
+
+            def takeover(number):
+                gh.claim_owned = False
+                return fetched
+
+            with self.subTest(machine=machine), mock.patch.object(outcomes, "machine_id", return_value=ME), \
+                    mock.patch.object(gh, "issue", side_effect=takeover):
+                outcomes.housekeeping(CONFIG, gh, [], now=NOW)
+                self.assertEqual(gh.calls, [])
+                self.assertEqual(gh.labels, {labels.WORKING})
 
     def test_working_label_left_by_this_machine_without_a_claim_recovers(self):
         gh = FakeGitHub([labels.WORKING], marker={"state": "review", "run": "r1", "machine": ME, "pr": 12})

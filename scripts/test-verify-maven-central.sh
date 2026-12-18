@@ -18,6 +18,24 @@ cat > "$fakebin/mvn" <<'EOF'
 #!/usr/bin/env bash
 echo "MAVEN_BASEDIR=${MAVEN_BASEDIR:-}" >> "$FAKE_MVN_LOG"
 echo "args:$*" >> "$FAKE_MVN_LOG"
+# Only an inherited mirror has the private build in this scenario.
+if [ -n "${FAKE_PRIVATE_MIRROR:-}" ]; then
+  user_settings=
+  global_settings=
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -s|--settings) user_settings="$2"; shift ;;
+      -gs|--global-settings) global_settings="$2"; shift ;;
+    esac
+    shift
+  done
+  if [ -z "${MAVEN_ARGS:-}" ] && grep -qx '<settings/>' "$user_settings" &&
+      grep -qx '<settings/>' "$global_settings"; then
+    echo "public-only" >> "$FAKE_MVN_LOG"
+    exit 1
+  fi
+  exit 0
+fi
 # In hang mode the script under test blocks here so a termination signal can arrive
 # while it is waiting; the test then signals this process too and checks the cleanup.
 if [ -n "${FAKE_MVN_HANG:-}" ]; then
@@ -79,6 +97,8 @@ if [ "$code" -ne 0 ]; then
   fail "happy path: expected exit 0, got $code"
 elif [ "$(grep -c '^args:' "$FAKE_MVN_LOG")" -ne 1 ]; then
   fail "happy path: expected exactly one mvn invocation"
+elif ! grep -qF -- "-Dparallel-in-scope.publishedSnapshots=true" "$FAKE_MVN_LOG"; then
+  fail "happy path: remote snapshot resolution was not explicitly enabled"
 elif ! grep -qF -- "-f $consumer_dir/pom.xml" "$FAKE_MVN_LOG"; then
   fail "happy path: mvn did not build the consumer project"
 elif ! grep -qF -- "MAVEN_BASEDIR=$consumer_dir" "$FAKE_MVN_LOG"; then
@@ -103,6 +123,16 @@ if [ "$code" -eq 0 ] && grep -qE -- '-Dparallel-in-scope.version=0\.7\.0-SNAPSHO
   pass "empty argument falls back to the default snapshot version"
 else
   fail "empty argument: expected exit 0 with the default snapshot version, got $code"
+fi
+
+# A private mirror must never prove the snapshot is available from Central.
+: > "$FAKE_MVN_LOG"
+if FAKE_PRIVATE_MIRROR=1 MAVEN_ARGS="--settings private.xml" bash "$target" "0.7.0-SNAPSHOT" > "$work/out" 2>&1; then
+  fail "an inherited private mirror satisfied the public probe"
+elif [ "$(grep -c '^public-only$' "$FAKE_MVN_LOG")" -ne 12 ]; then
+  fail "every retry must use isolated settings"
+else
+  pass "the public probe ignores inherited private mirrors"
 fi
 
 # Exhausted retries: mvn fails all 12 attempts and the script gives up.

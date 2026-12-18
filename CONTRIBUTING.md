@@ -145,9 +145,9 @@ satisfy the gates above.
 ## Commits and pull requests
 
 - Work on a branch; do not push to `main` directly. Open a pull request
-  against the current development line (`dev/vX.Y.Z`, the newest such
-  branch); maintainers decide when a development line merges into `main` for a
-  release.
+  against the [active development line](AGENTS.md#current-development-line).
+  A newer branch may still be awaiting its [rollover](contributing/operations.md#development-line-rollover).
+  Maintainers decide when a development line merges into `main` for a release.
 - For changes confined to agent instructions or delivery rules, contributors with write
   access follow the [direct delivery rule](AGENTS.md#current-development-line).
 - Commit messages follow Conventional Commits with a lowercase summary, e.g.

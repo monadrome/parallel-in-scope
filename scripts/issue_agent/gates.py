@@ -14,12 +14,12 @@ from typing import List, Optional, Sequence, Tuple
 from . import policy
 from .proc import git, run, run_logged
 
-TEST_PATH_RE = re.compile(r"^src/test/java/(?P<cls>.+(Test|Tests))\.java$")
-MAIN_PATH_RE = re.compile(r"^src/main/java/(?P<cls>.+)\.java$")
+TEST_PATH_RE = re.compile(r"^(?:core/)?src/test/java/(?P<cls>.+Tests?)\.java$")
+MAIN_PATH_RE = re.compile(r"^(?:core/)?src/main/java/(?P<cls>.+)\.java$")
 COMPILE_ERROR_RE = re.compile(r"COMPILATION ERROR|Compilation failure", re.I)
 TEST_FAILURE_RE = re.compile(r"Tests run: \d+, Failures: (?:[1-9]\d*, Errors: \d+|\d+, Errors: [1-9])")
 JAVAC_RE = re.compile(r"Compiling \d+ source files? .*target[/\\]classes")
-BUILD_INPUTS = ("src/", "demo/", "verification/", ".mvn/", "pom.xml")
+BUILD_INPUTS = ("core/", "src/", "demo/", "verification/", ".mvn/", "pom.xml")
 PIT_REPORT = Path("target/pit-reports/mutations.xml")
 PIT_SURVIVORS = frozenset({"SURVIVED", "NO_COVERAGE"})
 PIT_VERDICTS = frozenset({"KILLED", "TIMED_OUT", "MEMORY_ERROR"}) | PIT_SURVIVORS
@@ -109,14 +109,16 @@ def _blob(clone: Path, sha: str, path: str) -> Optional[bytes]:
 
 
 def reverse_verify(clone: Path, base_sha: str, entries: Sequence[Tuple[str, str]], workdir: Path, logs: Path, java_home: str, timeout_min: int) -> Gate:
-    tests = sorted({m.group("cls").replace("/", ".") for _, p in entries for m in [TEST_PATH_RE.match(p)] if m})
+    candidates = {p: m.group("cls").replace("/", ".") for _, p in entries if (m := TEST_PATH_RE.match(p))}
     mains = sorted({p for _, p in entries if MAIN_PATH_RE.match(p)})
     if not mains:
         return Gate("reverse-verify", "skip", "no main sources changed")
-    if not tests:
+    if not candidates:
         return Gate("reverse-verify", "inconclusive", "a bug fix changed main sources without a changed *Test class")
     export_head(clone, workdir)
-    tests = [t for t in tests if (workdir / "src/test/java" / (t.replace(".", "/") + ".java")).exists()]
+    tests = sorted({name for path, name in candidates.items() if (workdir / path).is_file()})
+    if not tests:
+        return Gate("reverse-verify", "inconclusive", "no changed test class remains in the exported tree")
     for path in mains:
         target, original = workdir / path, _blob(clone, base_sha, path)
         if original is None:
@@ -144,12 +146,17 @@ def pit_gate(clone: Path, entries: Sequence[Tuple[str, str]]) -> Tuple[Gate, dic
     mains = [clone / p for s, p in entries if MAIN_PATH_RE.match(p) and not s.startswith("D")]
     if not mains:
         return Gate("pit", "skip", "no main sources changed"), {}
-    report = clone / PIT_REPORT
+    modules = {p.relative_to(clone).parts[0] for p in mains}
+    if len(modules) != 1:
+        return Gate("pit", "inconclusive", "main sources span both root and core layouts"), {}
+    report = (clone / "core" if "core" in modules else clone) / PIT_REPORT
     if not report.exists():
-        return Gate("pit", "fail", "no target/pit-reports/mutations.xml; run PIT on the touched classes as AGENTS.md describes"), {}
-    newest_edit = max(p.stat().st_mtime for p in mains if p.exists())
-    if report.stat().st_mtime < newest_edit:
-        return Gate("pit", "fail", "the PIT report predates the last main-source edit; re-run PIT"), {}
+        return Gate("pit", "fail", f"no {report.relative_to(clone)}. Run PIT on the touched classes."), {}
+    inputs = [clone / p for _, p in entries if p.startswith(BUILD_INPUTS)]
+    if any(not p.is_file() for p in inputs):
+        return Gate("pit", "inconclusive", "a build input was removed or renamed. Verify PIT on the final tree."), {}
+    if report.stat().st_mtime_ns < max(p.stat().st_mtime_ns for p in inputs):
+        return Gate("pit", "fail", "the PIT report predates a changed build input. Run PIT again."), {}
     summary = parse_pit(report)
     statuses, tally = summary["statuses"], pit_tally(summary)
     unjudged = sum(count for status, count in statuses.items() if status not in PIT_VERDICTS | PIT_UNLOADABLE)
@@ -191,11 +198,14 @@ def run_all(
     if scan.status == "fail":
         return [scan], {}, human
     gates = [Gate("diff-policy", "pass", "; ".join(human)), scan]
-    if any(p.startswith(BUILD_INPUTS) for _, p in entries):
-        gates += fresh_verify(clone, scratch / "verify", logs, java_home, timeout_min)
-    gates.append(repo_checks(clone, logs))
-    if issue_type == "bug":
-        gates.append(reverse_verify(clone, base_sha, entries, scratch / "reverse", logs, java_home, timeout_min))
+    try:
+        if any(p.startswith(BUILD_INPUTS) for _, p in entries):
+            gates += fresh_verify(clone, scratch / "verify", logs, java_home, timeout_min)
+        gates.append(repo_checks(clone, logs))
+        if issue_type == "bug":
+            gates.append(reverse_verify(clone, base_sha, entries, scratch / "reverse", logs, java_home, timeout_min))
+    except subprocess.TimeoutExpired as error:
+        return gates + [Gate("verification", "fail", f"verification timed out after {error.timeout}s")], {}, human
     held = policy.local_only_paths(entries)
     if held:
         gates.append(Gate("hold", "hold", "workflow changes are never pushed unattended: " + ", ".join(held)))

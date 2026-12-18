@@ -23,6 +23,34 @@ import org.mockito.MockedStatic;
 /** Input snapshots keep sequential collections linear and reject null elements before execution. */
 class BatchInputSnapshotTest {
 
+    @Test
+    void firstHandoffCannotChangeTheOrderOrIdentityOfRandomAccessInputs() {
+        Object first = new Object();
+        Object second = new Object();
+        Object replacement = new Object();
+        List<Object> input = new ArrayList<>(Arrays.asList(first, second, first));
+        SettleSignallingExecutor executor = new SettleSignallingExecutor(MoreExecutors.newDirectExecutorService(), 3);
+        executor.beforeEachHandoff(() -> Collections.fill(input, replacement));
+        ParId id = ParId.of("worker");
+        try (ParRuntime runtime = ParRuntime.builder().register(id, executor).build()) {
+            List<Object> values = runtime.par(id)
+                    .map(
+                            input,
+                            value -> value,
+                            BatchOptions.timeout("snapshot", Duration.ofSeconds(5))
+                                    .parallelism(1))
+                    .valuesOrThrow();
+
+            assertThat(input).containsExactly(replacement, replacement, replacement);
+            assertThat(values).hasSize(3);
+            assertThat(values.get(0)).isSameAs(first);
+            assertThat(values.get(1)).isSameAs(second);
+            assertThat(values.get(2)).isSameAs(first);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     /** Both batch entry points traverse sequential inputs without indexed reads. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

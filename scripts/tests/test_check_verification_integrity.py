@@ -1,6 +1,7 @@
 """Tests for scripts/check-verification-integrity.py."""
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import shutil
@@ -69,7 +70,7 @@ class TreeTest(unittest.TestCase):
         for relative, text in files.items():
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            path.write_bytes(text.encode("utf-8"))
         if codeowners is not None:
             path = root / integrity.CODEOWNERS_PATH
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -86,6 +87,12 @@ class TreeTest(unittest.TestCase):
 
 
 class JavaIntegrityTest(TreeTest):
+    def test_fixture_tree_preserves_bytes_for_move_digests(self):
+        for name, source in (("lf", JAVA_TEST), ("crlf", JAVA_TEST.replace("\n", "\r\n"))):
+            with self.subTest(name=name):
+                tree = self.tree(name, {JAVA_PATH: source})
+                self.assertEqual((tree / JAVA_PATH).read_bytes(), source.encode("utf-8"))
+
     def test_an_unchanged_tree_passes(self):
         base = self.tree("base", {JAVA_PATH: JAVA_TEST})
         head = self.tree("head", {JAVA_PATH: JAVA_TEST})
@@ -105,6 +112,107 @@ class JavaIntegrityTest(TreeTest):
         base = self.tree("base", {JAVA_PATH: JAVA_TEST})
         head = self.tree("head", {moved: JAVA_TEST})
         self.assertEqual(self.run_check(base, head)[0], 0)
+
+    def approve_fixture(self, original, renamed, source, expected):
+        moves = integrity._RELEASE_060_CONTRACT_RENAMES
+        self.assertEqual(moves[original][0], renamed)
+        pair = (renamed, hashlib.sha256(source.encode()).hexdigest(), hashlib.sha256(expected.encode()).hexdigest())
+        self.enterContext(mock.patch.dict(moves, {original: pair}))
+
+    def test_release_renumbering_requires_the_preserved_test(self):
+        folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+        for old, new, subject in [
+            ("0074", "0077", "ClosedAdmission"),
+            ("0075", "0078", "RejectedAdoptedHandoff"),
+            ("0076", "0079", "AdoptedCancellationFailure"),
+        ]:
+            name = f"C{old}{subject}ContractTest"
+            original = folder + name + ".java"
+            renamed = original.replace(old, new)
+            source = f'@Tag("C-{old}")\n' + JAVA_TEST.replace("SampleTest", name)
+            expected = source.replace(old, new)
+            base = self.tree(f"base-{old}", {original: source})
+            head = self.tree(f"preserved-{old}", {renamed: expected})
+            self.approve_fixture(original, renamed, source, expected)
+            wrong_base = self.tree(f"changed-{old}", {original: source.replace("assertTrue", "assertFalse")})
+            self.assertEqual(self.run_check(wrong_base, head)[0], 1)
+            self.assertEqual(self.run_check(base, head)[0], 0)
+            for case, changes in [
+                ("missing", {}),
+                ("weakened", {renamed: expected.replace("assertTrue(value);", "")}),
+                ("different-oracle", {renamed: expected.replace("assertTrue", "assertFalse")}),
+                ("wrong-tag", {renamed: expected.replace(f"C-{new}", f"C-{old}")}),
+                ("wrong-class", {renamed: expected.replace(f"class C{new}", f"class C{old}")}),
+                ("unrelated", {renamed.replace(subject, "Other"): expected}),
+            ]:
+                with self.subTest(original=original, case=case):
+                    head = self.tree(f"{case}-{old}", changes)
+                    code, out, _ = self.run_check(base, head)
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"{original}: V1:", out)
+
+    def test_reviewed_pairs_accept_complete_crlf_checkout_conversion_only(self):
+        old = next(iter(integrity._RELEASE_060_CONTRACT_RENAMES))
+        new = integrity._RELEASE_060_CONTRACT_RENAMES[old][0]
+        source = JAVA_TEST.replace("SampleTest", Path(old).stem)
+        target = JAVA_TEST.replace("SampleTest", Path(new).stem)
+        self.approve_fixture(old, new, source, target)
+        for before, after in [("lf", "crlf"), ("crlf", "lf"), ("crlf", "crlf")]:
+            with self.subTest(before=before, after=after):
+                base = self.tree(f"old-{before}", {old: source if before == "lf" else source.replace("\n", "\r\n")})
+                head = self.tree(f"new-{after}", {new: target if after == "lf" else target.replace("\n", "\r\n")})
+                self.assertEqual(self.run_check(base, head)[0], 0)
+        base = self.tree("original", {old: source})
+        mixed = self.tree("mixed", {new: target.replace("\n", "\r\n", 1)})
+        self.assertEqual(self.run_check(base, mixed)[0], 1)
+        other = self.tree("unrelated-crlf", {JAVA_PATH: source.replace("\n", "\r\n")})
+        self.assertEqual(self.run_check(base, other)[0], 1)
+
+    def test_renumbering_never_authorizes_unreviewed_content(self):
+        folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+        name = "C0074ClosedAdmissionContractTest"
+        old = folder + name + ".java"
+        new = old.replace("0074", "0077")
+        source = '@Tag("C-0074")\n' + JAVA_TEST.replace("SampleTest", name)
+        for case, text in [
+            ("new-content", source),
+            ("identifier-prefix", source.replace(name, name + "$Other")),
+            ("escaped-comment", r"\u002f\u002a" + "\n" + source + "*/\n" + JAVA_TEST),
+        ]:
+            with self.subTest(case=case):
+                base = self.tree("old-" + case, {old: text})
+                head = self.tree("new-" + case, {new: text.replace("0074", "0077")})
+                code, out, _ = self.run_check(base, head)
+                self.assertEqual(code, 1)
+                self.assertIn(f"{old}: V1:", out)
+
+    def test_release_renumbering_requires_a_new_destination(self):
+        folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+        name = "C0074ClosedAdmissionContractTest"
+        old = folder + name + ".java"
+        new = old.replace("0074", "0077")
+        source = '@Tag("C-0074")\n' + JAVA_TEST.replace("SampleTest", name)
+        existing = {new: source.replace("0074", "0077")}
+        self.approve_fixture(old, new, source, existing[new])
+        base = self.tree("base", {old: source, **existing})
+        head = self.tree("head", existing)
+        code, out, _ = self.run_check(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{old}: V1:", out)
+
+    def test_release_renumbering_cannot_replace_an_assertion_literal(self):
+        folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+        name = "C0074ClosedAdmissionContractTest"
+        old = folder + name + ".java"
+        new = old.replace("0074", "0077")
+        source = '@Tag("C-0074")\n' + JAVA_TEST.replace("class SampleTest", "class\n" + name)
+        source = source.replace("assertTrue(value);", f'assertEquals("class {name}", description);')
+        changed = source.replace("C-0074", "C-0077").replace("class C0074", "class C0077")
+        base = self.tree("base", {old: source})
+        head = self.tree("head", {new: changed})
+        code, out, _ = self.run_check(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{old}: V1:", out)
 
     def test_deleting_or_renaming_one_test_case_fails(self):
         two_tests = JAVA_TEST.replace(

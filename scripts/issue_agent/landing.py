@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import subprocess
 import time
 from typing import List, Optional
 
 from . import agents, render, schemas, workspace
-from .gates import pit_tally
+from .gates import TERMINAL_GATES, pit_tally
 from .github import failed_checks
 from .outcomes import machine_id, post_run
 from .pipeline import Outcome, Run, check_gates, fix, head, implement, local_gates, overdue, values
@@ -36,30 +37,73 @@ def open_pr(run: Run) -> Optional[Outcome]:
     return None
 
 
-def republish(run: Run) -> None:
+def fix_and_republish(run: Run, kind: str, details: str) -> Optional[Outcome]:
+    previous = render.pr_body(run.issue.number, run.report, run.gates, run.pit)
+    stop = fix(run, kind, details) or local_gates(run)
+    if stop:
+        return stop
+    if not published_review_matches(run, check_base=False, previous=previous):
+        return Outcome("needs-decision", "the published assurance record or PR head changed during the fix")
+    if not run.gh.holds_claim(run.issue.number, run.claim_sha):
+        return Outcome("blocked", "this run lost its claim during the fix")
     run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
+    if not published_review_matches(run, check_base=False, previous=previous):
+        return Outcome("needs-decision", "the published assurance record or PR head changed during the push")
+    if not run.gh.holds_claim(run.issue.number, run.claim_sha):
+        return Outcome("blocked", "this run lost its claim during the push")
     run.gh.pr_edit_body(run.pr, render.pr_body(run.issue.number, run.report, run.gates, run.pit))
+    return None
 
 
-def review_loop(run: Run) -> Optional[Outcome]:
+def published_review_matches(run: Run, *, check_base: bool, previous: Optional[str] = None) -> bool:
+    state = run.gh.pr_review_state(run.pr)
+    # Before replacing the body, protect edits anywhere in the prior publication.
+    body = (state.get("body") or "").replace("\r\n", "\n")
+    if previous is not None:
+        matches = body == previous.replace("\r\n", "\n")
+    else:
+        summary = render.pr_summary(run.report)
+        matches = summary.startswith("assurance: SKIPPED") and body.startswith(
+            f"## Summary\n\n{summary}\n\nContract items added or changed:")
+    return (
+        matches
+        and state.get("baseRefName") == run.config.base_branch
+        and state.get("headRefOid") == run.pushed_sha
+        and (not check_base or state.get("baseRefOid") == run.base_sha)
+    )
+
+
+def review_loop(run: Run, *, after_rebase: bool = False) -> Optional[Outcome]:
     while True:
+        if not published_review_matches(run, check_base=after_rebase):
+            return Outcome("needs-decision", "the published assurance record or PR head no longer matches the request")
         run.review_count += 1
         review = independent_review(run)
         if review is None:
-            run.unresolved = ["the independent reviewer returned no verdict"]
-            return None
-        run.gh.pr_comment(run.pr, render.review_comment(run.review_count, run.pushed_sha, review))
-        blocking = schemas.blocking_findings(review)
+            return Outcome("blocked", "independent review or assurance assessment missing after retry")
+        if review["assurance"]["decision"] == "confirmed" and not published_review_matches(
+                run, check_base=after_rebase):
+            review = {**review, "verdict": "incomplete", "assurance": {
+                "decision": "unconfirmed", "reason": "The published record changed during review."}}
+        comment = render.review_comment(run.review_count, run.base_sha, run.pushed_sha, run.config.codex_model, review)
+        run.gh.pr_comment(run.pr, comment)
         run.history.append(review)
+        if review["assurance"]["decision"] == "run-required":
+            return Outcome("needs-decision", "the independent reviewer requires contract-derived verification")
+        if after_rebase and review["findings"]:
+            return Outcome("blocked", "independent review found issues after rebase")
+        if review["assurance"]["decision"] != "confirmed":
+            return Outcome("blocked", "the independent reviewer did not confirm the assurance skip")
+        blocking = schemas.blocking_findings(review)
         if not blocking:
-            run.unresolved = []
+            if review["verdict"] != "clean":
+                return Outcome("blocked", "the reviewer requested changes without a blocking finding")
             return None
         if run.review_count >= run.config.review_rounds:
             return Outcome("blocked", f"{len(blocking)} blocking review findings remain after {run.review_count} rounds")
-        stop = fix(run, "independent review", render.findings_text(blocking)) or local_gates(run)
+        stop = fix_and_republish(run, "independent review", render.findings_text(blocking))
         if stop:
             return stop
-        republish(run)
 
 
 STRICT_JSON = ("\n\nYour previous answer could not be parsed. Reply with only the JSON object that the output schema "
@@ -67,20 +111,38 @@ STRICT_JSON = ("\n\nYour previous answer could not be parsed. Reply with only th
 
 
 def independent_review(run: Run) -> Optional[dict]:
-    diffstat = git(run.clone, "diff", "--stat", f"{run.base_sha}..HEAD")
+    diffstat = git(run.clone, "diff", "--stat", f"{run.base_sha}..{run.pushed_sha}")
     prompt = agents.render("review", values(
         run,
-        summary=run.report.get("summary") or "",
+        summary=render.pr_summary(run.report),
         contract_items=agents.joined(run.report.get("contract_items") or []),
         pit=pit_text(run),
+        head_sha=run.pushed_sha,
         diffstat=diffstat,
         previous=previous_rounds(run),
     ))
     for attempt in range(2):
         result = agents.codex_review(run.config, prompt + (STRICT_JSON if attempt else ""), schemas.REVIEW, run.clone,
                                      run.logs / f"review-{run.review_count}-{attempt}.log", run.config.review_timeout_min)
-        review = schemas.normalize_review(result.output) if result.ok else None
-        if review is not None:
+        review = schemas.normalize_review(result.output)
+        if review and review["assurance"]["decision"] == "run-required":
+            if result.objection:
+                review["notes"] = "\n".join(filter(None, (review["notes"], result.objection)))
+            return review
+        incomplete = not result.ok or review is None
+        notes = result.output.get("notes")
+        objection = result.objection or (notes.strip() if incomplete and isinstance(notes, str) else "")
+        if objection or (incomplete and result.output.get("verdict") == "changes-requested"):
+            return {"verdict": "incomplete", "findings": (review or {}).get("findings", []),
+                    "notes": objection or "Changes requested in an incomplete review.",
+                    "assurance": {"decision": "unconfirmed", "reason": "An objection needs maintainer review."}}
+        if review is None:
+            continue
+        if result.ok:
+            return review
+        if review["findings"]:
+            review["assurance"] = {"decision": "unconfirmed", "reason": "The reviewer did not finish successfully."}
+            review["verdict"] = "incomplete"
             return review
     return None
 
@@ -105,14 +167,16 @@ def previous_rounds(run: Run) -> str:
 
 def wait_ci(run: Run, sha: str) -> tuple:
     deadline = time.monotonic() + run.config.ci_timeout_min * 60
-    previous_names: Optional[frozenset] = None
+    previous = None
     while time.monotonic() < deadline:
         time.sleep(POLL_SECONDS)
-        checks = run.gh.commit_checks(sha)
-        names = frozenset(c["name"] for c in checks)
-        settled = checks and all(c["bucket"] != "pending" for c in checks) and names == previous_names
-        previous_names = names
+        checks = run.gh.commit_checks(sha, run.pr, run.base_sha)
+        identities = frozenset((c["id"], c["name"], c["verified"]) for c in checks)
+        settled = checks and all(c["bucket"] != "pending" for c in checks) and identities == previous
+        previous = identities
         if settled:
+            if not all(c["verified"] for c in checks):
+                return "unverified", []
             failed = failed_checks(checks)
             return ("red", failed) if failed else ("green", [])
     return "timeout", []
@@ -125,13 +189,14 @@ def ci_loop(run: Run) -> Optional[Outcome]:
             return None
         if state == "timeout":
             return Outcome("blocked", f"CI did not settle within {run.config.ci_timeout_min} minutes")
+        if state == "unverified":
+            return Outcome("needs-decision", "CI cannot establish the reviewed PR, target branch and commit range")
         if attempt == run.config.ci_rounds:
             break
         details = "\n\n".join(f"Check `{c['name']}` failed. Log tail:\n{run.gh.failed_log(c['link'])}" for c in failed)
-        stop = fix(run, "CI", details) or local_gates(run)
+        stop = fix_and_republish(run, "CI", details)
         if stop:
             return stop
-        republish(run)
         stop = review_loop(run)
         if stop:
             return stop
@@ -147,29 +212,68 @@ def human_reasons(run: Run) -> List[str]:
     return reasons
 
 
+def hold_rebase(run: Run, current: str, state: str, reason: str, *, prohibited: bool = False) -> Outcome:
+    location = f"Last pushed by this run at {run.pushed_sha}. Unpublished {run.base_sha}..{current} in run {run.run_id}."
+    if prohibited:
+        return Outcome("blocked", f"{location} No patch exported. {reason}")
+    try:
+        workspace.export_patch(run.clone, run.base_sha, run.directory / "held.patch")
+    except (CommandError, OSError, UnicodeError) as error:
+        return Outcome("blocked", f"{location} Patch export failed ({type(error).__name__}). "
+                       f"Do not use held.patch. {reason}")
+    return Outcome(state, f"{location} Saved as held.patch. Recheck local gates, PIT when applicable, "
+                   f"review and CI before merging. {reason}")
+
+
 def land(run: Run) -> Outcome:
     reasons = human_reasons(run)
     if reasons:
+        if any(g.name == "pit" and g.status == "pass" for g in run.gates):
+            reasons.append("a maintainer must verify PIT evidence against the final inputs")
         return Outcome("review", "; ".join(reasons))
     fresh_base = workspace.rebase_onto_base(run.config, run.clone, run.base_sha)
     if fresh_base is None:
         return Outcome("review", f"rebasing onto {run.config.base_branch} conflicts; resolve and merge by hand")
-    if head(run) != run.pushed_sha:
+    current = head(run)
+    if fresh_base != run.base_sha and current == run.pushed_sha:
+        return Outcome("needs-decision", "the base changed without a new head for fresh CI")
+    if current != run.pushed_sha:
         run.base_sha = fresh_base
-        failed = check_gates(run, check_pit=False)
+        failed = check_gates(run, check_pit=True)
         reasons = human_reasons(run)
         if failed or reasons:
             detail = "; ".join([f"{g.name}: {g.detail[:200]}" for g in failed] + reasons)
-            return Outcome("review", f"after rebasing onto {run.config.base_branch}: {detail}")
+            return hold_rebase(run, current, "blocked" if failed else "review", detail,
+                               prohibited=any(g.name in TERMINAL_GATES for g in failed))
+    if any(g.name == "pit" and g.status == "pass" for g in run.gates):
+        # The raw mutation XML has no commit ID. Timestamps catch stale results but cannot prove freshness.
+        if current != run.pushed_sha:
+            return hold_rebase(run, current, "needs-decision", "PIT evidence needs maintainer verification.")
+        return Outcome("needs-decision", f"a maintainer must verify PIT evidence against {current}")
+    if current != run.pushed_sha:
+        try:
+            matches = published_review_matches(run, check_base=True)
+            owned = matches and run.gh.holds_claim(run.issue.number, run.claim_sha)
+        except (CommandError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+            return hold_rebase(run, current, "blocked", f"Cannot verify the published range ({type(error).__name__}).")
+        if not matches:
+            return hold_rebase(run, current, "needs-decision", "The published record changed during rebase.")
+        if not owned:
+            return hold_rebase(run, current, "blocked", "This run lost its claim during rebase.")
         run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
+        stop = overdue(run) or review_loop(run, after_rebase=True)
+        if stop:
+            return stop
         state, _ = wait_ci(run, run.pushed_sha)
         if state != "green":
-            return Outcome("review", f"CI is {state} after rebasing onto {run.config.base_branch}")
+            return Outcome("blocked", f"CI is {state} after rebasing onto {run.config.base_branch}")
     stop = overdue(run)
     if stop:
         return stop
     if not run.gh.holds_claim(run.issue.number, run.claim_sha):
         return Outcome("blocked", "this run no longer holds its claim tag; another runner may own the issue now")
+    if not published_review_matches(run, check_base=True):
+        return Outcome("blocked", "the PR range or assurance record changed after independent review")
     merged = merge(run)
     if isinstance(merged, Outcome):
         return merged
