@@ -652,6 +652,23 @@ def java_assumptions(source: Source, path: str) -> Iterator[Violation]:
             yield violation(source, path, match.start(), close_index + 1, "V3", "new constant-failing test assumption")
 
 
+def renumbered_digest(path: str, source: Source) -> str | None:
+    target = _RELEASE_060_CONTRACT_RENAMES.get(path)
+    if target is None:
+        return None
+    old_name, new_name = Path(path).stem, Path(target).stem
+    # Match the reviewed top-level declaration, never text in a comment or an oracle.
+    pattern = rf'^@Tag\("C-{old_name[1:5]}"\)\r?\nclass {old_name}\b'
+    match = re.search(pattern, source.text, re.MULTILINE)
+    if not match or not source.code.startswith("@Tag(", match.start()):
+        return None
+    if "{" in source.code[:match.start()] or not source.code[:match.end()].endswith("class " + old_name):
+        return None
+    declaration = match.group().replace(old_name, new_name).replace("C-" + old_name[1:5], "C-" + new_name[1:5])
+    renamed = source.text[:match.start()] + declaration + source.text[match.end():]
+    return hashlib.sha256(renamed.encode("utf-8")).hexdigest()
+
+
 def scan_java(path: str, text: str, digest: str) -> TestFile:
     source = mask_c_like(text)
     tests = [test for match in JAVA_TEST.finditer(source.code) if (test := java_test_at(source, path, match)) is not None]
@@ -660,7 +677,7 @@ def scan_java(path: str, text: str, digest: str) -> TestFile:
     for match in JAVA_DISABLED.finditer(source.code):
         end = annotation_end(source.code, match.end())
         markers.append(violation(source, path, match.start(), end, "V3", "new @Disabled or @Ignore test annotation"))
-    return TestFile(digest, tuple(tests), tuple(markers))
+    return TestFile(digest, tuple(tests), tuple(markers), renumbered_digest(path, source))
 
 
 def dotted_name(node: ast.AST) -> str:
@@ -959,17 +976,6 @@ def is_protected_file(relative: str) -> bool:
     )
 
 
-def renumbered_digest(path: Path, text: str, target: str) -> str | None:
-    new_name = Path(target).stem
-    old_id, new_id = path.stem[1:5], new_name[1:5]
-    tag = f'@Tag("C-{old_id}")'
-    declaration = f"class {path.stem}"
-    if text.count(tag) != 1 or text.count(declaration) != 1:
-        return None
-    renamed = text.replace(tag, f'@Tag("C-{new_id}")').replace(declaration, f"class {new_name}")
-    return hashlib.sha256(renamed.encode("utf-8")).hexdigest()
-
-
 def scan_tests(root: Path) -> dict[str, TestFile]:
     files: dict[str, TestFile] = {}
     for relative, path in repository_files(root):
@@ -982,11 +988,7 @@ def scan_tests(root: Path) -> dict[str, TestFile]:
             raise CheckError(f"cannot read {path}: {error}") from error
         digest = hashlib.sha256(raw).hexdigest()
         if path.suffix == ".java":
-            java = scan_java(relative, text, digest)
-            if relative in _RELEASE_060_CONTRACT_RENAMES:
-                expected = renumbered_digest(path, text, _RELEASE_060_CONTRACT_RENAMES[relative])
-                java = dataclasses.replace(java, renumbered_digest=expected)
-            files[relative] = java
+            files[relative] = scan_java(relative, text, digest)
         elif path.suffix == ".py":
             files[relative] = scan_python(relative, text, digest)
         else:

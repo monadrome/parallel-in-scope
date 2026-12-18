@@ -134,6 +134,20 @@ class JavaIntegrityTest(TreeTest):
                     self.assertEqual(code, 1)
                     self.assertIn(f"{original}: V1:", out)
 
+    def test_release_renumbering_cannot_replace_an_assertion_literal(self):
+        folder = "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/"
+        name = "C0074ClosedAdmissionContractTest"
+        old = folder + name + ".java"
+        new = old.replace("0074", "0077")
+        source = '@Tag("C-0074")\n' + JAVA_TEST.replace("class SampleTest", "class\n" + name)
+        source = source.replace("assertTrue(value);", f'assertEquals("class {name}", description);')
+        changed = source.replace("C-0074", "C-0077").replace("class C0074", "class C0077")
+        base = self.tree("base", {old: source})
+        head = self.tree("head", {new: changed})
+        code, out, _ = self.run_check(base, head)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{old}: V1:", out)
+
     def test_deleting_or_renaming_one_test_case_fails(self):
         two_tests = JAVA_TEST.replace(
             "\n}\n", "    @Test\n    void other() {\n        assertNotNull(value);\n    }\n}\n"
