@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -14,30 +15,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * CONTRACT-TDD-005 (contract C-2 of assurance run 2026-11-24-remove-tasktype-workload-fit).
- *
- * <p>Contract: adr/0016-remove-tasktype-and-workload-fit-screening.md, "Decision" item 2;
- * design/task-group-api-and-options.md, "3.2.1 Admission diagnostics"; the Javadoc of
- * {@code SubmissionAwareBlockingQueue}, {@code BatchOptions.rejectEnqueue}, and
- * {@code TaskOptions.rejectEnqueue}; docs/en/user-guide.md, "Execute a batch".
- *
- * <p>Precondition: a batch entry on a refusal-capable pool with headroom, and a combine entry on a
- * refusal-capable pool (core=1, max=1, queue capacity 1) whose only worker is busy blocked on a
- * latch.
- *
- * <p>Operation sequence: run {@code mapAndCombine} with a refusing batch
- * ({@code rejectEnqueue(true)}) whose elements succeed immediately, and a terminal combine
- * submitted to the busy combine entry. The test observes the combine pool's queue reach size one,
- * releases the blocker, then joins.
- *
- * <p>Observation points: the combine pool's queue size before release and the terminal combine's
- * frozen result and run counter.
- *
- * <p>Assertions: the combine is queued while the worker is busy and is not rejected — its
- * {@code terminalResult()} succeeds and its combiner ran exactly once.
- *
- * <p>Uncertainty: the exact submission moment is not observable; queued-before-release is asserted
- * by watching the pool queue, which is application code reading its own executor.
+ * A successful batch hands its terminal combine to the selected buffered pool.
+ * Hold its only worker until the command is visible in the application queue.
  */
 @Tag("C-0002")
 class C0002MapAndCombineCombineNoRefusalQueuedContractTest {
@@ -45,9 +24,9 @@ class C0002MapAndCombineCombineNoRefusalQueuedContractTest {
     @Test
     void mapAndCombineTerminalCombineIsQueuedNotRejected() throws Exception {
         ThreadPoolExecutor batchPool =
-                new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue<Runnable>(2));
+                new ThreadPoolExecutor(2, 2, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(2));
         ThreadPoolExecutor combinePool =
-                new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new SubmissionAwareBlockingQueue<Runnable>(1));
+                new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1));
         ParId batchId = ParId.of("ct005-batch");
         ParId combineId = ParId.of("ct005-combine");
 
@@ -68,7 +47,7 @@ class C0002MapAndCombineCombineNoRefusalQueuedContractTest {
             combinePool.execute(() -> {
                 started.countDown();
                 try {
-                    release.await(10, TimeUnit.SECONDS);
+                    release.await(30, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -76,8 +55,7 @@ class C0002MapAndCombineCombineNoRefusalQueuedContractTest {
             assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
 
             List<Integer> elements = Arrays.asList(1, 2);
-            BatchOptions options =
-                    BatchOptions.timeout("ct005-batch", Duration.ofSeconds(30)).rejectEnqueue(true);
+            BatchOptions options = BatchOptions.timeout("ct005-batch", Duration.ofSeconds(30));
 
             Thread submitter = new Thread(() -> {
                 try {
@@ -93,15 +71,19 @@ class C0002MapAndCombineCombineNoRefusalQueuedContractTest {
             submitter.start();
 
             awaitQueueSize(combinePool, 1, Duration.ofSeconds(10));
+            assertThat(combineRan.get()).isZero();
             release.countDown();
             submitter.join(TimeUnit.SECONDS.toMillis(20));
+            assertThat(submitter.isAlive()).isFalse();
             assertThat(errorRef.get()).isNull();
 
             BatchCombinedResult<Integer, Integer> result = resultRef.get();
             assertThat(result.terminalResult().successful()).isTrue();
             assertThat(result.terminalResult().termination().failureCause()).isNull();
+            assertThat(result.terminalResult().termination().value()).isEqualTo(2);
             assertThat(combineRan.get()).isEqualTo(1);
         } finally {
+            release.countDown();
             batchPool.shutdownNow();
             combinePool.shutdownNow();
         }
