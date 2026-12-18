@@ -102,7 +102,7 @@ scope deadline, but the adapter still translates interruption and restores the f
 ## Stop a call that ignores interruption <a id="on-cancellation"></a>
 
 If a socket, JDBC driver or HTTP client ignores interruption, register a resource
-or abort action with `Checkpoints.onCancellation` (beta on the development branch).
+or abort action with `Checkpoints.onCancellation`. This API is in beta and may change in a future 0.x release.
 Keep a client timeout too.
 
 ```java

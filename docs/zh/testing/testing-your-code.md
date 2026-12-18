@@ -99,7 +99,7 @@ ImmediateResult<String> timedOut = ImmediateResult.cancelled(
 
 <a id="batch-reports#32-demo"></a><a id="batch-reports#4"></a><a id="batch-reports#_1"></a><a id="batch-reports#sleep"></a><a id="batch-reports#64"></a>
 
-在[快速失败集成测试](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/src/test/java/demo/article/G2_BatchResultReportTest.java)
+在[快速失败集成测试](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/src/test/java/demo/article/G2_BatchResultReportTest.java)
 中，让一个任务发出已进入的信号后阻塞，另一个收到信号后抛出指定异常。
 验证计数总和、原始异常身份、阻塞及未提交的任务被取消。未同步的任务可能在取消前完成。
 吞掉异常返回降级值会被计为成功。

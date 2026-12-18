@@ -95,7 +95,7 @@ global.par(ParId.of("myExecutor")).map(items, item -> {
 ## 用 `onCancellation` 停止不响应中断的调用 <a id="on-cancellation"></a>
 
 如果 socket 读、JDBC 查询或同步 HTTP 调用不响应中断，用 `Checkpoints.onCancellation`
-（开发版 beta）登记资源或中止操作，同时保留客户端超时。
+登记资源或中止操作，同时保留客户端超时。该 API 仍为 beta，后续 0.x 版本可能调整。
 
 ```java
 Call call = client.newCall(request);                  // OkHttp

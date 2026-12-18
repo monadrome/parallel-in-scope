@@ -17,16 +17,19 @@ Java 8+. Maven and Gradle resolve Guava and Alibaba TransmittableThreadLocal (TT
 
 ## Installation
 
-Use `0.5.0` from Maven Central. For upgrades, see the [changelog](CHANGELOG.md).
+Use `0.6.0` from Maven Central. For upgrades, see the [changelog](CHANGELOG.md).
 From `0.3.x`, start with the [v0.4 migration guide](docs/en/migration-v0.4.md).
 
 ```xml
 <dependency>
     <groupId>io.github.monadrome</groupId>
     <artifactId>parallel-in-scope</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0</version>
 </dependency>
 ```
+
+The library logs through SLF4J 2.x. Add a compatible provider if your application
+does not already have one. See [logging setup](docs/en/reference/diagnostics.md#library-logging).
 
 ## Quick Example
 
@@ -78,11 +81,11 @@ It restores caller interruption without cancelling the batch. The result needs n
 ## Documentation
 
 [Online documentation](https://monadrome.github.io/parallel-in-scope/) ·
-[Quickstart](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/en/quickstart.md) ·
-[User guide](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/en/user-guide.md)
+[Quickstart](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/quickstart.md) ·
+[User guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md)
 
 Use a one-shot task group for different operations such as loading a user and an account
-and combining them into a profile. See the [runnable demos](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/demo)
-and [Resilience4j, Sentinel and Spring samples](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/integrations).
+and combining them into a profile. See the [runnable demos](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/demo)
+and [Resilience4j, Sentinel and Spring samples](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/integrations).
 
 [Contributing](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)

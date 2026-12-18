@@ -16,16 +16,18 @@ Java 8 及以上。Maven 或 Gradle 会自动引入 Guava 和 Alibaba Transmitta
 
 ## 安装
 
-从 Maven Central 安装稳定版 `0.5.0`。升级步骤见 [CHANGELOG](CHANGELOG.md)。
+从 Maven Central 安装稳定版 `0.6.0`。升级步骤见 [CHANGELOG](CHANGELOG.md)。
 从 `0.3.x` 升级请先读 [v0.4 迁移指南](docs/zh/migration-v0.4.md)。
 
 ```xml
 <dependency>
     <groupId>io.github.monadrome</groupId>
     <artifactId>parallel-in-scope</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0</version>
 </dependency>
 ```
+
+库通过 SLF4J 2.x 记录日志。如果应用还没有兼容的日志实现，请按[日志配置](docs/zh/reference/diagnostics.md#library-logging)添加。
 
 ## 快速示例
 
@@ -76,11 +78,11 @@ public final class QuickStart {
 ## 文档
 
 [在线文档](https://monadrome.github.io/parallel-in-scope/zh/) ·
-[快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/zh/quickstart.md) ·
-[使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/zh/user-guide.md)
+[快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md) ·
+[使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md)
 
 要并行执行不同操作（如读取用户和账户，再合成档案），可用一次性任务组。
-另见[可运行示例](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/demo)和
-[Resilience4j、Sentinel、Spring 集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.5.0/integrations)。
+另见[可运行示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/demo)和
+[Resilience4j、Sentinel、Spring 集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/integrations)。
 
 [参与贡献](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Added
 
 - Contributors can now [find each shared execution rule by decision](design/AGENTS.md#invariant-owners).

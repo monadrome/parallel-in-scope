@@ -103,7 +103,7 @@ message when present. Applications should use structured reads.
 
 <a id="batch-reports#demo-integration-tests"></a><a id="batch-reports#avoid-timing-based-tests"></a>
 
-For a [real fail-fast batch](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/src/test/java/demo/article/G2_BatchResultReportTest.java),
+For a [real fail-fast batch](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/src/test/java/demo/article/G2_BatchResultReportTest.java),
 have one task signal entry and block, then let another throw a known exception. Check the total,
 that exact failure and cancellation of the blocked and unsubmitted siblings. Other tasks may
 finish before cancellation. Catching failures and returning fallback values counts as success.

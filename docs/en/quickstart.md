@@ -1,4 +1,4 @@
-<!-- docs-version: 0.5.0 -->
+<!-- docs-version: 0.6.0 -->
 
 # 5-Minute Quickstart
 
@@ -8,11 +8,11 @@ Add the stable release to your Maven project's `<dependencies>` (Java 8+).
 <dependency>
   <groupId>io.github.monadrome</groupId>
   <artifactId>parallel-in-scope</artifactId>
-  <version>0.5.0</version>
+  <version>0.6.0</version>
 </dependency>
 ```
 
-Run this in `main`. The [complete program with imports](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/README.md#quick-example)
+Run this in `main`. The [complete program with imports](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/README.md#quick-example)
 also labels the output.
 
 ```java

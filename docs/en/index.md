@@ -1,14 +1,14 @@
 # parallel-in-scope <a id="english-documentation"></a><a id="documentation-roles"></a>
 
 Use the [quickstart](quickstart.md) and [published site](https://monadrome.github.io/parallel-in-scope/)
-for stable `0.5.0`. On the development branch, the [user guide](user-guide.md) and API
+for stable `0.6.0`. On the development branch, the [user guide](user-guide.md) and API
 references define the contract. Demos illustrate it.
 
 ## User Documentation
 
 - [Batches](user-guide.md#batch) · [Task groups](user-guide.md#task-group) · [Integration recipes](user-guide.md#integration-recipes)
-- [Runnable demos](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/README.en.md) ·
-  [Resilience4j, Sentinel and Spring samples](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/integrations/README.en.md)
+- [Runnable demos](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.en.md) ·
+  [Resilience4j, Sentinel and Spring samples](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md)
 
 ## API and Contracts
 
@@ -28,6 +28,6 @@ references define the contract. Demos illustrate it.
 ## Upgrading <a id="upgrades"></a>
 
 Start with the guide for your version and follow later changes in the
-[changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/CHANGELOG.md).
+[changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md).
 
 [0.1 to 0.2](migration-v0.2.md) · [0.2 to 0.3](migration-v0.3.md) · [0.3 to 0.4](migration-v0.4.md)
