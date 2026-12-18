@@ -119,12 +119,12 @@ footer { color: var(--muted); font-size: 13px; text-align: center; padding: 20px
     <a href="failure-simulator.html">Failure simulator</a>
     <a href="user-guide/">User guide</a>
     <a href="quickstart/">Quickstart</a>
-    <a href="https://github.com/monadrome/parallel-in-scope/blob/main/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/CHANGELOG.md">Changelog</a>
   </nav>
 </header>
 <main>
 <h1>parallel-in-scope interactive demo</h1>
-<p class="lead">A hands-on tour of the 0.5.0 core features: synchronous batches and one-shot groups on
+<p class="lead">Explore parallel-in-scope 0.6.0 with synchronous batches and one-shot groups on
 borrowed executors, deadlines, fail-fast and await-all joins, request cancellation, frozen results,
 execution exit, executor wait cycles, queue admission, and context propagation. Each section pairs a
 simulation with the Java you would write. The library is <code>io.github.monadrome:parallel-in-scope</code>;
@@ -142,7 +142,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
     <li><a href="#queue"><span class="fid">F03</span>Executor registration rules</a></li>
     <li><a href="#batch"><span class="fid">F04</span>Batch: <code>Par.map</code></a></li>
     <li><a href="#batch"><span class="fid">F05</span>Sliding-window parallelism</a></li>
-    <li><a href="#batch"><span class="fid">F06</span>Join policy: <code>FAIL_FAST</code> vs <code>AWAIT_ALL</code> (new in 0.5.0)</a></li>
+    <li><a href="#batch"><span class="fid">F06</span>Join policy: <code>FAIL_FAST</code> vs <code>AWAIT_ALL</code></a></li>
     <li><a href="#batch"><span class="fid">F07</span>Batch with terminal combine: <code>Par.mapAndCombine</code></a></li>
     <li><a href="#group"><span class="fid">F08</span>One-shot heterogeneous task group</a></li>
     <li><a href="#group"><span class="fid">F09</span>Typed keys and keyed reads: <code>TaskKey</code>, <code>GroupValues</code></a></li>
@@ -166,7 +166,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
     <li><a href="#context"><span class="fid">F27</span>Context propagation (TTL) and context executors</a></li>
     <li><a href="#results"><span class="fid">F28</span>Guava and <code>CompletableFuture</code> interop</a></li>
     <li><a href="#operations"><span class="fid">F29</span>Operational rules and integrations</a></li>
-    <li><a href="#changes"><span class="fid">F30</span>What changed in 0.5.0</a></li>
+    <li><a href="#changes"><span class="fid">F30</span>What changed in 0.6.0</a></li>
     <li><a href="#testing"><span class="fid">F31</span>Testing code that uses the library</a></li>
     <li><a href="#nullness"><span class="fid">F32</span>Null-safe public API (JSpecify)</a></li>
   </ul>
@@ -715,22 +715,18 @@ assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();</code></p
 </section>
 
 <section class="card" id="changes" data-feature="F30" aria-labelledby="changes-h">
-  <h2 id="changes-h">11. What changed in 0.5.0</h2>
+  <h2 id="changes-h">11. What changed in 0.6.0</h2>
   <ul class="facts">
-    <li><code>JoinPolicy</code> (<code>FAIL_FAST</code>, <code>AWAIT_ALL</code>) on batches and groups.</li>
-    <li>Typed termination is the only vocabulary, with the three-handler <code>ImmediateResult.fold</code>.</li>
-    <li>Scope termination is derived from frozen results; <code>ScopeTermination</code> payload accessors are read directly.</li>
-    <li>Keyed <code>GroupValues</code> and <code>TaskGroupResult&lt;R&gt;</code>; closed <code>TaskId.Unit</code> and
-    <code>TaskId.GroupRun</code>.</li>
-    <li>Exit telemetry is named <code>TaskExitObservation</code>.</li>
-    <li><code>adopt</code> overloads typed with <code>ListenableScheduledFuture</code> throw, and periodic
-    <code>RunnableScheduledFuture</code> sources are rejected.</li>
-    <li><code>directContextExecutor()</code> captures per <code>execute</code>; <code>registrationContextExecutor()</code>
-    captures at creation.</li>
-    <li><code>SubmissionAwareBlockingQueue</code> stays in core; the general queues moved to <code>blocking-queues</code>.</li>
-    <li>No global runtime slot: hold the runtime yourself.</li>
+    <li>Take the first <code>k</code> successful replies with <a href="user-guide/#race-k"><code>Par.raceK</code></a>.
+    The result lists winners in acceptance order. Unfinished work is cancelled once the quorum wins.</li>
+    <li>Blocking checkpoints now use the remaining deadline. For calls that ignore interruption,
+    <a href="reference/cooperative-cancellation/#on-cancellation">register a cancellation hook</a> to abort the call.</li>
+    <li>Recompile callers of collection accessors. Replace <code>enqueued()</code> with a threshold on
+    <code>waitTime()</code> that fits your service.</li>
+    <li>Choose an <a href="reference/diagnostics/#library-logging">SLF4J 2.x provider</a> to receive library warnings.</li>
   </ul>
-  <p class="docs">Removed names and migration steps: <a href="https://github.com/monadrome/parallel-in-scope/blob/main/CHANGELOG.md">CHANGELOG</a></p>
+  <p class="docs"><a href="failure-simulator.html">Simulate a failure</a> ·
+  <a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/CHANGELOG.md">Read the upgrade notes</a></p>
 </section>
 
 <section class="card" id="testing" data-feature="F31" aria-labelledby="testing-h">

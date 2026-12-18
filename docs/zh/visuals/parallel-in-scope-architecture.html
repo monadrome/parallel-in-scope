@@ -170,7 +170,7 @@
   </p>
   <p>
     执行器是借来的：库从不关闭它们，<code>runtime.close()</code> 只拒绝新工作。
-    0.5.0 没有进程级全局 runtime，应用把 <code>ParRuntime</code> 放在自己的字段里，
+    从 0.5.0 起，库不再提供进程级全局 runtime，应用把 <code>ParRuntime</code> 放在自己的字段里，
     或者显式传递 runtime 和 <code>Par</code> 条目。关闭顺序是 <code>close()</code>、
     <code>awaitQuiescence(Duration)</code>、最后由应用关闭自己的执行器。
   </p>

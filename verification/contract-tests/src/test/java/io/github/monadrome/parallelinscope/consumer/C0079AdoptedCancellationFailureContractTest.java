@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** A throwing cancellation leaves the admission failure intact and the next source receives an interrupting request. */
-@Tag("C-0076")
-class C0076AdoptedCancellationFailureContractTest extends AdoptedSourceFixture {
+@Tag("C-0079")
+class C0079AdoptedCancellationFailureContractTest extends AdoptedSourceFixture {
 
     @Test
     @DisplayName("CONTRACT-TDD-008 primary admission failure survives source cancel failure")

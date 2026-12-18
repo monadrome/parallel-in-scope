@@ -1,6 +1,6 @@
 # User Guide
 
-This guide follows development. For `0.5.0` see the [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/en/user-guide.md).
+This guide follows development. For `0.6.0` see the [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md).
 [Upgrade notes](index.md#upgrades) cover breaking changes.
 
 Use [`map`](#batch) for a collection, [`raceK`](#race-k) for interchangeable replies and
@@ -114,7 +114,7 @@ still report the first failure in input order. Nested scopes choose their own jo
 
 ### Take the first k successes <a id="race-k"></a>
 
-Use `Par.raceK` (development version) when any `k` replies will do. The `k`th success wins
+Use `Par.raceK` when any `k` replies will do. The `k`th success wins
 the race and triggers cancellation of the rest, interrupting running tasks.
 
 ```java

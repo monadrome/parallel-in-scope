@@ -1,6 +1,6 @@
 # 使用指南
 
-本指南跟随开发分支。使用 `0.5.0` 请看[稳定版指南](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/docs/zh/user-guide.md)。
+本指南跟随开发分支。使用 `0.6.0` 请看[稳定版指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md)。
 破坏性变更见[升级说明](index.md#upgrades)。
 
 同一操作处理一批输入用 [`map`](#batch)，多个结果可互换时用 [`raceK`](#race-k)，
@@ -104,7 +104,7 @@ Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 
 ### 取前 k 个成功 <a id="race-k"></a>
 
-只需要任意 `k` 个答复时可用开发版的 `Par.raceK`。第 `k` 个成功会触发其余任务的取消，
+只需要任意 `k` 个答复时可用 `Par.raceK`。第 `k` 个成功会触发其余任务的取消，
 正在运行的任务会收到中断请求。
 
 ```java

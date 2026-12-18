@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /** A refused handoff under AWAIT_ALL lets its sibling run and keeps its failure after the source later settles. */
-@Tag("C-0075")
-class C0075RejectedAdoptedHandoffContractTest extends AdoptedSourceFixture {
+@Tag("C-0078")
+class C0078RejectedAdoptedHandoffContractTest extends AdoptedSourceFixture {
 
     @Test
     @DisplayName("CONTRACT-TDD-002 registration failure becomes SUBMISSION_REJECTED member")

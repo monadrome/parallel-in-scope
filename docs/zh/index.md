@@ -1,15 +1,15 @@
 # parallel-in-scope 文档 <a id="_4"></a>
 
-[快速上手](quickstart.md)和[线上站点](https://monadrome.github.io/parallel-in-scope/zh/)使用稳定版 `0.5.0`。
+[快速上手](quickstart.md)和[线上站点](https://monadrome.github.io/parallel-in-scope/zh/)使用稳定版 `0.6.0`。
 开发版行为以[使用指南](user-guide.md)和 API 参考为准，示例用于演示。
 
 ## 使用指南
 
 - [批次](user-guide.md#batch) · [任务组](user-guide.md#task-group) · [集成配方](user-guide.md#integration-recipes)
-- [可运行示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/README.md) ·
-  [批量调用实践](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/docs/zh-CN/articles/BATCH-best-practices.md) ·
-  [文章索引](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/demo/docs/zh-CN/README.md) ·
-  [Resilience4j、Sentinel 和 Spring 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/integrations/README.md)
+- [可运行示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.md) ·
+  [批量调用实践](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/docs/zh-CN/articles/BATCH-best-practices.md) ·
+  [文章索引](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/docs/zh-CN/README.md) ·
+  [Resilience4j、Sentinel 和 Spring 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md)
 
 ## API 与契约参考
 
@@ -28,6 +28,6 @@
 
 ## 0.x 升级指南 <a id="upgrades"></a>
 
-从当前版本对应的指南开始，后续破坏性变更及迁移方式见 [CHANGELOG](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.6.0/CHANGELOG.md)。
+从当前版本对应的指南开始，后续破坏性变更及迁移方式见 [CHANGELOG](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md)。
 
 [0.1 到 0.2](migration-v0.2.md) · [0.2 到 0.3](migration-v0.3.md) · [0.3 到 0.4](migration-v0.4.md)

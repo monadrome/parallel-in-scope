@@ -1,4 +1,4 @@
-<!-- docs-version: 0.5.0 -->
+<!-- docs-version: 0.6.0 -->
 
 # 5 分钟快速上手
 
@@ -8,11 +8,11 @@
 <dependency>
   <groupId>io.github.monadrome</groupId>
   <artifactId>parallel-in-scope</artifactId>
-  <version>0.5.0</version>
+  <version>0.6.0</version>
 </dependency>
 ```
 
-在 `main` 中运行以下代码。[含 import 的完整程序](https://github.com/monadrome/parallel-in-scope/blob/v0.5.0/README.zh-CN.md#快速示例)
+在 `main` 中运行以下代码。[含 import 的完整程序](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/README.zh-CN.md#快速示例)
 还会在输出前加上成功标记。
 
 ```java

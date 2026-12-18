@@ -9,7 +9,7 @@ The standalone `blocking-queues` implementation and tests belong to its separate
 
 ## Current Development Line <a id="current-development-line"></a>
 
-- All new work targets `dev/v0.6.0`, including agent pull requests; never develop on `main`.
+- All new work targets `dev/v0.7.0`, including agent pull requests; never develop on `main`.
 - `.agents/project-baseline.json` is the checked source for the development line and upstream.
 - Run `git fetch origin` at task start, before each commit, and before each push.
   Before preparing changes to an existing PR or its branch, verify
