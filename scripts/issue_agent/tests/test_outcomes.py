@@ -342,6 +342,19 @@ class HousekeepingTest(unittest.TestCase):
                 self.sweep(newer)
                 self.assertEqual(newer.calls, [RELEASED])
 
+    def test_missing_from_open_issues_does_not_discard_a_pending_draft(self):
+        for machine in (ME, "machine-other"):
+            marker = {"state": "blocked", "run": "r9", "machine": machine, "pr": 12}
+            claims = theirs(OLD)
+            claims[7]["machine"] = machine
+            gh = FakeGitHub([labels.BLOCKED], marker=marker, claims=claims)
+            with self.subTest(machine=machine), mock.patch.object(outcomes, "machine_id", return_value=ME):
+                with mock.patch.object(gh, "issue", side_effect=gh_failure()):
+                    outcomes.housekeeping(CONFIG, gh, [], now=NOW)
+                self.assertNotIn("release", kinds(gh))
+                outcomes.housekeeping(CONFIG, gh, [], now=NOW)
+                self.assertEqual(gh.calls, [("draft", 12), RELEASED])
+
     def test_working_label_left_by_this_machine_without_a_claim_recovers(self):
         gh = FakeGitHub([labels.WORKING], marker={"state": "review", "run": "r1", "machine": ME, "pr": 12})
         self.assertTrue(self.sweep(gh))

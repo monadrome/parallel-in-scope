@@ -209,6 +209,7 @@ class AssuranceReviewTest(unittest.TestCase):
         self.run.pushed_sha = "b" * 40
         self.run.report = {"summary": "assurance: SKIPPED for docs only, no runtime or evidence change."}
         self.state = {"baseRefOid": self.run.base_sha, "headRefOid": self.run.pushed_sha,
+                      "baseRefName": self.run.config.base_branch,
                       "body": "## Summary\n\n" + self.run.report["summary"] + "\n\nContract items added or changed:"}
         self.run.gh.pr_review_state = mock.Mock(return_value=self.state.copy())
         self.review = {"verdict": "clean", "findings": [], "notes": ""}
@@ -257,6 +258,44 @@ class AssuranceReviewTest(unittest.TestCase):
             self.assertEqual(landing.review_loop(self.run).state, "blocked")
         self.run.gh.pr_comment.assert_not_called()
 
+    def test_objection_before_truncated_findings_does_not_allow_a_clean_retry(self):
+        self.run.config.codex_bin = "codex"
+        partial = '{"assurance":{"decision":"run-required","reason":"Missing proof."},"findings":['
+
+        def finish(args, *unused, **kwargs):
+            reply = partial if invoke.call_count == 1 else json.dumps(self.review | {"assurance": CONFIRMED})
+            Path(args[args.index("-o") + 1]).write_text(reply)
+            return 0
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(agents, "agent_env", return_value={}), \
+                mock.patch.object(landing, "git", return_value="docs.md"), \
+                mock.patch.object(agents, "run_logged", side_effect=finish) as invoke:
+            self.run.directory = Path(tmp)
+            outcome = landing.review_loop(self.run)
+        self.assertEqual(invoke.call_count, 1)
+        self.assertEqual(outcome.state, "needs-decision")
+        self.assertIn("Missing proof.", self.run.gh.pr_comment.call_args.args[1])
+
+    def test_duplicate_decisions_cannot_replace_an_objection(self):
+        raw = ('{"verdict":"clean","findings":[],"assurance":{"decision":"run-required",'
+               '"decision":"confirmed","reason":"overwritten"}}')
+        self.assertIsNone(agents.parse_json_object(raw))
+        self.assertEqual(agents.incomplete_review(raw)["assurance"]["decision"], "run-required")
+
+    def test_failed_review_with_findings_is_never_a_confirmation(self):
+        for rebased in (False, True):
+            finding = {"severity": "minor", "summary": "Unresolved detail"}
+            incomplete = self.review | {"assurance": CONFIRMED, "findings": [finding]}
+            replies = [agents.AgentResult(False, incomplete), agents.AgentResult(True, self.review | {"assurance": CONFIRMED})]
+            with self.subTest(rebased=rebased), mock.patch.object(landing, "git", return_value="docs.md"), \
+                    mock.patch.object(agents, "codex_review", side_effect=replies) as invoke:
+                outcome = landing.review_loop(self.run, after_rebase=rebased)
+                self.assertEqual(invoke.call_count, 1)
+                self.assertEqual(outcome.state, "blocked")
+                comment = self.run.gh.pr_comment.call_args.args[1]
+                self.assertIn("Unresolved detail", comment)
+                self.assertNotIn("**confirmed**", comment)
+
     def test_post_rebase_finding_survives_a_missing_assessment(self):
         finding = {"severity": "minor", "summary": "Conflicting example"}
         replies = [agents.AgentResult(True, self.review | {"findings": [finding]}),
@@ -267,6 +306,18 @@ class AssuranceReviewTest(unittest.TestCase):
         self.assertEqual(invoke.call_count, 1)
         self.assertEqual(outcome.state, "blocked")
         self.assertIn("Conflicting example", self.run.gh.pr_comment.call_args.args[1])
+
+    def test_initial_findings_survive_incomplete_verdicts(self):
+        for severity in ("minor", "major", "blocker"):
+            finding = {"severity": severity, "summary": "Contradictory requirement"}
+            incomplete = self.review | {"findings": [finding], "verdict": "changes-requested"}
+            replies = [agents.AgentResult(True, incomplete), agents.AgentResult(True, self.review | {"assurance": CONFIRMED})]
+            with self.subTest(severity=severity), mock.patch.object(landing, "git", return_value="docs.md"), \
+                    mock.patch.object(agents, "codex_review", side_effect=replies) as invoke:
+                outcome = landing.review_loop(self.run)
+                self.assertEqual(invoke.call_count, 1)
+                self.assertEqual(outcome.state, "blocked")
+                self.assertIn("Contradictory requirement", self.run.gh.pr_comment.call_args.args[1])
 
     def test_unchanged_crlf_summary_can_be_reviewed(self):
         extra = "\r\nThe public API is unchanged."
@@ -297,7 +348,8 @@ class AssuranceReviewTest(unittest.TestCase):
         self.run.gh.pr_base = mock.Mock(return_value=self.run.config.base_branch)
         self.run.gh.delete_branch = mock.Mock()
         self.run.report["title"] = "docs: clarify usage"
-        for changed in ({"baseRefOid": "new-base"}, {"body": "removed"}, {"headRefOid": "unreviewed"}):
+        for changed in ({"baseRefOid": "new-base"}, {"baseRefName": "main"}, {"body": "removed"},
+                        {"headRefOid": "unreviewed"}):
             with self.subTest(changed=changed), mock.patch.object(
                 landing.workspace, "rebase_onto_base", return_value=self.run.base_sha
             ), mock.patch.object(landing, "head", return_value=self.run.pushed_sha):
@@ -366,7 +418,7 @@ class AssuranceReviewTest(unittest.TestCase):
                 mock.patch.object(landing, "independent_review", return_value=None) as review, \
                 mock.patch.object(landing, "wait_ci", return_value=("green", [])):
             outcome = landing.land(self.run)
-        review.assert_called_once_with(self.run, after_rebase=True)
+        review.assert_called_once_with(self.run)
         self.assertEqual(outcome.state, "blocked")
         self.run.gh.merge_pr.assert_not_called()
 
@@ -415,6 +467,17 @@ class AssuranceReviewTest(unittest.TestCase):
         push.assert_not_called()
         self.assertEqual(outcome.state, "needs-decision")
         self.assertIn("PIT", outcome.reason)
+
+    def test_module_xml_without_evidence_of_the_tested_head_requires_a_human(self):
+        self.run.gates = [gates.Gate("pit", "pass", "3 KILLED")]
+        self.run.gh.holds_claim = mock.Mock(return_value=True)
+        self.run.report["title"] = "fix: clarify usage"
+        with mock.patch.object(landing.workspace, "rebase_onto_base", return_value=self.run.base_sha), \
+                mock.patch.object(landing, "head", return_value=self.run.pushed_sha), \
+                mock.patch.object(landing, "merge", return_value=pipeline.Outcome("merged", "unexpected")) as merge:
+            outcome = landing.land(self.run)
+        merge.assert_not_called()
+        self.assertEqual(outcome.state, "needs-decision")
 
     def test_failed_reviewer_exit_cannot_reuse_an_old_verdict_file(self):
         self.run.config.codex_bin = "codex"

@@ -49,6 +49,7 @@ def published_review_matches(run: Run, *, check_base: bool) -> bool:
     return (
         summary.startswith("assurance: SKIPPED")
         and body.startswith(f"## Summary\n\n{summary}\n\nContract items added or changed:")
+        and state.get("baseRefName") == run.config.base_branch
         and state.get("headRefOid") == run.pushed_sha
         and (not check_base or state.get("baseRefOid") == run.base_sha)
     )
@@ -59,7 +60,7 @@ def review_loop(run: Run, *, after_rebase: bool = False) -> Optional[Outcome]:
         if not published_review_matches(run, check_base=after_rebase):
             return Outcome("needs-decision", "the published assurance record or PR head no longer matches the request")
         run.review_count += 1
-        review = independent_review(run, after_rebase=after_rebase)
+        review = independent_review(run)
         if review is None:
             return Outcome("blocked", "independent review or assurance assessment missing after retry")
         comment = render.review_comment(run.review_count, run.base_sha, run.pushed_sha, run.config.codex_model, review)
@@ -88,7 +89,7 @@ STRICT_JSON = ("\n\nYour previous answer could not be parsed. Reply with only th
                "describes: no prose, no markdown fences.")
 
 
-def independent_review(run: Run, *, after_rebase: bool = False) -> Optional[dict]:
+def independent_review(run: Run) -> Optional[dict]:
     diffstat = git(run.clone, "diff", "--stat", f"{run.base_sha}..{run.pushed_sha}")
     prompt = agents.render("review", values(
         run,
@@ -102,8 +103,14 @@ def independent_review(run: Run, *, after_rebase: bool = False) -> Optional[dict
     for attempt in range(2):
         result = agents.codex_review(run.config, prompt + (STRICT_JSON if attempt else ""), schemas.REVIEW, run.clone,
                                      run.logs / f"review-{run.review_count}-{attempt}.log", run.config.review_timeout_min)
-        review = schemas.normalize_review(result.output, after_rebase=after_rebase)
-        if review is not None and (result.ok or review["assurance"]["decision"] == "run-required"):
+        review = schemas.normalize_review(result.output)
+        if review is None:
+            continue
+        if result.ok or review["assurance"]["decision"] == "run-required":
+            return review
+        if review["findings"]:
+            review["assurance"] = {"decision": "unconfirmed", "reason": "The reviewer did not finish successfully."}
+            review["verdict"] = "incomplete"
             return review
     return None
 
@@ -128,13 +135,13 @@ def previous_rounds(run: Run) -> str:
 
 def wait_ci(run: Run, sha: str) -> tuple:
     deadline = time.monotonic() + run.config.ci_timeout_min * 60
-    previous_names: Optional[frozenset] = None
+    previous = None
     while time.monotonic() < deadline:
         time.sleep(POLL_SECONDS)
         checks = run.gh.commit_checks(sha, run.pr, run.base_sha)
-        names = frozenset(c["name"] for c in checks)
-        settled = checks and all(c["bucket"] != "pending" for c in checks) and names == previous_names
-        previous_names = names
+        identities = frozenset((c["id"], c["name"], c["verified"]) for c in checks)
+        settled = checks and all(c["bucket"] != "pending" for c in checks) and identities == previous
+        previous = identities
         if settled:
             if not all(c["verified"] for c in checks):
                 return "unverified", []
@@ -191,9 +198,10 @@ def land(run: Run) -> Outcome:
         if failed or reasons:
             detail = "; ".join([f"{g.name}: {g.detail[:200]}" for g in failed] + reasons)
             return Outcome("blocked" if failed else "review", f"after rebasing onto {run.config.base_branch}: {detail}")
-        if any(g.name == "pit" and g.status == "pass" for g in run.gates):
-            # Only the implementer runs PIT. A rebase can preserve every source mtime.
-            return Outcome("needs-decision", "the rebased head requires fresh PIT evidence")
+    if any(g.name == "pit" and g.status == "pass" for g in run.gates):
+        # The raw mutation XML has no commit ID. Timestamps catch stale results but cannot prove freshness.
+        return Outcome("needs-decision", "a maintainer must verify PIT evidence against the final head")
+    if current != run.pushed_sha:
         run.pushed_sha = workspace.push(run.config, run.clone, run.branch, run.pushed_sha)
         stop = overdue(run) or review_loop(run, after_rebase=True)
         if stop:

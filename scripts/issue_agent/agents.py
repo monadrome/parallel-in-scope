@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import string
 import subprocess
 from pathlib import Path
@@ -141,24 +142,53 @@ def codex_review(config, prompt: str, schema: dict, cwd: Path, log_path: Path, t
     output_path.unlink(missing_ok=True)
     code = run_logged(args, log_path, cwd=cwd, env=agent_env(config), timeout=timeout_min * 60)
     try:
-        output = parse_json_object(output_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError) as error:
+        raw = output_path.read_bytes()
+    except OSError as error:
         return AgentResult(False, {}, error=f"codex exited {code} without a verdict: {error}")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeError:
+        return AgentResult(False, incomplete_review(raw.decode("utf-8", errors="replace")), error="invalid UTF-8")
+    output = parse_json_object(text)
     if output is None:
-        return AgentResult(False, {}, error=f"codex exited {code} without a parseable verdict")
+        return AgentResult(False, incomplete_review(text), error=f"codex exited {code} without a parseable verdict")
     if code != 0:
         return AgentResult(False, output, error=f"codex exited {code}")
     return AgentResult(True, output)
 
 
+def incomplete_review(text: str) -> dict:
+    """A truncated response can supply objections but never approval."""
+    decoder = json.JSONDecoder()
+    evidence = {}
+    for field in re.finditer(r'"(assurance|findings)"\s*:\s*', text):
+        try:
+            value, _ = decoder.raw_decode(text, field.end())
+        except ValueError:
+            continue
+        if field[1] == "assurance" and isinstance(value, dict) and value.get("decision") == "run-required":
+            evidence["assurance"] = value
+        if field[1] == "findings" and isinstance(value, list) and value:
+            evidence["findings"] = value
+    if "assurance" not in evidence and re.search(r'"decision"\s*:\s*"run-required"', text):
+        evidence["assurance"] = {"decision": "run-required", "reason": "Possible veto in an incomplete response."}
+    return evidence
+
+
 def parse_json_object(text: str) -> Optional[dict]:
+    def unique_fields(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("duplicate review field")
+        return result
+
     candidates = [text]
     start, end = text.find("{"), text.rfind("}")
     if 0 <= start < end:
         candidates.append(text[start:end + 1])
     for candidate in candidates:
         try:
-            value = json.loads(candidate)
+            value = json.loads(candidate, object_pairs_hook=unique_fields)
         except ValueError:
             continue
         if isinstance(value, dict):

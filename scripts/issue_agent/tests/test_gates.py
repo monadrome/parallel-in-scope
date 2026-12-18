@@ -169,6 +169,14 @@ class PitGateTest(unittest.TestCase):
             self.assertEqual(gates.pit_gate(root, entries)[0].status, "fail")
             os.utime(current, (edited + 5, edited + 5))
             self.assertEqual(gates.pit_gate(root, entries)[0].status, "pass")
+            for file in ("core/src/test/java/a/BTest.java", "core/src/test/java/a/Fixture.java",
+                         "core/pom.xml", "pom.xml", ".mvn/maven.config"):
+                with self.subTest(file=file):
+                    (root / file).parent.mkdir(parents=True, exist_ok=True)
+                    (root / file).touch()
+                    os.utime(root / file, (edited + 10, edited + 10))
+                    gate, _ = gates.pit_gate(root, entries + [("M", file)])
+                    self.assertEqual(gate.status, "fail")
 
     def gate_for(self, xml):
         with tempfile.TemporaryDirectory() as tmp:
@@ -221,11 +229,21 @@ class LandingTest(unittest.TestCase):
                      [pair | {"base": {"sha": "other", "ref": config.base_branch}}],
                      [pair | {"base": {"sha": "base", "ref": "other"}}], [pair]):
             with self.subTest(refs=refs), mock.patch.object(landing.time, "sleep"):
-                check = {"name": "build", "status": "completed", "conclusion": "success", "pull_requests": refs}
+                check = {"id": 3, "name": "build", "status": "completed", "conclusion": "success", "pull_requests": refs}
                 response = json.dumps({"check_runs": [check], "total_count": 1})
                 gh._gh = mock.Mock(return_value=subprocess.CompletedProcess([], 0, response, ""))
                 state, _ = landing.wait_ci(run, "head")
                 self.assertEqual(state, "green" if refs == [pair] else "unverified")
+
+    def test_foreign_and_replaced_check_runs_do_not_establish_stability(self):
+        docs = {"id": 1, "name": "docs", "verified": True, "bucket": "pass"}
+        build = {"id": 2, "name": "build", "verified": True, "bucket": "fail"}
+        for earlier in (docs | {"verified": False}, docs | {"id": 3}):
+            polls = [[earlier], [docs], [docs, build], [docs, build]]
+            gh = types.SimpleNamespace(commit_checks=mock.Mock(side_effect=polls))
+            run = types.SimpleNamespace(gh=gh, config=types.SimpleNamespace(ci_timeout_min=5), pr=42, base_sha="base")
+            with self.subTest(earlier=earlier), mock.patch.object(landing.time, "sleep"):
+                self.assertEqual(landing.wait_ci(run, "head"), ("red", [build]))
 
     def test_check_buckets(self):
         self.assertEqual([check_bucket("queued", None), check_bucket("completed", "success"),
@@ -239,7 +257,7 @@ class LandingTest(unittest.TestCase):
             [{"name": "build", "bucket": "pass", "link": ""}, {"name": "docs", "bucket": "fail", "link": "l"}],
             [{"name": "build", "bucket": "pass", "link": ""}, {"name": "docs", "bucket": "fail", "link": "l"}],
         ]
-        verified = [[dict(check, verified=True) for check in poll] for poll in polls]
+        verified = [[dict(check, id=i + 1, verified=True) for i, check in enumerate(poll)] for poll in polls]
         gh = types.SimpleNamespace(commit_checks=mock.Mock(side_effect=verified))
         run = types.SimpleNamespace(gh=gh, config=types.SimpleNamespace(ci_timeout_min=5), pr=42, base_sha="base")
         with mock.patch.object(landing.time, "sleep"):

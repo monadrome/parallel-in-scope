@@ -69,17 +69,17 @@ SEVERITIES = ("blocker", "major", "minor")
 FINDING_FIELDS = ("file", "summary", "evidence", "suggestion")
 
 
-def normalize_review(raw, *, after_rebase: bool = False) -> Optional[dict]:
+def normalize_review(raw) -> Optional[dict]:
     if not isinstance(raw, dict):
         return None
     assessment = _normalize_assurance(raw.get("assurance"))
     items = raw.get("findings")
     verdict = raw.get("verdict")
     valid_verdict = verdict in ("clean", "changes-requested")
-    if after_rebase and isinstance(items, list) and items:
+    if isinstance(items, list) and items:
         # Never retry away a finding. The comment must distinguish incomplete output from approval.
         if not assessment:
-            assessment = {"decision": "unconfirmed", "reason": "The post-rebase assessment is missing or invalid."}
+            assessment = {"decision": "unconfirmed", "reason": "The assurance assessment is missing or invalid."}
         if not valid_verdict:
             verdict = "incomplete"
     elif assessment is None:

@@ -152,9 +152,11 @@ def pit_gate(clone: Path, entries: Sequence[Tuple[str, str]]) -> Tuple[Gate, dic
     report = (clone / "core" if "core" in modules else clone) / PIT_REPORT
     if not report.exists():
         return Gate("pit", "fail", f"no {report.relative_to(clone)}. Run PIT on the touched classes."), {}
-    newest_edit = max(p.stat().st_mtime for p in mains if p.exists())
-    if report.stat().st_mtime < newest_edit:
-        return Gate("pit", "fail", "the PIT report predates the last main-source edit; re-run PIT"), {}
+    inputs = [clone / p for _, p in entries if p.startswith(BUILD_INPUTS)]
+    if any(not p.is_file() for p in inputs):
+        return Gate("pit", "inconclusive", "a build input was removed or renamed. Verify PIT on the final tree."), {}
+    if report.stat().st_mtime_ns < max(p.stat().st_mtime_ns for p in inputs):
+        return Gate("pit", "fail", "the PIT report predates a changed build input. Run PIT again."), {}
     summary = parse_pit(report)
     statuses, tally = summary["statuses"], pit_tally(summary)
     unjudged = sum(count for status, count in statuses.items() if status not in PIT_VERDICTS | PIT_UNLOADABLE)

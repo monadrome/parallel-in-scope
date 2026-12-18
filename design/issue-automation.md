@@ -155,10 +155,12 @@ sessions and jdtls).
    requirement. A second missing verdict or invalid assessment blocks delivery.
    A nonzero reviewer exit cannot approve a change. Preserve any explicit
    `run-required` objection from this attempt, even when the envelope is
-   malformed or the process failed. After a rebase, keep readable findings
-   from a successful attempt even if its assessment is missing. An incomplete
-   assessment is recorded as unconfirmed and cannot authorize a merge.
-5. Read the check runs by commit SHA. Wait for a stable, completed set.
+   malformed or the process failed. Retain readable findings from any
+   attempt. When findings accompany a failed process or incomplete
+   assessment, record the assessment as unconfirmed and stop for a maintainer.
+   Retrying a missing decision must never erase a finding.
+5. Read the check runs by commit SHA. Wait for the same check IDs on
+   consecutive verified polls and require the final set to have completed.
    Each check must identify the reviewed PR, base branch, base SHA and head SHA.
    Hand off to a maintainer when that association is missing or the set is
    truncated. Failure logs go back to the agent, and re-review follows the fix. A workflow
@@ -169,8 +171,10 @@ sessions and jdtls).
    PIT evidence, independent review and CI for a new head. For changes under
    `core/src/main/java`, check the module report at
    `core/target/pit-reports/mutations.xml`. Only the implementer runs PIT.
-   If a rebase changes a head that needs PIT, hand off for fresh evidence.
-   File timestamps alone cannot establish which commit was tested. When only the base
+   Reject reports older than a changed production, test, helper or build input.
+   The raw XML does not identify a commit. A passing tally still needs a
+   maintainer to confirm the final inputs before merge. A rebase requires
+   fresh evidence on the new head. When only the base
    changes, refer the PR to a maintainer because head-keyed CI may be stale.
    A clean verdict on the previous range cannot confirm the new one. Stop for a
    human on conflict, any post-rebase finding or inconclusive results.
@@ -264,7 +268,8 @@ external comments must not speak through a maintainer issue's public comments.
   step: write the marker, change labels, convert blocked or needs-decision PRs to drafts. When
   a draft conversion fails on an open, ready PR, keep the claim for recovery.
   On expiry, retry the draft transition for that run’s terminal marker even
-  after the working label is gone. Leave any successor run alone.
+  after the working label is gone. Fetch an issue missing from the open list
+  directly, since it may have closed before its PR. Leave any successor run alone.
   When the PR state is unreadable, no draft conversion. When the PR is already merged or closed,
   draft conversion is rejected by GitHub and the runner does not treat it as a failure.
 - When recovering a locally stale run, take the terminal state in this order:

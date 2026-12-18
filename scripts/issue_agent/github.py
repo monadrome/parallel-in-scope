@@ -134,7 +134,7 @@ class GitHub:
         self._gh("pr", "edit", str(pr), "--repo", self.config.repo, "--body-file", "-", stdin=body)
 
     def pr_review_state(self, pr: int) -> dict:
-        fields = "body,baseRefOid,headRefOid"
+        fields = "body,baseRefName,baseRefOid,headRefOid"
         return json.loads(self._gh("pr", "view", str(pr), "--repo", self.config.repo, "--json", fields).stdout)
 
     def pr_to_draft(self, pr: int) -> None:
@@ -158,8 +158,9 @@ class GitHub:
                     and base.get("sha") == base_sha and base.get("ref") == self.config.base_branch)
 
         return [
-            {"name": r["name"], "bucket": check_bucket(r.get("status"), r.get("conclusion")),
-             "link": r.get("html_url") or "", "verified": complete and any(map(matches, r.get("pull_requests") or []))}
+            {"id": r.get("id"), "name": r["name"], "bucket": check_bucket(r.get("status"), r.get("conclusion")),
+             "link": r.get("html_url") or "", "verified": complete and bool(r.get("id"))
+             and any(map(matches, r.get("pull_requests") or []))}
             for r in runs
         ]
 
