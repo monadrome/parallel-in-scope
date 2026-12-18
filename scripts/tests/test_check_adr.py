@@ -71,7 +71,8 @@ class AdrConformanceTest(unittest.TestCase):
         self.assertEqual(self.check().returncode, 0)
 
     def test_hidden_and_plain_text_backlinks_are_not_links(self):
-        for target in ("<!-- [new](0002-new.md) -->", "0002-new.md", "`[new](0002-new.md)`"):
+        for target in ("<!-- [new](0002-new.md) -->", "0002-new.md", "`[new](0002-new.md)`",
+                       "[new]`example`(0002-new.md)"):
             with self.subTest(target=target):
                 self.write("0001-old.md", VALID.replace("## Context", f"- Partially superseded by: {target}\n## Context"))
                 self.write("0002-new.md", VALID.replace("Supersedes: None", "Supersedes: [old](0001-old.md)"))
