@@ -58,19 +58,15 @@ The standalone `blocking-queues` implementation and tests belong to its separate
 
 ## Context Loading
 
-Read-only questions use matching subject routes only. For every modification, including
-`ff`, select Task Routes and read the applicable [delivery rules](contributing/delivery.md)
-before editing. Load matching Document Routes and scoped `AGENTS.md` files, following only
-triggered pointers. Contributors supply untracked workflows and review tooling. All must
+Read-only questions use matching subject routes only. Before editing, including `ff`, follow
+all applicable Task Routes, [delivery rules](contributing/delivery.md), Document Routes
+and scoped `AGENTS.md` files. Contributors supply untracked workflows and review tooling. All must
 satisfy the tracked gates.
 
-Implementation and production-fixing agents keep `verification/contract-tests/` unread by default.
-Only assurance promotion, independent review and maintenance may load it under
-`verification/contract-tests/AGENTS.md`.
-Committed-tree preflight may run the hidden-contract CI job and `scripts/check-contract-tests.py`
-without loading the suite. Use only each step's pass/fail status. On failure, do not read its
-failure output, reports, or sources, and do not change code to satisfy it; stop before pushing
-and report the failing step for those scoped routes.
+Implementation agents, including production fixers, may see only pass/fail for each hidden
+contract check. Keep the suite, reports and failure output unread. On failure, block pushes,
+report the step and follow [automatic recovery](contributing/delivery.md#hidden-contract-recovery).
+Never change production to satisfy hidden tests.
 
 ## Task Routes
 
@@ -92,8 +88,13 @@ decide before the initial commit whether to run or document a reviewable skip.
 
 ## Design Decisions
 
-Prefer enforcing invariants in code, tests or checkers first. Keep comments, rules, agent
-instructions and skills minimal where judgment remains. Preserve explicit behavioral contracts.
+**Enforce what we know, diagnose what we suspect, and delegate what we don't control.**
+
+Apply this [first principle](design/first-principles.md) to every decision, including
+routine implementation, debugging, refactoring and review.
+
+Prefer code, tests or checkers for enforceable invariants. Keep guidance minimal where
+judgment remains. Preserve explicit behavioral contracts.
 
 Trace callers and shared mechanisms within scope. Weigh correctness, API coherence,
 maintainability and user safety and convenience across the structured-concurrency path,
@@ -101,8 +102,8 @@ including complexity transferred to callers or other components. Prefer paramete
 existing mechanisms. Explain material tradeoffs and report unrelated improvements separately.
 
 - Before implementing a new capability, public API, documented contract or new mechanism,
-  apply `design/first-principles.md` and the owning contract. Record decisions and rejected
-  alternatives there under documentation maintenance. Update the live contract directly for
+  read the owning contract. Record decisions and rejected alternatives there under
+  documentation maintenance. Update the live contract directly for
   settled, immediate work. Only multi-PR redesigns need proposals.
 - For API, contract and mechanism changes list decisions under `Needs maintainer` in the PR.
   For workflow/governance contracts, session direction or a `Needs maintainer` entry replaces
@@ -115,21 +116,9 @@ existing mechanisms. Explain material tradeoffs and report unrelated improvement
 
 ### Exploratory Design Loading
 
-For option generation in a large refactor, removal, or dependency redesign, start with the
-requested end state, explicit requirements, first principles, and live correctness/safety
-invariants. Treat current APIs and implementations as candidates for change, not defaults that
-a proposal must preserve.
-
-Load current-usage and historical-preference evidence for candidate evaluation, after options
-exist: usage examples and selling points, implementation/test structure, adoption and migration
-costs, and historical rejection records. Scoped `AGENTS.md` files own directory-specific timing.
-Before recommending or implementing, account for every affected user-visible behavior, document,
-test, and migration path. Existing usage informs the impact assessment but does not veto a better
-`0.x` design; unknown usage remains unknown.
-
-Defect fixes and behavior-preservation requests treat reproduced behavior and its contracts as
-requirements from the outset. A blanket documentation ban is rejected: deferred evidence is
-mandatory before a decision.
+Before generating options for large refactors, removals or dependency redesigns, follow the
+[evidence order](contributing/delivery.md#exploratory-design-loading).
+For fixes and behavior preservation, start with the reproduced behavior and its contracts.
 
 ## Key Conventions
 
@@ -140,8 +129,7 @@ Before editing documentation or instructions, including existing Chinese content
 ## Issue Tracking <a id="issue-tracking"></a>
 
 For issue/PR maintenance or a public API/contract proposal, read Issue Tracking in
-[operations](contributing/operations.md); external contributors
-also follow `CONTRIBUTING.md`. The optional issue runner follows `design/issue-automation.md`.
+[operations](contributing/operations.md). External contributors also follow `CONTRIBUTING.md`.
 
 ## Document Routes
 
@@ -156,7 +144,8 @@ Follow each matching document's subject routes.
 | Refactoring-review | `refactoring-review/AGENTS.md`; detectors read assigned lenses only |
 | Races or ordering claims | `verification/race-claims/README.md`; run `python3 scripts/check-race-claims.py` for registered claims |
 | Lincheck tests | `verification/lincheck.md` before changing `*LincheckTest` |
-| PIT or SpotBugs | `verification/pit.md` or `verification/spotbugs.md` before selecting/running the respective scope |
+| Executable production, mutation-relevant tests/helpers, build/PIT configuration or PIT investigation | Read `verification/pit.md` before selecting scope or reporting completion |
+| SpotBugs | Read `verification/spotbugs.md` before selecting or running the audit |
 | User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; canonical dev quickstart is `docs/{en,zh}/quickstart.md` |
 | Demo/integrations | Their scoped `AGENTS.md`; integrations is standalone, outside root tests/CI |
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
@@ -191,9 +180,6 @@ does not prescribe review tooling.
 Public API, documented-contract, concurrency/security-sensitive, workflow-contract, and other
 high-risk changes also get an adversarial review after the initial commit: a reviewer tries to
 break the stated invariants, interleavings, and contract claims rather than read for style.
-For executable production, mutation-relevant test/helper, build/PIT configuration changes, or
-investigation of a PIT result, read `verification/pit.md` before selecting scope or reporting
-completion.
 
 ## Verification And Completion <a id="verification-and-completion"></a>
 

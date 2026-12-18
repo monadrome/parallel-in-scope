@@ -24,6 +24,17 @@ Leave others' files and commits intact: do not commit, stash, reset, rebase, or 
 in the shared checkout, and never push their commits. After delivery, remove the worktree and
 delete its branch once the pushed tip contains the change.
 
+## Exploratory Design Loading <a id="exploratory-design-loading"></a>
+
+For large refactors, removals and dependency redesigns, generate options from the requested
+end state, explicit requirements, first principles and live safety invariants. Treat the
+current API and implementation as candidates.
+
+Before recommending or implementing, evaluate the options against actual usage, selling
+points, implementation and test structure, migration costs and historical rejection records.
+Follow scoped `AGENTS.md` timing. Account for affected behavior, documents, tests and migration
+paths. Existing usage informs a `0.x` decision without vetoing it. Keep unknown usage explicit.
+
 ## Local Verification
 
 - **Documentation/site only** — check the diff, referenced paths and cited commands against
@@ -44,6 +55,29 @@ Successful self-attach with a deprecation warning needs no workaround.
 ```bash
 mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<mockito.version>/mockito-core-<mockito.version>.jar
 ```
+
+## Hidden contract recovery <a id="hidden-contract-recovery"></a>
+
+Only assurance promotion, independent review and maintenance may inspect
+`verification/contract-tests/` under its scoped `AGENTS.md`. For implementation preflight,
+suppress stdout and stderr from each hidden check in `.github/workflows/ci.yml`, including
+`scripts/check-contract-tests.py`. A failed step blocks all pushes, including drafts.
+
+1. If the changelog and owning contract document an intentional public API change in the
+   failing range, automatically launch a fresh maintenance agent without asking the user.
+   Otherwise stop for scoped review. A failure alone cannot establish that a test is obsolete.
+2. Give that agent the base and failing commit, public contract and migration decision.
+   Use an isolated checkout at the failing commit and a fresh context. The agent
+   reproduces the failure and may update only hidden tests and their metadata when the
+   documented change explains it. Preserve coverage of every surviving guarantee. Never
+   weaken assertions, suppress tests or alter production to obtain a pass.
+3. Require scoped verification and independent review. Return only commit IDs and step
+   statuses to the implementation agent. If isolation is unavailable, the cause is unclear
+   or unrelated, or a live guarantee fails, leave the push blocked for independent review.
+4. Verify ancestry and the changed path scope without opening the suite. Integrate only
+   reviewed maintenance commits. Rerun the entire hidden job on the combined committed
+   tree. Require every step to pass, including execution evidence. A repeat failure stops
+   for scoped review without recursive dispatch. All other delivery gates still apply.
 
 ## Commit And Preflight
 
@@ -72,7 +106,7 @@ mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<
   test assertions. These commits do not trigger another pass.
 - On the committed tree run every locally reproducible CI/CD job regardless of task route,
   including documentation, Maven, runtime-consumer, static analysis and packaging. Follow
-  root Context Loading for hidden-contract isolation and the failure stop.
+  [hidden-contract recovery](#hidden-contract-recovery) for the hidden job.
 
 ## Delivery Records <a id="delivery-records"></a>
 
