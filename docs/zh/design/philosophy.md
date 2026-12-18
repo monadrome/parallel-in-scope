@@ -99,7 +99,8 @@ for (Item item : items) {
 assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
 ```
 
-顺着环能看出哪些池子互相等待过。这些等待未必同时发生，所以不能单凭报告拒绝一次提交。
+环里的节点是任务绑定的执行器。使用 `CallerRunsPolicy` 时，任务可能在另一个池子的线程上运行。
+这些等待未必同时发生，所以不能单凭报告拒绝一次提交。
 空报告也排除不了锁、直接提交或跨运行时的死锁。
 
 刚才还空闲的线程，到提交时可能已经被别的任务占用了。前面抓取 URL 的例子里，
