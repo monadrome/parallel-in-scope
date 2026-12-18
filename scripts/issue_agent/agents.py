@@ -177,7 +177,7 @@ def review_envelope(output: Optional[dict]) -> bool:
     assessment = output.get("assurance")
     return (isinstance(assessment, dict) and not assessment.keys() - {"decision", "reason"}
             and isinstance(assessment.get("decision"), str) and isinstance(assessment.get("reason"), str)
-            and isinstance(output.get("notes", ""), str)
+            and isinstance(output.get("notes"), str)
             and output.get("verdict") in ("clean", "changes-requested"))
 
 
@@ -248,14 +248,18 @@ def parse_json_object(text: str) -> Optional[dict]:
     def prose(part):
         # A complete quoted phrase in a heading is independent of the payload.
         outside = re.sub(r'"(?:[^"\\]|\\.)*"', "", part)
-        stack = []
-        close = {"[": "]", "{": "}"}
+        # A second object or a loose objection cannot be discarded as a heading.
+        if any(c in outside for c in '"{}') or incomplete_review(part):
+            return False
+        depth = 0
         for token in outside:
-            if token in close:
-                stack.append(close[token])
-            elif token in "]}" and (not stack or stack.pop() != token):
-                return False
-        return not stack and '"' not in outside
+            if token == "[":
+                depth += 1
+            elif token == "]":
+                depth -= 1
+                if depth < 0:
+                    return False
+        return depth == 0
 
     candidates = [text]
     # Only Markdown line endings delimit fences. JSON strings can contain U+2028.
