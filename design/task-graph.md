@@ -77,7 +77,9 @@ Visible discard policies, TTL double capture and inline combine safety have inde
   explain later admissions. Keep attribution and the self-wait parent chain in the
   execution context. Labels alone cannot distinguish executor identity.
 - **Enumerating every simple cycle.** Output can grow exponentially. One representative
-  cycle and all individual edges preserve the topology with bounded output.
+  cycle and all individual edges preserve the topology with bounded output. Keeping
+  a reachability set per executor also costs quadratic space on a sparse chain.
+  Two iterative traversals find components with space linear in vertices and edges.
 - **Eager analysis or a shared recording lock.** Both put work on the submission path
   before deadline binding. Readers can share the analysis of one immutable version
   without delaying writers. Logging on the timer thread could stall unrelated deadlines.
