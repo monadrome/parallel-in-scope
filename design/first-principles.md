@@ -1,29 +1,34 @@
 # First Principles
 
-> This document is the project's axiom layer: the criteria from which every design decision is
-> derived from the fewest possible starting points. Consult it first when evaluating any new
-> requirement, API, or mechanism; the `design/` contract series concretizes these principles,
-> and [philosophy.md](../docs/zh/design/philosophy.md) is their narrative recap.
+Start here when evaluating a requirement, API, or mechanism. The design contracts apply these
+principles to individual decisions. The [English](../docs/en/design/philosophy.md) and
+[Chinese](../docs/zh/design/philosophy.md) design reviews illustrate them.
 
 ## 1. Starting points (axioms)
 
-1. **Structured concurrency is the ontology.** The lifecycle of concurrent work is bound to
+1. **Enforce what we know, diagnose what we suspect, and delegate what we don't control.**
+   - **Enforce** guarantees the library can preserve across all allowed interleavings. A batch
+     claims a window slot before each handoff, so it can enforce its `parallelism` limit.
+   - **Diagnose** risks with evidence callers can inspect, explain, and test. A recorded wait
+     cycle may span requests that never overlapped. It cannot justify rejecting a submission
+     on its own.
+   - **Delegate** each remaining decision to whoever controls it. Observing an idle worker
+     does not reserve it. The application chooses the executor, which decides whether to
+     queue a task.
+2. **Structured concurrency is the ontology.** The lifecycle of concurrent work is bound to
    explicit scopes: when a scope closes, the results of its work are necessarily terminal, the
    library restores context and attempts bounded cleanup; executions ignoring interruption may
    still not have exited, and results must explicitly report direct tasks whose exit is
    unconfirmed. Terminality does not mean threads or resources have been released.
-2. **The user's failure mode is forgetting.** Forgetting to wait, to cancel, to restore a
+3. **The user's failure mode is forgetting.** Forgetting to wait, to cancel, to restore a
    ThreadLocal, to handle failure, to close. The library's value is making "forgetting"
    impossible (structural guarantees) or conspicuous (explicit declarations).
-3. **Safety beats expressiveness.** Better not to offer a capability than to offer one that is
+4. **Safety beats expressiveness.** Better not to offer a capability than to offer one that is
    easy to misuse; every new concept must justify its existence with "which class of error it
    eliminates".
-4. **Stay close to JDK idioms.** The user's mental model comes from
+5. **Stay close to JDK idioms.** The user's mental model comes from
    `ExecutorService`/`ListenableFuture`/`Stream`; the library only supplies the structured
    properties they lack, not a parallel universe.
-5. **Make unsafe concurrency patterns observable, explainable, and testable.** Base runtime
-   safety decisions on invariants the library can establish and preserve across all allowed
-   interleavings. Observing an idle worker does not reserve it for the next submission.
 
 ## 2. Derived core decisions
 

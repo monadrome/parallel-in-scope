@@ -5,6 +5,8 @@ date: 2026-06-27
 
 # 并发库的减法哲学：parallel-in-scope 设计复盘
 
+**能保证的，库就要保证。只有风险迹象时，库提供诊断线索。控制权在谁手里，决定就交给谁。**
+
 > 本文回顾 v0.2 前后的设计，示例按当前开发版更新。用法见[使用指南](../user-guide.md)，旧版迁移见[升级说明](../index.md#upgrades)。
 >
 > 本文随仓库按 [Apache License 2.0](https://github.com/monadrome/parallel-in-scope/blob/main/LICENSE) 许可使用和转载。请保留许可证要求的版权与许可声明。

@@ -1,5 +1,7 @@
 # Subtractive Design: `parallel-in-scope` Design Review <a id="introduction"></a>
 
+> **Enforce what we know, diagnose what we suspect, and delegate what we don't control.**
+
 The [Chinese design review](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/zh/design/philosophy.md)
 tells the full story. Ten workers were waiting for their own children, all queued behind
 those same workers. No thread appeared as `BLOCKED`.
