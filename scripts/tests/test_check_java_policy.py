@@ -91,6 +91,26 @@ class JavaPolicyTest(unittest.TestCase):
         result = self.inspect(body.replace("Bad reason.", "bad reason"))
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_reject_snapshot_work_borrowed_shutdown_and_phase_wait(self):
+        result = self.inspect("""
+            class ExampleSnapshot { Runnable callback; }
+            class ExecutorRuntime {
+                java.util.concurrent.ExecutorService suppliedExecutor;
+                void use() { suppliedExecutor.shutdown(); }
+            }
+            class ExecutionPhaseHintFuture {
+                void phase(java.util.concurrent.CountDownLatch latch) throws Exception { latch.await(); }
+            }""")
+        for message in ("snapshot", "borrowed", "phase"):
+            self.assertIn(message, result.stderr)
+        result = self.inspect("""
+            class ExampleSnapshot { Object value; }
+            class Owned {
+                java.util.concurrent.ExecutorService worker;
+                void close() { worker.shutdown(); }
+            }""")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_numeric_constant_in_exception_message(self):
         result = self.inspect("""class Example {
             static final int LIMIT = 20;

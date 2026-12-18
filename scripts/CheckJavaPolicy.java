@@ -161,6 +161,9 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             if (variable.getKind().isField() && !variable.getModifiers().contains(Modifier.STATIC)) {
                 String owner = variable.getEnclosingElement().getSimpleName().toString();
                 String name = variable.getSimpleName().toString();
+                if ((owner.endsWith("Snapshot") || owner.equals("GroupValues")) && retainsWork(variable.asType())) {
+                    fail("published snapshot retains work or live execution state");
+                }
                 if (Set.of("BatchOptions", "TaskOptions", "TaskKey").contains(owner)
                         && !variable.getModifiers().contains(Modifier.FINAL)) fail("immutable fields required in " + owner);
                 if (owner.equals("TaskKey") && !(name.equals("name") && variable.asType().toString().equals("java.lang.String"))) {
@@ -280,6 +283,45 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         }
     }
 
+    private boolean subtype(TypeMirror type, String targetName) {
+        TypeElement target = elements.getTypeElement(targetName);
+        return target != null && types.isSubtype(types.erasure(type), types.erasure(target.asType()));
+    }
+
+    private boolean retainsWork(TypeMirror field) {
+        return List.of("java.lang.Runnable", "java.util.concurrent.Callable", "java.util.concurrent.Future",
+                "java.util.function.Supplier", "java.util.function.Consumer", "java.util.function.Function",
+                ROOT + ".Combiner", ROOT + ".CancellationToken", ROOT + ".TaskExecutionContext",
+                ROOT + ".MultiTaskContext", ROOT + ".ExecutionExitTracker", ROOT + ".ExecutionRecord")
+                .stream().anyMatch(name -> subtype(field, name));
+    }
+
+    private boolean borrowedExecutor(ExpressionTree receiver) {
+        Element binding = trees.getElement(TreePath.getPath(unit(), receiver));
+        if (binding == null || !(binding.getKind().isField() || binding.getKind() == ElementKind.METHOD)) return false;
+        String owner = binding.getEnclosingElement().toString();
+        String name = binding.getSimpleName().toString();
+        return owner.equals(ROOT + ".ExecutorRuntime")
+                    && Set.of("suppliedExecutor", "introspectableExecutor", "submissionExecutor").contains(name)
+                || owner.equals(ROOT + ".ExecutorIdentity") && name.equals("supplied")
+                || owner.equals(ROOT + ".SlidingWindowSubmitter") && name.equals("pool");
+    }
+
+    private boolean phaseWait(ExecutableElement method, String name) {
+        var owner = method.getEnclosingElement().asType();
+        return switch (name) {
+            case "get" -> subtype(owner, "java.util.concurrent.Future");
+            case "await" -> subtype(owner, "java.util.concurrent.CountDownLatch")
+                    || subtype(owner, "java.util.concurrent.CyclicBarrier")
+                    || subtype(owner, "java.util.concurrent.locks.Condition");
+            case "join" -> subtype(owner, "java.lang.Thread") || subtype(owner, "java.util.concurrent.CompletableFuture");
+            case "isInterrupted", "interrupted", "sleep" -> subtype(owner, "java.lang.Thread");
+            case "wait" -> method.getEnclosingElement().toString().equals("java.lang.Object");
+            case "park", "parkNanos", "parkUntil" -> method.getEnclosingElement().toString().equals("java.util.concurrent.locks.LockSupport");
+            default -> false;
+        };
+    }
+
     private static boolean nullable(TypeMirror type) {
         return type.getAnnotationMirrors().stream().anyMatch(a ->
                 a.getAnnotationType().toString().equals("org.jspecify.annotations.Nullable"));
@@ -364,9 +406,12 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                     || called.getParameters().stream().anyMatch(p -> p.asType().toString().equals("org.slf4j.Marker")))) {
                 fail("only classic SLF4J methods are permitted");
             }
+            if ((name.equals("shutdown") || name.equals("shutdownNow"))
+                    && tree.getMethodSelect() instanceof MemberSelectTree select
+                    && subtype(called.getEnclosingElement().asType(), "java.util.concurrent.ExecutorService")
+                    && borrowedExecutor(select.getExpression())) fail("do not shut down a borrowed executor");
             if (enclosingMethod().equals("phase") && treePathName().endsWith(".ExecutionPhaseHintFuture")
-                    && Set.of("interrupted", "isInterrupted", "get", "await", "join", "sleep").contains(name)
-                    && (owner.equals("java.lang.Thread") || owner.startsWith("java.util.concurrent.Future"))) {
+                    && phaseWait(called, name)) {
                 fail("phase must not inspect interruption or wait");
             }
         } else if (!core && file().toString().endsWith("LincheckTest.java")
@@ -439,18 +484,26 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         final List<String> primitives = new ArrayList<>();
         final List<String> assertions = new ArrayList<>();
 
-        private String primitive(Tree tree) {
+        private String scoped(Tree tree) {
             var scope = new ArrayDeque<String>();
+            Tree child = null;
             for (Tree parent : getCurrentPath()) {
                 if (parent instanceof ClassTree type) scope.addFirst(type.getSimpleName().toString());
                 if (parent instanceof MethodTree method) scope.addFirst(method.getName() + "(" + method.getParameters() + ")");
-                if (parent instanceof IfTree branch) scope.addFirst("if " + branch.getCondition());
+                if (parent instanceof IfTree branch) {
+                    scope.addFirst("if " + branch.getCondition()
+                            + (branch.getElseStatement() == child ? " else" : branch.getThenStatement() == child ? " then" : " condition"));
+                }
+                if (parent instanceof ConditionalExpressionTree choice) {
+                    scope.addFirst(choice.getCondition() + (choice.getTrueExpression() == child ? " true" : " false"));
+                }
+                child = parent;
             }
             return scope + tree.toString();
         }
 
         @Override public Void visitAssert(AssertTree tree, Void p) {
-            assertions.add(tree.toString());
+            assertions.add(scoped(tree));
             return super.visitAssert(tree, p);
         }
 
@@ -462,28 +515,28 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                     && call.getMethodSelect() == select) {
                 path = path.getParentPath().getParentPath();
             }
-            return path.getLeaf().toString();
+            return scoped(path.getLeaf());
         }
 
         @Override public Void visitSynchronized(SynchronizedTree tree, Void p) {
-            primitives.add(primitive(tree));
+            primitives.add(scoped(tree));
             return super.visitSynchronized(tree, p);
         }
 
         @Override public Void visitMethod(MethodTree tree, Void p) {
-            if (tree.getModifiers().getFlags().contains(Modifier.SYNCHRONIZED)) primitives.add(primitive(tree));
+            if (tree.getModifiers().getFlags().contains(Modifier.SYNCHRONIZED)) primitives.add(scoped(tree));
             return super.visitMethod(tree, p);
         }
 
         @Override public Void visitMemberReference(MemberReferenceTree tree, Void p) {
-            if (tree.getName().contentEquals("interrupt")) primitives.add(primitive(tree));
+            if (tree.getName().contentEquals("interrupt")) primitives.add(scoped(tree));
             return super.visitMemberReference(tree, p);
         }
 
         @Override public Void visitMethodInvocation(MethodInvocationTree tree, Void p) {
             String name = tree.getMethodSelect() instanceof MemberSelectTree select
                     ? select.getIdentifier().toString() : tree.getMethodSelect().toString();
-            if (name.equals("interrupt") && tree.getArguments().isEmpty()) primitives.add(primitive(tree));
+            if (name.equals("interrupt") && tree.getArguments().isEmpty()) primitives.add(scoped(tree));
             if (name.matches("assert.*|fail|verify")) assertions.add(assertion());
             return super.visitMethodInvocation(tree, p);
         }
@@ -527,7 +580,8 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             if (member instanceof ClassTree nested) {
                 addSignatures(signatures, owner, nested);
             } else if (member instanceof MethodTree method) {
-                var parameters = method.getParameters().stream().map(p -> p.getType().toString()).toList();
+                var parameters = method.getParameters().stream().map(p -> Arrays.asList(
+                        p.getModifiers().getAnnotations(), p.getType(), p.toString().contains("..."))).toList();
                 signatures.add(Arrays.asList(owner, modifiers, method.getName(), method.getTypeParameters(),
                         method.getReturnType(), parameters, method.getThrows(), method.getDefaultValue()).toString());
             } else if (member instanceof VariableTree field) {

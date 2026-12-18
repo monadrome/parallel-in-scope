@@ -281,6 +281,21 @@ class MainTest(unittest.TestCase):
             self.commit("format")
             self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
 
+    def test_entry_reordering_is_not_a_migration(self):
+        start = "## [Unreleased]\n\n"
+        self.write("CHANGELOG.md", start + "- First change\n- Second change\n")
+        self.base = self.commit("baseline")
+        self.write("CHANGELOG.md", start + "- Second change\n- First change\n")
+        self.commit("reorder")
+        self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
+
+    def test_respelled_identifiers_require_a_mapping(self):
+        removed = ["fixture.Api: public boolean isCanceled()"]
+        added = ["fixture.Api: public boolean isCancelled()"]
+        self.assertEqual(api.missing_replacements(removed, added, [("replace", "isCanceled")]), ["isCancelled"])
+        self.assertEqual(api.missing_replacements(removed, added, [("isCanceled", "becomes", "isCancelled")]), [])
+        self.assertEqual(api.missing_replacements(removed, ["fixture.Api: public int size()"], []), [])
+
     def test_reversing_the_migration_direction_counts_as_new_text(self):
         start = "## [Unreleased]\n\n"
         self.write("CHANGELOG.md", start + "- Replace one with two.\n")

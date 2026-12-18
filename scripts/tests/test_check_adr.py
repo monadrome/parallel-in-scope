@@ -77,6 +77,17 @@ class AdrConformanceTest(unittest.TestCase):
                 self.write("0002-new.md", VALID.replace("Supersedes: None", "Supersedes: [old](0001-old.md)"))
                 self.assertIn("missing reverse", self.check().stderr)
 
+    def test_both_link_directions_are_required_with_dot_slash(self):
+        earlier = "0001-old.md"
+        self.write(earlier, VALID)
+        following = "0002-next.md"
+        self.write(following, VALID.replace("Supersedes: None", "Supersedes: [old](./0001-old.md)"))
+        self.assertIn("missing reverse", self.check().stderr)
+        self.write(earlier, VALID.replace("## Context", "- Partially superseded by: [new](./0002-next.md)\n## Context"))
+        self.assertEqual(self.check().returncode, 0)
+        self.write(following, VALID)
+        self.assertIn("missing forward", self.check().stderr)
+
     def test_valid_record_passes(self):
         self.write("0001-title.md", VALID)
         result = self.check()

@@ -20,6 +20,7 @@ import dataclasses
 import os
 import re
 import shutil
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -242,7 +243,7 @@ def changed_paths(base: str) -> set[str]:
     return {path for path in listing.decode("utf-8", "replace").split("\0") if path}
 
 
-def unreleased(revision: str) -> list[str]:
+def unreleased(revision: str) -> list[tuple[str, ...]]:
     if not git("ls-tree", revision, "--", CHANGELOG):
         return []
     active = False
@@ -263,14 +264,45 @@ def unreleased(revision: str) -> list[str]:
     if current:
         paragraphs.append(tuple(current))
     # Deduplicate wrapped entries as a whole, preserving shared continuation lines.
-    return [word for paragraph in dict.fromkeys(paragraphs) for word in paragraph]
+    return list(dict.fromkeys(paragraphs))
 
 
-def new_unreleased_text(base: str) -> bool:
-    # A subsequence of the old words is only reflow or deletion. Order matters
-    # when an entry reverses the direction of a migration.
-    previous = iter(unreleased(base))
-    return any(word not in previous for word in unreleased("HEAD"))
+def new_unreleased_entries(base: str) -> list[tuple[str, ...]]:
+    previous = unreleased(base)
+    entries = []
+    for paragraph in unreleased("HEAD"):
+        if paragraph in previous:
+            continue
+        # A subsequence of an older entry is only deletion or reflow.
+        for old in previous:
+            words = iter(old)
+            if all(word in words for word in paragraph):
+                break
+        else:
+            entries.append(paragraph)
+    return entries
+
+
+def missing_replacements(removed, added, entries):
+    conventions = runpy.run_path(str(Path(__file__).with_name("check-java-conventions.py")))
+    replacements = conventions["DOUBLED_L"]
+    def respell(match):
+        token = match.group()
+        replacement = replacements[token.lower()]
+        if token.isupper():
+            return replacement.upper()
+        return replacement.capitalize() if token[0].isupper() else replacement
+
+    missing = set()
+    for signature in removed:
+        corrected = conventions["SINGLE_L"].sub(respell, signature)
+        if corrected == signature or corrected not in added:
+            continue
+        for old in re.findall(r"\w+", signature):
+            new = conventions["SINGLE_L"].sub(respell, old)
+            if old != new and not any(old in entry and new in entry for entry in entries):
+                missing.add(new)
+    return sorted(missing)
 
 
 @dataclasses.dataclass
@@ -342,13 +374,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         changed = changed_paths(base)
         removed, added = diff(extract(args.base_classes), extract(args.head_classes))
         documented = set()
-        if removed and CHANGELOG in changed and new_unreleased_text(base):
+        entries = new_unreleased_entries(base) if removed and CHANGELOG in changed else []
+        if entries:
             documented.add(CHANGELOG)
     except (ApiSurfaceError, UnicodeError) as error:
         print(f"API surface check could not run: {error}", file=sys.stderr)
         return 2
     verdict = evaluate(removed, (CHANGELOG,), documented)
-    publish(render(base, removed, added, verdict))
+    if verdict.passed and removed:
+        missing = missing_replacements(removed, added, entries)
+        if missing:
+            verdict = Verdict(False, "name each old spelling and its replacement in Unreleased: " + ", ".join(missing))
+    report = render(base, removed, added, verdict)
+    if removed and added:
+        for prefix, label in (("core/src/main/", "implementation"), ("core/src/test/", "tests"), ("docs/", "user docs")):
+            if not any(path.startswith(prefix) for path in changed):
+                report += f"\nReview scope for a possible rename or signature change. No {label} edit found.\n"
+    publish(report)
     return 0 if verdict.passed else 1
 
 

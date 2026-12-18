@@ -192,7 +192,7 @@ Path policy:
   a human ever looks. Such changes are saved as patches in the run directory, transitioned to
   `needs-decision`, and pushed by the maintainer personally. The runner's token should also
   lack the `workflow` scope, so GitHub rejects such pushes as a backstop.
-- Human-merge-required: deletions or renames, `.github/`, `.mvn/`, `pom.xml`, new ADRs,
+- Human-merge-required: deletions or renames, `.github/`, `.mvn/`, any `pom.xml`, new ADRs,
   `scripts/` (the runner and gate scripts), `contributing/` (the mandatory
   delivery rules and references), `.agents/` (the development-line baseline), `verification/verification-integrity.md` (the
   protected integrity contract), any `AGENTS.md`/`CLAUDE.md`, and this document. An agent must

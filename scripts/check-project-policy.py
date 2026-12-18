@@ -85,7 +85,7 @@ def library_errors(name, pom, version, slf4j):
         return
     if pom.get("parent/version") != version or pom.get(".//configuration/release") != "8":
         yield "core parent version or compiler release drift"
-    optional = {d.findtext("groupId", "") + ":" + d.findtext("artifactId", "")
+    optional = {pom.resolve(d.findtext("groupId", "") + ":" + d.findtext("artifactId", ""))
                 for d in pom.xml.findall("dependencies/dependency")
                 if pom.resolve(d.findtext("optional", "false")).strip().lower() == "true"}
     for dep in ("org.jspecify:jspecify", "org.slf4j:slf4j-api"):
@@ -144,10 +144,14 @@ def steps(workflow):
     return [step for job in workflow["jobs"].values() for step in job.get("steps", [])]
 
 
+def executable(step):
+    if step.get("if") == "false" or step.get("continue-on-error") == "true":
+        return ""
+    return "\n".join(re.sub(r"(?:^|\s)#.*", "", line) for line in step.get("run", "").splitlines())
+
+
 def commands(job):
-    return "\n".join(re.sub(r"(?:^|\s)#.*", "", line) for step in job["steps"]
-                     if step.get("if") != "false" and step.get("continue-on-error") != "true"
-                     for line in step.get("run", "").splitlines())
+    return "\n".join(executable(step) for step in job["steps"])
 
 
 def ci_errors(branch):
@@ -167,8 +171,8 @@ def ci_errors(branch):
     if set(runtime["strategy"]["matrix"]["java-version"]) != {"8", "11", "17", "21", "25"}:
         yield "runtime consumer JDK matrix drift"
     for project in ("demo", CONSUMER):
-        if not any(s.get("working-directory") == project and "test" in s.get("run", "")
-                   and "-Dparallel-in-scope.version=" in s["run"] and "MAVEN_BASEDIR" in s.get("env", {})
+        if not any(s.get("working-directory") == project and "test" in executable(s)
+                   and "-Dparallel-in-scope.version=" in executable(s) and "MAVEN_BASEDIR" in s.get("env", {})
                    for s in runtime["steps"]):
             yield f"runtime test step missing for {project}"
     required = {
@@ -186,6 +190,9 @@ def ci_errors(branch):
             if marker not in script:
                 yield f"{name}: missing {marker}"
 
+    if not any("check-adopt-compile-contract.py --base" in executable(step) and not step.get("if")
+               for step in jobs["build"]["steps"]):
+        yield "build: run compiler policy on pushes and PRs"
     yield from snapshot_errors(workflows["snapshot"], branch)
     yield from release_errors(workflows["release"])
 
@@ -200,8 +207,8 @@ def snapshot_errors(snapshot, branch):
     ids = {s["id"]: i for i, s in enumerate(publish) if "id" in s}
     gate = ids["gate"]
     deploy = ids["deploy"]
-    if not ("lastUpdated" in publish[gate]["run"] and "steps.gate.outputs.publish" in publish[deploy].get("if", "")
-            and any("clean install" in s.get("run", "") and "demo/pom.xml" in s["run"]
+    if not ("lastUpdated" in executable(publish[gate]) and "steps.gate.outputs.publish" in publish[deploy].get("if", "")
+            and any("clean install" in executable(s) and "demo/pom.xml" in executable(s)
                     for s in publish[gate + 1:deploy])
             and any("steps.deploy.outcome" in str(s.get("env", {})) for s in publish[deploy + 1:])):
         yield "snapshot must check metadata and verify the build before deploy, then report its outcome"
@@ -209,7 +216,7 @@ def snapshot_errors(snapshot, branch):
 
 def release_errors(workflow):
     release = steps(workflow)
-    if not any('test "v$version" = "$RELEASE_TAG"' in s.get("run", "") for s in release):
+    if not any('test "v$version" = "$RELEASE_TAG"' in executable(s) for s in release):
         yield "release must verify the Maven version against the tag"
     for step in release:
         if "gh release create" in step.get("run", "") and "!contains(env.RELEASE_TAG, '-SNAPSHOT')" not in step.get("if", ""):
