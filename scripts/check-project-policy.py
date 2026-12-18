@@ -190,8 +190,9 @@ def ci_errors(branch):
             if marker not in script:
                 yield f"{name}: missing {marker}"
 
-    if not any("check-adopt-compile-contract.py --base" in executable(step) and not step.get("if")
-               for step in jobs["build"]["steps"]):
+    if jobs["build"].get("if") or not any(
+            "check-adopt-compile-contract.py --base" in executable(step) and not step.get("if")
+            for step in jobs["build"]["steps"]):
         yield "build: run compiler policy on pushes and PRs"
     yield from snapshot_errors(workflows["snapshot"], branch)
     yield from release_errors(workflows["release"])
@@ -207,8 +208,10 @@ def snapshot_errors(snapshot, branch):
     ids = {s["id"]: i for i, s in enumerate(publish) if "id" in s}
     gate = ids["gate"]
     deploy = ids["deploy"]
-    if not ("lastUpdated" in executable(publish[gate]) and "steps.gate.outputs.publish" in publish[deploy].get("if", "")
-            and any("clean install" in executable(s) and "demo/pom.xml" in executable(s)
+    publish_when = "steps.gate.outputs.publish == 'yes'"
+    if not ("lastUpdated" in executable(publish[gate]) and publish[deploy].get("if") == publish_when
+            and any(s.get("if") in (None, publish_when)
+                    and "clean install" in executable(s) and "demo/pom.xml" in executable(s)
                     for s in publish[gate + 1:deploy])
             and any("steps.deploy.outcome" in str(s.get("env", {})) for s in publish[deploy + 1:])):
         yield "snapshot must check metadata and verify the build before deploy, then report its outcome"

@@ -109,6 +109,10 @@ def history_errors(parent, commit, paths):
                 for path in previous:
                     if re.fullmatch(r"design/[^/]+\.md", path) and path != "design/AGENTS.md":
                         known.update(map(int, MARKER.findall(visible_text(content(parent, path)))))
+            if kind == "ADR" and new - removed:
+                # A retirement can remove the largest visible number from the parent.
+                historical = git("log", "-z", "--format=", "--no-renames", "--name-only", parent, "--", "adr")
+                known.update(int(m[1]) for p in historical.split("\0") if (m := RECORD.match(p)))
             yield from sequence(kind, known, new - removed)
             if (new or removed) and kind == "proposal" and "design/AGENTS.md" not in paths:
                 yield "proposal intake or retirement must update design/AGENTS.md in the same commit"

@@ -1283,8 +1283,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{location}: {item.rule}: {item.message}")
     for change in changes:
         print(change)
-    if found:
-        print(f"{len(found)} verification integrity violation(s); see verification/verification-integrity.md", file=sys.stderr)
+    errors = list(exception_errors(REVIEWED_EXCEPTIONS))
+    for message in errors:
+        print(message, file=sys.stderr)
+    if found or errors:
+        print(f"{len(found) + len(errors)} verification integrity violation(s); see verification/verification-integrity.md",
+              file=sys.stderr)
         return 1
     print(f"Verification integrity: no new violations; {len(changes)} protected change(s) reported")
     return 0

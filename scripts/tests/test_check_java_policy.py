@@ -111,6 +111,12 @@ class JavaPolicyTest(unittest.TestCase):
             }""")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_sibling_null_helper_does_not_hide_a_wildcard_import(self):
+        result = self.inspect("""import static java.util.Objects.*;
+            class Helper { void requireNonNull(Object input, String message) {} }
+            class Example { String use(String arg) { return requireNonNull(arg); } }""")
+        self.assertIn("Objects.requireNonNull", result.stderr)
+
     def test_numeric_constant_in_exception_message(self):
         result = self.inspect("""class Example {
             static final int LIMIT = 20;

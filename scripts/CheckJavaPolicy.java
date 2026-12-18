@@ -385,6 +385,9 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         if (core && symbol() instanceof ExecutableElement called) {
             String owner = called.getEnclosingElement().toString();
             String name = called.getSimpleName().toString();
+            if (owner.equals("java.util.Objects") && name.equals("requireNonNull") && !unchanged(tree)) {
+                fail("replace Objects.requireNonNull with Guava checkNotNull");
+            }
             if (owner.equals("com.google.common.base.Preconditions") || owner.equals("com.google.common.base.Verify")) {
                 int position = switch (name) {
                     case "checkElementIndex", "checkPositionIndex" -> 2;
@@ -497,6 +500,15 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                 if (parent instanceof ConditionalExpressionTree choice) {
                     scope.addFirst(choice.getCondition() + (choice.getTrueExpression() == child ? " true" : " false"));
                 }
+                if (parent instanceof SwitchTree statement) scope.addFirst("switch " + statement.getExpression());
+                if (parent instanceof SwitchExpressionTree expression) scope.addFirst("switch " + expression.getExpression());
+                if (parent instanceof CaseTree arm) scope.addFirst("case " + arm.getLabels());
+                if (parent instanceof CatchTree handler) scope.addFirst("catch " + handler.getParameter());
+                if (parent instanceof TryTree attempt) scope.addFirst(attempt.getFinallyBlock() == child ? "finally" : "try");
+                if (parent instanceof WhileLoopTree loop) scope.addFirst("while " + loop.getCondition());
+                if (parent instanceof DoWhileLoopTree loop) scope.addFirst("do while " + loop.getCondition());
+                if (parent instanceof ForLoopTree loop) scope.addFirst("for " + loop.getCondition());
+                if (parent instanceof EnhancedForLoopTree loop) scope.addFirst("for each " + loop.getExpression());
                 child = parent;
             }
             return scope + tree.toString();
