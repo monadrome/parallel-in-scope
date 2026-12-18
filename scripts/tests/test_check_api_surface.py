@@ -262,6 +262,16 @@ class MainTest(unittest.TestCase):
                 self.commit("unrelated")
                 self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
 
+    def test_reflow_and_deletion_are_not_new_unreleased_words(self):
+        start = "## [Unreleased]\n\n"
+        self.write("CHANGELOG.md", start + "- An existing entry without changes.\n")
+        self.base = self.commit("baseline")
+        for edit in ("- An existing entry\n  without changes.", "- An existing entry."):
+            with self.subTest(edit=edit):
+                self.write("CHANGELOG.md", start + edit + "\n")
+                self.commit("edit")
+                self.assertEqual(self.run_check("evolving-base", "evolving-changed")[0], 1)
+
     def test_a_removal_without_a_changelog_update_fails(self):
         code, out, err, summary = self.run_check("evolving-base", "evolving-changed")
         self.assertEqual(code, 1, err)

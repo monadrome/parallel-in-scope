@@ -143,6 +143,15 @@ class RuleTest(unittest.TestCase):
             with self.subTest(message):
                 self.assertEqual(rules_in(message_call(message)), [])
 
+    def test_raw_descriptions_do_not_format_percent_signs(self):
+        text = java_class('    void run() { checkElementIndex(1, 2, "percent %"); checkState(true, "at 50%"); }')
+        self.assertEqual(rules_in(text), [])
+
+    def test_r4_ignores_unrelated_owners_and_checks_static_imports(self):
+        self.assertEqual(rules_in(java_class("void requireNonNull() { helper.requireNonNull(); }")), [])
+        text = "import static java.util.Objects.*;\n" + java_class("void run() { requireNonNull(this); }")
+        self.assertIn("R4", rules_in(text))
+
     def test_r2_accepts_only_percent_s(self):
         self.assertEqual(rules_in(message_call('"x must be positive, got %s"')), [])
         for message in ('"x is %d"', '"x is %1$s"', '"x is %.2f"', '"50%% of %s"', '"50% of %s"'):
