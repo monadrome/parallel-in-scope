@@ -179,12 +179,11 @@ for test selection, formatting, checks, static analysis, metrics and remote CI.
 
 ## Independent Review
 
-Every non-empty change gets an independent review before delivery: a reviewer other than the
-author covers the complete diff, including metadata. An agent-authored change is reviewed on a
-different model family than its author. A failed, timed-out, or unreadable review is blocked,
-not clean; confirmed findings are fixed in follow-up commits and re-reviewed. A code change gets
-the refactoring review in the [delivery rules](contributing/delivery.md) first. The project
-does not prescribe review tooling.
+Every non-empty change gets a fresh, read-only reviewer other than its author. Cover the
+complete diff, including metadata. For agent-authored work prefer reviewers from different
+model families. If they cannot meet the review requirements, follow the
+[reviewer fallback](contributing/delivery.md#reviewer-fallback). Run refactoring review first
+for code changes. Fix confirmed findings in follow-up commits and re-review them.
 
 ## Adversarial Review <a id="adversarial-review"></a>
 
@@ -197,10 +196,10 @@ completion.
 
 ## Verification And Completion <a id="verification-and-completion"></a>
 
-Complete the applicable local checks, reviews and delivery steps. Each required gate must pass,
-have a valid skip, or remain blocked by an external cause after a retry. Report blocked gates
-with their causes, fix failures caused by the change and name each decision made on the
-maintainer's behalf.
+Complete the applicable local checks, reviews and delivery steps. Only a pass or a valid
+skip satisfies a required gate. Follow [blocked delivery](contributing/delivery.md#blocked-delivery)
+for unresolved gates. Fix failures caused by the change and name each decision made on
+the maintainer's behalf.
 
 Local workflow defaults yield to [delivery rules](contributing/delivery.md) through cleanup.
 Skip metrics, ledger records and review archives unless explicitly requested for a scoped

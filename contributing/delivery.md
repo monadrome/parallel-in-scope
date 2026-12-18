@@ -74,6 +74,22 @@ mvn -o test -DargLine=-javaagent:$HOME/.m2/repository/org/mockito/mockito-core/<
   including documentation, Maven, runtime-consumer, static analysis and packaging. Follow
   root Context Loading for hidden-contract isolation and the failure stop.
 
+## Reviewer fallback <a id="reviewer-fallback"></a>
+
+For agent reviews and refactoring detectors, select eligible, pinned models from distinct
+families other than the author's first. Check all approved routes for a model before ruling
+it out. If the available reviewers cannot meet the required count or strength, retain them
+and fill the shortfall with GPT variants in order of Astra, Sol, Terra, Luna. Reserve the
+author's exact model for last, after exhausting the alternatives. Even then, use a separate
+reviewer in a fresh, read-only context. The author cannot review their own work.
+
+Keep the required scope, reviewer count and strength. Prefer family diversity to reduce
+shared blind spots. A fallback relaxes only family diversity. Count each verified model
+once across aliases, retries and tools. Record the reason for fallback, actual models,
+shared family or exact match, and completed coverage. Failed, unreadable, timed-out or
+unverified attempts count for nothing. Retry after addressing the cause and replace missing
+reviewers when possible. Report any remaining shortfall as blocked.
+
 ## Delivery Records <a id="delivery-records"></a>
 
 Record significant decisions and review findings in the relevant commit messages and any
@@ -122,12 +138,13 @@ change neither library runtime contracts nor their behavioral evidence. A signat
 alters overload resolution, nullability, callback semantics, or any other observable contract is
 not mechanical.
 
-Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
-holds in the initial commit message, or in the PR description when an existing PR carries the
-work. The independent reviewer confirms the skip against the complete diff. Record that confirmation
-in a review comment on the PR or, for direct delivery, in the delivery report. If the author or the
-reviewer cannot establish that no required condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
-required**; an unreviewed or unrecorded skip does not satisfy the gate.
+Record `assurance: SKIPPED`, scope and semantic rationale in the initial commit or the
+existing PR description. Ask an independent reviewer to assess the complete diff explicitly.
+Record who confirmed the skip, the reviewed range and the reason in the PR review comment
+or direct delivery report. Silence, a clean findings list or the author's judgment cannot
+confirm a skip. Obtain the missing assessment before delivery. Any reviewer objection,
+question about eligibility or unresolved doubt by the author or reviewer makes the run
+required, even if others agree with the skip.
 
 A required run has no waiver. It runs after the initial commit, so its frozen scope is committed.
 A run that an external blocker keeps from finishing after a retry is reported blocked with its
@@ -162,6 +179,17 @@ each push, PR refresh, review hand-off or requested CI watch. Runner branches (`
 If a required check fails or is inconclusive, stop, report why and leave the PR and branch untouched.
 
 ## Delivery And CI <a id="delivery-and-ci"></a>
+
+### Blocked delivery <a id="blocked-delivery"></a>
+
+Fix change-caused failures. Retry an external failure after addressing the cause or once
+for a transient fault. If a required local check, review or assurance run remains unresolved,
+finish independent work and report the failed step, cause and next action under `Needs
+maintainer`. Keep any permitted handoff in a draft PR. Honor stricter stops, including
+the hidden-contract preflight stop. Do not push directly to the development line, mark a PR
+ready or merge while a required gate is unresolved. A merge request does not waive a gate
+or confer standing merge authority. [Remote CI](#remote-ci) distinguishes unobserved runs
+from known failures. The unattended runner retains its own gates.
 
 ### Direct development delivery
 
