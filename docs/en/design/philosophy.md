@@ -41,7 +41,12 @@ Arbitrary executor submissions inherit neither this context nor the submission s
 A single request may wait from pool A to B while another waits from B to A.
 Only the combined view shows the cycle. Each `ParRuntime` keeps an
 [executor wait report](../reference/diagnostics.md) across requests.
-A cycle identifies a risk even if those waits never overlapped.
+Tests can inspect the cycle to see which pools waited on each other. The waits may
+never have overlapped, so the report alone cannot justify rejecting a submission.
+
+An idle worker can become busy between a pool inspection and submission.
+The library can enforce a batch's `parallelism` limit because it controls the
+window slots and claims one before handing each element to the executor.
 
 ## Deliberate boundaries <a id="closing-principle"></a>
 

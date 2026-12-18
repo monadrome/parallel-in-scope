@@ -21,6 +21,9 @@
 4. **Stay close to JDK idioms.** The user's mental model comes from
    `ExecutorService`/`ListenableFuture`/`Stream`; the library only supplies the structured
    properties they lack, not a parallel universe.
+5. **Make unsafe concurrency patterns observable, explainable, and testable.** Base runtime
+   safety decisions on invariants the library can establish and preserve across all allowed
+   interleavings. Observing an idle worker does not reserve it for the next submission.
 
 ## 2. Derived core decisions
 

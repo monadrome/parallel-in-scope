@@ -99,7 +99,11 @@ for (Item item : items) {
 assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
 ```
 
-有环说明这些等待曾经出现过，未必同时发生。空报告也排除不了锁、直接提交或跨运行时的死锁。
+顺着环能看出哪些池子互相等待过。这些等待未必同时发生，所以不能单凭报告拒绝一次提交。
+空报告也排除不了锁、直接提交或跨运行时的死锁。
+
+刚才还空闲的线程，到提交时可能已经被别的任务占用了。前面抓取 URL 的例子里，
+库能保证 `parallelism(10)` 这个上限，是因为它自己管理窗口，每提交一个元素前先占一个名额。
 
 ## API 取舍 <a id="ideagraveyard"></a><a id="failure-policy"></a><a id="retry"></a>
 
