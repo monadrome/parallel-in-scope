@@ -34,8 +34,8 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
         ExecutorService pool = Executors.newFixedThreadPool(inputs.size() + 1);
         ParId id = ParId.of("ct012-entry");
         BlockingQueue<LogRecord> warnings = new LinkedBlockingQueue<>();
-        try (ParRuntime runtime = ParRuntime.builder().register(id, pool).build();
-                WaitCycleWarnings capture = WaitCycleWarnings.listen(warnings::add)) {
+        try (WaitCycleWarnings capture = WaitCycleWarnings.listen(warnings::add);
+                ParRuntime runtime = ParRuntime.builder().register(id, pool).build()) {
             Par par = runtime.par(id);
             TaskBatchResult<Integer> result = par.map(
                     inputs,
@@ -66,6 +66,10 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
 
 /** Captures cycle diagnostics on the library's JUL channel for the duration of one isolated test. */
 final class WaitCycleWarnings extends Handler implements AutoCloseable {
+    // Earlier runtimes may still deliver warnings after their tests return. A thread that
+    // predates this runtime cannot be one of its own diagnostic workers.
+    private final ImmutableSet<Thread> earlierThreads =
+            ImmutableSet.copyOf(Thread.getAllStackTraces().keySet());
     private final Logger logger = Logger.getLogger("io.github.monadrome.parallelinscope");
     private final Consumer<LogRecord> onWarning;
 
@@ -81,7 +85,7 @@ final class WaitCycleWarnings extends Handler implements AutoCloseable {
 
     @Override
     public void publish(LogRecord record) {
-        if (record.getMessage() != null && record.getMessage().contains("ParRuntime.executorWaitReport")) {
+        if (record.getLevel() == Level.WARNING && !earlierThreads.contains(Thread.currentThread())) {
             onWarning.accept(record);
         }
     }

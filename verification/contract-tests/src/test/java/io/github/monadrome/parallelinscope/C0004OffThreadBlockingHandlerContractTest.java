@@ -35,14 +35,14 @@ class C0004OffThreadBlockingHandlerContractTest {
         AtomicReference<Thread> publishing = new AtomicReference<>();
         BlockingQueue<LogRecord> delivered = new LinkedBlockingQueue<>();
 
-        try (ParRuntime runtime = ParRuntime.builder().register(id, pool).build();
-                WaitCycleWarnings capture = WaitCycleWarnings.listen(record -> {
+        try (WaitCycleWarnings capture = WaitCycleWarnings.listen(record -> {
                     publishing.set(Thread.currentThread());
                     started.countDown();
                     if (Uninterruptibles.awaitUninterruptibly(release, 30, TimeUnit.SECONDS)) {
                         delivered.add(record);
                     }
-                })) {
+                });
+                ParRuntime runtime = ParRuntime.builder().register(id, pool).build()) {
             Par par = runtime.par(id);
             Future<TaskBatchResult<Integer>> submission = caller.submit(() -> par.map(
                     List.of(1),
