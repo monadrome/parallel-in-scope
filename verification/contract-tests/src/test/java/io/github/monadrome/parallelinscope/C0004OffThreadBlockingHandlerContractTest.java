@@ -32,55 +32,68 @@ class C0004OffThreadBlockingHandlerContractTest {
         ExecutorService caller = Executors.newSingleThreadExecutor();
         ParId id = ParId.of("ct013-entry");
         CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch built = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<Thread> registering = new AtomicReference<>();
         AtomicReference<Thread> admitting = new AtomicReference<>();
         AtomicReference<Thread> publishing = new AtomicReference<>();
         BlockingQueue<LogRecord> delivered = new LinkedBlockingQueue<>();
 
         try (RuntimeWarnings capture = RuntimeWarnings.listen(record -> {
-                    publishing.set(Thread.currentThread());
-                    started.countDown();
-                    if (Uninterruptibles.awaitUninterruptibly(release, 30, TimeUnit.SECONDS)) {
-                        delivered.add(record);
-                    }
-                });
-                ParRuntime runtime = ParRuntime.builder()
+            publishing.set(Thread.currentThread());
+            started.countDown();
+            if (Uninterruptibles.awaitUninterruptibly(release, 30, TimeUnit.SECONDS)) {
+                delivered.add(record);
+            }
+        })) {
+            Future<TaskBatchResult<Integer>> submission = caller.submit(() -> {
+                registering.set(Thread.currentThread());
+                try (ParRuntime runtime = ParRuntime.builder()
                         .register(id, TtlExecutors.getTtlExecutorService(pool))
                         .build()) {
-            // Keep the handler blocked across both admissions and the report read.
-            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(publishing.get()).isNotSameAs(Thread.currentThread());
-            Par par = runtime.par(id);
-            Future<TaskBatchResult<Integer>> submission = caller.submit(() -> par.map(
-                    List.of(1),
-                    value -> {
-                        // The outer worker admits the nested wait that creates the cycle.
-                        admitting.set(Thread.currentThread());
-                        return par.map(
-                                        List.of(value),
-                                        item -> {
-                                            assertThat(runtime.executorWaitReport()
-                                                            .dependencies())
-                                                    .hasSize(1);
-                                            return item;
-                                        },
-                                        BatchOptions.inheritTimeout("inner"))
-                                .valuesOrThrow()
-                                .get(0);
-                    },
-                    BatchOptions.timeout("outer", Duration.ofSeconds(30))));
+                    built.countDown();
+                    assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+                    Par par = runtime.par(id);
+                    TaskBatchResult<Integer> result = par.map(
+                            List.of(1),
+                            value -> {
+                                // The outer worker admits the nested wait that creates the cycle.
+                                admitting.set(Thread.currentThread());
+                                return par.map(
+                                                List.of(value),
+                                                item -> {
+                                                    assertThat(runtime.executorWaitReport()
+                                                                    .dependencies())
+                                                            .hasSize(1);
+                                                    return item;
+                                                },
+                                                BatchOptions.inheritTimeout("inner"))
+                                        .valuesOrThrow()
+                                        .get(0);
+                            },
+                            BatchOptions.timeout("outer", Duration.ofSeconds(30)));
 
+                    ExecutorWaitReport report = runtime.executorWaitReport();
+                    assertThat(report.dependencies()).singleElement().satisfies(edge -> {
+                        assertThat(edge.from()).containsExactly(id);
+                        assertThat(edge.to()).containsExactly(id);
+                    });
+                    assertThat(report.cyclicComponents())
+                            .singleElement()
+                            .satisfies(
+                                    component -> assertThat(component.cycle()).containsExactly(ImmutableSet.of(id)));
+                    return result;
+                }
+            });
+
+            // Bound registration as well as execution while the handler is waiting for release.
+            assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(registering.get()).isNotNull();
+            assertThat(publishing.get()).isNotSameAs(registering.get());
+            assertThat(built.await(3, TimeUnit.SECONDS)).isTrue();
             TaskBatchResult<Integer> result = submission.get(10, TimeUnit.SECONDS);
             assertThat(result.termination().successful()).isTrue();
             assertThat(result.valuesOrThrow()).containsExactly(1);
-            ExecutorWaitReport report = runtime.executorWaitReport();
-            assertThat(report.dependencies()).singleElement().satisfies(edge -> {
-                assertThat(edge.from()).containsExactly(id);
-                assertThat(edge.to()).containsExactly(id);
-            });
-            assertThat(report.cyclicComponents())
-                    .singleElement()
-                    .satisfies(component -> assertThat(component.cycle()).containsExactly(ImmutableSet.of(id)));
             assertThat(admitting.get()).isNotNull();
             assertThat(publishing.get()).isNotNull();
             assertThat(publishing.get()).isNotSameAs(admitting.get());

@@ -118,6 +118,36 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
                             tuple(ImmutableSet.of(a), ImmutableSet.of(b)),
                             tuple(ImmutableSet.of(b), ImmutableSet.of(c)));
             assertThat(report.cyclicComponents()).isEmpty();
+
+            // Start a separate request so the opaque worker can pick up the return edge.
+            TaskBatchResult<Integer> closing = runtime.par(c)
+                    .map(
+                            List.of(2),
+                            value -> runtime.par(a)
+                                    .map(List.of(value), item -> item, BatchOptions.inheritTimeout("opaque-target"))
+                                    .valuesOrThrow()
+                                    .get(0),
+                            BatchOptions.timeout("return", Duration.ofSeconds(30)));
+            assertThat(closing.valuesOrThrow()).containsExactly(2);
+            ExecutorWaitReport cycle = runtime.executorWaitReport();
+            assertThat(cycle.dependencies())
+                    .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+                    .containsExactlyInAnyOrder(
+                            tuple(ImmutableSet.of(a), ImmutableSet.of(b)),
+                            tuple(ImmutableSet.of(b), ImmutableSet.of(c)),
+                            tuple(ImmutableSet.of(c), ImmutableSet.of(a)));
+            assertThat(cycle.cyclicComponents()).singleElement().satisfies(component -> {
+                assertThat(component.members())
+                        .containsExactly(ImmutableSet.of(a), ImmutableSet.of(b), ImmutableSet.of(c));
+                // The cycle can start at any member but must follow the directed edges.
+                assertThat(component.cycle())
+                        .isIn(
+                                List.of(ImmutableSet.of(a), ImmutableSet.of(b), ImmutableSet.of(c)),
+                                List.of(ImmutableSet.of(b), ImmutableSet.of(c), ImmutableSet.of(a)),
+                                List.of(ImmutableSet.of(c), ImmutableSet.of(a), ImmutableSet.of(b)));
+            });
+            assertThat(report.dependencies()).hasSize(2);
+            assertThat(report.cyclicComponents()).isEmpty();
             assertThat(warnings.poll(1, TimeUnit.SECONDS)).isNull();
         } finally {
             handoff.shutdownNow();
@@ -129,10 +159,6 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
 
 /** Captures runtime diagnostics through the suite's JUL provider during one isolated test. */
 final class RuntimeWarnings extends Handler implements AutoCloseable {
-    // Ignore late deliveries from earlier runtimes, but keep synchronous calls on the test thread visible.
-    private final Thread registering = Thread.currentThread();
-    private final ImmutableSet<Thread> earlierThreads =
-            ImmutableSet.copyOf(Thread.getAllStackTraces().keySet());
     private final Logger logger = Logger.getLogger("io.github.monadrome.parallelinscope");
     private final Consumer<LogRecord> onWarning;
 
@@ -148,8 +174,7 @@ final class RuntimeWarnings extends Handler implements AutoCloseable {
 
     @Override
     public void publish(LogRecord record) {
-        Thread publisher = Thread.currentThread();
-        if (record.getLevel() == Level.WARNING && (publisher == registering || !earlierThreads.contains(publisher))) {
+        if (record.getLevel() == Level.WARNING) {
             onWarning.accept(record);
         }
     }
