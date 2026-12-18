@@ -31,7 +31,7 @@ def route_targets(text: str) -> dict[PurePosixPath, str]:
     return targets
 
 
-def route_tables(text: str) -> dict[str, dict[PurePosixPath, str]]:
+def route_tables(text: str, errors: list[str]) -> dict[str, dict[PurePosixPath, str]]:
     tables = {"Live contracts": {}, "In-flight proposals": {}}
     section = None
     for _, line in unfenced_lines(text):
@@ -39,7 +39,15 @@ def route_tables(text: str) -> dict[str, dict[PurePosixPath, str]]:
             section = line[3:].strip()
         elif section in tables and line.startswith("|"):
             document_column = INLINE_CODE_RE.sub("", line.split("|", 2)[1])
-            tables[section].update(route_targets(document_column))
+            targets = route_targets(document_column)
+            if section == "In-flight proposals" and targets:
+                if len(LINK_RE.findall(document_column)) != 1:
+                    errors.append("design/AGENTS.md: expected one proposal link per row")
+                if not line.split("|", 2)[-1].strip(" |\t"):
+                    errors.append("design/AGENTS.md: empty summary for proposal")
+                for target in targets.keys() & tables[section].keys():
+                    errors.append(f"design/AGENTS.md: duplicate route for {target}")
+            tables[section].update(targets)
     return tables
 
 
@@ -167,13 +175,13 @@ def check_adr_ids() -> list[str]:
 def main() -> int:
     text = ROUTE_DOC.read_text(encoding="utf-8")
     targets = route_targets(text)
-    tables = route_tables(text)
+    errors = []
+    tables = route_tables(text, errors)
     live_documents = {PurePosixPath(name) for name in tracked_live_documents()}
     proposal_documents = {
         PurePosixPath("proposal") / path.relative_to(ROOT / "design" / "proposal").as_posix()
         for path in (ROOT / "design" / "proposal").rglob("*.md")
     }
-    errors = []
     errors.extend(check_adr_ids())
     for target, raw in sorted(targets.items()):
         if not (ROUTE_DOC.parent / Path(*target.parts)).exists():

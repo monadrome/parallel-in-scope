@@ -5,7 +5,7 @@ The surface is every public and protected member of every public type, nested ty
 included, read from `javap -protected -v` over two compiled class trees: the pull
 request's merge base and its head. Each member becomes one normalized line, so member
 order and classfile noise never register; a changed signature is a removed line plus an
-added line. Removed lines fail the check unless the same pull request changes
+added line. Removed lines fail the check unless the same pull request adds visible text to Unreleased in
 CHANGELOG.md, whose Unreleased section carries each breaking change with its migration
 action. Added lines are listed, never fatal.
 
@@ -26,6 +26,9 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from proposal_md import unfenced_lines  # noqa: E402
+
 CHANGELOG = "CHANGELOG.md"
 SYNTHETIC_CLASS_RE = re.compile(r"\$\d")
 SKIPPED_CLASS_FILES = frozenset({"package-info.class", "module-info.class"})
@@ -239,8 +242,19 @@ def changed_paths(base: str) -> set[str]:
     return {path for path in listing.decode("utf-8", "replace").split("\0") if path}
 
 
-def exists_at_head(path: str) -> bool:
-    return subprocess.run(["git", "cat-file", "-e", f"HEAD:{path}"], cwd=ROOT, capture_output=True).returncode == 0
+def unreleased(revision: str) -> set[str]:
+    if not git("ls-tree", revision, "--", CHANGELOG):
+        return set()
+    active = False
+    entries = set()
+    for _, line in unfenced_lines(git("show", f"{revision}:{CHANGELOG}").decode()):
+        if re.match(r"^ {0,3}#{1,2}\s", line):
+            active = line.strip() == "## [Unreleased]"
+        elif active and not line.lstrip().startswith("#"):
+            content = " ".join(line.split())
+            if re.search(r"\w", content):
+                entries.add(content)
+    return entries
 
 
 @dataclasses.dataclass
@@ -311,10 +325,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         base = resolve_commit(args.base)
         changed = changed_paths(base)
         removed, added = diff(extract(args.base_classes), extract(args.head_classes))
-    except ApiSurfaceError as error:
+        documented = set()
+        if removed and CHANGELOG in changed and unreleased("HEAD") - unreleased(base):
+            documented.add(CHANGELOG)
+    except (ApiSurfaceError, UnicodeError) as error:
         print(f"API surface check could not run: {error}", file=sys.stderr)
         return 2
-    documented = {CHANGELOG} if CHANGELOG in changed and exists_at_head(CHANGELOG) else set()
     verdict = evaluate(removed, (CHANGELOG,), documented)
     publish(render(base, removed, added, verdict))
     return 0 if verdict.passed else 1

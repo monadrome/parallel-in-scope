@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Check ADR metadata fields and required sections."""
 
+from datetime import date as calendar_date
 from pathlib import Path
 import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from proposal_md import unfenced_lines  # noqa: E402
+
 ADR_ROOT = ROOT / "adr"
 
 STATUSES = {"Proposed", "Accepted", "Deprecated", "Superseded"}
@@ -21,13 +25,19 @@ HEADER_LINES = 40
 
 def check_document(path: Path) -> list[str]:
     errors = []
-    lines = path.read_text(encoding="utf-8").splitlines()
+    if not re.fullmatch(r"[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md", path.name):
+        errors.append(f"adr/{path.name}: invalid ADR filename")
+    lines = list(unfenced_lines(path.read_text(encoding="utf-8")))
     fields = {}
-    for line in lines[:HEADER_LINES]:
+    for number, line in lines:
+        if number > HEADER_LINES:
+            break
         if line.startswith(">") or line.startswith("## "):
             break
         match = FIELD_RE.match(line)
         if match:
+            if match.group(1) in fields:
+                errors.append(f"adr/{path.name}: duplicate {match.group(1)}")
             fields.setdefault(match.group(1), match.group(2).strip())
     for field in REQUIRED_FIELDS:
         if field not in fields:
@@ -38,24 +48,58 @@ def check_document(path: Path) -> list[str]:
     date = fields.get("Date")
     if date is not None and not DATE_RE.match(date):
         errors.append(f"adr/{path.name}: Date is not YYYY-MM-DD: {date}")
+    elif date:
+        try:
+            calendar_date.fromisoformat(date)
+        except ValueError:
+            errors.append(f"adr/{path.name}: invalid date: {date}")
+    if "Partially superseded by" in fields and status != "Accepted":
+        errors.append(f"adr/{path.name}: a partially superseded ADR must be Accepted")
     stability = fields.get("Stability")
     if stability is not None and stability not in STABILITIES:
         errors.append(f"adr/{path.name}: invalid Stability: {stability}")
     category = fields.get("Category")
     if category is not None and category not in CATEGORIES:
         errors.append(f"adr/{path.name}: invalid Category: {category}")
-    sections = {match.group(1) for line in lines if (match := SECTION_RE.match(line))}
+    sections = {}
+    current = None
+    for _, line in lines:
+        if match := SECTION_RE.match(line):
+            current = match.group(1)
+            if current in REQUIRED_SECTIONS and current in sections:
+                errors.append(f"adr/{path.name}: duplicate section: {current}")
+            sections[current] = False
+        elif current and line.strip() and not line.lstrip().startswith("#"):
+            sections[current] = True
     for section in REQUIRED_SECTIONS:
         if section not in sections:
             errors.append(f"adr/{path.name}: missing required section: {section}")
+        elif not sections[section]:
+            errors.append(f"adr/{path.name}: empty section: {section}")
     return errors
+
+
+def successor_errors(records):
+    """An ADR replacing an active record must be newer and linked from the old header."""
+    for name, text in records.items():
+        for field in re.findall(r"(?m)^- Supersedes: (.*(?:\n  .*)*)", text):
+            for target in re.findall(r"\]\(([0-9]{4}-[^)]+\.md)\)", field):
+                if target >= name or target not in records:
+                    yield f"adr/{name}: invalid superseded record {target}"
+                elif not any(name in ref for ref in re.findall(
+                        r"(?m)^- (?:Partially superseded by|Superseded by): (.*(?:\n  .*)*)", records[target])):
+                    yield f"adr/{target}: missing reverse successor link to {name}"
 
 
 def main() -> int:
     errors = []
+    records = {}
     if ADR_ROOT.is_dir():
-        for document in sorted(ADR_ROOT.glob("[0-9][0-9][0-9][0-9]-*.md")):
-            errors.extend(check_document(document))
+        for document in sorted(ADR_ROOT.glob("*.md")):
+            if document.name != "AGENTS.md":
+                errors.extend(check_document(document))
+                records[document.name] = document.read_text(encoding="utf-8").split("\n## ", 1)[0]
+        errors.extend(successor_errors(records))
     if errors:
         print("ADR conformance failed:", file=sys.stderr)
         print("\n".join(f"- {error}" for error in errors), file=sys.stderr)

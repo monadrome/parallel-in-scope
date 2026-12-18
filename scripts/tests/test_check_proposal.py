@@ -27,6 +27,14 @@ class ProposalConformanceTest(GateCase):
     def prepare(self):
         (self.root / "design" / "proposal").mkdir(parents=True)
 
+    def test_header_status_is_forbidden_but_examples_are_allowed(self):
+        for field in ("- Status: Accepted", "---\nstatus: Draft\n---", "**Status**: draft"):
+            with self.subTest(field=field):
+                self.write("design/proposal/P0001-title.md", field + "\n" + VALID_EN)
+                self.assertIn("status", self.check().stderr)
+        self.write("design/proposal/P0001-title.md", "```\nStatus: example\n```\n" + VALID_EN)
+        self.assertEqual(self.check().returncode, 0)
+
     def test_valid_proposal_passes_and_reports_line_counts(self):
         self.write("design/proposal/P0001-title.md", VALID)
         result = self.check()

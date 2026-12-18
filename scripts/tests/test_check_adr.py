@@ -21,11 +21,19 @@ VALID = """# ADR 0001: Title
 
 ## Context
 
+Example content.
+
 ## Decision
+
+Example content.
 
 ## Alternatives Considered
 
+Example content.
+
 ## Consequences
+
+Example content.
 """
 
 
@@ -36,6 +44,7 @@ class AdrConformanceTest(unittest.TestCase):
         self.root = Path(self.temporary.name)
         (self.root / "scripts").mkdir()
         (self.root / "adr").mkdir()
+        shutil.copyfile(SCRIPT.with_name("proposal_md.py"), self.root / "scripts/proposal_md.py")
         shutil.copyfile(SCRIPT, self.root / "scripts" / SCRIPT.name)
 
     def write(self, name, text):
@@ -44,6 +53,22 @@ class AdrConformanceTest(unittest.TestCase):
     def check(self):
         return subprocess.run([sys.executable, "scripts/check-adr.py"], cwd=self.root,
                               capture_output=True, text=True)
+
+    def test_real_calendar_unique_headers_and_filename(self):
+        self.write("0002-Bad_name.md", VALID)
+        self.write("0003-bad.md", VALID.replace("2026-01-01", "2026-02-30")
+                   .replace("- Status:", "- Status: Accepted\n- Status:"))
+        errors = self.check().stderr
+        for issue in ("filename", "invalid date", "duplicate Status"):
+            self.assertIn(issue, errors)
+
+    def test_older_record_links_to_successor(self):
+        earlier = "0001-older.md"
+        self.write(earlier, VALID)
+        self.write("0002-new.md", VALID.replace("Supersedes: None", f"Supersedes: [earlier]({earlier})"))
+        self.assertIn("missing reverse", self.check().stderr)
+        self.write(earlier, VALID.replace("## Context", "- Partially superseded by: [new](0002-new.md)\n## Context"))
+        self.assertEqual(self.check().returncode, 0)
 
     def test_valid_record_passes(self):
         self.write("0001-title.md", VALID)

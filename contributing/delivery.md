@@ -103,6 +103,9 @@ Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes
 - Deliver maintained documentation and in-flight proposals. Before landing or retiring
   proposals or committing or deleting analysis, follow [documentation maintenance](documentation.md)
   and `design/proposal-lifecycle.md` for draft authorization, harvesting and deferred questions.
+- Run the [static policy checks](../verification/static-policy.md) on the committed
+  range. Use the direct route check before direct agent delivery. Review the reported
+  paths against all applicable routes.
 - Inspect the exact committed tree after the initial commit. Documentation-only changes use
   Local Verification. Fix failures in follow-up commits and rerun affected jobs before push.
   Remote workflows still apply.

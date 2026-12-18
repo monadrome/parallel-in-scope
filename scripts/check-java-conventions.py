@@ -251,16 +251,16 @@ def starts_with_code_identifier(message: str) -> bool:
     token = LEADING_IDENTIFIER.match(message)
     if not token:
         return False
-    return bool(CODE_IDENTIFIER.match(token.group())) or bool(FOLLOWED_BY_QUOTE.match(message, token.end()))
+    return bool(CODE_IDENTIFIER.match(token.group().rstrip("."))) or bool(FOLLOWED_BY_QUOTE.match(message, token.end()))
 
 
-def message_problems(message: str) -> list[str]:
+def message_problems(message: str, guava: bool = True) -> list[str]:
     problems = []
     if message.rstrip().endswith("."):
         problems.append("ends with a period")
     if message[:1].isupper() and not starts_with_code_identifier(message):
         problems.append("starts uppercase without a leading code identifier")
-    if BAD_PLACEHOLDER.search(message):
+    if guava and BAD_PLACEHOLDER.search(message):
         problems.append("uses a % sequence other than %s, which Guava lenientFormat prints verbatim")
     return problems
 
@@ -290,14 +290,22 @@ def decode_literal(text: str) -> str:
     return "".join(out)
 
 
+EXCEPTION_CALL = re.compile(r"\bthrow\s+new\s+(?:[\w$]+\.)*(?P<name>[\w$]*Exception)\s*\(")
+
+
 def check_messages(path: str, source: Source) -> Iterator[Violation]:
-    for match in MESSAGE_CALL.finditer(source.code):
+    yield from message_findings(path, source, MESSAGE_CALL, True)
+    yield from message_findings(path, source, EXCEPTION_CALL, False)
+
+
+def message_findings(path: str, source: Source, pattern: re.Pattern, guava: bool) -> Iterator[Violation]:
+    for match in pattern.finditer(source.code):
         open_index = match.end() - 1
         close_index = matching_paren(source.code, open_index)
         if close_index < 0:
             continue
         arguments = split_arguments(source.code, open_index, close_index)
-        position = MESSAGE_CALLS[match["name"]]
+        position = MESSAGE_CALLS[match["name"]] if guava else 0
         if len(arguments) <= position:
             continue
         start, end = arguments[position]
@@ -307,7 +315,7 @@ def check_messages(path: str, source: Source) -> Iterator[Violation]:
         raw = "".join(parts)
         message = decode_literal(raw)
         first = skip_space(source.text, start, end)
-        for problem in message_problems(message):
+        for problem in message_problems(message, guava):
             yield Violation(
                 path, source.line_of(first), "R2", f'{match["name"]} message "{raw}" {problem}',
                 f'{match["name"]}:{normalize(source.text[start:end])}:{problem}',

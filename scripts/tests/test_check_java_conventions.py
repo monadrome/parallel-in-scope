@@ -72,6 +72,12 @@ class TreeTest(unittest.TestCase):
 
 
 class RuleTest(unittest.TestCase):
+    def test_literal_exception_casing_without_guava_format_rules(self):
+        invalid = violations_in(java_class('void f(){throw new IllegalArgumentException("Invalid.");}'))
+        self.assertEqual([item.rule for item in invalid], ["R2", "R2"])
+        valid = violations_in(java_class('void f(){throw new IllegalStateException("over 50%");}'))
+        self.assertEqual(valid, [])
+
     def test_the_clean_fixture_has_no_violations(self):
         self.assertEqual(conventions.scan(FIXTURES / "clean"), [])
 

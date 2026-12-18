@@ -1,0 +1,414 @@
+import com.sun.source.doctree.DocTree;
+import com.sun.source.doctree.UnknownBlockTagTree;
+import com.sun.source.tree.*;
+import com.sun.source.util.*;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
+import javax.lang.model.element.*;
+import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.Elements;
+import javax.lang.model.util.Types;
+import javax.tools.*;
+
+/** Run on the build JDK. Parse standalone consumers without putting their dependencies in core. */
+final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
+    private static final String ROOT = "io.github.monadrome.parallelinscope";
+    private static final String LOGGER = "org.slf4j.Logger";
+    private static final Set<String> LOG_API = Set.of(LOGGER, "org.slf4j.LoggerFactory");
+    private final DocTrees trees;
+    private final Elements elements;
+    private final Types types;
+    private final Path root;
+    private final boolean core;
+    private final boolean preview;
+    private final String base;
+    private final Set<TypeElement> loggers = new HashSet<>();
+    private final Set<String> mains = new TreeSet<>();
+    private int failures;
+
+    private CheckJavaPolicy(JavacTask task, Path root, boolean core, boolean preview, String base) {
+        trees = DocTrees.instance(task);
+        elements = task.getElements();
+        types = task.getTypes();
+        this.root = root;
+        this.core = core;
+        this.preview = preview;
+        this.base = base;
+    }
+
+    private CompilationUnitTree unit() {
+        return getCurrentPath().getCompilationUnit();
+    }
+
+    private Path file() {
+        return root.relativize(Path.of(unit().getSourceFile().toUri()));
+    }
+
+    private void fail(String message) {
+        long offset = trees.getSourcePositions().getStartPosition(unit(), getCurrentPath().getLeaf());
+        System.err.printf("%s:%d: %s%n", file(), unit().getLineMap().getLineNumber(offset), message);
+        failures++;
+    }
+
+    private Element symbol() {
+        return trees.getElement(getCurrentPath());
+    }
+
+    private void documentation() {
+        var doc = trees.getDocCommentTree(getCurrentPath());
+        if (doc == null) return;
+        for (var tag : doc.getBlockTags()) {
+            if (tag.getKind() == DocTree.Kind.AUTHOR || (preview && tag.getKind() == DocTree.Kind.SINCE)) {
+                fail("forbidden Javadoc tag " + tag.getKind());
+            }
+            if (tag instanceof UnknownBlockTagTree extra && extra.getTagName().equals("implNote")) {
+                fail("register @implNote in the Javadoc build before enabling it");
+            }
+        }
+    }
+
+    @Override public Void visitCompilationUnit(CompilationUnitTree tree, Void unused) {
+        String pkg = String.valueOf(tree.getPackageName());
+        Path path = file();
+        if (core) {
+            if (!pkg.equals(ROOT) || !path.getParent().equals(Path.of("core/src/main/java", ROOT.replace('.', '/')))) {
+                fail("core sources must share the root package and directory");
+            }
+            if (path.endsWith("package-info.java") && elements.getPackageElement(ROOT).getAnnotationMirrors()
+                    .stream().noneMatch(a -> a.getAnnotationType().toString().equals("org.jspecify.annotations.NullMarked"))) {
+                fail("missing JSpecify @NullMarked");
+            }
+        } else if (path.startsWith("demo") || path.startsWith("integrations")) {
+            String prefix = path.getName(0).toString();
+            if (!pkg.equals(prefix) && !pkg.startsWith(prefix + ".")) fail("expected " + prefix + " package");
+            if (path.startsWith("demo/src/test/java/demo/article") && !pkg.equals("demo.article")) {
+                fail("article tests belong in demo.article");
+            }
+        }
+        return super.visitCompilationUnit(tree, unused);
+    }
+
+    @Override public Void visitClass(ClassTree tree, Void unused) {
+        documentation();
+        String name = tree.getSimpleName().toString();
+        if (core) {
+            TypeElement type = (TypeElement) symbol();
+            if (name.equals("TaskId")) {
+                var nested = new HashSet<String>();
+                for (Element child : type.getEnclosedElements()) {
+                    if (child.getKind() == ElementKind.CONSTRUCTOR && !child.getModifiers().contains(Modifier.PRIVATE)) {
+                        fail("TaskId constructor must remain private");
+                    }
+                    if (child instanceof TypeElement sub && types.isSubtype(sub.asType(), type.asType())) {
+                        nested.add(sub.getSimpleName().toString());
+                        if (!sub.getModifiers().contains(Modifier.FINAL)) fail("TaskId kinds must be final");
+                    }
+                }
+                if (!nested.equals(Set.of("Unit", "GroupRun"))) fail("TaskId kinds must remain disjoint");
+            }
+            if (name.endsWith("Scope") && type.getModifiers().contains(Modifier.PUBLIC)
+                    && !types.isSubtype(type.asType(), elements.getTypeElement("java.lang.AutoCloseable").asType())) {
+                fail("public Scope must be closeable");
+            }
+            if (Set.of("TaskOptions", "BatchOptions").contains(name)
+                    && (!type.getModifiers().contains(Modifier.FINAL) || !type.getInterfaces().isEmpty()
+                    || !type.getSuperclass().toString().equals("java.lang.Object"))) {
+                fail("options must be final independent products");
+            }
+        } else if (getCurrentPath().getParentPath().getLeaf() instanceof CompilationUnitTree
+                && file().toString().contains("/src/test/") && !file().endsWith(name + ".java")
+                && tree.getMembers().stream().anyMatch(m -> m instanceof MethodTree method
+                    && method.getModifiers().getAnnotations().stream().anyMatch(a ->
+                    a.getAnnotationType().toString().matches("(.+\\.)?(Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)")))) {
+            fail("top-level test name must match file: " + name);
+        }
+        return super.visitClass(tree, unused);
+    }
+
+    @Override public Void visitVariable(VariableTree tree, Void unused) {
+        documentation();
+        if (core) {
+            Element variable = symbol();
+            if (variable.getKind() == ElementKind.LOCAL_VARIABLE || variable.getKind() == ElementKind.RESOURCE_VARIABLE) {
+                if (variable.asType().getAnnotationMirrors().stream().anyMatch(a ->
+                        a.getAnnotationType().toString().equals("org.jspecify.annotations.Nullable"))) {
+                    fail("avoid @Nullable on a local variable");
+                }
+            }
+            if (variable.getKind().isField() && !variable.getModifiers().contains(Modifier.STATIC)) {
+                String owner = variable.getEnclosingElement().getSimpleName().toString();
+                String name = variable.getSimpleName().toString();
+                if (Set.of("BatchOptions", "TaskOptions", "TaskKey").contains(owner)
+                        && !variable.getModifiers().contains(Modifier.FINAL)) fail("immutable fields required in " + owner);
+                if (owner.equals("TaskKey") && !(name.equals("name") && variable.asType().toString().equals("java.lang.String"))) {
+                    fail("TaskKey stores only the diagnostic name");
+                }
+                if (owner.equals("TaskNode") && name.equals("id")
+                        && !variable.asType().toString().equals(ROOT + ".TaskId.Unit")) fail("graph requires a unit id");
+                if (Set.of("TaskOptions", "BatchOptions").contains(owner)
+                        && Set.of("role", "rejectEnqueue", "listeners").contains(name)) fail("forbidden option field");
+            }
+            if (variable.getKind().isField() && variable.asType().toString().equals(LOGGER)) {
+                if (!variable.getModifiers().containsAll(Set.of(Modifier.STATIC, Modifier.FINAL))
+                        || !(tree.getInitializer() instanceof MethodInvocationTree call)
+                        || !call.getMethodSelect().toString().endsWith("getLogger")) fail("use a single class logger");
+            }
+        }
+        return super.visitVariable(tree, unused);
+    }
+
+    @Override public Void visitAnnotation(AnnotationTree tree, Void unused) {
+        if (core && tree.getAnnotationType().toString().matches("(.+\\.)?Nullable")
+                && !String.valueOf(trees.getElement(new TreePath(getCurrentPath(), tree.getAnnotationType())))
+                    .equals("org.jspecify.annotations.Nullable")) fail("use JSpecify @Nullable");
+        return super.visitAnnotation(tree, unused);
+    }
+
+    // Consult the old file only for candidate violations. An edit to the method ends its exemption.
+    private boolean unchanged(Tree tree) {
+        if (base.equals("-")) return false;
+        try {
+            Process git = new ProcessBuilder("git", "show", base + ":" + file())
+                    .directory(root.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            String old = new String(git.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (git.waitFor() != 0) return false;
+            var positions = trees.getSourcePositions();
+            int start = (int) positions.getStartPosition(unit(), tree);
+            int end = (int) positions.getEndPosition(unit(), tree);
+            String declaration = unit().getSourceFile().getCharContent(false).subSequence(start, end).toString();
+            return old.contains(declaration);
+        } catch (IOException | InterruptedException ex) {
+            throw new IllegalStateException("cannot compare " + file(), ex);
+        }
+    }
+
+    private boolean overrides(ExecutableElement method, TypeElement owner) {
+        for (TypeMirror parent : types.directSupertypes(owner.asType())) {
+            for (Element member : elements.getAllMembers((TypeElement) types.asElement(parent))) {
+                if (member instanceof ExecutableElement inherited && elements.overrides(method, inherited, owner)) return true;
+            }
+        }
+        return false;
+    }
+
+    @Override public Void visitMethod(MethodTree tree, Void unused) {
+        documentation();
+        String name = tree.getName().toString();
+        if (core && symbol() instanceof ExecutableElement method) {
+            var owner = (TypeElement) method.getEnclosingElement();
+            if (name.matches("(get|is)[A-Z].*") && method.getParameters().isEmpty() && !overrides(method, owner) && !unchanged(tree)) {
+                fail("use bare accessor for " + name);
+            }
+            if (method.getModifiers().contains(Modifier.PUBLIC)) checkApi(owner.getSimpleName().toString(), method);
+        }
+        if (file().startsWith("demo/src/main") && name.equals("main") && tree.getParameters().size() == 1
+                && tree.getModifiers().getFlags().containsAll(Set.of(Modifier.STATIC, Modifier.PUBLIC))
+                && tree.getReturnType().toString().equals("void")
+                && tree.getParameters().getFirst().getType().toString().matches("(java\\.lang\\.)?String\\[\\]")) {
+            mains.add(treePathName());
+        }
+        return super.visitMethod(tree, unused);
+    }
+
+    private String treePathName() {
+        var names = new ArrayDeque<String>();
+        for (Tree tree : getCurrentPath()) if (tree instanceof ClassTree type) names.addFirst(type.getSimpleName().toString());
+        return unit().getPackageName() + "." + String.join("$", names);
+    }
+
+    private void checkApi(String owner, ExecutableElement method) {
+        String name = method.getSimpleName().toString();
+        if (name.equals("rejectEnqueue") || name.equals("runOnCallerThread")) fail("executor owns admission");
+        if (owner.equals("TaskKey") && Set.of("equals", "hashCode").contains(name)) fail("keys require object identity");
+        if (owner.equals("TaskOptions") && !Set.of("timeout", "inheritTimeout").contains(name)) fail("unexpected task option");
+        if (owner.equals("GroupStart") && Set.of("parallelism", "combine", "combineValues").contains(name)
+                || owner.equals("GroupStep") && Set.of("parallelism", "closeGrace", "cancelOn").contains(name)
+                || owner.equals("CombinedGroupStep") && !name.equals("runAll")) fail("invalid group stage " + name);
+        for (var param : method.getParameters()) {
+            String type = types.erasure(param.asType()).toString();
+            if (type.equals(ROOT + ".BatchOptions") && !(owner.equals("Par") && Set.of("map", "mapAndCombine", "raceK").contains(name))
+                    || type.equals(ROOT + ".TaskOptions") && !Set.of("par", "combine", "combineValues").contains(name)) {
+                fail("wrong option role on " + method);
+            }
+        }
+        if (owner.contains("Group") && method.getReturnType().toString().contains("TaskBatchResult<java.lang.Object>")) {
+            fail("group cannot expose a homogeneous Object batch");
+        }
+    }
+
+    private void checkLogging(Element element) {
+        if (!(element instanceof TypeElement type)) return;
+        String name = type.getQualifiedName().toString();
+        if (name.startsWith("java.util.logging.") || name.startsWith("org.slf4j.") && !LOG_API.contains(name)) {
+            fail("only classic SLF4J logging is supported: " + name);
+        }
+    }
+
+    @Override public Void visitIdentifier(IdentifierTree tree, Void unused) {
+        if (core) checkLogging(symbol());
+        return super.visitIdentifier(tree, unused);
+    }
+
+    @Override public Void visitMemberSelect(MemberSelectTree tree, Void unused) {
+        if (core) checkLogging(symbol());
+        return super.visitMemberSelect(tree, unused);
+    }
+
+    @Override public Void visitMethodInvocation(MethodInvocationTree tree, Void unused) {
+        if (core && symbol() instanceof ExecutableElement called) {
+            String owner = called.getEnclosingElement().toString();
+            String name = called.getSimpleName().toString();
+            if (owner.equals("org.slf4j.LoggerFactory") && name.equals("getLogger")) {
+                TypeElement enclosing = trees.getScope(getCurrentPath()).getEnclosingClass();
+                var arg = tree.getArguments().getFirst();
+                if (!(arg instanceof MemberSelectTree literal) || !literal.getIdentifier().contentEquals("class")
+                        || !enclosing.equals(trees.getElement(TreePath.getPath(unit(), literal.getExpression())))
+                        || !loggers.add(enclosing)) fail("expected one LoggerFactory.getLogger(Owner.class)");
+            } else if (owner.startsWith("org.slf4j.") && (!owner.equals(LOGGER)
+                    || !name.matches("(trace|debug|info|warn|error|is(Trace|Debug|Info|Warn|Error)Enabled|getName)")
+                    || called.getParameters().stream().anyMatch(p -> p.asType().toString().equals("org.slf4j.Marker")))) {
+                fail("only classic SLF4J methods are permitted");
+            }
+            if (enclosingMethod().equals("phase") && treePathName().endsWith(".ExecutionPhaseHintFuture")
+                    && Set.of("interrupted", "isInterrupted", "get", "await", "join", "sleep").contains(name)
+                    && (owner.equals("java.lang.Thread") || owner.startsWith("java.util.concurrent.Future"))) {
+                fail("phase must not inspect interruption or wait");
+            }
+        } else if (!core && file().toString().endsWith("LincheckTest.java")
+                && tree.getMethodSelect().toString().endsWith("runConcurrentTest")
+                && (tree.getArguments().size() < 3 || !tree.getArguments().get(0).toString().equals("LincheckModels.INVOCATIONS")
+                || !tree.getArguments().get(1).toString().startsWith("LincheckModels."))) {
+            fail("use shared LincheckModels settings");
+        }
+        return super.visitMethodInvocation(tree, unused);
+    }
+
+    private String enclosingMethod() {
+        for (Tree t : getCurrentPath()) if (t instanceof MethodTree m) return m.getName().toString();
+        return "";
+    }
+
+    @Override public Void visitNewClass(NewClassTree tree, Void unused) {
+        if (!core && file().toString().endsWith("LincheckTest.java")
+                && tree.getIdentifier().toString().matches("(.+\\.)?LincheckSettings")) {
+            fail("construct settings only in LincheckModels");
+        }
+        return super.visitNewClass(tree, unused);
+    }
+
+    private static int inspect(Path root, List<Path> sources, String cp, boolean core, boolean preview, String base)
+            throws IOException {
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        var diagnostics = new DiagnosticCollector<JavaFileObject>();
+        try (var files = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
+            var task = (JavacTask) compiler.getTask(null, files, diagnostics,
+                    List.of("-proc:none", "-classpath", cp, "-Xlint:none"), null, files.getJavaFileObjectsFromPaths(sources));
+            var units = task.parse();
+            if (core) task.analyze();
+            for (var diagnostic : diagnostics.getDiagnostics()) {
+                if (diagnostic.getKind() == Diagnostic.Kind.ERROR) {
+                    throw new IOException("cannot inspect sources: " + diagnostic);
+                }
+            }
+            var scan = new CheckJavaPolicy(task, root, core, preview, base);
+            for (var unit : units) scan.scan(unit, null);
+            if (!scan.mains.isEmpty()) {
+                String script = Files.readString(root.resolve("demo/scripts/run-demos.sh"));
+                for (String main : scan.mains) {
+                    if (!script.contains("-Dexec.mainClass=" + main)) {
+                        System.err.println("demo/scripts/run-demos.sh: missing " + main);
+                        scan.failures++;
+                    }
+                }
+            }
+            return scan.failures;
+        }
+    }
+
+    // Compare compiler trees, including bodies, so a comment edit cannot trigger a
+    // code-only route and an edit inside an existing synchronized block can.
+    private static class RouteScanner extends TreeScanner<Void, Void> {
+        final List<String> primitives = new ArrayList<>();
+        final List<String> assertions = new ArrayList<>();
+
+        @Override public Void visitSynchronized(SynchronizedTree tree, Void p) {
+            primitives.add(tree.toString());
+            return super.visitSynchronized(tree, p);
+        }
+
+        @Override public Void visitMethod(MethodTree tree, Void p) {
+            if (tree.getModifiers().getFlags().contains(Modifier.SYNCHRONIZED)) primitives.add(tree.toString());
+            return super.visitMethod(tree, p);
+        }
+
+        @Override public Void visitMemberReference(MemberReferenceTree tree, Void p) {
+            if (tree.getName().contentEquals("interrupt")) primitives.add(tree.toString());
+            return super.visitMemberReference(tree, p);
+        }
+
+        @Override public Void visitMethodInvocation(MethodInvocationTree tree, Void p) {
+            String name = tree.getMethodSelect() instanceof MemberSelectTree select
+                    ? select.getIdentifier().toString() : tree.getMethodSelect().toString();
+            if (name.equals("interrupt") && tree.getArguments().isEmpty()) primitives.add(tree.toString());
+            if (name.matches("assert.*|fail|verify")) assertions.add(tree.toString());
+            return super.visitMethodInvocation(tree, p);
+        }
+    }
+
+    private static void routes(String[] args) throws IOException {
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        var log = new DiagnosticCollector<JavaFileObject>();
+        try (var files = compiler.getStandardFileManager(log, Locale.ROOT, StandardCharsets.UTF_8)) {
+            var sources = files.getJavaFileObjects(Arrays.copyOfRange(args, 1, args.length));
+            var task = (JavacTask) compiler.getTask(null, files, log, List.of("-proc:none"), null, sources);
+            var iter = task.parse().iterator();
+            while (iter.hasNext()) {
+                var old = iter.next();
+                var now = iter.next();
+                var left = new RouteScanner();
+                var right = new RouteScanner();
+                left.scan(old, null);
+                right.scan(now, null);
+                var flags = new ArrayList<String>();
+                if (!left.primitives.equals(right.primitives)) flags.add("primitive");
+                if (!left.assertions.equals(right.assertions)) flags.add("assertions");
+                if (!old.toString().equals(now.toString())) flags.add("code");
+                System.out.println(String.join(",", flags));
+            }
+            if (log.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR)) {
+                throw new IOException("could not parse Java route inputs");
+            }
+        }
+    }
+
+    public static void main(String[] args) throws IOException {
+        if (args[0].equals("--routes")) {
+            routes(args);
+            return;
+        }
+        Path root = Path.of(args[0]).toAbsolutePath().normalize();
+        var production = new ArrayList<Path>();
+        var others = new ArrayList<Path>();
+        for (String module : List.of("core", "demo", "integrations", "verification/maven-central-consumer")) {
+            for (String kind : List.of("main", "test")) {
+                Path source = root.resolve(module + "/src/" + kind + "/java");
+                if (!Files.isDirectory(source)) continue;
+                try (var paths = Files.walk(source)) {
+                    var target = module.equals("core") && kind.equals("main") ? production : others;
+                    paths.filter(p -> p.toString().endsWith(".java")).sorted().forEach(target::add);
+                }
+            }
+        }
+        if (!production.contains(root.resolve("core/src/main/java/" + ROOT.replace('.', '/') + "/package-info.java"))) {
+            throw new IOException("missing package-info.java for " + ROOT);
+        }
+        boolean preview = args[2].startsWith("0.");
+        int failures = inspect(root, production, Files.readString(Path.of(args[1])).strip(), true, preview, args[3]);
+        if (!others.isEmpty()) failures += inspect(root, others, "", false, preview, args[3]);
+        if (failures > 0) System.exit(1);
+        System.out.println("Java policy: OK");
+    }
+}
