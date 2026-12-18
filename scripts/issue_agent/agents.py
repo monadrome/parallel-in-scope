@@ -248,17 +248,26 @@ def parse_json_object(text: str) -> Optional[dict]:
     def prose(part):
         # A complete quoted phrase in a heading is independent of the payload.
         outside = re.sub(r'"(?:[^"\\]|\\.)*"', "", part)
-        return '"' not in outside and all(outside.count(a) == outside.count(b) for a, b in ("[]", "{}"))
+        stack = []
+        close = {"[": "]", "{": "}"}
+        for token in outside:
+            if token in close:
+                stack.append(close[token])
+            elif token in "]}" and (not stack or stack.pop() != token):
+                return False
+        return not stack and '"' not in outside
 
     candidates = [text]
-    lines = text.splitlines()
-    fences = [i for i, line in enumerate(lines) if line.strip().lower() in ("```", "```json")]
+    # Only Markdown line endings delimit fences. JSON strings can contain U+2028.
+    lines = re.split(r"\r\n?|\n", text)
+    fences = [i for i, line in enumerate(lines) if re.match(r"^[ \t]*(?:`{3,}|~{3,})", line)]
     if len(fences) == 2:
         opening, closing = fences
-        if (lines[closing].strip() == "```"
+        if (re.fullmatch(r" {0,3}```(?:json)?[ \t]*", lines[opening], re.IGNORECASE)
+                and re.fullmatch(r" {0,3}```[ \t]*", lines[closing])
                 and prose("\n".join(lines[:opening])) and prose("\n".join(lines[closing + 1:]))):
             candidates.append("\n".join(lines[opening + 1:closing]))
-    elif "```" not in text:
+    elif not fences and "```" not in text and "~~~" not in text:
         start, end = text.find("{"), text.rfind("}")
         if 0 <= start < end and prose(text[:start]) and prose(text[end + 1:]):
             candidates.append(text[start:end + 1])

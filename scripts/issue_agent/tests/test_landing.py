@@ -627,9 +627,18 @@ class ReviewParsingTest(unittest.TestCase):
     def test_quoted_or_embedded_fences_are_not_review_objects(self):
         fence = '```json\n{"verdict": "clean"}\n```'
         for reply in ('Example: "' + fence + '"', 'Example: ' + fence, fence + ' end',
-                      '"\n' + fence + '\n"', '[\n' + fence + '\n]', fence + '\n' + fence):
+                      '"\n' + fence + '\n"', '[\n' + fence + '\n]', fence + '\n' + fence,
+                      'Example output:\n````\n' + fence + '\n````', '~~~\n' + fence + '\n~~~',
+                      '][\n{"verdict": "clean"}', '[{]}\n' + fence):
             with self.subTest(reply=reply):
                 self.assertIsNone(agents.parse_json_object(reply))
+
+    def test_markdown_line_endings_do_not_split_unicode_in_a_json_string(self):
+        note = {"notes": "first\u2028second\u2029third"}
+        for newline in ("\n", "\r\n", "\r"):
+            with self.subTest(newline=newline):
+                text = newline.join(("```json", json.dumps(note, ensure_ascii=False), "```"))
+                self.assertEqual(agents.parse_json_object(text), note)
 
     def test_fenced_or_prefixed_json_is_recovered(self):
         self.assertEqual(agents.parse_json_object('```json\n{"verdict": "clean"}\n```'), {"verdict": "clean"})
