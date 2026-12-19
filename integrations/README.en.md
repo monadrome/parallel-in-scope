@@ -26,6 +26,7 @@ quotes fail until the breaker opens, then degrade to an unavailable price.
 
 ## Count returned results with Micrometer
 
+Supply one application-owned `MeterRegistry` bean when importing `QuoteConfiguration`.
 The sample prints nonzero counters from a Spring-owned `SimpleMeterRegistry`. One successful
 `load_quotes` batch for five SKUs contributes five elements. The five `load_quote` groups
 contribute ten members and five combines. Filter by the outer operation for request rates.
