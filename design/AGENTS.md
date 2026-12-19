@@ -113,7 +113,8 @@ Related decisions:
   moved out of this repository; queue sources, tests, and the [draining queue contract](https://github.com/monadrome/blocking-queues/blob/main/design/draining-queue-contract.md)
   belong to the standalone repository.
 - [ADR 0018](../adr/0018-executor-owned-queue-admission.md) removes the core queue adapter
-  and dependency. The registered executor owns queue admission.
+  and dependency, including the queue warning described in [ADR 0017](../adr/0017-slf4j-core-logging.md).
+  The registered executor owns queue admission.
 - Retired ADRs (0003 automatic purge, 0004 abrupt-close, 0006 same-artifact release): their
   conclusions and rejection reasons are in the Queues section of
   [decision-log.md](decision-log.md); current rules follow execution-future-simplification,

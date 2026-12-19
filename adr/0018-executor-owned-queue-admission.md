@@ -7,7 +7,8 @@
 - Category: non-core
 - Supersedes: the core queue adapter and dependency in [ADR 0013](0013-standalone-blocking-queues-artifact.md)
   and [ADR 0015](0015-blocking-queues-standalone-repository.md), and the retained refusal
-  option and warning in [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md)
+  option in [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md) and its warning
+  example in [ADR 0017](0017-slf4j-core-logging.md)
 
 ## Context
 
