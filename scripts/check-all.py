@@ -119,6 +119,8 @@ def main():
             if base is None:
                 return 0
             args.direct = args.direct or bool(base)
+            if base and os.environ.get("PIS_FF_FOR") == head:
+                args.ff = True
         if git("status", "--porcelain", "--untracked-files=normal"):
             raise ValueError("commit or set aside local changes before running preflight")
         base = comparison_base(head, base, args.ci_range)

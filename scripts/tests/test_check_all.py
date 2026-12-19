@@ -83,6 +83,14 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(failure.returncode, 1)
         self.assertIn("checked-out tip", failure.stderr)
 
+    def test_hook_waiver_is_bound_to_one_commit(self):
+        dev = self.update(policy["BASELINE"]["developmentLine"])
+        self.invoke("--pre-push", lines=dev, PIS_FF_FOR=self.head)
+        self.assertIn("--direct --ff", self.log.read_text())
+        self.log.unlink()
+        self.invoke("--pre-push", lines=dev, PIS_FF_FOR=self.base)
+        self.assertNotIn("--ff", self.log.read_text())
+
     def test_sensitive_failure_stops_without_output(self):
         output = self.invoke(status=1, FAIL="scripts/check-verification-integrity.py")
         self.assertNotIn("private diagnostic", output)

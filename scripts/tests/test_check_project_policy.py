@@ -82,6 +82,7 @@ class ProjectPolicyTest(unittest.TestCase):
             ("  docs:\n", "  docs:\n    defaults:\n      run:\n        shell: bash {0}\n"),
             ("  workflow_dispatch:\n", ""),
             ("python3 scripts/check-all.py --ci-range", "true"),
+            ("github.run_id", "github.ref"),
             ("PREVIOUS_HEAD:", "WRONG_HEAD:"),
             (change_cmd, "echo " + change_cmd),
             (change_cmd, change_cmd + " || true"),
