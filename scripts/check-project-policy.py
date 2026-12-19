@@ -180,8 +180,12 @@ API = (
 
 
 def command_block(step):
-    # Only join supported argument separators. Indentation inside a quoted path is data.
-    script = re.sub(r"(?<= )\\\n[ \t]*(?=--|scripts/)", "", executable(step))
+    # Keep quoted spans intact. At argument boundaries, preserve the space
+    # before the continuation regardless of whether a flag or its value follows.
+    parts = re.split(r"""("[^"]*"|'[^']*')""", executable(step))
+    for i in range(0, len(parts), 2):
+        parts[i] = re.sub(r"(?<= )\\\n[ \t]*", "", parts[i])
+    script = "".join(parts)
     return tuple(line.strip() for line in script.splitlines() if line.strip())
 
 
