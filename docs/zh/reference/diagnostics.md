@@ -2,6 +2,25 @@
 
 依赖报告和任务观测不影响调度、取消、截止时间或结果。
 
+## 注册线程池 <a id="executor-registration"></a>
+
+启动时[注册物理线程池](../user-guide.md#build-the-execution-topology)，让运行时检查拒绝策略。接受的任务必须恰好执行一次。静默丢弃会让调用方一直等不到结果。
+
+| `ThreadPoolExecutor` 策略 | 影响 |
+|---|---|
+| `DiscardPolicy` 或 `DiscardOldestPolicy` | `build()` 拒绝使用这些可见策略的池。 |
+| `AbortPolicy` | 提交被拒时得到 `SUBMISSION_REJECTED`。 |
+| `CallerRunsPolicy` | 饱和时提交者内联执行任务，关闭后会静默丢弃。请等待任务完成再关闭池。 |
+
+`newSingleThreadExecutor` 和 Guava `listeningDecorator` 会隐藏拒绝策略。TTL 包装器允许检查，但会重复捕获上下文并触发警告。需要可检查的单线程池时可直接构造。
+
+```java
+ExecutorService reportPool = new ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
+```
+
+达到 `corePoolSize` 后，线程池先尝试入队，再尝试扩容。即使 `maximumPoolSize` 很大，子任务也可能排在等待它的父任务后面。`SynchronousQueue` 不缓存任务，交接失败时尝试扩容或触发拒绝策略。
+
 ## 观测嵌套工作 <a id="nested-observation"></a>
 
 以下依赖查询需要开发版 `0.7.0-SNAPSHOT`。
@@ -31,7 +50,7 @@ try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
 
 例如，A 上的任务选择 B 执行批次，选择 A 汇总。即使批次失败、汇总从未提交，
 报告里也有 A → B 和 A → A。任务还可能在调用线程上执行或被拒绝。判断是否发生饥饿，
-要结合[执行器策略](executor-registration.md)和实际完成进度。直接提交、锁、未注册的端点
+要结合[执行器策略](#executor-registration)和实际完成进度。直接提交、锁、未注册的端点
 和没有声明生产方的外部 future 都不在图中。
 
 ## 完成观测 <a id="completion-snapshots"></a>

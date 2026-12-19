@@ -174,16 +174,18 @@ AI 生成的补丁可能通过放宽断言、删除用例或改变测试选择�
 
 还有几类检查一路跟到应用实际使用的构件。
 
-- **编译。** Error Prone 和 NullAway 能发现把可空值当成必有值来使用之类的错误。它们无法判断你的兜底值是否还区分得出失败和成功返回的 null。参见[空值注解](../reference/nullability-annotations.md)。
+- **编译。** Error Prone 和 NullAway 能发现把可空值当成必有值来使用之类的错误。它们无法判断你的兜底值是否还区分得出失败和成功返回的 null。参见[空值注解](../user-guide.md#nullability)。
 - **兼容性。** 补丁可以更新仓库里的所有调用点，却让仓库外的应用无法编译。CI 检查 Java 声明和示例，拉取请求还会和共同基线比较公开 API。用 JDK 25 构建后，会检查字节码是否以 Java 8 为目标。签名兼容，行为仍可能改变。
 - **运行时。** [CI][ci] 在 Java 8、11、17、21、25 上运行公开 API 消费程序和示例。这些是真实调用，但你的依赖版本、代理、插桩工具和类加载器可能不同。还要在打包后的应用里走一条有代表性的请求路径。
 - **性能。** 实现变短后，分配量可能增加，竞争时的表现也可能改变。[JMH 基准][bench]把上下文捕获、批次执行等负载分开测量。CI 只做短暂试跑，发现配置问题，忽略分数。关心延迟时，应先在相同负载、充分预热、独立 JVM 下比较，再用自己的请求组合测量饱和时的表现。
 
-## 独立审查能补上什么
+## 独立审查能补上什么 <a id="review-case"></a>
 
-审查者可以追问测试忘了观察什么，也可能自己看错。一次[历史上的 AI 审查](../case-studies/ai-concurrency-review-false-positive.md)
+审查者可以追问测试忘了观察什么，也可能自己看错。一次[历史上的 AI 审查](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/case-studies/ai-concurrency-review-false-positive.md)
 把已取消的 Guava future 当成了普通失败的 future，提出了一条听起来很有道理的警告。沿着真实状态转换推演，结论就变了。
 几个模型都给出同一个解释时，一个条件明确、可以复现的反例，往往比再多一票更有价值。
+
+当时的测试用了三个可以手动完成的 future。让一个失败后，测试断言已进入快速失败状态，同时检查兄弟任务和提交控制信号都被取消。这些断言能回答取消是否传播。要证明工作线程释放了连接，还得在 `finally` 中单独观察。
 
 项目要求独立审查，对高风险改动还会安排对抗性审查，主动挑战假设、寻找反例。
 [一份历史样本][ledger]选取了 127 次交付，其中 63 次记录了对抗性审查，62 次有可用的问题统计。
@@ -208,7 +210,7 @@ AI 生成的补丁可能通过放宽断言、删除用例或改变测试选择�
 | 用部署中最小的线程池运行嵌套调用。 | 确认父任务等待时子任务仍有机会运行。依赖环值得调查，报告本身无法判断当时还剩多少执行容量。 |
 
 [测试指南](testing-your-code.md)演示了如何控制超时并检查结果。在给阻塞 I/O 加上截止时间或重试前，
-还可以核对[执行器注册](../reference/executor-registration.md)、[诊断与观测](../reference/diagnostics.md)和
+还可以核对[执行器注册](../reference/diagnostics.md#executor-registration)、[诊断与观测](../reference/diagnostics.md)和
 [客户端中止操作](../reference/cooperative-cancellation.md#on-cancellation)。
 
 回到开头的空购物车。线程交接测试让我们有理由相信 A 的中断不会落到 B 身上。

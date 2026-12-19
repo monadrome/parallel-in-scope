@@ -92,7 +92,7 @@ for (Item item : items) {
 
 图记录嵌套调用在准入时选定的执行器。缓冲池可以把子任务排在等待它的线程后面，
 使用 `SynchronousQueue` 的池则需要直接交接。两种情况都可能形成自环，
-后果取决于[执行器策略](../reference/executor-registration.md)。
+后果取决于[执行器策略](../reference/diagnostics.md#executor-registration)。
 
 我会在测试里用独立的运行时，执行完请求后主动查看[依赖报告](../reference/diagnostics.md#nested-observation)。
 `dependencies()` 列出全部依赖，`cyclicComponents()` 给出有环分量和每个分量中的一个环。

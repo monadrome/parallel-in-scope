@@ -3,6 +3,36 @@
 Dependency reports and task observations leave scheduling, cancellation, deadlines
 and results unchanged.
 
+## Register a pool <a id="executor-registration"></a>
+
+[Register the physical pool](../user-guide.md#build-the-execution-topology)
+so `ParRuntime` can check its rejection handler.
+
+An executor must run each accepted task exactly once. A silent discard leaves
+the result waiting for a task that will never run.
+
+| `ThreadPoolExecutor` handler | Effect |
+|---|---|
+| `DiscardPolicy` or `DiscardOldestPolicy` | `build()` rejects a pool with either visible policy. |
+| `AbortPolicy` | A rejected submission becomes `SUBMISSION_REJECTED`. |
+| `CallerRunsPolicy` | Under load the submitting thread runs the task inline. Keep the pool open until work finishes, since shutdown silently discards the task. |
+
+`newFixedThreadPool` and `newCachedThreadPool` expose a `ThreadPoolExecutor`.
+`newSingleThreadExecutor`, Guava's `listeningDecorator` and `ForkJoinPool` do
+not expose a `ThreadPoolExecutor` rejection handler. Registration accepts them
+silently. TTL wrappers allow inspection but cause double context capture and a warning.
+For one visible worker, construct the pool directly.
+
+```java
+ExecutorService reportPool = new ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>());
+```
+
+Once the pool reaches `corePoolSize` it offers work to the queue before growing.
+A buffering queue can strand a child behind the workers waiting for it, even with
+a high `maximumPoolSize`. A zero-capacity `SynchronousQueue` cannot hold that
+child. If handoff fails, the pool tries to grow or invokes its rejection handler.
+
 ## Inspect executor dependencies <a id="observe-nested-work"></a>
 
 The dependency API below requires the development build `0.7.0-SNAPSHOT`.
@@ -35,7 +65,7 @@ from a member to its combine add no edges.
 
 For example, a task on A selects B for a batch and A for the combine. The report
 shows A → B and A → A even if the batch fails and the combine never starts. A task
-can also run inline or be rejected. Check [executor policies](executor-registration.md)
+can also run inline or be rejected. Check [executor policies](#executor-registration)
 and progress metrics before interpreting a cycle. The graph misses direct submissions,
 locks, unregistered endpoints and external futures without a declared producer.
 

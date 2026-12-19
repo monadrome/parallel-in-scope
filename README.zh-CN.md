@@ -18,7 +18,7 @@ Parallel in Scope 还能跨线程传播 TransmittableThreadLocal 的值，报告
 
 [安装](#安装) · [运行示例](#快速示例) ·
 [交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·
-[AI 技能](docs/zh/agent-skill.md) · [在线文档](https://monadrome.github.io/parallel-in-scope/zh/)
+[AI 技能](docs/zh/index.md#agent-skill) · [在线文档](https://monadrome.github.io/parallel-in-scope/zh/)
 
 ## 查询 100 个账户，并发上限为 8
 
@@ -119,7 +119,7 @@ public final class QuickStart {
 
 ## 让 AI 在应用中使用本库
 
-[安装技能](docs/zh/agent-skill.md)后，试试这样提问：
+[安装技能](docs/zh/index.md#agent-skill)后，试试这样提问：
 “`$use-parallel-in-scope` 把账户查询限制在最多八个在途任务，保持输入顺序，并测试一次查询失败的情况。”
 技能会先核对应用实际依赖的版本，再选择 API。
 

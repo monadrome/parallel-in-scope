@@ -251,7 +251,7 @@ Other checks follow the code out of the repository.
 - **Compilation.** Error Prone and NullAway catch mistakes such as assuming a
   nullable value is always present. They cannot tell whether your fallback value
   preserves the distinction between failure and a successful null. See
-  [nullability](../reference/nullability-annotations.md).
+  [nullability](../user-guide.md#nullability).
 - **Compatibility.** A patch can update every in-tree call and still break an
   external caller. CI checks Java declarations and examples, compares the public
   API with the merge base on pull requests, and verifies Java 8 bytecode from the
@@ -266,14 +266,16 @@ Other checks follow the code out of the repository.
   ignores the scores. For a latency decision, compare equivalent workloads with
   warmup and separate JVMs, then measure your own request mix under saturation.
 
-## What independent review contributes
+## What independent review contributes <a id="review-case"></a>
 
 A reviewer can ask what a test forgot to observe. A reviewer can also be wrong.
-In a [historical AI review](../case-studies/ai-concurrency-review-false-positive.md),
+In a [historical AI review](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/case-studies/ai-concurrency-review-false-positive.md),
 a plausible warning depended on treating a cancelled Guava future like an ordinary
 failed future. Following the actual state transitions changed the diagnosis. When
 several models repeat the same explanation, one controlled counterexample is more
 useful than another vote.
+
+The historical test used three settable futures. It failed one, then checked the fail-fast state and verified cancellation of both the sibling and the submission signal. Those assertions resolved the dispute about propagation. Proving that a worker released its connection would require a separate observation inside its `finally` block.
 
 The project requires independent review and adds adversarial review for higher-risk
 changes. In a [historical sample][ledger] of 127 selected deliveries, 63 recorded
@@ -306,7 +308,7 @@ adoption decision.
 | Run nested calls with the smallest pool you deploy. | Check that children can run while parents wait. A dependency cycle warrants investigation. The report cannot decide how much capacity is available. |
 
 The [testing guide](testing-your-code.md) shows how to control timeouts and check
-results. Review [executor registration](../reference/executor-registration.md),
+results. Review [executor registration](../reference/diagnostics.md#executor-registration),
 [diagnostics](../reference/diagnostics.md) and
 [client aborts](../reference/cooperative-cancellation.md#on-cancellation) before
 putting retries or blocking I/O behind a deadline.

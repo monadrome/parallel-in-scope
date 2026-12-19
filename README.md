@@ -123,7 +123,7 @@ The enclosing deadline caps either choice. Handle checked exceptions inside the 
 
 ## Use with a coding agent
 
-[Install the consumer skill](docs/en/agent-skill.md) in your application. Try
+[Install the consumer skill](docs/en/index.md#agent-skill) in your application. Try
 “`$use-parallel-in-scope` bound these account lookups to eight at a time, keep input order and test a failing lookup.”
 The skill checks your dependency version before choosing an API.
 

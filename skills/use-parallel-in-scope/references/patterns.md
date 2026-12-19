@@ -12,7 +12,7 @@ ParRuntime runtime = ParRuntime.builder().register(io, pool).defaultPar(io).buil
 Par ioPar = runtime.defaultPar();
 ```
 
-The application owns `pool`. Do not close an injected pool or runtime at the end of a request. Follow [shutdown and cleanup](pitfalls.md#lifetime). For Maven coordinates and a runnable program see the release's `README.md`. For registration and rejection behavior see `docs/en/reference/executor-registration.md`.
+The application owns `pool`. Do not close an injected pool or runtime at the end of a request. Follow [shutdown and cleanup](pitfalls.md#lifetime). For Maven coordinates and a runnable program see the release's `README.md`. For registration and rejection behavior see `docs/en/reference/diagnostics.md#executor-registration` (0.6.0 uses `docs/en/reference/executor-registration.md`).
 
 ## Map a collection <a id="batch"></a>
 
@@ -33,7 +33,7 @@ Read `docs/en/user-guide.md#submission-window` and `#batch-combine`. See `demo/s
 Default fail-fast cancels unfinished siblings on failure. If independent items must continue, use `.joinPolicy(JoinPolicy.AWAIT_ALL)` on the batch options and inspect `results()` in input order. Deadlines and external cancellation still apply. Examine each result's `termination()`. A null successful return, failure and cancellation are distinct. Don't catch all failures and return null. Handle checked exceptions at the application boundary and preserve their causes.
 
 Use `valuesOrThrow()` for an all-success value contract. For metrics read `terminationKindCounts()` even when execution snapshots are missing.
-See `docs/en/user-guide.md#join-policy`, `#task-future-attribution` and `docs/en/reference/nullability-annotations.md`.
+See `docs/en/user-guide.md#join-policy`, `#task-future-attribution` and `docs/en/user-guide.md#nullability` (0.6.0 uses `docs/en/reference/nullability-annotations.md`).
 
 ## Accept interchangeable replies <a id="race"></a>
 

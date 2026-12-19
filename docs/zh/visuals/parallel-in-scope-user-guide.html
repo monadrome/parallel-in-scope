@@ -334,7 +334,7 @@ Optional&lt;Par&gt; search = runtime.find(ParId.of("search"));  <span class="cm"
   <div class="code"><button type="button" class="copy">复制</button><pre><code><span class="cm">// 需要单线程池时显式构造物理池，而不是 Executors.newSingleThreadExecutor()</span>
 ExecutorService reportPool = new ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue&lt;&gt;());</code></pre></div>
-  <p class="more">详见：<a href="../reference/executor-registration/">执行器注册</a></p>
+  <p class="more">详见：<a href="../reference/diagnostics/#executor-registration">执行器注册</a></p>
 </section>
 
 <section class="feat" id="f32" data-feature="F32">
@@ -351,7 +351,7 @@ List&lt;@Nullable T&gt; valuesOrThrow()
 
 <span class="cm">// Combiner：汇总可以返回 null，也可以抛受检异常</span>
 @Nullable R apply(V values) throws Exception;</code></pre></div>
-  <p class="more">详见：<a href="../reference/nullability-annotations/">Nullability Annotations</a></p>
+  <p class="more">详见：<a href="../user-guide/#nullability">Nullability Annotations</a></p>
 </section>
 
 <h2 class="group" id="g-batch">批次</h2>

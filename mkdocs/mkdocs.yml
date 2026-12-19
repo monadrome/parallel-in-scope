@@ -14,13 +14,10 @@ nav:
   - Documentation: index.md
   - Getting started:
       - User guide: user-guide.md
-      - AI coding skill: agent-skill.md
       - Interactive demo: https://monadrome.github.io/parallel-in-scope/interactive-demo.html
   - Reference:
       - Cooperative cancellation: reference/cooperative-cancellation.md
-      - Executor registration: reference/executor-registration.md
       - Diagnostics: reference/diagnostics.md
-      - Nullability: reference/nullability-annotations.md
   - Examples & testing:
       - Integration recipes: recipes.md
       - Runnable examples: https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.en.md
@@ -30,7 +27,6 @@ nav:
       - Verification design: testing/verification-design.md
       - Design philosophy: design/philosophy.md
       - Rejected ideas: design/idea-graveyard.md
-      - AI review case study: case-studies/ai-concurrency-review-false-positive.md
   - Issues: https://github.com/monadrome/parallel-in-scope/issues
 
 extra:
@@ -161,13 +157,10 @@ plugins:
             - 文档首页: index.md
             - 开始使用:
                 - 使用指南: user-guide.md
-                - AI 编程技能: agent-skill.md
                 - 交互式演示: https://monadrome.github.io/parallel-in-scope/interactive-demo.html
             - 参考:
                 - 协作式取消: reference/cooperative-cancellation.md
-                - 执行器注册: reference/executor-registration.md
                 - 诊断与观测: reference/diagnostics.md
-                - 空值注解: reference/nullability-annotations.md
             - 示例与测试:
                 - 应用集成配方: recipes.md
                 - 可运行示例: https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.md
@@ -177,7 +170,6 @@ plugins:
                 - 并发保证是怎样验证的: testing/verification-design.md
                 - 设计哲学: design/philosophy.md
                 - 未采纳的方案: design/idea-graveyard.md
-                - AI 并发审查案例: case-studies/ai-concurrency-review-false-positive.md
             - 问题反馈: https://github.com/monadrome/parallel-in-scope/issues
   - git-revision-date-localized
 

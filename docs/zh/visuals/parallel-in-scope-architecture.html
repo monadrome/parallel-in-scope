@@ -181,7 +181,7 @@
     .defaultPar(ParId.of("cpu"))
     .build();
 Par io = runtime.par(ParId.of("io"));</code></pre>
-  <p class="note">注册规则（哪些拒绝策略和队列会被拒绝或警告）见 <a href="../reference/executor-registration/">执行器注册</a>。</p>
+  <p class="note">注册规则（哪些拒绝策略和队列会被拒绝或警告）见 <a href="../reference/diagnostics/#executor-registration">执行器注册</a>。</p>
 </section>
 
 <section class="card" id="execution">
@@ -439,7 +439,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
   </table>
   <p class="note">
     通用队列已移到独立构件 <code>io.github.monadrome:blocking-queues</code>。被取消任务留在队列里的条目由应用清理
-    （<code>ThreadPoolExecutor.purge()</code>），库不会清理。详见 <a href="../reference/executor-registration/">执行器注册</a>。
+    （<code>ThreadPoolExecutor.purge()</code>），库不会清理。详见 <a href="../reference/diagnostics/#executor-registration">执行器注册</a>。
   </p>
 </section>
 
@@ -539,7 +539,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
     <a href="../user-guide/">用户指南</a> ·
     <a href="../reference/cooperative-cancellation/">协作式取消</a> ·
     <a href="../reference/diagnostics/">诊断</a> ·
-    <a href="../reference/executor-registration/">执行器注册</a> ·
+    <a href="../reference/diagnostics/#executor-registration">执行器注册</a> ·
     <a href="../design/philosophy/">设计哲学</a>
   </p>
 </footer>

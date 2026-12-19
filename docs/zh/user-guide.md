@@ -53,9 +53,11 @@ try {
 要同时加载用户和账户等不同数据，见[一次性任务组](#task-group)。
 [交互演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)（英文）可观察失败、超时和滑动窗口如何相互影响。
 
+以下示例面向开发版。重载、默认值和异常以所用版本的 Javadoc 为准。下文的 API 链接指向开发版源码。
+
 ## 用 `ParRuntime` 绑定执行器 <a id="build-the-execution-topology"></a>
 
-应用启动时创建 `ParRuntime`，将它或绑定到执行器的 `Par` 传给需要的组件。库不保存全局实例。
+启动时创建一个 [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java)，按下游服务注入 `Par`。同一线程池即使注册两个名字，仍然共用工作线程。先[选择线程池和拒绝策略](reference/diagnostics.md#executor-registration)，再设置单次请求的并发上限。
 
 ```java
 ParRuntime global = ParRuntime.builder()
@@ -68,81 +70,15 @@ Par httpPar = global.par(ParId.of("http"));
 Par databasePar = global.par(ParId.of("database"));
 ```
 
-`ParId` 不可变，拒绝 null 和空白名称，保留大小写和首尾空格。`Par.id()` 返回查询键。
-多个键可共享同一个执行器，物理池按对象引用区分。`build()` 后绑定和策略固定，`par(id)` 拒绝未知键。
-
-[注册物理线程池](reference/executor-registration.md)可让运行时检查拒绝策略。避免静默丢弃任务的拒绝策略。
-应用负责清理队列和关闭线程池。
-
 ## 用 `map` 执行批次 <a id="batch"></a>
 
-```java
-TaskBatchResult<Account> batch = httpPar.map(
-        accountIds, this::fetchAccount,
-        BatchOptions.timeout("accounts", Duration.ofSeconds(3))
-                .parallelism(8)
-                .closeGrace(Duration.ofSeconds(1)));
-List<Account> accounts = batch.valuesOrThrow();
-```
-
-- **输入**　映射函数和选项都不能为 null，截止时间来源必须有效，运行时必须开放。
-  满足这些条件时，null 集合或空集合返回成功的空结果。含 null 元素会在执行前被拒绝。
-  `map` 对输入做不可变浅拷贝，拷贝期间不要修改非并发集合。
-- **映射**　JDK `Function` 可以返回 null。受检异常需在函数内处理，需要 `Callable` 的单个任务可用单成员组。
-- **超时**　用 `BatchOptions.timeout(name, positiveDuration)`。嵌套调用也可用
-  `BatchOptions.inheritTimeout(name)`。两者都受父级截止时间限制。
-- **结果**　`valuesOrThrow()` 调用 `orThrow()` 检查各元素。全部成功时按输入顺序返回各项值。
-  有失败则按输入顺序抛出[首个失败](#scope-termination)。没有失败但有元素被取消时，抛出
-  `CancellationException`。
-  部分结果读 `results()`，计数和首个失败分别读 `terminationKindCounts()` 和 `failedTaskResult()`。
+如果缺一个结果就无法继续，用 `valuesOrThrow()`。报价页可以展示部分结果，因此要保留每一项的状态。
 
 ### `parallelism` 与滑动窗口 <a id="submission-window"></a><a id="submission-window#_1"></a>
 
-100 个输入设置 `parallelism(8)`，最多有 8 个已提交但未完成的任务，含正在运行和排队的任务。
-每完成一项才有空位补交，处理变慢时提交自然放慢。窗口外的任务尚未占用队列，但已绑定取消关系。
-父级取消、超时或快速失败都能阻止后续提交，无需从队列清除这些任务。
-
-窗口限制单个批次的在途任务数。信号量适合在多个调用间共享连接、文件句柄等资源的额度。
-如果在线程池内才获取许可，任务仍会排队，等待许可也会占用线程。
-
-按下游容量选择窗口。默认 `Integer.MAX_VALUE` 以批次大小为上限，允许一次提交整批。
-显式传入非正值会抛出 `IllegalArgumentException`。
-
-执行器交接失败记为 `SUBMISSION_REJECTED`，`SubmissionException` 保留原始原因，包括 `Error`。
-如果执行器先给任务添加完成监听器再拒绝任务，即使监听器抛出 `Error`，批次也会保留原始拒绝原因，
-其余尚未提交的元素也会报告同一原因。参数错误、运行时已关闭等准入错误直接抛出。
-
-在[注册的执行器](reference/executor-registration.md)上选择队列和拒绝策略。下面的池子能为所有调用方
-合计缓冲 64 个任务，窗口则把本批次已提交但尚未完成的元素数限制在 4 个以内。
-
-```java
-ThreadPoolExecutor cpuPool = new ThreadPoolExecutor(
-        4, 4, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(64));
-
-ParRuntime global = ParRuntime.builder()
-        .register(ParId.of("cpu"), cpuPool)
-        .build();
-
-TaskBatchResult<Score> scores = global.par(ParId.of("cpu")).map(
-        records, this::score,
-        BatchOptions.timeout("score", Duration.ofSeconds(5)).parallelism(4));
-```
-
-如果要直接交接任务，可以用 `SynchronousQueue`。没有线程在等着接手时，线程池会尝试扩容或调用拒绝处理器。
-这个选择对池子的每次提交都生效，包括窗口补位。执行完上一项的线程可能还没回到队列就提交了下一项，
-所以单线程池即使设了 `parallelism(1)` 也可能拒绝补位。
-
-让池外的调用方等待，给子任务留出执行线程。如果整批成功后只需做一次汇总，可以从池外调用
-[`mapAndCombine`](#batch-combine)，把汇总任务交给另一个带缓冲队列的线程池。
-最后一个元素所在的线程可能还没回到池里就提交了汇总任务。若两者共用一个单线程直接交接池，
-即使所有元素都已成功，汇总任务仍可能得到 `SUBMISSION_REJECTED`。
-即使配置了 `CallerRunsPolicy`，汇总任务的保护机制也会拒绝在提交线程上直接执行。
-集成测试里可检查[依赖报告](reference/diagnostics.md)。
+100 个输入设置 `parallelism(8)`，最多有八项已提交但尚未完成，排队也占名额。完成一项才补一项。十个并发批次可能同时提交 80 项，保护下游还需共享限额。参见 [BatchOptions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchOptions.java)。
 
 ### 用 `AWAIT_ALL` 等待每个元素 <a id="join-policy"></a>
-
-默认的 `JoinPolicy.FAIL_FAST` 在首个失败时取消其余未完成任务，包括窗口外尚未提交的元素。
-每项需要独立结果时（如逐个 SKU 报价），使用 `AWAIT_ALL`。
 
 ```java
 TaskBatchResult<Quote> quotes = quotePar.map(
@@ -153,14 +89,11 @@ TaskBatchResult<Quote> quotes = quotePar.map(
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-失败项仍为 `FAILED` 并保留 `FailureCause`，窗口继续推进。用宽泛的 `catch` 返回降级值会把失败记成成功，
-也可能吞掉取消。超时、`cancelOn` 或外层取消仍会停止剩余任务。例如失败后又超时，剩余任务记为
-`DEADLINE_EXCEEDED`，作用域和 `orThrow()` 仍报告输入顺序上的首个失败。嵌套作用域独立选择策略。
+按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。`AWAIT_ALL` 让窗口在失败后继续推进，截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
 
 ### 取前 k 个成功 <a id="race-k"></a>
 
-只需要任意 `k` 个答复时可用 `Par.raceK`。第 `k` 个成功会触发其余任务的取消，
-正在运行的任务会收到中断请求。
+任意两个副本成功即可时，用竞速。第二个成功结果会触发取消其余未完成的任务。只要还可能凑齐两个成功结果，单个副本失败也能继续。
 
 ```java
 BatchRaceResult<Reply> race = replicaPar.raceK(
@@ -169,18 +102,11 @@ BatchRaceResult<Reply> race = replicaPar.raceK(
 List<Reply> replies = race.winnerValuesOrThrow();   // 恰好两个，按被接受的顺序
 ```
 
-- `1 <= k <= inputs.size()`。每个位置独立计数，重复值和成功返回的 null 都算。
-  `parallelism` 可以小于 `k`。需要错开请求时由客户端控制。竞速自行决定何时结束，拒绝 `JoinPolicy.AWAIT_ALL`。
-- 失败、拒绝和取消都算未命中。首次使 `k` 不可达的未命中以自身原因决定结果。
-  超时、`cancelOn` 或外层取消先发生时，竞速以 `CANCELLED` 结束。
-- 获胜后竞速为 `SUCCESS`，其余未完成的元素以 `QUORUM_REACHED` 取消。
-  即使首批任务尚未提交完，竞速一旦有了结果，就会停止提交新任务。已经开始提交的任务仍可能到达执行器。
-  按接受顺序读 `winnerIndices()`。`results()` 按输入排序，可能包含赶在取消前成功的其他元素。
-  释放共享资源前检查 `executionExitConfirmed()`。
+成功时 `winnerValuesOrThrow()` 按接纳顺序恰好返回两个值。`results()` 按输入排序，可能包含取消生效前额外完成的成功项。成功返回 null 也算一次。参见 [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java)。
 
 ### 用 `mapAndCombine` 汇总批次 <a id="batch-combine"></a>
 
-`mapAndCombine` 让非空批次及其汇总任务共享同一次准入、截止时间和取消策略。
+非空批次需要在同一截止时间内完成汇总时，用 [Par.mapAndCombine](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java)。只有每一项都成功才会执行汇总。
 
 ```java
 BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(
@@ -191,28 +117,11 @@ TaskBatchResult<Price> elements = run.batchResult();
 Report report = run.terminalValueOrThrow();
 ```
 
-准备批次时，调用线程同时捕获汇总任务的 Alibaba TransmittableThreadLocal（TTL）上下文并绑定截止时间。
-所有元素成功后，汇总任务才会向同一运行时中指定的 `Par` 提交一次。
-`Combiner<List<@Nullable E>, C>` 按输入顺序接收各项值（可含 null），可以抛受检异常。
-
-`terminalResult()` 记录未运行的汇总任务的取消原因（如 `DEADLINE_EXCEEDED`）或提交拒绝
-（`SUBMISSION_REJECTED`）。使用 `AWAIT_ALL` 时，若有元素失败，等元素全部结束后才以
-`ABORTED_BY_FAIL_FAST` 取消汇总。`terminalValueOrThrow()` 先检查元素，避免汇总取消掩盖原始失败。
-汇总结果上的 `executionExitConfirmed()` 和 `unexitedExecutions()` 覆盖两个阶段。
-
-假设各项价格查询都已成功，`cancelOn` 信号在汇总期间才首次触发。若该信号取消了汇总任务，
-`elements.termination()` 报告 `CANCELLED`，原因为 `CANCELLED_BY_CALLER`，但 `elements.orThrow()`
-正常返回，`elements.valuesOrThrow()` 仍可读取所有价格。要同时检查汇总结果，请调用
-`run.orThrow()` 或 `run.terminalValueOrThrow()`。若请求更早取消，请用 `elements.results()` 查看各项任务的结果。
+要检查汇总结果。提交被拒会得到 `SUBMISSION_REJECTED`。即使价格全部取到，报表也可能超时或被拒绝。请从工作池外发起调用，并在同一运行时为汇总配置独立的缓冲线程池。最后一个工作线程提交汇总时，自己还不能接活。单线程 `SynchronousQueue` 池此时可能拒绝汇总，补交下一项时也有同样风险。
 
 ## 用 `TaskKey` 声明异构任务组 <a id="task-group"></a>
 
-任务组须由同一线程声明并执行。调用 `runAll()` 时才开始计时、捕获 TTL、设置定时器并提交任务。
-重复执行、复用旧阶段、使用其他运行时的 `Par` 或重名（包括汇总任务）都会被拒绝。
-
-示例复用 `httpPar` 执行汇总。提交汇总任务时，最后一个成员可能仍占用工作线程。
-若线程池只有一个工作线程，并使用 `SynchronousQueue` 和 `AbortPolicy`，
-即使两次查询都成功，池也可能拒绝汇总任务。此时请使用队列有余量的池，或为汇总单独指定执行器。
+不同操作返回不同类型时，用任务组。在同一线程声明并执行一次，`runAll()` 才开始计时并提交任务。汇总同样需要[预留线程池容量](#batch-combine)。
 
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
@@ -231,43 +140,13 @@ ImmediateResult<User> user = result.resultOf(userKey);
 Profile profile = result.terminalValueOrThrow();
 ```
 
-声明和查询要用**同一个 key 对象**。另建同名同类型的 key 仍是未知键，查询会抛
-`IllegalArgumentException`，空组和成员值为 null 时也一样。key 可存为 `static final` 跨次复用，
-每次的结果和执行 ID 独立。编译器检查 `T`（如 `TaskKey<List<Order>>`），运行时不再检查类型。
-使用原始类型或未经检查的强制转换会绕过保护。
-
-| 读取方式 | 返回内容 |
-|---|---|
-| `result.resultOf(key)` | 成员或汇总的 `ImmediateResult<T>`，含失败或取消 |
-| `result.resultOf(name)`、`result.resultAt(index)` | 按名称或从零开始的声明位置读取成员 `ImmediateResult<?>` |
-| `result.valuesOrThrow()` | 组成功时返回不可变的 `GroupValues`。`valueOf(key)` 返回类型化成员值，可为 null。`valueOf(name)` 和 `valueAt(index)` 返回 `Object` |
-| `result.terminalResult()` | 汇总结果。仅在未声明汇总时为 null，成功返回 null 仍有结果容器 |
-
-没有汇总时，`runAll()` 返回 `TaskGroupResult<Void>`。空组也有大小为零的成员快照。
-`terminalValueOrThrow()` 要求声明汇总。汇总失败会使聚合读取抛异常，仍可单独读取成功成员。
-
-**超时与失败**　`groupInheriting(name)` 要求执行时处于外层任务中。
-`TaskOptions` 可缩短成员或汇总的截止时间。无论选择哪种策略，组或成员超时、`cancelOn` 和外层取消
-都会停止所有未完成的成员。
-
-默认策略 `FAIL_FAST` 下，成员失败或被直接取消都会取消其余未完成成员。各成员独立时（如停机时逐个关闭子系统），
-在首个成员前设置 `.joinPolicy(JoinPolicy.AWAIT_ALL)`。`results()` 保留各自结果。
-只要有成员未成功，最后一个成员结束时就以 `ABORTED_BY_FAIL_FAST` 取消汇总。
-
 ### 三个及以上成员
 
-在 `combineValues` 前加 `.par(orderKey, httpPar, () -> loadOrder(userId))`，
-汇总时用 `values.valueOf(orderKey)` 取值。增加成员或调整顺序不改变结果类型。
-`GroupValues` 保留声明顺序和 key 身份。
+在 `combineValues` 前追加 `.par(...)`。声明和读取必须用**同一个键对象**，新建的同名键无法读取结果。汇总失败时，仍能用 [TaskGroupResult.resultOf](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/TaskGroupResult.java) 查看各成员的结果。
 
-`combine` 与 `combineValues` 等价，后者点明按键取值。二者接收非 null 的成员快照，快照中不含汇总任务。
-汇总仅在所有成员成功后执行，有独立的作用域和 TTL 快照。可以使用直接执行器，
-但 `ThreadPoolExecutor` 的拒绝处理器不能内联执行汇总任务。
+成员互相独立时，在首个成员前设置 `.joinPolicy(JoinPolicy.AWAIT_ALL)`。成员超时仍会停止整组。两种策略下只要有成员失败，就不会执行汇总。
 
 ### 收养已在途的 future <a id="adopted-futures"></a>
-
-用 `adopt(key, future)` 接入一次性 Guava future，如 HTTP 调用、`ListeningExecutorService`
-已提交的任务或 `FluentFuture` 链。它共享组策略和类型化读取。组不会为它提交任务或回放 TTL。
 
 ```java
 TaskKey<Profile> profileKey = TaskKey.named("profile");
@@ -283,118 +162,39 @@ TaskGroupResult<Page> result = global
         .runAll();
 ```
 
-**所有权**　同一个 future 在组内只能收养一次。从 `runAll()` 起，组接管取消。
-如果准入失败，组会请求取消所有被收养的 future，并重新抛出原来的准入异常。
-清理期间的其他异常可通过该异常的 `getSuppressed()` 查看。调用来源的 `cancel` 时抛出的异常单独记入日志。
-阶段过期或线程不符时，组不会触碰这些来源。组取消时对未完成的来源调用
-`cancel(true)`。自行取消来源属于直接取消成员，默认触发快速失败。成功值原样传递，失败时 `FailureCause` 保留原异常。
-
-如果组注册完成监听器时 future 抛出异常，该成员已发布的结果或取消状态保持不变。否则，该成员以
-`SUBMISSION_REJECTED` 失败，组会对该来源调用 `cancel(true)`。通过成员异常的
-`getCause()` 可查看原始异常。使用 `AWAIT_ALL` 时，其他成员仍会执行。
-如果来源拒绝取消，也拒绝所有完成监听器，运行时可能一直无法确认所有工作都已结束。
-
-**多个请求共用缓存查询时**，为每个组分别创建 `Futures.nonCancellationPropagating(shared)` 包装。
-超时只取消该组的包装，其他请求可继续等待。退出确认只覆盖收养的 future，返回资源仍由应用负责。
-详见[共享查询、定时任务、资源清理与等待诊断](recipes.md#shared-futures)。
+从 `runAll()` 起，即使准入失败，组也会负责取消。共享查询应为每个请求单独包装 `Futures.nonCancellationPropagating(shared)` 再收养，否则一次超时可能取消其他读者的查询。[单独确认生产者何时退出](recipes.md#shared-futures)。
 
 <a id="read-task-attribution-from-a-future"></a>
 
 ## 即时结果 `ImmediateResult` <a id="task-future-attribution"></a>
 
-`ImmediateResult<T>` 保存值或异常，浅不可变，读取时不等待、不消耗中断标志。
-`termination()` 给出每个任务的独立结论。
+### 空值和失败 <a id="nullability"></a>
 
-| `TaskTermination.Kind` | `fold` 处理器收到的参数 |
-|---|---|
-| `SUCCESS` | 成功值，可为 null。仅此分支的 `successful()` 为 true |
-| `FAILED` | `FailureCause`，区分用户代码失败和提交拒绝，保留原始异常 |
-| `CANCELLED` | `CancellationReason`，如快速失败导致的 `ABORTED_BY_FAIL_FAST` |
+[Par.map](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java) 校验通过后，输入集合为 null 或空集合都无需执行。元素不能为 null，但映射函数**可以成功返回 null**。核心包用 JSpecify `@NullMarked` 默认声明非空，`@Nullable` 标记例外。注解供静态工具使用，不增加运行时检查。
 
-`fold` 需要三个处理器，返回所选处理器的结果。
+用 [ImmediateResult.fold](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ImmediateResult.java) 分别处理成功、失败和取消。仅看异常类型可能误判，例如任务主动抛出的 `CancellationException` 可能是业务失败。
 
 ```java
-Price price = batch.results().get(i).fold(
+Quote quote = quotes.results().get(i).fold(
         value -> value,
         failure -> {
-            LOGGER.warn("price failed for {}", sku, failure.cause());
-            return Price.UNKNOWN;
+            LOGGER.warn("quote failed for {}", sku, failure.cause());
+            return Quote.UNKNOWN;
         },
-        reason -> Price.UNKNOWN);
+        reason -> Quote.UNKNOWN);
 ```
 
-统计失败时用 `result.failureCause() != null`，取消原因看 `result.cancellationReason()`。
-例如[竞速](#race-k)成功后，其余因此被取消的请求会报告 `QUORUM_REACHED`。
-
-成功时 `throwable()` 返回 null。失败和取消都携带异常，`valueOrThrow()` 抛出的
-`ExecutionException` 会保留该异常作为原因。`failed` 和 `cancelled` 工厂都保留传入的异常对象。
-任务自行抛出 `CancellationException` 可能属于用户代码失败，取消结果也可能携带其他类型的异常。
-
-**升级到 0.7 时**，把 `ImmediateResult.failure()` 改为 `throwable()` 后重新编译。
-[0.4 迁移指南](migration-v0.4.md) 中的方法引用要改用 `ImmediateResult::throwable`。
-`ScopeTermination.failure()` 和 `TaskExitObservation.failure()` 保持不变。
-
-**补偿前先确认退出。** 未成功的任务也可能执行过，用幂等键或对账跟踪副作用。
-直接任务整体看 `executionExitConfirmed()`，单个任务看[退出观测](reference/diagnostics.md#completion-snapshots)
-是否非 null（`completions().get(i)` 或 `members().get(name)`）。
+升级到 0.7 时，把 `ImmediateResult.failure()` 改为 `throwable()` 并重新编译。失败和取消都有异常，用 `termination()` 区分。
 
 ### 作用域终止 `ScopeTermination` <a id="scope-termination"></a>
 
-`ScopeTermination` 描述整次运行。`SUCCESS` 无载荷，只有此时 `successful()` 为 true。
-`FAILED` 携带 `failureCause()`、原始异常 `failure()` 以及已知时的 `failedTask()`。
-`CANCELLED` 携带 `cancellationReason()`。访问其他分支的字段会得到 null。
-
-`map` 和任务组都优先报告已记录的失败。按输入或声明顺序选择首个失败，汇总排在成员之后，
-与完成先后无关。`failedTaskResult()`、组的 `failedTaskName()` 和 `orThrow()` 选择一致。
-组的首个失败可能来自汇总，`results()` 只含成员。没有失败时，直接取消成员可使组记为
-`CANCELLED_BY_MEMBER`，否则以已生效的取消来源为准。[竞速](#race-k)另有判定规则。
-
-`orThrow()`、`valuesOrThrow()` 和 `terminalValueOrThrow()` 原样抛出非受检异常，
-把受检异常包装为 `CompletionException`。若本次读取检查的任务中有取消且无失败，
-则抛出 `CancellationException`。参见[批次汇总示例](#batch-combine)。
-
-```java
-ScopeTermination termination = batch.termination();
-if (termination.kind() == ScopeTermination.Kind.FAILED) {
-    LOGGER.warn("批次失败于 {}", termination.failedTask(), termination.failure());
-} else if (termination.kind() == ScopeTermination.Kind.CANCELLED) {
-    LOGGER.info("批次以 {} 结束", termination.cancellationReason().kind());
-}
-```
-
-Guava 监听器可使用[已完成的适配器](#guava-completablefuture)。
+普通批次和任务组中，失败优先于取消。首个失败按输入或声明顺序确定，汇总排最后。`failedTaskResult()` 为空只表示没有记录失败，超时仍可能留下取消项。报告成功前要检查 `termination()`。[竞速](#race-k)按成功数判定。
 
 ## 中断与清理 <a id="cleanup"></a>
 
-`map` 和 `runAll` 在等待结果及清理时不因调用线程中断而退出，返回时恢复标志。
-已有中断标志也会照常执行。若中断表示停止，可在调用前后检查 `Thread.currentThread().isInterrupted()`。
-超时、快速失败、父级取消、工作线程中断和检查点仍然生效。
+`map` 和 `runAll` 在调用线程被中断后仍会等待，返回时恢复中断标志。要停止作用域，请用[取消信号](#request-cancellation)。阻塞提交、内联执行或缓慢清理都可能超过截止时间。
 
-外部事件通过 [`cancelOn`](#request-cancellation) 停止任务。若只关心外层 future 被取消，可仅转发这一个事件。
-
-```java
-SettableFuture<Void> stop = SettableFuture.create();
-outerFuture.addListener(() -> {
-    if (outerFuture.isCancelled()) {
-        stop.set(null);
-    }
-}, MoreExecutors.directExecutor());
-par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop));
-```
-
-取消中断投递结束后，工作线程才能归还线程池，避免后续任务收到迟到的中断。
-执行退出不代表线程交接已完成。直接执行器或 `CallerRunsPolicy` 可能让任务在调用线程开始等待前内联执行。
-退出时恢复进入任务时的标志，其间新收到的外部中断可能丢失。执行器交接、任务代码或资源关闭阻塞时，
-实际耗时可能超过截止时间。
-
-**清理预算**　结果全部确定后，最多再等 `closeGrace`。零表示不等待。默认用剩余执行预算，
-超时时已经为零。若需在超时后等待退出，显式设置宽限期。中断既不重置也不跳过预算。
-
-**资源归属**　`executionExitConfirmed()` 在返回时冻结，确认直接元素、成员及汇总已执行完
-`finally` 或已确定永远不会启动。[收养的来源](#adopted-futures)有单独的确认语义，嵌套调用需分别检查。
-`unexitedExecutions()` 列出未确认退出的任务名和数量，不另发告警。
-
-任务独占的资源在任务内关闭。
+**超时后可以释放连接吗？** 要等所有使用者都退出。`executionExitConfirmed()` 只记录返回时已知的直接执行退出情况，包括 `finally`。嵌套任务可能比父任务活得更久，嵌套调用和收养的生产者要单独确认。任务私有资源在任务内关闭。
 
 ```java
 TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
@@ -407,44 +207,27 @@ TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
         .runAll();
 ```
 
-**所有使用者退出后**才能释放共享资源。嵌套任务可能比父任务晚退出，未确认时由应用安排后续清理。
-库不会关闭捕获或返回的对象，也无法管理外部线程、异步操作或强制任务退出。关闭失败遵循 Java 主异常和
-抑制异常规则。[迟到的异常](reference/cooperative-cancellation.md#logging-after-cancellation)会随任务身份记录，
-不改写已确定的取消结果。
+默认用剩余预算等待退出，超时时通常已耗尽。用 `closeGrace` 额外留出时间。若 `unexitedExecutions()` 仍列出任务，安排后续清理，重试前核对副作用。[让阻塞调用响应取消](reference/cooperative-cancellation.md)。
 
 ### 应用停机 <a id="shutdown"></a>
 
-`close()` 幂等，立即拒绝新工作，已准入的运行排空后释放内部定时器和超时服务。
-它不等待执行退出，也不关闭注册的线程池。
+关闭运行时以停止准入。只有线程池所有者负责关池。`inFlight()` 归零时任务可能还在清理，因此要等待静默。传播 `InterruptedException` 或恢复中断标志。超时或中断后仍需负责清理。
 
 ```java
-runtime.close();
-if (runtime.awaitQuiescence(Duration.ofSeconds(30))) {
+global.close();
+if (global.awaitQuiescence(Duration.ofSeconds(30))) {
     httpExecutor.shutdown();
     databaseExecutor.shutdown();
 } else {
-    LOGGER.warn("Still draining {}", runtime.snapshot());
+    LOGGER.warn("Still draining {}", global.snapshot());
 }
 ```
 
-- 先调用 `close()`。`awaitQuiescence` 等待运行时关闭、准入和 future 排空、执行退出以及内部服务关闭。
-  超时返回 false，非正超时只检查一次。即使已经静止，中断检查也先于状态检查。
-  传播 `InterruptedException`，或恢复标志并按应用策略继续停机。
-- 超时或中断后，应用仍负责收尾，可继续等待或按策略调用 `shutdownNow()`。中断不能保证执行已经退出。
-- `inFlight()` 统计正在准备的准入和尚未排空的批次，归零时被取消的任务可能仍在运行。
-  `snapshot()` 还包括关闭标志和未退出的执行信号数。各项独立采样，只用于诊断日志。
-
 ## 取消与嵌套批次 <a id="nested"></a>
 
-嵌套 `map` 和 `runAll` 继承取消和最早的适用截止时间。准备任务时捕获 TTL 绑定，工作线程回放后恢复原绑定。
-普通 `ThreadLocal` 不传播。需并行的工作放在同一组中。库不提供运行中的成员句柄，
-取消应用自行包装的 future 不能证明内部执行已退出。
+嵌套调用继承取消信号并受最早截止时间约束。子任务可以缩短预算。不要让阻塞等待的父任务占满子任务所需的线程池。
 
 ### 用 `cancelOn` 在请求完成时取消执行 <a id="request-cancellation"></a>
-
-用调用方持有的 `ListenableFuture<?>` 表示请求断开等外部事件。来源以成功、失败或取消中的任一方式
-完成，都会取消整个批次或任务组，包括 `mapAndCombine` 的终端汇总，并像 deadline、fail-fast 一样中断
-正在运行的执行；没有不中断的变体。库不会完成或反向取消来源。
 
 ```java
 SettableFuture<Void> disconnect = SettableFuture.create();
@@ -455,27 +238,9 @@ TaskBatchResult<Price> prices = par.map(
         BatchOptions.timeout("prices", Duration.ofSeconds(3)).cancelOn(disconnect));
 ```
 
-组的取消输入在 `GroupStart` 上声明一次，必须位于首个成员之前。`TaskOptions` 刻意不提供成员级
-`cancelOn`：请求取消属于整个作用域，而不是一套独立的成员政策。
-
-```java
-TaskGroupResult<Void> prices = runtime.group("prices", Duration.ofSeconds(3))
-        .cancelOn(disconnect)
-        .par(TaskKey.<Price>named("price"), par, () -> fetchPrice(sku))
-        .runAll();
-```
-
-- 请求、祖先和截止时间中最先提交的取消生效。请求取消决定作用域的最终结果时，`termination()`
-  报告 `CANCELLED_BY_CALLER`。由该作用域取消的批次元素、组成员和终端汇总任务报告
-  `CANCELLED_BY_PARENT_SCOPE`。`map` 和组优先报告已记录的失败。若某个组成员先被直接取消，
-  之后请求才取消，组会优先报告 `CANCELLED_BY_MEMBER`。
-- 准备成功后、绑定和提交前才注册来源。已完成的来源能阻止内联执行。空批次和空组无需注册就成功，
-  `mapAndCombine` 拒绝空输入。
-- 同一来源可供多次运行使用，每次正常结束时断开自己的监听连接。选项会保留来源，应随请求释放。有界清理照常进行。
+信号以**任何方式完成**都会请求取消整个作用域，包括汇总。如果只希望断连触发取消，给每个请求单独建一个信号。任务组要在首个成员前设置 `cancelOn`。
 
 ### 在任务中读取嵌套 `map` 的结果 <a id="nested-reads"></a>
-
-`valuesOrThrow()` 直接读取已冻结的批次或组结果，无需等待或处理受检异常。
 
 ```java
 TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
@@ -485,33 +250,19 @@ TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
 }, BatchOptions.timeout("reports", Duration.ofSeconds(5)));
 ```
 
-让内层异常直接向外传播。包装 `CancellationException` 可能让取消被归为用户代码失败。
-外层元素已被取消时保留原归因。外层作用域已提交取消、而执行随后抛出取消异常先结束时，
-按外层原因（如 `DEADLINE_EXCEEDED` 或 `ABORTED_BY_FAIL_FAST`）归因。
-若仅内层取消、外层仍在运行，外层元素会将该异常记为用户代码失败。
-
-检查点提交继承的超时时，组与观察到超时的成员或汇总同记 `DEADLINE_EXCEEDED`。
-仅时间流逝不会改变业务代码主动抛出的取消异常的归因。需要部分结果时可[逐项用 fold 处理](#task-future-attribution)。
-组成员是 `Callable`，也可抛受检异常。
+让内层异常自然传播。外层仍在运行时，内层取消在外层可能算作失败。若允许部分成功，请[逐项处理结果](#task-future-attribution)。
 
 ## 诊断问题 <a id="diagnose"></a>
 
-用 `runtime.executorDependencyReport()` 查看[嵌套调用选中的执行器](reference/diagnostics.md#nested-observation)。
-同一个自环可能对应子任务直接执行、由另一个线程完成，或在队列中超时。查看任务耗时和结果用
-[完成观测](reference/diagnostics.md#completion-snapshots)。要接收告警，请[配置日志后端](reference/diagnostics.md#library-logging)。
-记录依赖失败时，`io.github.monadrome.parallelinscope.ExecutorDependencyGraph` 会发出告警。
+请求卡住时，检查[执行器依赖与完成日志](reference/diagnostics.md)。
 
 ## 清理已取消的排队任务
 
-执行前取消会释放任务捕获的对象和执行位置。队列项仍可能占用容量，导致后续提交被拒绝。
-物理 `ThreadPoolExecutor` 队列中存放的就是已准备的 `RunnableFuture`，所有者可调用 `pool.purge()`。
-包装任务的执行器要管理实际入队的对象。清理队列无法终止运行中的任务。定期清理及其停机由应用负责。
+已取消的任务仍可能占用队列。物理 `ThreadPoolExecutor` 的所有者可调用 `purge()`。包装器自行管理入队对象。清理队列无法停止正在运行的任务。
 
 ## 通用阻塞队列
 
-`DrainingBlockingQueue` 和 `ResizableBlockingQueue` 不属于本库，它们位于独立的
-[blocking-queues](https://github.com/monadrome/blocking-queues) 项目
-（`io.github.monadrome:blocking-queues`，包名 `io.github.monadrome.queues`），使用时请显式声明该依赖，用法与契约见该项目文档。
+`DrainingBlockingQueue` 和 `ResizableBlockingQueue` 由独立依赖 [blocking-queues](https://github.com/monadrome/blocking-queues) 提供。
 
 ## Java 应用集成 <a id="integration-recipes"></a>
 
@@ -592,8 +343,4 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
 
 ## 运行规则
 
-- `ParRuntime` 应覆盖应用生命周期，并在应用关闭时关闭它。
-- 注册执行器的所有权在库外；由拥有它的组件负责关闭。
-- 为每批任务提供稳定 task name，并在长 CPU 任务中设置 checkpoint。
-- 需要隔离的资源应使用不同 `Par`，即使它们同为 IO。
-- `MultiTaskContext`、`ExecutorRuntime` 和 `ExecutorIdentity` 是运行时/内部概念，不应由应用构造或缓存。
+上线前[测试实际线程池与客户端](testing/testing-your-code.md)，包括超时之后的行为。
