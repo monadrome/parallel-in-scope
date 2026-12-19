@@ -10,7 +10,7 @@ See `pom.xml` for versions and `.github/workflows/` for checks. Standalone `bloc
 All new work targets `dev/v0.7.0`, never `main`. Branch and upstream come from `.agents/project-baseline.json`.
 
 - Run `git fetch origin` at start and before each commit and push. Verify [PR ownership](contributing/delivery.md#pr-ownership)
-  before working on existing PRs or their branches.
+  before preparing changes to an existing PR or its branch.
 - If behind, update first. Use `git merge --ff-only` without local commits or
   `git rebase --autostash` onto upstream with local commits. Preserve both sides.
   Stop and report conflicts unless [PR rebase](contributing/delivery.md#pr-rebase) permits resolution.
@@ -69,7 +69,7 @@ Minimize scope. Apply all matching routes and take the stricter gate. Stop and r
 - **Cancellation, interruption, deadlines, visibility, context propagation, executor binding
   or queues** — state invariants and interleavings, test every race with shared fixtures,
   run registered race checks and the full suite. Require adversarial review and contract-derived verification.
-- **Release, snapshot, main merge or issue delivery** — follow Permissions or the runner's
+- **Release, snapshot, merge into `main` or issue-runner delivery** — follow Permissions or the runner's
   `design/issue-automation.md` route exclusively.
 
 Where applicable, decide before the initial commit whether to run
