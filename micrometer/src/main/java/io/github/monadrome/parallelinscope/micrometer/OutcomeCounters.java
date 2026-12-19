@@ -1,4 +1,4 @@
-package integrations.metrics;
+package io.github.monadrome.parallelinscope.micrometer;
 
 import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.FailureCause;

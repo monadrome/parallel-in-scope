@@ -7,7 +7,7 @@ Run the sample or open the adapter closest to your problem. Its [dependencies](p
 
 | Goal | Start here |
 |---|---|
-| Count returned scopes and task outcomes | [ResultMetrics](src/main/java/integrations/metrics/ResultMetrics.java) |
+| Count returned scopes and task outcomes | [ResultMetrics](../micrometer/src/main/java/io/github/monadrome/parallelinscope/micrometer/ResultMetrics.java) |
 | Retry a call without retrying cancellation | [ResilientCall](src/main/java/integrations/resilience4j/ResilientCall.java) |
 | Limit traffic around one call | [SentinelGuard](src/main/java/integrations/sentinel/SentinelGuard.java) |
 | Close the runtime before its pools | [ParRuntimeLifecycle](src/main/java/integrations/spring/ParRuntimeLifecycle.java) |
@@ -16,6 +16,7 @@ Run the sample or open the adapter closest to your problem. Its [dependencies](p
 
 ```bash
 mvn install -DskipTests -Dmaven.javadoc.skip=true   # repository root, JDK 25
+mvn -f micrometer/pom.xml clean install
 cd integrations
 mvn test
 mvn exec:java                                        # integrations.app.QuoteApplication
@@ -51,8 +52,7 @@ Direct exit counts describe the return boundary, including unsettled adopted sou
 
 The recorder keeps meter handles only. Startup errors propagate. A recording `RuntimeException`
 may leave partial counts and triggers one warning attempt per recorder. There is no replay.
-Errors propagate. The application owns export and registry shutdown. This sample uses
-`micrometer-core` only in the standalone module.
+Errors propagate. The application owns export and registry shutdown. The [local adapter](../micrometer/README.md) keeps Micrometer outside core.
 
 ## Decorate downstream calls inside the body
 

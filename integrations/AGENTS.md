@@ -19,7 +19,8 @@ the module and its default library dependency track `0.7.0-SNAPSHOT`.
 ## Commands
 
 Install the library first from the repository root with JDK 25:
-`mvn install -DskipTests -Dmaven.javadoc.skip=true`. Then run from `integrations/`:
+`mvn install -DskipTests -Dmaven.javadoc.skip=true`. Install the local recorder with
+`mvn -f micrometer/pom.xml clean install`. Then run from `integrations/`:
 
 ```bash
 mvn test                        # all tests
@@ -37,8 +38,7 @@ so point Maven at this directory when running on JDK 8:
 MAVEN_BASEDIR="$PWD" JAVA_HOME=<jdk8-home> mvn test
 ```
 
-CI does not build this module yet. Adding it to `.github/workflows/ci.yml` goes through a PR
-flagged under `Needs maintainer`, like every workflow edit.
+Keep the sample outside the default Maven reactor.
 
 ## Critical Rules
 

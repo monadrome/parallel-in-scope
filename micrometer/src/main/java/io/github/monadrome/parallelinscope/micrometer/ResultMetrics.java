@@ -1,4 +1,4 @@
-package integrations.metrics;
+package io.github.monadrome.parallelinscope.micrometer;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 

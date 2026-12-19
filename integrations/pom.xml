@@ -38,6 +38,11 @@
             <version>${parallel-in-scope.version}</version>
         </dependency>
         <dependency>
+            <groupId>io.github.monadrome</groupId>
+            <artifactId>parallel-in-scope-micrometer</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-core</artifactId>
             <version>${micrometer.version}</version>
