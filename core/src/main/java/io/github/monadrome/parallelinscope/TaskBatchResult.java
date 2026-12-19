@@ -147,7 +147,8 @@ public final class TaskBatchResult<T> {
             }
             if (isRecordedFailure(result)) {
                 throw selectedFailure(
-                        Verify.verifyNotNull(result.failure()), "batch '" + batchName + "' failed at element " + index);
+                        Verify.verifyNotNull(result.throwable()),
+                        "batch '" + batchName + "' failed at element " + index);
             }
             if (firstCancelled == null) {
                 firstCancelled = result;
@@ -211,7 +212,7 @@ public final class TaskBatchResult<T> {
         StringBuilder text =
                 new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(terminationKindCounts()));
         failedTaskResult()
-                .map(ImmediateResult::failure)
+                .map(ImmediateResult::throwable)
                 .ifPresent(failure -> text.append(" | firstException=").append(failure.getMessage()));
         return text.toString();
     }
@@ -233,7 +234,7 @@ public final class TaskBatchResult<T> {
     }
 
     static CancellationException asCancellation(ImmediateResult<?> result, String messagePrefix) {
-        Throwable cause = result.failure();
+        Throwable cause = result.throwable();
         if (cause instanceof CancellationException) {
             return (CancellationException) cause;
         }

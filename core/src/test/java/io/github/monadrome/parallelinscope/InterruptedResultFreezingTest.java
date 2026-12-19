@@ -93,7 +93,7 @@ class InterruptedResultFreezingTest {
                     throw new AssertionError(entry);
             }
             TerminationAssertions.assertUserFailure(result.termination());
-            assertThat(result.failure()).isSameAs(failure);
+            assertThat(result.throwable()).isSameAs(failure);
             assertThatThrownBy(result::valueOrThrow)
                     .isInstanceOf(ExecutionException.class)
                     .hasCauseReference(failure);
@@ -129,7 +129,7 @@ class InterruptedResultFreezingTest {
             TerminationAssertions.assertCancelled(
                     cancelledView.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
             assertThat(cancelledView.failure()).isNull();
-            assertThat(verifyNotNull(ImmediateResult.fromTask(failureView).failure()))
+            assertThat(verifyNotNull(ImmediateResult.fromTask(failureView).throwable()))
                     .isSameAs(failure);
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {

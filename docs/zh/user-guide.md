@@ -308,8 +308,12 @@ Price price = batch.results().get(i).fold(
         reason -> Price.UNKNOWN);
 ```
 
-未成功时 `failure()` 返回原始异常，`valueOrThrow()` 抛出以它为原因的 `ExecutionException`。
-`failed` 和 `cancelled` 工厂都保留传入的异常，取消结果中的异常也可能不是 `CancellationException`。
+统计失败时用 `result.failureCause() != null`，取消原因看 `result.cancellationReason()`。
+例如[竞速](#race-k)成功后，其余因此被取消的请求会报告 `QUORUM_REACHED`。
+
+成功时 `throwable()` 返回 null。失败和取消都携带异常，`valueOrThrow()` 抛出的
+`ExecutionException` 会保留该异常作为原因。`failed` 和 `cancelled` 工厂都保留传入的异常对象。
+任务自行抛出 `CancellationException` 可能属于用户代码失败，取消结果也可能携带其他类型的异常。
 
 **补偿前先确认退出。** 未成功的任务也可能执行过，用幂等键或对账跟踪副作用。
 直接任务整体看 `executionExitConfirmed()`，单个任务看[退出观测](reference/diagnostics.md#completion-snapshots)

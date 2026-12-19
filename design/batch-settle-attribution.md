@@ -22,7 +22,7 @@ The public promise is in `TaskExitObservation.failure()` and the user guide's
   escape the fan-out — Guava's fan-out stops at the first escaped `Error`, and the pins queued
   after it would never run.
 - A self-thrown `CancellationException` or `InterruptedException` classified as user failure
-  keeps the original object in `failure()`. Under the
+  keeps the original object in `ImmediateResult.throwable()` and `TaskExitObservation.failure()`. Under the
   [aggregate read rules](synchronous-scope-exit.md#public-results), `valuesOrThrow()` and
   `terminalValueOrThrow()` rethrow the former as-is and wrap the latter in `CompletionException`.
   The failure's own cascade MUST NOT rewrite it.

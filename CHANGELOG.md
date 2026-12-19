@@ -15,6 +15,11 @@
 
 ### Breaking changes
 
+- Rename `ImmediateResult.failure()` to `throwable()`. Update calls and
+  `ImmediateResult::failure` references to `throwable()` and `ImmediateResult::throwable`,
+  then recompile. Both failure and cancellation carry a throwable. To count only failures,
+  check `result.failureCause() != null` or use the failure branch of `fold`.
+  `ScopeTermination.failure()` and `TaskExitObservation.failure()` keep their names.
 - Rename `ParRuntime.executorWaitReport()` to `ParRuntime.executorDependencyReport()`
   and `ExecutorWaitReport` to `ExecutorDependencyReport`. Update imports, nested
   type references such as `ExecutorWaitReport.Component`, and method references,

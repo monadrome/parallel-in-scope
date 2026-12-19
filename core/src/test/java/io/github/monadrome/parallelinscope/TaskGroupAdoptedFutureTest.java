@@ -249,7 +249,7 @@ class TaskGroupAdoptedFutureTest {
 
         TerminationAssertions.assertScopeFailed(result.termination());
         assertThat(result.failedTaskName()).isEqualTo("first");
-        assertThat(result.resultOf(FIRST).failure()).isSameAs(failure);
+        assertThat(result.resultOf(FIRST).throwable()).isSameAs(failure);
         assertThat(sibling.isCancelled()).isTrue();
     }
 

@@ -122,7 +122,7 @@ public final class TaskExitObservation<T> {
                 timing.endTimeNanos(),
                 result.termination(),
                 value,
-                result.failure());
+                result.throwable());
     }
 
     /**

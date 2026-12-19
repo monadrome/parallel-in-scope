@@ -88,7 +88,7 @@ class AdoptedSourceConnectionTest {
 
         TerminationAssertions.assertScopeFailed(result.termination(), FailureCause.Kind.SUBMISSION_REJECTED);
         TerminationAssertions.assertSubmissionFailure(result.resultOf(SOURCE).termination());
-        assertThat(result.resultOf(SOURCE).failure()).hasCauseReference(source.refusal);
+        assertThat(result.resultOf(SOURCE).throwable()).hasCauseReference(source.refusal);
         assertThat(source.isCancelled()).isTrue();
         assertThat(source.interrupted).isTrue();
         assertThat(source.cancellations).hasValue(1);
@@ -197,10 +197,10 @@ class AdoptedSourceConnectionTest {
             assertThat(result.executionExitConfirmed()).isTrue();
             TerminationAssertions.assertSubmissionFailure(
                     result.resultOf(SOURCE).termination());
-            assertThat(result.resultOf(SOURCE).failure()).hasCauseReference(refusal);
+            assertThat(result.resultOf(SOURCE).throwable()).hasCauseReference(refusal);
             release.countDown();
             assertThat(delivery.get(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(result.resultOf(SOURCE).failure()).hasCauseReference(refusal);
+            assertThat(result.resultOf(SOURCE).throwable()).hasCauseReference(refusal);
             runtime.close();
             assertThat(runtime.awaitQuiescence(TIMEOUT)).isTrue();
         } finally {
@@ -227,7 +227,7 @@ class AdoptedSourceConnectionTest {
                 .runAll();
 
         TerminationAssertions.assertSubmissionFailure(result.resultOf(SOURCE).termination());
-        assertThat(result.resultOf(SOURCE).failure()).hasCauseReference(source.refusal);
+        assertThat(result.resultOf(SOURCE).throwable()).hasCauseReference(source.refusal);
         assertThat(source.cancelRequests).hasValue(1);
         assertThat(source.registrations).hasValue(2);
         if (retainedThenThrew) {
@@ -260,7 +260,7 @@ class AdoptedSourceConnectionTest {
                 .adopt(SOURCE, source)
                 .runAll();
         TerminationAssertions.assertSubmissionFailure(result.resultOf(SOURCE).termination());
-        assertThat(result.resultOf(SOURCE).failure()).hasCauseReference(source.refusal);
+        assertThat(result.resultOf(SOURCE).throwable()).hasCauseReference(source.refusal);
         assertThat(source.isDone()).isTrue();
         assertThat(result.executionExitConfirmed()).isTrue();
         runtime.close();

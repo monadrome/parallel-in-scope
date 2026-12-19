@@ -53,10 +53,10 @@ class BusinessFailureAttributionTest {
 
             TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("failing");
-            assertThat(result.valuesResult().failure()).isSameAs(businessFailure);
+            assertThat(result.valuesResult().throwable()).isSameAs(businessFailure);
             ImmediateResult<?> failing = result.resultOf("failing");
             TerminationAssertions.assertUserFailure(failing.termination());
-            assertThat(failing.failure()).isSameAs(businessFailure);
+            assertThat(failing.throwable()).isSameAs(businessFailure);
             ImmediateResult<?> sibling = result.resultOf("sibling");
             TerminationAssertions.assertCancelled(sibling.termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         } finally {
@@ -84,7 +84,7 @@ class BusinessFailureAttributionTest {
             ImmediateResult<?> terminal = result.terminalResult();
             assertThat(terminal).isNotNull();
             TerminationAssertions.assertUserFailure(terminal.termination());
-            assertThat(terminal.failure()).isSameAs(businessFailure);
+            assertThat(terminal.throwable()).isSameAs(businessFailure);
         } finally {
             executor.shutdownNow();
         }

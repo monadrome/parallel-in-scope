@@ -76,12 +76,12 @@ class BatchSettleAttributionTest {
                 BatchOptions.timeout("own-cancellation", TIMEOUT));
 
         TerminationAssertions.assertUserFailure(result.results().get(0).termination());
-        assertThat(result.results().get(0).failure()).isSameAs(own);
+        assertThat(result.results().get(0).throwable()).isSameAs(own);
         TaskExitObservation<String> completion = result.completions().get(0);
         assertThat(completion).isNotNull();
         TerminationAssertions.assertUserFailure(completion.termination());
         assertThat(completion.failure()).isSameAs(own);
-        assertThat(result.failedTaskResult().map(ImmediateResult::failure)).containsSame(own);
+        assertThat(result.failedTaskResult().map(ImmediateResult::throwable)).containsSame(own);
         assertThatThrownBy(result::valuesOrThrow).isSameAs(own);
     }
 
@@ -98,7 +98,7 @@ class BatchSettleAttributionTest {
                 BatchOptions.timeout("own-interruption", TIMEOUT));
 
         TerminationAssertions.assertUserFailure(result.results().get(0).termination());
-        assertThat(result.results().get(0).failure()).isSameAs(own);
+        assertThat(result.results().get(0).throwable()).isSameAs(own);
         assertThatThrownBy(result::valuesOrThrow)
                 .isInstanceOf(CompletionException.class)
                 .hasCauseReference(own);
@@ -117,7 +117,7 @@ class BatchSettleAttributionTest {
 
         List<ImmediateResult<String>> elements = result.results();
         TerminationAssertions.assertUserFailure(elements.get(0).termination());
-        assertThat(elements.get(0).failure()).hasMessage("the execution's own a");
+        assertThat(elements.get(0).throwable()).hasMessage("the execution's own a");
         for (ImmediateResult<String> sibling : elements.subList(1, elements.size())) {
             TerminationAssertions.assertCancelled(sibling.termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         }
@@ -144,7 +144,7 @@ class BatchSettleAttributionTest {
                 .extracting(result0 -> result0.termination().kind())
                 .containsExactly(TaskTermination.Kind.SUCCESS, TaskTermination.Kind.SUCCESS);
         TerminationAssertions.assertUserFailure(result.terminalResult().termination());
-        assertThat(result.terminalResult().failure()).isSameAs(own);
+        assertThat(result.terminalResult().throwable()).isSameAs(own);
         TaskExitObservation<Integer> terminal = result.terminal();
         assertThat(terminal).isNotNull();
         TerminationAssertions.assertUserFailure(terminal.termination());

@@ -91,7 +91,7 @@ public class OutcomeBenchmark {
                 .par(SECOND, par, () -> 2)
                 .combine(TOTAL, par, values -> 3)
                 .runAll();
-        verify(group.failedTaskResult().get().failure() == FAILURE, "missing member failure");
+        verify(group.failedTaskResult().get().throwable() == FAILURE, "missing member failure");
         verify(
                 group.terminalResult().termination().kind() == TaskTermination.Kind.CANCELLED,
                 "combine was not skipped");
@@ -107,7 +107,7 @@ public class OutcomeBenchmark {
                 });
         verify(
                 combined.batchResult().termination().successful()
-                        && combined.terminalResult().failure() == FAILURE,
+                        && combined.terminalResult().throwable() == FAILURE,
                 "missing combine failure");
         return combined;
     }
@@ -122,7 +122,7 @@ public class OutcomeBenchmark {
     @Benchmark
     public List<Integer> quorumAfterMiss(BenchmarkRuntime trial) {
         BatchRaceResult<Integer> race = trial.worker().raceK(2, INPUT, OutcomeBenchmark::failFirst, OPTIONS);
-        verify(race.results().get(0).failure() == FAILURE, "missing first failure");
+        verify(race.results().get(0).throwable() == FAILURE, "missing first failure");
         return race.winnerValuesOrThrow();
     }
 

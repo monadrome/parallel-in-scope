@@ -317,7 +317,7 @@ class CancellationHooksTest {
             ImmediateResult<Integer> element = batch.results().get(0);
             TerminationAssertions.assertCancelled(
                     element.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
-            assertThat(element.failure()).isInstanceOf(LeanCancellationException.class);
+            assertThat(element.throwable()).isInstanceOf(LeanCancellationException.class);
             assertThat(batch.completions().get(0)).isNotNull();
             assertThat(java.util.Objects.requireNonNull(batch.completions().get(0))
                             .result())

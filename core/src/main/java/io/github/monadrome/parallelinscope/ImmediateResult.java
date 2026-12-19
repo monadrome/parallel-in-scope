@@ -13,21 +13,21 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A terminal value or failure, independent of execution and resource lifetime.
+ * A frozen success, failure, or cancellation, independent of execution and resource lifetime.
  *
- * <p>Success may contain null. Every other outcome contains a throwable; reading it throws an
- * ExecutionException with that same throwable as its cause, including cancellation. This shallowly
- * immutable container never waits, checks interruption, or changes the execution that produced it.
+ * <p>Success may contain null. Both failure and cancellation carry a {@link #throwable() throwable}.
+ * Use {@link #termination()} or {@link #fold} to distinguish them. This shallowly immutable
+ * container never waits, checks interruption, or changes the execution that produced it.
  */
 public final class ImmediateResult<T> {
     private final TaskTermination<T> termination;
     private final @Nullable T value;
-    private final @Nullable Throwable failure;
+    private final @Nullable Throwable throwable;
 
-    private ImmediateResult(TaskTermination<T> termination, @Nullable T value, @Nullable Throwable failure) {
+    private ImmediateResult(TaskTermination<T> termination, @Nullable T value, @Nullable Throwable throwable) {
         this.termination = checkNotNull(termination, "termination cannot be null");
         this.value = value;
-        this.failure = failure;
+        this.throwable = throwable;
     }
 
     /** Creates an already successful result, including a null value. */
@@ -35,7 +35,7 @@ public final class ImmediateResult<T> {
         return new ImmediateResult<>(TaskTermination.success(value), value, null);
     }
 
-    /** Creates a failed result preserving the original throwable in {@link #failure()}. */
+    /** Creates a failed result preserving the original throwable in {@link #throwable()}. */
     public static <T> ImmediateResult<T> failed(FailureCause cause) {
         checkNotNull(cause, "cause cannot be null");
         return new ImmediateResult<>(TaskTermination.failed(cause), null, cause.cause());
@@ -63,9 +63,14 @@ public final class ImmediateResult<T> {
         return termination.cancellationReason();
     }
 
-    /** Returns the original failure, or null on success. */
-    public @Nullable Throwable failure() {
-        return failure;
+    /**
+     * Returns the stored throwable for failure or cancellation, or null on success.
+     * {@link #valueOrThrow()} and {@link #asFuture()}'s {@code get()} preserve this exact
+     * object as the cause of {@link ExecutionException}. Use {@link #failureCause()} to identify a
+     * failure and {@link #cancellationReason()} to identify a cancellation.
+     */
+    public @Nullable Throwable throwable() {
+        return throwable;
     }
 
     /**
@@ -87,22 +92,24 @@ public final class ImmediateResult<T> {
     }
 
     /**
-     * Reads the value immediately, or wraps the stored failure without changing its identity.
+     * Reads the value immediately, or wraps the stored throwable without changing its identity.
      *
      * @return the successful value, possibly null
-     * @throws ExecutionException with the stored failure as its cause for every non-success outcome
+     * @throws ExecutionException with the stored throwable as its cause for every non-success outcome
      */
     public @Nullable T valueOrThrow() throws ExecutionException {
-        if (failure != null) {
-            throw new ExecutionException(failure);
+        if (throwable != null) {
+            throw new ExecutionException(throwable);
         }
         return value;
     }
 
     /**
-     * Returns a read-only, already-completed Guava adapter for this frozen value or failure.
-     * Cancellation always returns false and {@code isCancelled()} is always false. Stored failures,
-     * including cancellation exceptions, become {@link ExecutionException} causes without conversion.
+     * Returns a read-only, already-completed Guava adapter. Both {@code cancel} and
+     * {@code isCancelled} always return false. Failure and cancellation both produce a failed
+     * future with the stored {@link #throwable()} as the cause of {@link ExecutionException}.
+     * The future loses the distinction between these outcomes. To preserve it, use
+     * {@code Futures.immediateFuture(result)} to carry the entire {@code ImmediateResult}.
      * Both {@code get} methods read immediately and preserve the calling thread's interrupt flag.
      * The adapter represents result transport only; it does not wait for execution exit or runtime
      * quiescence. Listeners run through the consumer's executor, outside the completed business scope.
@@ -111,7 +118,7 @@ public final class ImmediateResult<T> {
      */
     public ListenableFuture<@Nullable T> asFuture() {
         ListenableFuture<@Nullable T> delegate =
-                failure == null ? Futures.immediateFuture(value) : Futures.immediateFailedFuture(failure);
+                throwable == null ? Futures.immediateFuture(value) : Futures.immediateFailedFuture(throwable);
         return new ForwardingListenableFuture.SimpleForwardingListenableFuture<@Nullable T>(delegate) {
             @Override
             public @Nullable T get() throws ExecutionException {
@@ -144,9 +151,9 @@ public final class ImmediateResult<T> {
      * {@code cancel} always returns false.
      */
     private String statusBranch() {
-        return failure == null
+        return throwable == null
                 ? "SUCCESS, result=[" + ResultObjects.render(value, this) + ']'
-                : "FAILURE, cause=[" + ResultObjects.renderFailure(failure, this) + ']';
+                : "FAILURE, cause=[" + ResultObjects.renderFailure(throwable, this) + ']';
     }
 
     /**
@@ -161,10 +168,10 @@ public final class ImmediateResult<T> {
      */
     @Override
     public String toString() {
-        return failure == null
+        return throwable == null
                 ? "ImmediateResult[kind=" + termination.kind() + ", value=" + ResultObjects.render(value, this) + ']'
                 : "ImmediateResult[kind=" + termination.kind() + ", failure="
-                        + ResultObjects.renderFailure(failure, this) + ']';
+                        + ResultObjects.renderFailure(throwable, this) + ']';
     }
 
     /** Freezes a done task using its own pinned or recomputed termination. */
