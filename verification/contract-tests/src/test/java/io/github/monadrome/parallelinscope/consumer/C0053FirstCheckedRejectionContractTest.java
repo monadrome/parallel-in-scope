@@ -285,7 +285,7 @@ abstract class StoppedBatchFixture {
             assertEquals(TaskTermination.Kind.FAILED, result.termination().kind());
             assertEquals(
                     FailureCause.Kind.SUBMISSION_REJECTED, result.failureCause().kind());
-            Throwable stored = result.failure();
+            Throwable stored = result.throwable();
             assertSame(stored, result.failureCause().cause());
             assertEquals(
                     "io.github.monadrome.parallelinscope.SubmissionException",
@@ -293,7 +293,7 @@ abstract class StoppedBatchFixture {
             assertSame(executor.failure, stored.getCause());
         }
         ImmediateResult<Integer> first = batch.results().get(position);
-        Throwable stored = first.failure();
+        Throwable stored = first.throwable();
         assertSame(first, batch.failedTaskResult().orElseThrow());
         assertEquals(ScopeTermination.Kind.FAILED, batch.termination().kind());
         assertEquals(
@@ -360,8 +360,8 @@ abstract class StoppedBatchFixture {
                 assertEquals(actual.value(), observation.result());
             } else if (actual.kind() == TaskTermination.Kind.FAILED) {
                 assertEquals(result.failureCause().kind(), actual.failureCause().kind());
-                assertSame(result.failure(), actual.failureCause().cause());
-                assertSame(result.failure(), observation.failure());
+                assertSame(result.throwable(), actual.failureCause().cause());
+                assertSame(result.throwable(), observation.failure());
             } else {
                 assertEquals(
                         result.cancellationReason().kind(),

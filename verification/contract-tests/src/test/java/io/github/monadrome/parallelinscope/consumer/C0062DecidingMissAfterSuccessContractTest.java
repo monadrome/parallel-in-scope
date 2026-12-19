@@ -47,7 +47,7 @@ class C0062DecidingMissAfterSuccessContractTest extends RaceAndBatchFixture {
             assertEquals(Collections.singletonList(firstPosition.get()), race.winnerIndices());
             assertEquals(
                     firstPosition.get(), race.results().get(firstPosition.get()).valueOrThrow());
-            assertTrue(race.results().stream().anyMatch(r -> r.failure() == firstMiss));
+            assertTrue(race.results().stream().anyMatch(r -> r.throwable() == firstMiss));
             for (ImmediateResult<Integer> entry : race.results()) {
                 if (entry.termination().kind() == TaskTermination.Kind.CANCELLED) {
                     assertEquals(

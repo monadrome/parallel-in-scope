@@ -55,7 +55,7 @@ class C0022PrecancelledCombinedReadContractTest {
                 par,
                 values -> calls.incrementAndGet());
         TaskBatchResult<Integer> batch = result.batchResult();
-        Throwable first = batch.results().get(0).failure();
+        Throwable first = batch.results().get(0).throwable();
         assertThat(first).isInstanceOf(CancellationException.class);
         assertThat(batch.failedTaskResult()).isEmpty();
         assertThat(batch.terminationKindCounts()).isEqualTo(Map.of(CANCELLED, 2));
