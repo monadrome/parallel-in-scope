@@ -61,7 +61,7 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
                     BatchOptions.timeout("outer", Duration.ofSeconds(30)).parallelism(inputs.size()));
 
             assertThat(result.valuesOrThrow()).containsExactlyElementsOf(inputs);
-            ExecutorWaitReport report = runtime.executorWaitReport();
+            ExecutorDependencyReport report = runtime.executorDependencyReport();
             assertThat(report.dependencies()).singleElement().satisfies(edge -> {
                 assertThat(edge.from()).containsExactly(id);
                 assertThat(edge.to()).containsExactly(id);
@@ -111,9 +111,9 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
                                     .get(0),
                             BatchOptions.timeout("outer", Duration.ofSeconds(30)));
             assertThat(result.valuesOrThrow()).containsExactly(1);
-            ExecutorWaitReport report = runtime.executorWaitReport();
+            ExecutorDependencyReport report = runtime.executorDependencyReport();
             assertThat(report.dependencies())
-                    .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+                    .extracting(ExecutorDependencyReport.Dependency::from, ExecutorDependencyReport.Dependency::to)
                     .containsExactlyInAnyOrder(
                             tuple(ImmutableSet.of(a), ImmutableSet.of(b)),
                             tuple(ImmutableSet.of(b), ImmutableSet.of(c)));
@@ -129,9 +129,9 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
                                     .get(0),
                             BatchOptions.timeout("return", Duration.ofSeconds(30)));
             assertThat(closing.valuesOrThrow()).containsExactly(2);
-            ExecutorWaitReport cycle = runtime.executorWaitReport();
+            ExecutorDependencyReport cycle = runtime.executorDependencyReport();
             assertThat(cycle.dependencies())
-                    .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+                    .extracting(ExecutorDependencyReport.Dependency::from, ExecutorDependencyReport.Dependency::to)
                     .containsExactlyInAnyOrder(
                             tuple(ImmutableSet.of(a), ImmutableSet.of(b)),
                             tuple(ImmutableSet.of(b), ImmutableSet.of(c)),
