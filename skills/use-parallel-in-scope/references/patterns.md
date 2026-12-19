@@ -2,7 +2,7 @@
 
 Paths below are relative to the library source for the resolved version. The examples use Java 8 syntax and assume the named executors, inputs and business functions already exist.
 
-## Setup
+## Reuse the application runtime <a id="setup"></a>
 
 Look for an existing `ParRuntime` or injected `Par` before adding one. Register a physical executor once at application startup. A default binding is needed for `defaultPar()`. Use a named binding when the application isolates downstream resources.
 
@@ -14,7 +14,7 @@ Par ioPar = runtime.defaultPar();
 
 The application owns `pool`. Do not close an injected pool or runtime at the end of a request. Follow [shutdown and cleanup](pitfalls.md#lifetime). For Maven coordinates and a runnable program see the release's `README.md`. For registration and rejection behavior see `docs/en/reference/executor-registration.md`.
 
-## Batch
+## Map a collection <a id="batch"></a>
 
 Use `map` when a collection needs one operation per element. It blocks the calling thread. Choose a positive top-level timeout and size the window against the downstream budget. For example, given an existing `Par` and an unchecked lookup function:
 
@@ -28,14 +28,14 @@ The window bounds running plus queued submissions for this batch. Ten concurrent
 
 Read `docs/en/user-guide.md#submission-window` and `#batch-combine`. See `demo/src/test/java/demo/article/G6_BatchDbQueryTest.java` for database shards.
 
-## Outcomes
+## Keep individual outcomes <a id="outcomes"></a>
 
 Default fail-fast cancels unfinished siblings on failure. If independent items must continue, use `.joinPolicy(JoinPolicy.AWAIT_ALL)` on the batch options and inspect `results()` in input order. Deadlines and external cancellation still apply. Examine each result's `termination()`. A null successful return, failure and cancellation are distinct. Don't catch all failures and return null. Handle checked exceptions at the application boundary and preserve their causes.
 
 Use `valuesOrThrow()` for an all-success value contract. For metrics read `terminationKindCounts()` even when execution snapshots are missing.
 See `docs/en/user-guide.md#join-policy`, `#task-future-attribution` and `docs/en/reference/nullability-annotations.md`.
 
-## Race
+## Accept interchangeable replies <a id="race"></a>
 
 Choose `raceK` for equivalent candidates such as read replicas. A race for one success differs from accepting the first completion, which might fail.
 
@@ -49,7 +49,7 @@ Winners follow acceptance order. Validate k against the number of inputs. A race
 
 Read `docs/en/user-guide.md#race-k`.
 
-## Group
+## Combine named operations <a id="group"></a>
 
 Use a fresh group for distinct operations such as profile and stock. Bind a typed `TaskKey` for each member, choose the appropriate `Par` per resource and keep the keys for result reads. Register the work before calling `runAll()` once.
 

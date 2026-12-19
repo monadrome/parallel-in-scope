@@ -1,12 +1,12 @@
 # Boundaries to inspect
 
-## Ownership
+## Protect shared producers <a id="ownership"></a>
 
 For a finite Guava `ListenableFuture` already in flight, inspect `docs/en/user-guide.md#adopted-futures`. Starting the group gives it cancellation rights over the adopted future. A shared cache lookup must survive an individual request's cancellation if other callers depend on it. In that case adopt a fresh `Futures.nonCancellationPropagating(shared)` wrapper per group. Verify the Guava version. The group observes the wrapper's settlement. The producer may continue running.
 
 Keep one owner for closing returned resources, including on late success. Avoid adopting a periodic schedule. For a `CompletableFuture` bridge, decide whether the caller wants the entire outcome or just a value and exception, and check both cancellation directions before assuming propagation.
 
-## Lifetime
+## Separate cancellation from exit <a id="lifetime"></a>
 
 Trace the timeline from the caller's deadline to the worker's last use of shared resources.
 
@@ -17,13 +17,13 @@ Trace the timeline from the caller's deadline to the worker's last use of shared
 
 Read `docs/en/reference/cooperative-cancellation.md` and the shutdown section of `docs/en/user-guide.md`. Verify any abort-hook API against the installed version.
 
-## Diagnosis
+## Trace a stalled request <a id="diagnosis"></a>
 
 Trace a single request and identify physical pools behind the names. For a stalled nested call, check worker availability, queue capacity, rejection policy and whether the submitting task waits on its own executor. A dependency cycle alone cannot establish a deadlock. Avoid silent discard handlers. A semaphore acquired inside a task cannot bound work already queued.
 
 For latency separate time waiting for a window slot from worker run time. Missing exit snapshots cannot be counted as failed business calls. Use structured results for outcome counts. Read the matching `docs/en/reference/diagnostics.md`. The dependency reporting API differs between 0.6.0 and 0.7.0.
 
-## Integrations
+## Keep context and retries scoped <a id="integrations"></a>
 
 Ordinary ThreadLocal and MDC data do not automatically follow the task. Inspect TTL bindings and explicitly restore diagnostic context on pooled threads. Propagating a binding can share mutable objects. Keep authorization inputs explicit.
 

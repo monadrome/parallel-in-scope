@@ -562,14 +562,29 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
 如果过滤器已设置相同 TTL，执行时只用 `inExecution` 即可。库管理的任务无需 TTL agent。
 绕过库直接向池提交任务时，需自行包装。
 
-### 更多集成配方
+### 让直接回调携带上下文
 
-- <a id="让直接回调携带上下文"></a>[向回调传递上下文](recipes.md#callbacks)
-- <a id="与-opentelemetry-协作"></a>[接入 OpenTelemetry](recipes.md#tracing)
-- <a id="客户端超时"></a>[设置客户端超时](recipes.md#timeouts)
-- <a id="指标回调"></a>[采集指标](recipes.md#metrics)
-- <a id="guava-completablefuture"></a>[桥接 Guava 和 CompletableFuture](recipes.md#futures)
-- <a id="与-resilience4jsentinelspring-协作"></a>[添加重试、限流或 Spring 停机逻辑](recipes.md#frameworks)
+[选择捕获和恢复回调上下文的时机](recipes.md#callbacks)。
+
+### 与 OpenTelemetry 协作
+
+[把跟踪上下文传到工作线程](recipes.md#tracing)。
+
+### 客户端超时
+
+[把剩余预算传给客户端](recipes.md#timeouts)。
+
+### 指标回调
+
+[在调用线程汇总退出快照](recipes.md#metrics)。
+
+### 从 `ListenableFuture` 到 `CompletableFuture` <a id="guava-completablefuture"></a>
+
+[决定保留完整结果还是只传递值和异常](recipes.md#futures)。
+
+### 与 Resilience4j、Sentinel、Spring 协作
+
+[在工作线程控制单次调用，在停机时按顺序释放资源](recipes.md#frameworks)。
 
 ## 运行规则
 

@@ -1,7 +1,7 @@
 # Integration recipes
 
 These examples follow the development branch. For 0.6.0 use the [tagged recipes](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md#integration-recipes).
-Start with a [registered runtime](user-guide.md#build-the-execution-topology). For a complete logging bridge, see [MDC](user-guide.md#mdc).
+Start with a [registered runtime](user-guide.md#runtime-setup). For a complete logging bridge, see [MDC](user-guide.md#mdc).
 
 ## Share a future without sharing cancellation <a id="shared-futures"></a>
 

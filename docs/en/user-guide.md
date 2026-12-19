@@ -54,7 +54,7 @@ For different operations such as loading a user and an account together, use a
 [one-shot group](#task-group). The [interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 shows how failure, deadlines and the submission window interact.
 
-## Build the execution topology
+## Build the execution topology <a id="runtime-setup"></a>
 
 Create one `ParRuntime` at application startup. Pass it or its executor bindings (`Par`) to
 the components that need them. The library has no global instance.
