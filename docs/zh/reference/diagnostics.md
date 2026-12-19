@@ -10,9 +10,9 @@
 |---|---|
 | `DiscardPolicy` 或 `DiscardOldestPolicy` | `build()` 拒绝使用这些可见策略的池。 |
 | `AbortPolicy` | 提交被拒时得到 `SUBMISSION_REJECTED`。 |
-| `CallerRunsPolicy` | 饱和时提交者内联执行普通任务，汇总任务会拒绝这种交接。关闭后会静默丢弃。请等待任务完成再关闭池。 |
+| `CallerRunsPolicy` | 饱和时提交者内联执行普通任务，若运行时能识别该池，汇总任务会改为报告 `SUBMISSION_REJECTED`。关闭后会静默丢弃。请等待任务完成再关闭池。 |
 
-`newSingleThreadExecutor` 和 Guava `listeningDecorator` 会隐藏拒绝策略。TTL 包装器允许检查，但会重复捕获上下文并触发警告。需要可检查的单线程池时可直接构造。
+`newSingleThreadExecutor` 和 Guava `listeningDecorator` 会隐藏拒绝策略。包装器若遮蔽了底层线程池，汇总任务就可能内联执行。TTL 包装器允许检查，但会重复捕获上下文并触发警告。需要可检查的单线程池时可直接构造。
 
 ```java
 ExecutorService reportPool = new ThreadPoolExecutor(

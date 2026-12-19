@@ -89,7 +89,7 @@ TaskBatchResult<Quote> quotes = quotePar.map(
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。`AWAIT_ALL` 让窗口在失败后继续推进，截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
+按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。映射函数失败后，`AWAIT_ALL` 会继续提交。若线程池拒绝提交，批次会停止提交，其余未提交项也会记为 `SUBMISSION_REJECTED`。截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
 
 ### 取前 k 个成功 <a id="race-k"></a>
 
@@ -162,7 +162,7 @@ TaskGroupResult<Page> result = global
         .runAll();
 ```
 
-有效的 `runAll()` 消耗草稿后，即使准入失败，组也会负责取消。使用过期阶段或跨线程调用会在此之前被拒绝，future 仍由你负责。共享查询应为每个请求单独包装 `Futures.nonCancellationPropagating(shared)` 再收养，否则一次超时可能取消其他读者的查询。[单独确认生产者何时退出](recipes.md#shared-futures)。
+有效的 `runAll()` 消耗草稿后，即使准入失败，组也会负责取消。使用过期阶段或跨线程调用会被拒绝，不改变已有的取消权归属。共享查询应为每个请求单独包装 `Futures.nonCancellationPropagating(shared)` 再收养，否则一次超时可能取消其他读者的查询。[单独确认生产者何时退出](recipes.md#shared-futures)。
 
 <a id="read-task-attribution-from-a-future"></a>
 

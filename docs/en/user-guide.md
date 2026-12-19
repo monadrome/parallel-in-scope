@@ -90,7 +90,7 @@ TaskBatchResult<Quote> quotes = quotePar.map(
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-Read `quotes.results()` in input order. By default a failure cancels unfinished siblings. `AWAIT_ALL` lets the window advance after a failure. A deadline or external cancellation can still stop the batch. Returning a fallback from a broad `catch` would hide the failure as a success.
+Read `quotes.results()` in input order. By default a failure cancels unfinished siblings. `AWAIT_ALL` keeps submitting after a mapper failure. A rejected handoff stops submission and marks the remaining unsubmitted items `SUBMISSION_REJECTED`. A deadline or external cancellation can still stop the batch. Returning a fallback from a broad `catch` would hide the failure as a success.
 
 ### Take the first k successes <a id="race-k"></a>
 
@@ -163,7 +163,7 @@ TaskGroupResult<Page> result = global
         .runAll();
 ```
 
-When a valid `runAll()` consumes the draft, the group takes responsibility for cancellation, even if admission fails. A stale stage or a call from the wrong thread leaves the future in your hands. For shared work, adopt a separate `Futures.nonCancellationPropagating(shared)` wrapper per request. Otherwise one timeout can cancel another reader’s lookup. [Check producer lifetime separately](recipes.md#shared-futures).
+When a valid `runAll()` consumes the draft, the group takes responsibility for cancellation, even if admission fails. Calling a stale stage or calling from the wrong thread leaves ownership unchanged. For shared work, adopt a separate `Futures.nonCancellationPropagating(shared)` wrapper per request. Otherwise one timeout can cancel another reader’s lookup. [Check producer lifetime separately](recipes.md#shared-futures).
 
 <a id="read-task-attribution-from-a-future"></a>
 

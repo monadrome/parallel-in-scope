@@ -15,12 +15,11 @@ the result waiting for a task that will never run.
 |---|---|
 | `DiscardPolicy` or `DiscardOldestPolicy` | `build()` rejects a pool with either visible policy. |
 | `AbortPolicy` | A rejected submission becomes `SUBMISSION_REJECTED`. |
-| `CallerRunsPolicy` | Under load the submitting thread runs ordinary tasks inline. A combine rejects this handoff. Keep the pool open until work finishes, since shutdown silently discards the task. |
+| `CallerRunsPolicy` | Under load the submitting thread runs ordinary tasks inline. For a recognized pool, a combine reports `SUBMISSION_REJECTED` instead. Keep the pool open until work finishes, since shutdown silently discards the task. |
 
 `newFixedThreadPool` and `newCachedThreadPool` expose a `ThreadPoolExecutor`.
 `newSingleThreadExecutor`, Guava's `listeningDecorator` and `ForkJoinPool` do
-not expose a `ThreadPoolExecutor` rejection handler. Registration accepts them
-silently. TTL wrappers allow inspection but cause double context capture and a warning.
+not expose a `ThreadPoolExecutor` rejection handler. An opaque wrapper can therefore let a combine run inline. TTL wrappers allow inspection but cause double context capture and a warning.
 For one visible worker, construct the pool directly.
 
 ```java
