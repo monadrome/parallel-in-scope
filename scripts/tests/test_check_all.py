@@ -98,7 +98,7 @@ class PreflightTest(unittest.TestCase):
         self.assertIn("--base " + self.base, self.log.read_text())
         self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD="", status=1)
 
-    def test_dirty_and_script_changes(self):
+    def test_dirty_tree_stops_checks_and_script_changes_run_tests(self):
         (self.root / ".gitignore").write_text("__pycache__/\n")
         (self.root / "scripts/test_example.py").write_text(
             "import unittest\nclass Test(unittest.TestCase):\n    def test_example(self): pass\n")
