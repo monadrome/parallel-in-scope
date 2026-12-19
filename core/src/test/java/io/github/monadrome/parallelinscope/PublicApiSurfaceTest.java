@@ -27,7 +27,7 @@ class PublicApiSurfaceTest {
             BASE_PACKAGE + ".CombinedGroupStep",
             BASE_PACKAGE + ".Combiner",
             BASE_PACKAGE + ".ContextExecutors",
-            BASE_PACKAGE + ".ExecutorWaitReport",
+            BASE_PACKAGE + ".ExecutorDependencyReport",
             BASE_PACKAGE + ".FailureCause",
             BASE_PACKAGE + ".FailureCause$Kind",
             BASE_PACKAGE + ".GroupStart",
@@ -53,8 +53,8 @@ class PublicApiSurfaceTest {
             // Nested types are named with the binary '$' separator; the visibility of a nested
             // type is part of the API just like a top-level one, so it is pinned here too.
             BASE_PACKAGE + ".Checkpoints$Registration",
-            BASE_PACKAGE + ".ExecutorWaitReport$Component",
-            BASE_PACKAGE + ".ExecutorWaitReport$Dependency",
+            BASE_PACKAGE + ".ExecutorDependencyReport$Component",
+            BASE_PACKAGE + ".ExecutorDependencyReport$Dependency",
             BASE_PACKAGE + ".ParRuntime$Builder",
             BASE_PACKAGE + ".TaskId$GroupRun",
             BASE_PACKAGE + ".TaskId$Unit"));

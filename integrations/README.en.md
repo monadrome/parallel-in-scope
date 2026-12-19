@@ -93,7 +93,7 @@ A `SocketTimeoutException` stays a downstream failure.
   `ThreadPoolTaskExecutor` is opaque to the runtime's starvation-risk inspection, and its
   `TaskDecorator` does not apply to work this library submits. Bodies that wait (the `quotes`
   entry) and the work they wait for (the `downstream` entry) use separate pools, and
-  `QuoteServiceTest` asserts that `executorWaitReport()` has no cycle.
+  `QuoteServiceTest` asserts that `executorDependencyReport()` has no cycle.
 - Shutdown order: `ParRuntimeLifecycle` (a `SmartLifecycle`, phase `DEFAULT_PHASE - 4096`) closes the
   runtime and calls `awaitQuiescence` during the stop phase, before Spring destroys any bean. Bodies
   can still use clients and pools while they finish. The executor beans are shut down afterwards by

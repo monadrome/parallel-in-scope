@@ -1,9 +1,9 @@
 # Diagnostics
 
-Wait reports and task observations leave scheduling, cancellation, deadlines
+Dependency reports and task observations leave scheduling, cancellation, deadlines
 and results unchanged.
 
-## Observe nested work
+## Observe nested work <a id="observe-nested-work"></a>
 
 The dependency API below requires the development build `0.7.0-SNAPSHOT`.
 
@@ -14,7 +14,7 @@ whether a task on the application's `ioPool` selects the same executor again.
 ParId io = ParId.of("io");
 try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
     service.handleRequest(runtime);
-    assertThat(runtime.executorWaitReport().dependencies())
+    assertThat(runtime.executorDependencyReport().dependencies())
             .noneMatch(edge -> edge.from().contains(io) && edge.to().contains(io));
 }
 ```

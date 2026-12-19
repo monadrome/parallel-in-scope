@@ -13,7 +13,7 @@ references define the contract. Demos illustrate it.
 ## API and Contracts
 
 - [Register a pool](reference/executor-registration.md) and [limit submissions](user-guide.md#submission-window).
-- [Handle cancellation](reference/cooperative-cancellation.md) and [diagnose wait cycles and late exits](reference/diagnostics.md).
+- [Handle cancellation](reference/cooperative-cancellation.md) and [inspect executor dependencies and late exits](reference/diagnostics.md).
 - [Read nullability annotations](reference/nullability-annotations.md).
 
 ## Implementation and Design

@@ -90,7 +90,7 @@ TaskBatchResult<Score> scores = global.par(ParId.of("cpu")).map(
 最后一个元素所在的线程可能还没回到池里就提交了汇总任务。若两者共用一个单线程直接交接池，
 即使所有元素都已成功，汇总任务仍可能得到 `SUBMISSION_REJECTED`。
 即使配置了 `CallerRunsPolicy`，汇总任务的保护机制也会拒绝在提交线程上直接执行。
-集成测试里可检查[等待报告](reference/diagnostics.md)。
+集成测试里可检查[依赖报告](reference/diagnostics.md)。
 
 ### 用 `AWAIT_ALL` 等待每个元素 <a id="join-policy"></a>
 
@@ -266,7 +266,7 @@ ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
 仅调用 `ClosingFuture.from(future)` 不会关闭返回值。每份资源只指定一个关闭方。
 
 **等待诊断**　只有确定哪个执行器完成该 future 时才用 `adopt(key, producerPar, future)`。
-嵌套组会把这条等待记入[执行器等待报告](reference/diagnostics.md#nested-observation)。
+嵌套组会把这条等待记入[执行器依赖报告](reference/diagnostics.md#nested-observation)。
 例如 `io` 上的任务等待同一池中排在它之后的任务，可能形成自环并超时。不声明生产者就不记录这条等待。
 
 <a id="read-task-attribution-from-a-future"></a>
@@ -459,7 +459,7 @@ TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
 
 ## 诊断问题
 
-[执行器依赖报告](reference/diagnostics.md#nested-observation)记录嵌套调用选中的执行器。
+用 `runtime.executorDependencyReport()` 查看[嵌套调用选中的执行器](reference/diagnostics.md#nested-observation)。
 同一个自环可能对应子任务直接执行、由另一个线程完成，或在队列中超时。查看任务耗时和结果用
 [完成观测](reference/diagnostics.md#completion-snapshots)。要接收告警，请[配置日志后端](reference/diagnostics.md#library-logging)。
 

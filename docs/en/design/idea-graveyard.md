@@ -140,7 +140,7 @@ report `NO_ISSUE` before enough samples arrived.
 For direct submissions, monitor pool size, active workers, queue depth and completed
 tasks continuously with Micrometer `ExecutorServiceMetrics`, JMX or APM. Alert when
 all workers stay busy with queued work and no completions. For scoped work,
-`executorWaitReport()` records wait cycles.
+`executorDependencyReport()` lists dependencies and cycles.
 
 ## What will not be added
 

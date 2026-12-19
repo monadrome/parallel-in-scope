@@ -54,7 +54,7 @@ member created, not a member the Group automatically expands.
 | Executor | One `Par` for the whole Batch | Each member chooses its own `Par` |
 | Scheduling | `SlidingWindowSubmitter` sliding window | At submit, all members are prepared and then submitted independently one by one |
 | Completion | All fixed futures terminal | All members frozen at submit terminal |
-| Relationships | Nested Batches can form executor waits | Membership itself is not a wait |
+| Relationships | Nested Batches can add executor dependencies | Membership alone adds no dependency |
 
 Group MUST NOT be implemented through `Par.map(singletonList, ...)`, and MUST NOT expose
 `TaskBatchResult<Object>` externally.

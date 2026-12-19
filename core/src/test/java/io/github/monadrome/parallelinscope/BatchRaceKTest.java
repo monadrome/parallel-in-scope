@@ -837,7 +837,7 @@ class BatchRaceKTest {
                 .valuesOrThrow();
 
         assertThat(values).containsExactly(2, 3);
-        assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(1);
+        assertThat(runtime.executorDependencyReport().cyclicComponents()).hasSize(1);
     }
 
     @Test

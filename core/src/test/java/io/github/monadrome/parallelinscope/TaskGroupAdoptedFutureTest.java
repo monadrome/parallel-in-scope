@@ -1006,14 +1006,17 @@ class TaskGroupAdoptedFutureTest {
                 .valuesOrThrow();
 
         assertThat(values).containsExactly("outer");
-        List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
+        List<ExecutorDependencyReport.Component> cycles =
+                runtime.executorDependencyReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).cycle()).containsExactly(ImmutableSet.of(ParId.of("io")));
         assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1]");
-        assertThat(runtime.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
-            assertThat(edge.from()).containsExactly(ParId.of("io"));
-            assertThat(edge.to()).isEqualTo(edge.from());
-        });
+        assertThat(runtime.executorDependencyReport().dependencies())
+                .singleElement()
+                .satisfies(edge -> {
+                    assertThat(edge.from()).containsExactly(ParId.of("io"));
+                    assertThat(edge.to()).isEqualTo(edge.from());
+                });
     }
 
     @Test
@@ -1031,10 +1034,12 @@ class TaskGroupAdoptedFutureTest {
                         BatchOptions.timeout("outer", TIMEOUT))
                 .valuesOrThrow();
         assertThat(values).containsExactly("outer");
-        assertThat(runtime.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
-            assertThat(edge.from()).containsExactly(ParId.of("io"));
-            assertThat(edge.to()).isEqualTo(edge.from());
-        });
+        assertThat(runtime.executorDependencyReport().dependencies())
+                .singleElement()
+                .satisfies(edge -> {
+                    assertThat(edge.from()).containsExactly(ParId.of("io"));
+                    assertThat(edge.to()).isEqualTo(edge.from());
+                });
     }
 
     @Test
@@ -1055,8 +1060,8 @@ class TaskGroupAdoptedFutureTest {
                         BatchOptions.timeout("outer", TIMEOUT))
                 .valuesOrThrow();
 
-        assertThat(runtime.executorWaitReport().dependencies()).isEmpty();
-        assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
+        assertThat(runtime.executorDependencyReport().cyclicComponents()).isEmpty();
     }
 
     @Test
@@ -1084,6 +1089,6 @@ class TaskGroupAdoptedFutureTest {
                 .allSatisfy(scope ->
                         TerminationAssertions.assertScopeCancelled(scope, CancellationReason.Kind.DEADLINE_EXCEEDED));
         assertThat(Objects.requireNonNull(queued.get()).isCancelled()).isTrue();
-        assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(1);
+        assertThat(runtime.executorDependencyReport().cyclicComponents()).hasSize(1);
     }
 }

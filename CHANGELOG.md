@@ -15,7 +15,12 @@
 
 ### Breaking changes
 
-- `ParRuntime.executorWaitReport()` now includes every registered executor selected
+- Rename `ParRuntime.executorWaitReport()` to `ParRuntime.executorDependencyReport()`
+  and `ExecutorWaitReport` to `ExecutorDependencyReport`. Update imports, nested
+  type references such as `ExecutorWaitReport.Component`, and method references,
+  then recompile. The report describes executor choices made during nested calls.
+  An edge does not establish that a thread blocked.
+- The dependency report now includes every registered executor selected
   by a nested admission, including opaque, inline and direct-handoff executors.
   Cycles can include rejected tasks and skipped combines. The runtime no longer
   warns about cycles or opaque executors. For cycle alerts, read the report explicitly.

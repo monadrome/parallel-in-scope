@@ -131,7 +131,7 @@ BatchOptions options = BatchOptions.timeout("fetch", Duration.ofSeconds(30))
 还要规定观察者线程、订阅、回放、缓冲与合并、背压以及重试次数的含义。
 
 “已处理 42/100 个 SKU”是否包括跳过或重试，只有业务知道。任务代码可直接发布计数。
-成员终态读 `TaskExitObservation`，卡住时查[执行器等待报告](../reference/diagnostics.md#nested-observation)
+成员终态读 `TaskExitObservation`，卡住时查[执行器依赖报告](../reference/diagnostics.md#nested-observation)
 和池指标，取消响应看检查点。用户于 2026-11-15 明确否决并关闭此方向。
 
 ## 自动清理已取消任务（Automatic Purge）
@@ -161,7 +161,7 @@ BatchOptions options = BatchOptions.timeout("fetch", Duration.ofSeconds(30))
 0.5.0 移除了这项能力。
 
 Micrometer `ExecutorServiceMetrics`、JMX 或 APM 可持续采集池大小、活跃数、队列深度和完成数。
-线程全忙、队列积压且完成数不前进时即可告警。库内工作继续用 `executorWaitReport()` 查等待环。
+线程全忙、队列积压且完成数不前进时即可告警。库内工作继续用 `executorDependencyReport()` 查依赖关系。
 
 ## 不会有的东西
 

@@ -297,7 +297,7 @@ ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
 `ClosingFuture.from(future)` alone leaves the value open. Give each resource one closing owner.
 
 **Wait diagnostics.** Use `adopt(key, producerPar, future)` only if that executor completes
-the future. A nested group then records the wait in the [executor wait report](reference/diagnostics.md#observe-nested-work).
+the future. A nested group then records the wait in the [executor dependency report](reference/diagnostics.md#observe-nested-work).
 A task on `io` waiting for another task queued behind it on `io` can form a self-loop and time out.
 Omit the producer and the runtime records no such wait.
 
@@ -515,7 +515,7 @@ For partial results, [fold individual outcomes](#task-future-attribution). Group
 ## Diagnose problems
 
 For nested calls, inspect [executor dependencies and cycles](reference/diagnostics.md#observe-nested-work)
-with `runtime.executorWaitReport()`. The report includes handoff and opaque executors.
+with `runtime.executorDependencyReport()`. The report includes handoff and opaque executors.
 A nested call can select the same executor whether the child runs inline, runs on a second
 worker or times out in the queue. A cycle can span requests and produces no automatic warning. For task
 duration and outcome, [read final observations](reference/diagnostics.md#completion-snapshots).

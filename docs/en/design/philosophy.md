@@ -41,7 +41,7 @@ Raw submissions to an executor do not inherit this context.
 
 A single request may wait from pool A to B while another waits from B to A.
 Only the combined view shows the cycle. Each `ParRuntime` keeps an
-[executor wait report](../reference/diagnostics.md) across requests.
+[executor dependency report](../reference/diagnostics.md) across requests.
 Tests can inspect all dependencies and one cycle per cyclic component. The report
 uses the executors selected at admission, even for a combine that never runs.
 With `CallerRunsPolicy`, a task can run on a different pool's thread. The waits

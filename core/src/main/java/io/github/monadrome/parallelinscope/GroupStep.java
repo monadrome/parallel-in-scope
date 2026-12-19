@@ -97,9 +97,10 @@ public interface GroupStep {
     <T> GroupStep adopt(TaskKey<T> key, ListenableScheduledFuture<? extends T> source);
 
     /**
-     * Declares another member as an adopted future with producer attribution for executor-wait
-     * diagnostics. The source must satisfy the same finite-operation rule as {@link #adopt(TaskKey,
-     * ListenableFuture)}; in particular, periodic scheduled futures must not be adopted.
+     * Adopts another future and identifies its producer for the
+     * {@link ParRuntime#executorDependencyReport() dependency report}. The same finite-operation
+     * rule as {@link #adopt(TaskKey, ListenableFuture)} applies. Periodic scheduled futures must
+     * not be adopted.
      *
      * @throws NullPointerException if any argument is null
      * @throws IllegalArgumentException if the name is duplicated, the source is already adopted, or

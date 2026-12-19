@@ -30,4 +30,4 @@ ExecutorService reportPool = new ThreadPoolExecutor(
 把它排在等待它的线程后面。此时 `maximumPoolSize` 再大也无济于事。
 零容量的 `SynchronousQueue` 无法暂存子任务，交接失败后池子会尝试扩容或调用拒绝处理器。
 
-[执行器等待报告](diagnostics.md#nested-observation)同时记录这两种情况，也记录队列不可见的执行器。由应用判断哪些依赖需要关注。
+[执行器依赖报告](diagnostics.md#nested-observation)同时记录这两种情况，也记录队列不可见的执行器。由应用判断哪些依赖需要关注。

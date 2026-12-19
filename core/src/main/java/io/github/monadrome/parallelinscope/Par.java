@@ -248,7 +248,7 @@ public final class Par {
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
-        runtime.executorWaits().record(unit.parentExecutor(), unit.executor());
+        runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
                 .mapToObj(index -> TaskSubmissions.<R>prepare(
@@ -332,7 +332,7 @@ public final class Par {
                 batchToken.timeoutCancel();
             }
         });
-        runtime.executorWaits().record(unit.parentExecutor(), unit.executor(), terminalUnit.executor());
+        runtime.executorDependencies().record(unit.parentExecutor(), unit.executor(), terminalUnit.executor());
         TaskExecutionContext terminalContext =
                 new TaskExecutionContext(terminalUnit, 0, System.nanoTime(), executionExit.register(terminalUnit));
         ExecutionPhaseHintFuture<C> terminalFuture =
@@ -477,7 +477,7 @@ public final class Par {
                 MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
         MultiTaskContext unit = admitUnit(options.spec(taskName), 1, parent);
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(1);
-        runtime.executorWaits().record(unit.parentExecutor(), unit.executor());
+        runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         TaskExecutionContext taskContext =
                 new TaskExecutionContext(unit, 0, System.nanoTime(), executionExit.register(unit));
         ExecutionPhaseHintFuture<T> future = TaskSubmissions.prepare(taskContext, task);
@@ -507,7 +507,7 @@ public final class Par {
             MultiTaskContext unit,
             BatchOptions options) {
         ImmutableList<T> list = snapshotInputs(elements, unit);
-        runtime.executorWaits().record(unit.parentExecutor(), unit.executor());
+        runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
                 .mapToObj(index -> TaskSubmissions.prepare(

@@ -46,7 +46,7 @@ Visible discard policies, TTL double capture and inline combine safety have inde
   Other sets are immutable and shared. Copying every pair before submission would
   consume the caller's budget in proportion to unrelated edges. Recording still
   takes time within the existing deadline, as does other admission work.
-- `executorWaitReport()` MUST return an immutable snapshot of one version, readable
+- `executorDependencyReport()` MUST return an immutable snapshot of one version, readable
   after close. The first read analyzes that version and subsequent reads reuse it.
   A racing read can finish on the old version. Its two views MUST agree, and later
   publications MUST NOT change it. A snapshot MUST NOT retain executor objects.
@@ -60,6 +60,13 @@ Visible discard policies, TTL double capture and inline combine safety have inde
   between distinct members even when its first member also has a self-loop.
 
 ## Limits and rejected alternatives
+
+- **Keeping wait-oriented API names or aliases.** A successful inline call and a
+  queued child that times out can both contribute A → A. The name
+  `ExecutorDependencyReport` describes the selection both have in common. Use
+  `ParRuntime.executorDependencyReport()` for the snapshot. Two public names for the
+  same history would suggest a second, live view. Keep `cyclicComponents()` as a
+  query on that history so callers need no graph algorithm of their own.
 
 - **Predicting starvation or logging a warning for every new cycle.** A queue size and
   remaining capacity read separately can describe different instants. Even a perfect

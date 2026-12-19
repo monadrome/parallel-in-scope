@@ -1,6 +1,6 @@
 # 诊断与观测
 
-等待报告和任务观测不影响调度、取消、截止时间或结果。
+依赖报告和任务观测不影响调度、取消、截止时间或结果。
 
 ## 观测嵌套工作 <a id="nested-observation"></a>
 
@@ -13,7 +13,7 @@
 ParId io = ParId.of("io");
 try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
     service.handleRequest(runtime);
-    assertThat(runtime.executorWaitReport().dependencies())
+    assertThat(runtime.executorDependencyReport().dependencies())
             .noneMatch(edge -> edge.from().contains(io) && edge.to().contains(io));
 }
 ```

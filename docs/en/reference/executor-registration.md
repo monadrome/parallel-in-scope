@@ -34,5 +34,5 @@ A buffering queue can strand a child behind the workers waiting for it, even wit
 a high `maximumPoolSize`. A zero-capacity `SynchronousQueue` cannot hold that
 child. If handoff fails, the pool tries to grow or invokes its rejection handler.
 
-The [executor wait report](diagnostics.md#observe-nested-work) includes both cases and
+The [executor dependency report](diagnostics.md#observe-nested-work) includes both cases and
 executors whose queues are opaque. The application decides which dependencies warrant attention.

@@ -30,7 +30,7 @@ Dynamic thread bindings
 TaskExecutionContext.current()                 └─ user callable ─┘
 
 Runtime-level observation (always on)
-ExecutorWaitGraph ────────────────────────────────────────────────── ParRuntime lifecycle
+ExecutorDependencyGraph ──────────────────────────────────────────── ParRuntime lifecycle
 ```
 
 ### 4.2 TaskGroup
@@ -101,9 +101,9 @@ nests as `outer current -> member current -> outer current`.
 context and token explicitly. Installing the completed task as current would misidentify
 nested work in the observer as that task's structured child.
 
-### 4.6 Executor-wait recording
+### 4.6 Recording executor dependencies
 
-[Group waits](task-group-observability-and-verification.md#group-waits) belong to the
+[Group dependencies](task-graph.md#admission-points) belong to the
 owning runtime. Recording uses neither TTL nor a submitting-thread scope. No group TTL
 MUST be added.
 
@@ -120,7 +120,7 @@ promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically.
 ## 5. Structural parent, cancellation parent, and deadline ceiling must be decoupled <a id="decoupled-parents"></a>
 
 Resolution derives three things from an enclosing `MultiTaskContext`: the nested structural
-parent (also the waiter for executor waits), the cancellation token parent, and the deadline
+parent (also the source of executor dependencies), the cancellation token parent, and the deadline
 ceiling. Group members prove these three are not always the same object, so the single
 package-private entry `MultiTaskContext.resolve(Resolution)` takes them as independent,
 order-free parameters: a `Resolution` carries the package-private carrier `UnitSpec` (name,

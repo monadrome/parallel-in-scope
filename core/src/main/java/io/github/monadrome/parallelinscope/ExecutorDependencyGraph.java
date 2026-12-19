@@ -29,14 +29,14 @@ import org.slf4j.LoggerFactory;
  * Records dependencies between registered executor objects at nested admission. Each successful
  * update publishes all of one admission's new edges together. Only readers analyze cycles.
  */
-final class ExecutorWaitGraph {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ExecutorWaitGraph.class);
+final class ExecutorDependencyGraph {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ExecutorDependencyGraph.class);
 
     private final ImmutableSetMultimap<ExecutorIdentity, ParId> aliases;
     private final Announcements announcements;
     private final AtomicReference<Version> current;
 
-    ExecutorWaitGraph(ImmutableSetMultimap<ExecutorIdentity, ParId> aliases, Announcements announcements) {
+    ExecutorDependencyGraph(ImmutableSetMultimap<ExecutorIdentity, ParId> aliases, Announcements announcements) {
         this.aliases = checkNotNull(aliases, "aliases cannot be null");
         this.announcements = checkNotNull(announcements, "announcements cannot be null");
         current = new AtomicReference<>(new Version(ImmutableMap.of()));
@@ -45,7 +45,7 @@ final class ExecutorWaitGraph {
     /** A reader may finish analyzing an old version after another admission publishes a new one. */
     private final class Version {
         final ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> targets;
-        final Supplier<ExecutorWaitReport> report;
+        final Supplier<ExecutorDependencyReport> report;
 
         Version(ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> targets) {
             this.targets = targets;
@@ -131,24 +131,24 @@ final class ExecutorWaitGraph {
     }
 
     /** Returns both views of one immutable version, shared by readers until the next update. */
-    ExecutorWaitReport report() {
+    ExecutorDependencyReport report() {
         Version version = verifyNotNull(current.get());
         return verifyNotNull(version.report.get());
     }
 
     /** Projects a complete set of registered pairs without consulting the current version. */
-    ExecutorWaitReport analyze(ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> edges) {
+    ExecutorDependencyReport analyze(ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> edges) {
         // Read the published adjacency sets directly. The transpose is needed only while
         // finding components, so it can be reclaimed before allocating the detached pairs.
-        ImmutableList<ExecutorWaitReport.Component> components = cyclicComponents(edges);
-        ImmutableList.Builder<ExecutorWaitReport.Dependency> dependencies = ImmutableList.builder();
+        ImmutableList<ExecutorDependencyReport.Component> components = cyclicComponents(edges);
+        ImmutableList.Builder<ExecutorDependencyReport.Dependency> dependencies = ImmutableList.builder();
         edges.forEach((from, targets) -> {
             ImmutableSet<ParId> source = aliases.get(from);
             for (ExecutorIdentity to : targets) {
-                dependencies.add(new ExecutorWaitReport.Dependency(source, aliases.get(to)));
+                dependencies.add(new ExecutorDependencyReport.Dependency(source, aliases.get(to)));
             }
         });
-        return new ExecutorWaitReport(dependencies.build(), components);
+        return new ExecutorDependencyReport(dependencies.build(), components);
     }
 
     private ImmutableList<ImmutableSet<ParId>> labels(List<ExecutorIdentity> nodes) {
@@ -197,13 +197,13 @@ final class ExecutorWaitGraph {
     }
 
     /**
-     * The cyclic strongly connected components of {@code waits}, ordered by the registration order
+     * The cyclic strongly connected components of {@code edges}, ordered by the registration order
      * of their first member. Two executors share a component exactly when each reaches the other; a
      * lone executor is cyclic only through a self-loop.
      */
-    private ImmutableList<ExecutorWaitReport.Component> cyclicComponents(
-            ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> waits) {
-        Map<ExecutorIdentity, ExecutorIdentity> roots = componentRoots(waits);
+    private ImmutableList<ExecutorDependencyReport.Component> cyclicComponents(
+            ImmutableMap<ExecutorIdentity, ImmutableSet<ExecutorIdentity>> edges) {
+        Map<ExecutorIdentity, ExecutorIdentity> roots = componentRoots(edges);
         // Neither depth-first finish order nor edge insertion order determines public ordering.
         Map<ExecutorIdentity, List<ExecutorIdentity>> groups = new LinkedHashMap<>();
         for (ExecutorIdentity node : aliases.keySet()) {
@@ -212,12 +212,13 @@ final class ExecutorWaitGraph {
                 groups.computeIfAbsent(root, ignored -> new ArrayList<>()).add(node);
             }
         }
-        ImmutableList.Builder<ExecutorWaitReport.Component> components = ImmutableList.builder();
+        ImmutableList.Builder<ExecutorDependencyReport.Component> components = ImmutableList.builder();
         for (List<ExecutorIdentity> members : groups.values()) {
             ExecutorIdentity first = members.get(0);
             if (members.size() > 1
-                    || waits.getOrDefault(first, ImmutableSet.of()).contains(first)) {
-                components.add(new ExecutorWaitReport.Component(labels(members), labels(cycleThrough(members, waits))));
+                    || edges.getOrDefault(first, ImmutableSet.of()).contains(first)) {
+                components.add(
+                        new ExecutorDependencyReport.Component(labels(members), labels(cycleThrough(members, edges))));
             }
         }
         return components.build();

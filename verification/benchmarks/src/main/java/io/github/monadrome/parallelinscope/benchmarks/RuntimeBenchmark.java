@@ -10,7 +10,7 @@ import com.google.common.util.concurrent.SettableFuture;
 import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.Checkpoints;
-import io.github.monadrome.parallelinscope.ExecutorWaitReport;
+import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -67,12 +67,12 @@ public class RuntimeBenchmark {
         runtime = newRuntime();
         outer = runtime.defaultPar();
         inner = runtime.par(INNER);
-        // Record opposite waits sequentially. Timed callers only ever wait from outer to inner.
+        // Record opposite dependencies sequentially. Timed callers only select inner from outer.
         nested(outer, inner);
         nested(inner, outer);
-        ExecutorWaitReport.Component component =
-                runtime.executorWaitReport().cyclicComponents().get(0);
-        verify(component.cycle().size() == 2 && component.members().size() == 2, "missing two-pool wait cycle");
+        ExecutorDependencyReport.Component component =
+                runtime.executorDependencyReport().cyclicComponents().get(0);
+        verify(component.cycle().size() == 2 && component.members().size() == 2, "missing two-pool dependency cycle");
     }
 
     private ParRuntime newRuntime() {
@@ -108,8 +108,8 @@ public class RuntimeBenchmark {
 
     @Benchmark
     @OutputTimeUnit(TimeUnit.NANOSECONDS)
-    public ExecutorWaitReport waitReport() {
-        return runtime.executorWaitReport();
+    public ExecutorDependencyReport dependencyReport() {
+        return runtime.executorDependencyReport();
     }
 
     @Benchmark

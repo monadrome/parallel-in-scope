@@ -246,7 +246,7 @@ member to avoid disguising a combine failure as a member failure.
 - the combine reuses the Group's token system, `ParRuntime.timeoutScheduler()`, and the
   `TaskSubmissions` two-phase kernel, creating no new executor or timer service.
 
-## 9. Observation and executor waits
+## 9. Observation and executor dependencies
 
 - use [member snapshot timing](task-group-observability-and-verification.md#member-snapshots)
   for a skipped combine as well as an executed one;
@@ -259,11 +259,10 @@ member B ──┼──> combine
 member C ──┘
 ```
 
-- members→combine is a data dependency, not a wait; it MUST NOT be recorded in the executor
-  wait graph and does not participate in dependency cycle detection — no thread blocks on it. The
-  waiter of the combine is the caller, and the caller's waits on members and the combine are
-  installed as one set (see [task-graph.md](task-graph.md#admission-points)). MUST NOT fabricate
-  single-parent edges or a fictitious group batch node.
+- The graph MUST NOT turn member results flowing to the combine into executor edges.
+  [One admission](task-graph.md#admission-points) records the caller's dependencies on the
+  selected member and combine executors together. It MUST NOT invent single-parent
+  edges or a group batch node.
 
 ## 10. Relationship to idea-graveyard
 
