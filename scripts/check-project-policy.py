@@ -185,7 +185,9 @@ def docs_ci_errors(ci, branch):
             or events.get("pull_request") not in ("", {})):
         yield "CI needs unfiltered pull requests and development branch pushes"
 
-    if "github.event_name == 'push' && github.run_id || github.ref" not in ci["concurrency"]["group"]:
+    group = ("${{ github.event_name }}-${{ github.workflow }}-"
+             "${{ github.event_name == 'push' && github.run_id || github.ref }}")
+    if ci.get("concurrency", {}).get("group") != group:
         yield "CI push ranges need independent concurrency groups"
     if "workflow_dispatch" not in events:
         yield "CI needs a manual trigger"
@@ -206,7 +208,8 @@ def docs_ci_errors(ci, branch):
         blocks.append((condition(step), block))
         if condition(step) is None:
             setup.add(step.get("uses", "").partition("@")[0])
-            if "python -m pip install -r mkdocs/requirements.txt" in block:
+            if ({"actions/checkout", "actions/setup-python"} <= setup
+                    and "python -m pip install -r mkdocs/requirements.txt" in block):
                 setup.add("dependencies")
         if step.get("env", {}).get("PREVIOUS_HEAD") == "${{ github.event.before }}" and (
                 condition(step) == f"github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/{branch}'"
