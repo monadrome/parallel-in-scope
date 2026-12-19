@@ -407,7 +407,7 @@ class ExecutorDependencyGraphTest {
     void aFailingLogHandlerIsContainedInsideTheAnnouncement() {
         ExecutorIdentity a = executor();
         ExecutorDependencyGraph graph = graph(a, "a");
-        Logger logger = Logger.getLogger("io.github.monadrome.parallelinscope.ExecutorWaitGraph");
+        Logger logger = Logger.getLogger(ExecutorDependencyGraph.class.getName());
         List<LogRecord> records = new ArrayList<>();
         Handler failing = new Handler() {
             @Override

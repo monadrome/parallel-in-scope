@@ -95,7 +95,7 @@ Related decisions:
   comparison, and low-CPU screening. [Earlier designs](decision-log.md#workload-screening).
 - [ADR 0017](../adr/0017-slf4j-core-logging.md) moved core logging from
   [JUL](decision-log.md#jul-logging) to `slf4j-api` without a bundled provider. Reports carry
-  reliable diagnostics. The [dependency recorder](task-graph.md) keeps its original logger category.
+  reliable diagnostics.
 
 ### Cancellation and queues
 

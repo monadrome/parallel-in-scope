@@ -401,12 +401,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             if (owner.equals("org.slf4j.LoggerFactory") && name.equals("getLogger")) {
                 TypeElement enclosing = trees.getScope(getCurrentPath()).getEnclosingClass();
                 var arg = tree.getArguments().getFirst();
-                // Application filters still use the recorder's original category (ADR 0017).
-                if (enclosing.getQualifiedName().contentEquals(ROOT + ".ExecutorDependencyGraph")) {
-                    if (!(arg instanceof LiteralTree category)
-                            || !(ROOT + ".ExecutorWaitGraph").equals(category.getValue())
-                            || !loggers.add(enclosing)) fail("expected one getLogger with the original ExecutorWaitGraph category");
-                } else if (!(arg instanceof MemberSelectTree literal) || !literal.getIdentifier().contentEquals("class")
+                if (!(arg instanceof MemberSelectTree literal) || !literal.getIdentifier().contentEquals("class")
                         || !enclosing.equals(trees.getElement(TreePath.getPath(unit(), literal.getExpression())))
                         || !loggers.add(enclosing)) fail("expected one LoggerFactory.getLogger(Owner.class)");
             } else if (owner.startsWith("org.slf4j.") && (!owner.equals(LOGGER)

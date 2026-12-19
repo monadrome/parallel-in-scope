@@ -462,6 +462,7 @@ TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
 用 `runtime.executorDependencyReport()` 查看[嵌套调用选中的执行器](reference/diagnostics.md#nested-observation)。
 同一个自环可能对应子任务直接执行、由另一个线程完成，或在队列中超时。查看任务耗时和结果用
 [完成观测](reference/diagnostics.md#completion-snapshots)。要接收告警，请[配置日志后端](reference/diagnostics.md#library-logging)。
+记录依赖失败时，`io.github.monadrome.parallelinscope.ExecutorDependencyGraph` 会发出告警。
 
 ## 清理已取消的排队任务
 

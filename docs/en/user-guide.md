@@ -520,6 +520,7 @@ A nested call can select the same executor whether the child runs inline, runs o
 worker or times out in the queue. A cycle can span requests and produces no automatic warning. For task
 duration and outcome, [read final observations](reference/diagnostics.md#completion-snapshots).
 [Configure a logging provider](reference/diagnostics.md#library-logging) to see warnings.
+The `io.github.monadrome.parallelinscope.ExecutorDependencyGraph` logger warns if recording a dependency fails.
 
 ## Purge cancelled queue entries
 
