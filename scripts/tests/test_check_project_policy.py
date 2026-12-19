@@ -18,7 +18,7 @@ change = runpy.run_path(str(SCRIPTS / "check-change-policy.py"))
 
 
 class ProjectPolicyTest(unittest.TestCase):
-    def test_maven_cache_is_scoped_to_the_job_and_restored_before_install(self):
+    def test_maven_cache_is_scoped_to_the_job_and_precedes_first_maven_command(self):
         ci = project["config"](".github/workflows/ci.yml")
         for job in ("build", "hidden-contract-regression", "runtime-consumer", "javadoc"):
             with self.subTest(job=job):
