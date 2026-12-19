@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Run [static preflight](verification/static-policy.md) with
+  `python3 scripts/check-all.py` on a clean checkout. The optional local pre-push
+  hook checks branch updates. CI also checks development pushes and manual runs.
+
 - Contributor checks now validate Java declarations, consumer examples, repository
   configuration and delivery routes. API removals require new content in Unreleased.
   Run the [static checks](verification/static-policy.md) with the build JDK and the
