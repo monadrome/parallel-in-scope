@@ -20,6 +20,9 @@
   type references such as `ExecutorWaitReport.Component`, and method references,
   then recompile. The report describes executor choices made during nested calls.
   An edge does not establish that a thread blocked.
+  If you filter recording failures by exact logger name, change
+  `io.github.monadrome.parallelinscope.ExecutorWaitGraph` to
+  `io.github.monadrome.parallelinscope.ExecutorDependencyGraph`. Package filters still work.
 - The dependency report now includes every registered executor selected
   by a nested admission, including opaque, inline and direct-handoff executors.
   Cycles can include rejected tasks and skipped combines. The runtime no longer
