@@ -118,6 +118,22 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 
 ## 指标回调 <a id="metrics"></a>
 
+独立的 [Micrometer 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md)
+在缺少计时快照时也能统计逻辑结果。启动时绑定一次记录器，每次调用返回后先记录，再取值。
+
+```java
+enum Operation { ACCOUNTS }
+
+ResultMetrics<TaskBatchResult<?>> accounts = ResultMetrics.batch(registry, Operation.ACCOUNTS);
+
+TaskBatchResult<Account> result = httpPar.map(accountIds, this::fetchAccount,
+        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+accounts.record(result);
+List<Account> values = result.valuesOrThrow();
+```
+
+计时只用已有快照，任务名应限定在有限集合内。
+
 在调用线程汇总[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。
 
 ```java

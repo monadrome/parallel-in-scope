@@ -130,6 +130,23 @@ even after fail-fast, `cancelOn` or a decided race. For earlier cancellation, re
 
 ## Metrics callbacks <a id="metrics"></a>
 
+The standalone [Micrometer sample](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md#count-returned-results-with-micrometer)
+counts logical outcomes even when final timings are missing. Bind the recorder once and record
+each returned result before extracting values.
+
+```java
+enum Operation { ACCOUNTS }
+
+ResultMetrics<TaskBatchResult<?>> accounts = ResultMetrics.batch(registry, Operation.ACCOUNTS);
+
+TaskBatchResult<Account> result = httpPar.map(accountIds, this::fetchAccount,
+        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+accounts.record(result);
+List<Account> values = result.valuesOrThrow();
+```
+
+For timings, use only available snapshots. Keep task names bounded.
+
 Aggregate [frozen observations](reference/diagnostics.md#completion-snapshots) on the caller.
 
 ```java

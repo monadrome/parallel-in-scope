@@ -331,7 +331,7 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
 
 ### 指标回调
 
-[在调用线程汇总退出快照](recipes.md#metrics)。
+[用 Micrometer 统计结果，在调用线程汇总计时快照](recipes.md#metrics)。
 
 ### 从 `ListenableFuture` 到 `CompletableFuture` <a id="guava-completablefuture"></a>
 
