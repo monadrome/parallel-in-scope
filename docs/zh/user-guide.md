@@ -210,6 +210,10 @@ Report report = run.terminalValueOrThrow();
 任务组须由同一线程声明并执行。调用 `runAll()` 时才开始计时、捕获 TTL、设置定时器并提交任务。
 重复执行、复用旧阶段、使用其他运行时的 `Par` 或重名（包括汇总任务）都会被拒绝。
 
+示例复用 `httpPar` 执行汇总。提交汇总任务时，最后一个成员可能仍占用工作线程。
+若线程池只有一个工作线程，并使用 `SynchronousQueue` 和 `AbortPolicy`，
+即使两次查询都成功，池也可能拒绝汇总任务。此时请使用队列有余量的池，或为汇总单独指定执行器。
+
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
 TaskKey<Account> accountKey = TaskKey.named("account");

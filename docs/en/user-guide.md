@@ -229,6 +229,11 @@ Declare and run a group on the same thread. Only `runAll()` starts the timeout, 
 installs timers and submits work. It consumes the draft once. Stale stages, duplicate names
 (including the combine), entries from other runtimes and reuse of the draft are rejected.
 
+The example reuses `httpPar` for the combine. Its pool needs capacity for that submission
+while the last member may still occupy a worker. A single worker with a `SynchronousQueue`
+and `AbortPolicy` can reject the combine even after both lookups succeed. Use a pool with
+queue space or a separate executor for the combine in that case.
+
 ```java
 TaskKey<User> userKey = TaskKey.named("user");
 TaskKey<Account> accountKey = TaskKey.named("account");

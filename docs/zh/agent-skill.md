@@ -4,10 +4,11 @@
 
 ## 获取技能
 
-已有本库源码时可跳过此步。否则，请在应用目录外运行以下命令。
+仅当本地副本包含 `skills/use-parallel-in-scope/SKILL.md` 时才可跳过此步。
+`v0.6.0` 标签下没有该技能。请在应用目录外将技能源码克隆到单独的目录，保留原有副本。
 
 ```sh
-git clone --depth 1 --branch dev/v0.7.0 https://github.com/monadrome/parallel-in-scope.git
+git clone --depth 1 --branch dev/v0.7.0 https://github.com/monadrome/parallel-in-scope.git pis-skill-source
 ```
 
 ## 在单个项目中安装
@@ -15,7 +16,7 @@ git clone --depth 1 --branch dev/v0.7.0 https://github.com/monadrome/parallel-in
 准备好本库 `dev/v0.7.0` 分支的本地副本。以 Codex 为例，在应用根目录运行以下命令，先把第一行替换为本地技能目录。
 
 ```sh
-source_dir=/path/to/parallel-in-scope/skills/use-parallel-in-scope
+source_dir=/path/to/pis-skill-source/skills/use-parallel-in-scope
 mkdir -p .agents/skills
 test ! -e .agents/skills/use-parallel-in-scope && cp -R "$source_dir" .agents/skills/
 ```

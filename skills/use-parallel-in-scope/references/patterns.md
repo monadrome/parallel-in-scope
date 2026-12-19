@@ -53,6 +53,8 @@ Read `docs/en/user-guide.md#race-k`.
 
 Use a fresh group for distinct operations such as profile and stock. Bind a typed `TaskKey` for each member, choose the appropriate `Par` per resource and keep the keys for result reads. Register the work before calling `runAll()` once.
 
+Check the combine's admission path. The example reuses `ioPar` and assumes queue space or another available worker. A single-worker handoff pool can reject the combine while the last lookup still occupies its worker. For that configuration select a separate registered executor with capacity.
+
 ```java
 TaskKey<User> user = TaskKey.named("user");
 TaskKey<Stock> stock = TaskKey.named("stock");
