@@ -46,7 +46,7 @@ the lifetime of aliases.
 
 From a clean checkout, fetch the development branch and run `python3 scripts/check-all.py`.
 Use `--base <ancestor>` to override the development merge base. The command checks the
-committed range, then the tree. Changes under scripts or workflows and changes to the
+committed range, then the tree in a temporary local clone. Ignored scratch files stay out. Changes under scripts or workflows and changes to the
 site requirements also run the script tests. The first failing check stops the run.
 The registry test accounts for each `check-*.py` entry point. Build outputs, the hidden
 suite, compiler probes, the dependency audit and race tests keep their separate jobs.
@@ -62,7 +62,7 @@ printed by the installer, after checking it still belongs to this tool.
 
 The hook skips tags and deletions. Push one checked-out branch tip at a time.
 A development branch update uses the remote's actual prior tip and direct policy.
-Other branches use the development merge base. A missing prior tip, a different
+Other branches use the development merge base. Mixed pushes check both ranges. A missing prior tip, a different
 local commit or a dirty checkout blocks the branch push. Older branches without
 the script cannot use this hook. Only after the user grants an explicit core
 waiver, prefix that one Git push with `PIS_FF_FOR="$(git rev-parse HEAD)"`.
@@ -70,7 +70,8 @@ The installed hook applies the waiver only to that development commit. Never
 persist the variable. Local hooks cannot enforce server permissions.
 
 The CI docs job runs the range checks on development pushes against the previous
-tip and on manual runs against the development merge base. If the selected manual
+tip and on manual runs against the development merge base. For a branch creation
+event with an all-zero prior tip, CI uses the first parent or the root itself. If the selected manual
 revision is already on that line, compare with its first parent. Use the Actions
 **Run workflow** control once the default branch carries the manual trigger.
 Manual runs do not replace PR-only checks such as the compiled API comparison.

@@ -197,14 +197,21 @@ def docs_ci_errors(ci, branch):
             yield "CI docs checks require the default shell and working directory"
     blocks = []
     range_step = False
+    setup = set()
     for step in job["steps"]:
         if not blocking(step) or "shell" in step or "working-directory" in step:
             continue
         lines = (line.strip() for line in executable(step).splitlines())
-        blocks.append((condition(step), tuple(line for line in lines if line)))
+        block = tuple(line for line in lines if line)
+        blocks.append((condition(step), block))
+        if condition(step) is None:
+            setup.add(step.get("uses", "").partition("@")[0])
+            if "python -m pip install -r mkdocs/requirements.txt" in block:
+                setup.add("dependencies")
         if step.get("env", {}).get("PREVIOUS_HEAD") == "${{ github.event.before }}" and (
                 condition(step) == f"github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/{branch}'"
-                and blocks[-1][1] == ("python3 scripts/check-all.py --ci-range",)):
+                and {"actions/checkout", "actions/setup-python", "actions/setup-java", "dependencies"} <= setup
+                and block == ("python3 scripts/check-all.py --ci-range",)):
             range_step = True
     if not range_step:
         yield "CI docs missing push and manual range check"

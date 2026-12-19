@@ -113,6 +113,13 @@ class ProjectPolicyTest(unittest.TestCase):
         if status:
             self.assertIn("CI", err.getvalue())
 
+    def test_range_check_requires_setup_first(self):
+        ci = project["config"](".github/workflows/ci.yml")
+        steps = ci["jobs"]["docs"]["steps"]
+        index = next(i for i, step in enumerate(steps) if "--ci-range" in step.get("run", ""))
+        steps.insert(0, steps.pop(index))
+        self.assertIn("range", " ".join(project["docs_ci_errors"](ci, "dev/v0.7.0")))
+
     def test_invalid_snapshot_conditions_are_diagnostic_failures(self):
         for invalid in ("${{ }}", ["false"]):
             workflow = project["config"](".github/workflows/snapshot.yml")
