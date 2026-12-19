@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -108,22 +109,28 @@ class NestedSamePoolAdmissionTest {
                 .build();
         runtimes.add(runtime);
         Par par = runtime.par(id);
+        SettableFuture<String> cleanup = SettableFuture.create();
         Future<TaskBatchResult<Integer>> parent = caller.submit(() -> par.map(
                         Collections.singletonList(1),
                         value -> par.map(
                                 Collections.singletonList(value),
                                 item -> item + 1,
                                 BatchOptions.timeout("child", DEADLINE)),
-                        BatchOptions.timeout("parent", DEADLINE.multipliedBy(2)))
+                        BatchOptions.timeout("parent", DEADLINE.multipliedBy(2)).cancelOn(cleanup))
                 .valuesOrThrow()
                 .get(0));
 
-        // Only the child goes through the queue. The parent holds the sole worker.
-        await().atMost(EXIT_WAIT).until(() -> !queue.isEmpty());
-        assertThat(parent.isDone()).isFalse();
-        clock.advance(DEADLINE);
-
-        TaskBatchResult<Integer> result = parent.get(EXIT_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        TaskBatchResult<Integer> result;
+        try {
+            // Only the child goes through the queue. The parent holds the sole worker.
+            await().atMost(EXIT_WAIT).until(() -> !queue.isEmpty());
+            assertThat(parent.isDone()).isFalse();
+            clock.advance(DEADLINE);
+            result = parent.get(EXIT_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } finally {
+            // An early assertion failure leaves the manual clock stopped.
+            cleanup.set("test finished");
+        }
         assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
         CancellationReason reason = result.termination().cancellationReason();
         assertThat(reason).isNotNull();
