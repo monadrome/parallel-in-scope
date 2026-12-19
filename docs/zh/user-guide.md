@@ -168,7 +168,7 @@ TaskGroupResult<Page> result = global
 
 ## 即时结果 `ImmediateResult` <a id="task-future-attribution"></a>
 
-### 空值和失败 <a id="nullability"></a>
+### 区分 null 和失败 <a id="nullability"></a>
 
 [Par.map](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java) 校验通过后，输入集合为 null 或空集合都无需执行。元素不能为 null，但映射函数**可以成功返回 null**。核心包用 JSpecify `@NullMarked` 默认声明非空，`@Nullable` 标记例外。注解供静态工具使用，不增加运行时检查。
 

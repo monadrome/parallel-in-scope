@@ -5,7 +5,7 @@ and results unchanged.
 
 ## Register a pool <a id="executor-registration"></a>
 
-[Register the physical pool](../user-guide.md#build-the-execution-topology)
+[Register the physical pool](../user-guide.md#runtime-setup)
 so `ParRuntime` can check its rejection handler.
 
 An executor must run each accepted task exactly once. A silent discard leaves
@@ -15,7 +15,7 @@ the result waiting for a task that will never run.
 |---|---|
 | `DiscardPolicy` or `DiscardOldestPolicy` | `build()` rejects a pool with either visible policy. |
 | `AbortPolicy` | A rejected submission becomes `SUBMISSION_REJECTED`. |
-| `CallerRunsPolicy` | Under load the submitting thread runs the task inline. Keep the pool open until work finishes, since shutdown silently discards the task. |
+| `CallerRunsPolicy` | Under load the submitting thread runs ordinary tasks inline. A combine rejects this handoff. Keep the pool open until work finishes, since shutdown silently discards the task. |
 
 `newFixedThreadPool` and `newCachedThreadPool` expose a `ThreadPoolExecutor`.
 `newSingleThreadExecutor`, Guava's `listeningDecorator` and `ForkJoinPool` do

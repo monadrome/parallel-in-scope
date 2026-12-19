@@ -2,7 +2,7 @@
 
 依赖报告和任务观测不影响调度、取消、截止时间或结果。
 
-## 注册线程池 <a id="executor-registration"></a>
+## 注册 ThreadPoolExecutor <a id="executor-registration"></a>
 
 启动时[注册物理线程池](../user-guide.md#build-the-execution-topology)，让运行时检查拒绝策略。接受的任务必须恰好执行一次。静默丢弃会让调用方一直等不到结果。
 
@@ -10,7 +10,7 @@
 |---|---|
 | `DiscardPolicy` 或 `DiscardOldestPolicy` | `build()` 拒绝使用这些可见策略的池。 |
 | `AbortPolicy` | 提交被拒时得到 `SUBMISSION_REJECTED`。 |
-| `CallerRunsPolicy` | 饱和时提交者内联执行任务，关闭后会静默丢弃。请等待任务完成再关闭池。 |
+| `CallerRunsPolicy` | 饱和时提交者内联执行普通任务，汇总任务会拒绝这种交接。关闭后会静默丢弃。请等待任务完成再关闭池。 |
 
 `newSingleThreadExecutor` 和 Guava `listeningDecorator` 会隐藏拒绝策略。TTL 包装器允许检查，但会重复捕获上下文并触发警告。需要可检查的单线程池时可直接构造。
 
