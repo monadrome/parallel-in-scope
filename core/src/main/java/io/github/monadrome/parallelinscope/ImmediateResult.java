@@ -25,7 +25,7 @@ public final class ImmediateResult<T> {
     private final @Nullable Throwable throwable;
 
     private ImmediateResult(TaskTermination<T> termination, @Nullable T value, @Nullable Throwable throwable) {
-        this.termination = checkNotNull(termination, "termination cannot be null");
+        this.termination = termination;
         this.value = value;
         this.throwable = throwable;
     }
@@ -65,9 +65,8 @@ public final class ImmediateResult<T> {
 
     /**
      * Returns the stored throwable for failure or cancellation, or null on success.
-     * {@link #valueOrThrow()} and {@link #asFuture()}'s {@code get()} preserve this exact
-     * object as the cause of {@link ExecutionException}. Use {@link #failureCause()} to identify a
-     * failure and {@link #cancellationReason()} to identify a cancellation.
+     * Use {@link #failureCause()} to identify a failure and {@link #cancellationReason()}
+     * to identify a cancellation.
      */
     public @Nullable Throwable throwable() {
         return throwable;
@@ -157,14 +156,13 @@ public final class ImmediateResult<T> {
     }
 
     /**
-     * Returns a diagnostic string naming the termination branch and either the value's identity or
-     * the failure's type, for example {@code ImmediateResult[kind=FAILED,
-     * failure=java.lang.IllegalStateException]}. A success value renders as
-     * {@code SimpleClassName@identityHash} ("null" when null); its own {@code toString} is never
-     * called, and a failure renders as its type only — neither its rendering nor its message ever
-     * runs — so logging a result neither leaks contents nor runs user rendering code. The format
-     * is for logs and debuggers, not for parsing. Identity stays reference identity: results with
-     * equal contents are distinct objects.
+     * Returns a diagnostic string naming the termination branch. Success renders the value as
+     * {@code ClassName@identityHash} or {@code null}. For both failure and cancellation,
+     * the {@code failure=} field shows only the stored throwable's type, for example
+     * {@code ImmediateResult[kind=FAILED, failure=java.lang.IllegalStateException]}.
+     * Rendering never calls the value's or throwable's {@code toString()} or reads the throwable's
+     * message. Use this format only for diagnostics. Results retain reference identity even
+     * when their contents are equal.
      */
     @Override
     public String toString() {
