@@ -516,7 +516,8 @@ For partial results, [fold individual outcomes](#task-future-attribution). Group
 
 For nested calls, inspect [executor dependencies and cycles](reference/diagnostics.md#observe-nested-work)
 with `runtime.executorWaitReport()`. The report includes handoff and opaque executors.
-A cycle can span requests and produces no automatic warning. For task
+A nested call can select the same executor whether the child runs inline, runs on a second
+worker or times out in the queue. A cycle can span requests and produces no automatic warning. For task
 duration and outcome, [read final observations](reference/diagnostics.md#completion-snapshots).
 [Configure a logging provider](reference/diagnostics.md#library-logging) to see warnings.
 

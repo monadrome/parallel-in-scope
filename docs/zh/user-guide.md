@@ -459,7 +459,8 @@ TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
 
 ## 诊断问题
 
-排查嵌套等待看[执行器等待报告](reference/diagnostics.md#nested-observation)，查看任务耗时和结果用
+[执行器依赖报告](reference/diagnostics.md#nested-observation)记录嵌套调用选中的执行器。
+同一个自环可能对应子任务直接执行、由另一个线程完成，或在队列中超时。查看任务耗时和结果用
 [完成观测](reference/diagnostics.md#completion-snapshots)。要接收告警，请[配置日志后端](reference/diagnostics.md#library-logging)。
 
 ## 清理已取消的排队任务

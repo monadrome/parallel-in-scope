@@ -127,11 +127,11 @@
                                 </configuration>
                             </execution>
                             <execution>
-                                <id>run-deadlock</id>
+                                <id>run-executor-dependencies</id>
                                 <phase>verify</phase>
                                 <goals><goal>java</goal></goals>
                                 <configuration>
-                                    <mainClass>demo.advanced.DeadlockDetectionDemo</mainClass>
+                                    <mainClass>demo.advanced.ExecutorDependencyDemo</mainClass>
                                 </configuration>
                             </execution>
                             <execution>

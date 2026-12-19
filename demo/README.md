@@ -15,7 +15,7 @@ mvn -f demo/pom.xml verify -Prun-all-demos
 |---|---|
 | [`demo.basic.BasicParDemo`](src/main/java/demo/basic/BasicParDemo.java) | 批量映射 |
 | [`demo.basic.CancellationDemo`](src/main/java/demo/basic/CancellationDemo.java) | 超时与协作取消 |
-| [`demo.advanced.DeadlockDetectionDemo`](src/main/java/demo/advanced/DeadlockDetectionDemo.java) | 线程池循环等待 |
+| [`demo.advanced.ExecutorDependencyDemo`](src/main/java/demo/advanced/ExecutorDependencyDemo.java) | 相同的执行器依赖，不同的执行结果 |
 | [`demo.integration.BatchProcessingDemo`](src/main/java/demo/integration/BatchProcessingDemo.java) | 批量数据处理 |
 
 用 `-Dparallel-in-scope.version=<version>` 覆盖 [pom.xml](pom.xml) 中的库版本。

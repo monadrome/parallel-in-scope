@@ -7,15 +7,15 @@
 子任务只能排队，直到外层等待超时。此时 CPU 可能很空闲，线程栈显示 `Future.get()` 等待，
 未必出现 `BLOCKED`。
 
-把内外层分到不同的池，并确保内层不会反过来等外层。滑动窗口能控制在途任务数，
-无法消除等待环。为嵌套调用设置截止时间，测试时在独立的运行时执行请求，再检查等待报告。
+[执行器依赖示例](../../../src/main/java/demo/advanced/ExecutorDependencyDemo.java)让外层任务在 A 上同步调用
+同一个 A，并给子批次一秒的期限。直接执行时，当前线程可以立即完成子任务。单线程固定池里，
+唯一的线程在等子批次，子批次超时。换成两个线程，空闲的第二个线程就能执行子任务。
+在 `demo/` 下运行 `bash scripts/run-demos.sh dependencies`，对照三次的依赖和子批次结果。
 
-```java
-assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
-```
-
-[报告](../../../../docs/zh/reference/diagnostics.md#nested-observation)会跨请求累积。
-有环说明存在风险，单次超时不能证明死锁。直接提交的工作、锁和外部资源还需另外检查。
+三次[报告](../../../../docs/zh/reference/diagnostics.md#nested-observation)里都有 A → A。
+它只说明嵌套调用选回了 A。检查实际进展还要看任务结果、执行器策略和可用线程。
+若业务要求拆分内外层执行器，可以在独立的运行时中执行请求，检查有无自依赖。
+直接提交的工作、锁和外部资源需要另行检查。
 
 ## C2. 固定池和缓存池的区别 <a id="pools"></a>
 
@@ -44,5 +44,5 @@ Par cpu = runtime.par(ParId.of("cpu"));
 
 查询未知键会抛出 `IllegalArgumentException`。两个有效的 `Par` 仍可能传反，
 需要编译期区分时可以在应用中封装不同类型。
-[注册物理池](../../../../docs/zh/reference/executor-registration.md)便于识别等待风险。
+[注册执行器](../../../../docs/zh/reference/executor-registration.md)时，同一个对象的多个名称会出现在同一节点上。
 `runtime.close()` 只关闭新的准入，已接收的工作继续排空。应用负责关闭自己提供的线程池。

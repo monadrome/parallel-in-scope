@@ -236,10 +236,40 @@ class ExecutorWaitAdmissionTest {
                         BatchOptions.timeout("outer", TIMEOUT))
                 .valuesOrThrow();
 
+        assertThat(outer.executorWaitReport().dependencies()).isEmpty();
+        assertThat(inner.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParId.of("inner"));
+            assertThat(edge.to()).containsExactly(ParId.of("inner"));
+        });
         assertThat(outer.executorWaitReport().cyclicComponents()).isEmpty();
         assertThat(inner.executorWaitReport().cyclicComponents()).hasSize(1);
         assertThat(inner.executorWaitReport().cyclicComponents().get(0).cycle())
                 .containsExactlyElementsOf(ids("inner"));
+    }
+
+    @Test
+    void sharedCallerIsIdentifiedByItsRegistrationInTheReceivingRuntime() {
+        ExecutorService shared = buffering();
+        ParRuntime outer = runtime("outer", shared);
+        ParRuntime inner = runtime("caller", shared, "target", buffering());
+
+        List<Integer> values = outer.par(ParId.of("outer"))
+                .map(
+                        Arrays.asList(1),
+                        value -> inner.par(ParId.of("target"))
+                                .map(Arrays.asList(value), x -> x, BatchOptions.inheritTimeout("inner"))
+                                .valuesOrThrow()
+                                .get(0),
+                        BatchOptions.timeout("outer", TIMEOUT))
+                .valuesOrThrow();
+
+        assertThat(values).containsExactly(1);
+        assertThat(outer.executorWaitReport().dependencies()).isEmpty();
+        assertThat(inner.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParId.of("caller"));
+            assertThat(edge.to()).containsExactly(ParId.of("target"));
+        });
+        assertThat(inner.executorWaitReport().cyclicComponents()).isEmpty();
     }
 
     @Test

@@ -17,7 +17,7 @@ The profile runs the tests and these four demos. For the basic example alone, us
 |---|---|
 | [`demo.basic.BasicParDemo`](src/main/java/demo/basic/BasicParDemo.java) | Mapping a batch |
 | [`demo.basic.CancellationDemo`](src/main/java/demo/basic/CancellationDemo.java) | Timeouts and cooperative cancellation |
-| [`demo.advanced.DeadlockDetectionDemo`](src/main/java/demo/advanced/DeadlockDetectionDemo.java) | Pool wait cycles |
+| [`demo.advanced.ExecutorDependencyDemo`](src/main/java/demo/advanced/ExecutorDependencyDemo.java) | Same executor dependency, different outcomes |
 | [`demo.integration.BatchProcessingDemo`](src/main/java/demo/integration/BatchProcessingDemo.java) | Batch processing |
 
 Override the library version in [pom.xml](pom.xml) with `-Dparallel-in-scope.version=<version>`.

@@ -24,7 +24,7 @@ show_help() {
     echo "选项:"
     echo "  basic        运行基础示例 (BasicParDemo)"
     echo "  cancel       运行取消机制示例 (CancellationDemo)"
-    echo "  deadlock     运行死锁检测示例 (DeadlockDetectionDemo)"
+    echo "  dependencies 对比嵌套任务的执行结果 (ExecutorDependencyDemo)"
     echo "  batch        运行批量处理示例 (BatchProcessingDemo)"
     echo "  all          运行所有示例"
     echo "  test         运行测试"
@@ -50,10 +50,10 @@ run_cancel() {
     mvn -q exec:java -Dexec.mainClass=demo.basic.CancellationDemo
 }
 
-# 运行死锁检测示例
-run_deadlock() {
-    echo -e "${GREEN}运行死锁检测示例...${NC}"
-    mvn -q exec:java -Dexec.mainClass=demo.advanced.DeadlockDetectionDemo
+# 演示执行器依赖
+run_dependencies() {
+    echo -e "${GREEN}演示执行器依赖...${NC}"
+    mvn -q -Prun-all-demos compile exec:java@run-executor-dependencies
 }
 
 # 运行批量处理示例
@@ -74,7 +74,7 @@ run_all() {
     echo ""
     echo "----------------------------------------"
     echo ""
-    run_deadlock
+    run_dependencies
     echo ""
     echo "----------------------------------------"
     echo ""
@@ -107,8 +107,8 @@ case "${1:-help}" in
     cancel)
         run_cancel
         ;;
-    deadlock)
-        run_deadlock
+    dependencies|deadlock)
+        run_dependencies
         ;;
     batch)
         run_batch
