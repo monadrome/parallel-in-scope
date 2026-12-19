@@ -271,6 +271,22 @@ result or cancellation it has already published. Otherwise the member reports `S
 Under `AWAIT_ALL` the remaining members still run. A source that refuses cancellation and all
 completion listeners can prevent the runtime from reaching quiescence.
 
+**Shared futures.** If several requests share a cache lookup, adopting its future directly
+lets one request's timeout cancel the lookup for everyone. Give each group its own Guava
+wrapper around the shared future.
+
+```java
+ListenableFuture<Profile> shared = profileCache.getOrLoad(userId);
+TaskGroupResult<Void> request = global.group("profile", Duration.ofSeconds(2))
+        .adopt(profileKey, Futures.nonCancellationPropagating(shared))
+        .runAll();
+```
+
+If the group times out during the lookup, it cancels only its wrapper. Other callers can
+still receive the result. Cancelling `shared` cancels all pending wrappers.
+`request.executionExitConfirmed()` can be true while the lookup is still running because
+the group tracks the wrapper.
+
 **Scheduling.** Use one group per tick. `ListenableScheduledFuture` overloads always throw
 `UnsupportedOperationException`. For a one-shot scheduled result, pass a `ListenableFuture`
 reference. General overloads reject a detectable periodic `RunnableScheduledFuture` before

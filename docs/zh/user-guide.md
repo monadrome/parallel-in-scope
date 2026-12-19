@@ -243,6 +243,20 @@ TaskGroupResult<Page> result = global
 `getCause()` 可查看原始异常。使用 `AWAIT_ALL` 时，其他成员仍会执行。
 如果来源拒绝取消，也拒绝所有完成监听器，运行时可能一直无法确认所有工作都已结束。
 
+**共享 future**　多个请求共用一次缓存查询时，若直接收养共享的 future，任一请求超时都可能取消整次查询。
+可以用 Guava 为每个组单独包装这个 future。
+
+```java
+ListenableFuture<Profile> shared = profileCache.getOrLoad(userId);
+TaskGroupResult<Void> request = global.group("profile", Duration.ofSeconds(2))
+        .adopt(profileKey, Futures.nonCancellationPropagating(shared))
+        .runAll();
+```
+
+查询期间如果组超时，组只会取消自己的那份 future，其他调用方仍可收到结果。
+取消 `shared` 则会取消各组尚未完成的那份 future。组只跟踪包装后的 future，
+所以即使 `request.executionExitConfirmed()` 为 true，缓存查询也可能仍在进行。
+
 **定时任务**　周期调度留给应用，每次触发单独构组。`ListenableScheduledFuture` 重载总是抛
 `UnsupportedOperationException`。一次性定时结果可用 `ListenableFuture` 类型的引用传入。
 通用重载检测到周期性的 `RunnableScheduledFuture` 时，在修改草稿或取消来源前就会拒绝。
