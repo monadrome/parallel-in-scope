@@ -418,12 +418,15 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
     <ul class="facts">
       <li><code>TaskTermination.Kind</code>: <code>SUCCESS</code>, <code>FAILED</code>, <code>CANCELLED</code>.
       <code>FailureCause.Kind</code>: <code>USER_CODE_FAILURE</code>, <code>SUBMISSION_REJECTED</code> (an executor handoff
-      failure, keeping the original cause). <code>CancellationReason.Kind</code>: <code>CANCELLED_BY_CALLER</code>,
+      failure, keeping the original cause). Common <code>CancellationReason.Kind</code> values include
+      <code>CANCELLED_BY_CALLER</code>,
       <code>CANCELLED_BY_PARENT_SCOPE</code>, <code>DEADLINE_EXCEEDED</code>, <code>ABORTED_BY_FAIL_FAST</code>,
-      <code>CANCELLED_BY_MEMBER</code>, <code>QUORUM_REACHED</code> (race losers).</li>
+      <code>CANCELLED_BY_MEMBER</code>.</li>
       <li>Fail-fast siblings read <code>CANCELLED</code>, not <code>FAILED</code>. The throwable stored for a cancellation
       is not always a <code>CancellationException</code>; it is normally a <code>LeanCancellationException</code> naming
       the reason.</li>
+      <li>Only candidates cancelled because the race reached its target get <code>QUORUM_REACHED</code>.
+      A candidate that already failed still counts as a failure, even if the race succeeds.</li>
       <li>Test doubles build results directly: <code>ImmediateResult.succeeded(value)</code>,
       <code>ImmediateResult.failed(FailureCause.userCodeFailure(e))</code>,
       <code>ImmediateResult.cancelled(CancellationReason.deadlineExceeded(), new TimeoutException("stub"))</code>.</li>
