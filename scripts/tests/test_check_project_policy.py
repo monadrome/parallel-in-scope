@@ -94,6 +94,10 @@ class ProjectPolicyTest(unittest.TestCase):
         edited = ci.read_text(encoding="utf-8").replace("run: python3 scripts/check-local-links.py",
                                                        "run: |\n          " + invocation.replace("\n", "\n          "))
         self.assert_policy_exit(ci, edited, 0)
+        command = 'python3 scripts/check-verification-integrity.py --base "$BASE"'
+        self.assertIn(command, edited)
+        wrapped = command.replace('--base ', '--base \\\n            ')
+        self.assert_policy_exit(ci, edited.replace(command, wrapped), 0)
 
     def test_each_workflow_checker_is_mandatory(self):
         # Discover invocations independently of the checker's expected command list.
