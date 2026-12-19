@@ -60,14 +60,14 @@ Minimize scope. Apply all matching routes and take the stricter gate. Stop and r
 
 - **Mechanical, non-behavioral one-file edit** — narrow check, commit and lightweight independent review.
 - **Docs/site only** — Local Verification documentation checks and lightweight independent review.
-- **Defect** — reproduce failure first, fix cause, add regression test and reverse-verify.
+- **Reproducible defect** — reproduce failure first, fix cause, add regression test and reverse-verify.
 - **Build/dependencies** — run `python3 scripts/check-dependency-updates.py`, `mvn test` and
   the local runtime-consumer matrix.
 - **Public API, documented contracts (including governance/workflows) or new mechanisms** —
   apply Design Decisions and contract-derived verification. Require a PR unless confined
   to agent instructions or delivery rules.
 - **Cancellation, interruption, deadlines, visibility, context propagation, executor binding
-  or queues** — state invariants and interleavings, test every race with shared fixtures,
+  or queue behavior** — state invariants and interleavings, test every race with shared fixtures,
   run registered race checks and the full suite. Require adversarial review and contract-derived verification.
 - **Release, snapshot, merge into `main` or issue-runner delivery** — follow Permissions or the runner's
   `design/issue-automation.md` route exclusively.
