@@ -134,6 +134,8 @@ The standalone [Micrometer sample](https://github.com/monadrome/parallel-in-scop
 counts logical outcomes even when final timings are missing. Bind the recorder once and record
 each returned result before extracting values.
 
+Run the [HTTP example](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/e2e/README.en.md) to see these counters in a Prometheus scrape.
+
 Install the [local adapter](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/micrometer/README.md)
 and depend on `io.github.monadrome:parallel-in-scope-micrometer`. Import
 `io.github.monadrome.parallelinscope.micrometer.ResultMetrics` and
