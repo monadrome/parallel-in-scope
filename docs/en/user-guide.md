@@ -351,6 +351,11 @@ which `valueOrThrow()` preserves as the cause of `ExecutionException`. The `fail
 `cancelled` factories preserve the supplied object. A task can throw `CancellationException`
 as a user failure, and a cancelled result can carry a different exception type.
 
+**When upgrading to 0.7**, replace `ImmediateResult.failure()` with `throwable()` and recompile.
+For the method reference in the [0.4 migration guide](migration-v0.4.md), use
+`ImmediateResult::throwable`. Keep `ScopeTermination.failure()` and
+`TaskExitObservation.failure()` unchanged.
+
 **Before compensating**, assume any unsuccessful task may have run. Track side effects with
 idempotency keys or reconciliation. Confirm exit with `executionExitConfirmed()` for the direct
 scope or a non-null [exit observation](reference/diagnostics.md#completion-snapshots) for one

@@ -315,6 +315,10 @@ Price price = batch.results().get(i).fold(
 `ExecutionException` 会保留该异常作为原因。`failed` 和 `cancelled` 工厂都保留传入的异常对象。
 任务自行抛出 `CancellationException` 可能属于用户代码失败，取消结果也可能携带其他类型的异常。
 
+**升级到 0.7 时**，把 `ImmediateResult.failure()` 改为 `throwable()` 后重新编译。
+[0.4 迁移指南](migration-v0.4.md) 中的方法引用要改用 `ImmediateResult::throwable`。
+`ScopeTermination.failure()` 和 `TaskExitObservation.failure()` 保持不变。
+
 **补偿前先确认退出。** 未成功的任务也可能执行过，用幂等键或对账跟踪副作用。
 直接任务整体看 `executionExitConfirmed()`，单个任务看[退出观测](reference/diagnostics.md#completion-snapshots)
 是否非 null（`completions().get(i)` 或 `members().get(name)`）。

@@ -217,9 +217,9 @@ A cancellation produced by library execution is a failed future: with no recorde
 cause is the normalized cancellation exception; when the group aggregate has a recorded failure
 the cause is that stored failure (see above). Manual `failed(FailureCause)` and
 `cancelled(CancellationReason, Throwable)` keep the given exception; the termination kind does
-not convert the exception type. Both gets use
-Futures.getDone, reading immediately and preserving the interrupt flag; the timed get validates
-a non-null TimeUnit and never waits out a timeout. Listeners use the consumer executor, outside
+not convert the exception type. Both `get` overloads read the frozen result immediately
+and preserve the interrupt flag. The timed overload validates a non-null `TimeUnit` and
+never waits for a timeout. Listeners use the consumer executor, outside
 business resource scopes.
 
 The adapter carries the value or throwable. A failure and a cancellation can carry the same
