@@ -168,7 +168,7 @@ abstract class ExecutionContextFixture {
         assertThat(result.termination().kind()).isEqualTo(TaskTermination.Kind.FAILED);
         assertThat(result.failureCause().kind()).isEqualTo(FailureCause.Kind.USER_CODE_FAILURE);
         assertThat(result.failureCause().cause()).isSameAs(original);
-        assertThat(result.failure()).isSameAs(original);
+        assertThat(result.throwable()).isSameAs(original);
         assertThat(exit.termination().kind()).isEqualTo(TaskTermination.Kind.FAILED);
         assertThat(exit.termination().failureCause().kind()).isEqualTo(FailureCause.Kind.USER_CODE_FAILURE);
         assertThat(exit.failure()).isSameAs(original);

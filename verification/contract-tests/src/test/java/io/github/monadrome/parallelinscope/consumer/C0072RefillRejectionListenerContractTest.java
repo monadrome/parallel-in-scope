@@ -30,7 +30,7 @@ class C0072RefillRejectionListenerContractTest extends BatchRejectionFixture {
             assertEquals(2, executor.attempts.get());
             assertRejectedSuffix(batch, 1, rejection);
             assertEquals(Integer.valueOf(40), batch.results().get(0).valueOrThrow());
-            assertSelectedFailure(batch, batch.results().get(1).failure());
+            assertSelectedFailure(batch, batch.results().get(1).throwable());
             executor.verifyListenerRan();
         });
     }

@@ -49,7 +49,7 @@ class C0071InitialRejectionListenerContractTest extends BatchRejectionFixture {
             assertTrue(mapped.isEmpty(), "A rejected or pending mapper ran");
             assertEquals(1, executor.attempts.get());
             assertRejectedSuffix(batch, 0, rejection);
-            assertSelectedFailure(batch, batch.results().get(0).failure());
+            assertSelectedFailure(batch, batch.results().get(0).throwable());
             executor.verifyListenerRan();
         });
     }
@@ -85,7 +85,7 @@ abstract class BatchRejectionFixture {
             assertEquals(TaskTermination.Kind.FAILED, item.termination().kind(), position);
             assertEquals(
                     FailureCause.Kind.SUBMISSION_REJECTED, item.failureCause().kind(), position);
-            Throwable failure = item.failure();
+            Throwable failure = item.throwable();
             assertNotNull(failure, position);
             assertSame(rejection, failure.getCause(), position);
             ExecutionException thrown = assertThrows(ExecutionException.class, item::valueOrThrow, position);
@@ -95,7 +95,7 @@ abstract class BatchRejectionFixture {
 
     static void assertSelectedFailure(TaskBatchResult<Integer> batch, Throwable expected) {
         assertTrue(batch.failedTaskResult().isPresent());
-        assertSame(expected, batch.failedTaskResult().get().failure());
+        assertSame(expected, batch.failedTaskResult().get().throwable());
         assertContainsCause(expected, assertThrows(Throwable.class, batch::orThrow));
         assertContainsCause(expected, assertThrows(Throwable.class, batch::valuesOrThrow));
     }

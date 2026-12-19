@@ -43,7 +43,7 @@ class C0065MixedBatchFailureOrderContractTest extends RaceAndBatchFixture {
             assertEquals(
                     FailureCause.Kind.USER_CODE_FAILURE,
                     batch.results().get(0).failureCause().kind());
-            assertSame(second, batch.results().get(1).failure());
+            assertSame(second, batch.results().get(1).throwable());
             assertTrue(batch.results().get(2).successful());
             assertNull(batch.results().get(2).valueOrThrow());
             assertEquals(Integer.valueOf(2), batch.terminationKindCounts().get(TaskTermination.Kind.FAILED));
