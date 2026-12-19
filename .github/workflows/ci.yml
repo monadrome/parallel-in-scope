@@ -11,6 +11,13 @@ concurrency:
   group: ${{ github.event_name }}-${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: true
 
+# Let Maven retry throttled transfers without rerunning a build or test. Resolver
+# honors Retry-After and otherwise waits 10, 20, 30 and 40 seconds for a 429.
+env:
+  MAVEN_OPTS: >-
+    -Daether.connector.http.retryHandler.count=4
+    -Daether.connector.http.retryHandler.interval=10000
+
 jobs:
   docs:
     runs-on: ubuntu-latest
@@ -131,7 +138,17 @@ jobs:
         with:
           java-version: ${{ matrix.java-version }}
           distribution: temurin
-          cache: maven
+
+      # A cache hit cannot be extended. Each job needs its own plugin set,
+      # while the runtime matrix can share one cache across all five JDKs.
+      - &maven-cache
+        name: Cache Maven dependencies and plugins
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/pom.xml', '.mvn/**', '.github/workflows/ci.yml') }}
+          restore-keys: |
+            maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
 
       - name: Check Java formatting
         run: mvn -B -ntp spotless:check
@@ -233,7 +250,8 @@ jobs:
         with:
           java-version: 25
           distribution: temurin
-          cache: maven
+
+      - *maven-cache
 
       - name: Check hidden contract test metadata
         run: python3 scripts/check-contract-tests.py
@@ -266,6 +284,8 @@ jobs:
 
     strategy:
       fail-fast: false
+      # Let a successful job populate a cold cache before more runners start.
+      max-parallel: 2
       matrix:
         java-version: [ 8, 11, 17, 21, 25 ]
 
@@ -279,7 +299,8 @@ jobs:
         with:
           java-version: 25
           distribution: temurin
-          cache: maven
+
+      - *maven-cache
 
       - name: Build the Java 8 library artifact with the build JDK
         run: |
@@ -341,7 +362,8 @@ jobs:
         with:
           java-version: 25
           distribution: temurin
-          cache: maven
+
+      - *maven-cache
 
       - name: Validate library Javadocs
         # Install first so the javadoc goal runs against the built artifact on a
