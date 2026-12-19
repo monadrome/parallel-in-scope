@@ -7,6 +7,7 @@ import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.TaskTermination;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
@@ -31,6 +32,12 @@ class QuoteServiceTest {
     private final AtomicInteger pricingCalls = new AtomicInteger();
     private volatile InventoryClient inventory = sku -> 7;
     private AnnotationConfigApplicationContext context;
+
+    private static double successes(MeterRegistry registry, String meter, String operation) {
+        return registry.get(meter).tags("operation", operation, "outcome", "success").counters().stream()
+                .mapToDouble(counter -> counter.count())
+                .sum();
+    }
 
     @AfterEach
     void tearDown() {
@@ -116,6 +123,11 @@ class QuoteServiceTest {
         TaskBatchResult<Quote> batch = service.quoteAll("web", Arrays.asList("a", "b", "c", "d", "e"));
 
         assertThat(batch.terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 5);
+        MeterRegistry registry = context.getBean(MeterRegistry.class);
+        assertThat(successes(registry, "pis.scope.results", "load_quotes")).isEqualTo(1);
+        assertThat(successes(registry, "pis.scope.results", "load_quote")).isEqualTo(5);
+        assertThat(successes(registry, "pis.task.results", "load_quotes")).isEqualTo(5);
+        assertThat(successes(registry, "pis.task.results", "load_quote")).isEqualTo(15);
         assertThat(context.getBean(ParRuntime.class).executorDependencyReport().cyclicComponents())
                 .isEmpty();
     }
