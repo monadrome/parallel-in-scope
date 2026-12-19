@@ -24,6 +24,7 @@
 
 ## 测试与案例
 
+[并发保证是怎样验证的](testing/verification-design.md) ·
 [测试超时与结果](testing/testing-your-code.md) · [并发审查误报复盘](case-studies/ai-concurrency-review-false-positive.md)
 
 ## 0.x 升级指南 <a id="upgrades"></a>

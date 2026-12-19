@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1350" height="1320" viewBox="0 0 900 880" id="diamond" role="img" aria-labelledby="dtitle ddesc">
+<title id="dtitle">Parallel in Scope · The verification system</title>
+<desc id="ddesc">Project rules and contracts guide static checks and behavior tests. Two central requirements are safety and liveness. Experiments, mutation analysis and independent review test the limits of automated evidence.</desc>
+<defs>
+ <linearGradient id="whitePlate" x2=".84" y2="1">
+  <stop stop-color="#fff"/><stop offset="1" stop-color="#edeef5"/>
+ </linearGradient>
+ <linearGradient id="purplePlate" x2="0.2" y2="1">
+  <stop stop-color="#7655ed"/><stop offset="1" stop-color="#5032bc"/>
+ </linearGradient>
+ <radialGradient id="nucleus">
+  <stop stop-color="#0c0c12"/><stop offset="1" stop-color="#15151d"/>
+ </radialGradient>
+ <pattern id="grid" patternUnits="userSpaceOnUse" width="20" height="20"><circle cx="10" cy="10" r="1" fill="#5c5b70" opacity=".32"/></pattern>
+ <style>
+ #diamond{font-family:"Helvetica Neue",Arial,sans-serif;text-anchor:middle;user-select:none}
+ #diamond text{pointer-events:none}
+ #diamond .t{font-size:26px;letter-spacing:-.85px;font-weight:650}
+ #diamond .sm{font-size:21px;font-weight:500;letter-spacing:-.6px}
+ #diamond .dark{fill:#121217}
+ #diamond .light{fill:#fff}
+ #diamond .muted{fill:#454653}
+ #diamond .lilac{fill:#ddd6ff}
+ #diamond .icon{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+ #diamond .plate{stroke-width:1.65;stroke:#111118;stroke-linejoin:round}
+ #diamond .purple .plate{stroke:#c5b8ff;stroke-width:1.2}
+ #diamond .core .plate{stroke:#0d0d12}
+ </style>
+</defs>
+<path fill="#0c0c10" d="M0 0h900v880H0z"/>
+<path fill="url(#grid)" d="M0 0h900v880H0z"/>
+<g fill="none" stroke="#5b596b" stroke-width="1.2" aria-hidden="true">
+ <path d="M10 21h22M21 10v22M868 21h22M879 10v22M10 859h22M21 848v22M868 859h22M879 848v22"/>
+ <path d="M21 573H879M450 11V869" stroke-dasharray="3 6"/>
+</g>
+<g class="area dark">
+ <path class="plate" d="M450 10 328 167H572Z" fill="url(#whitePlate)"/>
+ <g class="icon" transform="translate(435 70)" color="#151419"><path d="M5 1H19L26 8V29H5ZM18 1V9H26M10 15H21M10 21H18"/></g>
+ <text x="450" y="139" class="t">AGENTS.md</text>
+</g>
+<g class="area dark">
+ <path class="plate" d="M328 167H572L670 293H230Z" fill="url(#whitePlate)"/>
+ <text x="450" y="220" class="t">Contracts &amp; guidance</text>
+ <text x="450" y="257" class="sm muted">Design docs · Local skills</text>
+</g>
+<g class="area dark">
+ <path class="plate" d="M230 293H450V573H12Z" fill="url(#whitePlate)"/>
+ <text x="331" y="342" class="t">Static checks</text>
+ <g class="sm muted"><text x="298" y="389">Error Prone · NullAway</text>
+ <text x="252" y="434">API surface</text>
+ <text x="212" y="479">Test integrity</text>
+ <text x="177" y="524">Java 8 bytecode</text></g>
+</g>
+<g class="area dark">
+ <path class="plate" d="M450 293H670L888 573H450Z" fill="url(#whitePlate)"/>
+ <text x="569" y="342" class="t">Behavior tests</text>
+ <g class="sm muted"><text x="602" y="389">JUnit · Lincheck</text>
+ <text x="648" y="434">Race mutations</text>
+ <text x="688" y="479">Hidden regressions</text>
+ <text x="723" y="524">Consumer tests</text></g>
+</g>
+<g class="area purple light">
+ <path class="plate" d="M12 573H450V736H254Z" fill="url(#purplePlate)"/>
+ <text x="181" y="618" class="t">Performance</text>
+ <text x="214" y="659" class="sm">JMH trials</text>
+ <text x="268" y="698" class="sm">Smoke runs</text>
+</g>
+<g class="area purple light">
+ <path class="plate" d="M450 573H888L646 736H450Z" fill="url(#purplePlate)"/>
+ <text x="719" y="618" class="t">Fault analysis</text>
+ <text x="686" y="659" class="sm">PIT survivors</text>
+ <text x="632" y="698" class="sm">Race replays</text>
+</g>
+<g class="area purple light">
+ <path class="plate" d="M254 736H646L450 868Z" fill="url(#purplePlate)"/>
+ <text x="450" y="770" class="t">Code review</text>
+ <text x="450" y="798" class="sm">Independent</text>
+ <text x="450" y="823" class="sm">Adversarial</text>
+</g>
+<g class="area core light">
+ <path class="plate" fill="url(#nucleus)" d="M450 410A163 163 0 0 0 450 736Z"/>
+ <g class="icon" transform="translate(357 497)" color="#bca6ff"><path d="M17 1 3 7V16Q3 26 17 33 31 26 31 16V7ZM11 16 16 21 24 12"/></g>
+ <text x="374" y="576" class="t">Safety</text>
+ <g class="sm lilac"><text x="374" y="613">No stray</text><text x="374" y="640">interrupt</text></g>
+</g>
+<g class="area core light">
+ <path class="plate" fill="url(#nucleus)" d="M450 410A163 163 0 0 1 450 736Z"/>
+ <g class="icon" transform="translate(509 497)" color="#bca6ff"><circle cx="17" cy="17" r="15"/><path d="M17 8V18L24 22"/></g>
+ <text x="526" y="576" class="t">Liveness</text>
+ <g class="sm lilac"><text x="526" y="613">Worker</text><text x="526" y="640">can exit</text></g>
+</g>
+<g fill="none" pointer-events="none">
+ <path d="M450 411V735" stroke="#8c879c" stroke-width="1.3"/>
+ <circle cx="450" cy="573" r="153" stroke="#988eb7" opacity=".8" stroke-dasharray="1.2 6.8" stroke-width="3"/>
+ <circle cx="450" cy="573" r="162" stroke="#0b0b0e" stroke-width="2"/>
+</g>
+</svg>

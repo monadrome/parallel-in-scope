@@ -22,6 +22,7 @@ references define the contract. Demos illustrate it.
 
 ## Tests and Cases
 
+[How the library checks its concurrency guarantees](testing/verification-design.md) ·
 [Testing timeouts and results](testing/testing-your-code.md) ·
 [Investigating a concurrency review false positive](case-studies/ai-concurrency-review-false-positive.md)
 

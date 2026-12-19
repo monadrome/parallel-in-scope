@@ -1,5 +1,7 @@
 # Testing code that uses the library
 
+For the evidence behind the library’s own guarantees, see [Verification design](verification-design.md).
+
 ## Test a timeout <a id="inject-the-timeout-not-the-clock"></a>
 
 Pass a short timeout through your component's configuration. Use a stub that waits for
