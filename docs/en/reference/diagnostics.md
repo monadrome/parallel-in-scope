@@ -3,7 +3,7 @@
 Dependency reports and task observations leave scheduling, cancellation, deadlines
 and results unchanged.
 
-## Observe nested work <a id="observe-nested-work"></a>
+## Inspect executor dependencies <a id="observe-nested-work"></a>
 
 The dependency API below requires the development build `0.7.0-SNAPSHOT`.
 
