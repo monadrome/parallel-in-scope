@@ -50,6 +50,8 @@ class ProjectPolicyTest(unittest.TestCase):
             ("docs/zh/user-guide.md", 'id="quickstart"', 'id="lost"', "missing quickstart"),
             ("docs/en/quickstart/index.html", "#quickstart", "#lost", "missing quickstart redirect"),
             ("docs/zh/quickstart/index.html", "#quickstart", "#lost", "missing quickstart redirect"),
+            ("docs/en/quickstart/index.html", 'http-equiv="refresh"', 'name="refresh"', "missing quickstart redirect"),
+            ("docs/zh/quickstart/index.html", '<meta http-equiv=', '<!-- <meta http-equiv=', "missing quickstart redirect"),
             ("mkdocs/mkdocs.yml", "locale: zh", "locale: lost", "Chinese builds"),
             ("scripts/run-pit-core.sh", "VOID_METHOD_CALLS", "REMOVED", "PIT"),
             ("verification/spotbugs-exclude.xml", "<Class name=", "<Type name=", "SpotBugs"),
@@ -79,7 +81,9 @@ class ProjectPolicyTest(unittest.TestCase):
             end = text.index("\n## ", start)
             section = text[start:end]
             for hidden in ("<!--\n" + section + "-->", "~~~~\n" + section + "~~~~",
-                           section.replace("```java", "<!--\n```java") + "-->"):
+                           section.replace("```java", "<!--\n```java") + "-->",
+                           section.replace('<a id="quickstart"></a>', '`<a id="quickstart"></a>`'),
+                           section.replace("```java", "~~~~text\n```java") + "~~~~"):
                 with self.subTest(guide=guide, hidden=hidden[:12]):
                     def altered(path):
                         return text[:start] + hidden + text[end:] if path == guide else read(path)
@@ -162,7 +166,11 @@ class ProjectPolicyTest(unittest.TestCase):
         self.assertEqual(source.count("return 1\n"), 1, "update the exit mutation site")
         mutant = compile(source.replace("return 1\n", "return 0\n"), str(script), "exec")
 
-        def run_mutant(path, run_name):
+        run_path = runpy.run_path
+
+        def run_mutant(path, run_name=None):
+            if path == str(SCRIPTS / "check-adopt-compile-contract.py"):
+                return run_path(path, run_name=run_name)
             self.assertEqual(path, str(script))
             exec(mutant, {"__name__": run_name, "__file__": path})
 

@@ -3,15 +3,15 @@
 
 from __future__ import annotations
 
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
 import xml.etree.ElementTree as ET
 
 import yaml
-
-from guide_examples import quickstart_example
 
 ROOT = Path(__file__).resolve().parents[1]
 CONSUMER = "verification/maven-central-consumer"
@@ -407,6 +407,25 @@ def navigation(items):
                     yield value
 
 
+class QuickstartRedirect(HTMLParser):
+    target = "../user-guide/#quickstart"
+
+    def __init__(self):
+        super().__init__()
+        self.refreshes = []
+        self.fallback = False
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "meta" and attributes.get("http-equiv") == "refresh":
+            self.refreshes.append(attributes.get("content"))
+        if tag == "a" and attributes.get("href") == self.target:
+            self.fallback = True
+
+    def valid(self):
+        return self.refreshes == [f"0; url={self.target}"] and self.fallback
+
+
 def site_errors():
     site = config("mkdocs/mkdocs.yml")
     plugins = {k: v for p in site["plugins"] if isinstance(p, dict) for k, v in p.items()}
@@ -419,12 +438,17 @@ def site_errors():
             for lang in ("en", "zh"):
                 if not (ROOT / "docs" / lang / target).is_file():
                     yield f"mkdocs: missing {lang}/{target}"
+    quickstart_example = runpy.run_path(str(ROOT / "scripts/check-adopt-compile-contract.py"))["quickstart_example"]
     for lang in ("en", "zh"):
         guide = f"docs/{lang}/user-guide.md"
         if (ROOT / guide).is_file() and not quickstart_example(read(guide)):
             yield f"{guide}: missing quickstart section"
         redirect = f"docs/{lang}/quickstart/index.html"
-        if not (ROOT / redirect).is_file() or 'url=../user-guide/#quickstart"' not in read(redirect):
+        page = QuickstartRedirect()
+        if (ROOT / redirect).is_file():
+            page.feed(read(redirect))
+            page.close()
+        if not page.valid():
             yield f"{redirect}: missing quickstart redirect"
     if not any(key.startswith("zh-CN/") for key in plugins["redirects"]["redirect_maps"]):
         yield "mkdocs: missing legacy zh-CN redirects"

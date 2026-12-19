@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
 
-from guide_examples import JAVA_BLOCK, quickstart_example
+from proposal_md import FENCE_RE, unfenced_lines
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "verification/adopt-compile-contract"
@@ -140,6 +140,28 @@ class StageProbe {
         if run.returncode != int(bool(bad)) or actual != expected:
             raise RuntimeError(f"unexpected stage diagnostics: {run.stderr}")
     print(f"PASS: {len(allowed)} allowed and {len(forbidden)} forbidden Java 8 stage calls")
+
+
+JAVA_BLOCK = re.compile(r"(?ms)^```java[ \t]*\n(.*?)^```[ \t]*$")
+
+
+def quickstart_example(guide: str):
+    """Use the guide's simple, top-level fences and compile the literal Java source."""
+    headings = ((number, line) for number, line in unfenced_lines(guide) if line.startswith("## "))
+    start = next((n for n, line in headings if line.rstrip().endswith(' <a id="quickstart"></a>')), None)
+    if start is None:
+        return None
+    lines = guide.splitlines(keepends=True)
+    end = next((n - 1 for n, _ in headings), len(lines))
+    section = lines[start:end]
+    # Reject ambiguous markup instead of stripping text out of a Java example.
+    if any("<!--" in line for line in section):
+        return None
+    fences = [line.rstrip() for line in section if FENCE_RE.match(line)]
+    if any(line != "```" for line in fences[1::2]) or len(fences) % 2:
+        return None
+    examples = JAVA_BLOCK.findall("".join(section))
+    return examples[0] if len(examples) == 1 and examples[0].strip() else None
 
 
 def verify_recipes(directory: Path, classpath: str) -> None:
