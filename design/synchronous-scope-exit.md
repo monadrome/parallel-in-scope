@@ -211,6 +211,14 @@ Futures.getDone, reading immediately and preserving the interrupt flag; the time
 a non-null TimeUnit and never waits out a timeout. Listeners use the consumer executor, outside
 business resource scopes.
 
+The adapter carries the value or throwable. A failure and a cancellation can carry the same
+throwable instance, so even its type and identity together cannot recover the termination.
+When a consumer needs that distinction, `Futures.immediateFuture(result)` carries the whole
+snapshot as a successful value. An arbitrary external future also lacks the scope's original
+failure category and cancellation reason. A `CompletableFuture` completed exceptionally
+with a `CancellationException` reports cancellation even for a user-code failure.
+Use `CompletableFuture.completedFuture(result)` to retain the recorded termination.
+
 **Three-branch terminal consumption**: `ImmediateResult.fold(onSuccess, onFailure, onCancelled)`
 delegates to `TaskTermination.fold` and branches by termination kind, with the throwable as
 mere payload: `SUCCESS` goes to onSuccess (the value may be null), `FAILED` to onFailure with the

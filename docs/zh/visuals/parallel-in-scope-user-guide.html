@@ -603,11 +603,12 @@ TaskGroupResult&lt;Page&gt; result = runtime
       <tr><td><code>CANCELLED</code></td><td>取消，携带 <code>CancellationReason</code></td></tr>
       <tr><td rowspan="2"><code>FailureCause.Kind</code></td><td><code>USER_CODE_FAILURE</code></td><td>任务代码自己抛出的异常</td></tr>
       <tr><td><code>SUBMISSION_REJECTED</code></td><td>执行器拒绝了 handoff</td></tr>
-      <tr><td rowspan="5"><code>CancellationReason.Kind</code></td><td><code>CANCELLED_BY_CALLER</code></td><td>调用方的取消来源先赢，例如 <code>cancelOn</code></td></tr>
+      <tr><td rowspan="6"><code>CancellationReason.Kind</code></td><td><code>CANCELLED_BY_CALLER</code></td><td>调用方的取消来源先赢，例如 <code>cancelOn</code></td></tr>
       <tr><td><code>CANCELLED_BY_PARENT_SCOPE</code></td><td>外层作用域被取消并传播到本作用域</td></tr>
       <tr><td><code>DEADLINE_EXCEEDED</code></td><td>deadline 到期</td></tr>
       <tr><td><code>ABORTED_BY_FAIL_FAST</code></td><td>兄弟失败触发 fail-fast；或 <code>AWAIT_ALL</code> 下 combine 因有成员未成功而取消</td></tr>
       <tr><td><code>CANCELLED_BY_MEMBER</code></td><td>组内某个成员被直接取消，决定了组的终止</td></tr>
+      <tr><td><code>QUORUM_REACHED</code></td><td>竞速已决出赢家，其余未完成的请求被取消</td></tr>
     </tbody>
   </table>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>ImmediateResult&lt;Price&gt; r = batch.results().get(i);
@@ -683,13 +684,8 @@ for (TaskExitObservation&lt;Account&gt; completion : batch.completions()) {
 
 <section class="feat" id="f28" data-feature="F28">
   <h3><span class="fid">F28</span>与 Guava / <code>CompletableFuture</code> 互操作</h3>
-  <p><code>ImmediateResult.asFuture()</code> 返回只读的 <code>ListenableFuture</code>：它已经完成，<code>cancel(...)</code> 恒为 false，<code>isCancelled()</code> 为 false；没有记录失败的取消表现为失败，其 cause 是取消异常。可以用 <code>Futures.addCallback</code>、<code>Futures.transform</code> 组合，也可以经 listener 和 <code>Futures.getDone</code> 桥接到 <code>CompletableFuture</code>。<code>map</code> / <code>runAll</code> 是同步的，不存在运行中的库 future；其他库产出的 future 用 <a href="#f12"><code>adopt</code></a> 加入组。</p>
+  <p><code>ImmediateResult.asFuture()</code> 返回已完成的只读 <code>ListenableFuture</code>。<code>cancel(...)</code> 和 <code>isCancelled()</code> 恒为 false。失败和取消都会进入 Guava 的 <code>onFailure</code>，仅凭异常无法区分两者。需要保留任务结局时，用 <code>Futures.immediateFuture(result)</code> 传递整个快照，接收方再调用 <code>fold</code>。下面的桥接只传递值或异常。即使业务代码抛出的 <code>CancellationException</code> 属于失败，目标 future 也会显示已取消。用 <code>CompletableFuture.completedFuture(result)</code> 可以保留原始结局。外部 future 用 <a href="#f12"><code>adopt</code></a> 加入组。</p>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>ListenableFuture&lt;Account&gt; account = batch.results().get(0).asFuture();
-Futures.addCallback(account, new FutureCallback&lt;Account&gt;() {
-    @Override public void onSuccess(Account value) { cache.put(value); }
-    @Override public void onFailure(Throwable failure) { log.warn("load failed", failure); }
-}, executor);
-
 CompletableFuture&lt;Account&gt; future = new CompletableFuture&lt;&gt;();
 account.addListener(() -&gt; {
     try {

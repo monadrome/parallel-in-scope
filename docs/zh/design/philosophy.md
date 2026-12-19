@@ -52,6 +52,12 @@ Java 8 的 `CompletableFuture.allOf` 能等所有请求结束。`orTimeout` 到 
 `map` 等所有结果确定，尝试有界清理，然后返回冻结的 `ImmediateResult`。
 `unexitedExecutions()` 提醒我们，结果已经取消的任务，代码仍可能在运行。
 
+## 失败和取消分开统计
+
+[竞速](../user-guide.md#race-k)选出赢家后，取消剩余请求是预期行为。
+一个任务失败触发快速失败时，若把被取消的同伴也计入失败，一次故障就会被重复统计。
+用[任务结局](../user-guide.md#task-future-attribution)区分失败和取消，哪些取消值得告警由应用决定。
+
 ## `Checkpoints` 如何响应取消？ <a id="_4"></a>
 
 中断标志说不出是谁要求停止，也无法强迫纯计算退出。长循环要给取消留下响应点。

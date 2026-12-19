@@ -29,6 +29,12 @@ principles to individual decisions. The [English](../docs/en/design/philosophy.m
 5. **Stay close to JDK idioms.** The user's mental model comes from
    `ExecutorService`/`ListenableFuture`/`Stream`; the library only supplies the structured
    properties they lack, not a parallel universe.
+6. **Keep failure and cancellation distinct.** Failure records what went wrong. Cancellation
+   records why a stop was requested, even if the task is still running. Use the
+   [frozen termination](task-termination-and-scope.md#single-attribution) when available.
+   A throwable alone cannot establish either outcome. When an adapter loses this information,
+   explain what remains observable and how to preserve the original result.
+   The application decides which cancellations warrant an alert.
 
 ## 2. Derived core decisions
 
@@ -42,8 +48,8 @@ principles to individual decisions. The [English](../docs/en/design/philosophy.m
 
 ### Cancellation and deadlines
 
-- Cancellation is a top-down token propagation tree, not a flag; attribution reads token state
-  at convergence rather than guessing from `isCancelled()` after the fact.
+- Cancellation propagates down the token tree. Tasks keep their frozen attribution.
+  Scope selection uses those outcomes and the scope's committed cancellation state.
 - A deadline is an end-to-end budget: `min(own request, parent cap)`; no nesting level ever
   regains the full budget.
 - Fail-fast is on by default: one failure cancels siblings — partial success usually costs

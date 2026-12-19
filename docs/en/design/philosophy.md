@@ -19,7 +19,14 @@ Every element has its execution future prepared before cancellation and timeout 
 finishes before any task is submitted, including tasks that an executor runs on the caller.
 The sliding window controls admission of those same prepared futures; there are no placeholders or
 later delegate swaps. Public execution waits for terminal results and bounded cleanup, then returns
-frozen values and failures.
+frozen results.
+
+## Count failures and cancellations separately
+
+When one replica wins a [race](../user-guide.md#race-k), cancelling the other requests
+is expected. If a task fails and triggers fail-fast, counting its cancelled siblings as
+failures inflates one error into many. Use the [task outcome](../user-guide.md#task-future-attribution)
+to distinguish them. The application decides which cancellations deserve attention.
 
 ## Two cancellation exceptions
 

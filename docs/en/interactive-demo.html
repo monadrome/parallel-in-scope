@@ -420,7 +420,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       <code>FailureCause.Kind</code>: <code>USER_CODE_FAILURE</code>, <code>SUBMISSION_REJECTED</code> (an executor handoff
       failure, keeping the original cause). <code>CancellationReason.Kind</code>: <code>CANCELLED_BY_CALLER</code>,
       <code>CANCELLED_BY_PARENT_SCOPE</code>, <code>DEADLINE_EXCEEDED</code>, <code>ABORTED_BY_FAIL_FAST</code>,
-      <code>CANCELLED_BY_MEMBER</code>.</li>
+      <code>CANCELLED_BY_MEMBER</code>, <code>QUORUM_REACHED</code> (race losers).</li>
       <li>Fail-fast siblings read <code>CANCELLED</code>, not <code>FAILED</code>. The throwable stored for a cancellation
       is not always a <code>CancellationException</code>; it is normally a <code>LeanCancellationException</code> naming
       the reason.</li>
@@ -430,9 +430,13 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       <li>Batches expose <code>completions()</code> in input order (a null entry means publication was not confirmed before
       return); groups expose <code>members()</code> by name and <code>terminal()</code> for the combine. Observations are
       frozen once and never change after return, so aggregate metrics on the caller.</li>
-      <li>There is no running library future to compose. Use <code>Futures.addCallback</code> or
-      <code>Futures.transform</code> on <code>asFuture()</code>, and bridge to <code>CompletableFuture</code> with a
-      listener and <code>Futures.getDone</code>. External futures enter a group through <code>adopt</code>.</li>
+      <li><code>asFuture()</code> sends both failure and cancellation to Guava's <code>onFailure</code>.
+      To keep the distinction, use <code>Futures.immediateFuture(result)</code> and call <code>fold</code> on
+      the snapshot. The bridge below forwards only the value or exception. External futures enter a group
+      through <code>adopt</code>.</li>
+      <li>If user code fails with <code>CancellationException</code>, the bridge below makes the
+      destination report cancellation. Use <code>CompletableFuture.completedFuture(result)</code>
+      to keep the original outcome.</li>
     </ul>
 <pre><code>ListenableFuture&lt;Price&gt; price = batch.results().get(0).asFuture();
 CompletableFuture&lt;Price&gt; bridged = new CompletableFuture&lt;&gt;();

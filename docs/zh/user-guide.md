@@ -636,22 +636,33 @@ for (TaskExitObservation<Account> completion : batch.completions()) {
 `ImmediateResult.asFuture()` 返回已完成的 `ListenableFuture`。`cancel` 和 `isCancelled` 恒为 false。
 两个 `get` 都立即读取并保留中断标志，限时版本校验 `TimeUnit` 且不会超时。静态签名仍声明受检异常。
 
-所有未成功的结果（包括取消）都让 `get` 抛出以所存异常为原因的 `ExecutionException`。
-组的 `valuesResult()` 会保留已记录的成员或汇总失败。监听器由调用方指定的执行器执行，处于原作用域及资源生命周期之外。
+失败和取消都会让 `get()` 抛出以所存异常为原因的 `ExecutionException`，也都会进入 Guava 的
+`onFailure` 回调。仅凭这个适配器无法区分两者，也无法还原归因。外部 future 的取消标志
+也无法说明是哪个作用域或截止时间触发了取消。
+
+**保留任务结局**　把整个快照作为 future 的值传递。即使任务被取消，这个 future 也会成功，
+接收方仍可用 `fold` 分别处理三种结局。
 
 ```java
-ListenableFuture<Account> account = batch.results().get(0).asFuture();
-Futures.addCallback(account, new FutureCallback<Account>() {
-    @Override public void onSuccess(Account value) { cache.put(value); }
-    @Override public void onFailure(Throwable failure) { log.warn("load failed", failure); }
-}, executor);
-
-ListenableFuture<String> label = Futures.transform(account, Account::displayName, executor);
+ImmediateResult<Account> result = batch.results().get(0);
+ListenableFuture<ImmediateResult<Account>> snapshot = Futures.immediateFuture(result);
+ListenableFuture<String> label = Futures.transform(snapshot, r -> r.fold(
+        value -> value == null ? "No account" : value.displayName(),
+        failure -> failure.kind().name(),
+        reason -> reason.kind().name()), executor);
 ```
 
-需要在应用边界暴露 `CompletableFuture` 时，用 listener 桥接：
+使用 `CompletableFuture` 时，可以用 `CompletableFuture.completedFuture(result)` 保留快照。
+注意下面的桥接示例。即使任务因业务代码抛出 `CancellationException` 而失败，
+`completeExceptionally` 也会使目标 future 的 `isCancelled()` 返回 true。
+这个标志仅表示目标 future 的状态。判断任务结局要看快照。
+
+**只传递值或异常**　用监听器把 `asFuture()` 桥接到 `CompletableFuture`。
+组的 `valuesResult()` 会保留已记录的成员或汇总失败。监听器由调用方指定的执行器执行，
+处于原作用域及资源生命周期之外。
 
 ```java
+ListenableFuture<Account> account = result.asFuture();
 CompletableFuture<Account> future = new CompletableFuture<>();
 account.addListener(() -> {
     try {

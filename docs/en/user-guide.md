@@ -708,23 +708,34 @@ inputs. Use executor metrics for queue depth.
 Timed `get` validates `TimeUnit` and cannot time out. The static signatures still declare
 checked exceptions.
 
-Every non-success throws `ExecutionException` with the stored cause, including cancellation.
-For a group's `valuesResult()` this preserves a recorded member or combine failure.
-Listeners run on your executor outside the completed scope and its resource lifetime.
+Both failure and cancellation make `get()` throw `ExecutionException` with the stored
+throwable as its cause. Both reach Guava's `onFailure`. The adapter alone cannot tell you
+which occurred or why. An external future's cancellation flag also cannot tell you which
+scope or deadline triggered it.
+
+**To preserve the outcome**, pass the entire snapshot as the future's value. This future
+succeeds even when the task was cancelled. Its consumer can still call `fold`.
 
 ```java
-ListenableFuture<Account> account = batch.results().get(0).asFuture();
-Futures.addCallback(account, new FutureCallback<Account>() {
-    @Override public void onSuccess(Account value) { cache.put(value); }
-    @Override public void onFailure(Throwable failure) { log.warn("load failed", failure); }
-}, executor);
-
-ListenableFuture<String> label = Futures.transform(account, Account::displayName, executor);
+ImmediateResult<Account> result = batch.results().get(0);
+ListenableFuture<ImmediateResult<Account>> snapshot = Futures.immediateFuture(result);
+ListenableFuture<String> label = Futures.transform(snapshot, r -> r.fold(
+        value -> value == null ? "No account" : value.displayName(),
+        failure -> failure.kind().name(),
+        reason -> reason.kind().name()), executor);
 ```
 
-To expose a `CompletableFuture` at an application boundary, bridge with a listener:
+With `CompletableFuture`, use `CompletableFuture.completedFuture(result)` to keep the
+snapshot. Be careful with the bridge below. If a task throws `CancellationException` as a
+user failure, `completeExceptionally` makes the destination report `isCancelled() == true`.
+That flag describes the destination, so use the snapshot to classify the task.
+
+**To pass just the value or exception**, bridge `asFuture()` to `CompletableFuture` with a
+listener. For a group's `valuesResult()` the adapter preserves a recorded member or combine
+failure. Listeners run on your executor outside the completed scope and its resource lifetime.
 
 ```java
+ListenableFuture<Account> account = result.asFuture();
 CompletableFuture<Account> future = new CompletableFuture<>();
 account.addListener(() -> {
     try {
