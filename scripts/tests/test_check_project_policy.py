@@ -18,6 +18,13 @@ change = runpy.run_path(str(SCRIPTS / "check-change-policy.py"))
 
 
 class ProjectPolicyTest(unittest.TestCase):
+    def test_ci_bounds_maven_retries_and_runtime_parallelism(self):
+        ci = project["config"](".github/workflows/ci.yml")
+        options = ci["env"]["MAVEN_OPTS"].split()
+        self.assertIn("-Daether.connector.http.retryHandler.count=4", options)
+        self.assertIn("-Daether.connector.http.retryHandler.interval=10000", options)
+        self.assertEqual(ci["jobs"]["runtime-consumer"]["strategy"]["max-parallel"], "2")
+
     def test_maven_cache_is_scoped_to_the_job_and_precedes_first_maven_command(self):
         ci = project["config"](".github/workflows/ci.yml")
         self.assertNotIn("cache-mode", ci)
@@ -32,7 +39,10 @@ class ProjectPolicyTest(unittest.TestCase):
                 self.assertEqual(len(caches), 1)
                 cache = caches[0]
                 self.assertTrue(cache["uses"].startswith("actions/cache@"))
+                self.assertNotIn("if", cache)
                 inputs = cache["with"]
+                # Always download hits and let cold builds populate misses when authorized.
+                self.assertEqual(set(inputs), {"path", "key", "restore-keys"})
                 self.assertEqual(inputs["path"], "~/.m2/repository")
                 self.assertIn("${{ github.job }}", inputs["key"])
                 self.assertIn("**/pom.xml", inputs["key"])
