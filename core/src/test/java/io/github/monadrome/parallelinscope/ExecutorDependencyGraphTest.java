@@ -21,6 +21,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
+import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
@@ -422,18 +423,23 @@ class ExecutorDependencyGraphTest {
             public void close() {}
         };
         boolean parents = logger.getUseParentHandlers();
+        Level previousLevel = logger.getLevel();
         logger.addHandler(failing);
         logger.setUseParentHandlers(false);
         try {
+            logger.setLevel(Level.WARNING);
             graph.record(a, 1, index -> {
                 throw new IllegalStateException("broken target");
             });
             assertThat(announcements).hasSize(1);
             announcements.remove().run();
-            assertThat(records).hasSize(1);
+            assertThat(records)
+                    .singleElement()
+                    .satisfies(record -> assertThat(record.getLevel()).isEqualTo(Level.WARNING));
             assertThat(graph.report().dependencies()).isEmpty();
         } finally {
             logger.removeHandler(failing);
+            logger.setLevel(previousLevel);
             logger.setUseParentHandlers(parents);
         }
     }
