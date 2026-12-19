@@ -89,7 +89,7 @@ TaskBatchResult<Quote> quotes = quotePar.map(
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。映射函数失败后，`AWAIT_ALL` 会继续提交。若线程池拒绝提交，批次会停止提交，其余未提交项也会记为 `SUBMISSION_REJECTED`。截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
+按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。映射函数失败后，`AWAIT_ALL` 会继续提交。若线程池拒绝提交，批次会停止提交。部分任务可能已被取消，重试前请逐项检查结果。截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
 
 ### 取前 k 个成功 <a id="race-k"></a>
 

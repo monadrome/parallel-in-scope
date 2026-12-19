@@ -90,7 +90,7 @@ TaskBatchResult<Quote> quotes = quotePar.map(
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-Read `quotes.results()` in input order. By default a failure cancels unfinished siblings. `AWAIT_ALL` keeps submitting after a mapper failure. A rejected handoff stops submission and marks the remaining unsubmitted items `SUBMISSION_REJECTED`. A deadline or external cancellation can still stop the batch. Returning a fallback from a broad `catch` would hide the failure as a success.
+Read `quotes.results()` in input order. By default a failure cancels unfinished siblings. `AWAIT_ALL` keeps submitting after a mapper failure. A rejected handoff stops further submissions. Check each outcome before retrying because some items may already be cancelled. A deadline or external cancellation can still stop the batch. Returning a fallback from a broad `catch` would hide the failure as a success.
 
 ### Take the first k successes <a id="race-k"></a>
 
