@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- The [standalone Micrometer sample](integrations/README.en.md#count-returned-results-with-micrometer)
+  counts scope decisions, logical task outcomes and unconfirmed exits. The quote example now
+  takes a registry in its service constructor. Supply a `MeterRegistry` bean when importing
+  `QuoteConfiguration`. Core dependencies are unchanged.
+
 ### Changed
 
 - For failure and cancellation, `ImmediateResult.valueOrThrow()` and both `asFuture().get`

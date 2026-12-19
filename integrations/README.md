@@ -7,6 +7,7 @@
 
 | 需求 | 入口 |
 |---|---|
+| 统计作用域与任务结果 | [ResultMetrics](src/main/java/integrations/metrics/ResultMetrics.java) |
 | 重试下游调用并排除取消 | [ResilientCall](src/main/java/integrations/resilience4j/ResilientCall.java) |
 | 对单次请求限流 | [SentinelGuard](src/main/java/integrations/sentinel/SentinelGuard.java) |
 | 在线程池之前关闭运行时 | [ParRuntimeLifecycle](src/main/java/integrations/spring/ParRuntimeLifecycle.java) |
@@ -23,7 +24,33 @@ mvn exec:java                                        # integrations.app.QuoteApp
 `QuoteApplication` 先对健康的模拟服务报价 12 个 SKU，然后让定价服务宕机：熔断器打开前报价失败，
 打开后定价降级为“不可用”。
 
-## 唯一的规则：在任务体内做装饰
+## 用 Micrometer 统计返回结果
+
+使用 `QuoteConfiguration` 时，请由应用提供一个 `MeterRegistry` Bean。
+示例输出 Spring 管理的 `SimpleMeterRegistry` 中的非零计数。一次成功的 `load_quotes` 批次查询
+五个 SKU，包含五个元素。五个 `load_quote` 任务组另有十个成员和五次合并。统计请求量时只选外层操作。
+
+启动时按操作绑定 `ResultMetrics.batch`、`combinedBatch`、`race` 或 `group`，传入应用的注册表和
+枚举常量。同一类型内，操作名转为小写后应保持唯一，数量应有限。记录在调用线程上执行，
+可能占用外层任务的时间。在读取可能抛异常的值之前调用一次 `record(result)`，重复调用会重复计数。
+
+| 计数器 | 每次记录的增量 | 除 `operation` 和 `kind` 外的标签 |
+|---|---|---|
+| `pis.scope.results` | 作用域的最终判定一次 | `outcome`、`reason`、`exit` |
+| `pis.task.results` | 每个元素、候选、成员及已声明的合并各一次 | `outcome`、`reason`、`role` |
+| `pis.execution.exit.unconfirmed` | 返回时尚未确认退出的直接执行数之和 | 无 |
+
+类型为 `batch`、`combined_batch`、`race`、`group`，角色为 `element`、`candidate`、`member`、`combine`。
+退出状态为 `confirmed` 或 `unconfirmed`。结果和失败、取消原因取冻结结果中类别的小写形式，成功原因用
+`none`。竞速可以成功，同时有失败的候选和因 `quorum_reached` 取消的候选。被跳过的合并也算一次。
+一次提交被拒可能产生多个 `submission_rejected` 结果。缺失计时快照不影响结果统计。
+退出数只反映返回时的状态，包含尚未完成的接管来源。
+
+记录器只保留计数器引用。启动错误直接抛出。记录期间的 `RuntimeException` 可能留下部分计数，
+每个记录器最多尝试告警一次，不重试。错误（`Error`）继续抛出。应用负责导出和关闭注册表。
+只有独立示例模块依赖 `micrometer-core`。
+
+## 在任务体内装饰下游调用
 
 Resilience4j 和 Sentinel 的单次调用状态都绑定在调用线程上。许可要在任务体内、工作线程上、围绕一次下游调用获取。
 在调用方围绕 `Par.map` 获取的许可会把整个扇出算成一次调用，并在错误的线程上释放。

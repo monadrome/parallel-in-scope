@@ -10,6 +10,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryRegistry;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
@@ -108,6 +109,7 @@ public class QuoteConfiguration {
     /**
      * Creates the quote service.
      *
+     * @param registry application-owned registry
      * @param runtime the runtime
      * @param pricing the pricing client
      * @param inventory the inventory client
@@ -118,12 +120,13 @@ public class QuoteConfiguration {
      */
     @Bean
     public QuoteService quoteService(
+            MeterRegistry registry,
             ParRuntime runtime,
             PricingClient pricing,
             InventoryClient inventory,
             CircuitBreaker pricingCircuitBreaker,
             Retry pricingRetry,
             SentinelFlowRules sentinelFlowRules) {
-        return new QuoteService(runtime, pricing, inventory, pricingCircuitBreaker, pricingRetry);
+        return new QuoteService(runtime, pricing, inventory, pricingCircuitBreaker, pricingRetry, registry);
     }
 }
