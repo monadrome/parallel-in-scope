@@ -68,6 +68,7 @@ class PreflightTest(unittest.TestCase):
         self.invoke("--pre-push", lines=dev + self.update("topic", self.base), status=1)
         self.invoke("--pre-push", lines=dev.replace(self.base, "0" * 40), status=1)
         self.invoke("--pre-push", lines=self.update("topic", "0" * 40))
+        self.invoke("--pre-push", lines=dev.replace("HEAD", "(delete)").replace(self.head, "0" * 40))
         self.assertFalse(self.log.exists())
         self.invoke("--pre-push", lines=self.update("topic"))
         self.assertNotIn("--direct", self.log.read_text())
@@ -105,6 +106,8 @@ class PreflightTest(unittest.TestCase):
         self.commit()
         (self.root / "scratch").touch()
         self.invoke("--base", "HEAD")
+        self.invoke("--base", "HEAD", GIT_DIR=str(self.root / ".git"), GIT_WORK_TREE=str(self.root))
+        self.assertTrue((self.root / "scratch").is_file())
 
     def test_hook_waiver_is_bound_to_one_commit(self):
         dev = self.update(policy["BASELINE"]["developmentLine"])
@@ -112,6 +115,13 @@ class PreflightTest(unittest.TestCase):
         self.assertIn("--direct --ff", self.log.read_text())
         self.log.unlink()
         self.invoke("--pre-push", lines=dev, PIS_FF_FOR=self.base)
+        self.assertNotIn("--ff", self.log.read_text())
+
+    def test_waiver_does_not_cover_previous_outgoing_commit(self):
+        (self.root / "second").touch()
+        self.head = self.commit()
+        dev = self.update(policy["BASELINE"]["developmentLine"])
+        self.invoke("--pre-push", lines=dev, PIS_FF_FOR=self.head)
         self.assertNotIn("--ff", self.log.read_text())
 
     def test_sensitive_failure_stops_without_output(self):
@@ -129,6 +139,9 @@ class PreflightTest(unittest.TestCase):
         self.assertIn("--base " + self.base, self.log.read_text())
         self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD="", status=1)
         self.log.unlink()
+        self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD="0" * len(self.head), status=1)
+        self.assertFalse(self.log.exists())
+        self.git("checkout", "--detach", "-q", self.base)
         self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD="0" * len(self.head))
         self.assertIn("--base " + self.base, self.log.read_text())
 
@@ -136,6 +149,9 @@ class PreflightTest(unittest.TestCase):
         (self.root / ".gitignore").write_text("__pycache__/\n")
         (self.root / "scripts/test_example.py").write_text(
             "import unittest\nclass Test(unittest.TestCase):\n    def test_example(self): pass\n")
+        self.invoke(status=1)
+        self.assertFalse(self.log.exists())
+        self.git("add", ".")
         self.invoke(status=1)
         self.assertFalse(self.log.exists())
         self.commit()

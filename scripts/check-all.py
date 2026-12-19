@@ -84,8 +84,9 @@ def comparison_base(head, base, ci_range):
     if ci_range and os.environ.get("GITHUB_EVENT_NAME") == "push":
         base = os.environ.get("PREVIOUS_HEAD", "")
         if base == "0" * len(head):
-            parents = git("rev-list", "--parents", "-1", head).split()
-            return parents[1] if len(parents) > 1 else head
+            if git("rev-list", "--parents", "-1", head) != head:
+                raise ValueError("new branch has history, run check-all.py --base <verified ancestor>")
+            return head
         if not base.strip("0"):
             raise ValueError("missing previous push tip")
     if base:
@@ -113,20 +114,19 @@ def main():
         if args.install_hook:
             install_hook()
             return 0
+        # Neither the temporary clone nor its tests may inherit the caller's index.
+        for key in git("rev-parse", "--local-env-vars").splitlines():
+            os.environ.pop(key, None)
         head = git("rev-parse", "HEAD")
         topic = False
         base = args.base
         if args.pre_push:
-            # Git exports repository-local variables into hooks. Child tests
-            # create their own repositories and must not inherit this index.
-            for key in git("rev-parse", "--local-env-vars").splitlines():
-                os.environ.pop(key, None)
             base, topic = push_target(sys.stdin, head)
             if not base and not topic:
                 return 0
             args.direct = args.direct or bool(base)
-            if base and os.environ.get("PIS_FF_FOR") == head:
-                args.ff = True
+            if base and (args.ff or os.environ.get("PIS_FF_FOR") == head):
+                args.ff = git("rev-list", "--parents", "-1", head).split() == [head, base]
         if git("status", "--porcelain", "--untracked-files=normal"):
             raise ValueError("commit or set aside local changes before running preflight")
         base = comparison_base(head, base, args.ci_range)

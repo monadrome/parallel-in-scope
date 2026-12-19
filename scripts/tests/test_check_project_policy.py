@@ -83,6 +83,8 @@ class ProjectPolicyTest(unittest.TestCase):
             ("  workflow_dispatch:\n", ""),
             ("python3 scripts/check-all.py --ci-range", "true"),
             ("github.run_id", "github.ref"),
+            ("${{ github.event_name == 'push' && github.run_id || github.ref }}",
+             "github.event_name == 'push' && github.run_id || github.ref"),
             ("PREVIOUS_HEAD:", "WRONG_HEAD:"),
             (change_cmd, "echo " + change_cmd),
             (change_cmd, change_cmd + " || true"),
@@ -116,9 +118,12 @@ class ProjectPolicyTest(unittest.TestCase):
     def test_range_check_requires_setup_first(self):
         ci = project["config"](".github/workflows/ci.yml")
         steps = ci["jobs"]["docs"]["steps"]
-        index = next(i for i, step in enumerate(steps) if "--ci-range" in step.get("run", ""))
-        steps.insert(0, steps.pop(index))
-        self.assertIn("range", " ".join(project["docs_ci_errors"](ci, "dev/v0.7.0")))
+        for needle in ("--ci-range", "pip install"):
+            with self.subTest(needle=needle):
+                index = next(i for i, step in enumerate(steps) if needle in step.get("run", ""))
+                steps.insert(0, steps.pop(index))
+                self.assertIn("range", " ".join(project["docs_ci_errors"](ci, "dev/v0.7.0")))
+                steps.insert(index, steps.pop(0))
 
     def test_invalid_snapshot_conditions_are_diagnostic_failures(self):
         for invalid in ("${{ }}", ["false"]):

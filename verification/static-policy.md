@@ -66,12 +66,14 @@ Other branches use the development merge base. Mixed pushes check both ranges. A
 local commit or a dirty checkout blocks the branch push. Older branches without
 the script cannot use this hook. Only after the user grants an explicit core
 waiver, prefix that one Git push with `PIS_FF_FOR="$(git rev-parse HEAD)"`.
-The installed hook applies the waiver only to that development commit. Never
+The installed hook only applies it when the development update consists of
+one non-merge commit whose sole parent is the remote tip. Never
 persist the variable. Local hooks cannot enforce server permissions.
 
 The CI docs job runs the range checks on development pushes against the previous
-tip and on manual runs against the development merge base. For a branch creation
-event with an all-zero prior tip, CI uses the first parent or the root itself. If the selected manual
+tip and on manual runs against the development merge base. On a branch creation
+event CI accepts a root commit as its own base. If the new branch already has
+history, CI reports the missing range. Check it locally with an explicit ancestor. If the selected manual
 revision is already on that line, compare with its first parent. Use the Actions
 **Run workflow** control once the default branch carries the manual trigger.
 Manual runs do not replace PR-only checks such as the compiled API comparison.
