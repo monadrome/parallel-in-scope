@@ -89,7 +89,8 @@ OTel API 由应用提供。只设置父 span 会遗漏 baggage 和自定义键�
 
 ## 客户端超时 <a id="timeouts"></a>
 
-中断未必能唤醒阻塞中的 socket 读取。每次调用都应设置连接和读取超时。
+中断未必能唤醒阻塞中的 socket 读取。下例分别设置固定的连接和读取超时。
+要把排队消耗的时间算进去，请在调用前[读取剩余预算](reference/cooperative-cancellation.md#client-budget)。
 
 ```java
 String fetch(String url) throws IOException {

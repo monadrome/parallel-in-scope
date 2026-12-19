@@ -8,7 +8,7 @@ Use the application's test framework and an isolated pool where scheduling matte
 | Failure policy | Start a sibling before causing a known failure. Repeat with independent outputs. | Fail-fast requests cancellation. Under await-all the independent output remains available. Check original cause and distinguish a successful null. |
 | Race | Make one replica fail before two successes. Also make the target unreachable. | Winners follow acceptance order. The impossible case reports the deciding outcome. |
 | Group | Complete distinct members in opposite orders. Fail one required input. | Reads stay associated with keys. A value-only combine needs all its inputs. |
-| Cancellation or exit | Signal worker entry, hold it through cancellation and signal its final resource access separately. | Distinguish the returned outcome from actual exit. A task cancelled before entry exercises a different path. |
+| Cancellation or exit | Signal worker entry, hold it through cancellation and signal its final resource access separately. | Distinguish the returned outcome from actual exit. Test nested work separately by holding the inner worker past the outer return. A task cancelled before entry exercises a different path. |
 | Shared future | Give two groups separate wrappers and cancel one before completing the producer. | The other caller still receives the value. |
 | Context | Reuse one worker for two requests with different trace IDs and a final probe. | Each sees its own binding. The worker's prior state is restored. |
 

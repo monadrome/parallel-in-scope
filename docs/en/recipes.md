@@ -100,7 +100,8 @@ spans and the OTel agent may miss refills, combines or custom executors.
 
 ## Client timeouts <a id="timeouts"></a>
 
-An interrupt can leave a socket read blocked. Configure connect and read timeouts for each call.
+An interrupt can leave a socket read blocked. This example sets fixed limits for connecting and reading.
+To cap a call by the time left after queueing, [read the remaining budget](reference/cooperative-cancellation.md#client-budget) before calling the client.
 
 ```java
 String fetch(String url) throws IOException {

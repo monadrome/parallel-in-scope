@@ -29,7 +29,7 @@ for (int i = 0; i < items.size(); i++) {
 作用域取消或超时时，`Checkpoints.checkpoint()` 抛出 `LeanCancellationException`，
 作用域外不做任何事。`rawCheckpoint()` 还响应线程中断，即使在作用域外也会检查并保留中断标志。
 
-## 用 `remaining()` 限制客户端超时
+## 用 `remaining()` 限制客户端超时 <a id="client-budget"></a>
 
 `Checkpoints.remaining()` 读取当前任务受各级父作用域限制后的剩余时间。
 作用域外返回空 `Optional`，截止后为 `Duration.ZERO`，继承到无截止时间时为

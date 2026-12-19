@@ -576,7 +576,7 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
 
 ### 客户端超时
 
-[把剩余预算传给客户端](recipes.md#timeouts)。
+[设置固定的连接和读取超时](recipes.md#timeouts)，或[按剩余预算限制等待](reference/cooperative-cancellation.md#client-budget)。
 
 ### 指标回调
 

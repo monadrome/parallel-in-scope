@@ -31,7 +31,7 @@ for (int i = 0; i < items.size(); i++) {
 deadline expiry and does nothing outside a scoped task. `rawCheckpoint()` also
 honors the thread's interrupt flag, even outside a task, and leaves it set.
 
-## Give a client the remaining budget
+## Give a client the remaining budget <a id="client-budget"></a>
 
 `Checkpoints.remaining()` reads the current task's budget, capped by its ancestors.
 It returns an empty `Optional` outside a task, `Duration.ZERO` after expiry and

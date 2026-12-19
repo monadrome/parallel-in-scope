@@ -12,10 +12,10 @@ Trace the timeline from the caller's deadline to the worker's last use of shared
 
 - A timeout on a wait alone can leave work running. Use the scope deadline, pass the remaining budget to the client and stop before issuing the call if exhausted. Some clients interpret zero as unlimited. In a nested task, consider `BatchOptions.inheritTimeout(name)`. An inner timeout cannot extend the outer deadline.
 - Make CPU work cooperative with `Checkpoints.checkpoint()` at useful boundaries. Preserve interruption and cancellation when mapping exceptions. Check which client operations actually respond to interruption.
-- Distinguish a result becoming available from the execution exiting. Inspect `executionExitConfirmed()` and `unexitedExecutions()` before releasing shared state. A cleanup grace period bounds waiting and cannot force a worker to exit. For adopted work see [ownership](#ownership).
+- Distinguish a result becoming available from the execution exiting. For direct tasks and the combine, inspect `executionExitConfirmed()` and `unexitedExecutions()`. These are frozen at return. Check each nested scope separately. An outer mapper can exit while a nested worker still uses a shared connection. Keep the resource with its actual owner until the last user exits. A cleanup grace period bounds waiting and cannot force a worker to exit. For adopted work see [ownership](#ownership).
 - At application shutdown, stop new work, close the owned runtime and check quiescence while workers still have their dependencies. Let owners shut down pools and clients. Observe the host's shutdown budget.
 
-Read `docs/en/reference/cooperative-cancellation.md` and the shutdown section of `docs/en/user-guide.md`. Verify any abort-hook API against the installed version.
+Read `docs/en/reference/cooperative-cancellation.md` and the resource ownership and shutdown guidance in `docs/en/user-guide.md#interruption-and-cleanup`. Verify any abort-hook API against the installed version.
 
 ## Trace a stalled request <a id="diagnosis"></a>
 
