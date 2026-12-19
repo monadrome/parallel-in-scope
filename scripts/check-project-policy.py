@@ -154,6 +154,102 @@ def commands(job):
     return "\n".join(executable(step) for step in job["steps"])
 
 
+PR_EVENT = "github.event_name == 'pull_request'"
+MERGE_BASE = 'BASE="$(git merge-base HEAD "origin/$GITHUB_BASE_REF")"'
+PREVIOUS_HEAD = "${{ github.event.before }}"
+
+# Pin the control flow as well as the command. In particular the audit uses
+# set +e to publish its result and must propagate the saved status afterwards.
+COMPILER = (
+    'if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then',
+    MERGE_BASE,
+    'elif git cat-file -e "$PREVIOUS_HEAD^{commit}" 2>/dev/null; then',
+    'BASE="$PREVIOUS_HEAD"',
+    'else',
+    'BASE="$(git rev-parse --verify HEAD^ 2>/dev/null || git rev-parse HEAD)"',
+    'fi',
+    'python3 scripts/check-adopt-compile-contract.py --base "$BASE"',
+)
+API = (
+    MERGE_BASE,
+    'git worktree add --detach "$RUNNER_TEMP/api-base" "$BASE"',
+    '(cd "$RUNNER_TEMP/api-base" && mvn -B -ntp -Dmaven.test.skip=true compile)',
+    'python3 scripts/check-api-surface.py --base-classes "$RUNNER_TEMP/api-base/core/target/classes" '
+    '--head-classes core/target/classes --base "$BASE"',
+)
+
+
+def command_block(step):
+    # Join the workflow's backslash continuations before comparing logical lines.
+    script = re.sub(r"\\\n[ \t]*", "", executable(step))
+    return tuple(line.strip() for line in script.splitlines() if line.strip())
+
+
+def job_errors(workflow, job_name, job_event):
+    job = workflow["jobs"][job_name]
+    if (condition(job) != job_event or not blocking(job) or "needs" in job
+            or any(owner.get("defaults", {}).get("run") for owner in (workflow, job))):
+        yield f"CI {job_name}: restore blocking job with trigger {job_event or 'all workflow events, including configured pushes'}"
+
+
+def blocking_steps(job):
+    for step in job["steps"]:
+        if blocking(step) and "shell" not in step and "working-directory" not in step:
+            yield step, command_block(step)
+
+
+def missing_blocks(job_name, blocks, checks):
+    # A single ordered pass also keeps execution evidence after the tests.
+    remaining = iter(blocks)
+    for event, block in checks:
+        if (event, block) not in remaining:
+            command = next((line for line in block if line.startswith("python3 ")), block[0])
+            yield f"CI {job_name}: missing or misplaced command for {event or 'all job events, including configured pushes'}: {command}"
+            return
+
+
+def required_blocks(workflow, job_name, job_event, checks):
+    yield from job_errors(workflow, job_name, job_event)
+    blocks = []
+    for step, block in blocking_steps(workflow["jobs"][job_name]):
+        if block == COMPILER and step.get("env", {}).get("PREVIOUS_HEAD") != PREVIOUS_HEAD:
+            continue
+        blocks.append((condition(step), block))
+    yield from missing_blocks(job_name, blocks, checks)
+
+
+def separate_check_errors(ci, audit, branch):
+    yield from required_blocks(ci, "verification-integrity", PR_EVENT, [
+        (None, (MERGE_BASE, 'python3 scripts/check-verification-integrity.py --base "$BASE"')),
+    ])
+    yield from required_blocks(ci, "build", None, [
+        (None, ("python3 scripts/check-java-bytecode.py core/target/classes --release 8",)),
+        (None, COMPILER),
+        (None, ("python3 scripts/check-race-claims.py",)),
+        (None, ("python3 scripts/check-java-bytecode.py demo/target/classes --release 8",)),
+        (PR_EVENT, API),
+    ])
+    suite = "verification/contract-tests"
+    yield from required_blocks(ci, "hidden-contract-regression", None, [
+        (None, ("python3 scripts/check-contract-tests.py",)),
+        (None, (f"mvn -B -ntp -Pcontract-tests -pl {suite} spotless:check",)),
+        (None, (f"mvn -B -ntp -Pcontract-tests -pl {suite} -am clean test",)),
+        (None, (f"python3 scripts/check-contract-tests.py --reports {suite}/target/surefire-reports",)),
+    ])
+    if not audit["on"].get("schedule") or "workflow_dispatch" not in audit["on"]:
+        yield "CI dependency audit needs schedule and manual triggers"
+    ref = "${{ vars.DEV_BRANCH || '" + branch + "' }}"
+    yield from required_blocks(audit, "audit", None, [(None, (
+        "set +e",
+        f'python3 scripts/check-dependency-updates.py --format markdown --ref "{ref}" '
+        '--timeout 10 --fail-on-unknown > "$RUNNER_TEMP/dependency-audit.md"',
+        'status=$?',
+        'cat "$RUNNER_TEMP/dependency-audit.md" >> "$GITHUB_STEP_SUMMARY"',
+        'echo "status=$status" >> "$GITHUB_OUTPUT"',
+        'exit "$status"',
+    ))])
+
+
 # Pin these small run blocks as a whole. Shell prefixes and control flow can
 # disable a check even when the command itself is present on a separate line.
 DOCS_CHECKS = (
@@ -163,8 +259,10 @@ DOCS_CHECKS = (
         "python3 scripts/check-demo-articles.py",
         "python3 scripts/check-design-content.py",
     )),
-    ("github.event_name == 'pull_request'", (
-        'BASE="$(git merge-base HEAD "origin/$GITHUB_BASE_REF")"',
+    *((None, (f"python3 scripts/check-{name}.py",)) for name in (
+        "english-docs", "local-links", "design-routes", "adr", "proposal", "doc-refs")),
+    (PR_EVENT, (
+        MERGE_BASE,
         'python3 scripts/check-java-conventions.py --base "$BASE"',
         'python3 scripts/check-change-policy.py --base "$BASE"',
     )),
@@ -191,36 +289,25 @@ def docs_ci_errors(ci, branch):
         yield "CI push ranges need independent concurrency groups"
     if "workflow_dispatch" not in events:
         yield "CI needs a manual trigger"
-    job = ci["jobs"]["docs"]
-    if not blocking(job) or condition(job) is not None or "needs" in job:
-        yield "CI docs job must run and block on pushes and pull requests"
-    for owner in (ci, job):
-        if owner.get("defaults", {}).get("run"):
-            yield "CI docs checks require the default shell and working directory"
+    yield from job_errors(ci, "docs", None)
     blocks = []
     range_step = False
     setup = set()
-    for step in job["steps"]:
-        if not blocking(step) or "shell" in step or "working-directory" in step:
-            continue
-        lines = (line.strip() for line in executable(step).splitlines())
-        block = tuple(line for line in lines if line)
+    for step, block in blocking_steps(ci["jobs"]["docs"]):
         blocks.append((condition(step), block))
         if condition(step) is None:
             setup.add(step.get("uses", "").partition("@")[0])
             if ({"actions/checkout", "actions/setup-python"} <= setup
                     and "python -m pip install -r mkdocs/requirements.txt" in block):
                 setup.add("dependencies")
-        if step.get("env", {}).get("PREVIOUS_HEAD") == "${{ github.event.before }}" and (
+        if step.get("env", {}).get("PREVIOUS_HEAD") == PREVIOUS_HEAD and (
                 condition(step) == f"github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/{branch}'"
                 and {"actions/checkout", "actions/setup-python", "actions/setup-java", "dependencies"} <= setup
                 and block == ("python3 scripts/check-all.py --ci-range",)):
             range_step = True
     if not range_step:
         yield "CI docs missing push and manual range check"
-    for event, commands in DOCS_CHECKS:
-        if (event, commands) not in blocks:
-            yield f"CI docs missing mandatory command block ending in {commands[-1]}"
+    yield from missing_blocks("docs", blocks, DOCS_CHECKS)
 
 
 def ci_errors(branch):
@@ -243,24 +330,7 @@ def ci_errors(branch):
                    and "-Dparallel-in-scope.version=" in executable(s) and "MAVEN_BASEDIR" in s.get("env", {})
                    for s in runtime["steps"]):
             yield f"runtime test step missing for {project}"
-    required = {
-        "verification-integrity": ["git merge-base", "check-verification-integrity.py --base"],
-        "hidden-contract-regression": ["check-contract-tests.py", "spotless:check", "clean test", "--reports"],
-        "build": ["check-api-surface.py", "check-race-claims.py", "check-adopt-compile-contract.py --base"],
-    }
-    for name, markers in required.items():
-        job = jobs[name]
-        if job.get("if") == "false" or job.get("continue-on-error") == "true":
-            yield f"{name}: verification jobs must block on failure"
-        script = commands(job)
-        for marker in markers:
-            if marker not in script:
-                yield f"{name}: missing {marker}"
-
-    if jobs["build"].get("if") or not any(
-            "check-adopt-compile-contract.py --base" in executable(step) and not step.get("if")
-            for step in jobs["build"]["steps"]):
-        yield "build: run compiler policy on pushes and PRs"
+    yield from separate_check_errors(ci, workflows["dependency-audit"], branch)
     yield from snapshot_errors(workflows["snapshot"], branch)
     yield from release_errors(workflows["release"])
 

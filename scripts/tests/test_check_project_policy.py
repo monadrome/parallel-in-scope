@@ -3,6 +3,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -64,6 +65,56 @@ class ProjectPolicyTest(unittest.TestCase):
                     errors = [*project["build_errors"](branch), *project["ci_errors"](branch),
                               *project["site_errors"](), *project["verification_errors"]()]
                 self.assertIn(message, "\n".join(errors))
+
+    def test_each_workflow_checker_is_mandatory(self):
+        # Discover invocations independently of the checker's expected command list.
+        config = project["config"]
+        workflows = {path: config(path) for path in (project["ROOT"] / ".github/workflows").glob("*.yml")}
+        branch = project["json"].loads(project["read"](".agents/project-baseline.json"))["developmentLine"]
+
+        def cached(path):
+            return workflows[path] if path in workflows else config(path)
+
+        def errors():
+            with patch.dict(project["ci_errors"].__globals__, config=cached):
+                return list(project["ci_errors"](branch))
+
+        self.assertEqual(errors(), [])
+        seen = set()
+        for path, workflow in workflows.items():
+            if path.stem not in ("ci", "dependency-audit"):
+                continue
+            for step in project["steps"](workflow):
+                script = step.get("run", "")
+                for command in re.findall(r"(?m)^\s*(python3 scripts/(check-[\w-]+\.py))\b", script):
+                    invocation, name = command
+                    seen.add(name)
+                    faults = [
+                        {"run": script.replace(invocation, "echo " + invocation)},
+                        {"run": script.replace(invocation, "# " + invocation)},
+                        {"if": "false"},
+                        {"continue-on-error": "true"},
+                    ]
+                    for fault in faults:
+                        with self.subTest(name=name, step=step.get("name"), fault=fault), patch.dict(step, fault):
+                            self.assertTrue(errors(), f"accepted disabled {name}")
+        self.assertSetEqual(seen, {path.name for path in SCRIPTS.glob("check-*.py")})
+
+    def test_success_exit_mutant_is_caught_by_the_cli_assertion(self):
+        workflow = project["ROOT"] / ".github/workflows/ci.yml"
+        edited = workflow.read_text(encoding="utf-8").replace("python3 scripts/check-adr.py", "true")
+        self.assert_policy_exit(workflow, edited, 1)
+        script = SCRIPTS / "check-project-policy.py"
+        source = script.read_text(encoding="utf-8")
+        self.assertEqual(source.count("return 1\n"), 1, "update the exit mutation site")
+        mutant = compile(source.replace("return 1\n", "return 0\n"), str(script), "exec")
+
+        def run_mutant(path, run_name):
+            self.assertEqual(path, str(script))
+            exec(mutant, {"__name__": run_name, "__file__": path})
+
+        with patch.object(runpy, "run_path", run_mutant), self.assertRaisesRegex(AssertionError, "0 != 1"):
+            self.assert_policy_exit(workflow, edited, 1)
 
     def test_ci_guards_at_command_boundary(self):
         workflow = project["ROOT"] / ".github/workflows/ci.yml"

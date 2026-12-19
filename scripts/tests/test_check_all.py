@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 CHECK = SCRIPTS / "check-all.py"
@@ -54,11 +55,36 @@ class PreflightTest(unittest.TestCase):
     def invoke(self, *args, status=0, lines="", **env):
         result = subprocess.run([sys.executable, "scripts/check-all.py", *args], cwd=self.root,
                                 input=lines, text=True, capture_output=True, env={**os.environ, **env})
-        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, status, "checker exit: " + result.stdout + result.stderr)
         return result.stdout + result.stderr
 
     def update(self, target, local=None):
         return f"HEAD {local or self.head} refs/heads/{target} {self.base}\n"
+
+    def test_checkers_run_in_their_registered_modes(self):
+        ranges = [f"scripts/check-{name}.py --base {self.base}" for name in policy["RANGE"]]
+        tree = [f"scripts/check-{name}.py" for name in policy["TREE"]]
+        for event in ("local", "push", "workflow_dispatch"):
+            with self.subTest(event=event):
+                if event == "local":
+                    self.invoke()
+                else:
+                    self.invoke("--ci-range", GITHUB_EVENT_NAME=event, PREVIOUS_HEAD=self.base)
+                self.assertEqual(self.log.read_text().splitlines(), ranges + (tree if event == "local" else []),
+                                 "checker trace: " + event)
+                self.log.unlink()
+
+    def test_every_failure_stops_the_next_checker(self):
+        names = policy["RANGE"] + policy["TREE"]
+        for index, name in enumerate(names):
+            with self.subTest(checker=name):
+                output = self.invoke(status=1, FAIL=f"scripts/check-{name}.py")
+                if name in policy["QUIET"]:
+                    self.assertNotIn("private diagnostic", output)
+                calls = self.log.read_text().splitlines()
+                self.assertEqual([line.split()[0] for line in calls],
+                                 [f"scripts/check-{n}.py" for n in names[:index + 1]])
+                self.log.unlink()
 
     def test_routes_and_wrong_tip(self):
         dev = self.update(policy["BASELINE"]["developmentLine"])
@@ -159,3 +185,29 @@ class PreflightTest(unittest.TestCase):
                              GIT_DIR=str(self.root / ".git"))
         self.assertIn("Checking script tests", output)
         self.assertIn("Ran 1 test", output)
+
+
+class PreflightMutationTest(unittest.TestCase):
+    """Run ordinary tests against altered launchers in disposable fixtures."""
+
+    def test_preflight_faults_are_detected_by_the_expected_assertion(self):
+        coverage = "test_checkers_run_in_their_registered_modes"
+        mutations = (
+            ("for name in TREE:", "for name in TREE[:-1]:", coverage, "checker trace"),
+            ("for name in RANGE:", "for name in RANGE[1:]:", coverage, "checker trace"),
+            ("cwd=tree, check=True", "cwd=tree, check=False",
+             "test_sensitive_failure_stops_without_output", "checker exit"),
+        )
+        source = CHECK.read_text(encoding="utf-8")
+        for old, new, method, diagnostic in mutations:
+            with self.subTest(fault=new), tempfile.TemporaryDirectory() as directory:
+                self.assertEqual(source.count(old), 1, "update the mutation site")
+                mutant = Path(directory) / CHECK.name
+                mutant.write_text(source.replace(old, new), encoding="utf-8")
+                result = unittest.TestResult()
+                with patch.dict(globals(), CHECK=mutant):
+                    PreflightTest(method).run(result)
+                self.assertFalse(result.errors or result.skipped, result.errors or result.skipped)
+                self.assertTrue(result.failures, f"survived: {new}")
+                for _, failure in result.failures:
+                    self.assertIn(diagnostic + ":", failure.split("AssertionError: ")[-1])
