@@ -36,7 +36,7 @@ Return the structured report:
 
 - `status`: `done`, `needs-decision`, or `blocked`.
 - `completes_issue`: whether the issue can close once this lands.
-- `breaking`: whether a public API or documented contract changes incompatibly; if so, the migration guides are updated in the same branch.
+- `breaking`: whether a public API or documented contract changes incompatibly; if so, record the break and its replacement in the Unreleased section of CHANGELOG.md.
 - `title`: the squash-merge subject, a Conventional Commit with a lowercase summary, for example `fix: keep cancelled entries out of the queue snapshot`.
 - `summary`: the pull request description: what changed and why. Public API or contract changes carry the best code today, the same code after the change, and the failure mode removed.
 - `contract_items`: every MUST or MUST NOT you added or changed, quoted with its document.

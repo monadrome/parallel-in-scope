@@ -412,11 +412,15 @@ def site_errors():
     if not {"zh", "en"} <= locales:
         yield "mkdocs: keep both English and Chinese builds"
     pages = set(navigation(site["nav"]))
-    for target in pages | {"quickstart.md", "user-guide.md"}:
+    for target in pages | {"user-guide.md"}:
         if "://" not in target and target.endswith(".md"):
             for lang in ("en", "zh"):
                 if not (ROOT / "docs" / lang / target).is_file():
                     yield f"mkdocs: missing {lang}/{target}"
+    for lang in ("en", "zh"):
+        guide = f"docs/{lang}/user-guide.md"
+        if (ROOT / guide).is_file() and '<a id="quickstart"></a>' not in read(guide):
+            yield f"{guide}: missing quickstart section"
     if not any(key.startswith("zh-CN/") for key in plugins["redirects"]["redirect_maps"]):
         yield "mkdocs: missing legacy zh-CN redirects"
     release = re.search(r"(?m)^## \[([0-9]+\.[0-9]+\.[0-9]+)] - ", read("CHANGELOG.md"))[1]

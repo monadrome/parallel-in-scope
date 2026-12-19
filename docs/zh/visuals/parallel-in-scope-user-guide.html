@@ -259,7 +259,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
 <header class="hero">
   <h1>parallel-in-scope 可视化使用指南</h1>
   <p>把一个有限列表或一组固定的异构调用放进同一个作用域：同步等待、统一 deadline、统一取消，返回冻结的结果。每一节对应一项核心能力，配图、可复制的 Java 片段和对应文档链接。</p>
-  <p>依赖坐标 <code class="coords">io.github.monadrome:parallel-in-scope</code>，版本与添加方式见<a href="../quickstart/">快速上手</a>。</p>
+  <p>依赖坐标 <code class="coords">io.github.monadrome:parallel-in-scope</code>，版本与添加方式见<a href="../user-guide/#quickstart">快速上手</a>。</p>
   <div class="entry-grid">
     <a href="#f04"><strong>并行处理一个列表</strong><span>Par.map、滑动窗口、汇总</span></a>
     <a href="#f08"><strong>合并几项不同的调用</strong><span>group(...).par(...).runAll()</span></a>
@@ -314,7 +314,7 @@ ParRuntime runtime = ParRuntime.builder()
 Par httpPar = runtime.par(HTTP);
 Par databasePar = runtime.par(DATABASE);
 Optional&lt;Par&gt; search = runtime.find(ParId.of("search"));  <span class="cm">// 未注册：Optional.empty()</span></code></pre></div>
-  <p class="more">详见：<a href="../user-guide/#build-the-execution-topology">构建执行拓扑</a> · <a href="../quickstart/">快速上手</a></p>
+  <p class="more">详见：<a href="../user-guide/#build-the-execution-topology">构建执行拓扑</a> · <a href="../user-guide/#quickstart">快速上手</a></p>
 </section>
 
 <section class="feat" id="f03" data-feature="F03">
@@ -373,7 +373,7 @@ TaskBatchResult&lt;String&gt; pages = httpPar.map(urls, url -&gt; {
         throw new UncheckedIOException(failure);
     }
 }, BatchOptions.timeout("pages", Duration.ofSeconds(5)));</code></pre></div>
-  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a> · <a href="../quickstart/">快速上手</a></p>
+  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a> · <a href="../user-guide/#quickstart">快速上手</a></p>
 </section>
 
 <section class="feat" id="f05" data-feature="F05">
@@ -497,7 +497,7 @@ TaskGroupResult&lt;Void&gt; result = runtime
         .par(accountKey, httpPar, () -&gt; loadAccount(userId))
         .runAll();
 User user = result.resultOf(userKey).valueOrThrow(); <span class="cm">// valueOrThrow 声明 ExecutionException</span></code></pre></div>
-  <p class="more">详见：<a href="../user-guide/#task-group">执行异构任务组</a> · <a href="../quickstart/">快速上手</a></p>
+  <p class="more">详见：<a href="../user-guide/#task-group">执行异构任务组</a> · <a href="../user-guide/#quickstart">快速上手</a></p>
 </section>
 
 <section class="feat" id="f09" data-feature="F09">
@@ -880,7 +880,7 @@ try {
     httpExecutor.shutdownNow();                       <span class="cm">// 执行器归应用所有</span>
     databaseExecutor.shutdown();
 }</code></pre></div>
-  <p class="more">详见：<a href="../user-guide/">使用指南：应用停机</a> · <a href="../quickstart/">快速上手（try/finally 写法）</a></p>
+  <p class="more">详见：<a href="../user-guide/">使用指南：应用停机</a> · <a href="../user-guide/#quickstart">快速上手（try/finally 写法）</a></p>
 </section>
 
 <section class="feat" id="f25" data-feature="F25">
@@ -1021,7 +1021,7 @@ ImmediateResult&lt;String&gt; failed = ImmediateResult.failed(
 </section>
 
 <footer>
-  <p>相关页面：<a href="../quickstart/">快速上手</a> · <a href="../user-guide/">使用指南</a> · <a href="parallel-in-scope-architecture.html">架构与数据链路</a> · <a href="https://monadrome.github.io/parallel-in-scope/interactive-demo.html">交互式演示（英文界面）</a> · <a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/CHANGELOG.md">CHANGELOG</a></p>
+  <p>相关页面：<a href="../user-guide/#quickstart">快速上手</a> · <a href="../user-guide/">使用指南</a> · <a href="parallel-in-scope-architecture.html">架构与数据链路</a> · <a href="https://monadrome.github.io/parallel-in-scope/interactive-demo.html">交互式演示（英文界面）</a> · <a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/CHANGELOG.md">CHANGELOG</a></p>
   <p>本页的 API 名称与代码片段以库的公开 API 为准；行为契约以使用指南和参考文档为准。</p>
 </footer>
 </main>

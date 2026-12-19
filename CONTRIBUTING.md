@@ -48,7 +48,7 @@ The issue forms live in [.github/ISSUE_TEMPLATE/](.github/ISSUE_TEMPLATE/):
 
 Blank issues are also enabled for anything that does not fit a form. The
 new-issue page links the [user guide](docs/en/user-guide.md), the
-[migration notes](docs/en/migration-v0.4.md), and
+[changelog](CHANGELOG.md), and
 [design/first-principles.md](design/first-principles.md) — the criteria a
 proposal is judged against. Ideas already weighed and declined are recorded in
 the [idea graveyard](docs/zh/design/idea-graveyard.md)

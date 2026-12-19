@@ -128,7 +128,7 @@ Follow matching subject routes. Live contracts govern behavior. Proposals and an
 | Lincheck tests | `verification/lincheck.md` before changing `*LincheckTest` |
 | Executable production, mutation-relevant tests/helpers, build/PIT configuration or PIT investigation | Read `verification/pit.md` before selecting scope or reporting completion |
 | SpotBugs | Read `verification/spotbugs.md` before selecting or running the audit |
-| User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; canonical dev quickstart is `docs/{en,zh}/quickstart.md` |
+| User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; quickstart lives in `docs/{en,zh}/user-guide.md#quickstart` |
 | Demo/integrations | Their scoped `AGENTS.md`; integrations is standalone, outside root tests/CI |
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
 | Planned release | [Release checks](contributing/operations.md#release-verification-questions) |
