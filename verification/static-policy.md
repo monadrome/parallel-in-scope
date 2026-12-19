@@ -23,13 +23,32 @@ the current Maven coordinates and workflow steps rather than trying to implement
 or execute workflow expressions. Change the corresponding fixture and check together
 when a deliberate change replaces a protected boundary.
 
-The CI check expects unfiltered pull requests and development pushes. It compares
-four complete shell blocks in the docs job, including the merge base and script
-test discovery. Keep those commands in order, with the default shell and working
-directory. Review changes to the blocks alongside `DOCS_CHECKS`. The comparison
-ignores blank lines and comments. It cannot detect a skipped workflow from
-inside that workflow. Run `python3 scripts/check-project-policy.py` locally
-when editing CI.
+## How the checks are tested
+
+The project policy compares mandatory command blocks in the docs, build,
+verification integrity, hidden regression and dependency audit jobs. The supported
+forms include the PR merge base, the compiler's previous tip and the audit's
+saved exit status. Keep the expected commands in order, with the default shell
+and working directory. When changing a block, review its matching expectation
+in `scripts/check-project-policy.py`. Blank lines and ordinary comments are ignored.
+
+Run the focused tests from the repository root with
+`python3 -m unittest discover -s scripts/tests -p 'test_check_*policy.py'`
+and `python3 -m unittest discover -s scripts/tests -p test_check_all.py`.
+The regular script suite runs both. The tests exercise three distinct boundaries.
+
+| Boundary | Evidence |
+|---|---|
+| Local preflight | Disposable Git repositories use recording scripts. The tests compare calls and arguments to the registered modes and inject failures to check that the next command never runs. |
+| Workflow wiring | Tests remove or echo each checker invocation in memory, disable its step and allow failure. Every case must produce a policy finding. |
+| Checker implementation | Tests alter temporary launchers to skip a tree or range check or ignore a failed child. A separate in-memory change forces a successful policy exit on invalid input. The expected assertion must detect each fault. |
+
+These checks cover the supported workflow forms. They do not execute arbitrary
+shell or prove that GitHub started a job. Inspect the actual run for that evidence.
+A workflow cannot report its own absence. Run `python3 scripts/check-project-policy.py`
+locally when editing CI.
+
+## API and Java checks
 
 When a removed signature has a replacement that differs only by the
 project's doubled-l spelling, name both identifiers in the same new entry.
