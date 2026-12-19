@@ -26,6 +26,7 @@ mvn exec:java                                        # integrations.app.QuoteApp
 
 ## 用 Micrometer 统计返回结果
 
+使用 `QuoteConfiguration` 时，请由应用提供一个 `MeterRegistry` Bean。
 示例输出 Spring 管理的 `SimpleMeterRegistry` 中的非零计数。一次成功的 `load_quotes` 批次查询
 五个 SKU，包含五个元素。五个 `load_quote` 任务组另有十个成员和五次合并。统计请求量时只选外层操作。
 
