@@ -8,6 +8,7 @@ import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ScopeTermination;
 import java.util.Arrays;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -18,12 +19,12 @@ class ExecutorDependencyDemoTest {
     @Test
     void theSameSelfDependencyAccompaniesDifferentOutcomes() {
         // 核心线程按需创建，父任务交给首个线程。只有子任务需要入队。
-        AtomicBoolean queued = new AtomicBoolean();
+        AtomicBoolean pendingAfterOffer = new AtomicBoolean();
         LinkedBlockingQueue<Runnable> queue = new LinkedBlockingQueue<Runnable>() {
             @Override
             public boolean offer(Runnable task) {
                 boolean accepted = super.offer(task);
-                queued.set(accepted);
+                pendingAfterOffer.set(accepted && !((Future<?>) task).isDone());
                 return accepted;
             }
         };
@@ -35,7 +36,7 @@ class ExecutorDependencyDemoTest {
                 ExecutorDependencyDemo.observe(Executors.newFixedThreadPool(2), ExecutorDependencyDemo.CHILD_TIMEOUT);
 
         assertThat(direct.child.valuesOrThrow()).containsExactly(2);
-        assertThat(queued).isTrue();
+        assertThat(pendingAfterOffer).isTrue();
         assertThat(one.child.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
         assertThat(one.child.termination().cancellationReason().kind())
                 .isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);
