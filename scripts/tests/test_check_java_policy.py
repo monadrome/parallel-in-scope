@@ -23,6 +23,7 @@ class JavaPolicyTest(unittest.TestCase):
         (cls.classes / "LoggerFactory.java").write_text("""package org.slf4j;
             public class LoggerFactory {
                 public static Logger getLogger(Class<?> owner) { return null; }
+                public static Logger getLogger(String name) { return null; }
             }""", encoding="utf-8")
         (cls.classes / "Logger.java").write_text("""package org.slf4j;
             public interface Logger { void atInfo(); void info(String message); }""", encoding="utf-8")
@@ -54,6 +55,25 @@ class JavaPolicyTest(unittest.TestCase):
             void use() { java.util.List<@Nullable String> values = null; LOG.info("hi"); }
         }""")
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dependency_recorder_keeps_one_historical_logger(self):
+        legacy = f'"{self.package}.ExecutorWaitGraph"'
+        for owner, arguments, allowed in (
+            ("ExecutorDependencyGraph", [legacy], True),
+            ("ExecutorDependencyGraph", ["ExecutorDependencyGraph.class"], False),
+            ("ExecutorDependencyGraph", ['"ExecutorWaitGraph"'], False),
+            ("ExecutorDependencyGraph", [legacy, legacy], False),
+            ("Example", [legacy], False),
+        ):
+            with self.subTest(owner=owner, arguments=arguments):
+                fields = "".join(f"static final Logger LOG{i} = LoggerFactory.getLogger({arg});"
+                                 for i, arg in enumerate(arguments))
+                result = self.inspect(f"class {owner} {{ {fields} }}")
+                if allowed:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("getLogger", result.stderr)
 
     def test_rejected_annotations_accessor_and_logging(self):
         self.info.write_text(f"package {self.package};", encoding="utf-8")
