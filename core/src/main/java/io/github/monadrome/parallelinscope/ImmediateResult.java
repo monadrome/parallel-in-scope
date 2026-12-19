@@ -92,13 +92,15 @@ public final class ImmediateResult<T> {
 
     /**
      * Reads the value immediately, or wraps the stored throwable without changing its identity.
+     * The wrapper message uses only the throwable's class name to avoid calling its {@code toString()}.
      *
      * @return the successful value, possibly null
      * @throws ExecutionException with the stored throwable as its cause for every non-success outcome
      */
     public @Nullable T valueOrThrow() throws ExecutionException {
         if (throwable != null) {
-            throw new ExecutionException(throwable);
+            // The cause-only constructor invokes user-defined toString(), which can throw.
+            throw new ExecutionException(throwable.getClass().getName(), throwable);
         }
         return value;
     }
@@ -121,7 +123,7 @@ public final class ImmediateResult<T> {
         return new ForwardingListenableFuture.SimpleForwardingListenableFuture<@Nullable T>(delegate) {
             @Override
             public @Nullable T get() throws ExecutionException {
-                return Futures.getDone(delegate());
+                return valueOrThrow();
             }
 
             @Override
