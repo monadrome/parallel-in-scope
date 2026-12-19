@@ -1,6 +1,11 @@
 [**English**](README.md) | [**中文**](README.zh-CN.md)
 
-# parallel-in-scope
+<h1 id="parallel-in-scope">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.svg">
+    <img src="docs/assets/wordmark-light.svg" alt="Parallel in Scope" width="388">
+  </picture>
+</h1>
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.monadrome/parallel-in-scope.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.monadrome/parallel-in-scope)
 [![Java 8+](https://img.shields.io/badge/Java-8%2B-007396?logo=openjdk&logoColor=white)](#requirements)

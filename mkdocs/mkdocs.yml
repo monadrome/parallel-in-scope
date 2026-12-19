@@ -1,4 +1,4 @@
-site_name: parallel-in-scope
+site_name: Parallel in Scope
 site_description: A structured-concurrency toolkit for Java 8+ with cooperative cancellation, fail-fast execution, context propagation, deadlock detection, and sliding-window scheduling
 site_url: https://monadrome.github.io/parallel-in-scope/
 docs_dir: ../docs
@@ -41,6 +41,8 @@ extra:
 
 theme:
   name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
   language: en
   icon:
     repo: fontawesome/brands/github

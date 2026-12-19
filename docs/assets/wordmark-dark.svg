@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 388 88" color="#fafbff" fill="none" role="img" aria-label="Parallel in Scope" width="388" height="88">
+  <g transform="translate(2 10) scale(1.0625)">
+    <path stroke="currentColor" stroke-width="6.5" d="M19 7H14Q5 7 5 16V48Q5 57 14 57H19M45 7H50Q59 7 59 16V48Q59 57 50 57H45" />
+    <path fill="#7493ff" d="M15 47 26 17H34L23 47ZM30 47 41 17H49L38 47Z" />
+  </g>
+  <text x="95" y="58" textLength="288" lengthAdjust="spacingAndGlyphs" fill="currentColor" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="40" font-weight="650" letter-spacing="-1.84">Parallel in Scope</text>
+</svg>

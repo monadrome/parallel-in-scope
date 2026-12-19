@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="-8 -8 80 80" fill="none" color="#161f31" role="img" aria-label="Parallel in Scope">
+  <rect x="-8" y="-8" width="80" height="80" rx="15" fill="#faf9f5"/>
+  <path stroke="currentColor" stroke-width="6.5" d="M19 7H14Q5 7 5 16V48Q5 57 14 57H19M45 7H50Q59 7 59 16V48Q59 57 50 57H45"/>
+  <path fill="#2c56e3" d="M15 47 26 17H34L23 47ZM30 47 41 17H49L38 47Z"/>
+</svg>
