@@ -148,8 +148,6 @@ combine's `FAIL_FAST` cancellation, so the business exception never appeared in 
 caller read the elements first. Batch and group reads also needed different catch blocks, and a
 nested batch read inside a batch execution needed a try/catch only to satisfy the compiler.
 
-For the 0.7 development line, use `ImmediateResult::throwable` in place of the 0.4 method reference `ImmediateResult::failure` below.
-
 | 0.3 | 0.4 |
 |---|---|
 | `batch.report().stateCounts()` | `batch.outcomeCounts()`, the same name as `TaskGroupResult.outcomeCounts()` |
