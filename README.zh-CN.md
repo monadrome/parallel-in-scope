@@ -128,6 +128,4 @@ public final class QuickStart {
 [5 分钟快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md) · [使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md) ·
 [可运行示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/demo) · [Resilience4j、Sentinel 和 Spring 集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/integrations)
 
-升级前请查看[变更日志](CHANGELOG.md)。从 `0.3.x` 升级请先读 [v0.4 迁移指南](docs/zh/migration-v0.4.md)。
-
 [参与贡献](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)
