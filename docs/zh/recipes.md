@@ -121,6 +121,11 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 独立的 [Micrometer 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md)
 在缺少计时快照时也能统计逻辑结果。启动时绑定一次记录器，每次调用返回后先记录，再取值。
 
+`ResultMetrics` 位于示例模块。要在自己的项目中使用这段代码，请复制
+[完整的指标包](https://github.com/monadrome/parallel-in-scope/tree/dev/v0.7.0/integrations/src/main/java/integrations/metrics)，
+在 `parallel-in-scope` 之外添加 `io.micrometer:micrometer-core` 依赖，并导入
+`integrations.metrics.ResultMetrics` 和 `io.micrometer.core.instrument.MeterRegistry`。
+
 ```java
 final class AccountReader {
     private enum Operation { ACCOUNTS }

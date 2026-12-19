@@ -134,6 +134,11 @@ The standalone [Micrometer sample](https://github.com/monadrome/parallel-in-scop
 counts logical outcomes even when final timings are missing. Bind the recorder once and record
 each returned result before extracting values.
 
+`ResultMetrics` lives in the example module. To use the snippet in your project, copy the
+[complete metrics package](https://github.com/monadrome/parallel-in-scope/tree/dev/v0.7.0/integrations/src/main/java/integrations/metrics)
+and add `io.micrometer:micrometer-core` alongside `parallel-in-scope`. Import
+`integrations.metrics.ResultMetrics` and `io.micrometer.core.instrument.MeterRegistry`.
+
 ```java
 final class AccountReader {
     private enum Operation { ACCOUNTS }
