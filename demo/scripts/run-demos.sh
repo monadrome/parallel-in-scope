@@ -53,7 +53,7 @@ run_cancel() {
 # 演示执行器依赖
 run_dependencies() {
     echo -e "${GREEN}演示执行器依赖...${NC}"
-    mvn -q -Prun-all-demos compile exec:java@run-executor-dependencies
+    mvn -q compile exec:java -Dexec.mainClass=demo.advanced.ExecutorDependencyDemo
 }
 
 # 运行批量处理示例
