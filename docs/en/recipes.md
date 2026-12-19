@@ -135,14 +135,21 @@ counts logical outcomes even when final timings are missing. Bind the recorder o
 each returned result before extracting values.
 
 ```java
-enum Operation { ACCOUNTS }
+final class AccountReader {
+    private enum Operation { ACCOUNTS }
+    private final ResultMetrics<TaskBatchResult<?>> accounts;
 
-ResultMetrics<TaskBatchResult<?>> accounts = ResultMetrics.batch(registry, Operation.ACCOUNTS);
+    AccountReader(MeterRegistry registry) {
+        accounts = ResultMetrics.batch(registry, Operation.ACCOUNTS);
+    }
 
-TaskBatchResult<Account> result = httpPar.map(accountIds, this::fetchAccount,
-        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
-accounts.record(result);
-List<Account> values = result.valuesOrThrow();
+    List<Account> load(Par httpPar, List<String> ids, Function<String, Account> fetch) {
+        TaskBatchResult<Account> result = httpPar.map(ids, fetch,
+                BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+        accounts.record(result);
+        return result.valuesOrThrow();
+    }
+}
 ```
 
 For timings, use only available snapshots. Keep task names bounded.
