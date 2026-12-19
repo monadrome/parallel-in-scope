@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.util.concurrent.MoreExecutors;
 import io.github.monadrome.parallelinscope.BatchOptions;
-import io.github.monadrome.parallelinscope.ExecutorWaitReport;
+import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -61,7 +61,7 @@ class C0084NestedExecutorAliasesContractTest {
             assertThat(C0084NestedExecutorAliasesContractTest.<String>only(
                             directPar.map(Collections.singletonList("top"), value -> value, options("top"))))
                     .isEqualTo("top");
-            assertThat(runtime.executorWaitReport().dependencies()).isEmpty();
+            assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
 
             AtomicBoolean combineRan = new AtomicBoolean();
             TaskBatchResult<List<Object>> result = callerPar.map(
@@ -92,8 +92,8 @@ class C0084NestedExecutorAliasesContractTest {
             assertThat(values.get(2)).isNotNull();
             assertThat(values.get(3)).isNotNull();
             assertThat(combineRan.get()).isTrue();
-            assertThat(runtime.executorWaitReport().dependencies())
-                    .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+            assertThat(runtime.executorDependencyReport().dependencies())
+                    .extracting(ExecutorDependencyReport.Dependency::from, ExecutorDependencyReport.Dependency::to)
                     .containsExactlyInAnyOrder(
                             tuple(ImmutableSet.of(callerId, callerAlias), ImmutableSet.of(directId, directAlias)),
                             tuple(ImmutableSet.of(callerId, callerAlias), ImmutableSet.of(handoffId)),

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.monadrome.parallelinscope.BatchOptions;
-import io.github.monadrome.parallelinscope.ExecutorWaitReport;
+import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -50,9 +50,9 @@ class C0088MixedExecutorTargetsContractTest {
         Duration timeout = Duration.ofSeconds(10);
         Tuple prior = tuple(Set.of(caller, callerAlias), Set.of(known, knownAlias));
         Tuple other = tuple(Set.of(firstNew), Set.of(known, knownAlias));
-        Queue<ExecutorWaitReport> during = new ConcurrentLinkedQueue<>();
-        ExecutorWaitReport before;
-        ExecutorWaitReport after;
+        Queue<ExecutorDependencyReport> during = new ConcurrentLinkedQueue<>();
+        ExecutorDependencyReport before;
+        ExecutorDependencyReport after;
         try {
             Par target = runtime.par(known);
             for (ParId source : List.of(caller, firstNew)) {
@@ -69,11 +69,11 @@ class C0088MixedExecutorTargetsContractTest {
                                         BatchOptions.timeout("seed-" + source.value(), timeout))
                                 .valuesOrThrow());
             }
-            before = runtime.executorWaitReport();
+            before = runtime.executorDependencyReport();
             assertPairs(before, prior, other);
 
             Callable<Integer> observe = () -> {
-                during.add(runtime.executorWaitReport());
+                during.add(runtime.executorDependencyReport());
                 return 1;
             };
             assertEquals(
@@ -91,7 +91,7 @@ class C0088MixedExecutorTargetsContractTest {
                                             .size(),
                                     BatchOptions.timeout("expand-caller", timeout))
                             .valuesOrThrow());
-            after = runtime.executorWaitReport();
+            after = runtime.executorDependencyReport();
         } finally {
             runtime.close();
             for (ExecutorService executor :
@@ -103,7 +103,7 @@ class C0088MixedExecutorTargetsContractTest {
         assertPairs(before, prior, other);
         assertThat(during).hasSize(3);
         during.add(after);
-        for (ExecutorWaitReport report : during) {
+        for (ExecutorDependencyReport report : during) {
             assertPairs(
                     report,
                     prior,
@@ -113,9 +113,9 @@ class C0088MixedExecutorTargetsContractTest {
         }
     }
 
-    private static void assertPairs(ExecutorWaitReport report, Tuple... expected) {
+    private static void assertPairs(ExecutorDependencyReport report, Tuple... expected) {
         assertThat(report.dependencies())
-                .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+                .extracting(ExecutorDependencyReport.Dependency::from, ExecutorDependencyReport.Dependency::to)
                 .containsExactlyInAnyOrder(expected);
     }
 }

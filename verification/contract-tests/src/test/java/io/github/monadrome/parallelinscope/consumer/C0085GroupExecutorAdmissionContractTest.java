@@ -8,7 +8,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import io.github.monadrome.parallelinscope.BatchOptions;
-import io.github.monadrome.parallelinscope.ExecutorWaitReport;
+import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.JoinPolicy;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
@@ -92,10 +92,10 @@ class C0085GroupExecutorAdmissionContractTest {
                             .runAll(),
                     options("outer")));
 
-            ExecutorWaitReport during;
+            ExecutorDependencyReport during;
             try {
                 assertThat(membersStarted.await(5, TimeUnit.SECONDS)).isTrue();
-                during = runtime.executorWaitReport();
+                during = runtime.executorDependencyReport();
                 assertGroupDependencies(during, callerId, failedId, successfulId, combineId, producerId);
             } finally {
                 releaseMembers.countDown();
@@ -109,7 +109,7 @@ class C0085GroupExecutorAdmissionContractTest {
             assertThat(group.terminalResult()).isNotNull();
             assertThat(combineRan.get()).isFalse();
             assertGroupDependencies(
-                    runtime.executorWaitReport(), callerId, failedId, successfulId, combineId, producerId);
+                    runtime.executorDependencyReport(), callerId, failedId, successfulId, combineId, producerId);
             assertGroupDependencies(during, callerId, failedId, successfulId, combineId, producerId);
         } finally {
             releaseMembers.countDown();
@@ -126,9 +126,14 @@ class C0085GroupExecutorAdmissionContractTest {
     }
 
     private static void assertGroupDependencies(
-            ExecutorWaitReport report, ParId caller, ParId failed, ParId successful, ParId combine, ParId producer) {
+            ExecutorDependencyReport report,
+            ParId caller,
+            ParId failed,
+            ParId successful,
+            ParId combine,
+            ParId producer) {
         assertThat(report.dependencies())
-                .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+                .extracting(ExecutorDependencyReport.Dependency::from, ExecutorDependencyReport.Dependency::to)
                 .containsExactlyInAnyOrder(
                         tuple(ImmutableSet.of(caller), ImmutableSet.of(failed)),
                         tuple(ImmutableSet.of(caller), ImmutableSet.of(successful)),

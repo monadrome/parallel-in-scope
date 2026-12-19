@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.monadrome.parallelinscope.BatchOptions;
-import io.github.monadrome.parallelinscope.ExecutorWaitReport;
+import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -82,7 +82,7 @@ class C0087ConnectedExecutorCyclesContractTest {
                             .orThrow();
                 }
 
-                ExecutorWaitReport report = runtime.executorWaitReport();
+                ExecutorDependencyReport report = runtime.executorDependencyReport();
                 List<List<Set<ParId>>> expectedPairs = admissions.stream()
                         .map(pair -> List.of(Set.of(pair.get(0)), Set.of(pair.get(1))))
                         .collect(Collectors.toList());
@@ -97,11 +97,11 @@ class C0087ConnectedExecutorCyclesContractTest {
                                 List.of(Set.of(downstreamFirst), Set.of(downstreamLast)),
                                 List.of(Set.of(upstreamFirst), Set.of(upstreamMiddle), Set.of(upstreamLast))),
                         components.stream()
-                                .map(ExecutorWaitReport.Component::members)
+                                .map(ExecutorDependencyReport.Component::members)
                                 .collect(Collectors.toList()),
                         "cyclic components and members in registration order");
 
-                for (ExecutorWaitReport.Component component : components) {
+                for (ExecutorDependencyReport.Component component : components) {
                     var cycle = component.cycle();
                     assertThat(cycle).hasSizeGreaterThanOrEqualTo(2).doesNotHaveDuplicates();
                     assertThat(component.members()).containsAll(cycle);

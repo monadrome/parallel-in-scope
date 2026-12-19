@@ -61,11 +61,11 @@ class C0017SelfWaitExecutorReportContractTest {
                 batchOptions("outer-self-wait"));
         assertThat(outer.valuesOrThrow()).containsExactly(2);
 
-        ImmutableList<ExecutorWaitReport.Component> components =
-                runtime.executorWaitReport().cyclicComponents();
+        ImmutableList<ExecutorDependencyReport.Component> components =
+                runtime.executorDependencyReport().cyclicComponents();
         assertThat(components).hasSize(1);
-        assertImmutableList(components, new ArrayList<ExecutorWaitReport.Component>(components));
-        ExecutorWaitReport.Component component = components.get(0);
+        assertImmutableList(components, new ArrayList<ExecutorDependencyReport.Component>(components));
+        ExecutorDependencyReport.Component component = components.get(0);
         ImmutableSet<ParId> expectedIds = ImmutableSet.of(io, alias);
         assertThat(component.members()).hasSize(1);
         assertThat(component.cycle()).hasSize(1);

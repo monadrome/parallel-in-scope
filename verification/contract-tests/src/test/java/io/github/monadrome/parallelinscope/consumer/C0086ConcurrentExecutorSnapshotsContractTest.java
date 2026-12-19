@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.util.concurrent.MoreExecutors;
 import io.github.monadrome.parallelinscope.BatchOptions;
-import io.github.monadrome.parallelinscope.ExecutorWaitReport;
+import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -57,9 +57,9 @@ class C0086ConcurrentExecutorSnapshotsContractTest {
             ImmutableSet<ParId> dIds = ImmutableSet.of(dId);
 
             nestedMap(a, b);
-            ExecutorWaitReport snapshot = runtime.executorWaitReport();
+            ExecutorDependencyReport snapshot = runtime.executorDependencyReport();
             assertThat(snapshot.dependencies())
-                    .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+                    .extracting(ExecutorDependencyReport.Dependency::from, ExecutorDependencyReport.Dependency::to)
                     .containsExactlyInAnyOrder(tuple(aIds, bIds));
             assertThat(snapshot.cyclicComponents()).isEmpty();
 
@@ -76,9 +76,9 @@ class C0086ConcurrentExecutorSnapshotsContractTest {
                     options("concurrent").parallelism(2));
             assertThat(concurrent.valuesOrThrow()).containsExactly("inner", "inner");
 
-            ExecutorWaitReport report = runtime.executorWaitReport();
+            ExecutorDependencyReport report = runtime.executorDependencyReport();
             assertThat(report.dependencies())
-                    .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+                    .extracting(ExecutorDependencyReport.Dependency::from, ExecutorDependencyReport.Dependency::to)
                     .containsExactlyInAnyOrder(
                             tuple(aIds, bIds),
                             tuple(bIds, aIds),
@@ -86,22 +86,22 @@ class C0086ConcurrentExecutorSnapshotsContractTest {
                             tuple(cIds, aIds),
                             tuple(cIds, bIds));
             assertThat(snapshot.dependencies())
-                    .extracting(ExecutorWaitReport.Dependency::from, ExecutorWaitReport.Dependency::to)
+                    .extracting(ExecutorDependencyReport.Dependency::from, ExecutorDependencyReport.Dependency::to)
                     .containsExactlyInAnyOrder(tuple(aIds, bIds));
             assertThat(snapshot.cyclicComponents()).isEmpty();
 
             assertThat(report.cyclicComponents()).hasSize(2);
-            ExecutorWaitReport.Component multi = report.cyclicComponents().get(0);
+            ExecutorDependencyReport.Component multi = report.cyclicComponents().get(0);
             assertThat(multi.members()).containsExactly(aIds, bIds);
             assertThat(multi.cycle()).hasSize(2);
             assertThat(multi.cycle()).containsExactlyInAnyOrder(aIds, bIds);
-            ExecutorWaitReport.Component self = report.cyclicComponents().get(1);
+            ExecutorDependencyReport.Component self = report.cyclicComponents().get(1);
             assertThat(self.members()).containsExactly(dIds);
             assertThat(self.cycle()).containsExactly(dIds);
 
             runtime.close();
-            assertThat(runtime.executorWaitReport().dependencies()).hasSize(5);
-            assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(2);
+            assertThat(runtime.executorDependencyReport().dependencies()).hasSize(5);
+            assertThat(runtime.executorDependencyReport().cyclicComponents()).hasSize(2);
             assertThat(aExecutor.isShutdown()).isFalse();
             assertThat(bExecutor.isShutdown()).isFalse();
             assertThat(cExecutor.isShutdown()).isFalse();

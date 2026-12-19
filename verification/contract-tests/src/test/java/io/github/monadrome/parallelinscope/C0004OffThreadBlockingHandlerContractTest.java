@@ -62,7 +62,7 @@ class C0004OffThreadBlockingHandlerContractTest {
                                 return par.map(
                                                 List.of(value),
                                                 item -> {
-                                                    assertThat(runtime.executorWaitReport()
+                                                    assertThat(runtime.executorDependencyReport()
                                                                     .dependencies())
                                                             .hasSize(1);
                                                     return item;
@@ -73,7 +73,7 @@ class C0004OffThreadBlockingHandlerContractTest {
                             },
                             BatchOptions.timeout("outer", Duration.ofSeconds(30)));
 
-                    ExecutorWaitReport report = runtime.executorWaitReport();
+                    ExecutorDependencyReport report = runtime.executorDependencyReport();
                     assertThat(report.dependencies()).singleElement().satisfies(edge -> {
                         assertThat(edge.from()).containsExactly(id);
                         assertThat(edge.to()).containsExactly(id);
