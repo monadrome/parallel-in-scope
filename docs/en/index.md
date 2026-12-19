@@ -38,13 +38,13 @@ Skip this step only if your checkout contains `skills/use-parallel-in-scope/SKIL
 The `v0.6.0` tag predates the skill. To keep an older checkout intact, clone the skill source into a separate directory outside your application.
 
 ```sh
-git clone --depth 1 --branch dev/v0.7.0 https://github.com/monadrome/parallel-in-scope.git pis-skill-source
+git clone --depth 1 --branch dev/v0.7.0 https://github.com/monadrome/parallel-in-scope.git "$HOME/pis-skill-source"
 ```
 
-From your application root, copy the skill from a local checkout of the library's `dev/v0.7.0` branch. For Codex, replace the first path with the location of that checkout.
+From your application root, copy the skill from a local checkout of the library's `dev/v0.7.0` branch. For Codex, adjust `source_dir` if you cloned elsewhere.
 
 ```sh
-source_dir=/path/to/pis-skill-source/skills/use-parallel-in-scope
+source_dir="$HOME/pis-skill-source/skills/use-parallel-in-scope"
 mkdir -p .agents/skills
 test ! -e .agents/skills/use-parallel-in-scope && cp -R "$source_dir" .agents/skills/
 ```

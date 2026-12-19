@@ -163,7 +163,7 @@ TaskGroupResult<Page> result = global
         .runAll();
 ```
 
-At `runAll()` the group takes responsibility for cancellation, even if admission fails. For shared work, adopt a separate `Futures.nonCancellationPropagating(shared)` wrapper per request. Otherwise one timeout can cancel another reader’s lookup. [Check producer lifetime separately](recipes.md#shared-futures).
+When a valid `runAll()` consumes the draft, the group takes responsibility for cancellation, even if admission fails. A stale stage or a call from the wrong thread leaves the future in your hands. For shared work, adopt a separate `Futures.nonCancellationPropagating(shared)` wrapper per request. Otherwise one timeout can cancel another reader’s lookup. [Check producer lifetime separately](recipes.md#shared-futures).
 
 <a id="read-task-attribution-from-a-future"></a>
 
@@ -193,7 +193,7 @@ For ordinary batches and groups, failures take priority over cancellation. The f
 
 ## Interruption and cleanup <a id="cleanup"></a>
 
-`map` and `runAll` wait through caller interruption and restore the flag on return. Use [a cancellation signal](#request-cancellation) to stop the scope. Blocking handoff, inline execution or slow cleanup can exceed the deadline.
+`map` and `runAll` keep waiting if the caller is interrupted during the wait and restore the flag on return. Inline tasks on a direct executor or under `CallerRunsPolicy` restore their entry flag and can lose an interrupt received during execution. Use [a cancellation signal](#request-cancellation) to stop the scope. Blocking handoff, inline execution or slow cleanup can exceed the deadline.
 
 **Can I release a connection after timeout?** Only when every user has exited. `executionExitConfirmed()` freezes what was known at return about direct executions, including their `finally` blocks. Nested work can outlive its parent. Check nested calls and adopted producers separately. For task-local resources, close inside the task.
 

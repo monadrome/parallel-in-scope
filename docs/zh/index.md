@@ -39,13 +39,13 @@
 `v0.6.0` 标签下没有该技能。请在应用目录外将技能源码克隆到单独的目录，保留原有副本。
 
 ```sh
-git clone --depth 1 --branch dev/v0.7.0 https://github.com/monadrome/parallel-in-scope.git pis-skill-source
+git clone --depth 1 --branch dev/v0.7.0 https://github.com/monadrome/parallel-in-scope.git "$HOME/pis-skill-source"
 ```
 
-准备好本库 `dev/v0.7.0` 分支的本地副本。以 Codex 为例，在应用根目录运行以下命令，先把第一行替换为本地技能目录。
+准备好本库 `dev/v0.7.0` 分支的本地副本。以 Codex 为例，在应用根目录运行以下命令，若克隆位置不同，请调整 `source_dir`。
 
 ```sh
-source_dir=/path/to/pis-skill-source/skills/use-parallel-in-scope
+source_dir="$HOME/pis-skill-source/skills/use-parallel-in-scope"
 mkdir -p .agents/skills
 test ! -e .agents/skills/use-parallel-in-scope && cp -R "$source_dir" .agents/skills/
 ```

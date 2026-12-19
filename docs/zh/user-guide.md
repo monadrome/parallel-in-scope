@@ -162,7 +162,7 @@ TaskGroupResult<Page> result = global
         .runAll();
 ```
 
-从 `runAll()` 起，即使准入失败，组也会负责取消。共享查询应为每个请求单独包装 `Futures.nonCancellationPropagating(shared)` 再收养，否则一次超时可能取消其他读者的查询。[单独确认生产者何时退出](recipes.md#shared-futures)。
+有效的 `runAll()` 消耗草稿后，即使准入失败，组也会负责取消。使用过期阶段或跨线程调用会在此之前被拒绝，future 仍由你负责。共享查询应为每个请求单独包装 `Futures.nonCancellationPropagating(shared)` 再收养，否则一次超时可能取消其他读者的查询。[单独确认生产者何时退出](recipes.md#shared-futures)。
 
 <a id="read-task-attribution-from-a-future"></a>
 
@@ -192,7 +192,7 @@ Quote quote = quotes.results().get(i).fold(
 
 ## 中断与清理 <a id="cleanup"></a>
 
-`map` 和 `runAll` 在调用线程被中断后仍会等待，返回时恢复中断标志。要停止作用域，请用[取消信号](#request-cancellation)。阻塞提交、内联执行或缓慢清理都可能超过截止时间。
+`map` 和 `runAll` 等待期间即使调用线程被中断也会继续等待，返回时恢复中断标志。直接执行器或 `CallerRunsPolicy` 内联执行任务时会恢复进入任务前的标志，可能丢失执行期间收到的中断。要停止作用域，请用[取消信号](#request-cancellation)。阻塞提交、内联执行或缓慢清理都可能超过截止时间。
 
 **超时后可以释放连接吗？** 要等所有使用者都退出。`executionExitConfirmed()` 只记录返回时已知的直接执行退出情况，包括 `finally`。嵌套任务可能比父任务活得更久，嵌套调用和收养的生产者要单独确认。任务私有资源在任务内关闭。
 
