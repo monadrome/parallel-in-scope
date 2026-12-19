@@ -1,0 +1,40 @@
+# End-to-end metrics
+
+[中文](README.md)
+
+Run from the repository root with Maven and JDK 25. Install the core and the
+[Micrometer adapter](../micrometer/README.md) locally first. The E2E project
+builds independently and uses their public APIs.
+
+```sh
+mvn -B -ntp -Dmaven.test.skip=true -Dmaven.javadoc.skip=true clean install
+mvn -B -ntp -f micrometer/pom.xml clean install
+mvn -B -ntp -f e2e/pom.xml clean test
+```
+
+To see the HTTP responses and the Prometheus scrape, run the example.
+
+```sh
+mvn -q -f e2e/pom.xml compile exec:java
+```
+
+[MetricsApplication](src/main/java/e2e/MetricsApplication.java) starts a service and
+a downstream on ephemeral loopback ports. The example calls each route in order,
+prints the responses and stops both servers. No external services are needed.
+
+| GET | HTTP response | What to look for in the scrape |
+| --- | --- | --- |
+| `/batch` | 200 and `10,7` | One successful quote batch and two successful elements |
+| `/mixed` | 502 and `quote unavailable` | A downstream 503 fails the batch. Awaiting both calls preserves the successful element |
+| `/race` | 200 and `10` | One successful race, one winner, one cancellation with reason `quorum_reached` and one unconfirmed exit |
+| `/metrics` | 200 and Prometheus text | Cumulative counters for the current service instance |
+
+The race holds the slow replica in cleanup until the result is frozen. Zero close
+grace makes the unconfirmed exit observable. Releasing the replica leaves the
+counter unchanged. It counts observations at return, not currently running tasks.
+
+[The tests](src/test/java/e2e/MetricsE2ETest.java) check the responses and all nonzero
+`pis_` series over HTTP. For example, after one run the two quote requests together
+produce three successful elements and one failure. To test a different locally installed
+core version, pass `-Dparallel-in-scope.version=VERSION` to the adapter and E2E builds.
+The adapter version follows this checkout.

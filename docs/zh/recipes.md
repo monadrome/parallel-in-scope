@@ -121,6 +121,8 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 独立的 [Micrometer 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md)
 在缺少计时快照时也能统计逻辑结果。启动时绑定一次记录器，每次调用返回后先记录，再取值。
 
+运行 [HTTP 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/e2e/README.md)即可查看 Prometheus 抓取的计数。
+
 先在本地安装[指标适配器](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/micrometer/README.md)，
 添加 `io.github.monadrome:parallel-in-scope-micrometer` 依赖，并导入
 `io.github.monadrome.parallelinscope.micrometer.ResultMetrics` 和

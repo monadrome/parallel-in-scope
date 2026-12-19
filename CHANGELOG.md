@@ -4,6 +4,8 @@
 
 ### Added
 
+- The [standalone E2E project](e2e/README.en.md) checks HTTP responses and Prometheus
+  counters for successful batches, mixed downstream outcomes and a winning race.
 - The [local Micrometer adapter](micrometer/README.md) used by the [quote sample](integrations/README.en.md#count-returned-results-with-micrometer)
   counts scope decisions, logical task outcomes and unconfirmed exits. The quote example now
   takes a registry in its service constructor. Supply a `MeterRegistry` bean when importing

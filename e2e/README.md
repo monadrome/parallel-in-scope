@@ -1,0 +1,35 @@
+# 端到端指标验证
+
+[English](README.en.md)
+
+在仓库根目录使用 Maven 和 JDK 25，先将核心库和
+[Micrometer 适配器](../micrometer/README.md)安装到本地。E2E 项目独立构建，只使用公开 API。
+
+```sh
+mvn -B -ntp -Dmaven.test.skip=true -Dmaven.javadoc.skip=true clean install
+mvn -B -ntp -f micrometer/pom.xml clean install
+mvn -B -ntp -f e2e/pom.xml clean test
+```
+
+运行示例即可查看 HTTP 响应和 Prometheus 抓取结果。
+
+```sh
+mvn -q -f e2e/pom.xml compile exec:java
+```
+
+[MetricsApplication](src/main/java/e2e/MetricsApplication.java) 在本机回环地址的随机端口上启动应用和下游服务。
+示例依次请求以下路径，打印响应后关闭两个服务，无需外部服务。
+
+| GET | HTTP 响应 | 指标变化 |
+| --- | --- | --- |
+| `/batch` | 200 和 `10,7` | 一个批次成功，两个元素成功 |
+| `/mixed` | 502 和 `quote unavailable` | 下游返回 503 导致批次失败，等待两次调用结束后仍能看到一个成功元素 |
+| `/race` | 200 和 `10` | 一次竞速成功，一个候选胜出，另一个因 `quorum_reached` 取消，且有一次退出未确认 |
+| `/metrics` | 200 和 Prometheus 文本 | 当前应用实例的累计计数 |
+
+竞速时，慢副本会停在清理阶段，直到结果冻结。关闭宽限期设为零，因此返回时可以观察到一次未确认的退出。
+释放慢副本后，计数保持不变。它记录的是返回时的观察结果，不能用来推算当前运行的任务数。
+
+[测试](src/test/java/e2e/MetricsE2ETest.java) 通过 HTTP 检查响应和所有非零的 `pis_` 指标序列。
+示例运行一次后，两次报价请求合计有三个元素成功、一个失败。要验证本地安装的其他核心库版本，
+构建适配器和 E2E 项目时都传入 `-Dparallel-in-scope.version=VERSION`。适配器版本跟随当前代码。
