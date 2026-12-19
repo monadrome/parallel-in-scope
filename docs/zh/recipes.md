@@ -122,14 +122,21 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 在缺少计时快照时也能统计逻辑结果。启动时绑定一次记录器，每次调用返回后先记录，再取值。
 
 ```java
-enum Operation { ACCOUNTS }
+final class AccountReader {
+    private enum Operation { ACCOUNTS }
+    private final ResultMetrics<TaskBatchResult<?>> accounts;
 
-ResultMetrics<TaskBatchResult<?>> accounts = ResultMetrics.batch(registry, Operation.ACCOUNTS);
+    AccountReader(MeterRegistry registry) {
+        accounts = ResultMetrics.batch(registry, Operation.ACCOUNTS);
+    }
 
-TaskBatchResult<Account> result = httpPar.map(accountIds, this::fetchAccount,
-        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
-accounts.record(result);
-List<Account> values = result.valuesOrThrow();
+    List<Account> load(Par httpPar, List<String> ids, Function<String, Account> fetch) {
+        TaskBatchResult<Account> result = httpPar.map(ids, fetch,
+                BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+        accounts.record(result);
+        return result.valuesOrThrow();
+    }
+}
 ```
 
 计时只用已有快照，任务名应限定在有限集合内。
