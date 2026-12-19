@@ -147,7 +147,11 @@ termination with no `RUNNING`; submission failure is expressed through
 `FailureCause.Kind.SUBMISSION_REJECTED`, and cancellation through `CancellationReason`. The
 factories are typed: `failed(FailureCause)` stores the cause's throwable, and
 `cancelled(CancellationReason, Throwable)` requires a non-null reason and a non-null Throwable;
-valueOrThrow's Left uniformly throws ExecutionException whose cause is the stored original.
+`valueOrThrow()` throws `ExecutionException` with that exact object as its cause.
+Both adapter reads share this rule. Wrapping MUST NOT render the throwable. The
+cause-only constructor of `ExecutionException` calls user code through `toString()`,
+which can throw and replace the original outcome. An explicit message containing the
+class name avoids that call and keeps the original cause available.
 Member results are normalized by the kernel: `FAILED` results (`USER_CODE_FAILURE` or
 `SUBMISSION_REJECTED`) and existing CancellationExceptions keep the original object; other
 `CANCELLED` terminations freeze as a LeanCancellationException named with the task name and the

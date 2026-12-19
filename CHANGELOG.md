@@ -4,6 +4,11 @@
 
 ### Changed
 
+- For failure and cancellation, `ImmediateResult.valueOrThrow()` and both `asFuture().get`
+  overloads now use only the throwable's class name as the `ExecutionException` message.
+  This preserves the original cause even if its `toString()` throws. Read `getCause()`
+  for the original exception.
+
 - Run [static preflight](verification/static-policy.md) with
   `python3 scripts/check-all.py` on a clean checkout. The optional local pre-push
   hook checks branch updates. CI also checks development pushes and manual runs.

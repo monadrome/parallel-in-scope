@@ -137,6 +137,8 @@ Report priceReport(Par io, Par cpu, List<String> skus) {
 调用方不先读元素，业务异常就不在异常链上。批次与组的读取还要写不同的 catch 块；批次执行内
 嵌套读取批次结果，只为满足编译器就得写 try/catch。
 
+在 0.7 开发分支上使用下表的示例时，请把 0.4 的方法引用 `ImmediateResult::failure` 换成 `ImmediateResult::throwable`。
+
 | 0.3 | 0.4 |
 |---|---|
 | `batch.report().stateCounts()` | `batch.outcomeCounts()`，与 `TaskGroupResult.outcomeCounts()` 同名 |

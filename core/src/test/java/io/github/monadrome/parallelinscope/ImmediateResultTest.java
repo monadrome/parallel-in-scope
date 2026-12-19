@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.ForwardingListenableFuture;
+import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -115,6 +117,47 @@ class ImmediateResultTest {
             }
         } finally {
             Thread.interrupted();
+        }
+    }
+
+    @Test
+    void failureAndCancellationDeliverTheCauseEvenWhenRenderingThrows() {
+        Throwable cause = new IllegalStateException() {
+            @Override
+            public String toString() {
+                throw new IllegalStateException("rendering the cause");
+            }
+        };
+        for (ImmediateResult<String> result : Arrays.asList(
+                ImmediateResult.<String>failed(FailureCause.userCodeFailure(cause)),
+                ImmediateResult.<String>cancelled(CancellationReason.deadlineExceeded(), cause))) {
+            ListenableFuture<String> future = result.asFuture();
+            assertThatThrownBy(result::valueOrThrow)
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseReference(cause);
+            assertThatThrownBy(future::get)
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseReference(cause);
+            assertThatThrownBy(() -> future.get(0, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseReference(cause);
+
+            List<Throwable> delivered = new ArrayList<>();
+            Futures.addCallback(
+                    future,
+                    new FutureCallback<String>() {
+                        @Override
+                        public void onSuccess(@Nullable String value) {
+                            throw new AssertionError("expected a failed adapter");
+                        }
+
+                        @Override
+                        public void onFailure(Throwable failure) {
+                            delivered.add(failure);
+                        }
+                    },
+                    MoreExecutors.directExecutor());
+            assertThat(delivered).singleElement().isSameAs(cause);
         }
     }
 
