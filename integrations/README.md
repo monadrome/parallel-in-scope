@@ -7,7 +7,7 @@
 
 | 需求 | 入口 |
 |---|---|
-| 统计作用域与任务结果 | [ResultMetrics](src/main/java/integrations/metrics/ResultMetrics.java) |
+| 统计作用域与任务结果 | [ResultMetrics](../micrometer/src/main/java/io/github/monadrome/parallelinscope/micrometer/ResultMetrics.java) |
 | 重试下游调用并排除取消 | [ResilientCall](src/main/java/integrations/resilience4j/ResilientCall.java) |
 | 对单次请求限流 | [SentinelGuard](src/main/java/integrations/sentinel/SentinelGuard.java) |
 | 在线程池之前关闭运行时 | [ParRuntimeLifecycle](src/main/java/integrations/spring/ParRuntimeLifecycle.java) |
@@ -16,6 +16,7 @@
 
 ```bash
 mvn install -DskipTests -Dmaven.javadoc.skip=true   # 仓库根目录，JDK 25
+mvn -f micrometer/pom.xml clean install
 cd integrations
 mvn test
 mvn exec:java                                        # integrations.app.QuoteApplication
@@ -48,7 +49,7 @@ mvn exec:java                                        # integrations.app.QuoteApp
 
 记录器只保留计数器引用。启动错误直接抛出。记录期间的 `RuntimeException` 可能留下部分计数，
 每个记录器最多尝试告警一次，不重试。错误（`Error`）继续抛出。应用负责导出和关闭注册表。
-只有独立示例模块依赖 `micrometer-core`。
+[本地指标适配器](../micrometer/README.md)使核心库不依赖 Micrometer。
 
 ## 在任务体内装饰下游调用
 

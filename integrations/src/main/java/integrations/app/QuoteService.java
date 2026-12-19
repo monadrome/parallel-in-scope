@@ -1,6 +1,5 @@
 package integrations.app;
 
-import integrations.metrics.ResultMetrics;
 import integrations.resilience4j.ResilientCall;
 import integrations.sentinel.SentinelGuard;
 import integrations.spring.ParallelInScopeConfiguration;
@@ -10,6 +9,7 @@ import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
+import io.github.monadrome.parallelinscope.micrometer.ResultMetrics;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
 import io.micrometer.core.instrument.MeterRegistry;
