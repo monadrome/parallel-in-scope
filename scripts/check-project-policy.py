@@ -208,7 +208,7 @@ def missing_blocks(job_name, blocks, checks):
             return
 
 
-def required_blocks(workflow, job_name, job_event, checks):
+def required_block_errors(workflow, job_name, job_event, checks):
     yield from job_errors(workflow, job_name, job_event)
     blocks = []
     for step, block in blocking_steps(workflow["jobs"][job_name]):
@@ -218,11 +218,11 @@ def required_blocks(workflow, job_name, job_event, checks):
     yield from missing_blocks(job_name, blocks, checks)
 
 
-def separate_check_errors(ci, audit, branch):
-    yield from required_blocks(ci, "verification-integrity", PR_EVENT, [
+def separate_check_errors(ci):
+    yield from required_block_errors(ci, "verification-integrity", PR_EVENT, [
         (None, (MERGE_BASE, 'python3 scripts/check-verification-integrity.py --base "$BASE"')),
     ])
-    yield from required_blocks(ci, "build", None, [
+    yield from required_block_errors(ci, "build", None, [
         (None, ("python3 scripts/check-java-bytecode.py core/target/classes --release 8",)),
         (None, COMPILER),
         (None, ("python3 scripts/check-race-claims.py",)),
@@ -230,16 +230,19 @@ def separate_check_errors(ci, audit, branch):
         (PR_EVENT, API),
     ])
     suite = "verification/contract-tests"
-    yield from required_blocks(ci, "hidden-contract-regression", None, [
+    yield from required_block_errors(ci, "hidden-contract-regression", None, [
         (None, ("python3 scripts/check-contract-tests.py",)),
         (None, (f"mvn -B -ntp -Pcontract-tests -pl {suite} spotless:check",)),
         (None, (f"mvn -B -ntp -Pcontract-tests -pl {suite} -am clean test",)),
         (None, (f"python3 scripts/check-contract-tests.py --reports {suite}/target/surefire-reports",)),
     ])
+
+
+def dependency_audit_errors(audit, branch):
     if not audit["on"].get("schedule") or "workflow_dispatch" not in audit["on"]:
         yield "CI dependency audit needs schedule and manual triggers"
     ref = "${{ vars.DEV_BRANCH || '" + branch + "' }}"
-    yield from required_blocks(audit, "audit", None, [(None, (
+    yield from required_block_errors(audit, "audit", None, [(None, (
         "set +e",
         f'python3 scripts/check-dependency-updates.py --format markdown --ref "{ref}" '
         '--timeout 10 --fail-on-unknown > "$RUNNER_TEMP/dependency-audit.md"',
@@ -330,7 +333,8 @@ def ci_errors(branch):
                    and "-Dparallel-in-scope.version=" in executable(s) and "MAVEN_BASEDIR" in s.get("env", {})
                    for s in runtime["steps"]):
             yield f"runtime test step missing for {project}"
-    yield from separate_check_errors(ci, workflows["dependency-audit"], branch)
+    yield from separate_check_errors(ci)
+    yield from dependency_audit_errors(workflows["dependency-audit"], branch)
     yield from snapshot_errors(workflows["snapshot"], branch)
     yield from release_errors(workflows["release"])
 
