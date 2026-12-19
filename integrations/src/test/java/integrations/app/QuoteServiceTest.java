@@ -8,6 +8,7 @@ import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.TaskTermination;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
@@ -176,6 +177,7 @@ class QuoteServiceTest {
         context = new AnnotationConfigApplicationContext();
         context.registerBean(PricingClient.class, () -> pricing);
         context.registerBean(InventoryClient.class, () -> delegatingInventory);
+        context.registerBean("serviceMetrics", SimpleMeterRegistry.class, () -> new SimpleMeterRegistry());
         context.register(QuoteConfiguration.class);
         context.refresh();
         return context.getBean(QuoteService.class);
