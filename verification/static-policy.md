@@ -28,7 +28,10 @@ when a deliberate change replaces a protected boundary.
 The project policy compares mandatory command blocks in the docs, build,
 verification integrity, hidden regression and dependency audit jobs. The supported
 forms include the PR merge base, the compiler's previous tip and the audit's
-saved exit status. Keep the expected commands in order, with the default shell
+saved exit status. Start each of these jobs with one checkout in the workspace.
+Use the event revision for CI, full history for docs, build and integrity, and
+the configured development ref for the audit. Keep the expected commands
+in order, with the default shell
 and working directory. When changing a block, review its matching expectation
 in `scripts/check-project-policy.py`. Blank lines and ordinary comments are ignored.
 
@@ -41,7 +44,7 @@ The regular script suite runs both. The tests exercise three distinct boundaries
 |---|---|
 | Local preflight | Disposable Git repositories use recording scripts. The tests compare calls and arguments to the registered modes and inject failures to check that the next command never runs. |
 | Workflow wiring | Tests remove or echo each checker invocation in memory, disable its step and allow failure. Every case must produce a policy finding. |
-| Checker implementation | Tests alter temporary launchers to skip a tree or range check or ignore a failed child. A separate in-memory change forces a successful policy exit on invalid input. The expected assertion must detect each fault. |
+| Checker implementation | Tests alter temporary launchers to skip a tree or range check, combine two arguments or ignore a failed child. A separate in-memory change forces a successful policy exit on invalid input. The expected assertion must detect each fault. |
 
 These checks cover the supported workflow forms. They do not execute arbitrary
 shell or prove that GitHub started a job. Inspect the actual run for that evidence.

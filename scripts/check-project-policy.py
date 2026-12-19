@@ -180,13 +180,23 @@ API = (
 
 
 def command_block(step):
-    # Join the workflow's backslash continuations before comparing logical lines.
-    script = re.sub(r"\\\n[ \t]*", "", executable(step))
+    # Only join supported argument separators. Indentation inside a quoted path is data.
+    script = re.sub(r"(?<= )\\\n[ \t]*(?=--|scripts/)", "", executable(step))
     return tuple(line.strip() for line in script.splitlines() if line.strip())
 
 
-def job_errors(workflow, job_name, job_event):
+def job_errors(workflow, job_name, job_event, checkout_ref=None):
     job = workflow["jobs"][job_name]
+    checkouts = [step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@")]
+    if len(checkouts) != 1 or job["steps"][0] is not checkouts[0]:
+        yield f"CI {job_name}: start with a single checkout"
+    else:
+        checkout = checkouts[0]
+        inputs = checkout.get("with", {})
+        if (condition(checkout) is not None or not blocking(checkout) or "repository" in inputs
+                or inputs.get("ref") != checkout_ref or "path" in inputs
+                or (job_name in {"docs", "verification-integrity", "build"} and inputs.get("fetch-depth") != "0")):
+            yield f"CI {job_name}: restore checkout of the expected revision and history"
     if (condition(job) != job_event or not blocking(job) or "needs" in job
             or any(owner.get("defaults", {}).get("run") for owner in (workflow, job))):
         yield f"CI {job_name}: restore blocking job with trigger {job_event or 'all workflow events, including configured pushes'}"
@@ -208,8 +218,8 @@ def missing_blocks(job_name, blocks, checks):
             return
 
 
-def required_block_errors(workflow, job_name, job_event, checks):
-    yield from job_errors(workflow, job_name, job_event)
+def required_block_errors(workflow, job_name, job_event, checks, checkout_ref=None):
+    yield from job_errors(workflow, job_name, job_event, checkout_ref)
     blocks = []
     for step, block in blocking_steps(workflow["jobs"][job_name]):
         if block == COMPILER and step.get("env", {}).get("PREVIOUS_HEAD") != PREVIOUS_HEAD:
@@ -239,7 +249,8 @@ def separate_check_errors(ci):
 
 
 def dependency_audit_errors(audit, branch):
-    if not audit["on"].get("schedule") or "workflow_dispatch" not in audit["on"]:
+    triggers = audit.get("on")
+    if not isinstance(triggers, dict) or not triggers.get("schedule") or "workflow_dispatch" not in triggers:
         yield "CI dependency audit needs schedule and manual triggers"
     ref = "${{ vars.DEV_BRANCH || '" + branch + "' }}"
     yield from required_block_errors(audit, "audit", None, [(None, (
@@ -250,7 +261,7 @@ def dependency_audit_errors(audit, branch):
         'cat "$RUNNER_TEMP/dependency-audit.md" >> "$GITHUB_STEP_SUMMARY"',
         'echo "status=$status" >> "$GITHUB_OUTPUT"',
         'exit "$status"',
-    ))])
+    ))], checkout_ref=ref)
 
 
 # Pin these small run blocks as a whole. Shell prefixes and control flow can
@@ -278,7 +289,7 @@ def blocking(item):
 
 
 def docs_ci_errors(ci, branch):
-    events = ci["on"]
+    events = ci["on"] if isinstance(ci.get("on"), dict) else {}
     push = events.get("push")
     if (not isinstance(push, dict) or set(push) != {"branches"}
             or not isinstance(push["branches"], list) or branch not in push["branches"]
@@ -319,7 +330,7 @@ def ci_errors(branch):
             yield "Dependabot target branch drift"
     workflows = {p.stem: config(p) for p in (ROOT / ".github/workflows").glob("*.yml")}
     for name, workflow in workflows.items():
-        if set(workflow["on"]) & {"issues", "issue_comment"}:
+        if set(workflow.get("on") or []) & {"issues", "issue_comment"}:
             if any("issue-agent.py" in step.get("run", "") for step in steps(workflow)):
                 yield f"{name}: issue event cannot launch the execution runner"
     ci = workflows["ci"]
