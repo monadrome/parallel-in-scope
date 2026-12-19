@@ -813,7 +813,7 @@ class ParRuntimeTest {
             ParRuntime global =
                     ParRuntime.builder().register(ParId.of("one"), executor).build();
 
-            assertThat(global.executorWaitReport().cyclicComponents()).isEmpty();
+            assertThat(global.executorDependencyReport().cyclicComponents()).isEmpty();
             assertThat(global.find(ParId.of("one"))).contains(global.par(ParId.of("one")));
             assertThat(global.find(ParId.of("missing"))).isEmpty();
             assertThat(global.pars()).containsOnlyKeys(ParId.of("one"));
@@ -891,16 +891,16 @@ class ParRuntimeTest {
     }
 
     @Test
-    void aFreshRuntimeReportsAnEmptyNonNullExecutorWaitReport() {
+    void aFreshRuntimeReportsAnEmptyNonNullExecutorDependencyReport() {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime runtime =
                 ParRuntime.builder().register(ParId.of("io"), executor).build();
         try {
-            ExecutorWaitReport report = runtime.executorWaitReport();
+            ExecutorDependencyReport report = runtime.executorDependencyReport();
             assertThat(report).isNotNull();
             assertThat(report.cyclicComponents()).isEmpty();
             assertThat(report.dependencies()).isEmpty();
-            assertThat(report).hasToString("ExecutorWaitReport[dependencies=0, cyclicComponents=0]");
+            assertThat(report).hasToString("ExecutorDependencyReport[dependencies=0, cyclicComponents=0]");
         } finally {
             runtime.close();
             executor.shutdownNow();

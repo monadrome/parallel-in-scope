@@ -524,8 +524,8 @@ class ParMapAndCombineTest {
                             runtime.par(ParId.of("cpu")),
                             values -> Objects.requireNonNull(values).size());
             assertThat(result.terminalValueOrThrow()).isEqualTo(2);
-            assertThat(runtime.executorWaitReport().dependencies()).isEmpty();
-            assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
+            assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
+            assertThat(runtime.executorDependencyReport().cyclicComponents()).isEmpty();
         } finally {
             io.shutdownNow();
             cpu.shutdownNow();
@@ -558,13 +558,13 @@ class ParMapAndCombineTest {
                             BatchOptions.timeout("outer", TIMEOUT))
                     .valuesOrThrow();
             assertThat(totals).containsExactly(2);
-            assertThat(runtime.executorWaitReport().dependencies())
+            assertThat(runtime.executorDependencyReport().dependencies())
                     .singleElement()
                     .satisfies(edge -> {
                         assertThat(edge.from()).containsExactly(ParId.of("outer"));
                         assertThat(edge.to()).containsExactly(ParId.of("worker"));
                     });
-            assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
+            assertThat(runtime.executorDependencyReport().cyclicComponents()).isEmpty();
         } finally {
             outer.shutdownNow();
             pool.shutdownNow();

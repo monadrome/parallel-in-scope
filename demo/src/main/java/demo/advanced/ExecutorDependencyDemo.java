@@ -2,7 +2,7 @@ package demo.advanced;
 
 import com.google.common.util.concurrent.MoreExecutors;
 import io.github.monadrome.parallelinscope.BatchOptions;
-import io.github.monadrome.parallelinscope.ExecutorWaitReport;
+import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -29,7 +29,7 @@ public final class ExecutorDependencyDemo {
     private static void show(String name, ExecutorService executor, Duration childTimeout) {
         Observation observation = observe(executor, childTimeout);
         System.out.println(name + "，子批次结果 " + observation.child.termination());
-        for (ExecutorWaitReport.Dependency edge : observation.report.dependencies()) {
+        for (ExecutorDependencyReport.Dependency edge : observation.report.dependencies()) {
             System.out.println("  依赖 " + edge.from() + " → " + edge.to());
         }
     }
@@ -48,7 +48,7 @@ public final class ExecutorDependencyDemo {
                             BatchOptions.timeout("parent", Duration.ofSeconds(30)))
                     .valuesOrThrow()
                     .get(0);
-            return new Observation(child, runtime.executorWaitReport());
+            return new Observation(child, runtime.executorDependencyReport());
         } finally {
             executor.shutdownNow();
         }
@@ -57,9 +57,9 @@ public final class ExecutorDependencyDemo {
     /** 运行时关闭后仍可对照的子批次结果和依赖快照。 */
     static final class Observation {
         final TaskBatchResult<Integer> child;
-        final ExecutorWaitReport report;
+        final ExecutorDependencyReport report;
 
-        Observation(TaskBatchResult<Integer> child, ExecutorWaitReport report) {
+        Observation(TaskBatchResult<Integer> child, ExecutorDependencyReport report) {
             this.child = child;
             this.report = report;
         }

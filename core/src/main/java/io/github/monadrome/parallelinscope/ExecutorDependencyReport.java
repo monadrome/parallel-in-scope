@@ -16,11 +16,11 @@ import com.google.common.collect.ImmutableSet;
  * simultaneous waiting nor starvation. Work outside these calls and undeclared producers
  * can also create dependencies the runtime cannot see.
  */
-public final class ExecutorWaitReport {
+public final class ExecutorDependencyReport {
     private final ImmutableList<Dependency> dependencies;
     private final ImmutableList<Component> cyclicComponents;
 
-    ExecutorWaitReport(ImmutableList<Dependency> dependencies, ImmutableList<Component> cyclicComponents) {
+    ExecutorDependencyReport(ImmutableList<Dependency> dependencies, ImmutableList<Component> cyclicComponents) {
         this.dependencies = dependencies;
         this.cyclicComponents = cyclicComponents;
     }
@@ -67,7 +67,7 @@ public final class ExecutorWaitReport {
      */
     @Override
     public String toString() {
-        return "ExecutorWaitReport[dependencies=" + dependencies.size() + ", cyclicComponents="
+        return "ExecutorDependencyReport[dependencies=" + dependencies.size() + ", cyclicComponents="
                 + cyclicComponents.size() + ']';
     }
 
@@ -98,7 +98,7 @@ public final class ExecutorWaitReport {
         /**
          * Returns one representative cycle in dependency order. The last executor points to
          * the first. A single entry represents a self-loop. Other edges in this component
-         * remain visible through {@link ExecutorWaitReport#dependencies()}.
+         * remain visible through {@link ExecutorDependencyReport#dependencies()}.
          *
          * @return the executors of the cycle as their registered ids
          */

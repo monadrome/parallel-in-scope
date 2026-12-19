@@ -26,14 +26,10 @@ the batch combine's mechanism invariants.
   must be written on the signature (JSpecify-aware users check for null accordingly); checked
   exceptions record FAILED(USER_CODE_FAILURE) with the original cause kept.
 - MUST: the combine has its own MultiTaskContext (a structural child node of the batch unit, a
-  cancellation child token). Executor waits are installed once by "who waits on whom"
-  ([task-graph.md](task-graph.md#admission-points)): the caller waits on the batch, the caller waits on the
-  combine; the batch feeding the combine is a data dependency and MUST NOT be recorded as a
-  wait — the combine is submitted by the converging thread only after all elements are
-  terminal, no element thread blocks waiting for it, and a same-pool combine recorded as a wait
-  would be falsely reported as an executor self-loop. The caller's wait on the combine MUST be
-  recorded: the caller synchronously waits for the combine, and a combine returning to the
-  caller's own executor creates a self-loop even if the combine is skipped. MUST NOT fabricate group
+  cancellation child token). At [admission](task-graph.md#admission-points), the graph
+  MUST record the nested caller's dependencies on the selected batch and combine executors
+  together, even if the combine is skipped. Selecting the caller's executor creates a self-loop.
+  The graph MUST NOT infer a batch → combine edge from data flow or fabricate group
   memberships or arbitrary DAGs. The combine's child token gets no independent bind — its
   deadline and cascade are carried by the batch token, from the same source as the rule for
   group members whose deadline equals the group's skipping bind. For the same reason, a

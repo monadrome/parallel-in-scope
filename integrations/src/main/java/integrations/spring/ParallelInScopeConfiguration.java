@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Configuration;
  * <p>The runtime has two entries. {@link #QUOTES} runs the outer per-request fan-out, whose executions
  * wait for nested groups; {@link #DOWNSTREAM} runs the remote calls those groups make. Waiting
  * executions and the work they wait for use separate pools, so a full pool cannot starve its own
- * children; {@link ParRuntime#executorWaitReport()} stays free of cycles.
+ * children; {@link ParRuntime#executorDependencyReport()} stays free of cycles.
  *
  * <p>The executors are plain {@link ThreadPoolExecutor} beans, not Spring's {@code
  * ThreadPoolTaskExecutor}: the runtime inspects the physical pool to judge starvation risk, and a

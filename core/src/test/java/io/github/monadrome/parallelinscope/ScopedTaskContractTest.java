@@ -263,8 +263,8 @@ class ScopedTaskContractTest {
                         .get(2, TimeUnit.SECONDS);
 
                 assertThat(value).isEqualTo("inner-value");
-                List<ExecutorWaitReport.Component> cycles =
-                        global.executorWaitReport().cyclicComponents();
+                List<ExecutorDependencyReport.Component> cycles =
+                        global.executorDependencyReport().cyclicComponents();
                 assertThat(cycles).hasSize(1);
                 assertThat(cycles.get(0).cycle()).containsExactly(ImmutableSet.of(ParId.of("worker")));
             }

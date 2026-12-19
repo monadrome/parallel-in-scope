@@ -1,7 +1,7 @@
 # Group Members Adopting External Futures Contract
 
 > This document is the live contract for `adopt` group members: the motivation, cancellation,
-> value handoff, exit confirmation, and the executor wait graph. Historical source: `proposal:P0033`. The general rules for group declaration,
+> value handoff, exit confirmation, and the executor dependency graph. Historical source: `proposal:P0033`. The general rules for group declaration,
 > token topology, and the synchronous exit remain held by
 > [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md),
 > [task-group-cancellation.md](task-group-cancellation.md), and [synchronous-scope-exit.md](synchronous-scope-exit.md).
@@ -17,7 +17,7 @@ When several such futures are joined into one structured scope, hand-writing
 1. `allAsList` does not cancel the remaining inputs when one input fails;
 2. a timeout only stops the wait — it neither cancels the inputs nor inherits the outer scope's
    deadline;
-3. pool threads waiting on external futures do not enter the executor wait graph, so the
+3. pool threads waiting on external futures do not enter the executor dependency graph, so the
    starvation risk of same-pool self-waiting is invisible.
 
 `adopt` declares an external future as a group member. It parameterizes the existing member
@@ -159,9 +159,9 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   The producer must belong to the same runtime. The library cannot verify the declaration.
   Without one, the adopted member MUST NOT contribute an edge.
 - A7 Adoption MUST NOT wrap, submit, cancel (other than the source), or reorder tasks
-  on the producer pool; when the source is queued on the waiter's own pool, the wait graph
-  shows the self-loop, and the group ends `CANCELLED` with `DEADLINE_EXCEEDED` per its
-  deadline and cancels the source.
+  on the producer pool. Selecting the caller's registered executor records a self-loop.
+  If the source stays queued there and the group reaches its deadline while waiting for it,
+  the group ends `CANCELLED` with `DEADLINE_EXCEEDED` and cancels the source.
 
 ## 3. Rejected alternatives
 

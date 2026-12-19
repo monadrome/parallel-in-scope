@@ -549,8 +549,8 @@ final class TaskGroup<R> implements AutoCloseable {
      * — and the exception propagates so the caller can discard the untaken payloads; no user code
      * runs on this path.
      *
-     * <p>The runtime's executor waits-for graph receives the caller's waits on every member and the
-     * terminal together, only after every task prepared, so a failed preparation records nothing.
+     * <p>The runtime records the caller's dependencies on member and terminal executors together,
+     * only after preparation succeeds for the entire group.
      */
     static TaskGroup<?> prepare(ParRuntime env, TaskGroupDefinition definition, RunBindings payloads) {
         MultiTaskContext structuralParent = MultiTaskContext.requireDeadlineSource(
@@ -597,7 +597,7 @@ final class TaskGroup<R> implements AutoCloseable {
                     definition.closeGrace(),
                     definition.joinPolicy());
             if (structuralParent != null) {
-                env.executorWaits()
+                env.executorDependencies()
                         .record(structuralParent.executor(), group.membersAndTerminal.size(), group::targetAt);
             }
         } catch (Throwable failure) {

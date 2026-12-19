@@ -116,7 +116,7 @@ class QuoteServiceTest {
         TaskBatchResult<Quote> batch = service.quoteAll("web", Arrays.asList("a", "b", "c", "d", "e"));
 
         assertThat(batch.terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 5);
-        assertThat(context.getBean(ParRuntime.class).executorWaitReport().cyclicComponents())
+        assertThat(context.getBean(ParRuntime.class).executorDependencyReport().cyclicComponents())
                 .isEmpty();
     }
 

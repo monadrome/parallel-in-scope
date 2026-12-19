@@ -314,7 +314,7 @@ Historical source: `proposal:P0001`.
 - The rejected ThrowingFunction is not reopened; map keeps the standard Function.
 
 Migration paths and user code are in docs/en/migration-v0.3.md and docs/zh/migration-v0.3.md.
-Executor-wait diagnostics are read through `ParRuntime.executorWaitReport()` (see
+Executor dependency diagnostics are read through `ParRuntime.executorDependencyReport()` (see
 [task-graph.md](task-graph.md)); it is a runtime diagnostic, not a business run handle.
 Queues are outside this mechanism change.
 

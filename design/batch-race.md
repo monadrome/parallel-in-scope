@@ -63,7 +63,7 @@ throwable is a `SubmissionException` whose cause is the executor's `RejectedExec
 
 The race reuses the prepared batch views, [token binding](cancellation-propagation.md), the
 refill driver, and [synchronous exit](synchronous-scope-exit.md). Like `map`, a nested race is an
-admission point of the [executor wait graph](task-graph.md#admission-points). Two boundaries change:
+admission point of the [executor dependency graph](task-graph.md#admission-points). Two boundaries change:
 
 - **Bind.** `CancellationToken.bindRace` binds a `QuorumRace` as the business outcome in place
   of `allAsList`/`successfulAsList`. The race subscribes to every view's pinned settle

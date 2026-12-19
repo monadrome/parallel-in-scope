@@ -63,7 +63,7 @@ public final class ParRuntime implements AutoCloseable {
     private final ImmutableMap<ParId, ExecutorRuntime> runtimes;
     private final ImmutableMap<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
     private final @Nullable ParId defaultId;
-    private final ExecutorWaitGraph executorWaits;
+    private final ExecutorDependencyGraph executorDependencies;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger activeAdmissions = new AtomicInteger();
     private final AtomicInteger activeBatches = new AtomicInteger();
@@ -117,7 +117,7 @@ public final class ParRuntime implements AutoCloseable {
         this.runtimes = builtRuntimes.build();
         this.runtimesByIdentity = ImmutableMap.copyOf(identityRuntimes);
         this.pars = builtPars.build();
-        this.executorWaits = new ExecutorWaitGraph(aliases.build(), announcements);
+        this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
     }
 
     /**
@@ -193,19 +193,19 @@ public final class ParRuntime implements AutoCloseable {
      * close. A nested batch, race or group adds dependencies from its caller's registered
      * executor to each selected executor, including combines and declared adopted producers.
      *
-     * <p>Read {@link ExecutorWaitReport#dependencies()} for all pairs or {@link
-     * ExecutorWaitReport#cyclicComponents()} for cycles. The runtime makes no starvation
+     * <p>Read {@link ExecutorDependencyReport#dependencies()} for all pairs or {@link
+     * ExecutorDependencyReport#cyclicComponents()} for cycles. The runtime makes no starvation
      * prediction and emits no cycle warning. The first read after a change analyzes the graph.
      *
      * @return the current immutable snapshot
      */
-    public ExecutorWaitReport executorWaitReport() {
-        return executorWaits.report();
+    public ExecutorDependencyReport executorDependencyReport() {
+        return executorDependencies.report();
     }
 
-    /** The runtime's executor waits-for graph, recorded at every nested admission. */
-    ExecutorWaitGraph executorWaits() {
-        return executorWaits;
+    /** The runtime's executor dependency graph, recorded at every nested admission. */
+    ExecutorDependencyGraph executorDependencies() {
+        return executorDependencies;
     }
 
     /** Returns the immutable id-to-entry topology; ids are the registration keys. */

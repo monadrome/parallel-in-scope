@@ -301,8 +301,19 @@ _EXECUTOR_DEPENDENCY_EXCEPTIONS = frozenset({
     )
 )
 
+# The three ExecutorWait*Test classes moved to ExecutorDependency*Test.
+# Their test methods and assertions move intact with the renamed Java symbols.
+_DEPENDENCY_REPORT_TEST_MOVES = frozenset(
+    (f"{_CORE_TESTS}ExecutorWait{suffix}Test.java", "V1", f"{_CORE_TESTS}ExecutorWait{suffix}Test.java")
+    for suffix in ("Admission", "Graph", "Report")
+) | frozenset({
+    # The empty-report case in ParRuntimeTest names the new result type.
+    (f"{_CORE_TESTS}ParRuntimeTest.java", "V2", "aFreshRuntimeReportsAnEmptyNonNullExecutorWaitReport"),
+})
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
-    _RELEASE_060_CONTRACT_RENAMES
+    _DEPENDENCY_REPORT_TEST_MOVES
+    | _RELEASE_060_CONTRACT_RENAMES
     | _WORKFLOW_SEPARATION_EXCEPTIONS
     | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS

@@ -234,7 +234,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
     <h2>诊断与运维</h2>
     <ul>
       <li><a href="#f24"><span class="fid">F24</span>生命周期与停机</a></li>
-      <li><a href="#f25"><span class="fid">F25</span>执行器等待报告</a></li>
+      <li><a href="#f25"><span class="fid">F25</span>执行器依赖报告</a></li>
       <li><a href="#f26"><span class="fid">F26</span>入队准入</a></li>
       <li><a href="#f29"><span class="fid">F29</span>运行规则与集成</a></li>
     </ul>
@@ -267,7 +267,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
     <a href="#f13"><strong>读结果、区分失败与取消</strong><span>ImmediateResult 与 fold</span></a>
     <a href="#f18"><strong>请求断开时停止工作</strong><span>cancelOn</span></a>
     <a href="#f24"><strong>安全停机</strong><span>close → awaitQuiescence → shutdown</span></a>
-    <a href="#f25"><strong>发现线程池互相等待</strong><span>executorWaitReport</span></a>
+    <a href="#f25"><strong>检查执行器依赖</strong><span>executorDependencyReport</span></a>
     <a href="#f31"><strong>测试超时路径</strong><span>注入 timeout，不注入时钟</span></a>
   </div>
   <ul class="links">
@@ -283,7 +283,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
 <section class="feat" id="f01" data-feature="F01 F02">
   <h3><span class="fid">F01 · F02</span>运行时与 Par 拓扑：<code>ParRuntime</code>、<code>Par</code>、<code>ParId</code></h3>
   <p>在应用的 composition root 用 <code>ParRuntime.builder()</code> 注册执行器：每个 <code>ParId</code> 绑定一个执行器，<code>build()</code> 之后拓扑不可变。<code>par(id)</code> 取得该 id 的 <code>Par</code> 条目，未注册的 id 会失败；<code>find(id)</code> 返回 <code>Optional&lt;Par&gt;</code>，<code>pars()</code> 列出全部条目，<code>defaultPar()</code> 返回默认条目。执行器是借用的，库从不关闭它们。库也不保存进程级实例：把运行时放在你自己的字段里，或把组件需要的 <code>Par</code> 条目显式传进去。</p>
-  <p><code>ParId.of(value)</code> 只在构造时校验一次：非 null、非空白，按原样使用（不 trim，不做大小写规范化），按值相等，适合声明为常量。它是逻辑查找键，不是资源身份：两个 id 可以有意共享同一个执行器，在执行器等待报告里它们是同一个节点。</p>
+  <p><code>ParId.of(value)</code> 只在构造时校验一次：非 null、非空白，按原样使用（不 trim，不做大小写规范化），按值相等，适合声明为常量。它是逻辑查找键，不是资源身份：两个 id 可以有意共享同一个执行器，在执行器依赖报告里它们是同一个节点。</p>
   <figure>
     <svg viewBox="0 0 640 170" role="img" aria-label="三个 ParId 绑定到两个执行器，http 与 api 共享 httpExecutor">
       <defs><marker id="ah-topo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
@@ -296,9 +296,9 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--border
       <line class="edge" x1="160" y1="83" x2="418" y2="104" marker-end="url(#ah-topo)"/>
       <line class="edge" x1="160" y1="133" x2="418" y2="113" marker-end="url(#ah-topo)"/>
       <text class="t-muted" x="290" y="24" text-anchor="middle">register(id, executor)</text>
-      <text class="t-muted" x="520" y="150" text-anchor="middle">等待报告中记作 {http, api}</text>
+      <text class="t-muted" x="520" y="150" text-anchor="middle">依赖报告中记作 {http, api}</text>
     </svg>
-    <figcaption>id 是查找键；物理池才是执行器。两个 id 指向同一个池时，单凭名称不会构成等待环。</figcaption>
+    <figcaption>id 是查找键；物理池才是执行器。两个 id 指向同一个池时，单凭名称不会构成依赖环。</figcaption>
   </figure>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>static final ParId DATABASE = ParId.of("database");
 static final ParId HTTP = ParId.of("http");
@@ -561,7 +561,7 @@ Profile profile = result.terminalValueOrThrow();</code></pre></div>
     <li>future 成功记为 <code>SUCCESS</code>；失败记为 <code>FAILED</code>，<code>FailureCause</code> 保留它自己的异常。</li>
     <li>周期调度的 future 不代表一次有限操作：静态类型为 <code>ListenableScheduledFuture</code> 的重载总是抛 <code>UnsupportedOperationException</code>；运行类型为 <code>RunnableScheduledFuture</code> 且 <code>isPeriodic()</code> 为 true 的 source 在修改草稿之前就被拒绝。</li>
     <li>组从不关闭 source 产生的值。需要在成功、失败或取消时自动关闭的资源，登记到 <code>ClosingFuture</code> 管道，再收养 <code>finishToFuture()</code>。</li>
-    <li><code>adopt(key, producerPar, future)</code> 声明由哪个注册执行器完成该 future，等待会进入<a href="#f25">执行器等待报告</a>；在 io 池上收养由 io 池完成的 future 就是自环。</li>
+    <li><code>adopt(key, producerPar, future)</code> 声明由哪个注册执行器完成该 future，生产方会进入<a href="#f25">执行器依赖报告</a>；在 io 池上收养由 io 池完成的 future 就是自环。</li>
   </ul>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskKey&lt;Profile&gt; profileKey = TaskKey.named("profile");
 TaskKey&lt;Orders&gt; ordersKey = TaskKey.named("orders");
@@ -888,11 +888,11 @@ try {
 </section>
 
 <section class="feat" id="f25" data-feature="F25">
-  <h3><span class="fid">F25</span>执行器等待报告：发现死锁风险</h3>
+  <h3><span class="fid">F25</span>执行器依赖报告：查看嵌套调用选择了哪些执行器</h3>
   <p>本节使用开发版 <code>0.7.0-SNAPSHOT</code>。示例只排除直接的 io → io 依赖。</p>
-  <p>池 A 上的任务嵌套调用 <code>map</code>、<code>mapAndCombine</code>、<code>raceK</code> 或 <code>runAll</code> 选用池 B，准入时就记录 A → B。用 <code>executorWaitReport().dependencies()</code> 查看所有依赖，用 <code>cyclicComponents()</code> 查看有环分量。运行时不会自动告警。依赖跨请求累积，任务可能从未执行。锁、直接提交和未声明生产方的 future 不在图中。</p>
+  <p>池 A 上的任务嵌套调用 <code>map</code>、<code>mapAndCombine</code>、<code>raceK</code> 或 <code>runAll</code> 选用池 B，准入时就记录 A → B。用 <code>executorDependencyReport().dependencies()</code> 查看所有依赖，用 <code>cyclicComponents()</code> 查看有环分量。运行时不会自动告警。依赖跨请求累积，任务可能从未执行。锁、直接提交和未声明生产方的 future 不在图中。</p>
   <figure>
-    <svg viewBox="0 0 660 210" role="img" aria-label="执行器等待图：io 与 cpu 互相等待成环，report 自环，http 与 api 指向 io 不成环">
+    <svg viewBox="0 0 660 210" role="img" aria-label="执行器依赖图：io 与 cpu 双向依赖成环，report 自环，http 与 api 指向 io 不成环">
       <defs>
         <marker id="ah-wait" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker>
         <marker id="ah-wait-fail" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ah-fail"/></marker>
@@ -917,7 +917,7 @@ try {
   <div class="code"><button type="button" class="copy">复制</button><pre><code>ParRuntime runtime = ParRuntime.builder().register(ParId.of("io"), ioPool).build();
 service.handleRequest();
 ParId io = ParId.of("io");
-assertThat(runtime.executorWaitReport().dependencies())
+assertThat(runtime.executorDependencyReport().dependencies())
     .noneMatch(edge -&gt; edge.from().contains(io) &amp;&amp; edge.to().contains(io));</code></pre></div>
   <p class="more">详见：<a href="../reference/diagnostics/#nested-observation">观测嵌套工作</a> · <a href="../reference/diagnostics/">诊断与观测</a></p>
 </section>
@@ -980,7 +980,7 @@ TaskBatchResult&lt;String&gt; batch = databasePar.map(ids, id -&gt; {
 
 <section class="feat" id="f31" data-feature="F31">
   <h3><span class="fid">F31</span>测试使用本库的代码</h3>
-  <p>库没有可注入的时钟，这是有意的设计。超时路径仍可以确定性地测试：把 <code>BatchOptions</code> 作为组件配置注入，测试传几十毫秒；桩用 <code>Checkpoints.checkAwait(new CountDownLatch(1))</code> 阻塞到被中断，不用 <code>Thread.sleep</code>；断言终止类型（<code>TaskTermination.Kind.CANCELLED</code>，需要归因时再断言 <code>CancellationReason.Kind.DEADLINE_EXCEEDED</code>）或回退值，不断言耗时。要断言 <code>executionExitConfirmed()</code> 时加上 <code>.closeGrace(Duration.ofSeconds(1))</code>。读取 <code>Checkpoints.remaining()</code> 的逻辑放在自己的小接口后面。只消费结果的代码不需要运行时，直接构造 <code>ImmediateResult</code>。线程池互等用专用运行时上的<a href="#f25">等待报告</a>断言。</p>
+  <p>库没有可注入的时钟，这是有意的设计。超时路径仍可以确定性地测试：把 <code>BatchOptions</code> 作为组件配置注入，测试传几十毫秒；桩用 <code>Checkpoints.checkAwait(new CountDownLatch(1))</code> 阻塞到被中断，不用 <code>Thread.sleep</code>；断言终止类型（<code>TaskTermination.Kind.CANCELLED</code>，需要归因时再断言 <code>CancellationReason.Kind.DEADLINE_EXCEEDED</code>）或回退值，不断言耗时。要断言 <code>executionExitConfirmed()</code> 时加上 <code>.closeGrace(Duration.ofSeconds(1))</code>。读取 <code>Checkpoints.remaining()</code> 的逻辑放在自己的小接口后面。只消费结果的代码不需要运行时，直接构造 <code>ImmediateResult</code>。线程池互等用专用运行时上的<a href="#f25">依赖报告</a>断言。</p>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>@Test
 void fallsBackWhenTheClientHangs() throws ExecutionException {
     PriceClient hanging = sku -&gt; {

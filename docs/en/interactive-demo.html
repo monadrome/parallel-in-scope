@@ -125,7 +125,7 @@ footer { color: var(--muted); font-size: 13px; text-align: center; padding: 20px
 <h1>parallel-in-scope interactive demo</h1>
 <p class="lead">Explore parallel-in-scope 0.6.0 with synchronous batches and one-shot groups on
 borrowed executors, deadlines, fail-fast and await-all joins, request cancellation, frozen results,
-execution exit, executor wait cycles, queue admission, and context propagation. Each section pairs a
+execution exit, executor dependency cycles, queue admission, and context propagation. Each section pairs a
 simulation with the Java you would write. The library is <code>io.github.monadrome:parallel-in-scope</code>;
 the <a href="quickstart/">quickstart</a> shows the dependency and a first runnable example.</p>
 <div class="banner" role="note"><strong>Simulation, not the library.</strong> Every animation on this page is a
@@ -160,7 +160,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
     <li><a href="#batch"><span class="fid">F22</span>Execution exit and bounded cleanup</a></li>
     <li><a href="#results"><span class="fid">F23</span>Exit observations: <code>TaskExitObservation</code></a></li>
     <li><a href="#runtime"><span class="fid">F24</span>Runtime lifecycle and shutdown</a></li>
-    <li><a href="#wait-report"><span class="fid">F25</span>Executor wait report</a></li>
+    <li><a href="#wait-report"><span class="fid">F25</span>Executor dependency report</a></li>
     <li><a href="#queue"><span class="fid">F26</span>Executor queue admission</a></li>
     <li><a href="#context"><span class="fid">F27</span>Context propagation (TTL) and context executors</a></li>
     <li><a href="#results"><span class="fid">F28</span>Guava and <code>CompletableFuture</code> interop</a></li>
@@ -363,8 +363,8 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       cancellation. A successful future reads <code>SUCCESS</code>, a failed one <code>FAILED</code> with its own
       throwable. Nothing is submitted and no TTL context is replayed for an adopted member. The group never closes a
       source's value: register resources with a <code>ClosingFuture</code> pipeline and adopt
-      <code>finishToFuture()</code>. <code>adopt(key, producerPar, future)</code> records an executor wait for the pool
-      that completes the future.</li>
+      <code>finishToFuture()</code>. <code>adopt(key, producerPar, future)</code> records a dependency on the declared producer
+      even if the future has already completed.</li>
       <li><strong>Periodic futures</strong> are rejected: an <code>adopt</code> call typed with
       <code>ListenableScheduledFuture</code> always throws <code>UnsupportedOperationException</code>, and a runtime
       <code>RunnableScheduledFuture</code> whose <code>isPeriodic()</code> is true is rejected before the draft changes.</li>
@@ -596,10 +596,10 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
   <p class="docs">Docs: <a href="user-guide/#integration-recipes">Integration recipes</a> (MDC, direct callbacks, OpenTelemetry)</p>
 </section>
 
-<!-- (e) Executor wait report -->
+<!-- (e) Executor dependency report -->
 <section class="card" id="wait-report" data-feature="F25 F02" aria-labelledby="wait-h">
   <h2 id="wait-h">8. Executor dependencies in nested calls</h2>
-  <div class="tags"><span class="tag">F25 executorWaitReport</span><span class="tag">F02 ParId vs pool</span></div>
+  <div class="tags"><span class="tag">F25 executorDependencyReport</span><span class="tag">F02 ParId vs pool</span></div>
   <p class="note">This section uses the development build <code>0.7.0-SNAPSHOT</code>. The <code>dependencies()</code> accessor is unavailable in 0.6.0.</p>
   <p>A task on executor A that selects B in a nested <code>map</code>, <code>mapAndCombine</code>,
   <code>raceK</code> or <code>runAll</code> adds the dependency A → B at admission.
@@ -622,11 +622,11 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
   </div>
   <div class="grid2">
     <div>
-      <svg id="w-svg" viewBox="0 0 460 270" width="100%" role="img" aria-label="Executor wait graph"></svg>
+      <svg id="w-svg" viewBox="0 0 460 270" width="100%" role="img" aria-label="Executor dependency graph"></svg>
       <p class="note">Try a call to the cached pool. Its direct handoff still contributes an edge.</p>
     </div>
     <div>
-      <table class="kv" id="w-table" aria-label="Wait report"></table>
+      <table class="kv" id="w-table" aria-label="Dependency report"></table>
       <div class="log" id="w-log" aria-live="polite"></div>
     </div>
   </div>
@@ -643,7 +643,7 @@ ParRuntime runtime = ParRuntime.builder()
 // This service disallows a direct io → io dependency.
 service.handleRequest();
 ParId io = ParId.of("io");
-assertThat(runtime.executorWaitReport().dependencies())
+assertThat(runtime.executorDependencyReport().dependencies())
     .noneMatch(edge -&gt; edge.from().contains(io) &amp;&amp; edge.to().contains(io));</code></pre>
   <p class="note">Dependencies accumulate across requests. A cycle can include work that never ran.
   Inspect <code>dependencies()</code> for all edges. The runtime emits no cycle warning.
@@ -1800,7 +1800,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
     reset();
   })();
 
-  /* ---------- 8. Executor wait report ---------- */
+  /* ---------- 8. Executor dependency report ---------- */
   (function waitReport() {
     var POOLS = [
       { id: "ioPool", ids: ["io", "http"], x: 100, y: 80 },

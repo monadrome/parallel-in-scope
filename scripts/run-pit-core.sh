@@ -95,7 +95,7 @@ pit_timeout_factor="${PIT_TIMEOUT_FACTOR:-1.25}"
 batch_classes() {
   case "$1" in
     A)
-      printf '%s' "$package.TaskId*,$package.ParId*,$package.TaskKey*,$package.TaskTermination*,$package.FailureCause*,$package.CancellationReason*,$package.ScopeTermination*,$package.JoinPolicy*,$package.ResultObjects*,$package.ExecutionPhase,$package.UnitSpec*,$package.Validation*,$package.BatchOptions*,$package.TaskOptions*,$package.ImmediateResult*,$package.TaskObservation*,$package.ExecutorWaitReport*,$package.ParRuntimeSnapshot*,$package.ExecutorIdentity*"
+      printf '%s' "$package.TaskId*,$package.ParId*,$package.TaskKey*,$package.TaskTermination*,$package.FailureCause*,$package.CancellationReason*,$package.ScopeTermination*,$package.JoinPolicy*,$package.ResultObjects*,$package.ExecutionPhase,$package.UnitSpec*,$package.Validation*,$package.BatchOptions*,$package.TaskOptions*,$package.ImmediateResult*,$package.TaskObservation*,$package.ExecutorDependencyReport*,$package.ParRuntimeSnapshot*,$package.ExecutorIdentity*"
       ;;
     B)
       printf '%s' "$package.CancellationToken*,$package.Deadlines*,$package.LeanCancellationException*,$package.TokenOutcomes*,$package.ExecutionRecord*,$package.ExecutionExitTracker*,$package.ExecutionPhaseHintFuture*,$package.TaskFuture,$package.TaskExitObservation*,$package.ExecutionState*,$package.CheckpointCancellation*"
@@ -107,7 +107,7 @@ batch_classes() {
       printf '%s' "$package.Par,$package.Par\$1,$package.ParRuntime*,$package.SlidingWindowSubmitter*,$package.TaskSubmissions*,$package.SubmissionException*"
       ;;
     E)
-      printf '%s' "$package.Task,$package.ContextExecutors*,$package.TaskExecutionContext*,$package.ScopedCallable*,$package.FutureInspector*,$package.ExecutorRuntime*,$package.ExecutorWaitGraph*"
+      printf '%s' "$package.Task,$package.ContextExecutors*,$package.TaskExecutionContext*,$package.ScopedCallable*,$package.FutureInspector*,$package.ExecutorRuntime*,$package.ExecutorDependencyGraph*"
       ;;
   esac
 }

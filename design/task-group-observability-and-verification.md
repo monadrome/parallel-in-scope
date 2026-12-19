@@ -1,6 +1,6 @@
 # TaskGroup Design Contract: Observability and Concurrency Invariants
 
-> This document constrains TaskGroup observation snapshots, executor-wait rules, and the group's
+> This document constrains TaskGroup observation snapshots, executor dependency rules, and the group's
 > concurrency invariants.
 
 ## 10. Task observation and Group telemetry
@@ -53,13 +53,13 @@ group-level completion Future and Guava callback forms were deleted together wit
 synchronous exit — synchronous return makes "observe terminality before consuming" a structural
 guarantee, so callback semantics are no longer needed.
 
-## 11. Executor-wait rules <a id="group-waits"></a>
+## 11. Executor dependencies <a id="group-waits"></a>
 
-The contract of the executor wait graph (nodes, wait recording, detection and reporting of
+The contract of the executor dependency graph (nodes, dependency recording, detection and reporting of
 cyclic strongly connected components, diagnostic publication) is in
 [task-graph.md](task-graph.md). This section constrains only the Group side.
 
-Group membership is not a wait relationship:
+Group membership alone adds no edges.
 
 ```text
 group
@@ -78,18 +78,17 @@ fake-group-batch -> A/B/C
 
 Rules:
 
-- one `runAll`'s waits are installed as **one set**: when created inside a scoped task, the
+- one `runAll` publishes its dependencies as **one set**. Inside a scoped task, the
   structural caller depends on all selected executors, including the combine and any
   declared producers. A top-level call records nothing.
-- no waits MUST be recorded between members, or between members and the combine, and no group
-  node MUST be fabricated; the groupId/memberName membership is written only into Group
-  telemetry;
+- the graph MUST NOT add edges between members or from members to the combine. It MUST NOT
+  invent a group node. Only Group telemetry records groupId/memberName membership.
 - when a member callable calls `Par.map()` inside, the existing
-  `TaskExecutionContext.current()` makes that Batch the member's real structural child, and the
-  member's executor waits on that Batch's executor;
+  `TaskExecutionContext.current()` makes that Batch the member's real structural child, and
+  the member's assigned executor is the source of the dependency on the Batch executor.
 - members on the same physical executor produce no self-loop merely for
   being in the same group;
-- a Group whose preparation fails MUST NOT record any waits;
+- a Group whose preparation fails MUST NOT record any dependencies;
 - recording MUST NOT change the Group's submission, cancellation, deadline, or
   results.
 

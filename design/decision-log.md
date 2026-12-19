@@ -26,7 +26,7 @@ ADR named here, so this log does not repeat them.
 | `proposal:P0001` request cancellation input (`cancelOn`) | [cancellation-propagation.md](cancellation-propagation.md#explicit-request-cancellation-inputs) |
 | `proposal:P0025` internal cancellation token | [cancellation-propagation.md](cancellation-propagation.md#token-kernel-type) |
 | `proposal:P0025` `TaskType` as a workload-fit diagnostic | [Screening history](#workload-screening) and [removal](../adr/0016-remove-tasktype-and-workload-fit-screening.md) |
-| `proposal:P0026` runtime executor wait graph | [task-graph.md](task-graph.md) (rejected: request scope, static queries and policy switch, enumerating all cycles, aging by time, refusing on a cycle) |
+| `proposal:P0026` runtime executor dependency graph | [task-graph.md](task-graph.md) (rejected: request scope, static queries and policy switch, enumerating all cycles, aging by time, refusing on a cycle) |
 | `proposal:P0039` TaskId closed hierarchy | [task-identity.md](task-identity.md) (rejected: phantom tags + Kind enum, value-only single class, two independent top-level classes) |
 | `proposal:P0033` adopted future members | [task-group-adopted-futures.md](task-group-adopted-futures.md) |
 | `proposal:P0034` checkpoint cancellation acknowledgement | [interruption-contract.md](interruption-contract.md#per-role-rules), [synchronous-scope-exit.md](synchronous-scope-exit.md#interruption-and-bounded-cleanup) |
@@ -436,7 +436,7 @@ Rejected alternatives:
 ### Listener SPIs removed (v0.3)
 
 `TaskListener` and `DeadlockDetectionListener` were removed; observations are returned as frozen
-data and executor waits are read from `ParRuntime.executorWaitReport()`
+data and executor dependencies are read from `ParRuntime.executorDependencyReport()`
 ([task-graph.md](task-graph.md)).
 
 - Push listeners were rejected because one record had two delivery points with different
@@ -558,7 +558,7 @@ interval apart showed every worker busy, queued work, and no completions. Reason
 
 - It watched work the library does not run. Its target was direct `execute` submissions, which
   record no wait; work admitted through `Par`, `TaskGroup`, and `TaskBatch` already has the exact
-  executor wait graph ([task-graph.md](task-graph.md)).
+  executor dependency graph ([task-graph.md](task-graph.md)).
 - Executor metrics (Micrometer's `ExecutorServiceMetrics`, JMX, APM agents) export the same counters
   continuously and with alerting. The scope published only at close, so it could not alert on a
   request that never returned.
@@ -595,7 +595,7 @@ request) is harvested into this entry and the graveyard.
 - A synchronous scope has no outside observer: `map`/`runAll` return on the calling thread at
   settlement, so frozen terminal observations already answer "what happened", and a live stream
   only serves the asynchronous-watcher shape the library removes by design.
-- Existing observation layers cover the real needs: terminal snapshots, the executor wait graph,
+- Existing observation layers cover the real needs: terminal snapshots, the executor dependency graph,
   and checkpoint cancellation acknowledgement, with pool-level no-progress left to executor
   metrics. A progress stream would be another mechanism needing subscription, replay, overflow,
   and observer-executor contracts.
@@ -629,7 +629,7 @@ The remaining verification tasks are in [measurement questions](../verification/
   A direct handoff pool can grow or reject when no worker is waiting. It loses selective
   bypass on a shared queue. A historical wait cycle cannot establish a live stall, and a
   future sibling failure can release a wait after the last offer. Keep the
-  [wait report](task-graph.md) diagnostic and the [batch window](sliding-window-refill.md)
+  [dependency report](task-graph.md) diagnostic and the [batch window](sliding-window-refill.md)
   independent of queue admission.
 
 - The queue boundary is held by [ADR 0013](../adr/0013-standalone-blocking-queues-artifact.md)

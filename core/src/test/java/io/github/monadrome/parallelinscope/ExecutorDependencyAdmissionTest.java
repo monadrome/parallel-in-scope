@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /** Dependencies observed by the runtime across nested public calls. */
-class ExecutorWaitAdmissionTest {
+class ExecutorDependencyAdmissionTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     private final List<ExecutorService> pools = new ArrayList<>();
@@ -83,8 +83,8 @@ class ExecutorWaitAdmissionTest {
 
         runtime.par(ParId.of("io")).map(Arrays.asList(1, 2), value -> value, BatchOptions.timeout("top", TIMEOUT));
 
-        assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
-        assertThat(runtime.executorWaitReport().dependencies()).isEmpty();
+        assertThat(runtime.executorDependencyReport().cyclicComponents()).isEmpty();
+        assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
     }
 
     @Test
@@ -93,14 +93,17 @@ class ExecutorWaitAdmissionTest {
 
         assertThat(nested(runtime, "io", "io")).containsExactly(2, 3);
 
-        List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
+        List<ExecutorDependencyReport.Component> cycles =
+                runtime.executorDependencyReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).cycle()).containsExactlyElementsOf(ids("io"));
         assertThat(cycles.get(0).toString()).isEqualTo("Component[members=1, cycle=1]");
-        assertThat(runtime.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
-            assertThat(edge.from()).containsExactly(ParId.of("io"));
-            assertThat(edge.to()).isEqualTo(edge.from());
-        });
+        assertThat(runtime.executorDependencyReport().dependencies())
+                .singleElement()
+                .satisfies(edge -> {
+                    assertThat(edge.from()).containsExactly(ParId.of("io"));
+                    assertThat(edge.to()).isEqualTo(edge.from());
+                });
     }
 
     @Test
@@ -109,8 +112,8 @@ class ExecutorWaitAdmissionTest {
 
         assertThat(nested(runtime, "direct", "direct")).containsExactly(2, 3);
 
-        assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(1);
-        assertThat(runtime.executorWaitReport().dependencies()).hasSize(1);
+        assertThat(runtime.executorDependencyReport().cyclicComponents()).hasSize(1);
+        assertThat(runtime.executorDependencyReport().dependencies()).hasSize(1);
     }
 
     @Test
@@ -118,10 +121,11 @@ class ExecutorWaitAdmissionTest {
         ParRuntime runtime = runtime("a", buffering(), "b", buffering());
 
         nested(runtime, "a", "b");
-        assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(runtime.executorDependencyReport().cyclicComponents()).isEmpty();
         nested(runtime, "b", "a");
 
-        List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
+        List<ExecutorDependencyReport.Component> cycles =
+                runtime.executorDependencyReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).members()).containsExactlyElementsOf(ids("a", "b"));
     }
@@ -142,7 +146,8 @@ class ExecutorWaitAdmissionTest {
 
         assertThat(outer.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(7);
 
-        List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
+        List<ExecutorDependencyReport.Component> cycles =
+                runtime.executorDependencyReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).cycle()).containsExactlyElementsOf(ids("io"));
     }
@@ -166,7 +171,8 @@ class ExecutorWaitAdmissionTest {
                 .valuesOrThrow();
 
         assertThat(totals).containsExactly(2);
-        List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
+        List<ExecutorDependencyReport.Component> cycles =
+                runtime.executorDependencyReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).cycle()).containsExactlyElementsOf(ids("caller"));
     }
@@ -190,13 +196,14 @@ class ExecutorWaitAdmissionTest {
                         BatchOptions.timeout("outer", TIMEOUT))
                 .valuesOrThrow();
         assertThat(sums).containsExactly(3);
-        assertThat(runtime.executorWaitReport().cyclicComponents()).hasSize(1);
-        assertThat(runtime.executorWaitReport().cyclicComponents().get(0).cycle())
+        assertThat(runtime.executorDependencyReport().cyclicComponents()).hasSize(1);
+        assertThat(runtime.executorDependencyReport().cyclicComponents().get(0).cycle())
                 .containsExactlyElementsOf(ids("caller"));
 
         nested(runtime, "members", "caller");
         nested(runtime, "combine", "caller");
-        List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
+        List<ExecutorDependencyReport.Component> cycles =
+                runtime.executorDependencyReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).members()).containsExactlyElementsOf(ids("caller", "members", "combine"));
     }
@@ -211,8 +218,8 @@ class ExecutorWaitAdmissionTest {
                 .runAll();
 
         TerminationAssertions.assertScopeSucceeded(result.termination());
-        assertThat(runtime.executorWaitReport().cyclicComponents()).isEmpty();
-        assertThat(runtime.executorWaitReport().dependencies()).isEmpty();
+        assertThat(runtime.executorDependencyReport().cyclicComponents()).isEmpty();
+        assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
     }
 
     @Test
@@ -236,14 +243,16 @@ class ExecutorWaitAdmissionTest {
                         BatchOptions.timeout("outer", TIMEOUT))
                 .valuesOrThrow();
 
-        assertThat(outer.executorWaitReport().dependencies()).isEmpty();
-        assertThat(inner.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
-            assertThat(edge.from()).containsExactly(ParId.of("inner"));
-            assertThat(edge.to()).containsExactly(ParId.of("inner"));
-        });
-        assertThat(outer.executorWaitReport().cyclicComponents()).isEmpty();
-        assertThat(inner.executorWaitReport().cyclicComponents()).hasSize(1);
-        assertThat(inner.executorWaitReport().cyclicComponents().get(0).cycle())
+        assertThat(outer.executorDependencyReport().dependencies()).isEmpty();
+        assertThat(inner.executorDependencyReport().dependencies())
+                .singleElement()
+                .satisfies(edge -> {
+                    assertThat(edge.from()).containsExactly(ParId.of("inner"));
+                    assertThat(edge.to()).containsExactly(ParId.of("inner"));
+                });
+        assertThat(outer.executorDependencyReport().cyclicComponents()).isEmpty();
+        assertThat(inner.executorDependencyReport().cyclicComponents()).hasSize(1);
+        assertThat(inner.executorDependencyReport().cyclicComponents().get(0).cycle())
                 .containsExactlyElementsOf(ids("inner"));
     }
 
@@ -264,12 +273,14 @@ class ExecutorWaitAdmissionTest {
                 .valuesOrThrow();
 
         assertThat(values).containsExactly(1);
-        assertThat(outer.executorWaitReport().dependencies()).isEmpty();
-        assertThat(inner.executorWaitReport().dependencies()).singleElement().satisfies(edge -> {
-            assertThat(edge.from()).containsExactly(ParId.of("caller"));
-            assertThat(edge.to()).containsExactly(ParId.of("target"));
-        });
-        assertThat(inner.executorWaitReport().cyclicComponents()).isEmpty();
+        assertThat(outer.executorDependencyReport().dependencies()).isEmpty();
+        assertThat(inner.executorDependencyReport().dependencies())
+                .singleElement()
+                .satisfies(edge -> {
+                    assertThat(edge.from()).containsExactly(ParId.of("caller"));
+                    assertThat(edge.to()).containsExactly(ParId.of("target"));
+                });
+        assertThat(inner.executorDependencyReport().cyclicComponents()).isEmpty();
     }
 
     @Test
@@ -279,7 +290,8 @@ class ExecutorWaitAdmissionTest {
 
         nested(runtime, "orders", "billing");
 
-        List<ExecutorWaitReport.Component> cycles = runtime.executorWaitReport().cyclicComponents();
+        List<ExecutorDependencyReport.Component> cycles =
+                runtime.executorDependencyReport().cyclicComponents();
         assertThat(cycles).hasSize(1);
         assertThat(cycles.get(0).cycle()).containsExactly(ImmutableSet.of(ParId.of("orders"), ParId.of("billing")));
     }
@@ -294,9 +306,9 @@ class ExecutorWaitAdmissionTest {
                 .announcements(announcements::add)
                 .build()) {
             assertThat(nested(runtime, "direct", "direct")).containsExactly(2, 3);
-            ExecutorWaitReport snapshot = runtime.executorWaitReport();
+            ExecutorDependencyReport snapshot = runtime.executorDependencyReport();
             runtime.close();
-            assertThat(runtime.executorWaitReport()).isSameAs(snapshot);
+            assertThat(runtime.executorDependencyReport()).isSameAs(snapshot);
             assertThat(snapshot.dependencies()).hasSize(1);
             assertThat(snapshot.cyclicComponents()).hasSize(1);
             assertThat(announcements).isEmpty();
@@ -326,12 +338,12 @@ class ExecutorWaitAdmissionTest {
 
         assertThat(outcomes).containsExactly(false);
         assertThat(combines).hasValue(0);
-        ExecutorWaitReport snapshot = runtime.executorWaitReport();
+        ExecutorDependencyReport snapshot = runtime.executorDependencyReport();
         assertThat(snapshot.dependencies())
-                .extracting(ExecutorWaitReport.Dependency::from)
+                .extracting(ExecutorDependencyReport.Dependency::from)
                 .containsOnly(ImmutableSet.of(ParId.of("caller")));
         assertThat(snapshot.dependencies())
-                .extracting(ExecutorWaitReport.Dependency::to)
+                .extracting(ExecutorDependencyReport.Dependency::to)
                 .containsExactlyInAnyOrderElementsOf(ids("caller", "batch"));
         assertThat(snapshot.cyclicComponents())
                 .singleElement()
@@ -350,6 +362,6 @@ class ExecutorWaitAdmissionTest {
         ParRuntime runtime = runtime("pool", pool);
 
         assertThat(nested(runtime, "pool", "pool")).containsExactly(2, 3);
-        assertThat(runtime.executorWaitReport().dependencies()).hasSize(1);
+        assertThat(runtime.executorDependencyReport().dependencies()).hasSize(1);
     }
 }

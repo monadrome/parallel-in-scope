@@ -99,7 +99,7 @@ public interface GroupStart {
      * successful group waits until its deadline and then cancels the loop. Keep the scheduler
      * application-owned and structure each tick as its own group instead.
      *
-     * <p>An unattributed source records no executor wait. Use {@link #adopt(TaskKey, Par,
+     * <p>An unattributed source adds no executor dependency. Use {@link #adopt(TaskKey, Par,
      * ListenableFuture)} when a registered executor completes the source.
      *
      * @throws NullPointerException if any argument is null
@@ -134,8 +134,8 @@ public interface GroupStart {
 
     /**
      * Declares the first member as an adopted future completed by work on {@code producer}'s
-     * registered executor. The attribution feeds only the runtime's executor wait report: a nested
-     * group records the selected producer even if the source has already completed.
+     * registered executor. Only the {@link ParRuntime#executorDependencyReport() dependency report}
+     * uses this attribution. A nested group records the producer even for a completed source.
      * It never submits, wraps, or reroutes work. Declare a producer only when that executor
      * completes the source. A wrong attribution records a wrong dependency. The source must
      * satisfy the same finite-operation rule as {@link #adopt(TaskKey, ListenableFuture)}; in
