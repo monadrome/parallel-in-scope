@@ -78,6 +78,20 @@ def preflight(base, direct, ff, ci_range):
         run("script tests", ["-m", "unittest", "discover", "-s", "scripts", "-t", "scripts"])
 
 
+def comparison_base(head, base, ci_range):
+    if ci_range and os.environ.get("GITHUB_EVENT_NAME") == "push":
+        base = os.environ.get("PREVIOUS_HEAD", "")
+        if not base.strip("0"):
+            raise ValueError("missing previous push tip")
+    if base:
+        base = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}")
+    else:
+        base = git("merge-base", head, BASELINE["upstreamRef"])
+        if ci_range and base == head:
+            base = git("rev-parse", "HEAD^")
+    return base
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
@@ -107,16 +121,7 @@ def main():
             args.direct = args.direct or bool(base)
         if git("status", "--porcelain", "--untracked-files=normal"):
             raise ValueError("commit or set aside local changes before running preflight")
-        if args.ci_range and os.environ.get("GITHUB_EVENT_NAME") == "push":
-            base = os.environ.get("PREVIOUS_HEAD", "")
-            if not base.strip("0"):
-                raise ValueError("missing previous push tip")
-        if base:
-            base = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}")
-        else:
-            base = git("merge-base", head, BASELINE["upstreamRef"])
-            if args.ci_range and base == head:
-                base = git("rev-parse", "HEAD^")
+        base = comparison_base(head, base, args.ci_range)
         print(f"Static preflight {base}..{head}", flush=True)
         preflight(base, args.direct, args.ff, args.ci_range)
         if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=normal"):
