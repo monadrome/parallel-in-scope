@@ -151,7 +151,10 @@ Run [route-specific commands](contributing/commands.md) from the repository root
 ## Independent Review
 
 Before delivery, someone other than the author reviews every nonempty diff including metadata.
-Agent authors require a different model family. For code, run refactoring review first.
+Agent authors require a different model family unless the maintainer has authorized a
+fallback when reviewers are unavailable. Honor standing approval without asking again.
+Keep reviewers in fresh read-only sessions and preserve review strength and coverage.
+For code, run refactoring review first.
 Block failed, timed-out or unreadable reviews. Fix confirmed findings in follow-up commits
 and re-review.
 
