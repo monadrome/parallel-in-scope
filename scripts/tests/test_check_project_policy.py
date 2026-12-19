@@ -48,6 +48,8 @@ class ProjectPolicyTest(unittest.TestCase):
             (".github/workflows/snapshot.yml", "steps.deploy.outcome", "steps.gate.outcome", "snapshot"),
             ("docs/en/user-guide.md", 'id="quickstart"', 'id="lost"', "missing quickstart"),
             ("docs/zh/user-guide.md", 'id="quickstart"', 'id="lost"', "missing quickstart"),
+            ("docs/en/quickstart/index.html", "#quickstart", "#lost", "missing quickstart redirect"),
+            ("docs/zh/quickstart/index.html", "#quickstart", "#lost", "missing quickstart redirect"),
             ("mkdocs/mkdocs.yml", "locale: zh", "locale: lost", "Chinese builds"),
             ("scripts/run-pit-core.sh", "VOID_METHOD_CALLS", "REMOVED", "PIT"),
             ("verification/spotbugs-exclude.xml", "<Class name=", "<Type name=", "SpotBugs"),
@@ -67,6 +69,23 @@ class ProjectPolicyTest(unittest.TestCase):
                     errors = [*project["build_errors"](branch), *project["ci_errors"](branch),
                               *project["site_errors"](), *project["verification_errors"]()]
                 self.assertIn(message, "\n".join(errors))
+
+    def test_hidden_quickstart(self):
+        read = project["read"]
+        for lang in ("en", "zh"):
+            guide = f"docs/{lang}/user-guide.md"
+            text = read(guide)
+            start = text.index("## ")
+            end = text.index("\n## ", start)
+            section = text[start:end]
+            for hidden in ("<!--\n" + section + "-->", "~~~~\n" + section + "~~~~",
+                           section.replace("```java", "<!--\n```java") + "-->"):
+                with self.subTest(guide=guide, hidden=hidden[:12]):
+                    def altered(path):
+                        return text[:start] + hidden + text[end:] if path == guide else read(path)
+
+                    with patch.dict(project["main"].__globals__, read=altered):
+                        self.assertIn(f"{guide}: missing quickstart section", list(project["site_errors"]()))
 
     def test_checkout_and_audit_inputs(self):
         root = project["ROOT"] / ".github/workflows"

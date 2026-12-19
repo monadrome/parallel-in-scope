@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import xml.etree.ElementTree as ET
 
+from guide_examples import JAVA_BLOCK, quickstart_example
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "verification/adopt-compile-contract"
@@ -144,10 +145,10 @@ class StageProbe {
 def verify_recipes(directory: Path, classpath: str) -> None:
     for lang in ("en", "zh"):
         guide = (ROOT / "docs" / lang / "user-guide.md").read_text(encoding="utf-8")
-        section = guide.split('<a id="quickstart"></a>', 1)[1].split("\n## ", 1)[0]
-        java = re.compile(r"(?ms)^```java\s*\n(.*?)^```[ \t]*$")
-        quickstart, = java.findall(section)
-        bridge, = [body for body in java.findall(guide) if "public final class MdcBridge" in body]
+        quickstart = quickstart_example(guide)
+        if not quickstart:
+            raise ValueError(f"{lang}/user-guide.md needs one visible Java quickstart example")
+        bridge, = [body for body in JAVA_BLOCK.findall(guide) if "public final class MdcBridge" in body]
         source = directory / "Quickstart.java"
         source.write_text("""import io.github.monadrome.parallelinscope.*;
 import java.time.Duration;
