@@ -3,6 +3,7 @@ package integrations.app;
 import io.github.monadrome.parallelinscope.ImmediateResult;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -56,6 +57,13 @@ public final class QuoteApplication {
             for (int round = 1; round <= 3; round++) {
                 print("pricing down, round " + round, service.quoteAll("web", skus), breaker);
             }
+            context.getBean(MeterRegistry.class).getMeters().forEach(meter -> {
+                meter.measure().forEach(sample -> {
+                    if (sample.getValue() > 0) {
+                        System.out.println(meter.getId() + " = " + sample.getValue());
+                    }
+                });
+            });
         }
     }
 

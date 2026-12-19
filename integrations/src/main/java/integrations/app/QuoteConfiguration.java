@@ -10,6 +10,8 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryRegistry;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
@@ -105,8 +107,16 @@ public class QuoteConfiguration {
         return new SentinelFlowRules(rules);
     }
 
+    /** Local counters for this application context. */
+    @Bean
+    public SimpleMeterRegistry quoteRegistry() {
+        return new SimpleMeterRegistry();
+    }
+
     /**
      * Creates the quote service.
+     *
+     * @param registry application-owned registry
      *
      * @param runtime the runtime
      * @param pricing the pricing client
@@ -118,12 +128,13 @@ public class QuoteConfiguration {
      */
     @Bean
     public QuoteService quoteService(
+            MeterRegistry registry,
             ParRuntime runtime,
             PricingClient pricing,
             InventoryClient inventory,
             CircuitBreaker pricingCircuitBreaker,
             Retry pricingRetry,
             SentinelFlowRules sentinelFlowRules) {
-        return new QuoteService(runtime, pricing, inventory, pricingCircuitBreaker, pricingRetry);
+        return new QuoteService(runtime, pricing, inventory, pricingCircuitBreaker, pricingRetry, registry);
     }
 }
