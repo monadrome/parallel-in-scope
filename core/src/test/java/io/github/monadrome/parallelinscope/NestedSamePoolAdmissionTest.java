@@ -11,6 +11,8 @@ import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -88,6 +90,47 @@ class NestedSamePoolAdmissionTest {
         assertThat(reason).isNotNull();
         assertThat(reason.kind()).isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);
         assertThat(par.runtime().executorWaitReport().cyclicComponents()).hasSize(1);
+    }
+
+    @Test
+    void childDeadlineExpiresWhileTheChildIsQueuedAndTheParentCanStillReturn() throws Exception {
+        ManualClock clock = new ManualClock();
+        ArrayBlockingQueue<Runnable> queue = new ArrayBlockingQueue<>(1);
+        ExecutorService worker = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, queue);
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        pools.add(worker);
+        pools.add(caller);
+        ParId id = ParId.of("shared");
+        ParRuntime runtime = ParRuntime.builder()
+                .register(id, worker)
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
+                .build();
+        runtimes.add(runtime);
+        Par par = runtime.par(id);
+        Future<TaskBatchResult<Integer>> parent = caller.submit(() -> par.map(
+                        Collections.singletonList(1),
+                        value -> par.map(
+                                Collections.singletonList(value),
+                                item -> item + 1,
+                                BatchOptions.timeout("child", DEADLINE)),
+                        BatchOptions.timeout("parent", DEADLINE.multipliedBy(2)))
+                .valuesOrThrow()
+                .get(0));
+
+        // Only the child goes through the queue. The parent holds the sole worker.
+        await().atMost(EXIT_WAIT).until(() -> !queue.isEmpty());
+        assertThat(parent.isDone()).isFalse();
+        clock.advance(DEADLINE);
+
+        TaskBatchResult<Integer> result = parent.get(EXIT_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        assertThat(result.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
+        CancellationReason reason = result.termination().cancellationReason();
+        assertThat(reason).isNotNull();
+        assertThat(reason.kind()).isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);
+        assertThat(result.completions())
+                .singleElement()
+                .satisfies(exit -> assertThat(exit.startTimeNanos()).isZero());
     }
 
     @Test
