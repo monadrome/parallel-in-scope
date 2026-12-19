@@ -106,9 +106,10 @@ public class RuntimeBenchmark {
         return runtime.snapshot();
     }
 
+    // Keep the JMH selector stable for comparisons with earlier revisions.
     @Benchmark
     @OutputTimeUnit(TimeUnit.NANOSECONDS)
-    public ExecutorDependencyReport dependencyReport() {
+    public ExecutorDependencyReport waitReport() {
         return runtime.executorDependencyReport();
     }
 
