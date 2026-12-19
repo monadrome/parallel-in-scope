@@ -11,6 +11,8 @@ import xml.etree.ElementTree as ET
 
 import yaml
 
+from guide_examples import quickstart_example
+
 ROOT = Path(__file__).resolve().parents[1]
 CONSUMER = "verification/maven-central-consumer"
 LIBRARY = "io.github.monadrome:parallel-in-scope"
@@ -419,8 +421,11 @@ def site_errors():
                     yield f"mkdocs: missing {lang}/{target}"
     for lang in ("en", "zh"):
         guide = f"docs/{lang}/user-guide.md"
-        if (ROOT / guide).is_file() and '<a id="quickstart"></a>' not in read(guide):
+        if (ROOT / guide).is_file() and not quickstart_example(read(guide)):
             yield f"{guide}: missing quickstart section"
+        redirect = f"docs/{lang}/quickstart/index.html"
+        if not (ROOT / redirect).is_file() or 'url=../user-guide/#quickstart"' not in read(redirect):
+            yield f"{redirect}: missing quickstart redirect"
     if not any(key.startswith("zh-CN/") for key in plugins["redirects"]["redirect_maps"]):
         yield "mkdocs: missing legacy zh-CN redirects"
     release = re.search(r"(?m)^## \[([0-9]+\.[0-9]+\.[0-9]+)] - ", read("CHANGELOG.md"))[1]

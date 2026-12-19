@@ -27,6 +27,6 @@
 [并发保证是怎样验证的](testing/verification-design.md) ·
 [测试超时与结果](testing/testing-your-code.md) · [并发审查误报复盘](case-studies/ai-concurrency-review-false-positive.md)
 
-## 版本变更 <a id="upgrades"></a>
+## 版本变更 <a id="upgrades"></a><a id="0x"></a>
 
 破坏性变更见[更新日志](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md)。

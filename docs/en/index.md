@@ -25,6 +25,6 @@ The rest of the [user guide](user-guide.md) and API references follow developmen
 [Testing timeouts and results](testing/testing-your-code.md) ·
 [Investigating a concurrency review false positive](case-studies/ai-concurrency-review-false-positive.md)
 
-## Breaking changes <a id="upgrades"></a>
+## Breaking changes <a id="upgrades"></a><a id="upgrading"></a>
 
 See the [changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md) for breaking changes.

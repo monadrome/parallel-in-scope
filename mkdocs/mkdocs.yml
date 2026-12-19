@@ -108,8 +108,6 @@ plugins:
   - search
   - redirects:
       redirect_maps:
-        quickstart.md: https://monadrome.github.io/parallel-in-scope/user-guide/#quickstart
-        zh/quickstart.md: https://monadrome.github.io/parallel-in-scope/zh/user-guide/#quickstart
         testing/task-batch-result-report-test-design.md: https://monadrome.github.io/parallel-in-scope/testing/testing-your-code/#batch-reports
         zh/testing/task-batch-result-report-test-design.md: https://monadrome.github.io/parallel-in-scope/zh/testing/testing-your-code/#batch-reports
         zh/reference/bounded-admission-scheduling.md: https://monadrome.github.io/parallel-in-scope/zh/user-guide/#submission-window
