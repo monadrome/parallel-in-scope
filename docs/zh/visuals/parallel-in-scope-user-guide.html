@@ -561,7 +561,7 @@ Profile profile = result.terminalValueOrThrow();</code></pre></div>
     <li>future 成功记为 <code>SUCCESS</code>；失败记为 <code>FAILED</code>，<code>FailureCause</code> 保留它自己的异常。</li>
     <li>周期调度的 future 不代表一次有限操作：静态类型为 <code>ListenableScheduledFuture</code> 的重载总是抛 <code>UnsupportedOperationException</code>；运行类型为 <code>RunnableScheduledFuture</code> 且 <code>isPeriodic()</code> 为 true 的 source 在修改草稿之前就被拒绝。</li>
     <li>组从不关闭 source 产生的值。需要在成功、失败或取消时自动关闭的资源，登记到 <code>ClosingFuture</code> 管道，再收养 <code>finishToFuture()</code>。</li>
-    <li><code>adopt(key, producerPar, future)</code> 声明由哪个执行器完成这个 future。已注册的执行器上的任务在同一运行时启动嵌套组时，<a href="#f25">执行器依赖报告</a>会记录调用方到生产方的依赖，即使 future 已经完成。顶层组不产生依赖边。</li>
+    <li><code>adopt(key, producerPar, future)</code> 声明由哪个执行器完成这个 future。嵌套组获准执行时，如果组所属的运行时注册了调用任务使用的执行器对象，<a href="#f25">执行器依赖报告</a>就会记录该执行器到生产方执行器的依赖，即使 future 已经完成。调用任务可以来自另一个运行时。顶层组不产生依赖边。</li>
   </ul>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>TaskKey&lt;Profile&gt; profileKey = TaskKey.named("profile");
 TaskKey&lt;Orders&gt; ordersKey = TaskKey.named("orders");

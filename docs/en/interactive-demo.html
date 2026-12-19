@@ -363,9 +363,10 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       cancellation. A successful future reads <code>SUCCESS</code>, a failed one <code>FAILED</code> with its own
       throwable. Nothing is submitted and no TTL context is replayed for an adopted member. The group never closes a
       source's value: register resources with a <code>ClosingFuture</code> pipeline and adopt
-      <code>finishToFuture()</code>. When a task on a registered executor starts a nested group in that runtime,
-      <code>adopt(key, producerPar, future)</code> records a dependency on the declared producer at admission,
-      even if the future has already completed. A top-level group adds no edge.</li>
+      <code>finishToFuture()</code>. At nested group admission, <code>adopt(key, producerPar, future)</code>
+      records a dependency on the declared producer if the group's runtime has registered the caller's exact
+      executor object. This holds even when the caller comes from a different runtime or the future has
+      already completed. A top-level group adds no edge.</li>
       <li><strong>Periodic futures</strong> are rejected: an <code>adopt</code> call typed with
       <code>ListenableScheduledFuture</code> always throws <code>UnsupportedOperationException</code>, and a runtime
       <code>RunnableScheduledFuture</code> whose <code>isPeriodic()</code> is true is rejected before the draft changes.</li>
