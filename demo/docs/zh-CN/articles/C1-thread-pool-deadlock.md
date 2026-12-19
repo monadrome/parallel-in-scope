@@ -8,8 +8,9 @@
 未必出现 `BLOCKED`。
 
 [执行器依赖示例](../../../src/main/java/demo/advanced/ExecutorDependencyDemo.java)让外层任务在 A 上同步调用
-同一个 A，并给子批次一秒的期限。直接执行时，当前线程可以立即完成子任务。单线程固定池里，
+同一个 A。直接执行时，当前线程可以立即完成子任务。单线程固定池里，
 唯一的线程在等子批次，子批次超时。换成两个线程，空闲的第二个线程就能执行子任务。
+示例给单线程池的子批次一秒的期限，另两组留出十秒，以容纳线程启动和调度延迟。
 在 `demo/` 下运行 `bash scripts/run-demos.sh dependencies`，对照三次的依赖和子批次结果。
 
 三次[报告](../../../../docs/zh/reference/diagnostics.md#nested-observation)里都有 A → A。

@@ -7,6 +7,8 @@ set -e
 
 DEMO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DEMO_DIR"
+# 只使用示例工程的 JVM 参数，Java 8 不支持根工程的 --add-exports。
+export MAVEN_BASEDIR="$DEMO_DIR"
 
 echo "=== parallel-in-scope-demo 运行脚本 ==="
 echo ""
