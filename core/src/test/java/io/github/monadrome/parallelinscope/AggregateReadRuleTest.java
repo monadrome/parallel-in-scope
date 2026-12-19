@@ -254,7 +254,7 @@ class AggregateReadRuleTest {
         assertThat(batch.failedTaskResult()).isEmpty();
         TerminationAssertions.assertCancelled(
                 run.terminalResult().termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
-        assertThatThrownBy(run::orThrow).isSameAs(run.terminalResult().failure());
+        assertThatThrownBy(run::orThrow).isSameAs(run.terminalResult().throwable());
     }
 
     @Test

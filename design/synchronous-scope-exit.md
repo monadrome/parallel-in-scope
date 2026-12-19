@@ -201,7 +201,14 @@ of speculative value-list allocation; no caching or indexing is added.
 Historical source: `proposal:P0007`; the measurement candidates for statistics, value
 projection, and queries are in [measurement questions](../verification/benchmarks/README.md#measurement-questions) (from `P0027`).
 
-asFuture returns ListenableFuture<@Nullable T>: always done, cancel=false, isCancelled=false.
+`ImmediateResult.throwable()` returns null on success and the stored throwable for both
+failure and cancellation. The previous name `failure()` invited callers to count every
+non-null throwable as a failure. Keeping an alias would leave that mistake compiling.
+Returning null on cancellation would discard the cause callers need for diagnostics.
+Use `failureCause()` for failure alone and `cancellationReason()` for cancellation alone.
+
+`asFuture()` returns an already completed `ListenableFuture<@Nullable T>`. Its `cancel`
+and `isCancelled` methods always return false.
 A cancellation produced by library execution is a failed future: with no recorded failure the
 cause is the normalized cancellation exception; when the group aggregate has a recorded failure
 the cause is that stored failure (see above). Manual `failed(FailureCause)` and
@@ -225,7 +232,7 @@ mere payload: `SUCCESS` goes to onSuccess (the value may be null), `FAILED` to o
 `FailureCause` (its `Kind` separates `USER_CODE_FAILURE` from `SUBMISSION_REJECTED`), and
 `CANCELLED` to onCancelled with the `CancellationReason`. The split between execution failure and
 cancellation uses the same criteria as aggregate reads' failure selection. The stored throwable
-stays on `failure()` and MUST NOT be promised to be a `CancellationException` for a cancelled
+stays on `throwable()` and MUST NOT be promised to be a `CancellationException` for a cancelled
 result: manual `cancelled(CancellationReason, Throwable)` keeps the original exception. An
 unclassified kind MUST fall to `AssertionError` inside `TaskTermination.fold`, never absorbed by a
 default branch: when a new `TaskTermination.Kind` value is added, the test iterating all kinds

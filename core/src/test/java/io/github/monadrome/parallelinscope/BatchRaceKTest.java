@@ -142,7 +142,7 @@ class BatchRaceKTest {
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactlyInAnyOrder(1, 2);
-        assertThat(race.results().get(0).failure()).isSameAs(unavailable);
+        assertThat(race.results().get(0).throwable()).isSameAs(unavailable);
     }
 
     /**
@@ -182,7 +182,7 @@ class BatchRaceKTest {
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactly(0, 2);
-        assertThat(race.results().get(1).failure()).isSameAs(unavailable);
+        assertThat(race.results().get(1).throwable()).isSameAs(unavailable);
     }
 
     /** With parallelism one, the second failure of four decides k = 3 and claims nothing more. */

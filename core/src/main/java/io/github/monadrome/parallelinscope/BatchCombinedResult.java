@@ -131,7 +131,7 @@ public final class BatchCombinedResult<E, C> {
         String batchName = elements.batchName();
         if (TaskBatchResult.isRecordedFailure(terminal)) {
             throw TaskBatchResult.selectedFailure(
-                    Verify.verifyNotNull(terminal.failure()), "batch '" + batchName + "' failed in its combine");
+                    Verify.verifyNotNull(terminal.throwable()), "batch '" + batchName + "' failed in its combine");
         }
         throw TaskBatchResult.asCancellation(terminal, "batch '" + batchName + "' combine ended with ");
     }

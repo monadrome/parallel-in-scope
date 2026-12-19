@@ -342,9 +342,14 @@ Price price = batch.results().get(i).fold(
         reason -> Price.UNKNOWN);
 ```
 
-On any non-success, `failure()` returns the original throwable and `valueOrThrow()` throws
-`ExecutionException` with that cause. The `failed` and `cancelled` factories preserve it even if
-a cancelled result carries a throwable other than `CancellationException`.
+Count failures with `result.failureCause() != null`. For cancellation, read
+`result.cancellationReason()`. For example, a replica cancelled after a [race](#race-k)
+is won reports `QUORUM_REACHED` even though the race succeeded.
+
+`throwable()` returns null on success. Both failure and cancellation carry a throwable,
+which `valueOrThrow()` preserves as the cause of `ExecutionException`. The `failed` and
+`cancelled` factories preserve the supplied object. A task can throw `CancellationException`
+as a user failure, and a cancelled result can carry a different exception type.
 
 **Before compensating**, assume any unsuccessful task may have run. Track side effects with
 idempotency keys or reconciliation. Confirm exit with `executionExitConfirmed()` for the direct

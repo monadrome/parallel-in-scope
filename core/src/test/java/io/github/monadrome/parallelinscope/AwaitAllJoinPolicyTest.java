@@ -97,7 +97,7 @@ class AwaitAllJoinPolicyTest {
         assertThat(result.results()).hasSize(4);
         assertThat(result.results().get(0).termination().value()).isEqualTo("quote-sku-a");
         TerminationAssertions.assertUserFailure(result.results().get(1).termination());
-        assertThat(result.results().get(1).failure()).isSameAs(pricingDown);
+        assertThat(result.results().get(1).throwable()).isSameAs(pricingDown);
         assertThat(result.results().get(2).termination().value()).isEqualTo("quote-sku-c");
         assertThat(result.results().get(3).termination().value()).isEqualTo("quote-sku-d");
         assertThat(result.terminationKindCounts())

@@ -581,7 +581,7 @@ TaskGroupResult&lt;Page&gt; result = runtime
 
 <section class="feat" id="f13" data-feature="F13">
   <h3><span class="fid">F13</span>冻结的单任务结果：<code>ImmediateResult&lt;T&gt;</code></h3>
-  <p><code>ImmediateResult&lt;T&gt;</code> 是浅不可变的“值或异常”容器，不是 Future：读取从不阻塞，也不消费中断标志。<code>termination()</code> 给出三分支终止，<code>successful()</code> 只判断是否为 <code>SUCCESS</code>，<code>failure()</code>、<code>failureCause()</code>、<code>cancellationReason()</code> 只在对应分支非 null。<code>valueOrThrow()</code> 以 <code>ExecutionException</code> 包装原 cause（包括取消）。<code>fold</code> 必须提供三个处理器：成功值（可能为 null）、<code>FailureCause</code>、<code>CancellationReason</code>。fail-fast 被取消的兄弟读作 <code>CANCELLED</code>，不是 <code>FAILED</code>；取消分支存储的异常也不一定是 <code>CancellationException</code>。</p>
+  <p><code>ImmediateResult&lt;T&gt;</code> 是浅不可变的“值或异常”容器，不是 Future：读取从不阻塞，也不消费中断标志。<code>termination()</code> 给出三分支终止，<code>successful()</code> 只判断是否为 <code>SUCCESS</code>，失败和取消都可通过 <code>throwable()</code> 取得异常，成功时该方法返回 null。只有失败才有 <code>failureCause()</code>，只有取消才有 <code>cancellationReason()</code>。<code>valueOrThrow()</code> 以 <code>ExecutionException</code> 包装原 cause（包括取消）。<code>fold</code> 必须提供三个处理器：成功值（可能为 null）、<code>FailureCause</code>、<code>CancellationReason</code>。fail-fast 被取消的兄弟读作 <code>CANCELLED</code>，不是 <code>FAILED</code>；取消分支存储的异常也不一定是 <code>CancellationException</code>。</p>
   <div class="code"><button type="button" class="copy">复制</button><pre><code>Price price = batch.results().get(i).fold(
         value -&gt; value,                                  <span class="cm">// SUCCESS，值可能为 null</span>
         failure -&gt; {                                     <span class="cm">// FAILED：FailureCause</span>

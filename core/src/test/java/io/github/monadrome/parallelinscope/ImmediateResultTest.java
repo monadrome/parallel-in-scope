@@ -28,7 +28,7 @@ class ImmediateResultTest {
                                 result.termination().failureCause())
                         .kind())
                 .isEqualTo(FailureCause.Kind.USER_CODE_FAILURE);
-        assertThat(result.failure()).isSameAs(cause);
+        assertThat(result.throwable()).isSameAs(cause);
     }
 
     @Test
@@ -54,7 +54,7 @@ class ImmediateResultTest {
             for (String value : new String[] {"value", null}) {
                 ImmediateResult<String> result = ImmediateResult.succeeded(value);
                 TerminationAssertions.assertSuccess(result.termination());
-                assertThat(result.failure()).isNull();
+                assertThat(result.throwable()).isNull();
                 assertThat(result.valueOrThrow()).isEqualTo(value);
                 ListenableFuture<String> future = result.asFuture();
                 assertThat(future.isDone()).isTrue();
@@ -91,9 +91,12 @@ class ImmediateResultTest {
                         .isEqualTo(FailureCause.Kind.SUBMISSION_REJECTED);
                 assertThat(Verify.verifyNotNull(cancelled.cancellationReason()).kind())
                         .isEqualTo(CancellationReason.Kind.DEADLINE_EXCEEDED);
+                assertThat(cancelled.failureCause()).isNull();
+                assertThat(userFailure.cancellationReason()).isNull();
+                assertThat(submissionFailure.cancellationReason()).isNull();
                 for (ImmediateResult<String> result :
                         new ImmediateResult[] {userFailure, submissionFailure, cancelled}) {
-                    assertThat(result.failure()).isSameAs(cause);
+                    assertThat(result.throwable()).isSameAs(cause);
                     assertThatThrownBy(result::valueOrThrow)
                             .isInstanceOf(ExecutionException.class)
                             .hasCauseReference(cause);
@@ -162,7 +165,7 @@ class ImmediateResultTest {
         IllegalStateException cause = new IllegalStateException("failed");
         TaskFuture<Integer> failed = Task.of("failed", token, Futures.immediateFailedFuture(cause));
         ImmediateResult<Integer> frozenFailure = ImmediateResult.fromTask(failed);
-        assertThat(frozenFailure.failure()).isSameAs(cause);
+        assertThat(frozenFailure.throwable()).isSameAs(cause);
         assertThat(Verify.verifyNotNull(frozenFailure.failureCause()).kind())
                 .isEqualTo(FailureCause.Kind.USER_CODE_FAILURE);
     }
@@ -215,7 +218,7 @@ class ImmediateResultTest {
 
         ImmediateResult<Integer> result =
                 ImmediateResult.fromTask(task, TaskTermination.failed(FailureCause.submissionRejected(cause)));
-        assertThat(result.failure()).isSameAs(cause);
+        assertThat(result.throwable()).isSameAs(cause);
         assertThat(Verify.verifyNotNull(result.failureCause()).kind()).isEqualTo(FailureCause.Kind.SUBMISSION_REJECTED);
     }
 
@@ -236,7 +239,7 @@ class ImmediateResultTest {
             assertThat(Verify.verifyNotNull(cancelled.cancellationReason()).kind())
                     .isEqualTo(CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
             assertThat(cancelled.failureCause()).isNull();
-            Throwable frozen = Verify.verifyNotNull(cancelled.failure());
+            Throwable frozen = Verify.verifyNotNull(cancelled.throwable());
             if (cause instanceof CancellationException) {
                 assertThat(frozen).isSameAs(cause);
             } else {
@@ -247,7 +250,7 @@ class ImmediateResultTest {
                     .hasCauseReference(frozen);
             ImmediateResult<Integer> recorded =
                     ImmediateResult.fromTask(task, TaskTermination.failed(FailureCause.userCodeFailure(cause)));
-            assertThat(recorded.failure()).isSameAs(cause);
+            assertThat(recorded.throwable()).isSameAs(cause);
         }
     }
 }

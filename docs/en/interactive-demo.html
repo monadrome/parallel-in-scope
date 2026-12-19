@@ -1515,10 +1515,10 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       fillTable($("r-table"), [
         ["`termination().kind()`", frag(pill(r.kind))],
         ["`successful()`", String(r.kind === "SUCCESS")],
-        ["`failure()`", r.kind === "SUCCESS" ? "null" : r.failure],
+        ["`throwable()`", r.kind === "SUCCESS" ? "null" : r.failure],
         ["`failureCause()`", r.cause ? "kind() = " + r.cause + ", cause() = the original throwable" : "null"],
         ["`cancellationReason()`", r.reason ? "kind() = " + r.reason : "null"],
-        ["`valueOrThrow()`", r.kind === "SUCCESS" ? "returns " + r.value : "throws ExecutionException whose cause is failure()"]
+        ["`valueOrThrow()`", r.kind === "SUCCESS" ? "returns " + r.value : "throws ExecutionException whose cause is throwable()"]
       ]);
       var getText = r.kind === "SUCCESS" ? "returns " + r.value + " immediately"
         : r.kind === "FAILED" ? "throws ExecutionException with the stored failure as cause"

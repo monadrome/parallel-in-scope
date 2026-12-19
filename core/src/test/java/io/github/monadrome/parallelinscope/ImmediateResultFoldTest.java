@@ -112,7 +112,8 @@ class ImmediateResultFoldTest {
                     .containsEntry(TaskTermination.Kind.CANCELLED, 5);
             assertThat(failures).isEqualTo(1);
             assertThat(cancellations).isEqualTo(5);
-            assertThat(batch.results().get(1).failure()).isInstanceOf(java.util.concurrent.CancellationException.class);
+            assertThat(batch.results().get(1).throwable())
+                    .isInstanceOf(java.util.concurrent.CancellationException.class);
         } finally {
             release.countDown();
             executor.shutdownNow();

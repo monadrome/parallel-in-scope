@@ -273,7 +273,7 @@ class LateFailureLoggingTest {
 
         ImmediateResult<Integer> element = batch.results().get(0);
         TerminationAssertions.assertUserFailure(element.termination());
-        Throwable failure = Verify.verifyNotNull(element.failure());
+        Throwable failure = Verify.verifyNotNull(element.throwable());
         assertThat(failure.getClass()).isEqualTo(LeanCancellationException.class);
         assertThat(failure).hasCauseInstanceOf(InterruptedException.class);
         assertThat(flagRestored.get()).isTrue();

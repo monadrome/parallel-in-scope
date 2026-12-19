@@ -129,7 +129,7 @@ class ScopeTerminationOrderTest {
 
     private static void assertSelectsTheFirstFailureInInputOrder(
             TaskBatchResult<String> result, Throwable firstFailure) {
-        assertThat(result.failedTaskResult().map(ImmediateResult::failure)).containsSame(firstFailure);
+        assertThat(result.failedTaskResult().map(ImmediateResult::throwable)).containsSame(firstFailure);
         assertThatThrownBy(result::orThrow).isSameAs(firstFailure);
         TerminationAssertions.assertScopeFailed(result.termination());
         assertThat(result.termination().failure()).isSameAs(firstFailure);

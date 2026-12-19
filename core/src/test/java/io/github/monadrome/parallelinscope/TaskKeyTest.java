@@ -227,7 +227,7 @@ class TaskKeyTest {
                     })
                     .runAll();
             TerminationAssertions.assertUserFailure(result.resultOf(user).termination());
-            assertThat(result.resultOf(user).failure()).isSameAs(failure);
+            assertThat(result.resultOf(user).throwable()).isSameAs(failure);
             assertThat(result.failedTaskResult()).contains(result.resultOf(user));
             TerminationAssertions.assertCancelled(
                     result.resultOf(total).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
@@ -249,7 +249,7 @@ class TaskKeyTest {
                 .runAll();
 
         assertThat(result.resultOf(user).valueOrThrow()).isEqualTo("alice");
-        assertThat(result.resultOf(total).failure()).isSameAs(failure);
+        assertThat(result.resultOf(total).throwable()).isSameAs(failure);
         assertThat(result.failedTaskResult()).contains(result.resultOf(total));
         assertThatThrownBy(result::valuesOrThrow).isSameAs(failure);
     }
@@ -353,7 +353,7 @@ class TaskKeyTest {
                 .combineValues(user, par, rawCombine)
                 .runAll();
         TerminationAssertions.assertScopeSucceeded(combined.termination());
-        assertThat(combined.resultOf(user).failure()).isNull();
+        assertThat(combined.resultOf(user).throwable()).isNull();
         assertThat((Object) combined.resultOf(user).valueOrThrow()).isEqualTo(42);
     }
 

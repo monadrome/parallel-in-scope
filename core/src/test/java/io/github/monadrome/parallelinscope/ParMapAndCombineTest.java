@@ -115,7 +115,7 @@ class ParMapAndCombineTest {
                     CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
             ImmediateResult<Integer> failing = result.batchResult().results().get(1);
             TerminationAssertions.assertUserFailure(failing.termination());
-            assertThat(failing.failure()).isSameAs(boom);
+            assertThat(failing.throwable()).isSameAs(boom);
         } finally {
             executor.shutdownNow();
         }
@@ -174,7 +174,7 @@ class ParMapAndCombineTest {
             assertThat(result.batchResult().terminationKindCounts().get(TaskTermination.Kind.SUCCESS))
                     .isEqualTo(2);
             TerminationAssertions.assertUserFailure(result.terminalResult().termination());
-            assertThat(result.terminalResult().failure()).isSameAs(combineFailure);
+            assertThat(result.terminalResult().throwable()).isSameAs(combineFailure);
             TerminationAssertions.assertScopeFailed(result.termination(), FailureCause.Kind.USER_CODE_FAILURE);
             assertThat(result.termination().failure()).isSameAs(combineFailure);
             assertThatThrownBy(result::terminalValueOrThrow)
@@ -203,7 +203,7 @@ class ParMapAndCombineTest {
                             });
 
             TerminationAssertions.assertUserFailure(result.terminalResult().termination());
-            assertThat(result.terminalResult().failure()).isSameAs(combineFailure);
+            assertThat(result.terminalResult().throwable()).isSameAs(combineFailure);
             assertThat(result.batchResult().terminationKindCounts().get(TaskTermination.Kind.CANCELLED))
                     .isNull();
         } finally {
@@ -445,7 +445,7 @@ class ParMapAndCombineTest {
             assertThat(result.batchResult().valuesOrThrow()).containsExactly(1, 2);
             assertThatThrownBy(result::terminalValueOrThrow)
                     .isInstanceOf(SubmissionException.class)
-                    .isSameAs(result.terminalResult().failure());
+                    .isSameAs(result.terminalResult().throwable());
         } finally {
             release.countDown();
             io.shutdownNow();

@@ -397,7 +397,7 @@ class TaskGroupTest {
             TerminationAssertions.assertScopeFailed(result.termination());
             assertThat(result.failedTaskName()).isEqualTo("failed");
             TerminationAssertions.assertSubmissionFailure(result.resultAt(0).termination());
-            assertThat(result.resultAt(0).failure())
+            assertThat(result.resultAt(0).throwable())
                     .isInstanceOf(SubmissionException.class)
                     .hasCauseInstanceOf(AssertionError.class);
             assertThat(result.terminationKindCounts()).containsEntry(TaskTermination.Kind.FAILED, 1);

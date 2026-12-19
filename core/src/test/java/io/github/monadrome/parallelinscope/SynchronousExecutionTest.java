@@ -277,12 +277,12 @@ class SynchronousExecutionTest {
                             : CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE;
             TerminationAssertions.assertScopeCancelled(result.termination(), expectedReason);
             TerminationAssertions.assertCancelled(result.resultAt(0).termination(), expectedReason);
-            assertThat(result.resultAt(0).failure())
+            assertThat(result.resultAt(0).throwable())
                     .isInstanceOf(java.util.concurrent.CancellationException.class)
                     .hasCauseReference(original);
             assertThatThrownBy(result.resultAt(0).asFuture()::get)
                     .isInstanceOf(ExecutionException.class)
-                    .hasCauseReference(result.resultAt(0).failure());
+                    .hasCauseReference(result.resultAt(0).throwable());
         } finally {
             fail.countDown();
             propagate.countDown();
@@ -488,7 +488,7 @@ class SynchronousExecutionTest {
                 assertThat(result.terminationKindCounts()).containsEntry(TaskTermination.Kind.CANCELLED, 1);
                 assertThatThrownBy(result::orThrow)
                         .isInstanceOf(java.util.concurrent.CancellationException.class)
-                        .isSameAs(result.valuesResult().failure());
+                        .isSameAs(result.valuesResult().throwable());
             } else {
                 assertThat(Verify.verifyNotNull(batch.get()).executionExitConfirmed())
                         .isFalse();
@@ -504,7 +504,7 @@ class SynchronousExecutionTest {
                         .isSameAs(Verify.verifyNotNull(batch.get())
                                 .results()
                                 .get(0)
-                                .failure());
+                                .throwable());
             }
         } finally {
             release.countDown();
@@ -535,7 +535,7 @@ class SynchronousExecutionTest {
                 .runAll();
         assertThat(closed).hasValue(1);
         assertThat(primary.getSuppressed()).containsExactly(closeFailure);
-        assertThat(result.resultAt(0).failure()).isSameAs(primary);
+        assertThat(result.resultAt(0).throwable()).isSameAs(primary);
         assertThat(result.executionExitConfirmed()).isTrue();
         assertThatThrownBy(result::valuesOrThrow).isSameAs(primary);
         assertThatThrownBy(result.resultAt(0)::valueOrThrow).hasCauseReference(primary);
@@ -563,8 +563,8 @@ class SynchronousExecutionTest {
                 BatchOptions.timeout("failure", TIMEOUT).closeGrace(Duration.ofSeconds(1)));
         TerminationAssertions.assertCancelled(
                 result.results().get(0).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
-        assertThat(result.results().get(1).failure()).isSameAs(original);
-        assertThat(result.failedTaskResult().map(ImmediateResult::failure)).containsSame(original);
+        assertThat(result.results().get(1).throwable()).isSameAs(original);
+        assertThat(result.failedTaskResult().map(ImmediateResult::throwable)).containsSame(original);
         assertThat(result.reportString()).contains("FAILED:1", "original failure");
         assertThatThrownBy(result::valuesOrThrow).isSameAs(original);
         TerminationAssertions.assertCancelled(
@@ -583,8 +583,8 @@ class SynchronousExecutionTest {
                 .combineValues(TaskKey.<String>named("combine"), par, value -> "unused")
                 .runAll();
         assertThat(memberFailure.failedTaskName()).isEqualTo("execution");
-        assertThat(memberFailure.valuesResult().failure()).isSameAs(checked);
-        assertThat(memberFailure.resultOf("execution").failure()).isSameAs(checked);
+        assertThat(memberFailure.valuesResult().throwable()).isSameAs(checked);
+        assertThat(memberFailure.resultOf("execution").throwable()).isSameAs(checked);
         TerminationAssertions.assertCancelled(
                 Verify.verifyNotNull(memberFailure.terminalResult()).termination(),
                 CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
@@ -600,8 +600,8 @@ class SynchronousExecutionTest {
                 })
                 .runAll();
         assertThat(combineFailure.failedTaskName()).isEqualTo("combine");
-        assertThat(combineFailure.valuesResult().failure()).isSameAs(error);
-        assertThat(Verify.verifyNotNull(combineFailure.terminalResult()).failure())
+        assertThat(combineFailure.valuesResult().throwable()).isSameAs(error);
+        assertThat(Verify.verifyNotNull(combineFailure.terminalResult()).throwable())
                 .isSameAs(error);
         assertThat(Verify.verifyNotNull(combineFailure.terminal()).failure()).isSameAs(error);
         assertThatThrownBy(combineFailure::terminalValueOrThrow).isSameAs(error);
@@ -622,7 +622,7 @@ class SynchronousExecutionTest {
             TaskBatchResult<Integer> batch =
                     rejected.map(Collections.singletonList(1), i -> i, BatchOptions.timeout("rejected", TIMEOUT));
             TerminationAssertions.assertSubmissionFailure(batch.results().get(0).termination());
-            assertThat(Verify.verifyNotNull(batch.results().get(0).failure()).getCause())
+            assertThat(Verify.verifyNotNull(batch.results().get(0).throwable()).getCause())
                     .isSameAs(original);
             assertThatThrownBy(batch::valuesOrThrow)
                     .isInstanceOf(SubmissionException.class)
@@ -632,7 +632,7 @@ class SynchronousExecutionTest {
                     .par(TaskKey.<Integer>named("execution"), rejected, () -> 1)
                     .runAll();
             TerminationAssertions.assertScopeFailed(group.termination(), FailureCause.Kind.SUBMISSION_REJECTED);
-            assertThat(Verify.verifyNotNull(group.resultAt(0).failure()).getCause())
+            assertThat(Verify.verifyNotNull(group.resultAt(0).throwable()).getCause())
                     .isSameAs(original);
             assertThat(group.executionExitConfirmed()).isTrue();
             assertThat(Verify.verifyNotNull(group.members().get("execution")).startTimeNanos())

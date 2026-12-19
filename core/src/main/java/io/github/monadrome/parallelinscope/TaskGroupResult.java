@@ -285,7 +285,7 @@ public final class TaskGroupResult<R> {
             throw TaskBatchResult.selectedFailure(
                     failure, "task group '" + groupName() + "' failed in '" + failedTaskName() + "'");
         }
-        Throwable cancellation = values.failure();
+        Throwable cancellation = values.throwable();
         if (cancellation instanceof CancellationException) throw (CancellationException) cancellation;
         throw new CancellationException(
                 "task group '" + groupName() + "' ended with " + termination().diagnosticName());
