@@ -10,19 +10,45 @@
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.monadrome/parallel-in-scope.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.monadrome/parallel-in-scope)
 [![Java 8+](https://img.shields.io/badge/Java-8%2B-007396?logo=openjdk&logoColor=white)](#环境要求)
 [![License](https://img.shields.io/github/license/monadrome/parallel-in-scope)](LICENSE)
-[![交互式演示](https://img.shields.io/badge/interactive--demo-live-blueviolet)](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 
-用已有线程池并行处理一批数据或一组具名任务。可以统一设置超时、限制并发度，
-并在失败时取消剩余任务。库还会传播 TransmittableThreadLocal 的值，报告线程池之间的循环等待。
+**在现有线程池上使用结构化并发，支持 Java 8 及以上版本。**
 
-## 环境要求
+让一组任务共享截止时间，限制提交到线程池的任务数，并在失败时取消未完成的任务。
+Parallel in Scope 还能跨线程传播 TransmittableThreadLocal 的值，报告线程池之间的循环等待。
 
-Java 8 及以上。Maven 或 Gradle 会自动引入 Guava 和 Alibaba TransmittableThreadLocal（TTL）。
+[安装](#安装) · [运行示例](#快速示例) ·
+[交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·
+[在线文档](https://monadrome.github.io/parallel-in-scope/zh/)
+
+## 查询 100 个账户，并发上限为 8
+
+在 `runtime` 上注册默认线程池后，把账户 ID 列表和查询方法传给 `map`。
+下面的 100 个查询共用 3 秒的超时预算。
+
+```java
+TaskBatchResult<Account> batch = runtime.defaultPar().map(
+        accountIds, this::fetchAccount,
+        BatchOptions.timeout("accounts", Duration.ofSeconds(3)).parallelism(8));
+
+List<Account> accounts = batch.valuesOrThrow();
+```
+
+- **限制提交数量。** 已提交但尚未完成的查询最多有 8 个，排队中的也算。
+  每完成一个就能再提交一个。不限制并发度时，整批任务都可能一次性提交到线程池。
+- **按输入顺序返回。** `map` 会阻塞等待结果。即使最后一个查询最先完成，
+  整批成功时 `valuesOrThrow()` 仍按传入 ID 的顺序返回账户。
+- **失败时取消。** 默认情况下，一旦有查询失败，库就会取消其余未完成的查询，包括尚未提交的查询。
+  如果希望某个查询失败后其他查询继续执行，请使用
+  [`JoinPolicy.AWAIT_ALL`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#join-policy)，再通过 `batch.results()` 查看每项结果。
 
 ## 安装
 
-从 Maven Central 安装稳定版 `0.6.0`。升级步骤见 [CHANGELOG](CHANGELOG.md)。
-从 `0.3.x` 升级请先读 [v0.4 迁移指南](docs/zh/migration-v0.4.md)。
+<a id="环境要求"></a>
+
+Java 8 及以上。Maven 和 Gradle 会自动引入 Guava 和 Alibaba TransmittableThreadLocal（TTL）。
+如果应用尚未配置兼容的日志实现，请参阅 [SLF4J 2.x 日志配置](docs/zh/reference/diagnostics.md#library-logging)。
+
+**Maven** · 将以下依赖加入 `<dependencies>`。
 
 ```xml
 <dependency>
@@ -32,9 +58,19 @@ Java 8 及以上。Maven 或 Gradle 会自动引入 Guava 和 Alibaba Transmitta
 </dependency>
 ```
 
-库通过 SLF4J 2.x 记录日志。如果应用还没有兼容的日志实现，请按[日志配置](docs/zh/reference/diagnostics.md#library-logging)添加。
+**Gradle** · 配置 `mavenCentral()` 仓库，并将以下依赖加入 `dependencies`。
+
+```kotlin
+implementation("io.github.monadrome:parallel-in-scope:0.6.0")
+```
 
 ## 快速示例
+
+下面的 Java 8 程序计算四个数的平方，同时最多有两个任务在执行或排队。
+将代码保存到项目中的 `QuickStart.java`，运行 `main` 即可。
+
+<details>
+<summary>展开完整程序，包含 import 和线程池配置</summary>
 
 ```java
 import io.github.monadrome.parallelinscope.BatchOptions;
@@ -43,7 +79,6 @@ import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -51,16 +86,15 @@ public final class QuickStart {
 
     public static void main(String[] args) {
         ExecutorService pool = Executors.newFixedThreadPool(4);
+        ParId io = ParId.of("io");
         ParRuntime runtime = ParRuntime.builder()
-                .register(ParId.of("io"), pool)
-                .defaultPar(ParId.of("io"))
+                .register(io, pool)
+                .defaultPar(io)
                 .build();
 
         try {
-            List<Integer> numbers = Arrays.asList(1, 2, 3, 4);
             TaskBatchResult<Integer> squares = runtime.defaultPar().map(
-                    numbers,
-                    n -> n * n,
+                    Arrays.asList(1, 2, 3, 4), n -> n * n,
                     BatchOptions.timeout("squares", Duration.ofSeconds(5)).parallelism(2));
             System.out.println("SUCCESS:" + squares.valuesOrThrow());
         } finally {
@@ -71,23 +105,29 @@ public final class QuickStart {
 }
 ```
 
-程序输出 `SUCCESS:[1, 4, 9, 16]`。`map` 阻塞到结果确定，按输入顺序返回，无需关闭结果。
-调用线程被中断不会取消批次，返回时会恢复中断标志。
+</details>
 
-- 必须指定超时，嵌套调用也可用 `inheritTimeout`。两种方式都受外层截止时间限制。
-- `parallelism(2)` 将已提交但未完成的任务限制在两个以内。省略时允许整批在途。
-- 默认首个失败会取消其余未完成的任务，包括尚未提交的元素。各项独立时用 `JoinPolicy.AWAIT_ALL`。
-  映射函数内的受检异常需要包装。
-- 取消后任务可能仍在运行。释放共享资源前，先检查 `executionExitConfirmed()`。线程池由应用关闭。
+预期输出为 `SUCCESS:[1, 4, 9, 16]`。
+
+在服务中，建议复用同一个 `ParRuntime`，在应用退出时关闭。线程池由应用负责关闭，批次结果无需关闭。
+
+**已取消的任务仍可能在运行。** 释放与任务共享的资源前，先检查 `executionExitConfirmed()`。
+中断正在等待的调用线程不会取消批次，`map` 返回时会恢复调用线程的中断标志。
+
+顶层批次需要指定超时，嵌套调用也可以用 `inheritTimeout` 继承外层截止时间。
+两种方式都受外层截止时间限制。映射函数需要自行处理受检异常。
 
 ## 文档
 
-[在线文档](https://monadrome.github.io/parallel-in-scope/zh/) ·
-[快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md) ·
-[使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md)
+| 需求 | 用法 |
+| --- | --- |
+| 对集合中的每个元素执行相同的操作 | [`map`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#batch) |
+| 从多个副本中取得最先成功的 *k* 个响应 | [`raceK`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#race-k) |
+| 同时查询用户和账户，再合并结果 | [一次性任务组](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#task-group) |
 
-要并行执行不同操作（如读取用户和账户，再合成档案），可用一次性任务组。
-另见[可运行示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/demo)和
-[Resilience4j、Sentinel、Spring 集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/integrations)。
+[5 分钟快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md) · [使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md) ·
+[可运行示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/demo) · [Resilience4j、Sentinel 和 Spring 集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/integrations)
+
+升级前请查看[变更日志](CHANGELOG.md)。从 `0.3.x` 升级请先读 [v0.4 迁移指南](docs/zh/migration-v0.4.md)。
 
 [参与贡献](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)
