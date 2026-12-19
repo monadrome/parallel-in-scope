@@ -30,7 +30,9 @@ import org.slf4j.LoggerFactory;
  * update publishes all of one admission's new edges together. Only readers analyze cycles.
  */
 final class ExecutorDependencyGraph {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ExecutorDependencyGraph.class);
+    // Keep existing application filters for recording failures across the graph rename.
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger("io.github.monadrome.parallelinscope.ExecutorWaitGraph");
 
     private final ImmutableSetMultimap<ExecutorIdentity, ParId> aliases;
     private final Announcements announcements;

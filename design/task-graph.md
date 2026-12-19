@@ -39,6 +39,10 @@ Visible discard policies, TTL double capture and inline combine safety have inde
 - All new edges of one admission MUST appear atomically. A failed target read MUST
   leave the graph unchanged by that admission. A recording exception is reported
   through guarded asynchronous delivery. A handler MUST NOT run on the admitting thread.
+  Recording failures MUST keep the SLF4J category
+  `io.github.monadrome.parallelinscope.ExecutorWaitGraph` so existing application
+  filters still work. This preserves the routing guarantee of
+  [ADR 0017](../adr/0017-slf4j-core-logging.md) across the internal class rename.
 - The writer reads all targets before attempting publication. If a concurrent writer
   wins, retry against the newer immutable version. Since edges only accumulate, the
   previously collected targets remain sufficient even when another writer added some.

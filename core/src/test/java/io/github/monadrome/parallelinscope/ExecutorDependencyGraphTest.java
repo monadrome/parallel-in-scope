@@ -406,10 +406,12 @@ class ExecutorDependencyGraphTest {
     void aFailingLogHandlerIsContainedInsideTheAnnouncement() {
         ExecutorIdentity a = executor();
         ExecutorDependencyGraph graph = graph(a, "a");
-        Logger logger = Logger.getLogger(ExecutorDependencyGraph.class.getName());
+        Logger logger = Logger.getLogger("io.github.monadrome.parallelinscope.ExecutorWaitGraph");
+        List<LogRecord> records = new ArrayList<>();
         Handler failing = new Handler() {
             @Override
             public void publish(LogRecord record) {
+                records.add(record);
                 throw new IllegalStateException("handler failure");
             }
 
@@ -428,6 +430,7 @@ class ExecutorDependencyGraphTest {
             });
             assertThat(announcements).hasSize(1);
             announcements.remove().run();
+            assertThat(records).hasSize(1);
             assertThat(graph.report().dependencies()).isEmpty();
         } finally {
             logger.removeHandler(failing);
