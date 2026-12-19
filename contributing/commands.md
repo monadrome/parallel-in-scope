@@ -26,6 +26,9 @@ python3 scripts/process-metrics.py record --topic <topic> --route <route>  # onl
 scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # default core PIT partition; archives XML, log, monitor, metadata; verify batch coverage of changed classes
 gh run list --commit <sha>            # one status check for the pushed commit if still working after about 20 minutes
 python3 scripts/watch-delivery-ci.py <sha>  # watch to completion only when requested
+python3 scripts/check-all.py             # static preflight on a clean committed checkout
+python3 scripts/check-all.py --direct    # also reject mandatory PR routes
+python3 scripts/check-all.py --install-hook  # opt in locally, see static policy first
 python3 scripts/check-project-baseline.py  # verify the development-line baseline is consistent
 python3 scripts/check-project-policy.py   # POM, workflow, site and verification structure
 python3 scripts/check-demo-articles.py    # links to supporting tests and retired claims
@@ -44,7 +47,10 @@ fixed, so confirm they cover every changed class and fall back to explicit
 
 The current development line and its upstream ref are declared once in
 `.agents/project-baseline.json`. Review gates and their documentation are
-checked with `python3 scripts/check-project-baseline.py`; update that manifest
+checked with `python3 scripts/check-all.py             # static preflight on a clean committed checkout
+python3 scripts/check-all.py --direct    # also reject mandatory PR routes
+python3 scripts/check-all.py --install-hook  # opt in locally, see static policy first
+python3 scripts/check-project-baseline.py`; update that manifest
 and all reported consumers together when the development line changes. A
 contributor's private workflow that hardcodes the development line keeps its own
 copy in sync.

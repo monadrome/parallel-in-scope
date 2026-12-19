@@ -1,0 +1,111 @@
+"""Exercise the preflight entry point in disposable Git repositories."""
+
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+CHECK = SCRIPTS / "check-all.py"
+policy = runpy.run_path(str(CHECK))
+
+
+class PreflightTest(unittest.TestCase):
+    def test_every_checker_has_one_route(self):
+        names = policy["TREE"] + policy["RANGE"] + policy["SEPARATE"]
+        self.assertCountEqual(names, [p.stem[6:] for p in SCRIPTS.glob("check-*.py") if p != CHECK])
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.log = self.root / ".git/log.txt"
+        self.git("init", "-q")
+        self.git("config", "user.email", "test@example.org")
+        self.git("config", "user.name", "Test")
+        self.git("config", "commit.gpgsign", "false")
+        (self.root / ".agents").mkdir()
+        shutil.copy(SCRIPTS.parent / ".agents/project-baseline.json", self.root / ".agents")
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        shutil.copy(CHECK, scripts)
+        for name in policy["TREE"] + policy["RANGE"]:
+            (scripts / f"check-{name}.py").write_text(
+                "import os, sys\n"
+                "with open('.git/log.txt', 'a') as log: print(*sys.argv, file=log)\n"
+                "if os.getenv('FAIL') == sys.argv[0]: print('private diagnostic'); sys.exit(1)\n")
+        self.base = self.commit()
+        self.git("update-ref", "refs/remotes/" + policy["BASELINE"]["upstreamRef"], self.base)
+        (self.root / "note").touch()
+        self.head = self.commit()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("commit", "-qm", "test: fixture")
+        return self.git("rev-parse", "HEAD")
+
+    def invoke(self, *args, status=0, lines="", **env):
+        result = subprocess.run([sys.executable, "scripts/check-all.py", *args], cwd=self.root,
+                                input=lines, text=True, capture_output=True, env={**os.environ, **env})
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def update(self, target, local=None):
+        return f"HEAD {local or self.head} refs/heads/{target} {self.base}\n"
+
+    def test_routes_and_wrong_tip(self):
+        dev = self.update(policy["BASELINE"]["developmentLine"])
+        self.invoke("--pre-push", lines=self.update("topic") + dev, status=0)
+        self.assertIn(f"--base {self.base} --direct", self.log.read_text())
+        self.log.unlink()
+        self.invoke("--pre-push", lines=dev + self.update("topic", self.base), status=1)
+        self.invoke("--pre-push", lines=self.update("topic", "0" * 40))
+        self.assertFalse(self.log.exists())
+        self.invoke("--pre-push", lines=self.update("topic"))
+        self.assertNotIn("--direct", self.log.read_text())
+
+    def test_installed_hook_and_no_overwrite(self):
+        self.invoke("--install-hook")
+        self.invoke("--install-hook", status=1)
+        run = subprocess.run(["git", "hook", "run", "pre-push"], cwd=self.root,
+                             capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        hook = self.root / ".git/hooks/pre-push"
+        failure = subprocess.run([hook], cwd=self.root, input=self.update("dev", self.base),
+                                 text=True, capture_output=True)
+        self.assertEqual(failure.returncode, 1)
+        self.assertIn("checked-out tip", failure.stderr)
+
+    def test_sensitive_failure_stops_without_output(self):
+        output = self.invoke(status=1, FAIL="scripts/check-verification-integrity.py")
+        self.assertNotIn("private diagnostic", output)
+        self.assertNotIn("check-project-policy", self.log.read_text())
+
+    def test_manual_and_push_base(self):
+        self.git("update-ref", "refs/remotes/" + policy["BASELINE"]["upstreamRef"], self.head)
+        self.invoke("--ci-range", GITHUB_EVENT_NAME="workflow_dispatch")
+        self.assertIn("--base " + self.base, self.log.read_text())
+        self.assertNotIn("check-project-policy", self.log.read_text())
+        self.log.unlink()
+        self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD=self.base)
+        self.assertIn("--base " + self.base, self.log.read_text())
+        self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD="", status=1)
+
+    def test_dirty_and_script_changes(self):
+        (self.root / ".gitignore").write_text("__pycache__/\n")
+        (self.root / "scripts/test_example.py").write_text(
+            "import unittest\nclass Test(unittest.TestCase):\n    def test_example(self): pass\n")
+        self.invoke(status=1)
+        self.assertFalse(self.log.exists())
+        self.commit()
+        output = self.invoke("--pre-push", lines=self.update("topic", self.git("rev-parse", "HEAD")),
+                             GIT_DIR=str(self.root / ".git"))
+        self.assertIn("Checking script tests", output)
+        self.assertIn("Ran 1 test", output)

@@ -4,9 +4,10 @@ on:
   push:
     branches: [ main, dev/v0.7.0 ]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.event_name }}-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -70,6 +71,12 @@ jobs:
           BASE="$(git merge-base HEAD "origin/$GITHUB_BASE_REF")"
           python3 scripts/check-java-conventions.py --base "$BASE"
           python3 scripts/check-change-policy.py --base "$BASE"
+
+      - name: Check the committed range on manual runs and development pushes
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/dev/v0.7.0'
+        env:
+          PREVIOUS_HEAD: ${{ github.event.before }}
+        run: python3 scripts/check-all.py --ci-range
 
       - name: Test repository scripts
         run: python3 -m unittest discover -s scripts -t scripts

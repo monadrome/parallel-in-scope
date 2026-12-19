@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Run the repository's static preflight from a clean, committed checkout."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE = json.loads((ROOT / ".agents/project-baseline.json").read_text(encoding="utf-8"))
+TREE = ("project-baseline", "project-policy", "demo-articles", "design-content",
+        "english-docs", "local-links", "design-routes", "adr", "proposal", "doc-refs")
+RANGE = ("change-policy", "java-conventions", "verification-integrity")
+# These need build outputs, a separate execution environment or a dedicated job.
+SEPARATE = ("adopt-compile-contract", "api-surface", "contract-tests", "dependency-updates",
+            "java-bytecode", "race-claims")
+QUIET = {"verification-integrity", "english-docs"}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT).decode().strip()
+
+
+def install_hook():
+    if subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=ROOT,
+                      stdout=subprocess.DEVNULL).returncode != 1:
+        raise ValueError("custom hooks path in use, chain --pre-push from your existing hook")
+    hook = ROOT / git("rev-parse", "--git-path", "hooks/pre-push")
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    with hook.open("x", encoding="utf-8") as out:
+        out.write("#!/bin/sh\nexec python3 scripts/check-all.py --pre-push\n")
+    hook.chmod(0o755)
+    print(f"Installed {hook}")
+
+
+def push_target(lines, head):
+    """Return the development branch's prior tip, empty for feature refs, None for no branches."""
+    target = None
+    for line in lines:
+        _, local, ref, remote = line.split()
+        if not ref.startswith("refs/heads/") or not local.strip("0"):
+            continue
+        if local != head:
+            raise ValueError("push each branch from its checked-out tip")
+        if ref == "refs/heads/" + BASELINE["developmentLine"]:
+            if not remote.strip("0"):
+                raise ValueError("cannot verify creation of the development branch")
+            target = remote
+        elif target is None:
+            target = ""
+    return target
+
+
+def run(label, args, quiet=False):
+    print(f"Checking {label}", flush=True)
+    stream = subprocess.DEVNULL if quiet else None
+    subprocess.run([sys.executable, *args], cwd=ROOT, check=True,
+                   stdin=subprocess.DEVNULL, stdout=stream, stderr=stream)
+
+
+def preflight(base, direct, ff, ci_range):
+    for name in RANGE:
+        args = [f"scripts/check-{name}.py", "--base", base]
+        if name == "change-policy" and direct:
+            args.append("--direct")
+            if ff:
+                args.append("--ff")
+        run(name, args, name in QUIET)
+    if ci_range:
+        return  # The docs job already runs the tree checks and script tests.
+    for name in TREE:
+        run(name, [f"scripts/check-{name}.py"], name in QUIET)
+    changes = git("diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--",
+                  "scripts", ".github/workflows", "mkdocs/requirements.txt")
+    if changes:
+        run("script tests", ["-m", "unittest", "discover", "-s", "scripts", "-t", "scripts"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--install-hook", action="store_true", help="create the local Git pre-push hook")
+    modes.add_argument("--base", help="ancestor revision (default: development merge base)")
+    modes.add_argument("--pre-push", action="store_true", help="read Git pre-push updates on stdin")
+    modes.add_argument("--ci-range", action="store_true", help="CI range step only, for dispatch and push")
+    parser.add_argument("--direct", action="store_true", help="reject mandatory PR routes")
+    parser.add_argument("--ff", action="store_true", help="explicit waiver for ordinary core edits")
+    args = parser.parse_args()
+    if args.ff and not (args.direct or args.pre_push):
+        parser.error("--ff needs --direct or --pre-push")
+    try:
+        if args.install_hook:
+            install_hook()
+            return 0
+        head = git("rev-parse", "HEAD")
+        base = args.base
+        if args.pre_push:
+            # Git exports repository-local variables into hooks. Child tests
+            # create their own repositories and must not inherit this index.
+            for key in git("rev-parse", "--local-env-vars").splitlines():
+                os.environ.pop(key, None)
+            base = push_target(sys.stdin, head)
+            if base is None:
+                return 0
+            args.direct = args.direct or bool(base)
+        if git("status", "--porcelain", "--untracked-files=normal"):
+            raise ValueError("commit or set aside local changes before running preflight")
+        if args.ci_range and os.environ.get("GITHUB_EVENT_NAME") == "push":
+            base = os.environ.get("PREVIOUS_HEAD", "")
+            if not base.strip("0"):
+                raise ValueError("missing previous push tip")
+        if base:
+            base = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}")
+        else:
+            base = git("merge-base", head, BASELINE["upstreamRef"])
+            if args.ci_range and base == head:
+                base = git("rev-parse", "HEAD^")
+        print(f"Static preflight {base}..{head}", flush=True)
+        preflight(base, args.direct, args.ff, args.ci_range)
+        if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=normal"):
+            raise ValueError("checkout changed during preflight")
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"Preflight failed: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

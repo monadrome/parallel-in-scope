@@ -24,7 +24,7 @@ or execute workflow expressions. Change the corresponding fixture and check toge
 when a deliberate change replaces a protected boundary.
 
 The CI check expects unfiltered pull requests and development pushes. It compares
-three complete shell blocks in the docs job, including the merge base and script
+four complete shell blocks in the docs job, including the merge base and script
 test discovery. Keep those commands in order, with the default shell and working
 directory. Review changes to the blocks alongside `DOCS_CHECKS`. The comparison
 ignores blank lines and comments. It cannot detect a skipped workflow from
@@ -41,6 +41,40 @@ The core checker also compares declared snapshot fields against known executable
 and run-state types. It rejects direct shutdown on the executor bindings the
 runtime borrows. It cannot follow references stored in opaque values or prove
 the lifetime of aliases.
+
+## Running the static preflight
+
+From a clean checkout, fetch the development branch and run `python3 scripts/check-all.py`.
+Use `--base <ancestor>` to override the development merge base. The command checks the
+committed range, then the tree. Changes under scripts or workflows and changes to the
+site requirements also run the script tests. The first failing check stops the run.
+The registry test accounts for each `check-*.py` entry point. Build outputs, the hidden
+suite, compiler probes, the dependency audit and race tests keep their separate jobs.
+The preflight cannot replace those jobs or independent review.
+
+To opt in on a trusted clone, run `python3 scripts/check-all.py --install-hook`.
+This installs a local Git pre-push hook shared by the clone's worktrees. It runs
+the checked-out code with `python3` on PATH. Do not enable it in a clone used for
+untrusted branches. An existing hook or custom hooks path is left alone. In that
+case arrange for the existing hook to pass Git's original stdin to
+`python3 scripts/check-all.py --pre-push`. To uninstall, remove only the hook
+printed by the installer, after checking it still belongs to this tool.
+
+The hook skips tags and deletions. Push one checked-out branch tip at a time.
+A development branch update uses the remote's actual prior tip and direct policy.
+Other branches use the development merge base. A missing prior tip, a different
+local commit or a dirty checkout blocks the branch push. Older branches without
+the script cannot use this hook. An explicit core waiver requires a separate
+one-off invocation with `--pre-push --ff` and the same Git input. Never persist
+the waiver. Local hooks cannot enforce server permissions.
+
+The CI docs job runs the range checks on development pushes against the previous
+tip and on manual runs against the development merge base. If the selected manual
+revision is already on that line, compare with its first parent. Use the Actions
+**Run workflow** control once the default branch carries the manual trigger.
+Manual runs do not replace PR-only checks such as the compiled API comparison.
+PR and manual runs use separate concurrency groups. A maintainer must configure
+required checks on GitHub to enforce merging restrictions.
 
 ## Delivery preflight
 
