@@ -8,7 +8,7 @@
 - Category: non-core
 - Supersedes: ADR 0014, Core logging stays on JUL, backend integration is the application's
   responsibility (2026-11-08, [retired](../design/decision-log.md#jul-logging))
-- Partially superseded by: [executor dependencies](../design/task-graph.md) and [ADR 0018](0018-executor-owned-queue-admission.md) (warning examples)
+- Partially superseded by: [executor dependencies](../design/task-graph.md) and [ADR 0018](0018-executor-owned-queue-admission.md) (warning examples and the dependency recorder category)
 
 ## Context
 
@@ -30,8 +30,10 @@ The library does not install, initialize, or reconfigure the application's loggi
 demo, integrations samples, and the verification consumer are applications, so they bind
 `slf4j-simple`.
 
-Each class logs through `LoggerFactory.getLogger(Owner.class)`, so logger names stay the fully
-qualified class names that ADR 0014 made routable. The former JUL levels map to SLF4J levels:
+Classes normally use `LoggerFactory.getLogger(Owner.class)` to preserve the fully qualified
+names that ADR 0014 made routable. The [dependency recorder](../design/task-graph.md)
+keeps its original category explicitly across its class rename.
+The former JUL levels map to SLF4J levels:
 `SEVERE` → `error`, `WARNING` → `warn`, `FINE` → `debug`. Each call site keeps its level.
 A log call made directly on the thread that catches a failure formats its values with SLF4J `{}`
 placeholders. A runtime diagnostic delivered through the announcements executor passes one
@@ -131,3 +133,6 @@ On 2026-12-12 the references to the retired ADR 0014 and its December notes were
 The decision and alternatives are unchanged.
 
 On 2026-12-18 the executor graph stopped issuing the cycle warnings previously listed here.
+
+On 2026-12-19 the [dependency recorder](../design/task-graph.md) retained its original
+logger name when its class changed. Previously every category followed the current owner class.
