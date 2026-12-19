@@ -1,4 +1,4 @@
-# parallel-in-scope 文档
+# parallel-in-scope 文档 <a id="_4"></a>
 
 用 **0.6.0** 跑通[五分钟示例](user-guide.md#quickstart)。已发布的 API 见[稳定版指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md)。
 本书其余内容跟随 **0.7.0-SNAPSHOT**。
@@ -27,6 +27,6 @@
 [并发保证是怎样验证的](testing/verification-design.md) · [测试自己的代码](testing/testing-your-code.md) ·
 [AI 审查案例](case-studies/ai-concurrency-review-false-positive.md)
 
-## 版本变更 <a id="upgrades"></a><a id="0x"></a>
+## 版本变更（Changelog） <a id="upgrades"></a><a id="0x"></a>
 
 破坏性变更见[更新日志](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md)。
