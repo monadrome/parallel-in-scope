@@ -2,7 +2,7 @@
 
 # Demo 文章索引
 
-从[快速上手](../../../docs/zh/quickstart.md)开始，运行方式见[示例工程](../../README.md)。
+从[快速上手](../../../docs/zh/user-guide.md#quickstart)开始，运行方式见[示例工程](../../README.md)。
 各节链接到[配套测试](../../src/test/java/demo/article)，API 用法见[使用指南](../../../docs/zh/user-guide.md)。
 
 | 主题 | 场景 |

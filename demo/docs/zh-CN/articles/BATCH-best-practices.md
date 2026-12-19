@@ -2,7 +2,7 @@
 
 ## 从第一个批次到限流
 
-[快速上手](../../../../docs/zh/quickstart.md)说明依赖、线程池和运行时的配置。
+[快速上手](../../../../docs/zh/user-guide.md#quickstart)说明依赖、线程池和运行时的配置。
 [QuickStartTest](../../../src/test/java/demo/article/QuickStartTest.java) 可逐步运行以下操作。
 
 1. 注册线程池，取得 `Par par = runtime.defaultPar()`。

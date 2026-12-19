@@ -10,7 +10,7 @@ Documentation has two top-level audiences; keep their entry points and responsib
 
 - **User-facing documentation** explains supported usage and observable behavior: `README*.md`,
   `docs/`, `demo/`, `integrations/`, and public contributor instructions.
-  `docs/{en,zh}/quickstart.md` is the canonical development-line quickstart. The README provides
+  The `#quickstart` section of each user guide demonstrates the stable release. The README provides
   a minimal stable-release example; demo articles provide detailed examples rather than a second
   quickstart.
 - **Agent-facing documentation** guides implementation and maintenance: `AGENTS.md`, `design/`,

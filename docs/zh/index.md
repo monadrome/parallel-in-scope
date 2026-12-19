@@ -1,7 +1,7 @@
 # parallel-in-scope 文档 <a id="_4"></a>
 
-[快速上手](quickstart.md)和[线上站点](https://monadrome.github.io/parallel-in-scope/zh/)使用稳定版 `0.6.0`。
-开发版行为以[使用指南](user-guide.md)和 API 参考为准，示例用于演示。
+从[5 分钟快速上手](user-guide.md#quickstart)开始使用稳定版 `0.6.0`。
+[使用指南](user-guide.md)的其余章节和 API 参考跟随开发分支。
 
 ## 使用指南
 
@@ -27,8 +27,6 @@
 [并发保证是怎样验证的](testing/verification-design.md) ·
 [测试超时与结果](testing/testing-your-code.md) · [并发审查误报复盘](case-studies/ai-concurrency-review-false-positive.md)
 
-## 0.x 升级指南 <a id="upgrades"></a>
+## 版本变更 <a id="upgrades"></a>
 
-从当前版本对应的指南开始，后续破坏性变更及迁移方式见 [CHANGELOG](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md)。
-
-[0.1 到 0.2](migration-v0.2.md) · [0.2 到 0.3](migration-v0.3.md) · [0.3 到 0.4](migration-v0.4.md)
+破坏性变更见[更新日志](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md)。

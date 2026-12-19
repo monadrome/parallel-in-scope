@@ -23,6 +23,6 @@ The profile runs the tests and these four demos. For the basic example alone, us
 Override the library version in [pom.xml](pom.xml) with `-Dparallel-in-scope.version=<version>`.
 CI passes the version it just built. `slf4j-simple` prints library diagnostics.
 
-[Quickstart](../docs/en/quickstart.md) · [User guide](../docs/en/user-guide.md) ·
+[Quickstart](../docs/en/user-guide.md#quickstart) · [User guide](../docs/en/user-guide.md) ·
 [Article catalog in Chinese](docs/zh-CN/README.md) with [executable tests](src/test/java/demo/article) ·
 [Architecture constraints in Chinese](architecture-constraints.md)

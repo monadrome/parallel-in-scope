@@ -143,12 +143,11 @@ class StageProbe {
 
 def verify_recipes(directory: Path, classpath: str) -> None:
     for lang in ("en", "zh"):
-        def blocks(page):
-            text = (ROOT / "docs" / lang / page).read_text(encoding="utf-8")
-            return re.findall(r"(?ms)^```java\s*\n(.*?)^```[ \t]*$", text)
-
-        quickstart = blocks("quickstart.md")[0]
-        bridge, = [body for body in blocks("user-guide.md") if "public final class MdcBridge" in body]
+        guide = (ROOT / "docs" / lang / "user-guide.md").read_text(encoding="utf-8")
+        section = guide.split('<a id="quickstart"></a>', 1)[1].split("\n## ", 1)[0]
+        java = re.compile(r"(?ms)^```java\s*\n(.*?)^```[ \t]*$")
+        quickstart, = java.findall(section)
+        bridge, = [body for body in java.findall(guide) if "public final class MdcBridge" in body]
         source = directory / "Quickstart.java"
         source.write_text("""import io.github.monadrome.parallelinscope.*;
 import java.time.Duration;

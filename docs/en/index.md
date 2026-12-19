@@ -1,8 +1,7 @@
 # parallel-in-scope <a id="english-documentation"></a><a id="documentation-roles"></a>
 
-Use the [quickstart](quickstart.md) and [published site](https://monadrome.github.io/parallel-in-scope/)
-for stable `0.6.0`. On the development branch, the [user guide](user-guide.md) and API
-references define the contract. Demos illustrate it.
+Start with the [5-minute quickstart](user-guide.md#quickstart) for stable `0.6.0`.
+The rest of the [user guide](user-guide.md) and API references follow development.
 
 ## User Documentation
 
@@ -26,9 +25,6 @@ references define the contract. Demos illustrate it.
 [Testing timeouts and results](testing/testing-your-code.md) ·
 [Investigating a concurrency review false positive](case-studies/ai-concurrency-review-false-positive.md)
 
-## Upgrading <a id="upgrades"></a>
+## Breaking changes <a id="upgrades"></a>
 
-Start with the guide for your version and follow later changes in the
-[changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md).
-
-[0.1 to 0.2](migration-v0.2.md) · [0.2 to 0.3](migration-v0.3.md) · [0.3 to 0.4](migration-v0.4.md)
+See the [changelog](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md) for breaking changes.

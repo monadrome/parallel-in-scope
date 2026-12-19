@@ -46,6 +46,8 @@ class ProjectPolicyTest(unittest.TestCase):
              "Verify the library and the demo\n        if: steps.gate.outputs.publish == 'no'", "snapshot"),
             (".github/workflows/ci.yml", "8, 11, 17", "8, 17", "JDK matrix"),
             (".github/workflows/snapshot.yml", "steps.deploy.outcome", "steps.gate.outcome", "snapshot"),
+            ("docs/en/user-guide.md", 'id="quickstart"', 'id="lost"', "missing quickstart"),
+            ("docs/zh/user-guide.md", 'id="quickstart"', 'id="lost"', "missing quickstart"),
             ("mkdocs/mkdocs.yml", "locale: zh", "locale: lost", "Chinese builds"),
             ("scripts/run-pit-core.sh", "VOID_METHOD_CALLS", "REMOVED", "PIT"),
             ("verification/spotbugs-exclude.xml", "<Class name=", "<Type name=", "SpotBugs"),
