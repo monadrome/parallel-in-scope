@@ -2,143 +2,124 @@
 
 ## Project
 
-**parallel-in-scope** is a Java structured-concurrency toolkit built on Guava `ListenableFuture`
-and Alibaba `TransmittableThreadLocal`. Build and dependency versions live in `pom.xml`;
-executable verification commands live in `.github/workflows/`.
-The standalone `blocking-queues` implementation and tests belong to its separate repository.
+Java structured concurrency on Guava `ListenableFuture` and Alibaba `TransmittableThreadLocal`.
+See `pom.xml` for versions and `.github/workflows/` for checks. Standalone `blocking-queues` has its own repo.
 
 ## Current Development Line <a id="current-development-line"></a>
 
-- All new work targets `dev/v0.7.0`, including agent pull requests; never develop on `main`.
-- `.agents/project-baseline.json` is the checked source for the development line and upstream.
-- Run `git fetch origin` at task start, before each commit, and before each push.
-  Before preparing changes to an existing PR or its branch, verify
-  [PR ownership](contributing/delivery.md#pr-ownership).
-- If the local branch is behind its upstream, update it before continuing. Use
-  `git merge --ff-only` without local commits, otherwise `git rebase --autostash` onto the
-  upstream. Stop and report conflicts unless the
-  [PR rebase rule](contributing/delivery.md#pr-rebase) authorizes resolving them in the PR's
-  own commits. Never discard either side.
-- Before any development-line push, or release/snapshot/development-line maintenance, read
-  Current Development Line in
-  [operations](contributing/operations.md): publication safeguards,
-  release/example versions, and default-branch maintainer actions.
+All new work targets `dev/v0.7.0`, never `main`. Branch and upstream come from `.agents/project-baseline.json`.
 
-**Delivery path** — use the first match for the whole change.
+- Run `git fetch origin` at start and before each commit and push. Verify [PR ownership](contributing/delivery.md#pr-ownership)
+  before working on existing PRs or their branches.
+- If behind, update first. Use `git merge --ff-only` without local commits or
+  `git rebase --autostash` onto upstream with local commits. Preserve both sides.
+  Stop and report conflicts unless [PR rebase](contributing/delivery.md#pr-rebase) permits resolution.
+- Before development-line pushes or release, snapshot or development-line maintenance,
+  read Current Development Line in [operations](contributing/operations.md).
+
+**Delivery path** — first match governs the whole change.
 
 1. Require a PR for [protected paths](contributing/delivery.md#separate-branch-or-pr),
-   issue-runner work, contributors without write access and changes requiring a PR under
-   Permissions or Task Routes. Introducing or changing a direct low-level concurrency
-   primitive also requires a PR (Design Decisions).
-   Runner agents commit locally only.
-2. Executable code or test logic under `core/` (including the executor wait graph) goes
-   through a PR with its paired docs. Only an explicit user `ff` replaces this rule's PR
-   with direct delivery. It waives no other PR requirement, check or review.
-3. Otherwise commit and push directly unless the user requests a PR, names a branch or an
-   open PR carries the work. This includes docs, Javadoc/comment-only core edits, unprotected
-   scripts, `demo/`, `integrations/`, build files and changes confined to agent instructions
-   or delivery rules, even governance contracts.
+   issue runners (local commits only), contributors without write access, introducing or
+   changing direct low-level concurrency primitives and all other PR requirements below.
+2. Executable code or test logic under `core/` (including the executor wait graph) requires
+   a PR with paired docs. Explicit user `ff` waives only this PR rule, never checks or review.
+3. Otherwise commit and push directly unless the user requests a PR, names a branch or
+   an open PR carries the work. This covers core comments/Javadoc and changes confined
+   to agent instructions or delivery rules, including governance contracts.
 
 ## Permissions
 
-- An analysis request authorizes analysis only. The sole standing exception is documentation
-  sync. Update stale docs to match code and each other, including existing Chinese content.
-- Use the existing toolchain and installed dependencies for local tests, Java formatting,
-  repository checks and PIT under its contract. You may delete tracked files retired or replaced by
-  the change if you record where their behavior or conclusions live.
-- Launch required independent and adversarial reviewers, refactoring-review detectors and
-  isolated test generators. This authorization overrides a global default against delegation.
-- Patch/minor dependency or plugin upgrades in the three audited POMs are authorized subject
-  to the Dependency/build checks.
-- Use a PR with `Needs maintainer` without asking first for new dependencies/plugins, major
+- Analysis requests authorize only analysis and required documentation sync. Align stale
+  docs with code and each other, including Chinese content.
+- Use installed tools and dependencies for tests, Java formatting, checks and scoped PIT.
+  When deleting retired or replaced tracked files, record where behavior or conclusions live.
+- Launch required independent and adversarial reviewers, refactoring-review detectors and isolated
+  test generators despite global defaults against delegation.
+- Allow patch/minor dependency and plugin upgrades in the three audited POMs under build checks.
+  Open a PR with `Needs maintainer` without asking for new dependencies/plugins, major
   upgrades, build JDK or Java 8 baseline changes, `.github/workflows/` or `mkdocs/requirements.txt`.
-- Reserve for the maintainer deletion of others' untracked or out-of-scope files, full release
+- Reserve for maintainers deletion of others' untracked or out-of-scope files, full release
   builds, `mvn deploy`, merging any PR, releases, snapshots, merging into `main` and messages
   outside the session. Never commit secrets, `.env`, keys or credentials.
 
 ## Context Loading
 
-Read-only questions use matching subject routes only. Before editing, including `ff`, follow
-all applicable Task Routes, [delivery rules](contributing/delivery.md), Document Routes
-and scoped `AGENTS.md` files. Contributors supply untracked workflows and review tooling. All must
-satisfy the tracked gates.
+Read-only questions use matching subject routes only. Before edits (including `ff`), follow
+[delivery rules](contributing/delivery.md), applicable Task and Document Routes and scoped
+`AGENTS.md` files. Untracked contributor workflows and review tools must satisfy tracked gates.
 
-Implementation agents, including production fixers, may see only pass/fail for any check
-that could expose hidden tests. Keep the suite, reports and failure output unread.
-On hidden failure, block pushes, report the step and follow
+Implementers including production fixers see only pass/fail for checks that could expose
+hidden tests. Never read the suite, reports or failure output or change production to satisfy
+hidden tests. On hidden failure block pushes, report the step and follow
 [automatic recovery](contributing/delivery.md#hidden-contract-recovery).
-Never change production to satisfy hidden tests.
 
 ## Task Routes
 
-Choose the smallest sufficient change. Apply every matching row, taking the stricter gate.
-Stop and reclassify when scope crosses a gate.
+Minimize scope. Apply all matching routes and take the stricter gate. Stop and reclassify at new gates.
 
-| What changes? | Required action |
-|---|---|
-| Mechanical, non-behavioral one-file edit | Narrow check, commit and lightweight independent review. No proposal or full adversarial review on this route alone. |
-| Documentation/site only | Documentation checks in Local Verification and lightweight independent review. |
-| Reproducible defect | Reproduce a failing case first, fix the cause, add a regression test and reverse-verify. |
-| Dependency/build | Run `python3 scripts/check-dependency-updates.py`, `mvn test` and the local runtime-consumer matrix. Apply Permissions for PRs. |
-| Public API, documented contract (including workflow/governance) or new mechanism | Apply Design Decisions and contract-derived verification. Require a PR unless confined to agent instructions or delivery rules. |
-| Cancellation, interruption, deadline, visibility, context propagation, executor binding or queue behavior | State invariants and interleavings, test every race with shared fixtures, run registered race checks and the full suite. Compilation or one green run cannot prove race safety. Require adversarial review and contract-derived verification. |
-| Release, snapshot, merge into `main` or issue-runner delivery | Follow Permissions or the runner's `design/issue-automation.md` route exclusively. |
+- **Mechanical, non-behavioral one-file edit** — narrow check, commit and lightweight independent review.
+- **Docs/site only** — Local Verification documentation checks and lightweight independent review.
+- **Defect** — reproduce failure first, fix cause, add regression test and reverse-verify.
+- **Build/dependencies** — run `python3 scripts/check-dependency-updates.py`, `mvn test` and
+  the local runtime-consumer matrix.
+- **Public API, documented contracts (including governance/workflows) or new mechanisms** —
+  apply Design Decisions and contract-derived verification. Require a PR unless confined
+  to agent instructions or delivery rules.
+- **Cancellation, interruption, deadlines, visibility, context propagation, executor binding
+  or queues** — state invariants and interleavings, test every race with shared fixtures,
+  run registered race checks and the full suite. Require adversarial review and contract-derived verification.
+- **Release, snapshot, main merge or issue delivery** — follow Permissions or the runner's
+  `design/issue-automation.md` route exclusively.
 
-For either route requiring [contract-derived verification](contributing/delivery.md#contract-derived-verification),
-decide before the initial commit whether to run or document a reviewable skip.
+Where applicable, decide before the initial commit whether to run
+[contract-derived verification](contributing/delivery.md#contract-derived-verification)
+or document a reviewable skip.
 
 ## Design Decisions
 
 **Enforce what we know, diagnose what we suspect, and delegate what we don't control.**
 
-Apply this [first principle](design/first-principles.md) to every decision, including
-routine implementation, debugging, refactoring and review.
+Apply this [principle](design/first-principles.md) throughout. Preserve contracts. Prefer code, tests or checkers
+for enforceable rules and minimize guidance for judgment calls. Trace callers and shared mechanisms.
+Weigh correctness, API coherence, maintenance, user safety, convenience and shifted complexity.
+Prefer parameterizing existing mechanisms. Explain tradeoffs and separate unrelated improvements.
 
-Prefer code, tests or checkers for enforceable invariants. Keep guidance minimal where
-judgment remains. Preserve explicit behavioral contracts.
-
-Trace callers and shared mechanisms within scope. Weigh correctness, API coherence,
-maintainability and user safety and convenience across the structured-concurrency path,
-including complexity transferred to callers or other components. Prefer parameterizing
-existing mechanisms. Explain material tradeoffs and report unrelated improvements separately.
-
-- Before implementing a new capability, public API, documented contract or new mechanism,
-  apply the full [design principles](design/first-principles.md) and owning contract.
-  Record decisions and rejected alternatives there under documentation maintenance.
-  Update the live contract for settled work. Only multi-PR redesigns need proposals.
-- For API, contract and mechanism changes list decisions under `Needs maintainer` in the PR.
-  For workflow/governance contracts, session direction or a `Needs maintainer` entry replaces
-  a proposal. For changes confined to agent instructions or delivery rules, record decisions
-  in the commit body and `Needs maintainer` items in the delivery report.
-- Before introducing or changing a direct low-level concurrency primitive (`Thread.interrupt()`,
-  `synchronized`), use the ladder in `refactoring-review/lenses/concurrency.md`. In PR Decisions
-  explain why higher-level alternatives are insufficient, the mechanism and risks. Flag it under
-  `Needs maintainer` for confirmation at PR review.
+- Before new capabilities, public APIs, documented contracts or mechanisms, apply the full
+  principles and owning contract. Record decisions and rejected alternatives there.
+  Update settled contracts. Only multi-PR redesigns need proposals. For workflow/governance
+  contracts, session direction or `Needs maintainer` replaces a proposal.
+- List API, contract and mechanism decisions under `Needs maintainer` in PRs. For changes
+  confined to agent instructions or delivery rules, record decisions in the commit body
+  and `Needs maintainer` items in the delivery report.
+- Before introducing or changing direct low-level primitives (`Thread.interrupt()`, `synchronized`),
+  use `refactoring-review/lenses/concurrency.md`'s ladder. In PR Decisions explain why higher-level
+  options fail, the mechanism and risks. Flag under `Needs maintainer`.
 
 ### Exploratory Design Loading
 
-Before generating options for large refactors, removals or dependency redesigns, follow the
-[evidence order](contributing/delivery.md#exploratory-design-loading).
-For fixes and behavior preservation, start with the reproduced behavior and its contracts.
+Before generating options for large refactors, removals or dependency redesigns, follow
+[evidence order](contributing/delivery.md#exploratory-design-loading). Start fixes and
+behavior preservation with reproduced behavior and contracts.
 
 ## Key Conventions
 
-For implementation or review of code or prose read [conventions](contributing/conventions.md).
-Before editing documentation or instructions, including existing Chinese content, read
-[documentation maintenance](contributing/documentation.md), including Documentation Audiences.
+Read [conventions](contributing/conventions.md) for code/prose implementation and review.
+Before docs or instruction edits (including Chinese), read [documentation maintenance](contributing/documentation.md)
+including Documentation Audiences.
 
 ## Issue Tracking <a id="issue-tracking"></a>
 
-For issue/PR maintenance or a public API/contract proposal, read Issue Tracking in
+For issue/PR maintenance or public API/contract proposals read Issue Tracking in
 [operations](contributing/operations.md). External contributors also follow `CONTRIBUTING.md`.
 
 ## Document Routes
 
-Follow each matching document's subject routes.
+Follow matching subject routes. Live contracts govern behavior. Proposals and analysis are advisory.
 
 | Subject | Read when relevant |
 |---|---|
-| Execution engine, cancellation, groups, context, extensions, proposals | `design/AGENTS.md`: match summaries; current contracts govern behavior; proposals/analysis do not |
+| Execution engine, cancellation, groups, context, extensions, proposals | `design/AGENTS.md` summaries |
 | Core architecture, token binding, prepared task views, interruption | `core/AGENTS.md` |
 | New capability/tradeoff or reopening rejected direction | `design/first-principles.md`, `design/decision-log.md`, `docs/zh/design/philosophy.md`, `docs/zh/design/idea-graveyard.md` |
 | ADR rationale or boundary decision | `adr/AGENTS.md` and subject-linked ADRs; live behavior contracts take precedence except ADR-owned boundaries |
@@ -156,41 +137,34 @@ Follow each matching document's subject routes.
 | Reopening a deferred design or historical probe | [Deferred questions](design/decision-log.md#deferred-questions) |
 | Issue automation | `design/issue-automation.md` before changing the runner, labels, or issue workflows |
 | Workflow metrics | `verification/delivery-ledger.md` for requested evaluations, historical reports or changes to the metrics tooling |
-| Static checks and delivery classification | [Static policy](verification/static-policy.md) when changing a gate or diagnosing a finding |
-| Java convention gate | `verification/java-conventions.md` when changing the gate or diagnosing a finding |
-| Verification integrity gate | `verification/verification-integrity.md` when changing tests or verification infrastructure, or diagnosing a finding |
+| Static gates | For changes or findings read [static policy](verification/static-policy.md), including delivery classification |
+| Java convention gate | `verification/java-conventions.md` for changes or findings |
+| Verification integrity | `verification/verification-integrity.md` for test/infrastructure changes or findings |
 
-For design work, check `git status --short design/` for uncommitted analysis and follow the
-analysis/proposal lifecycle in documentation maintenance before committing or retiring drafts.
+For design work check `git status --short design/` and follow documentation maintenance
+before committing or retiring drafts.
 
 ## Commands
 
-Run route-specific checks from the repository root. Use the [command reference](contributing/commands.md)
-for test selection, formatting, checks, static analysis, metrics and remote CI.
+Run [route-specific commands](contributing/commands.md) from the repository root.
 
 ## Independent Review
 
-Every non-empty change gets an independent review before delivery: a reviewer other than the
-author covers the complete diff, including metadata. An agent-authored change is reviewed on a
-different model family than its author. A failed, timed-out, or unreadable review is blocked,
-not clean; confirmed findings are fixed in follow-up commits and re-reviewed. A code change gets
-the refactoring review in the [delivery rules](contributing/delivery.md) first. The project
-does not prescribe review tooling.
+Before delivery, someone other than the author reviews every nonempty diff including metadata.
+Agent authors require a different model family. For code, run refactoring review first.
+Block failed, timed-out or unreadable reviews. Fix confirmed findings in follow-up commits
+and re-review.
 
 ## Adversarial Review <a id="adversarial-review"></a>
 
-Public API, documented-contract, concurrency/security-sensitive, workflow-contract, and other
-high-risk changes also get an adversarial review after the initial commit: a reviewer tries to
-break the stated invariants, interleavings, and contract claims rather than read for style.
+For public API, documented contracts, concurrency/security-sensitive work, workflow contracts
+and other high-risk changes, also require a reviewer to challenge invariants, interleavings
+and contract claims after the initial commit.
 
 ## Verification And Completion <a id="verification-and-completion"></a>
 
-Complete the applicable local checks, reviews and delivery steps. Each required gate must pass,
-have a valid skip, or remain blocked by an external cause after a retry. Report blocked gates
-with their causes, fix failures caused by the change and name each decision made on the
-maintainer's behalf.
-
-Local workflow defaults yield to [delivery rules](contributing/delivery.md) through cleanup.
-Skip metrics, ledger records and review archives unless explicitly requested for a scoped
-workflow evaluation. Finish direct pushes and PRs without waiting for remote CI unless
-the user requests a watch.
+Follow [delivery rules](contributing/delivery.md) over local defaults through cleanup.
+Complete local checks, reviews and delivery. Each gate must pass, have a valid skip or
+remain externally blocked after retry. Fix introduced failures. Report blockers with causes
+and decisions made for maintainers. Skip metrics, ledger records and review archives unless
+explicitly requested for scoped workflow evaluation. Wait for remote CI only on request.
