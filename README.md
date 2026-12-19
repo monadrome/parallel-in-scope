@@ -47,7 +47,7 @@ List<Account> accounts = batch.valuesOrThrow();
 <a id="requirements"></a>
 
 Java 8 or later. Maven and Gradle pull in Guava and Alibaba TransmittableThreadLocal (TTL)
-transitively. Add an [SLF4J 2.x provider](docs/en/reference/diagnostics.md#library-logging)
+transitively. Add an [SLF4J 2.x provider](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/reference/diagnostics.md#library-logging)
 if your application doesn't already have one.
 
 **Maven** · Add this to `<dependencies>`.

@@ -46,7 +46,7 @@ List<Account> accounts = batch.valuesOrThrow();
 <a id="环境要求"></a>
 
 Java 8 及以上。Maven 和 Gradle 会自动引入 Guava 和 Alibaba TransmittableThreadLocal（TTL）。
-如果应用尚未配置兼容的日志实现，请参阅 [SLF4J 2.x 日志配置](docs/zh/reference/diagnostics.md#library-logging)。
+如果应用尚未配置兼容的日志实现，请参阅 [SLF4J 2.x 日志配置](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/reference/diagnostics.md#library-logging)。
 
 **Maven** · 将以下依赖加入 `<dependencies>`。
 
