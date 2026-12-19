@@ -19,7 +19,7 @@ and reports wait cycles between pools.
 
 [Install](#installation) · [Run the example](#quick-example) ·
 [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·
-[Documentation](https://monadrome.github.io/parallel-in-scope/)
+[AI skill](#use-with-a-coding-agent) · [Documentation](https://monadrome.github.io/parallel-in-scope/)
 
 ## Fetch 100 accounts, eight at a time
 
@@ -120,6 +120,17 @@ resources shared with the batch. Interrupting the waiting caller does not cancel
 
 Set a timeout for a top-level batch. Nested calls can use `inheritTimeout` instead.
 The enclosing deadline caps either choice. Handle checked exceptions inside the mapper.
+
+## Use with a coding agent
+
+[Install the consumer skill](docs/en/agent-skill.md) in your application. Try
+“`$use-parallel-in-scope` bound these account lookups to eight at a time, keep input order and test a failing lookup.”
+The skill checks your dependency version before choosing an API.
+
+## How reliable is cancellation?
+
+[Follow a late interrupt through a reused worker](docs/en/testing/verification-design.md).
+The walkthrough connects a failure scenario to the tests that exercise it and explains what remains for your application to verify.
 
 ## Documentation
 

@@ -62,7 +62,7 @@ httpPar.map(urls, url -> httpClient.fetch(url, Duration.ofSeconds(2)),
 
 Guava `ListenableFuture.addListener` 要求显式指定执行器，`thenApplyAsync` 省略执行器时
 可能把阻塞 I/O 放入公共池。内核已经用 Guava 原语处理完成和取消。
-再提供一套 Future 返回类型就要维护两套语义。需要互操作时，在[应用边界](../user-guide.md#guava-completablefuture)
+再提供一套 Future 返回类型就要维护两套语义。需要互操作时，在[应用边界](../recipes.md#futures)
 用 `FutureCallback` 或专用适配库桥接。
 
 ## Streaming / Reactive 输入（Flux, Stream, Iterator）

@@ -2,9 +2,14 @@
 
 This guide follows development. For `0.6.0` see the [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md).
 
-Use [`map`](#batch) for a collection, [`raceK`](#race-k) for interchangeable replies and
-[a task group](#task-group) for different named operations. Each call blocks and returns
-frozen results that need no close.
+| If you need to… | Start here |
+|---|---|
+| Run your first call | [Quickstart](#quickstart) → [register pools](#build-the-execution-topology) |
+| Apply one operation to many inputs | [Map](#batch) → [bound submissions](#submission-window) → [handle partial failures](#join-policy) |
+| Take interchangeable replies | [Race for k successes](#race-k) |
+| Combine different operations | [Task groups](#task-group) or [adopt existing futures](#adopted-futures) |
+| Handle a timeout | [Read the outcome](#task-future-attribution) → [check exit](#cleanup) → [test it](testing/testing-your-code.md) |
+| Connect a service | [MDC](#mdc) · [Integration recipes](recipes.md) · [Shutdown](#shutdown) |
 
 ## 5-Minute Quickstart <a id="quickstart"></a>
 
@@ -313,51 +318,10 @@ result or cancellation it has already published. Otherwise the member reports `S
 Under `AWAIT_ALL` the remaining members still run. A source that refuses cancellation and all
 completion listeners can prevent the runtime from reaching quiescence.
 
-**Shared futures.** If several requests share a cache lookup, adopting its future directly
-lets one request's timeout cancel the lookup for everyone. Give each group its own Guava
-wrapper around the shared future.
-
-```java
-ListenableFuture<Profile> shared = profileCache.getOrLoad(userId);
-TaskGroupResult<Void> request = global.group("profile", Duration.ofSeconds(2))
-        .adopt(profileKey, Futures.nonCancellationPropagating(shared))
-        .runAll();
-```
-
-If the group times out during the lookup, it cancels only its wrapper. Other callers can
-still receive the result. Cancelling `shared` cancels all pending wrappers.
-`request.executionExitConfirmed()` can be true while the lookup is still running because
-the group tracks the wrapper.
-
-**Scheduling.** Use one group per tick. `ListenableScheduledFuture` overloads always throw
-`UnsupportedOperationException`. For a one-shot scheduled result, pass a `ListenableFuture`
-reference. General overloads reject a detectable periodic `RunnableScheduledFuture` before
-changing the draft or cancelling the source. Wrapping or widening a periodic source to hide its
-type cannot make it safe.
-
-**Resources.** The group never closes a returned value, even on sibling failure or late success.
-The producer or recipient owns it. For adopted work `executionExitConfirmed()` covers source
-settlement only. External cleanup may continue. A source still unsettled at return appears in
-`unexitedExecutions()`.
-
-Register intermediate resources with `ClosingFuture` and adopt `finishToFuture()` to start
-cleanup on success, failure or cancellation.
-
-```java
-ListenableFuture<Profile> profile = ClosingFuture.from(client.get("/profile"))
-        .transform((closer, response) -> {
-            closer.eventuallyClose(response, closingExecutor);
-            return response.readProfile();
-        }, executor)
-        .finishToFuture();
-```
-
-`ClosingFuture.from(future)` alone leaves the value open. Give each resource one closing owner.
-
-**Wait diagnostics.** Use `adopt(key, producerPar, future)` only if that executor completes
-the future. A nested group then records the wait in the [executor dependency report](reference/diagnostics.md#observe-nested-work).
-A task on `io` waiting for another task queued behind it on `io` can form a self-loop and time out.
-Omit the producer and the runtime records no such wait.
+**Sharing a cache lookup?** Give each group its own
+`Futures.nonCancellationPropagating(shared)` wrapper. A timeout then cancels the wrapper
+while other readers keep the lookup. Exit confirmation only covers the adopted future.
+The application still owns returned resources. See [shared futures, scheduling, cleanup and wait diagnostics](recipes.md#shared-futures).
 
 <a id="read-task-attribution-from-a-future"></a>
 
@@ -432,7 +396,7 @@ if (termination.kind() == ScopeTermination.Kind.FAILED) {
 
 For Guava listeners, [adapt the frozen result](#guava-and-completablefuture-interop).
 
-## Interruption and cleanup
+## Interruption and cleanup <a id="cleanup"></a>
 
 `map` and `runAll` wait through caller interruption, including during cleanup, and restore the
 flag on return. They run even if the flag was already set. Check `Thread.currentThread().isInterrupted()`
@@ -486,7 +450,7 @@ returned objects, manage external work or force a task to stop. Java's primary a
 exception rules apply. [Late failures](reference/cooperative-cancellation.md#logging-after-cancellation)
 are logged with task identity and leave a settled cancellation unchanged.
 
-### Application shutdown
+### Application shutdown <a id="shutdown"></a>
 
 `close()` is idempotent. It rejects new work immediately and lets admitted runs drain before
 shutting down internal timer and timeout services. It never waits for exit or shuts down
@@ -512,7 +476,7 @@ if (runtime.awaitQuiescence(Duration.ofSeconds(30))) {
   cancelled tasks unwind. `snapshot()` adds the closed flag and unexited signals to those
   counts. The fields are sampled independently, so use them for logging only.
 
-## Cancellation and nested batches
+## Cancellation and nested batches <a id="nested"></a>
 
 Nested `map` and `runAll` calls inherit cancellation and the earliest applicable deadline.
 Task preparation captures TTL bindings. Workers replay them and restore their prior bindings.
@@ -580,7 +544,7 @@ A checkpoint that commits an inherited deadline gives the group and observing me
 For partial results, [fold individual outcomes](#task-future-attribution). Group members are
 `Callable`s and can also propagate checked exceptions.
 
-## Diagnose problems
+## Diagnose problems <a id="diagnose"></a>
 
 For nested calls, inspect [executor dependencies and cycles](reference/diagnostics.md#observe-nested-work)
 with `runtime.executorDependencyReport()`. The report includes handoff and opaque executors.
@@ -607,7 +571,7 @@ their usage and contracts. Declare that dependency directly if you use these que
 
 ## Integration recipes
 
-### MDC (SLF4J)
+### MDC (SLF4J) <a id="mdc"></a>
 
 MDC uses thread-local storage. Carry diagnostic fields in a TTL, install them in MDC inside
 each task and restore both sets of bindings for nested or inline work.
@@ -659,167 +623,14 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
 If a filter already sets the same TTL, only `inExecution` is needed. Library-managed
 tasks propagate TTL without an agent. Wrap direct submissions to the pool yourself.
 
-### Direct callbacks with context propagation
+### More integration recipes
 
-Guava's `MoreExecutors.directExecutor()` can run a listener on the completion thread without
-the registration context. Choose when to capture TTL.
-
-| `ContextExecutors` factory | Captures | Reuse |
-|---|---|---|
-| `directContextExecutor()` | At each `execute`, invoking a configured copier once per command | Across requests |
-| `registrationContextExecutor()` | Once at creation | Only within that registration context |
-
-```java
-Executor direct = ContextExecutors.directContextExecutor();
-direct.execute(callback);
-future.addListener(listener, ContextExecutors.registrationContextExecutor());
-```
-
-Both run inline and restore the execution thread's prior bindings. A shallow copier can still
-share mutable contents. Use immutable values, copy-on-write or a deep copier for isolation.
-With the TTL Java agent, `TtlExecutors.getTtlExecutor(MoreExecutors.directExecutor())` can
-return the original executor unchanged. Then the copier never runs and changes such as `remove()`
-leak back to the caller.
-
-### OpenTelemetry
-
-Capture the whole context, including baggage and custom keys, and make it current inside each task.
-
-```java
-Context parent = Context.current();
-TaskBatchResult<String> batch = databasePar.map(ids, id -> {
-    Span span = tracer.spanBuilder("load").setParent(parent).startSpan();
-    try (Scope ignored = parent.with(span).makeCurrent()) {
-        return load(id);
-    } finally {
-        span.end();
-    }
-}, BatchOptions.timeout("load", Duration.ofSeconds(3)));
-```
-
-The application supplies the OTel API. Setting a parent span alone omits baggage and custom
-keys. Closing `Scope` restores the prior context. `span.end()` only ends the span. Create spans
-inside the task and end them on exit, which can follow cancellation or synchronous return.
-For nested calls recapture `Context.current()` inside the active scope. The library creates no
-spans and the OTel agent may miss refills, combines or custom executors.
-
-### Client timeouts
-
-An interrupt can leave a socket read blocked. Configure connect and read timeouts for each call.
-
-```java
-String fetch(String url) throws IOException {
-    HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-    connection.setConnectTimeout(1_000);      // client-side connect budget
-    connection.setReadTimeout(2_000);         // client-side read budget
-    try (InputStream in = connection.getInputStream()) {
-        return new String(ByteStreams.toByteArray(in), StandardCharsets.UTF_8);
-    } finally {
-        connection.disconnect();
-    }
-}
-
-TaskBatchResult<String> executions = httpPar.map(urls, url -> {
-    try {
-        return fetch(url);
-    } catch (IOException failure) {
-        throw new UncheckedIOException(failure);
-    }
-}, BatchOptions.timeout("fetch", Duration.ofSeconds(5)));
-```
-
-The read timeout bounds each wait. A full response or a blocking close may outlast the batch,
-even after fail-fast, `cancelOn` or a decided race. For earlier cancellation, register the
-[resource to abort](reference/cooperative-cancellation.md#on-cancellation).
-
-### Metrics callbacks
-
-Aggregate [frozen observations](reference/diagnostics.md#completion-snapshots) on the caller.
-
-```java
-TaskBatchResult<Account> batch = httpPar.map(accountIds, this::fetchAccount,
-        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
-for (TaskExitObservation<Account> completion : batch.completions()) {
-    if (completion == null) continue;         // not confirmed published before return
-    metrics.record(
-            completion.taskName(),
-            completion.termination(),
-            completion.waitTime(),
-            completion.executionTime());
-}
-```
-
-Groups expose member observations by name in `members()` and the combine in `terminal()`.
-`waitTime()` starts at preparation, so it includes waiting for a window slot or a combine's
-inputs. Use executor metrics for queue depth.
-
-### Guava and CompletableFuture interop
-
-`ImmediateResult.asFuture()` returns an already completed `ListenableFuture`. `cancel` and
-`isCancelled` return false. Both `get` overloads read immediately and preserve interruption.
-Timed `get` validates `TimeUnit` and cannot time out. The static signatures still declare
-checked exceptions.
-
-Both failure and cancellation make `get()` throw `ExecutionException` with the stored
-throwable as its cause. Both reach Guava's `onFailure`. The adapter alone cannot tell you
-which occurred or why. An external future's cancellation flag also cannot tell you which
-scope or deadline triggered it.
-
-**To preserve the outcome**, pass the entire snapshot as the future's value. This future
-succeeds even when the task was cancelled. Its consumer can still call `fold`.
-
-```java
-ImmediateResult<Account> result = batch.results().get(0);
-ListenableFuture<ImmediateResult<Account>> snapshot = Futures.immediateFuture(result);
-ListenableFuture<String> label = Futures.transform(snapshot, r -> r.fold(
-        value -> value == null ? "No account" : value.displayName(),
-        failure -> failure.kind().name(),
-        reason -> reason.kind().name()), executor);
-```
-
-With `CompletableFuture`, use `CompletableFuture.completedFuture(result)` to keep the
-snapshot. Be careful with the bridge below. If a task throws `CancellationException` as a
-user failure, `completeExceptionally` makes the destination report `isCancelled() == true`.
-That flag describes the destination, so use the snapshot to classify the task.
-
-**To pass just the value or exception**, bridge `asFuture()` to `CompletableFuture` with a
-listener. For a group's `valuesResult()` the adapter preserves a recorded member or combine
-failure. Listeners run on your executor outside the completed scope and its resource lifetime.
-
-```java
-ListenableFuture<Account> account = result.asFuture();
-CompletableFuture<Account> future = new CompletableFuture<>();
-account.addListener(() -> {
-    try {
-        future.complete(Futures.getDone(account));
-    } catch (ExecutionException failure) {
-        future.completeExceptionally(failure.getCause());
-    }
-}, executor);
-```
-
-Because `map` and `runAll` are synchronous, results come back as the already-frozen
-`ImmediateResult`; there is no running library future to compose. Futures from other libraries enter a
-group as [adopted members](#adopted-futures).
-
-### Resilience4j, Sentinel, and Spring
-
-The standalone [integration samples](https://github.com/monadrome/parallel-in-scope/blob/main/integrations/README.en.md)
-show these libraries with batches and groups. Three rules carry over to any resilience or
-flow-control library:
-
-- Acquire the permit inside the task execution, around one downstream call. A circuit breaker or
-  Sentinel entry acquired around `map` on the caller counts the whole fan-out as one call.
-- Do not count cancellation as a downstream failure. Fail-fast, deadlines, and `cancelOn`
-  interrupt executions; a breaker or degrade rule that records those failures opens because siblings
-  were cancelled.
-- Keep time and concurrency limits with the batch or group. A time limiter or thread-pool bulkhead
-  moves the call to a thread that the scope's cancellation does not reach.
-
-Resilience4j 1.7's retry rethrows an interrupted backoff as an undeclared `InterruptedException`
-and clears the interrupt flag; the samples restore the flag and report a cancellation. In Spring,
-register physical `ThreadPoolExecutor` beans and close the runtime and await quiescence in the
-lifecycle stop phase, before executor beans are destroyed.
+- <a id="direct-callbacks-with-context-propagation"></a>[Propagate context to callbacks](recipes.md#callbacks)
+- <a id="opentelemetry"></a>[Trace work with OpenTelemetry](recipes.md#tracing)
+- <a id="client-timeouts"></a>[Set client timeouts](recipes.md#timeouts)
+- <a id="metrics-callbacks"></a>[Collect metrics](recipes.md#metrics)
+- <a id="guava-and-completablefuture-interop"></a>[Bridge Guava and CompletableFuture](recipes.md#futures)
+- <a id="resilience4j-sentinel-and-spring"></a>[Add retries, traffic limits or Spring shutdown](recipes.md#frameworks)
 
 ## Operational rules
 

@@ -1,18 +1,15 @@
 **中文** | [**English**](README.en.md)
 
-# parallel-in-scope-integrations
+# 把并发调用接入 Java 服务
 
-`parallel-in-scope` 与 Resilience4j、Sentinel、Spring 的集成样例。这是独立的消费者工程，与
-[`demo/`](../demo/README.md) 分开，第三方依赖不会进入 demo 或库本身。
+[报价服务](src/main/java/integrations/app/QuoteService.java)并行查询价格与库存。
+可运行整个示例，也可直接查看适配代码。[第三方依赖](pom.xml)只在本示例中使用。
 
-| 依赖 | 版本 | 选择理由 |
-|---|---|---|
-| Resilience4j（`circuitbreaker`、`retry`） | 1.7.1 | 2.x 需要 Java 17 |
-| Sentinel（`sentinel-core`） | 1.8.10 | 1.8 最新稳定版 |
-| Spring Framework（`spring-context`） | 5.3.39 | 6.x 需要 Java 17 |
-| SLF4J（`slf4j-api`、`slf4j-simple`） | 2.0.20 | 与库所依赖的 `slf4j-api` 同一版本线；`slf4j-simple` 是样例的日志后端 |
-
-代码写法在 Resilience4j 2.x、Spring 6 / Boot 3 上相同。
+| 需求 | 入口 |
+|---|---|
+| 重试下游调用并排除取消 | [ResilientCall](src/main/java/integrations/resilience4j/ResilientCall.java) |
+| 对单次请求限流 | [SentinelGuard](src/main/java/integrations/sentinel/SentinelGuard.java) |
+| 在线程池之前关闭运行时 | [ParRuntimeLifecycle](src/main/java/integrations/spring/ParRuntimeLifecycle.java) |
 
 ## 构建与运行
 

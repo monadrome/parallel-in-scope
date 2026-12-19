@@ -1,0 +1,4 @@
+interface:
+  display_name: "Use Parallel in Scope"
+  short_description: "Choose, implement and test Java concurrency patterns"
+  default_prompt: "Use $use-parallel-in-scope to inspect this application’s library version, choose a concurrency pattern and verify it."

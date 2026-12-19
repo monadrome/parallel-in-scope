@@ -1,0 +1,70 @@
+# Choose by result shape
+
+Paths below are relative to the library source for the resolved version. The examples use Java 8 syntax and assume the named executors, inputs and business functions already exist.
+
+## Setup
+
+Look for an existing `ParRuntime` or injected `Par` before adding one. Register a physical executor once at application startup. A default binding is needed for `defaultPar()`. Use a named binding when the application isolates downstream resources.
+
+```java
+ParId io = ParId.of("io");
+ParRuntime runtime = ParRuntime.builder().register(io, pool).defaultPar(io).build();
+Par ioPar = runtime.defaultPar();
+```
+
+The application owns `pool`. Do not close an injected pool or runtime at the end of a request. Follow [shutdown and cleanup](pitfalls.md#lifetime). For Maven coordinates and a runnable program see the release's `README.md`. For registration and rejection behavior see `docs/en/reference/executor-registration.md`.
+
+## Batch
+
+Use `map` when a collection needs one operation per element. It blocks the calling thread. Choose a positive top-level timeout and size the window against the downstream budget. For example, given an existing `Par` and an unchecked lookup function:
+
+```java
+TaskBatchResult<Account> result = ioPar.map(ids, this::lookup,
+        BatchOptions.timeout("accounts", Duration.ofSeconds(3)).parallelism(8));
+List<Account> accounts = result.valuesOrThrow();
+```
+
+The window bounds running plus queued submissions for this batch. Ten concurrent requests can each open their own window. Keep a separate service-wide capacity limit if needed. Values follow input order. Use `mapAndCombine` for a batch followed by a scoped reduction if the resolved version supports the required overload.
+
+Read `docs/en/user-guide.md#submission-window` and `#batch-combine`. See `demo/src/test/java/demo/article/G6_BatchDbQueryTest.java` for database shards.
+
+## Outcomes
+
+Default fail-fast cancels unfinished siblings on failure. If independent items must continue, use `.joinPolicy(JoinPolicy.AWAIT_ALL)` on the batch options and inspect `results()` in input order. Deadlines and external cancellation still apply. Examine each result's `termination()`. A null successful return, failure and cancellation are distinct. Don't catch all failures and return null. Handle checked exceptions at the application boundary and preserve their causes.
+
+Use `valuesOrThrow()` for an all-success value contract. For metrics read `terminationKindCounts()` even when execution snapshots are missing.
+See `docs/en/user-guide.md#join-policy`, `#task-future-attribution` and `docs/en/reference/nullability-annotations.md`.
+
+## Race
+
+Choose `raceK` for equivalent candidates such as read replicas. A race for one success differs from accepting the first completion, which might fail.
+
+```java
+BatchRaceResult<Reply> replies = ioPar.raceK(
+        2, replicas, this::read, BatchOptions.timeout("replicas", Duration.ofMillis(300)));
+List<Reply> accepted = replies.winnerValuesOrThrow();
+```
+
+Winners follow acceptance order. Validate k against the number of inputs. A race decides when k successes arrive or become impossible, unless cancellation wins first. Do not add `AWAIT_ALL`. A losing request may still execute. Avoid duplicate writes unless the business operation makes them safe. Two successes alone do not establish agreement between their values.
+
+Read `docs/en/user-guide.md#race-k`.
+
+## Group
+
+Use a fresh group for distinct operations such as profile and stock. Bind a typed `TaskKey` for each member, choose the appropriate `Par` per resource and keep the keys for result reads. Register the work before calling `runAll()` once.
+
+```java
+TaskKey<User> user = TaskKey.named("user");
+TaskKey<Stock> stock = TaskKey.named("stock");
+TaskKey<Page> page = TaskKey.named("page");
+TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
+        .par(user, dbPar, this::loadUser)
+        .par(stock, ioPar, this::loadStock)
+        .combineValues(page, ioPar, values -> render(values.valueOf(user), values.valueOf(stock)))
+        .runAll();
+Page view = result.terminalValueOrThrow();
+```
+
+Use a value combine only when every required value must be present. For partial rendering examine the version's result-aware APIs and define a fallback per member. Avoid blocking a pool worker on work that needs the same saturated pool.
+
+Read `docs/en/user-guide.md#task-group`. For a call already in flight, read [ownership](pitfalls.md#ownership).

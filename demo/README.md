@@ -21,5 +21,9 @@ mvn -f demo/pom.xml verify -Prun-all-demos
 用 `-Dparallel-in-scope.version=<version>` 覆盖 [pom.xml](pom.xml) 中的库版本。
 CI 传入本次构建的版本。运行时由 `slf4j-simple` 打印诊断日志。
 
-[快速上手](../docs/zh/user-guide.md#quickstart) · [使用指南](../docs/zh/user-guide.md) ·
-[文章索引](docs/zh-CN/README.md) · [配套测试](src/test/java/demo/article) · [架构约束](architecture-constraints.md)
+## 按问题找测试
+
+[场景索引](docs/zh-CN/articles/scenarios.md)涵盖批量调用、取消、上下文、线程池、队列和监控。
+例如，运行 `mvn -f demo/pom.xml -Dtest=G5_BatchHttpCallsTest test` 比较下游请求失败后的两种处理方式。
+
+[使用指南](../docs/zh/user-guide.md) · [测试自己的代码](../docs/zh/testing/testing-your-code.md)

@@ -49,7 +49,7 @@ work and client timeouts for individual blocking operations; do not add per-elem
 Guava `ListenableFuture.addListener` requires an explicit executor.
 `thenApplyAsync` without one can send blocking work to the common pool.
 The kernel already uses Guava for cancellation and aggregation. Keep
-[adapters](../user-guide.md#guava-and-completablefuture-interop) at the application
+[adapters](../recipes.md#futures) at the application
 boundary to avoid maintaining two sets of future semantics.
 
 ## Streaming and reactive input

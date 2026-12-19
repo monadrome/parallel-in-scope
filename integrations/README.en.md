@@ -1,19 +1,15 @@
 [**Chinese**](README.md) | **English**
 
-# parallel-in-scope-integrations
+# Connect a Java service
 
-Samples showing `parallel-in-scope` with Resilience4j, Sentinel, and Spring. This is a
-standalone consumer project, separate from [`demo/`](../demo/README.en.md), so its third-party
-dependencies never reach the demo or the library.
+The [quote service](src/main/java/integrations/app/QuoteService.java) calls pricing and inventory in parallel.
+Run the sample or open the adapter closest to your problem. Its [dependencies](pom.xml) are local to this example.
 
-| Dependency | Version | Why this line |
-|---|---|---|
-| Resilience4j (`circuitbreaker`, `retry`) | 1.7.1 | 2.x needs Java 17 |
-| Sentinel (`sentinel-core`) | 1.8.10 | newest stable 1.8 release |
-| Spring Framework (`spring-context`) | 5.3.39 | 6.x needs Java 17 |
-| SLF4J (`slf4j-api`, `slf4j-simple`) | 2.0.20 | same line as the library's `slf4j-api`; `slf4j-simple` is the samples' logging backend |
-
-The code reads the same on Resilience4j 2.x and Spring 6 / Boot 3.
+| Goal | Start here |
+|---|---|
+| Retry a call without retrying cancellation | [ResilientCall](src/main/java/integrations/resilience4j/ResilientCall.java) |
+| Limit traffic around one call | [SentinelGuard](src/main/java/integrations/sentinel/SentinelGuard.java) |
+| Close the runtime before its pools | [ParRuntimeLifecycle](src/main/java/integrations/spring/ParRuntimeLifecycle.java) |
 
 ## Build and run
 

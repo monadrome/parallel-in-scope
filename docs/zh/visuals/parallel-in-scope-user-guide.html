@@ -679,7 +679,7 @@ for (TaskExitObservation&lt;Account&gt; completion : batch.completions()) {
             completion.waitTime(),
             completion.executionTime());
 }</code></pre></div>
-  <p class="more">详见：<a href="../reference/diagnostics/#completion-snapshots">完成观测</a> · <a href="../user-guide/#integration-recipes">集成配方：指标回调</a></p>
+  <p class="more">详见：<a href="../reference/diagnostics/#completion-snapshots">完成观测</a> · <a href="../recipes/#metrics">集成配方：指标回调</a></p>
 </section>
 
 <section class="feat" id="f28" data-feature="F28">
@@ -694,7 +694,7 @@ account.addListener(() -&gt; {
         future.completeExceptionally(failure.getCause());
     }
 }, executor);</code></pre></div>
-  <p class="more">详见：<a href="../user-guide/#integration-recipes">集成配方：与 Guava / CompletableFuture 互操作</a></p>
+  <p class="more">详见：<a href="../recipes/#futures">集成配方：与 Guava / CompletableFuture 互操作</a></p>
 </section>
 
 <h2 class="group" id="g-cancel">取消、超时与中断</h2>
@@ -737,7 +737,7 @@ TaskOptions.timeout(Duration.ofMillis(500));             <span class="cm">// 成
     <span class="cm">// 预算为零说明 deadline 已耗尽：不要把零传给“零表示无限等待”的客户端</span>
     return fetchWithBudget(id, budget);
 })</code></pre></div>
-  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a> · <a href="../user-guide/#integration-recipes">集成配方：客户端超时</a> · <a href="../reference/cooperative-cancellation/">协作式取消</a></p>
+  <p class="more">详见：<a href="../user-guide/#batch">执行批次</a> · <a href="../recipes/#timeouts">集成配方：客户端超时</a> · <a href="../reference/cooperative-cancellation/">协作式取消</a></p>
 </section>
 
 <section class="feat" id="f18" data-feature="F18">

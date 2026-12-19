@@ -12,20 +12,25 @@ copyright: © parallel-in-scope — Apache License 2.0
 
 nav:
   - Documentation: index.md
-  - User guide: user-guide.md
-  - Interactive demo: https://monadrome.github.io/parallel-in-scope/interactive-demo.html
-  - API & Contracts:
+  - Getting started:
+      - User guide: user-guide.md
+      - AI coding skill: agent-skill.md
+      - Interactive demo: https://monadrome.github.io/parallel-in-scope/interactive-demo.html
+  - Reference:
       - Cooperative cancellation: reference/cooperative-cancellation.md
-      - Nullability annotations: reference/nullability-annotations.md
       - Executor registration: reference/executor-registration.md
       - Diagnostics: reference/diagnostics.md
-  - Implementation & Design:
+      - Nullability: reference/nullability-annotations.md
+  - Examples & testing:
+      - Integration recipes: recipes.md
+      - Runnable examples: https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.en.md
+      - Framework samples: https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md
+      - Test your application: testing/testing-your-code.md
+  - Design & reliability:
+      - Verification design: testing/verification-design.md
       - Design philosophy: design/philosophy.md
-      - Idea Graveyard: design/idea-graveyard.md
-  - Tests & Cases:
-      - How the library is verified: testing/verification-design.md
-      - Testing code that uses the library: testing/testing-your-code.md
-      - AI concurrency review case study: case-studies/ai-concurrency-review-false-positive.md
+      - Rejected ideas: design/idea-graveyard.md
+      - AI review case study: case-studies/ai-concurrency-review-false-positive.md
   - Issues: https://github.com/monadrome/parallel-in-scope/issues
 
 extra:
@@ -154,21 +159,26 @@ plugins:
                   name: 切换到亮色模式
           nav:
             - 文档首页: index.md
-            - 使用指南: user-guide.md
-            - 交互式演示: https://monadrome.github.io/parallel-in-scope/interactive-demo.html
-            - API 与契约:
+            - 开始使用:
+                - 使用指南: user-guide.md
+                - AI 编程技能: agent-skill.md
+                - 交互式演示: https://monadrome.github.io/parallel-in-scope/interactive-demo.html
+            - 参考:
                 - 协作式取消: reference/cooperative-cancellation.md
-                - 空值注解: reference/nullability-annotations.md
                 - 执行器注册: reference/executor-registration.md
                 - 诊断与观测: reference/diagnostics.md
-            - 实现与设计:
-                - 设计哲学: design/philosophy.md
-                - Idea Graveyard: design/idea-graveyard.md
-            - 测试与案例:
+                - 空值注解: reference/nullability-annotations.md
+            - 示例与测试:
+                - 应用集成配方: recipes.md
+                - 可运行示例: https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.md
+                - 框架集成示例: https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md
+                - 测试自己的代码: testing/testing-your-code.md
+            - 设计与可靠性:
                 - 并发保证是怎样验证的: testing/verification-design.md
-                - 测试使用本库的代码: testing/testing-your-code.md
-                - AI 并发审查误报复盘: case-studies/ai-concurrency-review-false-positive.md
-            - Issues: https://github.com/monadrome/parallel-in-scope/issues
+                - 设计哲学: design/philosophy.md
+                - 未采纳的方案: design/idea-graveyard.md
+                - AI 并发审查案例: case-studies/ai-concurrency-review-false-positive.md
+            - 问题反馈: https://github.com/monadrome/parallel-in-scope/issues
   - git-revision-date-localized
 
 extra_css:

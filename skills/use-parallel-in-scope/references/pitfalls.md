@@ -1,0 +1,32 @@
+# Boundaries to inspect
+
+## Ownership
+
+For a finite Guava `ListenableFuture` already in flight, inspect `docs/en/user-guide.md#adopted-futures`. Starting the group gives it cancellation rights over the adopted future. A shared cache lookup must survive an individual request's cancellation if other callers depend on it. In that case adopt a fresh `Futures.nonCancellationPropagating(shared)` wrapper per group. Verify the Guava version. The group observes the wrapper's settlement. The producer may continue running.
+
+Keep one owner for closing returned resources, including on late success. Avoid adopting a periodic schedule. For a `CompletableFuture` bridge, decide whether the caller wants the entire outcome or just a value and exception, and check both cancellation directions before assuming propagation.
+
+## Lifetime
+
+Trace the timeline from the caller's deadline to the worker's last use of shared resources.
+
+- A timeout on a wait alone can leave work running. Use the scope deadline, pass the remaining budget to the client and stop before issuing the call if exhausted. Some clients interpret zero as unlimited. In a nested task, consider `BatchOptions.inheritTimeout(name)`. An inner timeout cannot extend the outer deadline.
+- Make CPU work cooperative with `Checkpoints.checkpoint()` at useful boundaries. Preserve interruption and cancellation when mapping exceptions. Check which client operations actually respond to interruption.
+- Distinguish a result becoming available from the execution exiting. Inspect `executionExitConfirmed()` and `unexitedExecutions()` before releasing shared state. A cleanup grace period bounds waiting and cannot force a worker to exit. For adopted work see [ownership](#ownership).
+- At application shutdown, stop new work, close the owned runtime and check quiescence while workers still have their dependencies. Let owners shut down pools and clients. Observe the host's shutdown budget.
+
+Read `docs/en/reference/cooperative-cancellation.md` and the shutdown section of `docs/en/user-guide.md`. Verify any abort-hook API against the installed version.
+
+## Diagnosis
+
+Trace a single request and identify physical pools behind the names. For a stalled nested call, check worker availability, queue capacity, rejection policy and whether the submitting task waits on its own executor. A dependency cycle alone cannot establish a deadlock. Avoid silent discard handlers. A semaphore acquired inside a task cannot bound work already queued.
+
+For latency separate time waiting for a window slot from worker run time. Missing exit snapshots cannot be counted as failed business calls. Use structured results for outcome counts. Read the matching `docs/en/reference/diagnostics.md`. The dependency reporting API differs between 0.6.0 and 0.7.0.
+
+## Integrations
+
+Ordinary ThreadLocal and MDC data do not automatically follow the task. Inspect TTL bindings and explicitly restore diagnostic context on pooled threads. Propagating a binding can share mutable objects. Keep authorization inputs explicit.
+
+Place retries, circuit breakers and Sentinel entries around individual calls on the worker. Preserve cancellation through exception translation and retry backoff. Avoid counting cancelled siblings as downstream failures. With Spring, stop the runtime before destroying pools.
+
+For 0.6.0 read `docs/en/user-guide.md#integration-recipes`. On the development line use `docs/en/recipes.md` for client budgets, callbacks, metrics, tracing and future adapters. The MDC bridge stays in the user guide. See `integrations/README.en.md` and its adapter sources for concrete wiring.
