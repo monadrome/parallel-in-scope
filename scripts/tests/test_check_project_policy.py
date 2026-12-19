@@ -20,22 +20,24 @@ change = runpy.run_path(str(SCRIPTS / "check-change-policy.py"))
 class ProjectPolicyTest(unittest.TestCase):
     def test_maven_cache_is_scoped_to_the_job_and_precedes_first_maven_command(self):
         ci = project["config"](".github/workflows/ci.yml")
+        self.assertNotIn("cache-mode", ci)
         for job in ("build", "hidden-contract-regression", "runtime-consumer", "javadoc"):
             with self.subTest(job=job):
+                self.assertNotIn("cache-mode", ci["jobs"][job])
                 steps = ci["jobs"][job]["steps"]
                 caches = [
                     step for step in steps
-                    if step.get("uses", "").startswith(("actions/cache@", "actions/cache/restore@"))
-                    and "~/.m2/repository" in step["with"]["path"].splitlines()
+                    if step.get("uses", "").lower().startswith(("actions/cache@", "actions/cache/restore@"))
                 ]
                 self.assertEqual(len(caches), 1)
                 cache = caches[0]
                 self.assertTrue(cache["uses"].startswith("actions/cache@"))
                 inputs = cache["with"]
-                self.assertIn("github.job", inputs["key"])
+                self.assertEqual(inputs["path"], "~/.m2/repository")
+                self.assertIn("${{ github.job }}", inputs["key"])
                 self.assertIn("**/pom.xml", inputs["key"])
                 for prefix in inputs["restore-keys"].splitlines():
-                    self.assertIn("github.job", prefix)
+                    self.assertIn("${{ github.job }}", prefix)
                     self.assertTrue(inputs["key"].startswith(prefix))
                 self.assertFalse(any(step.get("with", {}).get("cache") == "maven" for step in steps))
                 first_maven = next(i for i, step in enumerate(steps) if "mvn " in step.get("run", ""))
