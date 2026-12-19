@@ -51,7 +51,7 @@ final class OutcomeCounters {
         counters[index(task.failureCause(), task.cancellationReason())].increment();
     }
 
-    /** Only ordinary batches and groups guarantee all tasks succeeded on scope success. */
+    /** Adds one count per input. Pass true only when every supplied task is known to have succeeded. */
     void record(Collection<? extends ImmediateResult<?>> tasks, boolean allSuccessful) {
         if (tasks.isEmpty()) {
             return;
