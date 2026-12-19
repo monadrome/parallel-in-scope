@@ -45,7 +45,7 @@ public final class QuoteApplication {
             context.registerBean(PricingClient.class, () -> pricing);
             context.registerBean(InventoryClient.class, () -> inventory);
             SimpleMeterRegistry registry = new SimpleMeterRegistry();
-            context.registerBean(SimpleMeterRegistry.class, () -> registry);
+            registerMetrics(context, registry);
             context.register(QuoteConfiguration.class);
             context.refresh();
 
@@ -67,6 +67,10 @@ public final class QuoteApplication {
                 });
             });
         }
+    }
+
+    static void registerMetrics(AnnotationConfigApplicationContext context, SimpleMeterRegistry registry) {
+        context.registerBean(SimpleMeterRegistry.class, () -> registry, bean -> bean.setDestroyMethodName("close"));
     }
 
     private static void print(String label, TaskBatchResult<Quote> batch, CircuitBreaker breaker) {

@@ -40,6 +40,18 @@ class QuoteServiceTest {
                 .sum();
     }
 
+    @Test
+    void closingDemoContextClosesItsRegistry() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        try (AnnotationConfigApplicationContext demo = new AnnotationConfigApplicationContext()) {
+            QuoteApplication.registerMetrics(demo, registry);
+            demo.refresh();
+            assertThat(demo.getBean(MeterRegistry.class)).isSameAs(registry);
+            assertThat(registry.isClosed()).isFalse();
+        }
+        assertThat(registry.isClosed()).isTrue();
+    }
+
     @AfterEach
     void tearDown() {
         if (context != null) {
@@ -177,7 +189,11 @@ class QuoteServiceTest {
         context = new AnnotationConfigApplicationContext();
         context.registerBean(PricingClient.class, () -> pricing);
         context.registerBean(InventoryClient.class, () -> delegatingInventory);
-        context.registerBean("serviceMetrics", SimpleMeterRegistry.class, () -> new SimpleMeterRegistry());
+        context.registerBean(
+                "serviceMetrics",
+                SimpleMeterRegistry.class,
+                () -> new SimpleMeterRegistry(),
+                bean -> bean.setDestroyMethodName("close"));
         context.register(QuoteConfiguration.class);
         context.refresh();
         return context.getBean(QuoteService.class);
