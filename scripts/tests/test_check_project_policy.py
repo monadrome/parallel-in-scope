@@ -23,9 +23,14 @@ class ProjectPolicyTest(unittest.TestCase):
         for job in ("build", "hidden-contract-regression", "runtime-consumer", "javadoc"):
             with self.subTest(job=job):
                 steps = ci["jobs"][job]["steps"]
-                caches = [step for step in steps if step.get("uses", "").startswith("actions/cache@")]
+                caches = [
+                    step for step in steps
+                    if step.get("uses", "").startswith(("actions/cache@", "actions/cache/restore@"))
+                    and "~/.m2/repository" in step["with"]["path"].splitlines()
+                ]
                 self.assertEqual(len(caches), 1)
                 cache = caches[0]
+                self.assertTrue(cache["uses"].startswith("actions/cache@"))
                 inputs = cache["with"]
                 self.assertIn("github.job", inputs["key"])
                 self.assertIn("**/pom.xml", inputs["key"])
