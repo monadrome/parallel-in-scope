@@ -185,6 +185,8 @@ def docs_ci_errors(ci, branch):
             or events.get("pull_request") not in ("", {})):
         yield "CI needs unfiltered pull requests and development branch pushes"
 
+    if "github.event_name == 'push' && github.run_id || github.ref" not in ci["concurrency"]["group"]:
+        yield "CI push ranges need independent concurrency groups"
     if "workflow_dispatch" not in events:
         yield "CI needs a manual trigger"
     job = ci["jobs"]["docs"]

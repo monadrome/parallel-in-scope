@@ -47,10 +47,7 @@ fixed, so confirm they cover every changed class and fall back to explicit
 
 The current development line and its upstream ref are declared once in
 `.agents/project-baseline.json`. Review gates and their documentation are
-checked with `python3 scripts/check-all.py             # static preflight on a clean committed checkout
-python3 scripts/check-all.py --direct    # also reject mandatory PR routes
-python3 scripts/check-all.py --install-hook  # opt in locally, see static policy first
-python3 scripts/check-project-baseline.py`; update that manifest
+checked with `python3 scripts/check-project-baseline.py`; update that manifest
 and all reported consumers together when the development line changes. A
 contributor's private workflow that hardcodes the development line keeps its own
 copy in sync.
