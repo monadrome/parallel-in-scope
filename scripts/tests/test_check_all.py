@@ -36,7 +36,7 @@ class PreflightTest(unittest.TestCase):
         for name in policy["TREE"] + policy["RANGE"]:
             (scripts / f"check-{name}.py").write_text(
                 "import os, sys\n"
-                "with open('.git/log.txt', 'a') as log: print(*sys.argv, file=log)\n"
+                f"with open({str(self.log)!r}, 'a') as log: print(*sys.argv, file=log)\n"
                 "if os.getenv('FAIL') == sys.argv[0]: print('private diagnostic'); sys.exit(1)\n")
         self.base = self.commit()
         self.git("update-ref", "refs/remotes/" + policy["BASELINE"]["upstreamRef"], self.base)
@@ -66,6 +66,7 @@ class PreflightTest(unittest.TestCase):
         self.assertIn(f"--base {self.base} --direct", self.log.read_text())
         self.log.unlink()
         self.invoke("--pre-push", lines=dev + self.update("topic", self.base), status=1)
+        self.invoke("--pre-push", lines=dev.replace(self.base, "0" * 40), status=1)
         self.invoke("--pre-push", lines=self.update("topic", "0" * 40))
         self.assertFalse(self.log.exists())
         self.invoke("--pre-push", lines=self.update("topic"))
@@ -73,7 +74,11 @@ class PreflightTest(unittest.TestCase):
 
     def test_installed_hook_and_no_overwrite(self):
         self.invoke("--install-hook")
+        hook = self.root / ".git/hooks/pre-push"
+        body = hook.read_bytes()
+        hook.write_bytes(body + b"# local edit\n")
         self.invoke("--install-hook", status=1)
+        self.assertEqual(hook.read_bytes(), body + b"# local edit\n")
         run = subprocess.run(["git", "hook", "run", "pre-push"], cwd=self.root,
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -82,6 +87,24 @@ class PreflightTest(unittest.TestCase):
                                  text=True, capture_output=True)
         self.assertEqual(failure.returncode, 1)
         self.assertIn("checked-out tip", failure.stderr)
+
+    def test_mixed_push_compares_both_bases(self):
+        dev = self.update(policy["BASELINE"]["developmentLine"]).replace(self.base, self.head)
+        self.invoke("--pre-push", lines=dev + self.update("topic"))
+        self.assertIn(f"--base {self.base}", self.log.read_text())
+        self.assertIn(f"--base {self.head} --direct", self.log.read_text())
+
+    def test_reflog_expression_can_contain_spaces(self):
+        self.invoke("--pre-push", lines=self.update("topic").replace("HEAD", "HEAD@{just now}"))
+        self.assertIn("--base " + self.base, self.log.read_text())
+
+    def test_ignored_files_are_not_input_to_checks(self):
+        (self.root / ".gitignore").write_text("scratch\n")
+        checker = self.root / "scripts/check-english-docs.py"
+        checker.write_text("from pathlib import Path\nassert not Path('scratch').exists()\n")
+        self.commit()
+        (self.root / "scratch").touch()
+        self.invoke("--base", "HEAD")
 
     def test_hook_waiver_is_bound_to_one_commit(self):
         dev = self.update(policy["BASELINE"]["developmentLine"])
@@ -105,6 +128,9 @@ class PreflightTest(unittest.TestCase):
         self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD=self.base)
         self.assertIn("--base " + self.base, self.log.read_text())
         self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD="", status=1)
+        self.log.unlink()
+        self.invoke("--ci-range", GITHUB_EVENT_NAME="push", PREVIOUS_HEAD="0" * len(self.head))
+        self.assertIn("--base " + self.base, self.log.read_text())
 
     def test_dirty_tree_stops_checks_and_script_changes_run_tests(self):
         (self.root / ".gitignore").write_text("__pycache__/\n")

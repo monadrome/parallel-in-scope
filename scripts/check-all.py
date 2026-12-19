@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = json.loads((ROOT / ".agents/project-baseline.json").read_text(encoding="utf-8"))
@@ -36,10 +37,11 @@ def install_hook():
 
 
 def push_target(lines, head):
-    """Return the development branch's prior tip, empty for feature refs, None for no branches."""
+    """Return the prior development tip and whether a topic also needs checking."""
     target = None
+    topic = False
     for line in lines:
-        _, local, ref, remote = line.split()
+        _, local, ref, remote = line.rsplit(maxsplit=3)
         if not ref.startswith("refs/heads/") or not local.strip("0"):
             continue
         if local != head:
@@ -48,39 +50,42 @@ def push_target(lines, head):
             if not remote.strip("0"):
                 raise ValueError("cannot verify creation of the development branch")
             target = remote
-        elif target is None:
-            target = ""
-    return target
+        else:
+            topic = True
+    return target, topic
 
 
-def run(label, args, quiet=False):
+def run(tree, label, args, quiet=False):
     print(f"Checking {label}", flush=True)
     stream = subprocess.DEVNULL if quiet else None
-    subprocess.run([sys.executable, *args], cwd=ROOT, check=True,
+    subprocess.run([sys.executable, *args], cwd=tree, check=True,
                    stdin=subprocess.DEVNULL, stdout=stream, stderr=stream)
 
 
-def preflight(base, direct, ff, ci_range):
+def check_range(tree, base, direct, ff):
     for name in RANGE:
         args = [f"scripts/check-{name}.py", "--base", base]
         if name == "change-policy" and direct:
             args.append("--direct")
             if ff:
                 args.append("--ff")
-        run(name, args, name in QUIET)
-    if ci_range:
-        return  # The docs job already runs the tree checks and script tests.
+        run(tree, name, args, name in QUIET)
+
+
+def check_tree(tree, bases):
     for name in TREE:
-        run(name, [f"scripts/check-{name}.py"], name in QUIET)
-    changes = git("diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--",
-                  "scripts", ".github/workflows", "mkdocs/requirements.txt")
-    if changes:
-        run("script tests", ["-m", "unittest", "discover", "-s", "scripts", "-t", "scripts"])
+        run(tree, name, [f"scripts/check-{name}.py"], name in QUIET)
+    if any(git("diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--",
+               "scripts", ".github/workflows", "mkdocs/requirements.txt") for base in bases):
+        run(tree, "script tests", ["-m", "unittest", "discover", "-s", "scripts", "-t", "scripts"])
 
 
 def comparison_base(head, base, ci_range):
     if ci_range and os.environ.get("GITHUB_EVENT_NAME") == "push":
         base = os.environ.get("PREVIOUS_HEAD", "")
+        if base == "0" * len(head):
+            parents = git("rev-list", "--parents", "-1", head).split()
+            return parents[1] if len(parents) > 1 else head
         if not base.strip("0"):
             raise ValueError("missing previous push tip")
     if base:
@@ -109,14 +114,15 @@ def main():
             install_hook()
             return 0
         head = git("rev-parse", "HEAD")
+        topic = False
         base = args.base
         if args.pre_push:
             # Git exports repository-local variables into hooks. Child tests
             # create their own repositories and must not inherit this index.
             for key in git("rev-parse", "--local-env-vars").splitlines():
                 os.environ.pop(key, None)
-            base = push_target(sys.stdin, head)
-            if base is None:
+            base, topic = push_target(sys.stdin, head)
+            if not base and not topic:
                 return 0
             args.direct = args.direct or bool(base)
             if base and os.environ.get("PIS_FF_FOR") == head:
@@ -124,8 +130,19 @@ def main():
         if git("status", "--porcelain", "--untracked-files=normal"):
             raise ValueError("commit or set aside local changes before running preflight")
         base = comparison_base(head, base, args.ci_range)
-        print(f"Static preflight {base}..{head}", flush=True)
-        preflight(base, args.direct, args.ff, args.ci_range)
+        bases = {base: args.direct}
+        if topic and args.direct:
+            bases.setdefault(comparison_base(head, None, False), False)
+        # Tree checkers traverse directories, including ignored scratch files.
+        # Check out only the outgoing commit without changing the caller's Git state.
+        with tempfile.TemporaryDirectory() as tree:
+            git("clone", "--quiet", "--shared", "--no-checkout", str(ROOT), tree)
+            git("-C", tree, "-c", "core.hooksPath=" + os.devnull, "checkout", "-q", "--detach", head)
+            for revision, direct in bases.items():
+                print(f"Static preflight {revision}..{head}", flush=True)
+                check_range(tree, revision, direct, args.ff)
+            if not args.ci_range:
+                check_tree(tree, bases)
         if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=normal"):
             raise ValueError("checkout changed during preflight")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
