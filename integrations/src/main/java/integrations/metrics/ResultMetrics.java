@@ -1,5 +1,7 @@
 package integrations.metrics;
 
+import static com.google.common.base.Preconditions.checkNotNull;
+
 import io.github.monadrome.parallelinscope.BatchCombinedResult;
 import io.github.monadrome.parallelinscope.BatchRaceResult;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
@@ -7,7 +9,6 @@ import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.slf4j.LoggerFactory;
@@ -37,7 +38,7 @@ public final class ResultMetrics<R> {
         ResultMeters meters = new ResultMeters(registry, tags(operation, "batch"), "element");
         return new ResultMetrics<>(result -> {
             meters.scope(result.termination(), result.unexitedExecutions());
-            meters.tasks(result.results(), result.termination().successful());
+            meters.tasks(result);
         });
     }
 
@@ -48,8 +49,7 @@ public final class ResultMetrics<R> {
         OutcomeCounters combine = OutcomeCounters.tasks(registry, tags, "combine");
         return new ResultMetrics<>(result -> {
             meters.scope(result.termination(), result.unexitedExecutions());
-            TaskBatchResult<?> batch = result.batchResult();
-            meters.tasks(batch.results(), batch.termination().successful());
+            meters.tasks(result.batchResult());
             combine.record(result.terminalResult());
         });
     }
@@ -61,7 +61,7 @@ public final class ResultMetrics<R> {
         OutcomeCounters combine = OutcomeCounters.tasks(registry, tags, "combine");
         return new ResultMetrics<>(result -> {
             meters.scope(result.termination(), result.unexitedExecutions());
-            meters.tasks(result.results().values(), result.termination().successful());
+            meters.tasks(result);
             if (result.terminalResult() != null) {
                 combine.record(result.terminalResult());
             }
@@ -73,7 +73,7 @@ public final class ResultMetrics<R> {
         ResultMeters meters = new ResultMeters(registry, tags(operation, "race"), "candidate");
         return new ResultMetrics<>(result -> {
             meters.scope(result.termination(), result.unexitedExecutions());
-            meters.tasks(result.results(), false);
+            meters.tasks(result);
         });
     }
 
@@ -85,7 +85,7 @@ public final class ResultMetrics<R> {
      * @param result non-null frozen result
      */
     public void record(R result) {
-        Objects.requireNonNull(result, "result");
+        checkNotNull(result, "result");
         try {
             record.accept(result);
         } catch (RuntimeException failure) {
