@@ -66,6 +66,35 @@ class ProjectPolicyTest(unittest.TestCase):
                               *project["site_errors"](), *project["verification_errors"]()]
                 self.assertIn(message, "\n".join(errors))
 
+    def test_checkout_and_audit_inputs(self):
+        root = project["ROOT"] / ".github/workflows"
+        ci = root / "ci.yml"
+        audit = root / "dependency-audit.yml"
+        original = ci.read_text(encoding="utf-8")
+        prefix, job = original.split("  verification-integrity:\n")
+        base = job.replace("fetch-depth: 0", "fetch-depth: 0\n          ref: ${{ github.event.pull_request.base.sha }}", 1)
+        source = audit.read_text(encoding="utf-8")
+        cases = [
+            (ci, prefix + "  verification-integrity:\n" + base),
+            (audit, source.replace("TEMP/dependency-audit.md", "TEMP/\\\n            dependency-audit.md", 1)),
+            (audit, re.sub(r"\non:\n.*?\npermissions:", "\non: workflow_dispatch\npermissions:", source, flags=re.S)),
+        ]
+        for path, edited in cases:
+            with self.subTest(path=path, change=edited[:25]):
+                self.assert_policy_exit(path, edited, 1)
+
+    @staticmethod
+    def checker_calls(script):
+        return re.findall(r"(?m)^\s*(python3 (?:\\\n[ \t]*)?scripts/(check-[\w-]+\.py))\b", script)
+
+    def test_wrapped_invocation_is_still_discovered(self):
+        invocation = "python3 \\\n  scripts/check-local-links.py"
+        self.assertEqual(self.checker_calls(invocation), [(invocation, "check-local-links.py")])
+        ci = project["ROOT"] / ".github/workflows/ci.yml"
+        edited = ci.read_text(encoding="utf-8").replace("run: python3 scripts/check-local-links.py",
+                                                       "run: |\n          " + invocation.replace("\n", "\n          "))
+        self.assert_policy_exit(ci, edited, 0)
+
     def test_each_workflow_checker_is_mandatory(self):
         # Discover invocations independently of the checker's expected command list.
         config = project["config"]
@@ -86,8 +115,7 @@ class ProjectPolicyTest(unittest.TestCase):
                 continue
             for step in project["steps"](workflow):
                 script = step.get("run", "")
-                for command in re.findall(r"(?m)^\s*(python3 scripts/(check-[\w-]+\.py))\b", script):
-                    invocation, name = command
+                for invocation, name in self.checker_calls(script):
                     seen.add(name)
                     faults = [
                         {"run": script.replace(invocation, "echo " + invocation)},

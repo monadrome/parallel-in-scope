@@ -36,8 +36,8 @@ class PreflightTest(unittest.TestCase):
         shutil.copy(CHECK, scripts)
         for name in policy["TREE"] + policy["RANGE"]:
             (scripts / f"check-{name}.py").write_text(
-                "import os, sys\n"
-                f"with open({str(self.log)!r}, 'a') as log: print(*sys.argv, file=log)\n"
+                "import os, shlex, sys\n"
+                f"with open({str(self.log)!r}, 'a') as log: print(shlex.join(sys.argv), file=log)\n"
                 "if os.getenv('FAIL') == sys.argv[0]: print('private diagnostic'); sys.exit(1)\n")
         self.base = self.commit()
         self.git("update-ref", "refs/remotes/" + policy["BASELINE"]["upstreamRef"], self.base)
@@ -193,6 +193,7 @@ class PreflightMutationTest(unittest.TestCase):
     def test_preflight_faults_are_detected_by_the_expected_assertion(self):
         coverage = "test_checkers_run_in_their_registered_modes"
         mutations = (
+            ('"--base", base]', 'f"--base {base}"]', coverage, "checker trace"),
             ("for name in TREE:", "for name in TREE[:-1]:", coverage, "checker trace"),
             ("for name in RANGE:", "for name in RANGE[1:]:", coverage, "checker trace"),
             ("cwd=tree, check=True", "cwd=tree, check=False",
