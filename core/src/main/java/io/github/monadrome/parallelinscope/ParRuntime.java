@@ -7,6 +7,7 @@ import com.alibaba.ttl.TtlUnwrap;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.collect.Sets;
 import com.google.common.util.concurrent.Futures;
@@ -18,6 +19,7 @@ import com.google.errorprone.annotations.CheckReturnValue;
 import com.google.errorprone.annotations.MustBeClosed;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,6 +66,7 @@ public final class ParRuntime implements AutoCloseable {
     private final ImmutableMap<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
     private final @Nullable ParId defaultId;
     private final ExecutorDependencyGraph executorDependencies;
+    final @Nullable ParRuntimeStats statistics;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger activeAdmissions = new AtomicInteger();
     private final AtomicInteger activeBatches = new AtomicInteger();
@@ -86,6 +89,7 @@ public final class ParRuntime implements AutoCloseable {
     private final ScheduledExecutorService timeoutScheduler;
 
     private ParRuntime(Builder builder) {
+        statistics = builder.operations == null ? null : new ParRuntimeStats(builder.operations);
         this.ticker = builder.ticker == null ? Ticker.systemTicker() : builder.ticker;
         ThreadFactory factory = new ThreadFactoryBuilder()
                 .setNameFormat("ParRuntime-services-%d")
@@ -381,6 +385,18 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /**
+     * Returns the live statistics of this runtime, also available after close.
+     *
+     * @throws IllegalStateException if {@link Builder#recordStats(String...)} was not configured
+     */
+    public ParRuntimeStats stats() {
+        if (statistics == null) {
+            throw new IllegalStateException("statistics are disabled, call recordStats() on the builder");
+        }
+        return statistics;
+    }
+
+    /**
      * Samples a diagnostic snapshot of the shutdown/drain state: whether shutdown has begun, how
      * many admissions are setting up work, how many admitted runs still retain incomplete futures,
      * and how many admitted runs still have a direct execution whose exit has not been confirmed (one
@@ -586,6 +602,35 @@ public final class ParRuntime implements AutoCloseable {
         private @Nullable Ticker ticker;
         private @Nullable ScheduledExecutorService timeoutScheduler;
         private @Nullable Executor announcements;
+        private @Nullable ImmutableSet<String> operations;
+
+        /**
+         * Enables cumulative result counts for each runtime built by this builder. With no names,
+         * all calls share the {@code other} bucket within each scope kind. Supply a bounded set of
+         * exact, case-sensitive batch and group names to count separately. All other names still
+         * share {@code other}. Disabled by default.
+         *
+         * @param names operation names to distinguish
+         * @return this builder
+         * @throws NullPointerException if the array or any name is null
+         * @throws IllegalArgumentException for blank, duplicate or reserved {@code other} names
+         * @throws IllegalStateException if already configured
+         */
+        public Builder recordStats(String... names) {
+            if (operations != null) {
+                throw new IllegalStateException("statistics already configured");
+            }
+            Set<String> selected = new LinkedHashSet<>();
+            selected.add(ParRuntimeStats.OTHER);
+            for (String name : checkNotNull(names, "names cannot be null")) {
+                checkArgument(
+                        selected.add(Validation.requireName(name, "operation")),
+                        "duplicate or reserved operation '%s'",
+                        name);
+            }
+            operations = ImmutableSet.copyOf(selected);
+            return this;
+        }
 
         /**
          * Registers a logical entry with one exact executor object.

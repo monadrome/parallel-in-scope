@@ -103,7 +103,12 @@ public final class Par {
             @Nullable Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
             BatchOptions options) {
-        return this.<T, R>submitBatch(elements, function, options).finish();
+        TaskBatchResult<R> result =
+                this.<T, R>submitBatch(elements, function, options).finish();
+        if (runtime.statistics != null) {
+            runtime.statistics.scope(options.name(), ParRuntimeStats.Kind.BATCH).record(result);
+        }
+        return result;
     }
 
     /**
@@ -154,7 +159,14 @@ public final class Par {
         Objects.requireNonNull(function, "function cannot be null");
         Objects.requireNonNull(combinePar, "combinePar cannot be null");
         checkNotNull(combiner, "combiner cannot be null");
-        return runtime.whileOpen(() -> mapAndCombineWhileOpen(elements, function, options, combinePar, combiner));
+        BatchCombinedResult<R, C> result =
+                runtime.whileOpen(() -> mapAndCombineWhileOpen(elements, function, options, combinePar, combiner));
+        if (runtime.statistics != null) {
+            runtime.statistics
+                    .scope(options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
+                    .record(result);
+        }
+        return result;
     }
 
     private <T, R, C> BatchCombinedResult<R, C> mapAndCombineWhileOpen(
@@ -234,7 +246,11 @@ public final class Par {
         if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
             throw new IllegalArgumentException("raceK decides on its own rule; remove joinPolicy(AWAIT_ALL)");
         }
-        return runtime.whileOpen(() -> raceWhileOpen(k, elements, function, options));
+        BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, elements, function, options));
+        if (runtime.statistics != null) {
+            runtime.statistics.scope(options.name(), ParRuntimeStats.Kind.RACE).record(result);
+        }
+        return result;
     }
 
     private <T, R> BatchRaceResult<R> raceWhileOpen(

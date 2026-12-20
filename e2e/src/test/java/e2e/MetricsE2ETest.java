@@ -35,10 +35,10 @@ class MetricsE2ETest {
         for (int i = 1; i <= 2; i++) {
             request("/batch", 200, "10,7");
             expected.put(
-                    "pis_scope_results_total{exit=confirmed,kind=batch,operation=quote,outcome=success,reason=none}",
+                    "pis_scope_results_total{exit=confirmed,kind=batch,operation=quote,outcome=success,reason=none,runtime=default}",
                     (double) i);
             expected.put(
-                    "pis_task_results_total{kind=batch,operation=quote,outcome=success,reason=none,role=element}",
+                    "pis_task_results_total{kind=batch,operation=quote,outcome=success,reason=none,role=element,runtime=default}",
                     2.0 * i);
             assertEquals(expected, scrape());
         }
@@ -50,13 +50,14 @@ class MetricsE2ETest {
         request("/mixed", 502, "quote unavailable");
         Map<String, Double> expected = new TreeMap<>();
         expected.put(
-                "pis_scope_results_total{exit=confirmed,kind=batch,operation=quote,outcome=failed,reason=user_code_failure}",
+                "pis_scope_results_total{exit=confirmed,kind=batch,operation=quote,outcome=failed,reason=user_code_failure,runtime=default}",
                 1.0);
         expected.put(
-                "pis_task_results_total{kind=batch,operation=quote,outcome=failed,reason=user_code_failure,role=element}",
+                "pis_task_results_total{kind=batch,operation=quote,outcome=failed,reason=user_code_failure,role=element,runtime=default}",
                 1.0);
         expected.put(
-                "pis_task_results_total{kind=batch,operation=quote,outcome=success,reason=none,role=element}", 1.0);
+                "pis_task_results_total{kind=batch,operation=quote,outcome=success,reason=none,role=element,runtime=default}",
+                1.0);
         assertEquals(expected, scrape());
     }
 
@@ -65,14 +66,15 @@ class MetricsE2ETest {
         request("/race", 200, "10");
         Map<String, Double> expected = new TreeMap<>();
         expected.put(
-                "pis_scope_results_total{exit=unconfirmed,kind=race,operation=replica,outcome=success,reason=none}",
+                "pis_scope_results_total{exit=unconfirmed,kind=race,operation=replica,outcome=success,reason=none,runtime=default}",
                 1.0);
         expected.put(
-                "pis_task_results_total{kind=race,operation=replica,outcome=success,reason=none,role=candidate}", 1.0);
-        expected.put(
-                "pis_task_results_total{kind=race,operation=replica,outcome=cancelled,reason=quorum_reached,role=candidate}",
+                "pis_task_results_total{kind=race,operation=replica,outcome=success,reason=none,role=candidate,runtime=default}",
                 1.0);
-        expected.put("pis_execution_exit_unconfirmed_total{kind=race,operation=replica}", 1.0);
+        expected.put(
+                "pis_task_results_total{kind=race,operation=replica,outcome=cancelled,reason=quorum_reached,role=candidate,runtime=default}",
+                1.0);
+        expected.put("pis_execution_exit_unconfirmed_total{kind=race,operation=replica,runtime=default}", 1.0);
         assertEquals(expected, scrape());
     }
 
@@ -88,7 +90,7 @@ class MetricsE2ETest {
         assertEquals(200, response.status);
         Map<String, Double> samples = new TreeMap<>();
         for (String line : response.body.split("\\n")) {
-            if (!line.startsWith("pis_")) {
+            if (!line.startsWith("pis_") || line.startsWith("pis_runtime_")) {
                 continue;
             }
             int start = line.indexOf('{') + 1;

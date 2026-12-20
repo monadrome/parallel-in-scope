@@ -10,7 +10,7 @@ import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
-import io.github.monadrome.parallelinscope.micrometer.ResultMetrics;
+import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
@@ -27,19 +27,14 @@ import java.util.concurrent.TimeUnit;
 
 /** A loopback service with its own downstream and Prometheus endpoint. */
 public final class MetricsApplication implements AutoCloseable {
-    private enum Operation {
-        QUOTE,
-        REPLICA
-    }
-
     private static final ParId IO = ParId.of("http");
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private final PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
-    private final ResultMetrics<TaskBatchResult<?>> batches = ResultMetrics.batch(registry, Operation.QUOTE);
-    private final ResultMetrics<BatchRaceResult<?>> races = ResultMetrics.race(registry, Operation.REPLICA);
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
-    private final ParRuntime runtime =
-            ParRuntime.builder().register(IO, workers).build();
+    private final ParRuntime runtime = ParRuntime.builder()
+            .register(IO, workers)
+            .recordStats("quote", "replica")
+            .build();
     private final Par par = runtime.par(IO);
     private final HttpServer downstream;
     private final HttpServer service;
@@ -52,6 +47,7 @@ public final class MetricsApplication implements AutoCloseable {
     public static MetricsApplication start() throws IOException {
         MetricsApplication app = new MetricsApplication();
         try {
+            new ParRuntimeMetrics(app.runtime).bindTo(app.registry);
             app.downstream.createContext("/price", exchange -> send(exchange, 200, "10"));
             app.downstream.createContext("/stock", exchange -> send(exchange, 200, "7"));
             app.downstream.createContext("/unavailable", exchange -> send(exchange, 503, "offline"));
@@ -104,7 +100,6 @@ public final class MetricsApplication implements AutoCloseable {
                 Arrays.asList("/price", stock),
                 this::fetch,
                 BatchOptions.timeout("quote", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL));
-        batches.record(result);
         if (result.termination().successful()) {
             send(exchange, 200, String.join(",", result.valuesOrThrow()));
         } else {
@@ -135,7 +130,6 @@ public final class MetricsApplication implements AutoCloseable {
         } finally {
             release.countDown();
         }
-        races.record(result);
         if (result.termination().successful()) {
             send(exchange, 200, result.winnerValuesOrThrow().get(0));
         } else {

@@ -15,9 +15,8 @@ import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
-import io.github.monadrome.parallelinscope.micrometer.ResultMetrics;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Meter;
+import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
+import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Arrays;
@@ -29,14 +28,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 @Timeout(15)
-class ResultMetricsTest {
-    private enum Operation {
-        READ
-    }
+class ParRuntimeMetricsTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
     private static final BatchOptions OPTIONS =
@@ -45,12 +42,18 @@ class ResultMetricsTest {
     private static final ParId WORKER = ParId.of("worker");
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final ExecutorService inline = MoreExecutors.newDirectExecutorService();
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService worker = Executors.newFixedThreadPool(3);
     private final ParRuntime runtime = ParRuntime.builder()
             .register(INLINE, inline)
             .register(WORKER, worker)
+            .recordStats("read")
             .build();
     private final Par par = runtime.par(INLINE);
+
+    @BeforeEach
+    void bind() {
+        new ParRuntimeMetrics(runtime).bindTo(registry);
+    }
 
     @AfterEach
     void close() {
@@ -61,18 +64,17 @@ class ResultMetricsTest {
     }
 
     private double count(String name, String... tags) {
-        return registry.get(name).tag("operation", "read").tags(tags).counters().stream()
-                .mapToDouble(Counter::count)
+        return registry.get(name).tag("runtime", "default").tags(tags).functionCounters().stream()
+                .mapToDouble(FunctionCounter::count)
                 .sum();
     }
 
     @Test
     void successfulRaceCountsBothUnconfirmedLosersUnderOneName() {
-        ExecutorService pool = Executors.newFixedThreadPool(3);
         CountDownLatch entered = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
-        try (ParRuntime racing = ParRuntime.builder().register(WORKER, pool).build()) {
-            BatchRaceResult<Integer> race = racing.par(WORKER)
+        try {
+            BatchRaceResult<Integer> race = runtime.par(WORKER)
                     .raceK(
                             1,
                             Arrays.asList(1, 2, 3),
@@ -82,20 +84,29 @@ class ResultMetricsTest {
                                             .isTrue();
                                 } else {
                                     entered.countDown();
-                                    Uninterruptibles.awaitUninterruptibly(release);
+                                    assertThat(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS))
+                                            .isTrue();
                                 }
                                 return i;
                             },
                             BatchOptions.timeout("read", TIMEOUT).closeGrace(Duration.ZERO));
+            assertThat(registry.get("pis.runtime.runs.exit.unconfirmed")
+                            .tag("runtime", "default")
+                            .gauge()
+                            .value())
+                    .isEqualTo(1);
+            assertThat(registry.get("pis.runtime.runs.undrained").gauge().value())
+                    .isZero();
+            assertThat(registry.get("pis.runtime.admissions.active").gauge().value())
+                    .isZero();
             assertThat(race.unexitedExecutions().values()).containsExactly(2);
-            ResultMetrics.race(registry, Operation.READ).record(race);
+            assertThat(race.termination().successful()).isTrue();
             assertThat(count("pis.execution.exit.unconfirmed", "kind", "race")).isEqualTo(2);
             assertThat(count("pis.scope.results", "outcome", "success", "exit", "unconfirmed"))
                     .isEqualTo(1);
             assertThat(count("pis.task.results", "reason", "quorum_reached")).isEqualTo(2);
         } finally {
             release.countDown();
-            pool.shutdownNow();
         }
     }
 
@@ -111,7 +122,7 @@ class ResultMetricsTest {
                     return null;
                 },
                 OPTIONS);
-        ResultMetrics.race(registry, Operation.READ).record(race);
+        assertThat(race.termination().successful()).isTrue();
         assertThat(count("pis.scope.results", "kind", "race", "outcome", "success", "exit", "confirmed"))
                 .isEqualTo(1);
         assertThat(count("pis.task.results", "role", "candidate", "reason", "none"))
@@ -124,15 +135,16 @@ class ResultMetricsTest {
     }
 
     @Test
-    void repeatedAndConcurrentRecordingUsesOnlyBoundMeters() {
-        ResultMetrics<TaskBatchResult<?>> recorder = ResultMetrics.batch(registry, Operation.READ);
+    void concurrentCallsUseOnlyBoundMeters() {
         int bound = registry.getMeters().size();
-        assertThat(bound).isLessThanOrEqualTo(28);
-        TaskBatchResult<Integer> result = par.map(Arrays.asList(1, 2, 3), i -> i, OPTIONS);
-        IntStream.range(0, 100).parallel().forEach(i -> recorder.record(result));
+        IntStream.range(0, 100)
+                .parallel()
+                .forEach(i -> par.map(Arrays.asList(1, 2, 3), x -> x, BatchOptions.timeout("read", TIMEOUT)));
         for (int i = 0; i < 10; i++) {
-            recorder.record(par.map(Collections.emptyList(), x -> x, BatchOptions.timeout("request-" + i, TIMEOUT)));
+            par.map(Collections.emptyList(), x -> x, BatchOptions.timeout("request-" + i, TIMEOUT));
         }
+        assertThat(count("pis.scope.results", "operation", "read")).isEqualTo(100);
+        assertThat(count("pis.scope.results", "operation", "other")).isEqualTo(10);
         assertThat(registry.getMeters()).hasSize(bound);
         assertThat(count("pis.scope.results", "outcome", "success", "reason", "none"))
                 .isEqualTo(110);
@@ -152,7 +164,7 @@ class ResultMetricsTest {
                     return i;
                 },
                 OPTIONS.joinPolicy(JoinPolicy.AWAIT_ALL));
-        ResultMetrics.batch(registry, Operation.READ).record(batch);
+        assertThat(batch.termination().successful()).isFalse();
         assertThat(count("pis.scope.results", "outcome", "failed", "reason", "user_code_failure"))
                 .isEqualTo(1);
         assertThat(count("pis.task.results", "reason", "user_code_failure")).isEqualTo(1);
@@ -163,18 +175,16 @@ class ResultMetricsTest {
     @Test
     void aSingleRejectedHandoffCanHaveMultipleLogicalFailures() {
         worker.shutdown();
-        ResultMetrics.batch(registry, Operation.READ)
-                .record(runtime.par(WORKER).map(Arrays.asList(1, 2, 3), i -> i, OPTIONS));
+        runtime.par(WORKER).map(Arrays.asList(1, 2, 3), i -> i, OPTIONS);
         assertThat(count("pis.scope.results", "reason", "submission_rejected")).isEqualTo(1);
         assertThat(count("pis.task.results", "reason", "submission_rejected")).isEqualTo(3);
     }
 
     @Test
     void failedReductionCountsOneCombinedScopeAndSeparateElementSuccesses() {
-        ResultMetrics.combinedBatch(registry, Operation.READ)
-                .record(par.mapAndCombine(Arrays.asList(1, 2), i -> i, OPTIONS, runtime.par(WORKER), values -> {
-                    throw new IllegalArgumentException();
-                }));
+        par.mapAndCombine(Arrays.asList(1, 2), i -> i, OPTIONS, runtime.par(WORKER), values -> {
+            throw new IllegalArgumentException();
+        });
         assertThat(count("pis.scope.results")).isEqualTo(1);
         assertThat(count("pis.scope.results", "kind", "combined_batch", "outcome", "failed"))
                 .isEqualTo(1);
@@ -186,13 +196,12 @@ class ResultMetricsTest {
 
     @Test
     void groupFailureCountsSkippedCombineWithoutCountingAggregateValue() {
-        ResultMetrics.group(registry, Operation.READ)
-                .record(runtime.group("group", TIMEOUT)
-                        .par(TaskKey.named("bad"), par, () -> {
-                            throw new IllegalArgumentException();
-                        })
-                        .combineValues(TaskKey.named("skip"), runtime.par(WORKER), values -> 1)
-                        .runAll());
+        runtime.group("group", TIMEOUT)
+                .par(TaskKey.named("bad"), par, () -> {
+                    throw new IllegalArgumentException();
+                })
+                .combineValues(TaskKey.named("skip"), runtime.par(WORKER), values -> 1)
+                .runAll();
         assertThat(count("pis.task.results")).isEqualTo(2);
         assertThat(count("pis.task.results", "role", "member", "reason", "user_code_failure"))
                 .isEqualTo(1);
@@ -213,7 +222,7 @@ class ResultMetricsTest {
             source.finish();
         }
         assertThat(result.members()).isEmpty();
-        ResultMetrics.group(registry, Operation.READ).record(result);
+
         assertThat(count("pis.execution.exit.unconfirmed", "kind", "group")).isEqualTo(1);
         assertThat(count("pis.scope.results", "exit", "unconfirmed", "reason", "deadline_exceeded"))
                 .isEqualTo(1);
@@ -234,7 +243,8 @@ class ResultMetricsTest {
     }
 
     @Test
-    void brokenCounterCannotReplaceOriginalFailure() {
+    void closedRegistryCannotReplaceOriginalFailure() {
+        registry.close();
         IllegalArgumentException original = new IllegalArgumentException();
         TaskBatchResult<Integer> result = par.map(
                 Collections.singletonList(1),
@@ -242,32 +252,51 @@ class ResultMetricsTest {
                     throw original;
                 },
                 OPTIONS);
-        SimpleMeterRegistry broken = new SimpleMeterRegistry() {
-            @Override
-            protected Counter newCounter(Meter.Id id) {
-                return new Counter() {
-                    @Override
-                    public void increment(double amount) {
-                        throw new IllegalStateException("broken");
-                    }
+        assertThatThrownBy(result::valuesOrThrow).isSameAs(original);
+        assertThat(runtime.stats().failedScopes()).isEqualTo(1);
+    }
 
-                    @Override
-                    public double count() {
-                        return 0;
-                    }
-
-                    @Override
-                    public Meter.Id getId() {
-                        return id;
-                    }
-                };
-            }
-        };
-        try {
-            ResultMetrics.batch(broken, Operation.READ).record(result);
-            assertThatThrownBy(result::valuesOrThrow).isSameAs(original);
+    @Test
+    void bindingRequiresStatisticsAndUniqueNamesWithinARegistry() {
+        SimpleMeterRegistry other = new SimpleMeterRegistry();
+        try (ParRuntime disabled = ParRuntime.builder().build()) {
+            assertThatThrownBy(() -> new ParRuntimeMetrics(disabled).bindTo(other))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(other.getMeters()).isEmpty();
+            assertThatThrownBy(() -> new ParRuntimeMetrics(runtime, " ")).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new ParRuntimeMetrics(runtime, "default").bindTo(registry))
+                    .isInstanceOf(IllegalStateException.class);
+            par.map(Collections.singletonList(1), i -> i, OPTIONS);
+            new ParRuntimeMetrics(runtime).bindTo(other);
+            assertThat(other.get("pis.scope.results").functionCounters().stream()
+                            .mapToDouble(FunctionCounter::count)
+                            .sum())
+                    .isEqualTo(1);
         } finally {
-            broken.close();
+            other.close();
+        }
+    }
+
+    @Test
+    void concurrentDuplicateBindingAllowsOneWinner() {
+        SimpleMeterRegistry other = new SimpleMeterRegistry();
+        try {
+            long bound = IntStream.range(0, 8)
+                    .parallel()
+                    .filter(i -> {
+                        try {
+                            new ParRuntimeMetrics(runtime).bindTo(other);
+                            return true;
+                        } catch (IllegalStateException duplicate) {
+                            assertThat(duplicate).hasMessageContaining("already bound");
+                            return false;
+                        }
+                    })
+                    .count();
+            assertThat(bound).isEqualTo(1);
+            assertThat(other.getMeters()).hasSameSizeAs(registry.getMeters());
+        } finally {
+            other.close();
         }
     }
 }

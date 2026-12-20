@@ -6,6 +6,7 @@ import integrations.resilience4j.ResilientCall;
 import integrations.sentinel.SentinelFlowRules;
 import integrations.spring.ParallelInScopeConfiguration;
 import io.github.monadrome.parallelinscope.ParRuntime;
+import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.Retry;
@@ -127,6 +128,7 @@ public class QuoteConfiguration {
             CircuitBreaker pricingCircuitBreaker,
             Retry pricingRetry,
             SentinelFlowRules sentinelFlowRules) {
-        return new QuoteService(runtime, pricing, inventory, pricingCircuitBreaker, pricingRetry, registry);
+        new ParRuntimeMetrics(runtime).bindTo(registry);
+        return new QuoteService(runtime, pricing, inventory, pricingCircuitBreaker, pricingRetry);
     }
 }

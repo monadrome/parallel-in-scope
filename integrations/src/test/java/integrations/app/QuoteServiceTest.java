@@ -35,7 +35,7 @@ class QuoteServiceTest {
     private AnnotationConfigApplicationContext context;
 
     private static double successes(MeterRegistry registry, String meter, String operation) {
-        return registry.get(meter).tags("operation", operation, "outcome", "success").counters().stream()
+        return registry.get(meter).tags("operation", operation, "outcome", "success").functionCounters().stream()
                 .mapToDouble(counter -> counter.count())
                 .sum();
     }
@@ -137,10 +137,10 @@ class QuoteServiceTest {
 
         assertThat(batch.terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 5);
         MeterRegistry registry = context.getBean(MeterRegistry.class);
-        assertThat(successes(registry, "pis.scope.results", "load_quotes")).isEqualTo(1);
-        assertThat(successes(registry, "pis.scope.results", "load_quote")).isEqualTo(5);
-        assertThat(successes(registry, "pis.task.results", "load_quotes")).isEqualTo(5);
-        assertThat(successes(registry, "pis.task.results", "load_quote")).isEqualTo(15);
+        assertThat(successes(registry, "pis.scope.results", "quotes")).isEqualTo(1);
+        assertThat(successes(registry, "pis.scope.results", "quote")).isEqualTo(5);
+        assertThat(successes(registry, "pis.task.results", "quotes")).isEqualTo(5);
+        assertThat(successes(registry, "pis.task.results", "quote")).isEqualTo(15);
         assertThat(context.getBean(ParRuntime.class).executorDependencyReport().cyclicComponents())
                 .isEmpty();
     }

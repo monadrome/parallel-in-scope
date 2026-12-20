@@ -53,6 +53,44 @@ group-level completion Future and Guava callback forms were deleted together wit
 synchronous exit — synchronous return makes "observe terminality before consuming" a structural
 guarantee, so callback semantics are no longer needed.
 
+### 10.3 Runtime result statistics
+
+`ParRuntime.Builder.recordStats(String... names)` opts each built runtime into independent
+cumulative counts. The builder MUST reject repeated configuration, nulls, blank names,
+duplicates and the reserved name `other`. It copies the names immediately. Exact batch and
+group names select fixed buckets, with all unmatched names sharing `other`. The empty list
+therefore aggregates by kind. `ParRuntime.stats()` MUST throw when collection is disabled.
+
+Each public `map`, `mapAndCombine`, `raceK` or `runAll` that produces a frozen result MUST
+record it once before returning. Count nested calls separately, an empty result as one scope
+and a combined batch as one scope. Count every logical member, candidate, element and declared
+combine including skips, regardless of missing timings. Classify directly from frozen failure
+and cancellation kinds. Only a successful plain batch or group guarantees all its elements or
+members succeeded. A winning race can have both failed and cancelled candidates.
+The scope exit label follows the frozen exit check. Add outstanding direct execution counts
+by multiplicity. Later exits MUST NOT rewrite that evidence. No count for validation failures
+or for subsequent result reads.
+
+Statistics use independent additive counters. Updates from concurrent callers can interleave
+and reads may sample a partial update. Read after joining all callers for settled totals.
+Closing the runtime neither clears totals nor establishes that all callers have returned.
+The observer MUST NOT retain user data, invoke registry code, alter quiescence, add a
+scheduler or change cancellation and deadline decisions. The return path uses frozen data
+after cleanup, outside admission and cancellation coordination. This costs a scan on races
+and mixed results, with a bulk increment for all-success batches and groups.
+
+The standalone Micrometer binder reads these counters and samples `ParRuntime.snapshot()`
+for current admission, undrained run and unconfirmed run gauges. The last gauge counts runs,
+while the cumulative exit counter counts executions. Default runtime identity is `default`.
+Bindings in one registry MUST use distinct identities, including concurrent startup.
+The application owns registry filters, export and shutdown.
+
+A manual result recorder permitted omissions and duplicate counting. A listener SPI would
+reintroduce callback delivery, lifetime and failure handling. Polling the live gauges alone
+misses scopes that finish between scrapes. Unrestricted names would retain request identifiers.
+The fixed buckets and additive counts avoid all four problems without exposing a metrics
+backend in core.
+
 ## 11. Executor dependencies <a id="group-waits"></a>
 
 The contract of the executor dependency graph (nodes, dependency recording, detection and reporting of
