@@ -125,7 +125,7 @@ final class TaskBatch<T> implements AutoCloseable {
     /** Also measures the existing cleanup wait when requested by the public caller. */
     TaskBatchResult<T> finishWithTiming(@Nullable ScopeTiming timing) {
         awaitElementsAndSubmission();
-        return awaitBarriersAndFreeze(timing);
+        return ScopeTiming.frozen(timing, awaitBarriersAndFreeze(timing));
     }
 
     /**
@@ -176,7 +176,7 @@ final class TaskBatch<T> implements AutoCloseable {
                 throw new AssertionError("terminal observation cannot fail", impossible);
             }
         }
-        return BatchCombinedResult.of(frozen, terminalResult, terminalObservation);
+        return ScopeTiming.frozen(timing, BatchCombinedResult.of(frozen, terminalResult, terminalObservation));
     }
 
     /**
@@ -199,7 +199,8 @@ final class TaskBatch<T> implements AutoCloseable {
         } catch (ExecutionException | CancellationException decided) {
         }
         TaskBatchResult<T> elements = awaitBarriersAndFreeze(timing);
-        return new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices());
+        return ScopeTiming.frozen(
+                timing, new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices()));
     }
 
     /**

@@ -110,7 +110,9 @@ allows both modes in one registry under distinct runtime names. Emitting both le
 double counts in queries that sum across reasons. Native reason detail is always available.
 `pis.scope.size` uses a fixed `range` tag. Timing-enabled runtimes also expose the four
 duration families and `pis.task.untimed` described in the [meter table](../micrometer/README.md).
-These meters MUST reflect the same cumulative values even if binding follows the calls.
+The binder MUST supply cumulative source values including calls before binding. Registry
+implementations choose the reporting interval. A cumulative registry exposes totals while
+a step registry reports interval changes and can return zero for a later idle interval.
 
 A manual result recorder permitted omissions and duplicate counting. A listener SPI would
 reintroduce callback delivery, lifetime and failure handling. Polling the live gauges alone
@@ -126,7 +128,8 @@ backend in core.
 Counts alone keep the bulk success path. Only timed runtimes scan successful observations.
 
 For each returned scope, measure elapsed caller time from entry through result freezing
-and the included interval spent in the existing bounded cleanup phase. The cleanup interval
+and the included interval spent in the existing bounded cleanup phase. Stop at the frozen
+outer result, before any admission release that follows it or updates to counters. The cleanup interval
 starts with the shared grace budget, includes execution exit and publication barriers
 (including the combine) and ends before freezing. A zero budget still incurs barrier checks.
 Use the monotonic system clock for both intervals. The caller-local measurement MUST NOT

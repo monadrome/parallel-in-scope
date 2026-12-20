@@ -149,7 +149,8 @@ new ParRuntimeMetrics(runtime).bindTo(registry);
 
 默认绑定器分别汇总失败和取消，原因标签均为 `reason="all"`。
 需要区分具体原因时用 `new ParRuntimeMetrics(runtime).withReasons().bindTo(registry)`。
-耗时指标提供样本数和总耗时，可据此计算平均值。
+耗时指标提供样本数和总耗时，可据此计算平均值。按时间步长上报的注册表给出区间增量，
+需要累计值时直接读取 `runtime.stats()`。
 
 从 `runtime.stats()` 读取所有操作的累计值。作用域有 `successfulScopes()`、`failedScopes()`、
 `cancelledScopes()` 和 `completedScopes()`，任务有 `successfulTasks()`、`failedTasks()`、
@@ -169,6 +170,7 @@ double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 按逻辑任务数统计作用域规模。只需计数和规模分布时可省略 `recordTimings()`。
 单独调用 `recordTimings()` 会同时开启计数，操作名归入 `other`。作用域耗时包括清理阶段。
 `cleanupDuration()` 统计等待执行退出和观测发布的耗时。只有已启动且返回时有观测的任务才贡献等待和执行耗时。
+开始和结束时间戳都为零时表示没有执行区间。两个时间戳相同且非零时，计入一次零耗时样本。
 `untimed()` 统计未启动或缺少观测的任务，跳过的合并任务归入 `timings.combine()`。并发更新期间读数为近似值。
 
 需要单个任务的明细时，在调用线程读取[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。任务名应限定在有限集合内。

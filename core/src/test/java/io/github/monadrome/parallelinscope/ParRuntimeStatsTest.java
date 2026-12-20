@@ -315,7 +315,13 @@ class ParRuntimeStatsTest {
         try (ParRuntime runtime =
                 ParRuntime.builder().register(IO, direct).recordTimings().build()) {
             ParRuntimeStats.Counts counts = runtime.stats().scope("read", BATCH);
-            counts.record(frozen, runtime.startTiming());
+            ScopeTiming timing = requireNonNull(runtime.startTiming());
+            timing.cleanupFinished(System.nanoTime() - 23);
+            counts.record(ScopeTiming.frozen(timing, frozen), timing);
+            assertThat(counts.timings().cleanupDuration().totalNanos())
+                    .isEqualTo((double) timing.cleanupNanos())
+                    .isGreaterThanOrEqualTo(23.0);
+            assertThat(counts.timings().scopeDuration().totalNanos()).isEqualTo((double) timing.elapsedNanos());
             assertTaskDurations(counts.timings().tasks(), observation);
             assertThat(counts.timings().tasks().waitDuration().totalNanos()).isEqualTo(23.0);
             assertThat(counts.timings().tasks().executionDuration().totalNanos())
@@ -407,7 +413,7 @@ class ParRuntimeStatsTest {
     private static void assertDurations(ParRuntimeStats.Timings samples, int count) {
         assertThat(samples.scopeDuration().count()).isEqualTo(count);
         assertThat(samples.cleanupDuration().count()).isEqualTo(count);
-        assertThat(samples.cleanupDuration().totalNanos()).isPositive();
+        assertThat(samples.cleanupDuration().totalNanos()).isNotNegative();
         assertThat(samples.scopeDuration().totalNanos())
                 .isGreaterThanOrEqualTo(samples.cleanupDuration().totalNanos());
     }

@@ -161,7 +161,8 @@ For multiple runtimes in a registry, assign distinct names with
 
 The default binder groups failures and cancellations under `reason="all"` for each outcome.
 Use `new ParRuntimeMetrics(runtime).withReasons().bindTo(registry)` to split them by reason.
-The duration meters provide counts and sums for calculating means.
+The duration meters provide counts and sums for calculating means. A step registry
+reports changes over an interval. Use `runtime.stats()` for cumulative totals.
 
 For totals across all operations, read `successfulScopes()`, `failedScopes()`, `cancelledScopes()`
 and `completedScopes()` on `runtime.stats()`. The task counterparts are `successfulTasks()`,
@@ -182,7 +183,8 @@ double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 Size ranges count logical tasks. Omit `recordTimings()` for counts and sizes only.
 Calling `recordTimings()` alone enables counts under `other`. Scope duration includes cleanup.
 `cleanupDuration()` measures the bounded exit and observation waits. Task wait and execution
-times come from started tasks observed at return. `untimed()` counts missing and never-started
+times come from started tasks observed at return. Two zero timestamps mark an absent
+execution interval. Equal nonzero readings contribute a zero-duration sample. `untimed()` counts missing and never-started
 positions, including skipped combines under `timings.combine()`. Reads during updates are approximate.
 
 For individual tasks, inspect [frozen observations](reference/diagnostics.md#completion-snapshots)
