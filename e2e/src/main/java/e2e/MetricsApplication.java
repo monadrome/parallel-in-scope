@@ -9,6 +9,7 @@ import io.github.monadrome.parallelinscope.JoinPolicy;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
+import io.github.monadrome.parallelinscope.ParRuntimeStats;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
@@ -74,6 +75,10 @@ public final class MetricsApplication implements AutoCloseable {
 
     public URI endpoint() {
         return address(service);
+    }
+
+    ParRuntimeStats stats() {
+        return runtime.stats();
     }
 
     private static URI address(HttpServer server) {
