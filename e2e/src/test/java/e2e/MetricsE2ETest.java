@@ -133,7 +133,10 @@ class MetricsE2ETest {
             if (samples.containsKey(key)) {
                 assertTrue(Double.isFinite(seconds) && seconds >= 0, key);
                 if (key.startsWith("pis_scope_duration_")) {
-                    assertTrue(seconds > 0, key);
+                    String cleanup = key.replace("pis_scope_duration_", "pis_scope_cleanup_duration_");
+                    assertEquals(samples.get(key), samples.get(cleanup), key);
+                    assertTrue(sums.containsKey(cleanup), cleanup);
+                    assertTrue(seconds >= sums.get(cleanup), key);
                 }
             } else {
                 assertEquals(0.0, seconds.doubleValue(), key);
