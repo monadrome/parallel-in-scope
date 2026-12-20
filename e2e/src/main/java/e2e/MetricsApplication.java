@@ -46,7 +46,7 @@ public final class MetricsApplication implements AutoCloseable {
     }
 
     public static MetricsApplication start() throws IOException {
-        return start(() -> HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0));
+        return start(HttpServer::create);
     }
 
     static MetricsApplication start(ServerFactory servers) throws IOException {
@@ -54,11 +54,13 @@ public final class MetricsApplication implements AutoCloseable {
         try {
             new ParRuntimeMetrics(app.runtime).bindTo(app.registry);
             app.downstream = servers.create();
+            app.downstream.bind(new InetSocketAddress("127.0.0.1", 0), 0);
             app.downstream.createContext("/price", exchange -> send(exchange, 200, "10"));
             app.downstream.createContext("/stock", exchange -> send(exchange, 200, "7"));
             app.downstream.createContext("/unavailable", exchange -> send(exchange, 503, "offline"));
             app.downstream.start();
             app.service = servers.create();
+            app.service.bind(new InetSocketAddress("127.0.0.1", 0), 0);
             app.service.createContext("/", app::handle);
             app.service.start();
             return app;
