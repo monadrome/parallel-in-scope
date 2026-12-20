@@ -18,12 +18,14 @@ import io.github.monadrome.parallelinscope.TaskKey;
 import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
 import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -352,6 +354,30 @@ class ParRuntimeMetricsTest {
         } finally {
             parent.close();
             child.close();
+        }
+    }
+
+    @Test
+    void duplicatePreflightLeavesUnusedChildrenAvailable() {
+        CompositeMeterRegistry parent = new CompositeMeterRegistry();
+        SimpleMeterRegistry one = new SimpleMeterRegistry();
+        SimpleMeterRegistry two = new SimpleMeterRegistry();
+        try (ParRuntime second = ParRuntime.builder().recordStats().build()) {
+            parent.add(one).add(two);
+            Iterator<MeterRegistry> children = parent.getRegistries().iterator();
+            MeterRegistry available = children.next();
+            MeterRegistry occupied = children.next();
+            new ParRuntimeMetrics(runtime).bindTo(occupied);
+            assertThatThrownBy(() -> new ParRuntimeMetrics(second).bindTo(parent))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(available.getMeters()).isEmpty();
+            new ParRuntimeMetrics(second).bindTo(available);
+            assertThatThrownBy(() -> new ParRuntimeMetrics(second).bindTo(occupied))
+                    .isInstanceOf(IllegalStateException.class);
+        } finally {
+            parent.close();
+            one.close();
+            two.close();
         }
     }
 

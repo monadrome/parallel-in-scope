@@ -43,7 +43,8 @@ A repeated runtime name in the same registry throws `IllegalStateException`, inc
 simultaneous attempts. A name stays reserved for the registry’s lifetime, even when filters
 deny all meters or the application later removes them. With a composite registry, configure
 its children before binding and bind at the root. Each name is reserved in all attached
-registries. Keep that topology stable. The binder cannot police later changes to the graph.
+registries. If an existing binding blocks the attempt, unused children stay available.
+Keep that topology stable. Changes after binding are the application’s responsibility.
 Configure service identity through registry common tags.
 Reserve the `pis.` namespace and preserve labels when configuring filters. Keep the runtime
 alive while the registry samples it. Treat any registration error as a startup failure.

@@ -86,7 +86,10 @@ Bindings in one registry MUST use distinct identities, including concurrent star
 Reserve each name for the registry lifetime. Meter filters can deny every registration,
 so checking for an existing meter cannot enforce uniqueness. Weak identity keys keep
 this check independent of application shutdown. A composite shares each identity with all
-attached children because Micrometer forwards the same series to them. The application
+attached children because Micrometer forwards the same series to them. A duplicate in one
+child must not consume unused names elsewhere. Roll back only this attempt’s reservations
+before publishing any meter. Once registration begins a failure can leave partial meters,
+so keep the names reserved and discard the affected registry. The application
 owns registry composition, filters, export and shutdown. Assemble the graph before binding
 and keep it stable.
 

@@ -4,7 +4,6 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.collect.MapMaker;
-import com.google.common.collect.Sets;
 import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.FailureCause;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -18,7 +17,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
+import java.util.IdentityHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -61,7 +62,14 @@ public final class ParRuntimeMetrics implements MeterBinder {
     @Override
     public void bindTo(MeterRegistry registry) {
         ParRuntimeStats stats = runtime.stats();
-        reserve(checkNotNull(registry, "registry cannot be null"), Sets.newIdentityHashSet());
+        Map<MeterRegistry, Set<String>> reserved = new IdentityHashMap<>();
+        try {
+            reserve(checkNotNull(registry, "registry cannot be null"), reserved);
+        } catch (RuntimeException | Error failure) {
+            // No meter has been published yet. Release only names acquired by this attempt.
+            reserved.values().forEach(names -> names.remove(name));
+            throw failure;
+        }
         Tags tags = Tags.of("runtime", name);
         Gauge.builder(
                         "pis.runtime.admissions.active",
@@ -90,23 +98,30 @@ public final class ParRuntimeMetrics implements MeterBinder {
     }
 
     // A composite registers meters in every child. A shared child may be reachable by several paths.
-    private void reserve(MeterRegistry registry, Set<MeterRegistry> visited) {
-        if (!visited.add(registry)) {
+    private void reserve(MeterRegistry registry, Map<MeterRegistry, Set<String>> reserved) {
+        if (reserved.containsKey(registry)) {
             return;
         }
         Set<String> names = BOUND.computeIfAbsent(registry, ignored -> ConcurrentHashMap.newKeySet());
+        if (!names.add(name)) {
+            throw duplicate();
+        }
+        reserved.put(registry, names);
         // A child attached after another binder ran may already contain inherited meters.
-        if (!names.add(name)
-                || registry.getMeters().stream()
-                        .anyMatch(meter -> meter.getId().getName().startsWith("pis.")
-                                && name.equals(meter.getId().getTag("runtime")))) {
-            throw new IllegalStateException("runtime metrics already bound for '" + name + "'");
+        if (registry.getMeters().stream()
+                .anyMatch(meter -> meter.getId().getName().startsWith("pis.")
+                        && name.equals(meter.getId().getTag("runtime")))) {
+            throw duplicate();
         }
         if (registry instanceof CompositeMeterRegistry) {
             for (MeterRegistry child : ((CompositeMeterRegistry) registry).getRegistries()) {
-                reserve(child, visited);
+                reserve(child, reserved);
             }
         }
+    }
+
+    private IllegalStateException duplicate() {
+        return new IllegalStateException("runtime metrics already bound for '" + name + "'");
     }
 
     private static void bind(MeterRegistry registry, Tags tags, Kind kind, Counts counts) {
