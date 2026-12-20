@@ -1,5 +1,6 @@
 package e2e;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -7,15 +8,14 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class MetricsStartupTest {
     @Test
     void failedSecondAllocationReleasesTheDownstreamPort() throws IOException {
-        HttpServer first = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        InetSocketAddress address = first.getAddress();
-        AtomicInteger allocations = new AtomicInteger();
+        HttpServer first = HttpServer.create();
+        AtomicReference<InetSocketAddress> address = new AtomicReference<>();
         IOException failure = new IOException("second server unavailable");
         try {
             assertSame(
@@ -23,13 +23,15 @@ class MetricsStartupTest {
                     assertThrows(
                             IOException.class,
                             () -> MetricsApplication.start(() -> {
-                                if (allocations.getAndIncrement() == 0) {
+                                if (first.getAddress() == null) {
                                     return first;
                                 }
+                                address.set(first.getAddress());
                                 throw failure;
                             })));
+            assertNotNull(address.get());
             try (ServerSocket replacement = new ServerSocket()) {
-                replacement.bind(address);
+                replacement.bind(address.get());
             }
         } finally {
             first.stop(0);
