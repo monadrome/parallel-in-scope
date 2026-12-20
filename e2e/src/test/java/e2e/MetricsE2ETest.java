@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.monadrome.parallelinscope.ParRuntimeStats;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(45)
 class MetricsE2ETest {
+    private final Map<String, Double> expectedNanos = new TreeMap<>();
     private MetricsApplication app;
 
     @BeforeEach
@@ -41,7 +44,7 @@ class MetricsE2ETest {
             expected.put(
                     "pis_task_results_total{kind=batch,operation=quote,outcome=success,reason=none,role=element,runtime=default}",
                     2.0 * i);
-            addMeasurements(expected, "batch", "quote", "element", i, 2 * i);
+            addMeasurements(expected, ParRuntimeStats.Kind.BATCH, "quote", "element", i, 2 * i);
             assertEquals(expected, scrape());
         }
         assertEquals(expected, scrape());
@@ -60,7 +63,7 @@ class MetricsE2ETest {
         expected.put(
                 "pis_task_results_total{kind=batch,operation=quote,outcome=success,reason=none,role=element,runtime=default}",
                 1.0);
-        addMeasurements(expected, "batch", "quote", "element", 1, 2);
+        addMeasurements(expected, ParRuntimeStats.Kind.BATCH, "quote", "element", 1, 2);
         assertEquals(expected, scrape());
     }
 
@@ -77,22 +80,43 @@ class MetricsE2ETest {
         expected.put(
                 "pis_task_results_total{kind=race,operation=replica,outcome=cancelled,reason=quorum_reached,role=candidate,runtime=default}",
                 1.0);
-        addMeasurements(expected, "race", "replica", "candidate", 1, 1);
+        addMeasurements(expected, ParRuntimeStats.Kind.RACE, "replica", "candidate", 1, 1);
         expected.put("pis_task_untimed_total{kind=race,operation=replica,role=candidate,runtime=default}", 1.0);
         expected.put("pis_execution_exit_unconfirmed_total{kind=race,operation=replica,runtime=default}", 1.0);
         assertEquals(expected, scrape());
     }
 
-    private static void addMeasurements(
-            Map<String, Double> expected, String kind, String operation, String role, double scopes, double observed) {
-        String common = "{kind=" + kind + ",operation=" + operation;
+    private void addMeasurements(
+            Map<String, Double> expected,
+            ParRuntimeStats.Kind kind,
+            String operation,
+            String role,
+            double scopes,
+            double observed) {
+        String common = "{kind=" + kind.name().toLowerCase(Locale.ROOT) + ",operation=" + operation;
         String scope = common + ",runtime=default}";
         String task = common + ",role=" + role + ",runtime=default}";
         expected.put("pis_scope_size_total" + common + ",range=2-4,runtime=default}", scopes);
-        expected.put("pis_scope_duration_seconds_count" + scope, scopes);
-        expected.put("pis_scope_cleanup_duration_seconds_count" + scope, scopes);
-        expected.put("pis_task_wait_duration_seconds_count" + task, observed);
-        expected.put("pis_task_execution_duration_seconds_count" + task, observed);
+
+        // Capture totals before the first scrape so another scrape must reproduce the same sums.
+        ParRuntimeStats.Timings times = app.stats().scope(operation, kind).timings();
+        addTimer(expected, "pis_scope_duration_seconds_count" + scope, scopes, times.scopeDuration());
+        addTimer(expected, "pis_scope_cleanup_duration_seconds_count" + scope, scopes, times.cleanupDuration());
+        addTimer(
+                expected,
+                "pis_task_wait_duration_seconds_count" + task,
+                observed,
+                times.tasks().waitDuration());
+        addTimer(
+                expected,
+                "pis_task_execution_duration_seconds_count" + task,
+                observed,
+                times.tasks().executionDuration());
+    }
+
+    private void addTimer(Map<String, Double> expected, String key, double count, ParRuntimeStats.Timer timer) {
+        expected.put(key, count);
+        expectedNanos.put(key, timer.totalNanos());
     }
 
     private void request(String path, int status, String body) throws IOException {
@@ -132,6 +156,8 @@ class MetricsE2ETest {
         sums.forEach((key, seconds) -> {
             if (samples.containsKey(key)) {
                 assertTrue(Double.isFinite(seconds) && seconds >= 0, key);
+                assertTrue(expectedNanos.containsKey(key), key);
+                assertEquals(expectedNanos.get(key), seconds * 1_000_000_000.0, 0.01, key);
                 if (key.startsWith("pis_scope_duration_")) {
                     String cleanup = key.replace("pis_scope_duration_", "pis_scope_cleanup_duration_");
                     assertEquals(samples.get(key), samples.get(cleanup), key);
