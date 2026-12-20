@@ -89,7 +89,11 @@ public final class ParRuntime implements AutoCloseable {
     private final ScheduledExecutorService timeoutScheduler;
 
     private ParRuntime(Builder builder) {
-        statistics = builder.operations == null ? null : new ParRuntimeStats(builder.operations);
+        statistics = builder.operations == null && !builder.timings
+                ? null
+                : new ParRuntimeStats(
+                        builder.operations == null ? ImmutableSet.of(ParRuntimeStats.OTHER) : builder.operations,
+                        builder.timings);
         this.ticker = builder.ticker == null ? Ticker.systemTicker() : builder.ticker;
         ThreadFactory factory = new ThreadFactoryBuilder()
                 .setNameFormat("ParRuntime-services-%d")
@@ -387,7 +391,8 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Returns the live statistics of this runtime, also available after close.
      *
-     * @throws IllegalStateException if {@link Builder#recordStats(String...)} was not configured
+     * @throws IllegalStateException if neither {@link Builder#recordStats(String...)} nor
+     *     {@link Builder#recordTimings()} was configured
      */
     public ParRuntimeStats stats() {
         if (statistics == null) {
@@ -523,6 +528,12 @@ public final class ParRuntime implements AutoCloseable {
         return timeoutScheduler;
     }
 
+    /** Starts a caller-local measurement only for runtimes that requested durations. */
+    @Nullable
+    ScopeTiming startTiming() {
+        return statistics != null && statistics.timingsEnabled() ? new ScopeTiming() : null;
+    }
+
     /** Returns the clock for root tokens. Child tokens inherit their parent's clock. */
     Ticker ticker() {
         return ticker;
@@ -603,6 +614,23 @@ public final class ParRuntime implements AutoCloseable {
         private @Nullable ScheduledExecutorService timeoutScheduler;
         private @Nullable Executor announcements;
         private @Nullable ImmutableSet<String> operations;
+        private boolean timings;
+
+        /**
+         * Enables cumulative timing of scopes, cleanup waits and observed tasks. Also enables
+         * statistics with one fallback operation unless {@link #recordStats(String...)} specifies names.
+         * The two options can be set in either order. Disabled by default.
+         *
+         * @return this builder
+         * @throws IllegalStateException if timing is already enabled
+         */
+        public Builder recordTimings() {
+            if (timings) {
+                throw new IllegalStateException("timing already configured");
+            }
+            timings = true;
+            return this;
+        }
 
         /**
          * Enables cumulative result counts for each runtime built by this builder. With no names,

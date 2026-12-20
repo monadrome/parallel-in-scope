@@ -143,6 +143,7 @@ For Micrometer, install the [local adapter](https://github.com/monadrome/paralle
 ParRuntime runtime = ParRuntime.builder()
         .register(HTTP, httpPool)
         .recordStats("accounts")
+        .recordTimings()
         .build();
 new ParRuntimeMetrics(runtime).bindTo(registry);
 ```
@@ -158,9 +159,30 @@ names. Unlisted names share `operation="other"`. Never configure request IDs.
 For multiple runtimes in a registry, assign distinct names with
 `new ParRuntimeMetrics(runtime, "background")`. The unnamed binder uses `runtime="default"`.
 
-For timings, use only available snapshots. Keep task names bounded.
+For totals across all operations, read `successfulScopes()`, `failedScopes()`, `cancelledScopes()`
+and `completedScopes()` on `runtime.stats()`. The task counterparts are `successfulTasks()`,
+`failedTasks()`, `cancelledTasks()` and `totalTasks()`. A declared combine counts as a task even
+when skipped. Compare `unconfirmedScopes()` with `unconfirmedExits()` to see how many scopes
+returned with outstanding work and how many direct executions they reported.
 
-Aggregate [frozen observations](reference/diagnostics.md#completion-snapshots) on the caller.
+```java
+ParRuntimeStats.Counts batches = runtime.stats().scope("accounts", ParRuntimeStats.Kind.BATCH);
+long smallBatches = batches.size(ParRuntimeStats.SizeBucket.TWO_TO_FOUR);
+ParRuntimeStats.Timings timings = batches.timings();
+long missing = timings.tasks().untimed();
+ParRuntimeStats.Timer duration = timings.scopeDuration();
+long n = duration.count();
+double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
+```
+
+Size ranges count logical tasks. Omit `recordTimings()` for counts and sizes only.
+Calling `recordTimings()` alone enables counts under `other`. Scope duration includes cleanup.
+`cleanupDuration()` measures the bounded exit and observation waits. Task wait and execution
+times come from started tasks observed at return. `untimed()` counts missing and never-started
+positions, including skipped combines under `timings.combine()`. Reads during updates are approximate.
+
+For individual tasks, inspect [frozen observations](reference/diagnostics.md#completion-snapshots)
+on the caller. Keep task names bounded.
 
 ```java
 TaskBatchResult<Account> batch = httpPar.map(accountIds, this::fetchAccount,

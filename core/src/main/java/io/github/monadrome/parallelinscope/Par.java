@@ -103,10 +103,11 @@ public final class Par {
             @Nullable Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
             BatchOptions options) {
+        ScopeTiming timing = runtime.startTiming();
         TaskBatchResult<R> result =
-                this.<T, R>submitBatch(elements, function, options).finish();
+                this.<T, R>submitBatch(elements, function, options).finishWithTiming(timing);
         if (runtime.statistics != null) {
-            runtime.statistics.scope(options.name(), ParRuntimeStats.Kind.BATCH).record(result);
+            runtime.statistics.scope(options.name(), ParRuntimeStats.Kind.BATCH).record(result, timing);
         }
         return result;
     }
@@ -155,16 +156,17 @@ public final class Par {
             BatchOptions options,
             Par combinePar,
             Combiner<List<@Nullable R>, C> combiner) {
+        ScopeTiming timing = runtime.startTiming();
         Objects.requireNonNull(options, "options cannot be null");
         Objects.requireNonNull(function, "function cannot be null");
         Objects.requireNonNull(combinePar, "combinePar cannot be null");
         checkNotNull(combiner, "combiner cannot be null");
-        BatchCombinedResult<R, C> result =
-                runtime.whileOpen(() -> mapAndCombineWhileOpen(elements, function, options, combinePar, combiner));
+        BatchCombinedResult<R, C> result = runtime.whileOpen(
+                () -> mapAndCombineWhileOpen(elements, function, options, combinePar, combiner, timing));
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
-                    .record(result);
+                    .record(result, timing);
         }
         return result;
     }
@@ -174,7 +176,8 @@ public final class Par {
             Function<? super T, ? extends @Nullable R> function,
             BatchOptions options,
             Par combinePar,
-            Combiner<List<@Nullable R>, C> combiner) {
+            Combiner<List<@Nullable R>, C> combiner,
+            @Nullable ScopeTiming timing) {
         if (combinePar.runtime() != runtime) {
             throw new IllegalArgumentException(
                     "combinePar '" + combinePar.id() + "' belongs to a different ParRuntime");
@@ -186,7 +189,8 @@ public final class Par {
                     "mapAndCombine requires at least one element; use Par.map for an empty batch");
         }
         MultiTaskContext unit = admitUnit(options.spec(), elements.size(), parent);
-        return executeCombined(elements, item -> () -> function.apply(item), unit, options, combinePar, combiner);
+        return executeCombined(
+                elements, item -> () -> function.apply(item), unit, options, combinePar, combiner, timing);
     }
 
     /**
@@ -234,6 +238,7 @@ public final class Par {
             @Nullable Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
             BatchOptions options) {
+        ScopeTiming timing = runtime.startTiming();
         checkNotNull(options, "options cannot be null");
         checkNotNull(function, "function cannot be null");
         if (elements == null || elements.isEmpty()) {
@@ -246,15 +251,19 @@ public final class Par {
         if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
             throw new IllegalArgumentException("raceK decides on its own rule; remove joinPolicy(AWAIT_ALL)");
         }
-        BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, elements, function, options));
+        BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, elements, function, options, timing));
         if (runtime.statistics != null) {
-            runtime.statistics.scope(options.name(), ParRuntimeStats.Kind.RACE).record(result);
+            runtime.statistics.scope(options.name(), ParRuntimeStats.Kind.RACE).record(result, timing);
         }
         return result;
     }
 
     private <T, R> BatchRaceResult<R> raceWhileOpen(
-            int k, Collection<T> elements, Function<? super T, ? extends @Nullable R> function, BatchOptions options) {
+            int k,
+            Collection<T> elements,
+            Function<? super T, ? extends @Nullable R> function,
+            BatchOptions options,
+            @Nullable ScopeTiming timing) {
         MultiTaskContext parent =
                 MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
         MultiTaskContext unit = admitUnit(options.spec(), elements.size(), parent);
@@ -293,7 +302,7 @@ public final class Par {
         runtime.trackAdmission(completion, executionExit);
         TaskBatch<R> batch = submitter.submitAll(tasks, views);
         submitCanceller.setFuture(batch.submitCanceller());
-        return batch.finishRace(race);
+        return batch.finishRace(race, timing);
     }
 
     /** Copies input references while releasing the admitted token if snapshot validation fails. */
@@ -325,7 +334,8 @@ public final class Par {
             MultiTaskContext unit,
             BatchOptions options,
             Par combinePar,
-            Combiner<List<@Nullable R>, C> combiner) {
+            Combiner<List<@Nullable R>, C> combiner,
+            @Nullable ScopeTiming timing) {
         ImmutableList<T> list = snapshotInputs(elements, unit);
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + 1);
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
@@ -407,7 +417,7 @@ public final class Par {
         runtime.trackAdmission(completion, executionExit);
         TaskBatch<R> batch = submitter.submitAll(tasks, views);
         submitCanceller.setFuture(batch.submitCanceller());
-        return batch.finishCombined(terminalView);
+        return batch.finishCombined(terminalView, timing);
     }
 
     /**
