@@ -258,6 +258,9 @@ class ParRuntimeStatsTest {
             for (int size : new int[] {0, 1, 2, 4, 5, 16, 17, 64, 65}) {
                 runtime.par(IO).map(Collections.nCopies(size, 1), i -> i, OPTIONS);
             }
+            assertThat(ParRuntimeStats.SizeBucket.values())
+                    .extracting(ParRuntimeStats.SizeBucket::range)
+                    .containsExactly("0", "1", "2-4", "5-16", "17-64", "65+");
             assertThat(counts.size(EMPTY)).isOne();
             assertThat(counts.size(ONE)).isOne();
             assertThat(counts.size(TWO_TO_FOUR)).isEqualTo(2);
@@ -314,6 +317,9 @@ class ParRuntimeStatsTest {
             ParRuntimeStats.Counts counts = runtime.stats().scope("read", BATCH);
             counts.record(frozen, runtime.startTiming());
             assertTaskDurations(counts.timings().tasks(), observation);
+            assertThat(counts.timings().tasks().waitDuration().totalNanos()).isEqualTo(23.0);
+            assertThat(counts.timings().tasks().executionDuration().totalNanos())
+                    .isZero();
         }
     }
 
