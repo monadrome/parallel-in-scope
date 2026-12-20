@@ -83,6 +83,9 @@ The standalone Micrometer binder reads these counters and samples `ParRuntime.sn
 for current admission, undrained run and unconfirmed run gauges. The last gauge counts runs,
 while the cumulative exit counter counts executions. Default runtime identity is `default`.
 Bindings in one registry MUST use distinct identities, including concurrent startup.
+Reserve each name for the registry lifetime. Meter filters can deny every registration,
+so checking for an existing meter cannot enforce uniqueness. Weak identity keys keep
+this check independent of application shutdown.
 The application owns registry filters, export and shutdown.
 
 A manual result recorder permitted omissions and duplicate counting. A listener SPI would
