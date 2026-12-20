@@ -25,7 +25,7 @@ mvn exec:java                                        # integrations.app.QuoteApp
 `QuoteApplication` quotes 12 SKUs against healthy simulated services, then takes pricing down:
 quotes fail until the breaker opens, then degrade to an unavailable price.
 
-## Count returned results with Micrometer
+## Count returned results with Micrometer <a id="count-returned-results-with-micrometer"></a>
 
 Supply one application-owned `MeterRegistry` bean when importing `QuoteConfiguration`.
 The sample prints nonzero measurements from a Spring-owned `SimpleMeterRegistry`.
