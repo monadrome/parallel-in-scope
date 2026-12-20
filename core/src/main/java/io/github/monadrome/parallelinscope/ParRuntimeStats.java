@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
+import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.base.Verify.verifyNotNull;
 
 import com.google.common.collect.ImmutableMap;
@@ -195,7 +196,11 @@ public final class ParRuntimeStats {
             timings = timed ? new Timings() : null;
         }
 
-        /** Number of returned scopes in the given size range. Each scope contributes to one range. */
+        /**
+         * Number of returned scopes in the given size range. Each scope contributes to one range.
+         *
+         * @throws NullPointerException if the bucket is null
+         */
         public long size(SizeBucket bucket) {
             return verifyNotNull(sizes.get(checkNotNull(bucket, "bucket cannot be null")))
                     .sum();
@@ -207,9 +212,7 @@ public final class ParRuntimeStats {
          * @throws IllegalStateException if the runtime was built without {@link ParRuntime.Builder#recordTimings()}
          */
         public Timings timings() {
-            if (timings == null) {
-                throw new IllegalStateException("timings disabled");
-            }
+            checkState(timings != null, "timings disabled");
             return timings;
         }
 
@@ -241,7 +244,7 @@ public final class ParRuntimeStats {
         private void recordScopeDecision(
                 ScopeTermination result, Map<String, Integer> outstanding, long size, @Nullable ScopeTiming timing) {
             if (timing != null) {
-                Timings samples = timings();
+                Timings samples = verifyNotNull(timings);
                 samples.scopeDuration.record(timing.elapsedNanos());
                 samples.cleanupDuration.record(timing.cleanupNanos());
             }
@@ -259,7 +262,8 @@ public final class ParRuntimeStats {
                     result.unexitedExecutions(),
                     result.results().size(),
                     timing);
-            elements(result);
+            positions(
+                    result.results(), result.completions(), result.termination().successful());
         }
 
         void record(BatchCombinedResult<?, ?> result, @Nullable ScopeTiming timing) {
@@ -269,17 +273,20 @@ public final class ParRuntimeStats {
                     result.unexitedExecutions(),
                     batch.results().size() + 1L,
                     timing);
-            elements(batch);
+            positions(batch.results(), batch.completions(), batch.termination().successful());
             combine.record(result.terminalResult());
             if (timings != null) {
                 timings.combine.record(result.terminal());
             }
         }
 
-        private void elements(TaskBatchResult<?> batch) {
-            tasks.record(batch.results(), batch.termination().successful());
+        private void positions(
+                Collection<? extends ImmediateResult<?>> results,
+                Collection<? extends @Nullable TaskExitObservation<?>> observations,
+                boolean allSuccessful) {
+            tasks.record(results, allSuccessful);
             if (timings != null) {
-                timings.tasks.record(batch.results().size(), batch.completions());
+                timings.tasks.record(results.size(), observations);
             }
         }
 
@@ -290,10 +297,7 @@ public final class ParRuntimeStats {
                     result.results().size(),
                     timing);
             // Winning does not imply that the other candidates succeeded.
-            tasks.record(result.results(), false);
-            if (timings != null) {
-                timings.tasks.record(result.results().size(), result.completions());
-            }
+            positions(result.results(), result.completions(), false);
         }
 
         void record(TaskGroupResult<?> result, @Nullable ScopeTiming timing) {
