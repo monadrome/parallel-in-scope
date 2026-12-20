@@ -26,11 +26,14 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -374,6 +377,50 @@ class ParRuntimeMetricsTest {
             new ParRuntimeMetrics(second).bindTo(available);
             assertThatThrownBy(() -> new ParRuntimeMetrics(second).bindTo(occupied))
                     .isInstanceOf(IllegalStateException.class);
+        } finally {
+            parent.close();
+            one.close();
+            two.close();
+        }
+    }
+
+    @Test
+    void rejectedCompositeCannotExcludeAnOverlappingValidBind() throws Exception {
+        CountDownLatch inspecting = new CountDownLatch(1);
+        CountDownLatch proceed = new CountDownLatch(1);
+        class PausingRegistry extends SimpleMeterRegistry {
+            final AtomicBoolean pause = new AtomicBoolean();
+
+            @Override
+            public List<Meter> getMeters() {
+                if (pause.compareAndSet(true, false)) {
+                    inspecting.countDown();
+                    assertThat(Uninterruptibles.awaitUninterruptibly(proceed, 5, TimeUnit.SECONDS))
+                            .isTrue();
+                }
+                return super.getMeters();
+            }
+        }
+        CompositeMeterRegistry parent = new CompositeMeterRegistry();
+        PausingRegistry one = new PausingRegistry();
+        PausingRegistry two = new PausingRegistry();
+        try (ParRuntime second = ParRuntime.builder().recordStats().build()) {
+            parent.add(one).add(two);
+            Iterator<MeterRegistry> children = parent.getRegistries().iterator();
+            PausingRegistry available = (PausingRegistry) children.next();
+            new ParRuntimeMetrics(runtime).bindTo(children.next());
+            available.pause.set(true);
+            Future<?> rejected =
+                    worker.submit(() -> assertThatThrownBy(() -> new ParRuntimeMetrics(runtime).bindTo(parent))
+                            .isInstanceOf(IllegalStateException.class));
+            try {
+                assertThat(inspecting.await(3, TimeUnit.SECONDS)).isTrue();
+                new ParRuntimeMetrics(second).bindTo(available);
+            } finally {
+                proceed.countDown();
+            }
+            rejected.get(3, TimeUnit.SECONDS);
+            assertThat(available.getMeters()).isNotEmpty();
         } finally {
             parent.close();
             one.close();

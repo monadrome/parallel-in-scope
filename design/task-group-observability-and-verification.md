@@ -87,9 +87,12 @@ Reserve each name for the registry lifetime. Meter filters can deny every regist
 so checking for an existing meter cannot enforce uniqueness. Weak identity keys keep
 this check independent of application shutdown. A composite shares each identity with all
 attached children because Micrometer forwards the same series to them. A duplicate in one
-child must not consume unused names elsewhere. Roll back only this attempt’s reservations
-before publishing any meter. Once registration begins a failure can leave partial meters,
-so keep the names reserved and discard the affected registry. The application
+child must not block an otherwise valid bind in a different child, even during startup.
+Tentative per-registry reservations exposed partial state until rollback. Inspect the graph
+before reserving, then check and claim all names together under one Guava monitor. Only
+the private name table is accessed there. Registry calls and filters run outside it.
+Once registration begins a failure can leave partial meters, so keep the names reserved
+and discard the affected registry. The application
 owns registry composition, filters, export and shutdown. Assemble the graph before binding
 and keep it stable.
 
