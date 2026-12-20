@@ -277,18 +277,21 @@ final class TaskGroup<R> implements AutoCloseable {
         if (terminal != null) {
             keyedResults.put(terminal.key, com.google.common.base.Verify.verifyNotNull(terminalResult));
         }
-        return new TaskGroupResult<>(
-                report,
-                memberNames,
-                results.build(),
-                keyedResults.build(),
-                observations.build(),
-                frozenValues,
-                terminalResult,
-                terminal == null
-                        ? null
-                        : finalObservation(terminal, com.google.common.base.Verify.verifyNotNull(terminalResult)),
-                unfinished);
+        return ScopeTiming.frozen(
+                timing,
+                new TaskGroupResult<>(
+                        report,
+                        memberNames,
+                        results.build(),
+                        keyedResults.build(),
+                        observations.build(),
+                        frozenValues,
+                        terminalResult,
+                        terminal == null
+                                ? null
+                                : finalObservation(
+                                        terminal, com.google.common.base.Verify.verifyNotNull(terminalResult)),
+                        unfinished));
     }
 
     /**

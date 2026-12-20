@@ -33,7 +33,9 @@ new ParRuntimeMetrics(runtime).bindTo(registry);
 names, use `recordStats("quote", "quotes")`. Matching is exact and case sensitive.
 All other names still share `other`. Each configured name adds a full set of counters for
 all four scope kinds, so use a short, fixed list. No task objects or request identifiers are stored.
-Calls made before binding contribute to the cumulative totals. Calling `stats()` or binding
+Calls made before binding contribute to the native totals supplied to Micrometer.
+A cumulative registry such as the example Prometheus registry reports the totals. A step
+registry reports interval changes and can report zero in a later idle interval. Calling `stats()` or binding
 without enabling collection throws `IllegalStateException`.
 
 One registry can monitor several runtimes. The unnamed binder uses `runtime="default"`.
@@ -77,7 +79,10 @@ scope return path.
 All rows use `runtime`, `operation` and `kind`. The last five require `recordTimings()`.
 Each duration is a Micrometer `FunctionTimer` with a count and sum. Divide the sum by the
 count for a mean over the same interval. Percentiles require separate instrumentation.
-The other rows are function counters. Size ranges are disjoint. A task without a timing
+The other rows are function counters. Size ranges are disjoint. Elapsed time stops at
+the frozen result. Equal nonzero start and end readings give a valid zero-duration sample.
+A pair of zero timestamps is the observation API's marker for a missing execution interval.
+A task without a timing
 contributes to its outcome and to `untimed`, and contributes no duration sample.
 
 | Binder | Prometheus series per operation | With timings |

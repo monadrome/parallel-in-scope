@@ -75,7 +75,8 @@ public final class ParRuntimeMetrics implements MeterBinder {
 
     /**
      * Binds cumulative counts, optional timings and live diagnostic gauges. Cumulative data
-     * includes calls made before binding.
+     * includes calls made before binding. The registry chooses whether to report totals
+     * or interval changes.
      * Names are reserved for the lifetime of the registry, even if filters deny all meters
      * or meters are later removed. Registration failures propagate and may leave a partial
      * binding. Use a fresh registry after failed startup.

@@ -88,6 +88,29 @@ class TaskBatchObservationBarrierTest {
         }
     }
 
+    /** Admission release and caller-side accounting can run long after the result is frozen. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void scopeTimingStopsAtFreeze(boolean combined) throws Exception {
+        TaskBatch<Integer> batch = batch(Futures.immediateVoidFuture(), Duration.ZERO, snapshot());
+        Task<Integer> terminal = (Task<Integer>) batch(Futures.immediateVoidFuture(), Duration.ZERO, snapshot())
+                .results()
+                .get(0);
+        ScopeTiming timing = new ScopeTiming();
+        TaskBatchResult<Integer> result =
+                combined ? batch.finishCombined(terminal, timing).batchResult() : batch.finishWithTiming(timing);
+        long frozen = timing.elapsedNanos();
+        assertThat(result.valuesOrThrow()).containsExactly(7);
+        assertThat(frozen).isGreaterThanOrEqualTo(timing.cleanupNanos());
+        ExecutorService other = Executors.newSingleThreadExecutor();
+        try {
+            other.submit(() -> 1).get(2, TimeUnit.SECONDS);
+            assertThat(timing.elapsedNanos()).isEqualTo(frozen);
+        } finally {
+            other.shutdownNow();
+        }
+    }
+
     /** Concurrent internal observers receive one read-only view with the original snapshot objects. */
     @Test
     void concurrentReadersShareOneReadOnlyObservationFuture() throws Exception {
