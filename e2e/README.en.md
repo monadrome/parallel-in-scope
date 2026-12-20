@@ -1,6 +1,6 @@
 # End-to-end metrics
 
-[中文](README.md)
+[Chinese](README.md)
 
 Run from the repository root with Maven and JDK 25. Install the core and the
 [Micrometer adapter](../micrometer/README.md) locally first. The E2E project
