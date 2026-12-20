@@ -18,6 +18,7 @@ import io.github.monadrome.parallelinscope.TaskKey;
 import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
 import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
 import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -315,6 +316,42 @@ class ParRuntimeMetricsTest {
                     .hasMessageContaining("already bound");
         } finally {
             renamed.close();
+        }
+    }
+
+    @Test
+    void compositeAndChildCannotUseTheSameIdentityInEitherOrder() {
+        for (boolean compositeFirst : new boolean[] {true, false}) {
+            CompositeMeterRegistry parent = new CompositeMeterRegistry();
+            SimpleMeterRegistry child = new SimpleMeterRegistry();
+            try (ParRuntime second = ParRuntime.builder().recordStats().build()) {
+                parent.add(child);
+                new ParRuntimeMetrics(runtime).bindTo(compositeFirst ? parent : child);
+                assertThatThrownBy(() -> new ParRuntimeMetrics(second).bindTo(compositeFirst ? child : parent))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("already bound");
+                new ParRuntimeMetrics(second, "background").bindTo(parent);
+                assertThat(child.get("pis.runtime.admissions.active").gauges()).hasSize(2);
+            } finally {
+                parent.close();
+                child.close();
+            }
+        }
+    }
+
+    @Test
+    void existingSeriesOnALateChildPreventDirectRebinding() {
+        CompositeMeterRegistry parent = new CompositeMeterRegistry();
+        SimpleMeterRegistry child = new SimpleMeterRegistry();
+        try (ParRuntime second = ParRuntime.builder().recordStats().build()) {
+            new ParRuntimeMetrics(runtime).bindTo(parent);
+            parent.add(child);
+            assertThatThrownBy(() -> new ParRuntimeMetrics(second).bindTo(child))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("already bound");
+        } finally {
+            parent.close();
+            child.close();
         }
     }
 

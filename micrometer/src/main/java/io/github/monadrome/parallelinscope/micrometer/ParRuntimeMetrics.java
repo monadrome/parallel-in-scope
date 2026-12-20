@@ -4,6 +4,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.collect.MapMaker;
+import com.google.common.collect.Sets;
 import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.FailureCause;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -16,6 +17,7 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.binder.MeterBinder;
+import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,7 +26,8 @@ import java.util.concurrent.ConcurrentMap;
 /**
  * Exposes a statistics-enabled runtime through application-owned registries. Bind once at startup.
  * Keep the runtime alive for the lifetime of its meters. Reserve the {@code pis.} namespace and
- * preserve the tag keys and values when configuring filters.
+ * preserve the tag keys and values when configuring filters. Configure composite registries
+ * before binding and bind at the root. Keep the registry topology stable.
  */
 public final class ParRuntimeMetrics implements MeterBinder {
     // Registry filters may reject every meter, so the meters themselves cannot identify bindings.
@@ -58,11 +61,7 @@ public final class ParRuntimeMetrics implements MeterBinder {
     @Override
     public void bindTo(MeterRegistry registry) {
         ParRuntimeStats stats = runtime.stats();
-        Set<String> names = BOUND.computeIfAbsent(
-                checkNotNull(registry, "registry cannot be null"), ignored -> ConcurrentHashMap.newKeySet());
-        if (!names.add(name)) {
-            throw new IllegalStateException("runtime metrics already bound for '" + name + "'");
-        }
+        reserve(checkNotNull(registry, "registry cannot be null"), Sets.newIdentityHashSet());
         Tags tags = Tags.of("runtime", name);
         Gauge.builder(
                         "pis.runtime.admissions.active",
@@ -86,6 +85,26 @@ public final class ParRuntimeMetrics implements MeterBinder {
                         tags.and("operation", operation, "kind", label(kind)),
                         kind,
                         stats.scope(operation, kind));
+            }
+        }
+    }
+
+    // A composite registers meters in every child. A shared child may be reachable by several paths.
+    private void reserve(MeterRegistry registry, Set<MeterRegistry> visited) {
+        if (!visited.add(registry)) {
+            return;
+        }
+        Set<String> names = BOUND.computeIfAbsent(registry, ignored -> ConcurrentHashMap.newKeySet());
+        // A child attached after another binder ran may already contain inherited meters.
+        if (!names.add(name)
+                || registry.getMeters().stream()
+                        .anyMatch(meter -> meter.getId().getName().startsWith("pis.")
+                                && name.equals(meter.getId().getTag("runtime")))) {
+            throw new IllegalStateException("runtime metrics already bound for '" + name + "'");
+        }
+        if (registry instanceof CompositeMeterRegistry) {
+            for (MeterRegistry child : ((CompositeMeterRegistry) registry).getRegistries()) {
+                reserve(child, visited);
             }
         }
     }
