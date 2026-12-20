@@ -180,8 +180,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
       "mutations": [
         {
-          "find": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal) {\n        awaitElementsAndSubmission();",
-          "replace": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal) {"
+          "find": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {\n        awaitElementsAndSubmission();",
+          "replace": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {"
         }
       ],
       "tests": "TaskBatchObservationBarrierTest#combinedResultWaitsForSubmissionEvenWithZeroCleanupBudget",
