@@ -399,6 +399,26 @@ class ParRuntimeStatsTest {
         }
     }
 
+    @Test
+    void groupCleanupIncludesTheBudgetSpentWaitingForALateSource() {
+        Duration grace = Duration.ofMillis(20);
+        StubbornFuture future = new StubbornFuture();
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(IO, direct).recordTimings().build()) {
+            TaskGroupResult<Void> result = runtime.group("late", Duration.ofMillis(100))
+                    .closeGrace(grace)
+                    .adopt(TaskKey.named("pending"), future)
+                    .runAll();
+            assertThat(result.unexitedExecutions()).containsEntry("pending", 1);
+            ParRuntimeStats.Timings samples =
+                    runtime.stats().scope("other", GROUP).timings();
+            assertDurations(samples, 1);
+            assertThat(samples.cleanupDuration().totalNanos()).isGreaterThanOrEqualTo((double) grace.toNanos());
+        } finally {
+            future.complete();
+        }
+    }
+
     private static final class StubbornFuture extends AbstractFuture<Integer> {
         @Override
         public boolean cancel(boolean interrupt) {
