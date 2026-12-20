@@ -128,36 +128,35 @@ The read timeout bounds each wait. A full response or a blocking close may outla
 even after fail-fast, `cancelOn` or a decided race. For earlier cancellation, register the
 [resource to abort](reference/cooperative-cancellation.md#on-cancellation).
 
-## Metrics callbacks <a id="metrics"></a>
+## Runtime metrics <a id="metrics"></a>
 
-The standalone [Micrometer sample](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md#count-returned-results-with-micrometer)
-counts logical outcomes even when final timings are missing. Bind the recorder once and record
-each returned result before extracting values.
+Enable statistics once during application startup. Without Micrometer you can read
+`runtime.stats().completedScopes()` and `runtime.stats().failedScopes()` directly.
+By default collection is off and `stats()` throws `IllegalStateException`.
 
-Run the [HTTP example](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/e2e/README.en.md) to see these counters in a Prometheus scrape.
-
-Install the [local adapter](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/micrometer/README.md)
-and depend on `io.github.monadrome:parallel-in-scope-micrometer`. Import
-`io.github.monadrome.parallelinscope.micrometer.ResultMetrics` and
-`io.micrometer.core.instrument.MeterRegistry`.
+For Micrometer, install the [local adapter](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/micrometer/README.md), add
+`io.github.monadrome:parallel-in-scope-micrometer` and import
+`io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics`. Use your application's
+`MeterRegistry` and keep the runtime and registry alive while serving traffic.
 
 ```java
-final class AccountReader {
-    private enum Operation { ACCOUNTS }
-    private final ResultMetrics<TaskBatchResult<?>> accounts;
-
-    AccountReader(MeterRegistry registry) {
-        accounts = ResultMetrics.batch(registry, Operation.ACCOUNTS);
-    }
-
-    List<Account> load(Par httpPar, List<String> ids, Function<String, Account> fetch) {
-        TaskBatchResult<Account> result = httpPar.map(ids, fetch,
-                BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
-        accounts.record(result);
-        return result.valuesOrThrow();
-    }
-}
+ParRuntime runtime = ParRuntime.builder()
+        .register(HTTP, httpPool)
+        .recordStats("accounts")
+        .build();
+new ParRuntimeMetrics(runtime).bindTo(registry);
 ```
+
+Keep using `BatchOptions.timeout("accounts", timeout)` and read values normally.
+Every public scope call returning a result contributes once, even if a later value read throws.
+The outer batch and each nested group count separately. A winning race can have failed candidates.
+See the [quote sample](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md#count-returned-results-with-micrometer)
+and the [HTTP example with a Prometheus scrape](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/e2e/README.en.md).
+
+Use `recordStats()` for one aggregate operation or pass a small list of exact batch and group
+names. Unlisted names share `operation="other"`. Never configure request IDs.
+For multiple runtimes in a registry, assign distinct names with
+`new ParRuntimeMetrics(runtime, "background")`. The unnamed binder uses `runtime="default"`.
 
 For timings, use only available snapshots. Keep task names bounded.
 

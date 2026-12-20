@@ -58,6 +58,14 @@ final class GroupDraft {
         this.timeout = timeout;
     }
 
+    private <R> TaskGroupResult<R> finish(TaskGroup<R> group) {
+        TaskGroupResult<R> result = group.finish();
+        if (owner.statistics != null) {
+            owner.statistics.scope(name, ParRuntimeStats.Kind.GROUP).record(result);
+        }
+        return result;
+    }
+
     /**
      * One declared plain member: an execution the library runs on {@code par}, or an adopted source whose
      * optional {@code par} names the producer. The payload is cleared once the kernel takes it.
@@ -332,7 +340,7 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<Void> runAll() {
-            return submitAll().finish();
+            return draft.finish(submitAll());
         }
 
         TaskGroup<Void> submitAll() {
@@ -431,7 +439,7 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<Void> runAll() {
-            return submitAll().finish();
+            return draft.finish(submitAll());
         }
 
         TaskGroup<Void> submitAll() {
@@ -464,7 +472,7 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<R> runAll() {
-            return submitAll().finish();
+            return draft.finish(submitAll());
         }
 
         TaskGroup<R> submitAll() {

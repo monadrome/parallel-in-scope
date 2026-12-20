@@ -76,6 +76,7 @@ public class ParallelInScopeConfiguration {
         return ParRuntime.builder()
                 .register(QUOTES, quotesExecutor)
                 .register(DOWNSTREAM, downstreamExecutor)
+                .recordStats("quotes", "quote")
                 .defaultPar(DOWNSTREAM)
                 .build();
     }

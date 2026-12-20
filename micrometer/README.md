@@ -1,4 +1,4 @@
-# Micrometer recorder
+# Micrometer runtime metrics
 
 This Java 8 adapter reads public frozen results. It is built locally, outside the core reactor.
 Install both artifacts from the repository root with JDK 25.
@@ -18,8 +18,44 @@ Add the local artifact to your service alongside the library.
 </dependency>
 ```
 
-Import [ResultMetrics](src/main/java/io/github/monadrome/parallelinscope/micrometer/ResultMetrics.java)
-and supply your own registry. Register once per operation, then call `record(result)` once
-before extracting values. The adapter keeps no result references and never closes the registry.
-See the [counter definitions and sample](../integrations/README.en.md#count-returned-results-with-micrometer).
-Run `mvn -f integrations/pom.xml clean test` for the public consumer tests.
+Import [ParRuntimeMetrics](src/main/java/io/github/monadrome/parallelinscope/micrometer/ParRuntimeMetrics.java).
+Configure the runtime once at startup. The application owns both the executor and the registry.
+
+```java
+ParRuntime runtime = ParRuntime.builder()
+        .register(HTTP, httpPool)
+        .recordStats()
+        .build();
+new ParRuntimeMetrics(runtime).bindTo(registry);
+```
+
+`recordStats()` groups all operations under `other`. To separate specific batch and group
+names, use `recordStats("quote", "quotes")`. Matching is exact and case sensitive.
+All other names still share `other`. Each configured name adds a full set of counters for
+all four scope kinds, so use a short, fixed list. The runtime stores counts only.
+Calls made before binding contribute to the cumulative totals. Calling `stats()` or binding
+without enabling collection throws `IllegalStateException`.
+
+One registry can monitor several runtimes. The unnamed binder uses `runtime="default"`.
+Give additional runtimes stable names, for example
+`new ParRuntimeMetrics(background, "background").bindTo(registry)`.
+A repeated runtime name in the same registry throws `IllegalStateException`, including
+simultaneous attempts. Configure service identity through registry common tags.
+Reserve the `pis.` namespace and preserve labels when configuring filters. Keep the runtime
+alive while the registry samples it. Treat any registration error as a startup failure.
+A registry may already contain some meters if registration fails.
+
+| Gauge | Current value |
+| --- | --- |
+| `pis.runtime.admissions.active` | Admissions setting up work |
+| `pis.runtime.runs.undrained` | Runs with incomplete futures |
+| `pis.runtime.runs.exit.unconfirmed` | Runs with at least one pending direct execution exit |
+
+These gauges sample independent live values. If two losing tasks in a race still run at
+return, the last gauge counts one run while `pis.execution.exit.unconfirmed` adds two
+to its cumulative total. When both exit, the gauge drops and the counter stays unchanged.
+See the [outcome counters](../integrations/README.en.md#count-returned-results-with-micrometer)
+and the [Prometheus example](../e2e/README.en.md).
+
+Run `mvn -f integrations/pom.xml clean test` and `mvn -f e2e/pom.xml clean test`
+to verify the local adapter against both registries.

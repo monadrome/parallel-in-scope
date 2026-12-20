@@ -27,9 +27,13 @@ mvn -q -f e2e/pom.xml compile exec:java
 | `/race` | 200 和 `10` | 一次竞速成功，一个候选胜出，另一个因 `quorum_reached` 取消，且有一次退出未确认 |
 | `/metrics` | 200 和 Prometheus 文本 | 当前应用实例的累计计数 |
 
+应用启动时启用 `recordStats("quote", "replica")` 并一次性绑定注册表。
+抓取结果带有 `runtime="default"` 标签。
+[多运行时测试](src/test/java/e2e/MultipleRuntimesTest.java)还验证了共享注册表的两个运行时分别输出各自的指标。
+
 竞速时，慢副本会停在清理阶段，直到结果冻结。关闭宽限期设为零，因此返回时可以观察到一次未确认的退出。
 释放慢副本后，计数保持不变。它记录的是返回时的观察结果，不能用来推算当前运行的任务数。
 
-[测试](src/test/java/e2e/MetricsE2ETest.java) 通过 HTTP 检查响应和所有非零的 `pis_` 指标序列。
+[测试](src/test/java/e2e/MetricsE2ETest.java) 通过 HTTP 检查响应和所有非零的 `pis_` 计数器。
 示例运行一次后，两次报价请求合计有三个元素成功、一个失败。要验证本地安装的其他核心库版本，
 构建适配器和 E2E 项目时都传入 `-Dparallel-in-scope.version=VERSION`。适配器版本跟随当前代码。

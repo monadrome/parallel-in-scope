@@ -329,9 +329,9 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
 
 [设置固定的连接和读取超时](recipes.md#timeouts)，或[按剩余预算限制等待](reference/cooperative-cancellation.md#client-budget)。
 
-### 指标回调
+### 运行时指标
 
-[用 Micrometer 统计结果，在调用线程汇总计时快照](recipes.md#metrics)。
+[用 `recordStats()` 自动统计结果，按需绑定 Micrometer](recipes.md#metrics)。
 
 ### 从 `ListenableFuture` 到 `CompletableFuture` <a id="guava-completablefuture"></a>
 

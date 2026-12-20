@@ -116,35 +116,35 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 读取超时只限制单次等待。即便触发快速失败、`cancelOn` 或竞速结束，读完整个响应或关闭资源仍可能超出清理预算。
 若需尽早终止，见[登记可中止的资源](reference/cooperative-cancellation.md#on-cancellation)。
 
-## 指标回调 <a id="metrics"></a>
+## 运行时指标 <a id="metrics"></a>
 
-独立的 [Micrometer 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md)
-在缺少计时快照时也能统计逻辑结果。启动时绑定一次记录器，每次调用返回后先记录，再取值。
+在应用启动时启用统计。即使没有 Micrometer，也可以直接读取
+`runtime.stats().completedScopes()` 和 `runtime.stats().failedScopes()`。
+默认关闭统计，此时调用 `stats()` 会抛出 `IllegalStateException`。
 
-运行 [HTTP 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/e2e/README.md)即可查看 Prometheus 抓取的计数。
-
-先在本地安装[指标适配器](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/micrometer/README.md)，
-添加 `io.github.monadrome:parallel-in-scope-micrometer` 依赖，并导入
-`io.github.monadrome.parallelinscope.micrometer.ResultMetrics` 和
-`io.micrometer.core.instrument.MeterRegistry`。
+使用 Micrometer 时，先安装[本地适配器](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/micrometer/README.md)，添加
+`io.github.monadrome:parallel-in-scope-micrometer` 依赖并导入
+`io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics`。
+使用应用自己的 `MeterRegistry`，在服务期间保持运行时和注册表存活。
 
 ```java
-final class AccountReader {
-    private enum Operation { ACCOUNTS }
-    private final ResultMetrics<TaskBatchResult<?>> accounts;
-
-    AccountReader(MeterRegistry registry) {
-        accounts = ResultMetrics.batch(registry, Operation.ACCOUNTS);
-    }
-
-    List<Account> load(Par httpPar, List<String> ids, Function<String, Account> fetch) {
-        TaskBatchResult<Account> result = httpPar.map(ids, fetch,
-                BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
-        accounts.record(result);
-        return result.valuesOrThrow();
-    }
-}
+ParRuntime runtime = ParRuntime.builder()
+        .register(HTTP, httpPool)
+        .recordStats("accounts")
+        .build();
+new ParRuntimeMetrics(runtime).bindTo(registry);
 ```
+
+业务代码照常使用 `BatchOptions.timeout("accounts", timeout)` 并读取结果。
+每个返回结果的公开作用域调用自动计数一次，取值抛异常也不会漏记。
+外层批次和每个内层任务组分别计数。竞速成功时也可能有候选失败。
+参见[报价示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md)和
+[带 Prometheus 抓取结果的 HTTP 示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/e2e/README.md)。
+
+只需汇总时用 `recordStats()`。按操作区分时，传入少量固定的批次名和任务组名，
+其余名称统一归入 `operation="other"`。不要配置请求 ID。
+一个注册表绑定多个运行时时，使用 `new ParRuntimeMetrics(runtime, "background")`
+指定不同名称。省略名称时使用 `runtime="default"`。
 
 计时只用已有快照，任务名应限定在有限集合内。
 

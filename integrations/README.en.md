@@ -7,7 +7,7 @@ Run the sample or open the adapter closest to your problem. Its [dependencies](p
 
 | Goal | Start here |
 |---|---|
-| Count returned scopes and task outcomes | [ResultMetrics](../micrometer/src/main/java/io/github/monadrome/parallelinscope/micrometer/ResultMetrics.java) |
+| Count returned scopes and task outcomes | [ParRuntimeMetrics](../micrometer/src/main/java/io/github/monadrome/parallelinscope/micrometer/ParRuntimeMetrics.java) |
 | Retry a call without retrying cancellation | [ResilientCall](src/main/java/integrations/resilience4j/ResilientCall.java) |
 | Limit traffic around one call | [SentinelGuard](src/main/java/integrations/sentinel/SentinelGuard.java) |
 | Close the runtime before its pools | [ParRuntimeLifecycle](src/main/java/integrations/spring/ParRuntimeLifecycle.java) |
@@ -28,16 +28,15 @@ quotes fail until the breaker opens, then degrade to an unavailable price.
 ## Count returned results with Micrometer
 
 Supply one application-owned `MeterRegistry` bean when importing `QuoteConfiguration`.
-The sample prints nonzero counters from a Spring-owned `SimpleMeterRegistry`. One successful
-`load_quotes` batch for five SKUs contributes five elements. The five `load_quote` groups
+The sample prints nonzero measurements from a Spring-owned `SimpleMeterRegistry`.
+The runtime enables `recordStats("quotes", "quote")` and configuration binds
+`new ParRuntimeMetrics(runtime).bindTo(registry)` once. Business code needs no recording calls.
+
+One successful `quotes` batch for five SKUs contributes five elements. The five `quote` groups
 contribute ten members and five combines. Filter by the outer operation for request rates.
+All counters carry `runtime`, `operation` and `kind` tags.
 
-Bind `ResultMetrics.batch`, `combinedBatch`, `race` or `group` once per operation. Each factory
-takes the application's registry and an enum constant. Use a small set of names unique after
-lowercasing within each kind. Recording runs on the caller, which can be an enclosing task.
-Call `record(result)` once before reading values that may throw. Repeating it counts twice.
-
-| Counter | Increment per recording | Additional tags beyond `operation` and `kind` |
+| Counter | Increment per recording | Additional tags |
 |---|---|---|
 | `pis.scope.results` | One frozen scope decision | `outcome`, `reason`, `exit` |
 | `pis.task.results` | One per element, candidate, member and declared combine | `outcome`, `reason`, `role` |
@@ -50,9 +49,8 @@ and `quorum_reached` cancellations. A skipped combine counts. One rejected hando
 several `submission_rejected` results. Missing timing observations never remove logical outcomes.
 Direct exit counts describe the return boundary, including unsettled adopted sources.
 
-The recorder keeps meter handles only. Startup errors propagate. A recording `RuntimeException`
-may leave partial counts and triggers one warning attempt per recorder. There is no replay.
-Errors propagate. The application owns export and registry shutdown. The [local adapter](../micrometer/README.md) keeps Micrometer outside core.
+See the [local adapter](../micrometer/README.md) for runtime gauges, multiple runtimes and
+the distinction between a frozen count and a current sample.
 
 ## Decorate downstream calls inside the body
 

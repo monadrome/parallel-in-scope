@@ -6,10 +6,11 @@
 
 - The [standalone E2E project](e2e/README.en.md) checks HTTP responses and Prometheus
   counters for successful batches, mixed downstream outcomes and a winning race.
-- The [local Micrometer adapter](micrometer/README.md) used by the [quote sample](integrations/README.en.md#count-returned-results-with-micrometer)
-  counts scope decisions, logical task outcomes and unconfirmed exits. The quote example now
-  takes a registry in its service constructor. Supply a `MeterRegistry` bean when importing
-  `QuoteConfiguration`. Core dependencies are unchanged.
+- Enable cumulative scope and task outcomes with `ParRuntime.builder().recordStats()`.
+  Pass a fixed set of operation names to report them separately. Read `runtime.stats()`
+  directly or bind the [optional Micrometer adapter](micrometer/README.md) once per runtime.
+  The [quote sample](integrations/README.en.md#count-returned-results-with-micrometer) binds
+  an application-supplied registry during configuration. Core dependencies are unchanged.
 
 ### Changed
 

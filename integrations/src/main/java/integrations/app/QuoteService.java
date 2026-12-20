@@ -7,12 +7,9 @@ import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
-import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
-import io.github.monadrome.parallelinscope.micrometer.ResultMetrics;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.retry.Retry;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
 
@@ -47,13 +44,6 @@ public final class QuoteService {
     private static final TaskKey<Integer> STOCK = TaskKey.named("stock");
     private static final TaskKey<Quote> QUOTE = TaskKey.named("quote");
 
-    private enum Operation {
-        LOAD_QUOTES,
-        LOAD_QUOTE
-    }
-
-    private final ResultMetrics<TaskBatchResult<?>> batchMetrics;
-    private final ResultMetrics<TaskGroupResult<?>> groupMetrics;
     private final ParRuntime runtime;
     private final Par quotes;
     private final Par downstream;
@@ -76,10 +66,7 @@ public final class QuoteService {
             PricingClient pricing,
             InventoryClient inventory,
             CircuitBreaker pricingBreaker,
-            Retry pricingRetry,
-            MeterRegistry registry) {
-        batchMetrics = ResultMetrics.batch(registry, Operation.LOAD_QUOTES);
-        groupMetrics = ResultMetrics.group(registry, Operation.LOAD_QUOTE);
+            Retry pricingRetry) {
         this.runtime = runtime;
         this.quotes = runtime.par(ParallelInScopeConfiguration.QUOTES);
         this.downstream = runtime.par(ParallelInScopeConfiguration.DOWNSTREAM);
@@ -98,14 +85,13 @@ public final class QuoteService {
      * @throws RuntimeException the first downstream failure that was not degraded, as thrown
      */
     public Quote quote(String caller, String sku) {
-        TaskGroupResult<Quote> result = runtime.group("quote", QUOTE_TIMEOUT)
+        return runtime.group("quote", QUOTE_TIMEOUT)
                 .par(PRICE, downstream, () -> price(sku))
                 .par(STOCK, downstream, () -> stock(caller, sku))
                 .combineValues(
                         QUOTE, downstream, values -> new Quote(sku, values.valueOf(PRICE), values.valueOf(STOCK)))
-                .runAll();
-        groupMetrics.record(result);
-        return result.terminalValueOrThrow();
+                .runAll()
+                .terminalValueOrThrow();
     }
 
     /**
@@ -116,12 +102,10 @@ public final class QuoteService {
      * @return the frozen per-SKU results in input order
      */
     public TaskBatchResult<Quote> quoteAll(String caller, List<String> skus) {
-        TaskBatchResult<Quote> result = quotes.map(
+        return quotes.map(
                 skus,
                 sku -> quote(caller, sku),
                 BatchOptions.timeout("quotes", BATCH_TIMEOUT).parallelism(8));
-        batchMetrics.record(result);
-        return result;
     }
 
     private long price(String sku) {
