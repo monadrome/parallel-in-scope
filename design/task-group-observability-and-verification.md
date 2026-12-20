@@ -85,8 +85,10 @@ while the cumulative exit counter counts executions. Default runtime identity is
 Bindings in one registry MUST use distinct identities, including concurrent startup.
 Reserve each name for the registry lifetime. Meter filters can deny every registration,
 so checking for an existing meter cannot enforce uniqueness. Weak identity keys keep
-this check independent of application shutdown.
-The application owns registry filters, export and shutdown.
+this check independent of application shutdown. A composite shares each identity with all
+attached children because Micrometer forwards the same series to them. The application
+owns registry composition, filters, export and shutdown. Assemble the graph before binding
+and keep it stable.
 
 A manual result recorder permitted omissions and duplicate counting. A listener SPI would
 reintroduce callback delivery, lifetime and failure handling. Polling the live gauges alone
