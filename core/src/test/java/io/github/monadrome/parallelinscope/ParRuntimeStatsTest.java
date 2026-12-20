@@ -29,6 +29,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Timeout(20)
 class ParRuntimeStatsTest {
@@ -189,8 +191,10 @@ class ParRuntimeStatsTest {
         }
     }
 
-    @Test
-    void winningRaceFreezesTwoOutstandingExecutionsEvenAfterCleanup() throws Exception {
+    @ParameterizedTest
+    @ValueSource(longs = {0, 20})
+    void winningRaceFreezesTwoOutstandingExecutionsEvenAfterCleanup(long graceMillis) throws Exception {
+        Duration grace = Duration.ofMillis(graceMillis);
         ExecutorService pool = Executors.newFixedThreadPool(3);
         CountDownLatch entered = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
@@ -214,7 +218,7 @@ class ParRuntimeStatsTest {
                                 }
                                 return i;
                             },
-                            BatchOptions.timeout("read", TIMEOUT).closeGrace(Duration.ZERO));
+                            BatchOptions.timeout("read", TIMEOUT).closeGrace(grace));
             assertThat(result.winnerValuesOrThrow()).containsExactly(3);
             assertThat(runtime.snapshot().unexitedExecutionSignals()).isEqualTo(1);
             release.countDown();
@@ -232,6 +236,7 @@ class ParRuntimeStatsTest {
             assertThat(race.timings().tasks().waitDuration().count()).isOne();
             assertThat(race.timings().tasks().executionDuration().count()).isOne();
             assertDurations(race.timings(), 1);
+            assertThat(race.timings().cleanupDuration().totalNanos()).isGreaterThanOrEqualTo((double) grace.toNanos());
             assertThat(race.unconfirmed().successful()).isEqualTo(1);
             assertThat(race.unconfirmedExits()).isEqualTo(2);
             assertThat(race.tasks().successful()).isEqualTo(1);
