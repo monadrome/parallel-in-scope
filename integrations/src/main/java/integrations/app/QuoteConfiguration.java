@@ -128,7 +128,7 @@ public class QuoteConfiguration {
             CircuitBreaker pricingCircuitBreaker,
             Retry pricingRetry,
             SentinelFlowRules sentinelFlowRules) {
-        new ParRuntimeMetrics(runtime).bindTo(registry);
+        new ParRuntimeMetrics(runtime).withReasons().bindTo(registry);
         return new QuoteService(runtime, pricing, inventory, pricingCircuitBreaker, pricingRetry);
     }
 }

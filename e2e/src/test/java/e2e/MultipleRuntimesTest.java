@@ -1,5 +1,6 @@
 package e2e;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,14 +24,16 @@ class MultipleRuntimesTest {
         ParId io = ParId.of("io");
         ParRuntime.Builder builder = ParRuntime.builder().register(io, executor).recordStats();
         try (ParRuntime foreground = builder.build();
-                ParRuntime background = builder.build()) {
+                ParRuntime background = builder.recordTimings().build()) {
             new ParRuntimeMetrics(foreground).bindTo(registry);
             assertThrows(IllegalStateException.class, () -> new ParRuntimeMetrics(background).bindTo(registry));
-            new ParRuntimeMetrics(background, "background").bindTo(registry);
+            new ParRuntimeMetrics(background, "background").withReasons().bindTo(registry);
             BatchOptions options = BatchOptions.timeout("request-12345", Duration.ofSeconds(5));
             foreground.par(io).map(Arrays.asList(1, 2), i -> i, options);
             background.par(io).map(Arrays.asList(1, 2, 3), i -> i, options);
             String text = registry.scrape();
+            assertEquals(73, series(text, "default"));
+            assertEquals(203, series(text, "background"));
             assertTrue(text.contains("pis_runtime_runs_undrained{runtime=\"default\"} 0"));
             assertTrue(text.contains("pis_runtime_runs_undrained{runtime=\"background\"} 0"));
             String elements =
@@ -41,5 +44,11 @@ class MultipleRuntimesTest {
             executor.shutdownNow();
             registry.close();
         }
+    }
+
+    private static long series(String scrape, String runtime) {
+        return Arrays.stream(scrape.split("\n"))
+                .filter(line -> line.startsWith("pis_") && line.contains("runtime=\"" + runtime + "\""))
+                .count();
     }
 }

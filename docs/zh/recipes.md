@@ -147,6 +147,10 @@ new ParRuntimeMetrics(runtime).bindTo(registry);
 一个注册表绑定多个运行时时，使用 `new ParRuntimeMetrics(runtime, "background")`
 指定不同名称。省略名称时使用 `runtime="default"`。
 
+默认绑定器分别汇总失败和取消，原因标签均为 `reason="all"`。
+需要区分具体原因时用 `new ParRuntimeMetrics(runtime).withReasons().bindTo(registry)`。
+耗时指标提供样本数和总耗时，可据此计算平均值。
+
 从 `runtime.stats()` 读取所有操作的累计值。作用域有 `successfulScopes()`、`failedScopes()`、
 `cancelledScopes()` 和 `completedScopes()`，任务有 `successfulTasks()`、`failedTasks()`、
 `cancelledTasks()` 和 `totalTasks()`。已声明的合并任务即使跳过也计入总数。

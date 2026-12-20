@@ -1,6 +1,6 @@
 # Micrometer runtime metrics
 
-This Java 8 adapter reads public frozen results. It is built locally, outside the core reactor.
+This Java 8 adapter reads cumulative runtime statistics and live gauges. It is built locally, outside the core reactor.
 Install both artifacts from the repository root with JDK 25.
 
 ```sh
@@ -32,7 +32,7 @@ new ParRuntimeMetrics(runtime).bindTo(registry);
 `recordStats()` groups all operations under `other`. To separate specific batch and group
 names, use `recordStats("quote", "quotes")`. Matching is exact and case sensitive.
 All other names still share `other`. Each configured name adds a full set of counters for
-all four scope kinds, so use a short, fixed list. The runtime stores counts only.
+all four scope kinds, so use a short, fixed list. No task objects or request identifiers are stored.
 Calls made before binding contribute to the cumulative totals. Calling `stats()` or binding
 without enabling collection throws `IllegalStateException`.
 
@@ -49,6 +49,48 @@ Configure service identity through registry common tags.
 Reserve the `pis.` namespace and preserve labels when configuring filters. Keep the runtime
 alive while the registry samples it. Treat any registration error as a startup failure.
 A registry may already contain some meters if registration fails.
+
+## Choosing what to export
+
+The default binder reports success with `reason=none`. For failures and cancellations
+it reports each outcome with `reason=all`. To investigate individual causes, use
+`new ParRuntimeMetrics(runtime).withReasons().bindTo(registry)` at startup. This replaces
+the two aggregates with detailed series. Native counts always retain the reason breakdown.
+
+Add `recordTimings()` before `build()` for caller and task durations. It also enables
+statistics when used alone. Timings cost a scan of the frozen observations on successful
+scopes. The application can bind after work has started. No registry code runs on the
+scope return path.
+
+| Meter | What it measures | Additional tags |
+| --- | --- | --- |
+| `pis.scope.results` | Returned scope decisions | `outcome`, `reason`, `exit` |
+| `pis.task.results` | Logical task outcomes, including skips | `outcome`, `reason`, `role` |
+| `pis.execution.exit.unconfirmed` | Direct executions with an unconfirmed exit at return | None |
+| `pis.scope.size` | One range per scope including any declared combine | `range` of `0`, `1`, `2-4`, `5-16`, `17-64` or `65+` |
+| `pis.scope.duration` | Caller elapsed time including cleanup | None |
+| `pis.scope.cleanup.duration` | Time at exit and observation barriers | None |
+| `pis.task.wait.duration` | Preparation to start, including slot and input waits | `role` |
+| `pis.task.execution.duration` | Start to exit, or connection to settlement for adopted futures | `role` |
+| `pis.task.untimed` | Never started or missing an observation at return | `role` |
+
+All rows use `runtime`, `operation` and `kind`. The last five require `recordTimings()`.
+Each duration is a Micrometer `FunctionTimer` with a count and sum. Divide the sum by the
+count for a mean over the same interval. Percentiles require separate instrumentation.
+The other rows are function counters. Size ranges are disjoint. A task without a timing
+contributes to its outcome and to `untimed`, and contributes no duration sample.
+
+| Binder | Prometheus series per operation | With timings |
+| --- | --- | --- |
+| Default | 70 | 116 |
+| `withReasons()` | 154 | 200 |
+
+Multiply by the number of configured names plus one for `other`, then add three runtime
+gauges. With the default binder, `recordStats()` exports 73 series and
+`recordStats("quote", "replica").recordTimings()` exports 351. These figures use the
+[example Prometheus registry](../e2e/README.en.md) without filters.
+
+## Live gauges
 
 | Gauge | Current value |
 | --- | --- |

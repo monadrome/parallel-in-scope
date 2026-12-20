@@ -103,6 +103,15 @@ and discard the affected registry. The application
 owns registry composition, filters, export and shutdown. Assemble the graph before binding
 and keep it stable.
 
+The binder MUST emit one series per outcome by default, with `reason=none` for successes
+and `reason=all` for failed or cancelled outcomes. `withReasons()` returns a separate binder
+that replaces those two aggregates with per-reason series. Keeping the tag keys identical
+allows both modes in one registry under distinct runtime names. Emitting both levels would
+double counts in queries that sum across reasons. Native reason detail is always available.
+`pis.scope.size` uses a fixed `range` tag. Timing-enabled runtimes also expose the four
+duration families and `pis.task.untimed` described in the [meter table](../micrometer/README.md).
+These meters MUST reflect the same cumulative values even if binding follows the calls.
+
 A manual result recorder permitted omissions and duplicate counting. A listener SPI would
 reintroduce callback delivery, lifetime and failure handling. Polling the live gauges alone
 misses scopes that finish between scrapes. Unrestricted names would retain request identifiers.

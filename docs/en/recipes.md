@@ -159,6 +159,10 @@ names. Unlisted names share `operation="other"`. Never configure request IDs.
 For multiple runtimes in a registry, assign distinct names with
 `new ParRuntimeMetrics(runtime, "background")`. The unnamed binder uses `runtime="default"`.
 
+The default binder groups failures and cancellations under `reason="all"` for each outcome.
+Use `new ParRuntimeMetrics(runtime).withReasons().bindTo(registry)` to split them by reason.
+The duration meters provide counts and sums for calculating means.
+
 For totals across all operations, read `successfulScopes()`, `failedScopes()`, `cancelledScopes()`
 and `completedScopes()` on `runtime.stats()`. The task counterparts are `successfulTasks()`,
 `failedTasks()`, `cancelledTasks()` and `totalTasks()`. A declared combine counts as a task even

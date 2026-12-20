@@ -30,16 +30,19 @@ quotes fail until the breaker opens, then degrade to an unavailable price.
 Supply one application-owned `MeterRegistry` bean when importing `QuoteConfiguration`.
 The sample prints nonzero measurements from a Spring-owned `SimpleMeterRegistry`.
 The runtime enables `recordStats("quotes", "quote")` and configuration binds
-`new ParRuntimeMetrics(runtime).bindTo(registry)` once. Business code needs no recording calls.
+`new ParRuntimeMetrics(runtime).withReasons().bindTo(registry)` once. Business code needs no recording calls.
 
 One successful `quotes` batch for five SKUs contributes five elements. The five `quote` groups
 contribute ten members and five combines. Filter by the outer operation for request rates.
-All counters carry `runtime`, `operation` and `kind` tags.
+The example opts into detailed reasons. Omit `withReasons()` to group each failed or
+cancelled outcome under `reason=all`. Add `recordTimings()` on the runtime builder for
+scope, cleanup, wait and execution durations. All counters carry `runtime`, `operation` and `kind` tags.
 
 | Counter | Increment per recording | Additional tags |
 |---|---|---|
 | `pis.scope.results` | One frozen scope decision | `outcome`, `reason`, `exit` |
 | `pis.task.results` | One per element, candidate, member and declared combine | `outcome`, `reason`, `role` |
+| `pis.scope.size` | One fixed size range per scope, including declared combines | `range` |
 | `pis.execution.exit.unconfirmed` | Sum of unconfirmed direct execution counts at return | None |
 
 Kinds are `batch`, `combined_batch`, `race` and `group`. Roles are `element`, `candidate`, `member`

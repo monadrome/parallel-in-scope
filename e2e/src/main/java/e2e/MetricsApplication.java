@@ -34,6 +34,7 @@ public final class MetricsApplication implements AutoCloseable {
     private final ParRuntime runtime = ParRuntime.builder()
             .register(IO, workers)
             .recordStats("quote", "replica")
+            .recordTimings()
             .build();
     private final Par par = runtime.par(IO);
     private HttpServer downstream;
@@ -52,7 +53,7 @@ public final class MetricsApplication implements AutoCloseable {
     static MetricsApplication start(ServerFactory servers) throws IOException {
         MetricsApplication app = new MetricsApplication();
         try {
-            new ParRuntimeMetrics(app.runtime).bindTo(app.registry);
+            new ParRuntimeMetrics(app.runtime).withReasons().bindTo(app.registry);
             // Ask the provider to bind before it allocates a selector. An unstarted Java 8
             // server cannot release its selector through stop() if a separate bind fails.
             InetSocketAddress loopback = new InetSocketAddress("127.0.0.1", 0);

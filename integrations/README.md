@@ -30,15 +30,17 @@ mvn exec:java                                        # integrations.app.QuoteApp
 使用 `QuoteConfiguration` 时，请由应用提供一个 `MeterRegistry` Bean。
 示例输出 Spring 管理的 `SimpleMeterRegistry` 中的非零指标。
 运行时启用 `recordStats("quotes", "quote")`，配置类只需执行一次
-`new ParRuntimeMetrics(runtime).bindTo(registry)`。业务代码无需手动记录。
+`new ParRuntimeMetrics(runtime).withReasons().bindTo(registry)`。业务代码无需手动记录。
 
 一次成功的 `quotes` 批次查询五个 SKU，包含五个元素。五个 `quote` 任务组另有十个成员和五次合并。
-统计请求量时只选外层操作。每个计数器都有 `runtime`、`operation` 和 `kind` 标签。
+统计请求量时只选外层操作。示例按具体原因区分。省略 `withReasons()` 时，失败和取消分别汇总，原因标签均为 `reason=all`。
+在运行时构建器上启用 `recordTimings()` 可统计作用域、清理、等待和执行耗时。每个计数器都有 `runtime`、`operation` 和 `kind` 标签。
 
 | 计数器 | 每次记录的增量 | 额外标签 |
 |---|---|---|
 | `pis.scope.results` | 作用域的最终判定一次 | `outcome`、`reason`、`exit` |
 | `pis.task.results` | 每个元素、候选、成员及已声明的合并各一次 | `outcome`、`reason`、`role` |
+| `pis.scope.size` | 每个作用域按逻辑任务数计入一个区间，包含已声明的合并 | `range` |
 | `pis.execution.exit.unconfirmed` | 返回时尚未确认退出的直接执行数之和 | 无 |
 
 类型为 `batch`、`combined_batch`、`race`、`group`，角色为 `element`、`candidate`、`member`、`combine`。
