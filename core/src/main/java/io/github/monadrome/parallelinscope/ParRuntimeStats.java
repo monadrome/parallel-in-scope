@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
+import static com.google.common.base.Verify.verifyNotNull;
 
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -35,6 +36,9 @@ public final class ParRuntimeStats {
     static final String OTHER = "other";
     private final ImmutableMap<String, ImmutableMap<Kind, Counts>> operations;
 
+    private final ImmutableMap<Kind, Counts> other;
+
+    /** Creates independent counters from validated names, including the required fallback. */
     ParRuntimeStats(ImmutableSet<String> names) {
         ImmutableMap.Builder<String, ImmutableMap<Kind, Counts>> map = ImmutableMap.builder();
         for (String name : names) {
@@ -45,6 +49,7 @@ public final class ParRuntimeStats {
             map.put(name, kinds.build());
         }
         operations = map.build();
+        other = verifyNotNull(operations.get(OTHER));
     }
 
     /** Returns the fixed set of configured operation names including the fallback {@code other}. */
@@ -57,7 +62,7 @@ public final class ParRuntimeStats {
         checkNotNull(name, "name cannot be null");
         checkNotNull(kind, "kind cannot be null");
         ImmutableMap<Kind, Counts> byKind = operations.get(name);
-        return checkNotNull((byKind == null ? checkNotNull(operations.get(OTHER)) : byKind).get(kind));
+        return verifyNotNull((byKind == null ? other : byKind).get(kind));
     }
 
     private long sum(ToLongFunction<Counts> read) {
@@ -125,7 +130,7 @@ public final class ParRuntimeStats {
             return unconfirmedExits.sum();
         }
 
-        private void decision(ScopeTermination result, Map<String, Integer> outstanding) {
+        private void recordScopeDecision(ScopeTermination result, Map<String, Integer> outstanding) {
             Outcomes outcomes = outstanding.isEmpty() ? confirmed : unconfirmed;
             outcomes.record(result.failureCause(), result.cancellationReason());
             for (int count : outstanding.values()) {
@@ -134,12 +139,12 @@ public final class ParRuntimeStats {
         }
 
         void record(TaskBatchResult<?> result) {
-            decision(result.termination(), result.unexitedExecutions());
+            recordScopeDecision(result.termination(), result.unexitedExecutions());
             elements(result);
         }
 
         void record(BatchCombinedResult<?, ?> result) {
-            decision(result.termination(), result.unexitedExecutions());
+            recordScopeDecision(result.termination(), result.unexitedExecutions());
             elements(result.batchResult());
             combine.record(result.terminalResult());
         }
@@ -149,13 +154,13 @@ public final class ParRuntimeStats {
         }
 
         void record(BatchRaceResult<?> result) {
-            decision(result.termination(), result.unexitedExecutions());
+            recordScopeDecision(result.termination(), result.unexitedExecutions());
             // Winning does not imply that the other candidates succeeded.
             tasks.record(result.results(), false);
         }
 
         void record(TaskGroupResult<?> result) {
-            decision(result.termination(), result.unexitedExecutions());
+            recordScopeDecision(result.termination(), result.unexitedExecutions());
             tasks.record(result.results().values(), result.termination().successful());
             ImmediateResult<?> terminal = result.terminalResult();
             if (terminal != null) {
@@ -188,13 +193,13 @@ public final class ParRuntimeStats {
 
         /** Number of failures of the given kind. */
         public long failed(FailureCause.Kind kind) {
-            return checkNotNull(failures.get(checkNotNull(kind, "kind cannot be null")))
+            return verifyNotNull(failures.get(checkNotNull(kind, "kind cannot be null")))
                     .sum();
         }
 
         /** Number of cancellations for the given reason. */
         public long cancelled(CancellationReason.Kind kind) {
-            return checkNotNull(cancellations.get(checkNotNull(kind, "kind cannot be null")))
+            return verifyNotNull(cancellations.get(checkNotNull(kind, "kind cannot be null")))
                     .sum();
         }
 
@@ -226,9 +231,9 @@ public final class ParRuntimeStats {
 
         private void record(@Nullable FailureCause failure, @Nullable CancellationReason cancellation) {
             if (failure != null) {
-                checkNotNull(failures.get(failure.kind())).increment();
+                verifyNotNull(failures.get(failure.kind())).increment();
             } else if (cancellation != null) {
-                checkNotNull(cancellations.get(cancellation.kind())).increment();
+                verifyNotNull(cancellations.get(cancellation.kind())).increment();
             } else {
                 successes.increment();
             }
