@@ -42,7 +42,7 @@ public final class MetricsApplication implements AutoCloseable {
     private MetricsApplication() {}
 
     interface ServerFactory {
-        HttpServer create() throws IOException;
+        HttpServer create(InetSocketAddress address, int backlog) throws IOException;
     }
 
     public static MetricsApplication start() throws IOException {
@@ -53,14 +53,15 @@ public final class MetricsApplication implements AutoCloseable {
         MetricsApplication app = new MetricsApplication();
         try {
             new ParRuntimeMetrics(app.runtime).bindTo(app.registry);
-            app.downstream = servers.create();
-            app.downstream.bind(new InetSocketAddress("127.0.0.1", 0), 0);
+            // Ask the provider to bind before it allocates a selector. An unstarted Java 8
+            // server cannot release its selector through stop() if a separate bind fails.
+            InetSocketAddress loopback = new InetSocketAddress("127.0.0.1", 0);
+            app.downstream = servers.create(loopback, 0);
             app.downstream.createContext("/price", exchange -> send(exchange, 200, "10"));
             app.downstream.createContext("/stock", exchange -> send(exchange, 200, "7"));
             app.downstream.createContext("/unavailable", exchange -> send(exchange, 503, "offline"));
             app.downstream.start();
-            app.service = servers.create();
-            app.service.bind(new InetSocketAddress("127.0.0.1", 0), 0);
+            app.service = servers.create(loopback, 0);
             app.service.createContext("/", app::handle);
             app.service.start();
             return app;
