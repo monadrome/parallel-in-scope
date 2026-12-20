@@ -40,7 +40,8 @@ One registry can monitor several runtimes. The unnamed binder uses `runtime="def
 Give additional runtimes stable names, for example
 `new ParRuntimeMetrics(background, "background").bindTo(registry)`.
 A repeated runtime name in the same registry throws `IllegalStateException`, including
-simultaneous attempts. Configure service identity through registry common tags.
+simultaneous attempts. A name stays reserved for the registry’s lifetime, even when filters
+deny all meters or the application later removes them. Configure service identity through registry common tags.
 Reserve the `pis.` namespace and preserve labels when configuring filters. Keep the runtime
 alive while the registry samples it. Treat any registration error as a startup failure.
 A registry may already contain some meters if registration fails.

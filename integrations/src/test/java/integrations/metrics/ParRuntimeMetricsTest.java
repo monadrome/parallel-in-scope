@@ -17,6 +17,8 @@ import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
 import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
 import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.config.MeterFilter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.Arrays;
@@ -70,7 +72,7 @@ class ParRuntimeMetricsTest {
     }
 
     @Test
-    void successfulRaceCountsBothUnconfirmedLosersUnderOneName() {
+    void successfulRaceCountsBothUnconfirmedLosersUnderOneName() throws InterruptedException {
         CountDownLatch entered = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
         try {
@@ -95,8 +97,6 @@ class ParRuntimeMetricsTest {
                             .gauge()
                             .value())
                     .isEqualTo(1);
-            assertThat(registry.get("pis.runtime.runs.undrained").gauge().value())
-                    .isZero();
             assertThat(registry.get("pis.runtime.admissions.active").gauge().value())
                     .isZero();
             assertThat(race.unexitedExecutions().values()).containsExactly(2);
@@ -108,6 +108,13 @@ class ParRuntimeMetricsTest {
         } finally {
             release.countDown();
         }
+        // The completion listener can still be draining when the race returns.
+        runtime.close();
+        assertThat(runtime.awaitQuiescence(TIMEOUT)).isTrue();
+        assertThat(registry.get("pis.runtime.runs.undrained").gauge().value()).isZero();
+        assertThat(registry.get("pis.runtime.runs.exit.unconfirmed").gauge().value())
+                .isZero();
+        assertThat(count("pis.execution.exit.unconfirmed", "kind", "race")).isEqualTo(2);
     }
 
     @Test
@@ -274,6 +281,40 @@ class ParRuntimeMetricsTest {
                     .isEqualTo(1);
         } finally {
             other.close();
+        }
+    }
+
+    @Test
+    void deniedMetersStillReserveTheRuntimeIdentity() {
+        SimpleMeterRegistry filtered = new SimpleMeterRegistry();
+        try (ParRuntime second = ParRuntime.builder().recordStats().build()) {
+            filtered.config().meterFilter(MeterFilter.deny());
+            new ParRuntimeMetrics(runtime).bindTo(filtered);
+            assertThat(filtered.getMeters()).isEmpty();
+            assertThatThrownBy(() -> new ParRuntimeMetrics(second).bindTo(filtered))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("already bound");
+        } finally {
+            filtered.close();
+        }
+    }
+
+    @Test
+    void renamedMetersStillReserveTheRuntimeIdentity() {
+        SimpleMeterRegistry renamed = new SimpleMeterRegistry();
+        try (ParRuntime second = ParRuntime.builder().recordStats().build()) {
+            renamed.config().meterFilter(new MeterFilter() {
+                @Override
+                public Meter.Id map(Meter.Id id) {
+                    return id.withName("app." + id.getName());
+                }
+            });
+            new ParRuntimeMetrics(runtime, "worker").bindTo(renamed);
+            assertThatThrownBy(() -> new ParRuntimeMetrics(second, "worker").bindTo(renamed))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("already bound");
+        } finally {
+            renamed.close();
         }
     }
 
