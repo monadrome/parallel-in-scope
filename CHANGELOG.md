@@ -7,6 +7,8 @@
 - The [standalone E2E project](e2e/README.en.md) checks HTTP responses and Prometheus
   counters for successful batches, mixed downstream outcomes and a winning race.
 - Enable cumulative scope and task outcomes with `ParRuntime.builder().recordStats()`.
+  Each scope contributes to a fixed size range. Add `recordTimings()` for scope and cleanup
+  duration, task wait and execution time, and counts of tasks without timing samples.
   Pass a fixed set of operation names to report them separately. Read `runtime.stats()`
   directly or bind the [optional Micrometer adapter](micrometer/README.md) once per runtime.
   The [quote sample](integrations/README.en.md#count-returned-results-with-micrometer) binds

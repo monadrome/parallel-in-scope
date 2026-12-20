@@ -293,7 +293,8 @@ public final class TaskExitObservation<T> {
         return neverStarted() ? Duration.ZERO : Duration.ofNanos(Math.max(0L, laterNanos - earlierNanos));
     }
 
-    private boolean neverStarted() {
+    /** Whether this observation has no execution interval. A started task can have zero duration. */
+    boolean neverStarted() {
         return startTimeNanos == 0L && endTimeNanos == 0L;
     }
 }

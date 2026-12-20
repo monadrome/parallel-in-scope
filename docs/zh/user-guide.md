@@ -331,7 +331,7 @@ TaskBatchResult<Account> batch = MdcBridge.withFields(
 
 ### 运行时指标
 
-[用 `recordStats()` 自动统计结果，按需绑定 Micrometer](recipes.md#metrics)。
+[用 `recordStats()` 统计结果和作用域规模，按需启用 `recordTimings()` 并绑定 Micrometer](recipes.md#metrics)。
 
 ### 从 `ListenableFuture` 到 `CompletableFuture` <a id="guava-completablefuture"></a>
 

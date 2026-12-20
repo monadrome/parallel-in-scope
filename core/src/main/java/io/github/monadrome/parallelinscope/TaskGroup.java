@@ -234,6 +234,11 @@ final class TaskGroup<R> implements AutoCloseable {
      * @return the frozen result
      */
     TaskGroupResult<R> finish() {
+        return finishWithTiming(null);
+    }
+
+    /** Finishes this group and optionally measures its existing cleanup wait on the caller. */
+    TaskGroupResult<R> finishWithTiming(@Nullable ScopeTiming timing) {
         TaskGroupReport report;
         try {
             report = com.google.common.base.Verify.verifyNotNull(Uninterruptibles.getUninterruptibly(completion));
@@ -247,6 +252,9 @@ final class TaskGroup<R> implements AutoCloseable {
         for (MemberState member : membersAndTerminal) {
             ExecutionExitTracker.awaitSettledUninterruptibly(
                     member.view.observationView(), budget, start, "member observation signal");
+        }
+        if (timing != null) {
+            timing.cleanupFinished(start);
         }
         ImmutableMap.Builder<String, ImmediateResult<?>> results =
                 ImmutableMap.builderWithExpectedSize(orderedMembers.size());

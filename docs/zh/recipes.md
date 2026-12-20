@@ -131,6 +131,7 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 ParRuntime runtime = ParRuntime.builder()
         .register(HTTP, httpPool)
         .recordStats("accounts")
+        .recordTimings()
         .build();
 new ParRuntimeMetrics(runtime).bindTo(registry);
 ```
@@ -146,9 +147,27 @@ new ParRuntimeMetrics(runtime).bindTo(registry);
 一个注册表绑定多个运行时时，使用 `new ParRuntimeMetrics(runtime, "background")`
 指定不同名称。省略名称时使用 `runtime="default"`。
 
-计时只用已有快照，任务名应限定在有限集合内。
+从 `runtime.stats()` 读取所有操作的累计值。作用域有 `successfulScopes()`、`failedScopes()`、
+`cancelledScopes()` 和 `completedScopes()`，任务有 `successfulTasks()`、`failedTasks()`、
+`cancelledTasks()` 和 `totalTasks()`。已声明的合并任务即使跳过也计入总数。
+`unconfirmedScopes()` 统计返回时仍有执行未确认退出的作用域数，`unconfirmedExits()` 统计这些直接执行的总数。
 
-在调用线程汇总[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。
+```java
+ParRuntimeStats.Counts batches = runtime.stats().scope("accounts", ParRuntimeStats.Kind.BATCH);
+long smallBatches = batches.size(ParRuntimeStats.SizeBucket.TWO_TO_FOUR);
+ParRuntimeStats.Timings timings = batches.timings();
+long missing = timings.tasks().untimed();
+ParRuntimeStats.Timer duration = timings.scopeDuration();
+long n = duration.count();
+double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
+```
+
+按逻辑任务数统计作用域规模。只需计数和规模分布时可省略 `recordTimings()`。
+单独调用 `recordTimings()` 会同时开启计数，操作名归入 `other`。作用域耗时包括清理阶段。
+`cleanupDuration()` 统计等待执行退出和观测发布的耗时。只有已启动且返回时有观测的任务才贡献等待和执行耗时。
+`untimed()` 统计未启动或缺少观测的任务，跳过的合并任务归入 `timings.combine()`。并发更新期间读数为近似值。
+
+需要单个任务的明细时，在调用线程读取[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。任务名应限定在有限集合内。
 
 ```java
 TaskBatchResult<Account> batch = httpPar.map(accountIds, this::fetchAccount,

@@ -58,10 +58,10 @@ final class GroupDraft {
         this.timeout = timeout;
     }
 
-    private <R> TaskGroupResult<R> finish(TaskGroup<R> group) {
-        TaskGroupResult<R> result = group.finish();
+    private <R> TaskGroupResult<R> finish(TaskGroup<R> group, @Nullable ScopeTiming timing) {
+        TaskGroupResult<R> result = group.finishWithTiming(timing);
         if (owner.statistics != null) {
-            owner.statistics.scope(name, ParRuntimeStats.Kind.GROUP).record(result);
+            owner.statistics.scope(name, ParRuntimeStats.Kind.GROUP).record(result, timing);
         }
         return result;
     }
@@ -340,7 +340,8 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<Void> runAll() {
-            return draft.finish(submitAll());
+            ScopeTiming timing = draft.owner.startTiming();
+            return draft.finish(submitAll(), timing);
         }
 
         TaskGroup<Void> submitAll() {
@@ -439,7 +440,8 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<Void> runAll() {
-            return draft.finish(submitAll());
+            ScopeTiming timing = draft.owner.startTiming();
+            return draft.finish(submitAll(), timing);
         }
 
         TaskGroup<Void> submitAll() {
@@ -472,7 +474,8 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<R> runAll() {
-            return draft.finish(submitAll());
+            ScopeTiming timing = draft.owner.startTiming();
+            return draft.finish(submitAll(), timing);
         }
 
         TaskGroup<R> submitAll() {

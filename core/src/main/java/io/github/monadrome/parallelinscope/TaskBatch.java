@@ -119,18 +119,26 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     TaskBatchResult<T> finish() {
+        return finishWithTiming(null);
+    }
+
+    /** Also measures the existing cleanup wait when requested by the public caller. */
+    TaskBatchResult<T> finishWithTiming(@Nullable ScopeTiming timing) {
         awaitElementsAndSubmission();
-        return awaitBarriersAndFreeze();
+        return awaitBarriersAndFreeze(timing);
     }
 
     /**
      * Waits out the execution-exit and observation barriers within one close-grace budget that
      * starts now, then freezes the element results.
      */
-    private TaskBatchResult<T> awaitBarriersAndFreeze() {
+    private TaskBatchResult<T> awaitBarriersAndFreeze(@Nullable ScopeTiming timing) {
         long start = System.nanoTime();
         long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token);
         awaitBarriers(budget, start);
+        if (timing != null) {
+            timing.cleanupFinished(start);
+        }
         return freezeResults();
     }
 
@@ -141,6 +149,11 @@ final class TaskBatch<T> implements AutoCloseable {
      * so the execution-exit barrier already covers it.
      */
     <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal) {
+        return finishCombined(terminal, null);
+    }
+
+    /** Includes the terminal observation in the same cleanup interval. */
+    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {
         awaitElementsAndSubmission();
         awaitAttribution(terminal);
         long start = System.nanoTime();
@@ -148,6 +161,9 @@ final class TaskBatch<T> implements AutoCloseable {
         awaitBarriers(budget, start);
         ExecutionExitTracker.awaitSettledUninterruptibly(
                 terminal.observationView(), budget, start, "terminal observation signal");
+        if (timing != null) {
+            timing.cleanupFinished(start);
+        }
         TaskBatchResult<T> frozen = freezeResults();
         ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, terminationAtSettle(terminal));
         TaskExitObservation<C> terminalObservation = null;
@@ -167,8 +183,13 @@ final class TaskBatch<T> implements AutoCloseable {
      * The {@link #finish()} of a {@link Par#raceK} batch: the same waits, then the race's own scope
      * termination instead of the all-success rule.
      */
-    @SuppressWarnings("EmptyCatch")
     BatchRaceResult<T> finishRace(QuorumRace race) {
+        return finishRace(race, null);
+    }
+
+    /** Measures cleanup after the race decision and all element attributions have settled. */
+    @SuppressWarnings("EmptyCatch")
+    BatchRaceResult<T> finishRace(QuorumRace race, @Nullable ScopeTiming timing) {
         awaitElementsAndSubmission();
         /* An element's settle pin wakes this thread before the race listener on that pin has run,
          * so the token may still be RUNNING here. The race completes only after its deciding
@@ -177,7 +198,7 @@ final class TaskBatch<T> implements AutoCloseable {
             Uninterruptibles.getUninterruptibly(race);
         } catch (ExecutionException | CancellationException decided) {
         }
-        TaskBatchResult<T> elements = awaitBarriersAndFreeze();
+        TaskBatchResult<T> elements = awaitBarriersAndFreeze(timing);
         return new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices());
     }
 

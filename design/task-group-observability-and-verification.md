@@ -79,6 +79,13 @@ scheduler or change cancellation and deadline decisions. The return path uses fr
 after cleanup, outside admission and cancellation coordination. This costs a scan on races
 and mixed results, with a bulk increment for all-success batches and groups.
 
+Each scope MUST increment exactly one size range using the logical task count, including
+skipped positions and any declared combine. The disjoint ranges are 0, 1, 2–4, 5–16,
+17–64 and 65+. This bounds storage and distinguishes small fan-outs without recording input
+sizes as unbounded labels. Runtime totals include the fallback, every kind and both task
+roles. A scope with two outstanding executions adds one to `unconfirmedScopes()` and two
+to `unconfirmedExits()`. Outcome totals include all reasons within the selected outcome.
+
 The standalone Micrometer binder reads these counters and samples `ParRuntime.snapshot()`
 for current admission, undrained run and unconfirmed run gauges. The last gauge counts runs,
 while the cumulative exit counter counts executions. Default runtime identity is `default`.
@@ -101,6 +108,34 @@ reintroduce callback delivery, lifetime and failure handling. Polling the live g
 misses scopes that finish between scrapes. Unrestricted names would retain request identifiers.
 The fixed buckets and additive counts avoid all four problems without exposing a metrics
 backend in core.
+
+### 10.4 Optional duration measurements
+
+`recordTimings()` enables counts and durations. It MUST work alone or with a single
+`recordStats(...)` in either order. A repeated timing request and a call to
+`Counts.timings()` on a counts-only runtime MUST throw `IllegalStateException`.
+Counts alone keep the bulk success path. Only timed runtimes scan successful observations.
+
+For each returned scope, measure elapsed caller time from entry through result freezing
+and the included interval spent in the existing bounded cleanup phase. The cleanup interval
+starts with the shared grace budget, includes execution exit and publication barriers
+(including the combine) and ends before freezing. A zero budget still incurs barrier checks.
+Use the monotonic system clock for both intervals. The caller-local measurement MUST NOT
+cross a worker boundary, start a second wait, read or change the deadline ticker, or
+modify the grace budget. No samples for calls that throw before returning a result.
+
+Only a started task with a frozen exit observation contributes one paired sample of
+`waitTime()` and `executionTime()`, including zero measured durations. Use the observation's
+never-started convention of two zero start and end readings. Wait includes window and
+combine input waits. An adopted future measures connection through settlement. Every
+missing observation or never-started position MUST increment `untimed()` for its role
+instead of contributing zero time. Later publication MUST NOT change any sample or count.
+A group omits missing observations from its map. A batch or race keeps null positions.
+
+Use independent cumulative sample counts and floating-point sums of nanoseconds.
+Floating point trades precision on large totals for range under concurrency. This supports
+means and late binding. A live callback or backend-specific histogram would add coordination
+or storage for quantiles even for applications that only need means.
 
 ## 11. Executor dependencies <a id="group-waits"></a>
 

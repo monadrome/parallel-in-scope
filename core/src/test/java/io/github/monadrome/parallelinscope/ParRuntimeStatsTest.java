@@ -4,14 +4,23 @@ import static io.github.monadrome.parallelinscope.ParRuntimeStats.Kind.BATCH;
 import static io.github.monadrome.parallelinscope.ParRuntimeStats.Kind.COMBINED_BATCH;
 import static io.github.monadrome.parallelinscope.ParRuntimeStats.Kind.GROUP;
 import static io.github.monadrome.parallelinscope.ParRuntimeStats.Kind.RACE;
+import static io.github.monadrome.parallelinscope.ParRuntimeStats.SizeBucket.EMPTY;
+import static io.github.monadrome.parallelinscope.ParRuntimeStats.SizeBucket.FIVE_TO_SIXTEEN;
+import static io.github.monadrome.parallelinscope.ParRuntimeStats.SizeBucket.ONE;
+import static io.github.monadrome.parallelinscope.ParRuntimeStats.SizeBucket.OVER_SIXTY_FOUR;
+import static io.github.monadrome.parallelinscope.ParRuntimeStats.SizeBucket.SEVENTEEN_TO_SIXTY_FOUR;
+import static io.github.monadrome.parallelinscope.ParRuntimeStats.SizeBucket.TWO_TO_FOUR;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -133,7 +142,7 @@ class ParRuntimeStatsTest {
         try (ParRuntime runtime = ParRuntime.builder()
                 .register(IO, direct)
                 .register(combine, worker)
-                .recordStats()
+                .recordTimings()
                 .build()) {
             Par par = runtime.par(IO);
             BatchCombinedResult<Integer, Integer> reduced =
@@ -151,9 +160,26 @@ class ParRuntimeStatsTest {
             ParRuntimeStats stats = runtime.stats();
             assertThat(stats.completedScopes()).isEqualTo(2);
             assertThat(stats.failedScopes()).isEqualTo(2);
+            assertThat(stats.successfulScopes()).isZero();
+            assertThat(stats.cancelledScopes()).isZero();
+            assertThat(stats.failedTasks()).isEqualTo(2);
+            assertThat(stats.successfulTasks()).isEqualTo(2);
+            assertThat(stats.totalTasks()).isEqualTo(5);
             assertThat(stats.cancelledTasks()).isEqualTo(1);
+            ParRuntimeStats.Counts group = stats.scope("lookup", GROUP);
+            assertThat(group.size(TWO_TO_FOUR)).isOne();
+            assertThat(group.tasks().failed()).isOne();
+            assertThat(group.timings().tasks().executionDuration().count()).isOne();
+            assertThat(group.timings().combine().untimed()).isOne();
+            assertThat(group.timings().combine().executionDuration().count()).isZero();
+            assertThat(group.timings().combine().waitDuration().count()).isZero();
+            assertDurations(group.timings(), 1);
             ParRuntimeStats.Counts batch = stats.scope("read", COMBINED_BATCH);
             assertThat(batch.tasks().successful()).isEqualTo(2);
+            assertThat(batch.size(TWO_TO_FOUR)).isOne();
+            assertDurations(batch.timings(), 1);
+            assertThat(batch.timings().tasks().executionDuration().count()).isEqualTo(2);
+            assertTaskDurations(batch.timings().combine(), requireNonNull(reduced.terminal()));
             assertThat(batch.combine().failed(FailureCause.Kind.USER_CODE_FAILURE))
                     .isEqualTo(1);
             assertThat(stats.scope("lookup", GROUP).combine().cancelled(CancellationReason.Kind.ABORTED_BY_FAIL_FAST))
@@ -168,8 +194,11 @@ class ParRuntimeStatsTest {
         ExecutorService pool = Executors.newFixedThreadPool(3);
         CountDownLatch entered = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
-        try (ParRuntime runtime =
-                ParRuntime.builder().register(IO, pool).recordStats("read").build()) {
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(IO, pool)
+                .recordStats("read")
+                .recordTimings()
+                .build()) {
             BatchRaceResult<Integer> result = runtime.par(IO)
                     .raceK(
                             1,
@@ -194,6 +223,15 @@ class ParRuntimeStatsTest {
             assertThat(runtime.snapshot().unexitedExecutionSignals()).isZero();
             ParRuntimeStats stats = runtime.stats();
             ParRuntimeStats.Counts race = stats.scope("read", RACE);
+            assertThat(stats.unconfirmedScopes()).isOne();
+            assertThat(stats.successfulScopes()).isOne();
+            assertThat(race.size(TWO_TO_FOUR)).isOne();
+            assertThat(race.tasks().total()).isEqualTo(3);
+            assertThat(race.tasks().cancelled()).isEqualTo(2);
+            assertThat(race.timings().tasks().untimed()).isEqualTo(2);
+            assertThat(race.timings().tasks().waitDuration().count()).isOne();
+            assertThat(race.timings().tasks().executionDuration().count()).isOne();
+            assertDurations(race.timings(), 1);
             assertThat(race.unconfirmed().successful()).isEqualTo(1);
             assertThat(race.unconfirmedExits()).isEqualTo(2);
             assertThat(race.tasks().successful()).isEqualTo(1);
@@ -206,5 +244,175 @@ class ParRuntimeStatsTest {
             release.countDown();
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void sizesCountEveryLogicalPositionOnceEvenWithoutTimings() {
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(IO, direct).recordStats().build()) {
+            ParRuntimeStats stats = runtime.stats();
+            assertThat(stats.timingsEnabled()).isFalse();
+            assertThat(runtime.startTiming()).isNull();
+            ParRuntimeStats.Counts counts = stats.scope("other", BATCH);
+            assertThatThrownBy(counts::timings).isInstanceOf(IllegalStateException.class);
+            for (int size : new int[] {0, 1, 2, 4, 5, 16, 17, 64, 65}) {
+                runtime.par(IO).map(Collections.nCopies(size, 1), i -> i, OPTIONS);
+            }
+            assertThat(counts.size(EMPTY)).isOne();
+            assertThat(counts.size(ONE)).isOne();
+            assertThat(counts.size(TWO_TO_FOUR)).isEqualTo(2);
+            assertThat(counts.size(FIVE_TO_SIXTEEN)).isEqualTo(2);
+            assertThat(counts.size(SEVENTEEN_TO_SIXTY_FOUR)).isEqualTo(2);
+            assertThat(counts.size(OVER_SIXTY_FOUR)).isOne();
+            assertThat(stats.successfulScopes()).isEqualTo(9);
+            assertThat(stats.successfulTasks()).isEqualTo(174);
+        }
+    }
+
+    @Test
+    void timingsCanEnableStatisticsAloneOrWithNamedOperations() {
+        ParRuntime.Builder builder = ParRuntime.builder().register(IO, direct).recordTimings();
+        assertThatThrownBy(builder::recordTimings).isInstanceOf(IllegalStateException.class);
+        try (ParRuntime first = builder.build();
+                ParRuntime second = builder.recordStats("read").build()) {
+            assertThat(first.stats().operations()).containsExactly("other");
+            assertThat(first.stats().timingsEnabled()).isTrue();
+            assertThat(second.stats().operations()).containsExactlyInAnyOrder("read", "other");
+            Par par = second.par(IO);
+            par.map(Collections.emptyList(), i -> i, OPTIONS);
+            par.map(Arrays.asList(1, 2), i -> i, OPTIONS);
+            assertThatThrownBy(() -> par.raceK(0, Arrays.asList(1), i -> i, OPTIONS))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(second.stats().completedScopes()).isEqualTo(2);
+            ParRuntimeStats.Timings samples =
+                    second.stats().scope("read", BATCH).timings();
+            assertDurations(samples, 2);
+            assertThat(samples.tasks().untimed()).isZero();
+            assertThat(samples.tasks().waitDuration().count()).isEqualTo(2);
+            assertThat(samples.tasks().executionDuration().count()).isEqualTo(2);
+            assertThat(first.stats().completedScopes()).isZero();
+            assertThat(second.stats()
+                            .scope("other", BATCH)
+                            .timings()
+                            .scopeDuration()
+                            .count())
+                    .isZero();
+        }
+    }
+
+    @Test
+    void equalStartAndEndReadingsAreARealSample() {
+        TaskExitObservation<Integer> observation =
+                TaskExitObservation.snapshot("read", null, 0, 100L, 123L, 123L, TaskTermination.success(1), 1, null);
+        TaskBatchResult<Integer> frozen = new TaskBatchResult<>(
+                "read",
+                Collections.singletonList(ImmediateResult.succeeded(1)),
+                Collections.singletonList(observation),
+                Collections.emptyMap());
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(IO, direct).recordTimings().build()) {
+            ParRuntimeStats.Counts counts = runtime.stats().scope("read", BATCH);
+            counts.record(frozen, runtime.startTiming());
+            assertTaskDurations(counts.timings().tasks(), observation);
+        }
+    }
+
+    @Test
+    void timingsMatchFrozenObservationsIncludingSuccessfulCombines() {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        ParId combine = ParId.of("combine");
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(IO, direct)
+                .register(combine, worker)
+                .recordStats("read")
+                .recordTimings()
+                .build()) {
+            Par par = runtime.par(IO);
+            Par reducer = runtime.par(combine);
+            BatchCombinedResult<Integer, Integer> reduced =
+                    par.mapAndCombine(Arrays.asList(1, 2, 3, 4), i -> i, OPTIONS, reducer, List::size);
+            TaskGroupResult<Integer> group = runtime.group("lookup", TIMEOUT)
+                    .par(TaskKey.named("first"), par, () -> 1)
+                    .combineValues(TaskKey.named("count"), reducer, values -> 1)
+                    .runAll();
+            ParRuntimeStats stats = runtime.stats();
+            assertThat(stats.successfulScopes()).isEqualTo(2);
+            assertThat(stats.successfulTasks()).isEqualTo(7);
+            assertThat(stats.totalTasks()).isEqualTo(7);
+            assertThat(stats.unconfirmedScopes()).isZero();
+            ParRuntimeStats.Counts batch = stats.scope("read", COMBINED_BATCH);
+            assertThat(batch.size(FIVE_TO_SIXTEEN)).isOne();
+            assertThat(batch.timings().tasks().executionDuration().count()).isEqualTo(4);
+            assertThat(batch.timings().tasks().waitDuration().totalNanos())
+                    .isEqualTo((double) reduced.batchResult().completions().stream()
+                            .mapToLong(o -> requireNonNull(o).waitTime().toNanos())
+                            .sum());
+            assertThat(batch.timings().tasks().executionDuration().totalNanos())
+                    .isEqualTo((double) reduced.batchResult().completions().stream()
+                            .mapToLong(o -> requireNonNull(o).executionTime().toNanos())
+                            .sum());
+            assertTaskDurations(batch.timings().combine(), requireNonNull(reduced.terminal()));
+            ParRuntimeStats.Counts grouped = stats.scope("other", GROUP);
+            assertThat(grouped.size(TWO_TO_FOUR)).isOne();
+            assertTaskDurations(
+                    grouped.timings().tasks(), requireNonNull(group.members().get("first")));
+            assertTaskDurations(grouped.timings().combine(), requireNonNull(group.terminal()));
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void missingGroupObservationStaysUntimedAfterLateSettlement() {
+        StubbornFuture future = new StubbornFuture();
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(IO, direct).recordTimings().build()) {
+            TaskGroupResult<Void> result = runtime.group("late", Duration.ofMillis(100))
+                    .closeGrace(Duration.ZERO)
+                    .adopt(TaskKey.named("pending"), future)
+                    .runAll();
+            future.complete();
+            assertThat(result.members()).isEmpty();
+            ParRuntimeStats stats = runtime.stats();
+            assertThat(stats.cancelledScopes()).isOne();
+            assertThat(stats.unconfirmedScopes()).isOne();
+            assertThat(stats.totalTasks()).isOne();
+            ParRuntimeStats.Counts group = stats.scope("other", GROUP);
+            assertThat(group.size(ONE)).isOne();
+            assertThat(group.timings().tasks().untimed()).isOne();
+            assertThat(group.timings().tasks().executionDuration().count()).isZero();
+            assertThat(group.timings().combine().untimed()).isZero();
+        } finally {
+            future.complete();
+        }
+    }
+
+    private static final class StubbornFuture extends AbstractFuture<Integer> {
+        @Override
+        public boolean cancel(boolean interrupt) {
+            return false;
+        }
+
+        void complete() {
+            set(1);
+        }
+    }
+
+    private static void assertDurations(ParRuntimeStats.Timings samples, int count) {
+        assertThat(samples.scopeDuration().count()).isEqualTo(count);
+        assertThat(samples.cleanupDuration().count()).isEqualTo(count);
+        assertThat(samples.cleanupDuration().totalNanos()).isPositive();
+        assertThat(samples.scopeDuration().totalNanos())
+                .isGreaterThanOrEqualTo(samples.cleanupDuration().totalNanos());
+    }
+
+    private static void assertTaskDurations(ParRuntimeStats.TaskTimings samples, TaskExitObservation<?> task) {
+        assertThat(samples.untimed()).isZero();
+        assertThat(samples.waitDuration().count()).isOne();
+        assertThat(samples.executionDuration().count()).isOne();
+        assertThat(samples.waitDuration().totalNanos())
+                .isEqualTo((double) task.waitTime().toNanos());
+        assertThat(samples.executionDuration().totalNanos())
+                .isEqualTo((double) task.executionTime().toNanos());
     }
 }
