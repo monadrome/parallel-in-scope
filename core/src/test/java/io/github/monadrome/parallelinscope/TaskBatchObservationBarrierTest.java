@@ -110,6 +110,27 @@ class TaskBatchObservationBarrierTest {
         }
     }
 
+    /** A published element leaves the entire cleanup budget for the terminal observation. */
+    @Test
+    void combinedTimingIncludesWaitingForTerminalPublication() {
+        Duration grace = Duration.ofMillis(20);
+        SettableFuture<@Nullable Void> publication = SettableFuture.create();
+        TaskBatch<Integer> batch = batch(Futures.immediateVoidFuture(), grace, snapshot());
+        Task<Integer> terminal = (Task<Integer>)
+                batch(publication, Duration.ZERO, snapshot()).results().get(0);
+        ScopeTiming timing = new ScopeTiming();
+        try {
+            BatchCombinedResult<Integer, Integer> frozen = batch.finishCombined(terminal, timing);
+            assertThat(frozen.batchResult().completions()).doesNotContainNull();
+            assertThat(frozen.terminalValueOrThrow()).isEqualTo(7);
+            assertThat(frozen.terminal()).isNull();
+            assertThat(timing.cleanupNanos()).isGreaterThanOrEqualTo(grace.toNanos());
+            assertThat(timing.elapsedNanos()).isGreaterThanOrEqualTo(timing.cleanupNanos());
+        } finally {
+            publication.set(null);
+        }
+    }
+
     /** Admission release and caller-side accounting can run long after the result is frozen. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
