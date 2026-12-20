@@ -88,6 +88,28 @@ class TaskBatchObservationBarrierTest {
         }
     }
 
+    /** Holding publication through the whole budget distinguishes a measured wait from a missing sample. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void scopeTimingIncludesWaitingForPublication(boolean combined) {
+        Duration grace = Duration.ofMillis(20);
+        SettableFuture<@Nullable Void> publication = SettableFuture.create();
+        TaskBatch<Integer> batch = batch(publication, grace, snapshot());
+        Task<Integer> terminal = (Task<Integer>) batch(Futures.immediateVoidFuture(), Duration.ZERO, snapshot())
+                .results()
+                .get(0);
+        ScopeTiming timing = new ScopeTiming();
+        try {
+            TaskBatchResult<Integer> frozen =
+                    combined ? batch.finishCombined(terminal, timing).batchResult() : batch.finishWithTiming(timing);
+            assertThat(frozen.completions()).containsExactly((TaskExitObservation<Integer>) null);
+            assertThat(timing.cleanupNanos()).isGreaterThanOrEqualTo(grace.toNanos());
+            assertThat(timing.elapsedNanos()).isGreaterThanOrEqualTo(timing.cleanupNanos());
+        } finally {
+            publication.set(null);
+        }
+    }
+
     /** Admission release and caller-side accounting can run long after the result is frozen. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
