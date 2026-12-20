@@ -36,28 +36,33 @@ public final class MetricsApplication implements AutoCloseable {
             .recordStats("quote", "replica")
             .build();
     private final Par par = runtime.par(IO);
-    private final HttpServer downstream;
-    private final HttpServer service;
+    private HttpServer downstream;
+    private HttpServer service;
 
-    private MetricsApplication() throws IOException {
-        downstream = HttpServer.create();
-        service = HttpServer.create();
+    private MetricsApplication() {}
+
+    interface ServerFactory {
+        HttpServer create() throws IOException;
     }
 
     public static MetricsApplication start() throws IOException {
+        return start(() -> HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0));
+    }
+
+    static MetricsApplication start(ServerFactory servers) throws IOException {
         MetricsApplication app = new MetricsApplication();
         try {
             new ParRuntimeMetrics(app.runtime).bindTo(app.registry);
+            app.downstream = servers.create();
             app.downstream.createContext("/price", exchange -> send(exchange, 200, "10"));
             app.downstream.createContext("/stock", exchange -> send(exchange, 200, "7"));
             app.downstream.createContext("/unavailable", exchange -> send(exchange, 503, "offline"));
+            app.downstream.start();
+            app.service = servers.create();
             app.service.createContext("/", app::handle);
-            for (HttpServer server : Arrays.asList(app.downstream, app.service)) {
-                server.bind(new InetSocketAddress("127.0.0.1", 0), 0);
-                server.start();
-            }
+            app.service.start();
             return app;
-        } catch (IOException | RuntimeException failure) {
+        } catch (IOException | RuntimeException | Error failure) {
             app.close();
             throw failure;
         }
@@ -161,10 +166,14 @@ public final class MetricsApplication implements AutoCloseable {
 
     @Override
     public void close() {
-        service.stop(0);
+        if (service != null) {
+            service.stop(0);
+        }
         runtime.close();
         workers.shutdownNow();
-        downstream.stop(0);
+        if (downstream != null) {
+            downstream.stop(0);
+        }
         registry.close();
     }
 
