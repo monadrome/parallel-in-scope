@@ -29,7 +29,11 @@ prints the responses and stops both servers. No external services are needed.
 | `/race` | 200 and `10` | One successful race, one winner, one cancellation with reason `quorum_reached` and one unconfirmed exit |
 | `/metrics` | 200 and Prometheus text | Cumulative counters for the current service instance |
 
-The application calls `recordStats("quote", "replica")` and binds once at startup.
+The application calls `recordStats("quote", "replica").recordTimings()` and binds once
+with `withReasons()` at startup. The two quote calls contribute two scope and cleanup
+samples, four element wait and execution samples and two entries in size range `2-4`.
+Only the winner contributes task durations in the race. The slow candidate adds one to
+`pis_task_untimed_total`. Prometheus reports durations as `_seconds_count` and `_seconds_sum`.
 The scrape carries `runtime="default"`. [MultipleRuntimesTest](src/test/java/e2e/MultipleRuntimesTest.java)
 also verifies that two runtimes sharing a registry publish distinct series.
 
@@ -38,7 +42,7 @@ grace makes the unconfirmed exit observable. Releasing the replica leaves the
 counter unchanged. It counts observations at return, not currently running tasks.
 
 [The tests](src/test/java/e2e/MetricsE2ETest.java) check the responses and all nonzero
-`pis_` counters over HTTP. For example, after one run the two quote requests together
+`pis_` counters, timer counts and sums over HTTP. For example, after one run the two quote requests together
 produce three successful elements and one failure. To test a different locally installed
 core version, pass `-Dparallel-in-scope.version=VERSION` to the adapter and E2E builds.
 The adapter version follows this checkout.

@@ -12,11 +12,13 @@ import io.github.monadrome.parallelinscope.JoinPolicy;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
+import io.github.monadrome.parallelinscope.ParRuntimeStats;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
 import io.github.monadrome.parallelinscope.micrometer.ParRuntimeMetrics;
 import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.FunctionTimer;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.composite.CompositeMeterRegistry;
@@ -60,7 +62,7 @@ class ParRuntimeMetricsTest {
 
     @BeforeEach
     void bind() {
-        new ParRuntimeMetrics(runtime).bindTo(registry);
+        new ParRuntimeMetrics(runtime).withReasons().bindTo(registry);
     }
 
     @AfterEach
@@ -75,6 +77,119 @@ class ParRuntimeMetricsTest {
         return registry.get(name).tag("runtime", "default").tags(tags).functionCounters().stream()
                 .mapToDouble(FunctionCounter::count)
                 .sum();
+    }
+
+    @Test
+    void compactBinderAggregatesCausesWithoutDoublingAnyOutcome() {
+        par.raceK(
+                1,
+                Arrays.asList(1, 2, 3),
+                i -> {
+                    if (i == 1) {
+                        throw new IllegalArgumentException();
+                    }
+                    return i;
+                },
+                OPTIONS);
+        worker.shutdown();
+        runtime.par(WORKER).map(Collections.singletonList(1), i -> i, OPTIONS);
+        SimpleMeterRegistry compact = new SimpleMeterRegistry();
+        try {
+            new ParRuntimeMetrics(runtime).bindTo(compact);
+            assertThat(compact.getMeters()).hasSize(3 + 2 * 70);
+            assertThat(registry.getMeters()).hasSize(3 + 2 * 154);
+            assertThat(compact.find("pis.scope.duration").functionTimers()).isEmpty();
+            for (String outcome : Arrays.asList("failed", "cancelled", "success")) {
+                String reason = outcome.equals("success") ? "none" : "all";
+                for (String metric : Arrays.asList("pis.task.results", "pis.scope.results")) {
+                    assertThat(
+                                    compact
+                                            .get(metric)
+                                            .tags("outcome", outcome, "reason", reason)
+                                            .functionCounters()
+                                            .stream()
+                                            .mapToDouble(FunctionCounter::count)
+                                            .sum())
+                            .isEqualTo(count(metric, "outcome", outcome));
+                }
+            }
+            assertThat(compact.find("pis.task.results")
+                            .tag("reason", "user_code_failure")
+                            .functionCounters())
+                    .isEmpty();
+            assertThat(runtime.stats().failedTasks()).isEqualTo(2);
+            assertThat(runtime.stats().cancelledTasks()).isOne();
+        } finally {
+            compact.close();
+        }
+    }
+
+    @Test
+    void timingMetersReadExistingTotalsAndContinueTrackingNewScopes() {
+        SimpleMeterRegistry target = new SimpleMeterRegistry();
+        try (ParRuntime timed = ParRuntime.builder()
+                .register(INLINE, inline)
+                .register(WORKER, worker)
+                .recordTimings()
+                .build()) {
+            Par input = timed.par(INLINE);
+            input.mapAndCombine(Arrays.asList(1, 2), i -> i, OPTIONS, timed.par(WORKER), List::size);
+            new ParRuntimeMetrics(timed).bindTo(target);
+            assertThat(target.getMeters()).hasSize(99);
+            ParRuntimeStats.Timings times = timed.stats()
+                    .scope("other", ParRuntimeStats.Kind.COMBINED_BATCH)
+                    .timings();
+            String[] scope = {"kind", "combined_batch", "operation", "other", "runtime", "default"};
+            verifyTimer(target.get("pis.scope.duration").tags(scope).functionTimer(), times.scopeDuration());
+            verifyTimer(target.get("pis.scope.cleanup.duration").tags(scope).functionTimer(), times.cleanupDuration());
+            verifyTimer(
+                    target.get("pis.task.execution.duration")
+                            .tags(scope)
+                            .tag("role", "element")
+                            .functionTimer(),
+                    times.tasks().executionDuration());
+            verifyTimer(
+                    target.get("pis.task.wait.duration")
+                            .tags(scope)
+                            .tag("role", "combine")
+                            .functionTimer(),
+                    times.combine().waitDuration());
+            assertThat(target.get("pis.scope.size")
+                            .tags(scope)
+                            .tag("range", "2-4")
+                            .functionCounter()
+                            .count())
+                    .isOne();
+            timed.group("failed", TIMEOUT)
+                    .par(TaskKey.named("bad"), input, () -> {
+                        throw new IllegalStateException();
+                    })
+                    .combineValues(TaskKey.named("skipped"), timed.par(WORKER), values -> 1)
+                    .runAll();
+            assertThat(target.get("pis.task.untimed")
+                            .tags("kind", "group", "role", "combine")
+                            .functionCounter()
+                            .count())
+                    .isOne();
+            assertThat(target.get("pis.task.execution.duration")
+                            .tags("kind", "group", "role", "combine")
+                            .functionTimer()
+                            .count())
+                    .isZero();
+            assertThat(target.get("pis.task.execution.duration")
+                            .tags("kind", "group", "role", "member")
+                            .functionTimer()
+                            .count())
+                    .isOne();
+        } finally {
+            target.close();
+        }
+    }
+
+    private static void verifyTimer(FunctionTimer meter, ParRuntimeStats.Timer timer) {
+        assertThat(meter.count()).isEqualTo((double) timer.count());
+        assertThat(meter.totalTime(TimeUnit.NANOSECONDS))
+                .isCloseTo(timer.totalNanos(), org.assertj.core.data.Offset.offset(0.01));
     }
 
     @Test
@@ -436,7 +551,7 @@ class ParRuntimeMetricsTest {
                     .parallel()
                     .filter(i -> {
                         try {
-                            new ParRuntimeMetrics(runtime).bindTo(other);
+                            new ParRuntimeMetrics(runtime).withReasons().bindTo(other);
                             return true;
                         } catch (IllegalStateException duplicate) {
                             assertThat(duplicate).hasMessageContaining("already bound");

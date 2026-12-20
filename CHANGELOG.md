@@ -11,7 +11,8 @@
   duration, task wait and execution time, and counts of tasks without timing samples.
   Pass a fixed set of operation names to report them separately. Read `runtime.stats()`
   directly or bind the [optional Micrometer adapter](micrometer/README.md) once per runtime.
-  The [quote sample](integrations/README.en.md#count-returned-results-with-micrometer) binds
+  The default binder aggregates failures and cancellations separately. Use `withReasons()`
+  to split them by cause. The [quote sample](integrations/README.en.md#count-returned-results-with-micrometer) binds
   an application-supplied registry during configuration. Core dependencies are unchanged.
 
 ### Changed

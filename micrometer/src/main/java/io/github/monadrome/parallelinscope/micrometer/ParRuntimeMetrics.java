@@ -13,7 +13,12 @@ import io.github.monadrome.parallelinscope.ParRuntimeStats;
 import io.github.monadrome.parallelinscope.ParRuntimeStats.Counts;
 import io.github.monadrome.parallelinscope.ParRuntimeStats.Kind;
 import io.github.monadrome.parallelinscope.ParRuntimeStats.Outcomes;
+import io.github.monadrome.parallelinscope.ParRuntimeStats.SizeBucket;
+import io.github.monadrome.parallelinscope.ParRuntimeStats.TaskTimings;
+import io.github.monadrome.parallelinscope.ParRuntimeStats.Timer;
+import io.github.monadrome.parallelinscope.ParRuntimeStats.Timings;
 import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.FunctionTimer;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
@@ -23,6 +28,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Exposes a statistics-enabled runtime through application-owned registries. Bind once at startup.
@@ -38,6 +44,7 @@ public final class ParRuntimeMetrics implements MeterBinder {
             new MapMaker().weakKeys().makeMap();
     private final ParRuntime runtime;
     private final String name;
+    private final boolean reasons;
 
     /** Uses the runtime tag {@code default} for a single runtime. */
     public ParRuntimeMetrics(ParRuntime runtime) {
@@ -46,14 +53,29 @@ public final class ParRuntimeMetrics implements MeterBinder {
 
     /** Uses a stable runtime name unique within each registry. */
     public ParRuntimeMetrics(ParRuntime runtime, String name) {
+        this(runtime, name, false);
+    }
+
+    private ParRuntimeMetrics(ParRuntime runtime, String name, boolean reasons) {
         this.runtime = checkNotNull(runtime, "runtime cannot be null");
         checkArgument(
                 !checkNotNull(name, "runtime name cannot be null").trim().isEmpty(), "runtime name cannot be blank");
         this.name = name;
+        this.reasons = reasons;
     }
 
     /**
-     * Binds cumulative counts, including calls made before binding, and live diagnostic gauges.
+     * Returns a binder that splits failures and cancellations by their frozen reasons.
+     * The default binder aggregates each outcome under {@code reason=all}. Successful
+     * outcomes always use {@code reason=none}. Configure the binder before binding.
+     */
+    public ParRuntimeMetrics withReasons() {
+        return new ParRuntimeMetrics(runtime, name, true);
+    }
+
+    /**
+     * Binds cumulative counts, optional timings and live diagnostic gauges. Cumulative data
+     * includes calls made before binding.
      * Names are reserved for the lifetime of the registry, even if filters deny all meters
      * or meters are later removed. Registration failures propagate and may leave a partial
      * binding. Use a fresh registry after failed startup.
@@ -133,23 +155,62 @@ public final class ParRuntimeMetrics implements MeterBinder {
         return new IllegalStateException("runtime metrics already bound for '" + name + "'");
     }
 
-    private static void bind(MeterRegistry registry, Tags tags, Kind kind, Counts counts) {
+    private void bind(MeterRegistry registry, Tags tags, Kind kind, Counts counts) {
         outcomes(registry, "pis.scope.results", tags.and("exit", "confirmed"), counts.confirmed());
         outcomes(registry, "pis.scope.results", tags.and("exit", "unconfirmed"), counts.unconfirmed());
         FunctionCounter.builder("pis.execution.exit.unconfirmed", counts, Counts::unconfirmedExits)
                 .tags(tags)
                 .register(registry);
+        for (SizeBucket size : SizeBucket.values()) {
+            FunctionCounter.builder("pis.scope.size", counts, c -> c.size(size))
+                    .tags(tags.and("range", size.range()))
+                    .register(registry);
+        }
         String role = kind == Kind.GROUP ? "member" : kind == Kind.RACE ? "candidate" : "element";
-        outcomes(registry, "pis.task.results", tags.and("role", role), counts.tasks());
-        if (kind == Kind.GROUP || kind == Kind.COMBINED_BATCH) {
+        Tags taskTags = tags.and("role", role);
+        boolean hasCombine = kind == Kind.GROUP || kind == Kind.COMBINED_BATCH;
+        outcomes(registry, "pis.task.results", taskTags, counts.tasks());
+        if (hasCombine) {
             outcomes(registry, "pis.task.results", tags.and("role", "combine"), counts.combine());
+        }
+        if (runtime.stats().timingsEnabled()) {
+            Timings timings = counts.timings();
+            timer(registry, "pis.scope.duration", tags, timings.scopeDuration());
+            timer(registry, "pis.scope.cleanup.duration", tags, timings.cleanupDuration());
+            taskTimings(registry, taskTags, timings.tasks());
+            if (hasCombine) {
+                taskTimings(registry, tags.and("role", "combine"), timings.combine());
+            }
         }
     }
 
-    private static void outcomes(MeterRegistry registry, String meter, Tags tags, Outcomes counts) {
+    private static void taskTimings(MeterRegistry registry, Tags tags, TaskTimings tasks) {
+        timer(registry, "pis.task.wait.duration", tags, tasks.waitDuration());
+        timer(registry, "pis.task.execution.duration", tags, tasks.executionDuration());
+        FunctionCounter.builder("pis.task.untimed", tasks, TaskTimings::untimed)
+                .tags(tags)
+                .register(registry);
+    }
+
+    private static void timer(MeterRegistry registry, String meter, Tags tags, Timer samples) {
+        FunctionTimer.builder(meter, samples, Timer::count, Timer::totalNanos, TimeUnit.NANOSECONDS)
+                .tags(tags)
+                .register(registry);
+    }
+
+    private void outcomes(MeterRegistry registry, String meter, Tags tags, Outcomes counts) {
         FunctionCounter.builder(meter, counts, Outcomes::successful)
                 .tags(tags.and("outcome", "success", "reason", "none"))
                 .register(registry);
+        if (!reasons) {
+            FunctionCounter.builder(meter, counts, Outcomes::failed)
+                    .tags(tags.and("outcome", "failed", "reason", "all"))
+                    .register(registry);
+            FunctionCounter.builder(meter, counts, Outcomes::cancelled)
+                    .tags(tags.and("outcome", "cancelled", "reason", "all"))
+                    .register(registry);
+            return;
+        }
         for (FailureCause.Kind kind : FailureCause.Kind.values()) {
             FunctionCounter.builder(meter, counts, c -> c.failed(kind))
                     .tags(tags.and("outcome", "failed", "reason", label(kind)))
