@@ -71,9 +71,9 @@ the impact and that [CI](../.github/workflows/ci.yml) will run the remaining job
 merge. Use full verification if coverage is insufficient, the reviewer disagrees or the
 code will bypass PR checks, including direct core delivery with `ff`.
 
-- Summing the same counters in the same order can use `mvn -pl core -Dtest=ParRuntimeStatsTest test`
-  when the read and update semantics are unchanged. A change to visibility or sampling order
-  requires full verification, even in a private helper.
+- When a private aggregation helper reads the same counters in the same order, test
+  the totals, individual outcomes and boundary cases. A change to visibility or sampling
+  order requires full verification.
 - Installing an existing adapter for an advisory job leaves project build inputs unchanged.
   For the orphan report, start without project snapshots and run both report modes.
   Changing a dependency declaration or a required CI gate takes the full route.
@@ -89,7 +89,9 @@ For the hidden job follow [hidden recovery](#hidden-contract-recovery).
   Temporarily revert only the fix, verify the regression fails, restore the fix and verify it passes.
 - For concurrency changes, state invariants and interleavings and test each affected race
   with shared fixtures. Add or update tests for cancellation, context propagation, executor
-  binding and queue changes. Run `python3 scripts/check-race-claims.py` for registered claims.
+  binding and queue changes.
+- Run `python3 scripts/check-race-claims.py` for registered race or ordering claims,
+  including edits to the claims or their evidence in documentation alone.
 - For public API, documented contracts (including governance), new mechanisms and concurrency,
   decide [contract-derived verification](#contract-derived-verification) before the initial commit.
 - For Java code changes, format sources with `mvn spotless:apply` in the affected module and check formatting.
