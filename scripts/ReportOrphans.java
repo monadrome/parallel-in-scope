@@ -36,7 +36,9 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
     private void edge(Element from, Element to) {
         if (testSource) {
             // A test source can shadow a production class with the same binary name.
-            if (trees.getPath(to) == null) testReferences.add(key(to));
+            // Compiler-generated methods such as enum values() have only an owner path.
+            Element owner = to instanceof TypeElement ? to : to.getEnclosingElement();
+            if (trees.getPath(owner) == null) testReferences.add(key(to));
             return;
         }
         if (from == null) api.add(to); // Package annotations have no enclosing type.
