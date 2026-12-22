@@ -174,7 +174,8 @@ returned with outstanding work and how many direct executions they reported.
 ParRuntimeStats.Counts batches = runtime.stats().scope("accounts", ParRuntimeStats.Kind.BATCH);
 long smallBatches = batches.size(ParRuntimeStats.SizeBucket.TWO_TO_FOUR);
 ParRuntimeStats.Timings timings = batches.timings();
-long missing = timings.tasks().untimed();
+long skipped = timings.tasks().neverStarted();
+long missing = timings.tasks().missingObservations();
 ParRuntimeStats.Timer duration = timings.scopeDuration();
 long n = duration.count();
 double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
@@ -184,8 +185,10 @@ Size ranges count logical tasks. Omit `recordTimings()` for counts and sizes onl
 Calling `recordTimings()` alone enables counts under `other`. Scope duration includes cleanup.
 `cleanupDuration()` measures the bounded exit and observation waits. Task wait and execution
 times come from started tasks observed at return. Two zero timestamps mark an absent
-execution interval. Equal nonzero readings contribute a zero-duration sample. `untimed()` counts missing and never-started
-positions, including skipped combines under `timings.combine()`. Reads during updates are approximate.
+execution interval. Equal nonzero readings contribute a zero-duration sample.
+`untimed()` adds positions known to have never started and positions without a final
+observation. A missing observation alone cannot tell you whether execution exited.
+Read skipped combines under `timings.combine()`. Reads during updates are approximate.
 
 For individual tasks, inspect [frozen observations](reference/diagnostics.md#completion-snapshots)
 on the caller. Keep task names bounded.

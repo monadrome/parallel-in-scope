@@ -161,7 +161,8 @@ new ParRuntimeMetrics(runtime).bindTo(registry);
 ParRuntimeStats.Counts batches = runtime.stats().scope("accounts", ParRuntimeStats.Kind.BATCH);
 long smallBatches = batches.size(ParRuntimeStats.SizeBucket.TWO_TO_FOUR);
 ParRuntimeStats.Timings timings = batches.timings();
-long missing = timings.tasks().untimed();
+long skipped = timings.tasks().neverStarted();
+long missing = timings.tasks().missingObservations();
 ParRuntimeStats.Timer duration = timings.scopeDuration();
 long n = duration.count();
 double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
@@ -171,7 +172,8 @@ double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 单独调用 `recordTimings()` 会同时开启计数，操作名归入 `other`。作用域耗时包括清理阶段。
 `cleanupDuration()` 统计等待执行退出和观测发布的耗时。只有已启动且返回时有观测的任务才贡献等待和执行耗时。
 开始和结束时间戳都为零时表示没有执行区间。两个时间戳相同且非零时，计入一次零耗时样本。
-`untimed()` 统计未启动或缺少观测的任务，跳过的合并任务归入 `timings.combine()`。并发更新期间读数为近似值。
+`untimed()` 是已确认未启动和缺少最终观测两类任务的总数。仅凭观测缺失无法判断执行是否退出。
+跳过的合并任务归入 `timings.combine()`。并发更新期间读数为近似值。
 
 需要单个任务的明细时，在调用线程读取[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。任务名应限定在有限集合内。
 

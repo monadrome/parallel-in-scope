@@ -33,7 +33,7 @@ class MultipleRuntimesTest {
             background.par(io).map(Arrays.asList(1, 2, 3), i -> i, options);
             String text = registry.scrape();
             assertEquals(73, series(text, "default"));
-            assertEquals(203, series(text, "background"));
+            assertEquals(215, series(text, "background"));
             assertTrue(text.contains("pis_runtime_runs_undrained{runtime=\"default\"} 0"));
             assertTrue(text.contains("pis_runtime_runs_undrained{runtime=\"background\"} 0"));
             String elements =

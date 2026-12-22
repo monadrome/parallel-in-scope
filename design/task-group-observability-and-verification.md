@@ -108,8 +108,8 @@ and `reason=all` for failed or cancelled outcomes. `withReasons()` returns a sep
 that replaces those two aggregates with per-reason series. Keeping the tag keys identical
 allows both modes in one registry under distinct runtime names. Emitting both levels would
 double counts in queries that sum across reasons. Native reason detail is always available.
-`pis.scope.size` uses a fixed `range` tag. Timing-enabled runtimes also expose the four
-duration families and `pis.task.untimed` described in the [meter table](../micrometer/README.md).
+`pis.scope.size` uses a fixed `range` tag. Timing-enabled runtimes also expose the duration
+families and task timing coverage counters described in the [meter table](../micrometer/README.md).
 The binder MUST supply cumulative source values including calls before binding. Registry
 implementations choose the reporting interval. A cumulative registry exposes totals while
 a step registry reports interval changes and can return zero for a later idle interval.
@@ -140,8 +140,12 @@ Only a started task with a frozen exit observation contributes one paired sample
 `waitTime()` and `executionTime()`, including zero measured durations. Use the observation's
 never-started convention of two zero start and end readings. Wait includes window and
 combine input waits. An adopted future measures connection through settlement. Every
-missing observation or never-started position MUST increment `untimed()` for its role
-instead of contributing zero time. Later publication MUST NOT change any sample or count.
+position without an execution interval MUST count once toward `untimed()` for its role.
+A present observation with the zero pair MUST count as `neverStarted()`. An absent
+observation MUST count as `missingObservations()`. Neither contributes a duration.
+Missing publication alone cannot establish execution state. The binder MUST expose
+both component counts alongside the total, each under a separate name to preserve
+the existing aggregate and avoid double counting within one meter. Later publication MUST NOT change any sample or count.
 A group omits missing observations from its map. A batch or race keeps null positions.
 The shared position recorder counts missing group entries by comparing the declared
 member count with the observation map size. It counts missing batch and race entries
