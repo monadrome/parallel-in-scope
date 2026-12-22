@@ -514,6 +514,8 @@ class TaskFutureTest {
         assertThat(view.executionState()).isEqualTo(ExecutionState.CLAIMED);
         // Settling the result does not move the execution line.
         delegate.set("ok");
+        // A direct read can recompute the result even if the publication signal never completes.
+        assertThat(view.terminationFuture().isDone()).isTrue();
         assertThat(view.termination()).isNotNull();
         assertThat(view.executionState()).isEqualTo(ExecutionState.CLAIMED);
         record.exited();
