@@ -1,0 +1,87 @@
+"""Run the actual compiler analysis on independent source trees."""
+
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+class OrphanReportTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        output = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(output.cleanup)
+        cls.classes = Path(output.name)
+        cls.cp = cls.classes / "classpath"
+        cls.cp.write_text(output.name, encoding="utf-8")
+        script = Path(__file__).resolve().parents[1] / "ReportOrphans.java"
+        subprocess.run(["javac", "-proc:none", "-d", output.name, script], check=True)
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.head = Path(work.name) / "head"
+        self.base = Path(work.name) / "base"
+
+    def source(self, root, name, code, kind="main"):
+        path = root / f"src/{kind}/java/sample/{name}.java"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("package sample;\n" + code, encoding="utf-8")
+
+    def report(self, *base):
+        return subprocess.run(["java", "-cp", self.classes, "ReportOrphans", self.head, self.cp, *base],
+                              text=True, capture_output=True)
+
+    def test_last_caller_disappears_in_another_file(self):
+        for root, call in [(self.base, "Inspector.read();"), (self.head, "/* Inspector.read(); */")]:
+            self.source(root, "Api", "public class Api { public void run() {" + call + "} }")
+            self.source(root, "Inspector", """
+                final class Inspector {
+                    public static void read() { Helper.a(); }
+                }
+                class Helper { static void a() { b(); } static void b() { a(); } }
+                class Old {}
+            """)
+        self.source(self.head, "Probe", "class Probe { void test() { Inspector.read(); } }", "test")
+        self.source(self.head, "Added", "class Added {}")
+        delta = self.report(self.base)
+        self.assertEqual(delta.returncode, 0, delta.stderr)
+        self.assertIn("[lost production path, test-only] sample.Inspector\n", delta.stdout)
+        self.assertIn("[lost production path, test-only] sample.Inspector#read()", delta.stdout)
+        self.assertIn("[lost production path, test-only] sample.Helper#b()", delta.stdout)
+        self.assertIn("[new declaration, unreferenced] sample.Added", delta.stdout)
+        self.assertNotIn("sample.Old", delta.stdout)
+        inventory = self.report()
+        self.assertEqual(inventory.returncode, 0, inventory.stderr)
+        self.assertIn("[inventory, unreferenced] sample.Old", inventory.stdout)
+        self.assertNotIn("sample.Probe", inventory.stdout)
+
+    def test_resolved_references_and_api_boundaries(self):
+        self.source(self.head, "Api", """
+            import static sample.Hidden.used;
+            import static sample.Hidden.unused;
+            public class Api {
+                protected void entry() { used(); }
+                public Runnable factory() { return Hidden::action; }
+                public static class Inner { public void f() {} }
+            }
+            final class Hidden {
+                static void used() {}
+                static void used(int n) {}
+                static void unused() {}
+                static void action() {}
+            }
+        """)
+        self.source(self.head, "Probe", "class Probe { void test() { Hidden.used(2); } }", "test")
+        result = self.report()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[inventory, test-only] sample.Hidden#used(int)", result.stdout)
+        self.assertIn("[inventory, unreferenced] sample.Hidden#unused()", result.stdout)
+        self.assertEqual(result.stdout.count("[inventory,"), 2)
+
+    def test_resolution_error_is_not_a_clean_report(self):
+        self.source(self.head, "Broken", "class Broken { Unknown missing; }")
+        result = self.report()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unknown", result.stderr)
+        self.assertNotIn("Orphan candidates", result.stdout)

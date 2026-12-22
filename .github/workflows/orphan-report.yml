@@ -1,0 +1,49 @@
+name: Java orphan report
+
+on:
+  pull_request:
+    paths: ['**/*.java', '**/pom.xml', 'scripts/report-orphans.py', '.github/workflows/orphan-report.yml']
+  push:
+    branches: [dev/v0.7.0]
+    paths: ['**/*.java', '**/pom.xml', 'scripts/report-orphans.py', '.github/workflows/orphan-report.yml']
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'schedule' && (vars.DEV_BRANCH || 'dev/v0.7.0') || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install the library for the standalone modules
+        run: mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install
+      - name: Report new candidates on changes and the full inventory otherwise
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PREVIOUS: ${{ github.event.before }}
+        run: |
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            args=(--base "$PR_BASE")
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$PREVIOUS" != 0000000000000000000000000000000000000000 ]]; then
+            args=(--base "$PREVIOUS")
+          fi
+          python3 scripts/report-orphans.py "${args[@]}" | tee "$RUNNER_TEMP/orphans.txt"
+          echo '### Java orphan candidates (advisory)' >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' "$RUNNER_TEMP/orphans.txt" >> "$GITHUB_STEP_SUMMARY"
+        shell: bash

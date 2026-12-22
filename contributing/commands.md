@@ -34,6 +34,9 @@ python3 scripts/check-project-policy.py   # POM, workflow, site and verification
 python3 scripts/check-demo-articles.py    # links to supporting tests and retired claims
 BASE=$(git merge-base HEAD origin/dev/v0.7.0)
 python3 scripts/check-change-policy.py --base "$BASE"  # add --direct for direct agent delivery
+mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install  # prepare standalone module dependencies
+python3 scripts/report-orphans.py     # advisory inventory across Java modules
+python3 scripts/report-orphans.py --base "$BASE"  # new candidates only, optionally add --module core
 python3 scripts/check-adopt-compile-contract.py --base "$BASE"  # after core compile
 python3 -m unittest discover -s scripts -t scripts
 ```
