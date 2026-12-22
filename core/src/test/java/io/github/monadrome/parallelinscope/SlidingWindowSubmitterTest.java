@@ -11,7 +11,6 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.AbstractList;
 import java.util.ArrayList;
@@ -92,27 +91,15 @@ class SlidingWindowSubmitterTest {
     /** Intercept only the first release, leaving real task completion and the gate CAS intact. */
     private static void completeAtGateRelease(Runnable listener, ConcurrentLinkedQueue<Runnable> commands)
             throws ReflectiveOperationException {
-        for (Field capture : listener.getClass().getDeclaredFields()) {
-            if (capture.getType().getEnclosingClass() != SlidingWindowSubmitter.class) {
-                continue;
-            }
-            capture.setAccessible(true);
-            Object driver = capture.get(listener);
-            Field field = driver.getClass().getDeclaredField("draining");
-            field.setAccessible(true);
-            AtomicBoolean gate = spy((AtomicBoolean) field.get(driver));
-            doAnswer(release -> {
-                        assertThat(gate.get()).isTrue();
-                        commands.remove().run();
-                        return release.callRealMethod();
-                    })
-                    .doCallRealMethod()
-                    .when(gate)
-                    .set(false);
-            field.set(driver, gate);
-            return;
-        }
-        throw new AssertionError("missing refill listener");
+        AtomicBoolean gate = PreparedStates.spyRefillField(listener, "draining", AtomicBoolean.class);
+        doAnswer(release -> {
+                    assertThat(gate.get()).isTrue();
+                    commands.remove().run();
+                    return release.callRealMethod();
+                })
+                .doCallRealMethod()
+                .when(gate)
+                .set(false);
     }
 
     @Test

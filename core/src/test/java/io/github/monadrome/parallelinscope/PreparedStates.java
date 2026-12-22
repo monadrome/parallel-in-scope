@@ -1,5 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
+import static org.mockito.Mockito.spy;
+
 import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.base.Ticker;
 import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
@@ -7,6 +9,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
+import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -124,6 +127,27 @@ final class PreparedStates {
                         .parallelism(parallelism)
                         .spec(),
                 taskCount));
+    }
+
+    /**
+     * Installs a spy on a refill driver's atomic field while the initial handoff is under
+     * test control. The completion listener captures the driver. Keep that dependency here
+     * so neither race needs a callback in the production drain loop.
+     */
+    static <T> T spyRefillField(Runnable listener, String name, Class<T> type) throws ReflectiveOperationException {
+        for (Field capture : listener.getClass().getDeclaredFields()) {
+            if (capture.getType().getEnclosingClass() != SlidingWindowSubmitter.class) {
+                continue;
+            }
+            capture.setAccessible(true);
+            Object driver = capture.get(listener);
+            Field field = driver.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            T probe = spy(type.cast(field.get(driver)));
+            field.set(driver, probe);
+            return probe;
+        }
+        throw new AssertionError("missing refill listener");
     }
 
     /** One execution slot registered with its tracker, as a submitted window element carries it. */
