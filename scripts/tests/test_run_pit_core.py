@@ -111,14 +111,15 @@ class BatchInventoryTest(unittest.TestCase):
         from fnmatch import fnmatchcase
 
         batches = self.batch_patterns()
-        for source in sorted(self.ROOT.glob("*.java")):
-            if source.name == "package-info.java":
-                continue
+        classes = {f"core.{p.stem}" for p in self.ROOT.glob("*.java") if p.name != "package-info.java"}
+        # An explicit nested selector can overlap an outer wildcard in another batch.
+        classes.update(p.removesuffix("*") for patterns in batches.values() for p in patterns if "$" in p)
+        for name in sorted(classes):
             owners = [
                 batch for batch, patterns in batches.items()
-                if any(fnmatchcase(f"core.{source.stem}", pattern) for pattern in patterns)
+                if any(fnmatchcase(name, pattern) for pattern in patterns)
             ]
-            self.assertEqual(1, len(owners), f"{source.stem} belongs to batches {owners}")
+            self.assertEqual(1, len(owners), f"{name} belongs to batches {owners}")
 
     def test_every_pattern_names_an_existing_class(self):
         from fnmatch import fnmatchcase
