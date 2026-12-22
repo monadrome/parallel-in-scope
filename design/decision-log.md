@@ -152,7 +152,7 @@ see release operations.
 | 0001 | 2026-07-26 | [Layered Cartesian Concurrency Testing](../verification/testing.md#concurrency-cases) |
 | 0002 | 2026-07-26 | <a id="prepared-task-submission-p0006"></a>[Separate Task Execution and Future Lifecycle Enhancement](task-group-submission.md#prepared-submission) |
 | 0003 | 2026-07-26 | [Cancelled-task purge](execution-future-simplification.md) |
-| 0004 | 2026-08-22 | [Queue shutdown and draining](https://github.com/monadrome/blocking-queues) |
+| 0004 | 2026-08-22 | [Queue shutdown and draining](https://github.com/monadrome/blocking-queues/blob/main/design/draining-queue-contract.md) |
 | 0005 | 2026-08-22 | [GlobalPar executor binding and global management](task-graph.md#executor-binding) |
 | 0006 | 2026-09-14 | [Queue artifact ownership](../core/AGENTS.md#queue-boundary) |
 | 0007 | 2026-09-29 | [Bind Before Submit and Borrowed-Thread Isolation](interruption-contract.md#borrowed-thread-isolation) |
