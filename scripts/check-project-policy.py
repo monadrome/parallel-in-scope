@@ -239,7 +239,9 @@ def separate_check_errors(ci):
         (None, (MERGE_BASE, 'python3 scripts/check-verification-integrity.py --base "$BASE"')),
     ])
     yield from required_block_errors(ci, "build", None, [
+        (None, ("mvn -B -ntp clean install",)),
         (None, ("python3 scripts/check-java-bytecode.py core/target/classes --release 8",)),
+        (None, ("python3 scripts/check-pit-inventory.py",)),
         (None, COMPILER),
         (None, ("python3 scripts/check-race-claims.py",)),
         (None, ("python3 scripts/check-java-bytecode.py demo/target/classes --release 8",)),

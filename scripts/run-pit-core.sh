@@ -17,6 +17,7 @@ the mutator set. Results are archived per batch under OUT/batch-<name>/:
 
 Options:
   --batch A|B|C|D|E|all  Run one batch or all five (default: all).
+  --list-batches         Print selected batch names and class patterns, then exit.
   --out DIR              Archive directory. Default: tmp/pit-audit-<UTC-date>.
   --force                Replace existing artifacts for the selected batches.
   --help                 Show this help and exit.
@@ -42,6 +43,7 @@ cd "$repo_root"
 batch="all"
 out_dir=""
 force=0
+list_batches=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -49,6 +51,10 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || die "--batch requires A, B, C, D, E, or all" 2
       batch="$2"
       shift 2
+      ;;
+    --list-batches)
+      list_batches=1
+      shift
       ;;
     --out)
       [[ $# -ge 2 && -n "$2" ]] || die "--out requires a directory" 2
@@ -88,8 +94,8 @@ pit_threads="${PIT_THREADS:-8}"
 pit_timeout_constant="${PIT_TIMEOUT_CONSTANT:-60000}"
 pit_timeout_factor="${PIT_TIMEOUT_FACTOR:-1.25}"
 
-# Every root-package class must match a pattern (scripts/tests/test_run_pit_core.py checks it);
-# the 2026-10-31 baseline is verification/pit-audit/2026-10-31/inventory.md.
+# scripts/check-pit-inventory.py checks each compiled root-package class against these batches.
+# The 2026-10-31 baseline is verification/pit-audit/2026-10-31/inventory.md.
 # Nested classes are included with *, while exact entries prevent a wildcard from
 # crossing into the next batch.
 batch_classes() {
@@ -120,6 +126,13 @@ if [[ "$batch" == "all" ]]; then
   selected=(A B C D E)
 else
   selected=("$batch")
+fi
+
+if [[ "$list_batches" -eq 1 ]]; then
+  for name in "${selected[@]}"; do
+    printf '%s %s\n' "$name" "$(batch_classes "$name")"
+  done
+  exit 0
 fi
 
 if [[ -e "$out_dir" && ! -d "$out_dir" ]]; then

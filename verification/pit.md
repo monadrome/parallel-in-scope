@@ -139,10 +139,22 @@ The repeatable core runner is [scripts/run-pit-core.sh](../scripts/run-pit-core.
 default for core partitions because it archives each batch's XML, log, monitor data, and run
 metadata; durable evidence is kept under
 [verification/pit-audit/](pit-audit/2026-10-31/README.md) with its per-batch XML,
-logs, checksums, and run metadata. Its A–E class patterns are a fixed list, and root-package
-classes added after the partition inventory may be absent from every batch. Confirm the
-patterns cover every changed class, and cover an omitted class with explicit `targetClasses`
-in a focused run; a batch set that never mutated a changed class is not evidence for it.
+logs, checksums, and run metadata. The build job runs
+`python3 scripts/check-pit-inventory.py` after a clean install. To check locally,
+run `mvn -pl core -am clean compile` first. An incremental build can leave deleted
+classes behind.
+
+Each compiled class directly in the core package MUST belong to exactly one of
+batches A–E. The check includes anonymous and nested classes such as `Par$1`.
+It MUST NOT count `package-info.class` or descend into subpackages. The runner's
+`--list-batches` option prints the same selectors it passes to PIT. Use exact names
+or trailing stars. Missing output, unsupported selectors and selectors matching
+nothing fail the check. Fix the patterns in `batch_classes` and rerun the check.
+A broad prefix such as `Par*` would also select `ParId` from a different batch.
+
+Java filenames alone miss compiler-generated classes. This check verifies selection
+without running PIT. Check the current XML for actual mutations and use explicit
+`targetClasses` in a focused run for any omitted class.
 
 ## Interpret every raw status
 
