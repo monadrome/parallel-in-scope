@@ -191,7 +191,7 @@ final class SlidingWindowSubmitter<V> {
     private void submit(ExecutionPhaseHintFuture<V> task, Runnable onComplete) {
         task.addListener(onComplete, directExecutor());
         if (!task.isDone()) {
-            pool.execute(task);
+            task.executeOn(pool);
         }
     }
 

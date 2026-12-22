@@ -9,6 +9,8 @@
 - Enable cumulative scope and task outcomes with `ParRuntime.builder().recordStats()`.
   Each scope contributes to a fixed size range. Add `recordTimings()` for scope and cleanup
   duration, task wait and execution time, and counts of tasks without timing samples.
+  `preSubmissionDuration()` and `dispatchDuration()` split the wait of observed executor
+  tasks at submission. Adopted futures keep only their original wait and execution samples.
   `neverStarted()` and `missingObservations()` explain the `untimed()` total.
   Pass a fixed set of operation names to report them separately. Read `runtime.stats()`
   directly or bind the [optional Micrometer adapter](micrometer/README.md) once per runtime.

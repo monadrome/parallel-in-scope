@@ -29,6 +29,8 @@ mvn -q -f e2e/pom.xml compile exec:java
 
 应用启动时启用 `recordStats("quote", "replica").recordTimings()`，通过 `withReasons()` 一次性绑定注册表。
 两次报价贡献两份作用域和清理耗时样本、四份元素等待和执行耗时样本，规模区间 `2-4` 计数为二。
+本例中，有观测的任务在提交前后的两段等待耗时分别由 `pis_task_pre_submission_duration` 和
+`pis_task_dispatch_duration` 统计，两者之和等于 `pis_task_wait_duration` 的总耗时。
 竞速时只有赢家贡献任务耗时。慢副本已经启动，返回时缺少最终观测，
 `pis_task_observation_missing_total` 和 `pis_task_untimed_total` 各增加一次，
 `pis_task_never_started_total` 保持为零。

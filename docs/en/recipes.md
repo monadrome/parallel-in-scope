@@ -190,6 +190,13 @@ execution interval. Equal nonzero readings contribute a zero-duration sample.
 observation. A missing observation alone cannot tell you whether execution exited.
 Read skipped combines under `timings.combine()`. Reads during updates are approximate.
 
+Use `timings.tasks().preSubmissionDuration()` to see how long tasks waited before the
+executor call. This includes waiting for a batch slot. A combine can also wait for inputs.
+`dispatchDuration()` measures from the executor call to execution start, including inline
+dispatch and context setup. Check pool metrics before attributing this time to queueing.
+Both timers count the same observed executor tasks. Adopted futures have no handoff
+and contribute only to `waitDuration()` and `executionDuration()`.
+
 For individual tasks, inspect [frozen observations](reference/diagnostics.md#completion-snapshots)
 on the caller. Keep task names bounded.
 

@@ -135,7 +135,7 @@ class ParRuntimeMetricsTest {
             Par input = timed.par(INLINE);
             input.mapAndCombine(Arrays.asList(1, 2), i -> i, OPTIONS, timed.par(WORKER), List::size);
             new ParRuntimeMetrics(timed).bindTo(target);
-            assertThat(target.getMeters()).hasSize(111);
+            assertThat(target.getMeters()).hasSize(123);
             ParRuntimeStats.Timings times = timed.stats()
                     .scope("other", ParRuntimeStats.Kind.COMBINED_BATCH)
                     .timings();
@@ -154,6 +154,18 @@ class ParRuntimeMetricsTest {
                             .tag("role", "combine")
                             .functionTimer(),
                     times.combine().waitDuration());
+            verifyTimer(
+                    target.get("pis.task.pre.submission.duration")
+                            .tags(scope)
+                            .tag("role", "combine")
+                            .functionTimer(),
+                    times.combine().preSubmissionDuration());
+            verifyTimer(
+                    target.get("pis.task.dispatch.duration")
+                            .tags(scope)
+                            .tag("role", "element")
+                            .functionTimer(),
+                    times.tasks().dispatchDuration());
             assertThat(target.get("pis.scope.size")
                             .tags(scope)
                             .tag("range", "2-4")

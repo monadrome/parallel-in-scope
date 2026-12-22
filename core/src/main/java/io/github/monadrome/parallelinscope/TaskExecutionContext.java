@@ -13,6 +13,7 @@ final class TaskExecutionContext {
     private final long submitTimeNanos;
     private final @Nullable ExecutionRecord executionRecord;
 
+    private @Nullable Long handoffTimeNanos;
     private volatile long startTimeNanos;
     private volatile long endTimeNanos;
 
@@ -59,6 +60,19 @@ final class TaskExecutionContext {
     @Nullable
     ExecutionRecord executionRecord() {
         return executionRecord;
+    }
+
+    /** Records one optional reading before passing the prepared task to its executor. */
+    void markHandoff() {
+        if (multiTaskContext.timingsEnabled()) {
+            handoffTimeNanos = System.nanoTime();
+        }
+    }
+
+    /** Returns the optional executor handoff reading for a started task. */
+    @Nullable
+    Long handoffTimeNanos() {
+        return handoffTimeNanos;
     }
 
     long startTimeNanos() {

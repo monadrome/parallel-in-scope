@@ -32,6 +32,8 @@ prints the responses and stops both servers. No external services are needed.
 The application calls `recordStats("quote", "replica").recordTimings()` and binds once
 with `withReasons()` at startup. The two quote calls contribute two scope and cleanup
 samples, four element wait and execution samples and two entries in size range `2-4`.
+For each observed task in this application, the sums from `pis_task_pre_submission_duration`
+and `pis_task_dispatch_duration` add up to the sum from `pis_task_wait_duration`.
 Only the winner contributes task durations in the race. The slow candidate started and lacks a final observation at return. It adds one to
 `pis_task_observation_missing_total` and `pis_task_untimed_total`.
 `pis_task_never_started_total` stays zero. Prometheus reports durations as `_seconds_count` and `_seconds_sum`.
