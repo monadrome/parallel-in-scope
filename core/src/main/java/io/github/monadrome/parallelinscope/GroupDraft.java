@@ -58,7 +58,9 @@ final class GroupDraft {
         this.timeout = timeout;
     }
 
-    private <R> TaskGroupResult<R> finish(TaskGroup<R> group, @Nullable ScopeTiming timing) {
+    private <R> TaskGroupResult<R> runAll(int expectedStage) {
+        ScopeTiming timing = owner.startTiming();
+        TaskGroup<R> group = submit(expectedStage);
         TaskGroupResult<R> result = group.finishWithTiming(timing);
         if (owner.statistics != null) {
             owner.statistics.scope(name, ParRuntimeStats.Kind.GROUP).record(result, timing);
@@ -200,9 +202,12 @@ final class GroupDraft {
 
     /**
      * Freezes the declaration, moves the executions into the submission kernel, and submits. The draft
-     * is already consumed by the caller, so a failure here cannot be retried either.
+     * is consumed before freezing, so a failure here cannot be retried.
      */
-    <R> TaskGroup<R> submit() {
+    private <R> TaskGroup<R> submit(int expectedStage) {
+        checkThread();
+        checkStage(expectedStage);
+        advance();
         TaskGroupDefinition definition = freeze();
         TaskGroup.RunBindings payloads = takePayloads();
         try {
@@ -340,15 +345,11 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<Void> runAll() {
-            ScopeTiming timing = draft.owner.startTiming();
-            return draft.finish(submitAll(), timing);
+            return draft.runAll(0);
         }
 
         TaskGroup<Void> submitAll() {
-            draft.checkThread();
-            draft.checkStage(0);
-            draft.advance();
-            return draft.submit();
+            return draft.submit(0);
         }
 
         private Step next() {
@@ -440,15 +441,11 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<Void> runAll() {
-            ScopeTiming timing = draft.owner.startTiming();
-            return draft.finish(submitAll(), timing);
+            return draft.runAll(expectedStage);
         }
 
         TaskGroup<Void> submitAll() {
-            draft.checkThread();
-            draft.checkStage(expectedStage);
-            draft.advance();
-            return draft.submit();
+            return draft.submit(expectedStage);
         }
 
         private Step next() {
@@ -474,15 +471,11 @@ final class GroupDraft {
 
         @Override
         public TaskGroupResult<R> runAll() {
-            ScopeTiming timing = draft.owner.startTiming();
-            return draft.finish(submitAll(), timing);
+            return draft.runAll(expectedStage);
         }
 
         TaskGroup<R> submitAll() {
-            draft.checkThread();
-            draft.checkStage(expectedStage);
-            draft.advance();
-            return draft.submit();
+            return draft.submit(expectedStage);
         }
     }
 }

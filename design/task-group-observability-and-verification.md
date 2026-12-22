@@ -143,6 +143,10 @@ combine input waits. An adopted future measures connection through settlement. E
 missing observation or never-started position MUST increment `untimed()` for its role
 instead of contributing zero time. Later publication MUST NOT change any sample or count.
 A group omits missing observations from its map. A batch or race keeps null positions.
+The shared position recorder counts missing group entries by comparing the declared
+member count with the observation map size. It counts missing batch and race entries
+as it visits each position. Both combine paths record the terminal separately so a
+skipped combine contributes one outcome and one untimed task when timings are enabled.
 
 Use independent cumulative sample counts and floating-point sums of nanoseconds.
 Floating point trades precision on large totals for range under concurrency. This supports
