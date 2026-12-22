@@ -97,6 +97,8 @@ failure mode and migration requirements.
   test must be removed before that path can hold a live document.
 - Walk the affected route from the reader's entry point. A link check can
   confirm that the destination exists even if it answers the wrong question.
+  After regrouping topics or changing entry points, try the
+  [blind navigation check](../verification/doc-navigation/README.md).
 
 ## Instruction Layout
 
