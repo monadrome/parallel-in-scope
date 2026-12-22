@@ -9,8 +9,8 @@ import static org.mockito.Mockito.spy;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.util.AbstractList;
+import java.util.ArrayDeque;
 import java.util.List;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -38,7 +38,7 @@ class SlidingWindowClaimRaceTest {
 
     @Test
     void cancellationBetweenRangeCheckAndClaimCannotReadPastTheEnd() throws Exception {
-        ConcurrentLinkedQueue<Runnable> commands = new ConcurrentLinkedQueue<>();
+        ArrayDeque<Runnable> commands = new ArrayDeque<>();
         SlidingWindowSubmitter<Integer> window =
                 new SlidingWindowSubmitter<>(commands::add, PreparedStates.windowUnit("batch", 1, 2));
         List<ExecutionPhaseHintFuture<Integer>> futures = PreparedStates.indexFutures(2);
