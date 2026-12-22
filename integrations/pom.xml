@@ -27,7 +27,7 @@
         <resilience4j.version>1.7.1</resilience4j.version>
         <sentinel.version>1.8.10</sentinel.version>
         <spring.version>5.3.39</spring.version>
-        <junit-jupiter.version>5.14.4</junit-jupiter.version>
+        <junit-jupiter.version>5.14.5</junit-jupiter.version>
         <assertj.version>3.27.7</assertj.version>
     </properties>
 
@@ -112,7 +112,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.7.0</version>
                 <configuration>
                     <systemPropertyVariables>
                         <!-- Keep Sentinel's own log files inside the build directory. -->
@@ -135,7 +135,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.6.4</version>
+                <version>3.8.0</version>
                 <configuration>
                     <mainClass>integrations.app.QuoteApplication</mainClass>
                     <cleanupDaemonThreads>false</cleanupDaemonThreads>
