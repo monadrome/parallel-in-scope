@@ -353,6 +353,8 @@ public final class ParRuntimeStats {
     public static final class TaskTimings {
         private final Timer waitDuration = new Timer();
         private final Timer executionDuration = new Timer();
+        private final Timer preSubmissionDuration = new Timer();
+        private final Timer dispatchDuration = new Timer();
         private final LongAdder neverStarted = new LongAdder();
         private final LongAdder missingObservations = new LongAdder();
 
@@ -361,6 +363,25 @@ public final class ParRuntimeStats {
         /** Preparation to start, including window and input waits. See {@link TaskExitObservation#waitTime()}. */
         public Timer waitDuration() {
             return waitDuration;
+        }
+
+        /**
+         * Preparation to the executor handoff, including any window or combine input wait.
+         * Only started tasks with a frozen observation and a handoff contribute to both parts
+         * of the wait. Adopted sources have no handoff and contribute only to the full wait
+         * and execution timers.
+         */
+        public Timer preSubmissionDuration() {
+            return preSubmissionDuration;
+        }
+
+        /**
+         * From just before calling the executor to execution start, including inline dispatch.
+         * This can include scheduling and context setup as well as queueing. Uses the same
+         * samples as {@link #preSubmissionDuration()}.
+         */
+        public Timer dispatchDuration() {
+            return dispatchDuration;
         }
 
         /** Start to exit. See {@link TaskExitObservation#executionTime()}. */
@@ -404,6 +425,11 @@ public final class ParRuntimeStats {
             }
             waitDuration.record(observation.waitTime().toNanos());
             executionDuration.record(observation.executionTime().toNanos());
+            Long handoff = observation.handoffTimeNanos();
+            if (handoff != null) {
+                preSubmissionDuration.record(handoff - observation.submitTimeNanos());
+                dispatchDuration.record(observation.startTimeNanos() - handoff);
+            }
         }
     }
 

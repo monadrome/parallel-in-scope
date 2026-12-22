@@ -34,7 +34,9 @@ mvn exec:java                                        # integrations.app.QuoteApp
 
 一次成功的 `quotes` 批次查询五个 SKU，包含五个元素。五个 `quote` 任务组另有十个成员和五次合并。
 统计请求量时只选外层操作。示例按具体原因区分。省略 `withReasons()` 时，失败和取消分别汇总，原因标签均为 `reason=all`。
-在运行时构建器上启用 `recordTimings()` 可统计作用域、清理、等待和执行耗时。每个计数器都有 `runtime`、`operation` 和 `kind` 标签。
+在运行时构建器上启用 `recordTimings()` 可统计作用域、清理、等待和执行耗时。
+可通过 `pis.task.pre.submission.duration` 和 `pis.task.dispatch.duration` 比较调用执行器前后的等待耗时。
+每个计数器都有 `runtime`、`operation` 和 `kind` 标签。
 
 | 计数器 | 每次记录的增量 | 额外标签 |
 |---|---|---|

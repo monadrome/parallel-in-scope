@@ -111,6 +111,21 @@ class MetricsE2ETest {
                 times.tasks().waitDuration());
         addTimer(
                 expected,
+                "pis_task_pre_submission_duration_seconds_count" + task,
+                observed,
+                times.tasks().preSubmissionDuration());
+        addTimer(
+                expected,
+                "pis_task_dispatch_duration_seconds_count" + task,
+                observed,
+                times.tasks().dispatchDuration());
+        assertEquals(
+                times.tasks().waitDuration().totalNanos(),
+                times.tasks().preSubmissionDuration().totalNanos()
+                        + times.tasks().dispatchDuration().totalNanos(),
+                0.01);
+        addTimer(
+                expected,
                 "pis_task_execution_duration_seconds_count" + task,
                 observed,
                 times.tasks().executionDuration());
@@ -153,8 +168,8 @@ class MetricsE2ETest {
                 }
             }
         }
-        assertEquals(636, series);
-        assertEquals(60, sums.size());
+        assertEquals(708, series);
+        assertEquals(96, sums.size());
         sums.forEach((key, seconds) -> {
             if (samples.containsKey(key)) {
                 assertTrue(Double.isFinite(seconds) && seconds >= 0, key);

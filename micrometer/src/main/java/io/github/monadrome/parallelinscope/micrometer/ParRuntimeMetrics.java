@@ -187,6 +187,8 @@ public final class ParRuntimeMetrics implements MeterBinder {
 
     private static void taskTimings(MeterRegistry registry, Tags tags, TaskTimings tasks) {
         timer(registry, "pis.task.wait.duration", tags, tasks.waitDuration());
+        timer(registry, "pis.task.pre.submission.duration", tags, tasks.preSubmissionDuration());
+        timer(registry, "pis.task.dispatch.duration", tags, tasks.dispatchDuration());
         timer(registry, "pis.task.execution.duration", tags, tasks.executionDuration());
         FunctionCounter.builder("pis.task.never.started", tasks, TaskTimings::neverStarted)
                 .tags(tags)

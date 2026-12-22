@@ -324,7 +324,7 @@ tasks propagate TTL without an agent. Wrap direct submissions to the pool yourse
 - <a id="direct-callbacks-with-context-propagation"></a>[Propagate context to callbacks](recipes.md#callbacks)
 - <a id="opentelemetry"></a>[Trace work with OpenTelemetry](recipes.md#tracing)
 - <a id="client-timeouts"></a>[Set client timeouts](recipes.md#timeouts)
-- <a id="metrics-callbacks"></a>[Count outcomes and scope sizes with `recordStats()`, inspect missing timings with `recordTimings()` and bind Micrometer](recipes.md#metrics)
+- <a id="metrics-callbacks"></a>[Count outcomes and scope sizes with `recordStats()`, split task wait at submission and inspect missing samples with `recordTimings()` and bind Micrometer](recipes.md#metrics)
 - <a id="guava-and-completablefuture-interop"></a>[Bridge Guava and CompletableFuture](recipes.md#futures)
 - <a id="resilience4j-sentinel-and-spring"></a>[Add retries, traffic limits or Spring shutdown](recipes.md#frameworks)
 

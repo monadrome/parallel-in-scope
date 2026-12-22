@@ -152,6 +152,24 @@ member count with the observation map size. It counts missing batch and race ent
 as it visits each position. Both combine paths record the terminal separately so a
 skipped combine contributes one outcome and one untimed task when timings are enabled.
 
+For timed runtimes, a task with a full wait sample and an executor handoff MUST
+also contribute one pair of durations. Split the wait at the monotonic clock reading
+immediately before calling the executor. Preparation to handoff includes window
+and combine input waits. Handoff to start includes dispatch, scheduling and context
+setup. Both durations MUST include genuine zero samples. An adopted source has no
+handoff and MUST keep its connection and settlement timings without either split sample.
+Counts-only and disabled runtimes MUST NOT read the additional clock. The binder MUST
+export both parts with the existing task dimensions.
+
+The submission call can run a task inline, so reading the clock after it returns can
+put the split after execution exit. Recording at preparation instead would hide the
+window delay. Only a started execution needs the reading. The executor publishes
+the reading to that execution and the existing observation barrier publishes its
+final times. A skip can publish before handoff and needs no such reading. Reusing
+the prepared command preserves executor identity, rejection handling and the single
+execution claim. Wrapping the executor could hide its policy. A queue label would
+imply a delay cause that the two readings cannot establish.
+
 Use independent cumulative sample counts and floating-point sums of nanoseconds.
 Floating point trades precision on large totals for range under concurrency. This supports
 means and late binding. A live callback or backend-specific histogram would add coordination

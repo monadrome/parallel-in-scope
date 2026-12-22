@@ -175,6 +175,11 @@ double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 `untimed()` 是已确认未启动和缺少最终观测两类任务的总数。仅凭观测缺失无法判断执行是否退出。
 跳过的合并任务归入 `timings.combine()`。并发更新期间读数为近似值。
 
+`timings.tasks().preSubmissionDuration()` 统计从准备到调用执行器的耗时，包含等待批次窗口空位的时间。
+合并任务还可能等候输入。`dispatchDuration()` 统计从调用执行器到执行开始的耗时，包括内联调度和上下文安装。
+判断是否排队还需查看线程池指标。两个计时器统计同一批有最终观测的执行器任务。
+接管的外部 Future 不经过执行器，仅计入 `waitDuration()` 和 `executionDuration()`。
+
 需要单个任务的明细时，在调用线程读取[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。任务名应限定在有限集合内。
 
 ```java

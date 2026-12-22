@@ -41,30 +41,12 @@ final class TaskObservation<T> {
     private final Supplier<TaskExitObservation<T>> settledSnapshot;
     private final AtomicInteger pendingSignals;
 
-    /** The execution record this observation waits on; null on the shapes with no direct execution. */
-    private final @Nullable ExecutionRecord executionRecord;
+    private final @Nullable TaskExecutionContext context;
 
-    /** Identity for {@link #publishSkipped}; null on the shapes no unit backs. */
-    private final @Nullable String taskName;
-
-    private final TaskId.@Nullable Unit unitId;
-    private final int taskIndex;
-    private final long submitTimeNanos;
-
-    private TaskObservation(
-            Supplier<TaskExitObservation<T>> settledSnapshot,
-            @Nullable ExecutionRecord executionRecord,
-            @Nullable String taskName,
-            TaskId.@Nullable Unit unitId,
-            int taskIndex,
-            long submitTimeNanos) {
+    private TaskObservation(Supplier<TaskExitObservation<T>> settledSnapshot, @Nullable TaskExecutionContext context) {
         this.settledSnapshot = settledSnapshot;
-        this.executionRecord = executionRecord;
-        this.pendingSignals = new AtomicInteger(executionRecord == null ? 1 : 2);
-        this.taskName = taskName;
-        this.unitId = unitId;
-        this.taskIndex = taskIndex;
-        this.submitTimeNanos = submitTimeNanos;
+        this.context = context;
+        this.pendingSignals = new AtomicInteger(executionRecord() == null ? 1 : 2);
         this.view = readOnly(sink);
     }
 
@@ -74,16 +56,10 @@ final class TaskObservation<T> {
      * slot (a task prepared outside any tracked submission) publishes on settle alone.
      */
     static <T> TaskObservation<T> forTask(TaskExecutionContext context, ListenableFuture<T> settle) {
-        TaskObservation<T> observation = new TaskObservation<>(
-                () -> settledSnapshot(context, settle),
-                context.executionRecord(),
-                context.multiTaskContext().name(),
-                context.multiTaskContext().unitId(),
-                context.taskIndex(),
-                context.submitTimeNanos());
+        TaskObservation<T> observation = new TaskObservation<>(() -> settledSnapshot(context, settle), context);
         Runnable signal = observation::signal;
         settle.addListener(signal, directExecutor());
-        ExecutionRecord record = observation.executionRecord;
+        ExecutionRecord record = observation.executionRecord();
         if (record != null) {
             record.terminal().addListener(signal, directExecutor());
         }
@@ -96,8 +72,8 @@ final class TaskObservation<T> {
      * no unit identity. No unit backs such a view, so its name must not stand in for one.
      */
     static <T> TaskObservation<T> unattributed(String taskName, CancellationToken token, ListenableFuture<T> settle) {
-        TaskObservation<T> observation = new TaskObservation<>(
-                () -> settledSnapshot(taskName, null, 0, 0, 0, 0, token, settle), null, taskName, null, 0, 0);
+        TaskObservation<T> observation =
+                new TaskObservation<>(() -> settledSnapshot(taskName, null, 0, 0, null, 0, 0, token, settle), null);
         settle.addListener(observation::signal, directExecutor());
         return observation;
     }
@@ -108,7 +84,7 @@ final class TaskObservation<T> {
      * through {@link #publishSkipped}.
      */
     static <T> TaskObservation<T> of(Supplier<TaskExitObservation<T>> snapshot, ListenableFuture<?> settle) {
-        TaskObservation<T> observation = new TaskObservation<>(snapshot, null, null, null, 0, 0);
+        TaskObservation<T> observation = new TaskObservation<>(snapshot, null);
         settle.addListener(observation::signal, directExecutor());
         return observation;
     }
@@ -118,9 +94,24 @@ final class TaskObservation<T> {
      * First writer wins: a concurrent publication keeps whichever snapshot was published first.
      */
     void publishSkipped(TaskTermination<T> termination, @Nullable Throwable failure) {
-        Verify.verify(unitId != null, "an observation with no unit cannot publish a skipped snapshot");
+        TaskExecutionContext task =
+                Verify.verifyNotNull(context, "an observation with no unit cannot publish a skipped snapshot");
+        MultiTaskContext unit = task.multiTaskContext();
         publish(TaskExitObservation.snapshot(
-                Verify.verifyNotNull(taskName), unitId, taskIndex, submitTimeNanos, 0, 0, termination, null, failure));
+                unit.name(),
+                unit.unitId(),
+                task.taskIndex(),
+                task.submitTimeNanos(),
+                0,
+                0,
+                termination,
+                null,
+                failure));
+    }
+
+    /** Records the executor boundary for a prepared task. */
+    void markHandoff() {
+        Verify.verifyNotNull(context).markHandoff();
     }
 
     /**
@@ -130,7 +121,7 @@ final class TaskObservation<T> {
      */
     @Nullable
     ExecutionRecord executionRecord() {
-        return executionRecord;
+        return context == null ? null : context.executionRecord();
     }
 
     /** The read-only observation view handed to callers; {@code cancel(...)} returns {@code false}. */
@@ -259,13 +250,19 @@ final class TaskObservation<T> {
     private static <T> TaskExitObservation<T> settledSnapshot(
             TaskExecutionContext context, ListenableFuture<T> settle) {
         MultiTaskContext unit = context.multiTaskContext();
+        long start = context.startTimeNanos();
+        long end = context.endTimeNanos();
+        // A skipped task can publish while the submitter is still entering execute().
+        // Only a started task has the executor handoff and exit publication ordering.
+        Long handoff = TaskExitObservation.neverStarted(start, end) ? null : context.handoffTimeNanos();
         return settledSnapshot(
                 unit.name(),
                 unit.unitId(),
                 context.taskIndex(),
                 context.submitTimeNanos(),
-                context.startTimeNanos(),
-                context.endTimeNanos(),
+                handoff,
+                start,
+                end,
                 unit.cancellationToken(),
                 settle);
     }
@@ -284,45 +281,31 @@ final class TaskObservation<T> {
             TaskId.@Nullable Unit unitId,
             int taskIndex,
             long submitTimeNanos,
+            @Nullable Long handoffTimeNanos,
             long startTimeNanos,
             long endTimeNanos,
             CancellationToken token,
             ListenableFuture<T> settle) {
         TaskTermination<T> termination = Task.settleTermination(taskName, token, settle);
-        if (settle.isCancelled()) {
-            return TaskExitObservation.snapshot(
-                    taskName,
-                    unitId,
-                    taskIndex,
-                    submitTimeNanos,
-                    startTimeNanos,
-                    endTimeNanos,
-                    termination,
-                    null,
-                    null);
+        T value = null;
+        Throwable failure = null;
+        if (!settle.isCancelled()) {
+            try {
+                value = successfulValue(termination, Futures.getDone(settle));
+            } catch (ExecutionException thrown) {
+                failure = thrown.getCause();
+            }
         }
-        try {
-            return TaskExitObservation.snapshot(
-                    taskName,
-                    unitId,
-                    taskIndex,
-                    submitTimeNanos,
-                    startTimeNanos,
-                    endTimeNanos,
-                    termination,
-                    successfulValue(termination, Futures.getDone(settle)),
-                    null);
-        } catch (ExecutionException failure) {
-            return TaskExitObservation.snapshot(
-                    taskName,
-                    unitId,
-                    taskIndex,
-                    submitTimeNanos,
-                    startTimeNanos,
-                    endTimeNanos,
-                    termination,
-                    null,
-                    failure.getCause());
-        }
+        return TaskExitObservation.snapshot(
+                taskName,
+                unitId,
+                taskIndex,
+                submitTimeNanos,
+                handoffTimeNanos,
+                startTimeNanos,
+                endTimeNanos,
+                termination,
+                value,
+                failure);
     }
 }

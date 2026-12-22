@@ -36,7 +36,8 @@ One successful `quotes` batch for five SKUs contributes five elements. The five 
 contribute ten members and five combines. Filter by the outer operation for request rates.
 The example opts into detailed reasons. Omit `withReasons()` to group each failed or
 cancelled outcome under `reason=all`. Add `recordTimings()` on the runtime builder for
-scope, cleanup, wait and execution durations. All counters carry `runtime`, `operation` and `kind` tags.
+scope, cleanup, wait and execution durations. Compare the two parts of task wait with
+`pis.task.pre.submission.duration` and `pis.task.dispatch.duration`. All counters carry `runtime`, `operation` and `kind` tags.
 
 | Counter | Increment per recording | Additional tags |
 |---|---|---|

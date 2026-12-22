@@ -134,12 +134,12 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
             if (inlineForbidden) {
                 submittingThread = Thread.currentThread();
                 try {
-                    executor.execute(this);
+                    executeOn(executor);
                 } finally {
                     submittingThread = null;
                 }
             } else {
-                executor.execute(this);
+                executeOn(executor);
             }
         } catch (RejectedExecutionException rejected) {
             reject(rejected);
@@ -152,6 +152,15 @@ final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements Run
                 logHandoffError(failure);
             }
         }
+    }
+
+    /** Passes the original command through and lets the caller handle any submission failure. */
+    void executeOn(Executor executor) {
+        TaskObservation<V> sink = observation;
+        if (sink != null) {
+            sink.markHandoff();
+        }
+        executor.execute(this);
     }
 
     /** Logs an executor handoff {@code Error} after settlement; never throws. */

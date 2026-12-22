@@ -27,6 +27,7 @@ public final class TaskExitObservation<T> {
     private final TaskId.@Nullable GroupRun groupId;
     private final int taskIndex;
     private final long submitTimeNanos;
+    private final @Nullable Long handoffTimeNanos;
     private final long startTimeNanos;
     private final long endTimeNanos;
     private final TaskTermination<T> termination;
@@ -39,6 +40,7 @@ public final class TaskExitObservation<T> {
             TaskId.@Nullable GroupRun groupId,
             int taskIndex,
             long submitTimeNanos,
+            @Nullable Long handoffTimeNanos,
             long startTimeNanos,
             long endTimeNanos,
             TaskTermination<T> termination,
@@ -51,6 +53,7 @@ public final class TaskExitObservation<T> {
         Validation.requireNonNegative(taskIndex, "taskIndex");
         this.taskIndex = taskIndex;
         this.submitTimeNanos = submitTimeNanos;
+        this.handoffTimeNanos = handoffTimeNanos;
         this.startTimeNanos = startTimeNanos;
         this.endTimeNanos = endTimeNanos;
         this.termination = checkNotNull(termination, "termination cannot be null");
@@ -71,7 +74,17 @@ public final class TaskExitObservation<T> {
             long startTimeNanos,
             long endTimeNanos) {
         return new TaskExitObservation<>(
-                memberName, unitId, null, 0, submitTimeNanos, startTimeNanos, endTimeNanos, termination, null, failure);
+                memberName,
+                unitId,
+                null,
+                0,
+                submitTimeNanos,
+                null,
+                startTimeNanos,
+                endTimeNanos,
+                termination,
+                null,
+                failure);
     }
 
     /**
@@ -89,12 +102,38 @@ public final class TaskExitObservation<T> {
             TaskTermination<T> termination,
             @Nullable T result,
             @Nullable Throwable failure) {
+        return snapshot(
+                taskName,
+                unitId,
+                taskIndex,
+                submitTimeNanos,
+                null,
+                startTimeNanos,
+                endTimeNanos,
+                termination,
+                result,
+                failure);
+    }
+
+    /** Creates a final snapshot retaining the optional executor handoff for runtime timing. */
+    static <T> TaskExitObservation<T> snapshot(
+            String taskName,
+            TaskId.@Nullable Unit unitId,
+            int taskIndex,
+            long submitTimeNanos,
+            @Nullable Long handoffTimeNanos,
+            long startTimeNanos,
+            long endTimeNanos,
+            TaskTermination<T> termination,
+            @Nullable T result,
+            @Nullable Throwable failure) {
         return new TaskExitObservation<>(
                 taskName,
                 unitId,
                 null,
                 taskIndex,
                 submitTimeNanos,
+                handoffTimeNanos,
                 startTimeNanos,
                 endTimeNanos,
                 termination,
@@ -118,6 +157,7 @@ public final class TaskExitObservation<T> {
                 timing.groupId(),
                 timing.taskIndex(),
                 timing.submitTimeNanos(),
+                timing.handoffTimeNanos,
                 timing.startTimeNanos(),
                 timing.endTimeNanos(),
                 result.termination(),
@@ -140,6 +180,7 @@ public final class TaskExitObservation<T> {
                 report.groupId(),
                 0,
                 report.startTimeNanos(),
+                null,
                 report.startTimeNanos(),
                 report.endTimeNanos(),
                 summaryTermination(report),
@@ -213,6 +254,12 @@ public final class TaskExitObservation<T> {
      */
     public long submitTimeNanos() {
         return submitTimeNanos;
+    }
+
+    /** Executor handoff for runtime timing, absent for adopted sources and untimed runtimes. */
+    @Nullable
+    Long handoffTimeNanos() {
+        return handoffTimeNanos;
     }
 
     /** Returns the ticker reading at execution start, or zero if the task never started. */
@@ -295,6 +342,11 @@ public final class TaskExitObservation<T> {
 
     /** Whether this observation has no execution interval. A started task can have zero duration. */
     boolean neverStarted() {
-        return startTimeNanos == 0L && endTimeNanos == 0L;
+        return neverStarted(startTimeNanos, endTimeNanos);
+    }
+
+    /** Shared marker for an absent execution interval. */
+    static boolean neverStarted(long start, long end) {
+        return start == 0L && end == 0L;
     }
 }

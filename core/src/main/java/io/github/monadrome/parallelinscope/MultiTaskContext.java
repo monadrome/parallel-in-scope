@@ -29,6 +29,7 @@ final class MultiTaskContext {
     private final int taskCount;
     private final int effectiveParallelism;
     private final @Nullable ExecutorIdentity executor;
+    private final boolean timingsEnabled;
     private final long deadlineNanos;
     private final CancellationToken cancellationToken;
     private final @Nullable MultiTaskContext structuralParent;
@@ -38,7 +39,7 @@ final class MultiTaskContext {
             String name,
             int taskCount,
             int effectiveParallelism,
-            @Nullable ExecutorIdentity executor,
+            @Nullable Par par,
             long deadlineNanos,
             CancellationToken cancellationToken,
             @Nullable MultiTaskContext structuralParent) {
@@ -46,7 +47,9 @@ final class MultiTaskContext {
         this.name = name;
         this.taskCount = taskCount;
         this.effectiveParallelism = effectiveParallelism;
-        this.executor = executor;
+        this.executor = par == null ? null : par.executorRuntime().identity();
+        ParRuntimeStats stats = par == null ? null : par.runtime().statistics;
+        this.timingsEnabled = stats != null && stats.timingsEnabled();
         this.deadlineNanos = deadlineNanos;
         this.cancellationToken = cancellationToken;
         this.structuralParent = structuralParent;
@@ -194,13 +197,12 @@ final class MultiTaskContext {
         int requested = Validation.requirePositive(spec.requestedParallelism(), "requestedParallelism");
         int effective = Math.min(requested, resolution.taskCount);
         long deadline = resolveDeadlineNanos(spec.timeout(), deadlineCeiling, resolutionTime);
-        Par par = resolution.par;
         return new MultiTaskContext(
                 TaskId.unit(String.valueOf(UNIT_SEQUENCE.incrementAndGet())),
                 spec.name(),
                 resolution.taskCount,
                 effective,
-                par == null ? null : par.executorRuntime().identity(),
+                resolution.par,
                 deadline,
                 new CancellationToken(cancellationParent, deadline, domain, resolution.timeoutScheduler),
                 parent);
@@ -252,6 +254,10 @@ final class MultiTaskContext {
     @Nullable
     ExecutorIdentity parentExecutor() {
         return structuralParent == null ? null : structuralParent.executor;
+    }
+
+    boolean timingsEnabled() {
+        return timingsEnabled;
     }
 
     long deadlineNanos() {
