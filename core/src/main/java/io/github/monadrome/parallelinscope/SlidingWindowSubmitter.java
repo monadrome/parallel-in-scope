@@ -29,8 +29,9 @@ import org.slf4j.LoggerFactory;
  *   <li>Stops claiming when the batch is cancelled, a handoff fails, or every element is claimed
  * </ol>
  *
- * <p>Each submitted future is also the exact runnable handed to the worker pool, so cancelling it
- * is directly visible to queue maintenance such as {@code ThreadPoolExecutor.purge()}.
+ * <p>The registered executor receives the prepared future itself as the runnable. When it queues
+ * that object directly, {@code ThreadPoolExecutor.purge()} can see cancellation. A wrapper or
+ * scheduled executor may queue a different object.
  *
  * @param <V> the result type of tasks
  */
