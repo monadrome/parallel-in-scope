@@ -29,9 +29,8 @@ protocol assembles four roles:
   with `setFuture`, so cancel-before-bind still reaches the chain and a second bind does no
   collateral damage (§4).
 
-bind runs before submission: a submission can execute inline on the submitting thread, and the
-armed deadline is that path's only source of liveness (the bind-before-submit invariant,
-[ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md)).
+Bind before submission. An executor can run the task inline. The armed deadline
+is then the only built-in time limit that can request cancellation while the submitter is occupied.
 
 The Guava mechanics below explain why [the callback and handle](#own-rules) must work in
 both directions. Wrapping `allAsList` in `withTimeout` and matching `TimeoutException`

@@ -1,6 +1,7 @@
 # ADR 0012: Contract and Implementation Comment Layers
 
-- Status: Accepted
+- Status: Superseded
+- Superseded by: [current rule](../contributing/conventions.md#comments)
 - Date: 2026-10-31
 - Decision scope: Separating callable contracts, implementation notes, and local correctness proofs
 - Stability: stable

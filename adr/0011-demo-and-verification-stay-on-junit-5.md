@@ -1,6 +1,7 @@
 # ADR 0011: Demo and verification consumer stay on JUnit 5 for Java 8
 
-- Status: Accepted
+- Status: Superseded
+- Superseded by: [current rule](../verification/testing.md#test-runtimes)
 - Date: 2026-10-31
 - Decision scope: JUnit major and test runtime for the root suite, the demo, and the verification consumer
 - Stability: stable

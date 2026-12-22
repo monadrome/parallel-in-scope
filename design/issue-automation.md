@@ -186,13 +186,13 @@ workflow rather than the repository (`contributing/delivery.md`):
 Path policy:
 
 - Forbidden (stop immediately, do not push): suspected secret files; suspected credentials in
-  added lines; modifying an existing ADR.
+  added lines; modifying an existing file under the retired `adr/` path.
 - Local-only (gates still run, but MUST NOT be pushed): `.github/workflows/`,
   `.github/actions/`. GitHub would run their workflows on push with repository secrets, before
   a human ever looks. Such changes are saved as patches in the run directory, transitioned to
   `needs-decision`, and pushed by the maintainer personally. The runner's token should also
   lack the `workflow` scope, so GitHub rejects such pushes as a backstop.
-- Human-merge-required: deletions or renames, `.github/`, `.mvn/`, any `pom.xml`, new ADRs,
+- Human-merge-required: deletions or renames, `.github/`, `.mvn/`, any `pom.xml`, additions under `adr/`,
   `scripts/` (the runner and gate scripts), `contributing/` (the mandatory
   delivery rules and references), `.agents/` (the development-line baseline), `verification/verification-integrity.md` (the
   protected integrity contract), any `AGENTS.md`/`CLAUDE.md`, and this document. An agent must

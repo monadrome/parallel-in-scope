@@ -86,8 +86,7 @@
     {"pathGlobs": ["demo/*"], "read": ["demo/AGENTS.md"]},
     {"pathGlobs": ["integrations/*"], "read": ["integrations/AGENTS.md"]},
     {"pathGlobs": ["scripts/issue-agent.py", "scripts/issue_agent/*"], "read": ["design/issue-automation.md"]},
-    {"extensions": [".java"], "changedLinePattern": "interrupt|InterruptedException", "read": ["design/interruption-contract.md"]},
-    {"extensions": [".java"], "commentLines": true, "read": ["adr/0012-contract-and-implementation-comment-layers.md"]}
+    {"extensions": [".java"], "changedLinePattern": "interrupt|InterruptedException", "read": ["design/interruption-contract.md"]}
   ],
   "oracleLinePattern": "\\bassert\\w*|\\bverify\\w*\\(|\\bexpect\\w*\\(|\\bfail\\(|Thread\\.sleep|\\bawait\\w*\\(|TimeUnit\\.|Duration\\.of|@Test\\b|@Timeout\\b",
   "reportDir": ".agents/reviews",

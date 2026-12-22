@@ -9,7 +9,8 @@ no status field. The enforcement entry points are `scripts/check-design-routes.p
 
 Live contracts in `design/*.md` govern behavior. In-flight proposals in
 `design/proposal/` MUST NOT constrain current behavior. The
-[decision log](decision-log.md) records conclusions and deferred questions.
+[decision log](decision-log.md) keeps retired proposal IDs and deferred questions.
+Keep current trade-offs beside the rule they explain.
 Keep the current argument in one place. Retaining an inactive copy lets outdated API
 assumptions compete with current contracts.
 
@@ -65,10 +66,12 @@ When part of a proposal has landed and the rest has not, the remaining direction
 split into a new-numbered proposal with a route row; only then is the original harvested and
 deleted. One id MUST NOT stand for both a landed source and remaining work.
 
-Rejection or supersession is not landing: the conclusion, complete reasons, and the landing spots
-of any remaining direction MUST be recorded in [decision-log.md](decision-log.md) first, and the
-proposal file and route row are deleted in the same commit. A rejection MUST NOT write landing
-back-references into behavior contracts.
+For rejection or supersession, preserve the `proposal:P<NNNN>` marker and
+a short disposition in the decision log. Name the decisive constraint or
+link to the owner's trade-off. Identify any remaining work. Remove the file
+and route row in that same commit. A rejection MUST NOT create a landing
+back-reference in a behavior contract. Older wording and review chronology
+belong in version control.
 
 ## 4. Deferral and reconsideration <a id="deferral-and-reconsideration"></a>
 
@@ -142,13 +145,11 @@ NOT be reported as harvest-quality or implementation-correctness verification.
 
 ## 6. Analysis inputs and non-goals
 
-Analysis drafts are inputs, not documents: their findings MUST be harvested item by item into
-fixes, the decision log, subject guides, or standalone proposals before deletion, and no full text
-is kept; the decision log records conclusions and reasons and does not link deleted drafts. When
-an untracked file has no in-repo copy and its harvest cannot be confirmed, it MUST be kept and
-the open items reported. Converting a draft into a proposal keeps the problem, the evidence
-limits, the actionable goals, and the rejection reasons; a historical probe MUST NOT be cited as
-proof of the current implementation.
+Follow [documentation maintenance](../contributing/documentation.md#design-documents)
+for draft intake and deletion. Check each finding against its fix, subject guide,
+deferred question or proposal. A proposal derived from a draft keeps the problem,
+evidence limits, actionable goals and reasons for rejection. A historical probe
+MUST NOT be cited as proof of the current implementation.
 
 There is no `harvest-proposal.py`: choosing where and how to edit a contract takes judgment, and
 moving the summary, deleting the file, and removing the route row are already directly checkable
@@ -156,14 +157,3 @@ by the existing gates. A script cannot prove semantic harvest, so a second edit 
 its cost. The lifecycle keeps no draft/accepted/implementing states, maintains no landed-proposal
 catalog, generates no contract text, and adds no further gate scripts beyond the two named in
 section 5.
-
-## 7. Review trade-offs
-
-Structural-recognition and harvest findings from independent read-only review were kept and
-fixed: fenced table rows, summary-column links, and fenced summary templates cannot satisfy the
-required structure, and route recognition and summary recognition share one fence and
-HTML-comment filter, with valid links in the first column deciding route identity. Each
-counterexample is reproduced failing first, then the fixed gate is confirmed to reject it; no new
-Markdown dependency and no second judgment logic was introduced. Follow-up candidates harvested
-from analysis inputs are recorded at their addressable landing spots rather than under a blanket
-"carried into maintenance" claim.

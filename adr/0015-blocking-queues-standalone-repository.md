@@ -1,6 +1,6 @@
 # ADR 0015: blocking-queues moves out of this repository
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-11-15
 - Decision scope: the source ownership and version cadence of `io.github.monadrome:blocking-queues`
 - Stability: stable
@@ -8,7 +8,7 @@
 - Supersedes: the same-repository reactor and version-synchronization parts of
   [ADR 0013](0013-standalone-blocking-queues-artifact.md) and the queue test location in
   [ADR 0001](0001-layered-cartesian-concurrency-testing.md)
-- Partially superseded by: [ADR 0018](0018-executor-owned-queue-admission.md) (core adapter and dependency)
+- Superseded by: [current rule](../core/AGENTS.md#queue-boundary) and earlier partial changes in [ADR 0018](0018-executor-owned-queue-admission.md) (core adapter and dependency)
 
 ## Context
 

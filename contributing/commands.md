@@ -13,7 +13,7 @@ mvn spotless:check                    # verify formatting without writing; CI ru
 mvn clean verify                      # tests + package checks; not a release build
 mvn -Pspotbugs -Dmaven.test.skip=true verify  # opt-in SpotBugs High gate; not in default CI
 python3 scripts/check-doc-refs.py     # documentation must not depend on hashes or line numbers
-python3 scripts/check-adr.py          # ADR metadata fields and required sections
+python3 scripts/check-adr.py          # compatibility check for legacy decision records
 python3 scripts/check-design-routes.py  # design route tables, proposal identity, beta markers
 python3 scripts/check-proposal.py     # proposal abstracts, id uniqueness across proposal/ and archive/, content bans
 python3 scripts/check-design-content.py [--strict]  # dated test/review evidence in live design contracts; warns in CI, --strict fails

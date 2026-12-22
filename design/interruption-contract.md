@@ -136,8 +136,6 @@ external interruptions. A single flag cannot satisfy all three goals at once:
 3. Fully preserve new external interruptions delivered to the thread owner during the same
    period.
 
-This library currently isolates the task boundary per
-[ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md):
 `ExecutionPhaseHintFuture.run()` saves and clears the flag on entry, and restores the entry
 boolean state when the execution exits and the interrupt-delivery handshake has finished. This
 covers caller threads, refill completion threads, and threads borrowed by rejection handlers, and
@@ -155,12 +153,11 @@ context restored stack-wise. The pooled path also cannot assume this operation i
 entry interruption an executor sets in `beforeExecute` is temporarily hidden, and the execution
 does not see it.
 
-This is a boundary description of existing execution policy; it does not change the ADR's choice
-and does not promise to solve signal attribution. Changing entry clearing, external-interruption
-preservation, or the scope of inline support requires deciding execution policy separately and
-recording it in a successor ADR; merely changing clearing into preserving would also hand the
-task cancellation flag to the caller, and cannot be regarded as a semantics-free local fix. The
-existing precise-restoration requirement is INV-3 in the
+Keeping every new interrupt would leak task cancellation into caller code.
+Reconsider this trade-off if a flag can identify its origin or execution no
+longer borrows threads. Changes to flag handling or inline support require an
+execution policy decision here and an update to the user-visible limits.
+See also INV-3 in the
 [extension and wrapping contract](extension-and-wrapping.md).
 
 ### 2.4 Cancel-interrupt delivery stays within bounds <a id="cancel-interrupt-delivery" data-invariant></a>
@@ -532,27 +529,13 @@ Consequence: with two already-completed futures and the calling thread's interru
 is forbidden.** `getDone` goes through `getUninterruptibly` internally, whose retry loop
 restores the flag before returning, so the conclusion is correct and no signal is lost.
 
-## 6. Historical lessons (all fixed)
+## 6. Regression checks
 
-Three real defects; only root causes and sources are recorded — process and measurement data were
-not archived.
-
-1. **Reading completed futures with `get()` (violating P4)**: a calling thread carrying the
-   interrupt flag would read a success as a `USER_CODE_FAILURE` and make a read-only public API
-   (`Task.failure()`) throw. Fix: always `Futures.getDone` (the rule in §5.3 follows from this).
-2. **Missing interruption hygiene on the inline path (violating §2.3)**: the flag the task code
-   restored per P1 leaked onto the borrowed thread; when the borrowed thread was the library's
-   own submitter thread, the submission loop's `take()` was interrupted immediately and all
-   remaining tasks were silently abandoned (only 3 of 12 ran), compounding with defect 1 into
-   "a read-only public API crashed by an unrelated thread flag". Root cause: a synchronous path
-   borrowed a thread it did not own without isolating before and after the borrow. Fix and
-   trade-offs in §2.3 and
-   [adr/0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md).
-3. **Structural deadlock on the inline path (not interruption)**: while the submitting thread is
-   synchronously occupied, the batch's deadline structurally cannot rescue it. Fix: every entry
-   point binds before submitting (adr/0007); the inline fallback's three defects and the reasons
-   for its removal are in the "Executor rejection belongs to the executor" entry of
-   [decision-log.md](decision-log.md).
+Check a completed future with an already interrupted caller. Reading a success
+must preserve the flag and outcome. For inline execution, verify that the task's
+own restored interrupt cannot abort later submissions and that the
+[bind protocol](cancellation-propagation.md#bind-protocol) arms cancellation
+before a blocked first handoff can hold the submitter.
 
 A testing lesson: when replacing `get()` with `getDone`, a hand-written stub of "`get()` throws
 `InterruptedException` unconditionally" makes `getUninterruptibly`'s retry loop never exit —

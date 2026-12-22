@@ -1,6 +1,7 @@
 # ADR 0007: Bind Before Submit and Borrowed-Thread Isolation
 
-- Status: Accepted
+- Status: Superseded
+- Superseded by: [current rule](../design/interruption-contract.md#borrowed-thread-isolation) and [binding](../design/cancellation-propagation.md#bind-protocol)
 - Date: 2026-09-29
 - Decision scope: batch admission handles, cancellation-wiring order, and thread state on inline execution
 - Stability: stable

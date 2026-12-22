@@ -1,245 +1,103 @@
 # Documentation Maintenance
 
-Read before writing, moving, or deleting documentation, including instruction files.
-The Design Documents sections below govern `design/`; paths such as `analysis/` there are
-relative to `design/`. Other backticked repository paths are relative to the repository root.
-
 ## Documentation Audiences
 
-Documentation has two top-level audiences; keep their entry points and responsibilities distinct:
+Choose the reader and the question before adding a page. Start in the existing
+section for that topic. Split only when readers need different tasks or a guide
+would otherwise hide the rule they need.
 
-- **User-facing documentation** explains supported usage and observable behavior: `README*.md`,
-  `docs/`, `demo/`, `integrations/`, and public contributor instructions.
-  The `#quickstart` section of each user guide demonstrates the stable release. The README provides
-  a minimal stable-release example; demo articles provide detailed examples rather than a second
-  quickstart.
-- **Agent-facing documentation** guides implementation and maintenance: `AGENTS.md`, `design/`,
-  `adr/`, and verification instructions. `design/` owns current contracts, proposals, and review
-  history; `adr/` owns durable decisions and their rationale. Users must not need these internal
-  documents to use the public API.
+| Reader's question | Where to write |
+|---|---|
+| How do I start? | Keep a minimal stable example in the READMEs and the complete quickstart in each user guide. |
+| How do I use or diagnose it? | Use the [English](../docs/en/index.md) and [Chinese](../docs/zh/index.md) guides for observable behavior and alternatives. Put runnable examples in the demo or integrations and migration actions in the changelog. |
+| How do I contribute? | Start at [CONTRIBUTING.md](../CONTRIBUTING.md). Keep commands, conventions, operations and delivery procedures in their subject guides. |
+| What must the implementation guarantee, and why? | Use the [contract by topic](../design/AGENTS.md). Put verification methods and required evidence under `verification/` and directory boundaries in the scoped instructions. |
 
-All newly added project-authored agent-facing and maintainer-facing documentation is English,
-including `AGENTS.md`, `design/`, `adr/`, `verification/`, `refactoring-review/`, repository
-scripts/tooling documentation, and issue/PR templates. Code snippets, proper names, quoted external
-text, and historical records may retain their language when translation would change meaning.
-This rule does not require translating existing Chinese content; edits to it follow the same
-delivery path as any other documentation. New or maintained user-facing content
-for Chinese users, including `README.zh-CN.md`, `docs/zh/`, and `demo/docs/zh-CN/`, may be written in Chinese.
-
-Group related contracts, ADRs, and history by subject in their existing routes where useful. Link
-related documents by subject without duplicating implementation rationale. Subject grouping is a
-navigation aid, not a third documentation category or a replacement for the
-lifecycle rules in Design Documents below and in `adr/AGENTS.md`.
-
-## Documentation References
-
-Documentation must stay readable and correct without the Git object database:
-
-- Keep only the current view. The repository keeps no full-text archive of
-  retired proposals, harvested analyses, review transcripts, or superseded ADR
-  wording. Before deleting such material, harvest its conclusions into the owning
-  contract, ADR, or `design/decision-log.md`, with at least one reason for every
-  rejected or superseded direction so the rejection can later be revisited.
-- Do not cite commit hashes in documentation, not even as provenance: a hash
-  changes when history is rewritten and forces chained edits in every document
-  that cites it. Name the date, the proposal number (`proposal:P<NNNN>`), the
-  release, or the mechanism instead. Keep all decisions, rules and supporting reasons in the current tree.
-  Never require Git history to understand them. Only the delivery retrospective
-  may give an optional recovery command for its raw sample so readers can
-  independently reproduce the published counts.
-- Never identify code or prose by a line number appended to a path. Cite the
-  symbol, the section heading, or the file path instead. Line numbers drift and
-  make the document wrong by default.
-- Write a pointer so that it reads on its own: when the target holds a single
-  sentence, write that sentence at the pointer instead of a jump to it.
-- Point into another document's section with a Markdown link to a stable anchor,
-  such as `interruption-contract.md#cancel-interrupt-delivery`.
-  End the target heading with an explicit `<a id="subject"></a>` named for its
-  subject; GitHub and MkDocs both resolve it, while `{#id}` works only on the
-  MkDocs site. Keep the id when the heading is renamed or renumbered, and leave
-  section numbers (`§2.4`) to pointers within one document.
-  `scripts/check-local-links.py` fails a fragment that names no heading slug,
-  HTML `id` or `name`, or MkDocs `{#id}` in its target.
-- `scripts/check-doc-refs.py` enforces these rules on live documents. Until the
-  maintainer rewrites them, analysis inputs under `design/analysis/`, the changelog,
-  and the dated records under
-  `verification/` and `tools/` are exempt and may still carry hashes; do not
-  add new ones. Most hashes they cite are already unreachable from any branch.
-  The checker still exempts the retired root `todo.md` path. Keep new work in
-  the subject guides. Remove that exemption and update the checker test before
-  reusing the path for a live document.
-
-## Design Documents
-
-Usage rule: **read this table first, match it against the current task by summary, load only the
-documents it hits, and do not pre-read everything.**
-Contract-class documents are written with implementation-binding force (MUST/MUST NOT/SHOULD)
-and are the authoritative basis for this repository's current behavior.
-When you need decision background, rejected alternatives, or consequences, read the ADRs linked
-under the subject. The unreplaced parts of an `Accepted` ADR remain valid; a `Partially
-superseded` ADR must be read together with its successors; a `Superseded` ADR serves only to
-explain why the direction changed and must not be used as a basis for current implementation.
-Boundary questions that need to be permanently closed to reopening may be held by an ADR; every
-other current behavior, lifecycle, and concurrency invariant is held by the live contracts and
-is not duplicated in ADRs. ADR headers carry `Stability` and `Category` lines: `Stability: beta`
-means the subject it constrains has not shipped in a stable release; `Category: core` records
-are background for core behavioral decisions whose current authority sits in the live
-contracts; `non-core` records (artifact/repository boundaries, testing methods, documentation
-practices, build tools, dependency policy) remain the authority for their question until
-superseded. Retired ADRs keep no full text; their conclusions and rejection reasons are in
-[decision-log.md](../design/decision-log.md).
-
-Keep live contracts and in-flight proposals in their routed locations. Analysis drafts
-are temporary inputs. Commit them under `analysis/` only on explicit request.
-Keep deferred questions in the decision log with their reconsideration triggers.
-Retain verification evidence under its own policy, including PIT audit records.
-**Do not cite commit hashes or line numbers to locate content.**
-
-New capabilities and contract changes need no issue first. A change that lands in one PR records
-its decision and rejected alternatives directly in the owning live contract. Only a redesign
-spanning several PRs writes a proposal into `proposal/`, adds it to the in-flight routes, and
-commits it, with no distinction between draft, accepted, or in-progress. At landing, merge the summary into the live contract, write the
-historical back-reference, and delete the proposal and its route row in the same commit; details
-are in [proposal-lifecycle.md](../design/proposal-lifecycle.md). Whether to also open an issue for public
-discussion is the maintainer's judgment (Issue Tracking in [operations](operations.md)). Every proposal and PR touching public API or contracts must carry
-concrete statements: the best user code writable before the change, the same code after, and the
-failure mode removed; breaking changes additionally carry a migration path.
-
-For a shared decision, follow the [invariant owners](../design/AGENTS.md#invariant-owners)
-index. Keep the complete rule at the marked heading and link from applications that
-add local consequences or exceptions. The [design gate](../design/proposal-lifecycle.md#design-gates)
-checks ownership and both document tables. Review still compares the meaning of moved clauses.
-
-**The document tables cover live contracts and in-flight proposals.** Analysis drafts and
-historical proposals stay outside them. Related ADRs sit under their subject's contracts. No separate
-ADR index or second navigation is built. CI's `scripts/check-design-routes.py` validates both
-sections bidirectionally: table links must exist, and every tracked top-level live document and
-every proposal in `proposal/` must have a row; `analysis/` and `archive/` are outside the check.
-`scripts/check-proposal.py` additionally gates proposal identity, abstracts, and the
-content bans; archived proposals are checked for identity only, `check-doc-refs.py` and
-`check-local-links.py` skip them as sources, and `check-local-links.py` rejects links from live
-documents into the archive. When picking up work, read the matching route first, then check
-`git status --short design/` for uncommitted analysis inputs.
-
-Adversarial-review findings and dispositions are staged at the end of the proposal document they
-belong to during review; when the implementation is finalized and harvested, retained findings
-merge into contract rules, and rejected or downgraded findings with their reasons condense into a
-"rejected alternatives and reasons" or "claims rejected in review" section merged into the body or
-[decision-log.md](../design/decision-log.md); reverse verifications, PIT classifications, and round
-transcripts are not archived — the commit message records the round's outcome.
-Baseline reading for later review rounds: read the decision-log and the document body first.
-Each contributor's workflow implements the [review rules](delivery.md#review).
+User documentation must stand alone. Keep the English and Chinese answers aligned
+when behavior changes. Each language may use examples suited to its readers.
+New agent and maintainer material, including tooling docs and issue and PR
+templates, is in English. Preserve proper names, code, quotes and dated records
+where translation changes meaning. Existing Chinese material need not be translated.
+Chinese user guides, examples and READMEs can be written in Chinese.
 
 ## Document maintenance principles
 
-When writing, changing, or deleting documents in this directory:
+1. **Write the guarantee.** State behavior, constraints and failure modes even
+   when tested. Refer to mechanisms or symbols. Leave inventories, signatures
+   and volatile versions in source and configuration.
+2. **Give each rule one owner.** Put the complete rule, its limits and its
+   rationale together. Link from other topics only where readers need a local
+   consequence or exception. Avoid chains of one-line pointers.
+3. **Keep a short trade-off with the rule.** Name the real alternative, why it
+   fails here, the cost accepted and what evidence would change the choice.
+   For example, the [queue policy](../design/task-group-api-and-options.md#queue-admission)
+   explains why an idle worker cannot guarantee admission. Keep this note in the subject guide.
+   Do not start a separate ADR. Chasing successive records makes it too easy to
+   apply an old rule.
+4. **Replace outdated text in place.** Use Git for old wording and chronology.
+   Keep only reasons that still guide a choice. Readers must be able to apply
+   the rule without reconstructing its history. Keep closed boundaries and the
+   conditions for reopening them with their owners.
+5. **Separate evidence from policy.** Put test names and counts, command output,
+   reviewers and round outcomes in verification records or delivery notes.
+   Preserve required evidence, including [PIT records](../verification/pit.md).
+   Leave transcripts and completed work plans out of live guides.
+6. **Update all readers together.** Change contracts with the implementation.
+   Check callers, both languages, examples, route tables and inbound links.
+   Preserve published URLs or add redirects in [MkDocs](../mkdocs/mkdocs.yml).
+   Search scripts, tests and configuration before changing headings or table shapes.
+7. **Check what deletion would lose.** Locate every surviving requirement,
+   exception, trade-off and open question at its destination before removing a
+   page. Record the destinations in the change. Keep a rule even when a test
+   asserts it. Remove duplicate explanations and obsolete details.
 
-1. **Do not copy facts code can answer** — line numbers, class inventories, and method signatures
-   drift inevitably. Reference mechanism names, symbol names, or section headings; never write
-   "file:line", and never cite commit hashes: a hash goes stale on rebase or rewrite, and every
-   document citing it must follow, forming chained edits. When a source is needed, name the
-   date, the proposal number, or the mechanism.
-   A document of static content (principles, rules, rationale, rejected alternatives) keeps
-   volatile data out: test names, counts and tallies, dependency versions, and model or
-   reviewer names live in code, commit messages, or verification reports, so a routine
-   code or test change never forces a document edit. Dates, proposal numbers, and releases
-   remain the way to name a source.
-2. **Single source of truth**: a fact is written fully in exactly one place; every other place
-   may only point, never restate (positive example: P1–P4's full text lives in
-   [interruption-contract.md](../design/interruption-contract.md); core/AGENTS.md keeps only the
-   summary). A pointer must read on its own: when the target holds a single sentence, write that
-   sentence at the pointer instead of building a one-line jump chain of "see somewhere, some
-   line".
-   Use as few cross-document references as the reader needs: point straight at the final
-   owner, and leave navigation to the route tables rather than adding per-document "see also"
-   lists or "documented in X" location pointers.
-3. **Supersession rewrites in place** — no "superseded" annotations in live documents; the old
-   shape keeps no full text, and the reasons for abandonment are written per principle 4.
-4. **Rejection records outvalue adoption records** — the reasons for an adoption can be inferred
-   from code; the reasons for a rejection cannot and must be written down.
-   Every rejection or dismissal carries at least one reason, so that a future un-rejection knows
-   what must be overturned; "review-contrast value only" and "superseded" do not count as
-   reasons. When a tracked proposal is rejected or superseded, the conclusion and rejection
-   reasons go into [decision-log.md](../design/decision-log.md) (when reopening must be closed, write an
-   ADR per principle 10, with the log keeping a pointer) — that is a precondition for deleting
-   the proposal file and its route row; it does not count as implementation landing and writes
-   no landing back-reference into behavioral contracts.
-5. **Lifecycle exits** follow the [proposal lifecycle](../design/proposal-lifecycle.md).
-   Harvest landed work into contracts. Preserve rejected, superseded and deferred
-   directions in the decision log with reasons and evidence limits. Keep no full-text copy.
-   The summary is written with the proposal and updated as the argument evolves; at landing, the
-   edit merges it into the contract, writes the historical back-reference, and lands in the same
-   commit as the implementation, the proposal's deletion, and the route row's removal. Harvesting
-   keeps the core motivation, the design principles and invariants, and the rejected directions
-   with reasons; core code may be kept (a state-machine skeleton or protocol order — code that
-   expresses more precisely than prose); line numbers, class/method inventories, signature
-   enumerations, test counts, command outputs, and multi-round review transcripts are deleted.
-   **No "file:line" and no commit hashes** — reference mechanism names, symbol names, or section
-   headings. Existing live documents are not forced to be rewritten immediately; condense them in
-   passing the next time a related change touches them.
-6. **Contract and implementation in the same commit** — the two check each other in review. A
-   behavior-changing commit message or PR description lists the MUST/MUST NOT items it changes
-   or adds, so no contract section drifts silently behind.
-7. **The keep/drop criterion**: "if it were deleted, would decision quality drop?" Questions
-   code or git can answer are negative assets when written down. Tests are not a source of
-   truth: they check the rules, so a contract states each behavioral rule even when a test also
-   asserts it, and a rule is never deleted on the grounds that a test covers it.
-8. **Long-lived documents write invariants and mechanisms, not enumerations** (write the rules of
-   the "token propagation tree", not a "public API inventory").
-9. **Analysis drafts are inputs, not documents**: the conclusions of audits, probe records, and
-   decision briefs are harvested into fixes, the decision log, subject guides, or in-flight proposals,
-   then deleted. Confirm each item's landing place one by one; an untracked file has no in-repo
-   copy — when unsure, keep it and say why. Analysis drafts are not committed on one's own
-   initiative by default; they enter the repository only at the user's request: placed in
-   `analysis/` (not routed, not constraining implementation), opened with an archival note —
-   committed at the user's request, the date and purpose, and that it is not a current contract;
-   it must pass `scripts/check-local-links.py`. Deleted after harvesting, with no full text kept
-   elsewhere.
-10. **Decision rationale lands in exactly one place by nature**, with pointers elsewhere:
-    - **ADR** ([adr/](../adr)): cross-module, hard-to-reverse, or reopening-closing decisions
-      (artifact boundaries, core protocol orders, conclusions of the "do not reopen in reviews,
-      defect triage, or refactoring proposals" kind). An ADR's decision is never rewritten: when
-      the decision changes, write a successor ADR and mark the old one `Superseded`; outdated
-      non-decision content is condensed and deleted per [adr/AGENTS.md](../adr/AGENTS.md). When
-      an ADR's status or successor relationship changes, update the owning subject's route links
-      in the same commit.
-    - **A live contract body's "rejected alternatives" section**: trade-offs affecting a single
-      contract, rewritten in place with it.
-    - **[decision-log.md](../design/decision-log.md)**: the residue of rejected, superseded, or harvested
-      tracked proposals and analysis drafts (conclusions, rejection reasons, landing places); it
-      prevents reopening only and does not define current behavior. When a log conclusion needs
-      reopening closed, write an ADR at the same time; the log row keeps a one-sentence
-      conclusion and the ADR pointer, with the full reasons only in the ADR.
-    - Existing entries are not force-migrated: a log row already saying "do not reopen / do not
-      re-raise" is promoted to an ADR the next time a related change touches it.
-11. **Structural text may be gate-coupled**: check scripts can hardcode document structure —
-    route-table section names, heading text, or table shapes (example:
-    `scripts/check-design-routes.py` reads `design/AGENTS.md`'s `Live contracts` / `In-flight proposals`
-    section headings). Before renaming a heading, restructuring a route table, or reshaping a
-    gated table, grep `scripts/` and `scripts/tests/` for the literal and update every coupling
-    in the same commit.
+## Design Documents <a id="design-documents"></a>
 
+Start with the [invariant owners](../design/AGENTS.md#invariant-owners) for
+shared decisions. Only live contracts bind implementation. Write a single-PR
+decision directly in its owner. Use the [proposal lifecycle](../design/proposal-lifecycle.md)
+for multi-PR work, retirement and deferred questions. Keep only live contracts
+and in-flight proposals in the two route tables. Review the actual meaning of
+moved clauses. The [design gates](../design/proposal-lifecycle.md#design-gates)
+check structure and identity.
+
+Before editing, check `git status --short design/` for drafts. Commit analysis
+only on explicit request under `design/analysis/`. Open with the request,
+date, purpose and a statement that it is advisory. Check local links and
+preserve each conclusion before removal. Keep uncertain untracked inputs and
+report what remains unresolved.
+
+For proposed changes, keep review findings with the proposal during review.
+Fold accepted findings and still-relevant objections into the owner at landing.
+Use the [review rules](delivery.md#review) and
+[commit requirements](delivery.md#commit-and-preflight). Follow
+[issue tracking](../AGENTS.md#issue-tracking) for the before and after example,
+failure mode and migration requirements.
+
+## Documentation References
+
+- Cite a symbol, stable section, release, date or proposal ID. Never cite
+  commit hashes or file line numbers. The delivery retrospective may give an
+  optional recovery command for its raw sample.
+- Link directly to a section with a Markdown link and an explicit heading
+  anchor such as `<a id="queue-admission"></a>`. Keep the ID on rename.
+  Use section numbers only within one file.
+- Run the [documentation checks](commands.md). Historical exemptions in
+  `scripts/check-doc-refs.py` cover older analysis and dated records only.
+  Never add new hash references. The retired root `todo.md` exemption and its
+  test must be removed before that path can hold a live document.
+  Walk the affected route from the reader's entry point. A link check can
+  confirm that the destination exists even if it answers the wrong question.
 
 ## Instruction Layout
 
-The root `AGENTS.md` owns authorization, invariants and routing.
-[Delivery rules](delivery.md) own local check selection, review and delivery procedures.
-Scoped `AGENTS.md` files own directory-specific guidance. Keep one authoritative full rule
-and use short routing summaries elsewhere. Root section anchors remain entry points for existing links.
-
-Contributors supply their own skills and review tools through the harness's untracked local instructions (for example
-`.kiro/steering/*.md` or `CLAUDE.local.md`), and every workflow must satisfy the gates the
-tracked documents name. Tracked instructions therefore name contracts, scripts, and CI jobs,
-never a skill or a file that exists only in one contributor's setup.
-
-The maintainer chose this layout to reduce mandatory startup reading without weakening gates.
-A separate skill for each checklist was rejected because it would multiply discovery and
-cross-skill navigation. Moving all policies into skills was rejected because safety and
-approval boundaries must remain visible before skill selection. Deleting safeguards merely
-to meet a line target was rejected because brevity must not change the delivery contract.
-Tracking the maintainer's skills in the repository was rejected because it pointed every
-contributor at one workflow and forced every worktree to carry it. A committed hook for local
-extensions was rejected because each harness already reads an untracked local instruction file.
+The root `AGENTS.md` owns permissions, invariants and routing.
+[Delivery rules](delivery.md) own checks, review and delivery. Scoped instructions
+own directory-specific guidance. Preserve root entry anchors. Keep tracked
+instructions independent of contributor tooling. Contributors supply their own
+workflows through local, untracked harness files and must satisfy all tracked gates.
+Putting safeguards in optional skills would hide them before tool selection.
+Tracking a contributor's workflow would force it on every checkout.
 
 ## Documentation follow-ups <a id="documentation-follow-ups"></a>
 

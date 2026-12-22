@@ -1,26 +1,17 @@
 # Design Document Routes
 
-Read the matching table rows only, not the whole directory. Live contracts govern current
-implementation; in-flight proposals and analysis are inputs, not current contracts.
-Read subject-linked ADRs for rationale and boundaries: current behavior contracts take
-precedence over historical core ADRs, while non-core boundary/process ADRs remain authoritative
-until superseded. Accepted ADRs' unreplaced parts remain valid; partially superseded records
-must be read with successors; superseded records explain history, not current behavior.
+Start with the question below or the topic in **Live contracts**. Each owner
+states the current rule and the trade-offs that still matter. Proposals and
+analysis supply ideas only. For a parked idea, check the
+[reconsideration trigger](decision-log.md#deferred-questions).
 
-Before editing design documentation, read
-[documentation maintenance](../contributing/documentation.md),
-which owns the full document-maintenance principles, lifecycle, and gate-coupled structures.
-In particular, principle 9 owns analysis-draft handling and principle 10 places decision
-rationale in an ADR, the owning contract's rejected alternatives, or the decision log.
-For new capabilities/contracts, also read `first-principles.md` and `proposal-lifecycle.md`;
-follow the root task route: decide, record the decision with rejected alternatives, and implement
-on a PR whose `Needs maintainer` items carry it to the final confirmation.
+Before edits, read [documentation maintenance](../contributing/documentation.md)
+and check `git status --short design/` for drafts. For new capabilities and
+contracts, follow [first principles](first-principles.md) and the
+[proposal lifecycle](proposal-lifecycle.md). Flag decisions for the maintainer
+under the [delivery rules](../contributing/delivery.md).
 
-Keep the `Live contracts` and `In-flight proposals` headings and table shapes aligned with
-`scripts/check-design-routes.py`. Keep analysis and deferred questions out of the tables. When revisiting a
-parked idea, read [deferred questions](decision-log.md#deferred-questions). Check `git status --short design/` for uncommitted analysis inputs.
-
-### Invariant owners <a id="invariant-owners"></a>
+## Invariant owners <a id="invariant-owners"></a>
 
 Start with the decision that can change. Each row points to its full rule. When several
 decisions interact, follow the relevant rows together. Use the live contracts below for
@@ -52,114 +43,68 @@ local effects, exceptions and related decisions.
 
 ## Live contracts
 
-### TaskGroup (independent parallel task groups)
+### Groups and results
 
 | Document | Summary |
 |---|---|
-| [group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md) | Group declaration: the one-shot typed draft and `TaskKey<T>` reads; read when changing how groups are declared |
-| [synchronous-scope-exit.md](synchronous-scope-exit.md) | Synchronous exit of `runAll`/`map`: results, aggregate reads, cleanup, log levels of late failures; read when changing scope return or late-failure logging |
-| [task-group-api-and-options.md](task-group-api-and-options.md) | Group/Batch boundary, option and result types; read when adding an option or changing result shapes |
-| [task-group-lifecycle.md](task-group-lifecycle.md) | Group state, three parents, TTL capture and runtime shutdown. Read for group convergence, parent resolution or service retention |
-| [task-group-submission.md](task-group-submission.md) | Freeze and uniform submission, rejection, the shared kernel; read when changing admission or handoff |
-| [task-group-cancellation.md](task-group-cancellation.md) | Group token topology, fail-fast, deadlines, members that skip bind, `originState()` attribution; read when changing group cancellation or timeouts |
+| [Typed group declarations](group-one-shot-api-refactor-codex.md) | One-shot drafts, member names and TaskKey reads |
+| [Options and results](task-group-api-and-options.md) | Group and batch boundaries, validation, queue admission and logging |
+| [Group lifecycle](task-group-lifecycle.md) | Parent selection, context capture, convergence and runtime shutdown |
+| [Adopted futures](task-group-adopted-futures.md) | External ownership, cancellation and values |
+| [Group combine](task-group-terminal-combine.md) | All-success gate, execution thread and inline guard |
+| [Synchronous return](synchronous-scope-exit.md) | Cleanup, frozen results, aggregate reads and late failures |
+
+### Batches and races
+
+| Document | Summary |
+|---|---|
+| [Batch window](sliding-window-refill.md) | Refill, backpressure and abandonment |
+| [Element outcomes](batch-settle-attribution.md) | Which result freezes at settlement |
+| [Race winners](batch-race.md) | First k successes, interruption of remaining tasks and race results |
+| [Batch combine](batch-terminal-combine.md) | Lifecycle and attribution of mapAndCombine |
+
+### Execution and context
+
+| Document | Summary |
+|---|---|
+| [Submission](task-group-submission.md) | Validation, preparation, rejection and the shared execution kernel |
+| [Task and scope outcomes](task-termination-and-scope.md) | Execution claims, settlement, observation and exit waits |
+| [Execution phase](execution-future-simplification.md) | Phase queries and queue cleanup |
+| [Wrapping and extensions](extension-and-wrapping.md) | Executors, callables and context restoration |
+
+### Cancellation and interruption
+
+| Document | Summary |
+|---|---|
+| [Cancellation map](cancellation-model.md) | Start here for cancellation changes across layers |
+| [Propagation](cancellation-propagation.md) | Token binding, deadlines, join policy and request signals |
+| [Group cancellation](task-group-cancellation.md) | Member timeouts, fail-fast, skipped binding and attribution |
+| [Interruption](interruption-contract.md) | Role-specific flag handling, blocking waits and inline execution |
+| [Runner handoff](runner-interrupt-delivery.md) | Proof of interrupt delivery and runner exit |
+
+### Executors and diagnostics
+
+| Document | Summary |
+|---|---|
+| [Executor dependencies](task-graph.md) | Binding, identity, admission edges, cycles and reports |
+| [Task identity](task-identity.md) | Unit and group-run IDs |
 | [Task group observability and verification](task-group-observability%2Dand-verification.md) | Read for group observation, executor waits, race invariants, runtime result statistics, Micrometer bindings (§10.3) or optional timings (§10.4) |
-| [task-group-terminal-combine.md](task-group-terminal-combine.md) | The optional group terminal combine; read when changing combine gating, threads, or its inline guard |
-| [batch-race.md](batch-race.md) | `Par.raceK`: the first `k` successful batch elements win and unfinished work is interrupted without making the race a cancelled scope; read when changing the race decision, its token state, or its result |
-| [batch-terminal-combine.md](batch-terminal-combine.md) | `Par.mapAndCombine` combine invariants; read when changing the batch combine's lifecycle or attribution |
-| [batch-settle-attribution.md](batch-settle-attribution.md) | Batch elements attributed when they settle; read when changing how batch outcomes freeze |
-| [task-group-adopted-futures.md](task-group-adopted-futures.md) | Group members adopting external futures; read when changing `adopt` ownership, cancellation, or values |
-| [task-termination-and-scope.md](task-termination-and-scope.md) | Batch and Group lifetime events, claims, explicit exit waits and result attribution. Read for ordering or guarantees across these events |
 
-Related decisions (load only when the task touches the corresponding decision background or boundary):
-
-- [ADR 0002](../adr/0002-separate-task-execution-and-future-lifecycle.md): separation of
-  execution-side and result-side enhancement, completion-driven admission; placeholder
-  admission, late bind, purge, and refill have been partially superseded by later decisions or
-  contracts.
-- [ADR 0005](../adr/0005-globalpar-executor-binding.md): executor topology, batch context, and
-  cross-resource observation; current naming, options, and lifecycle follow this subject's live
-  contracts (partially superseded).
-- [ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md): bind before
-  submit, prepared views, and borrowed-thread isolation.
-
-### Observability and diagnostics
+### Design and maintenance
 
 | Document | Summary |
 |---|---|
-| [task-graph.md](task-graph.md) | Executor dependencies at admission, including the warning changes to ADRs 0016 and 0017. Read for recording, cycles and reports |
-| [task-identity.md](task-identity.md) | Unit and group-run identities (`TaskId`); read when minting or comparing task identities |
+| [First principles](first-principles.md) | Evaluate a new capability or mechanism |
+| [Proposal lifecycle](proposal-lifecycle.md) | Intake, landing, retirement and analysis drafts |
+| [Decision log](decision-log.md) | Deferred questions and proposal dispositions. Advisory only |
+| [Issue automation](issue-automation.md) | Triage, labels and unattended delivery |
 
-Related decisions:
-
-- [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md) removed workload declarations,
-  comparison, and low-CPU screening. [Earlier designs](decision-log.md#workload-screening).
-- [ADR 0017](../adr/0017-slf4j-core-logging.md) moved core logging from
-  [JUL](decision-log.md#jul-logging) to `slf4j-api` without a bundled provider. Reports carry
-  reliable diagnostics.
-
-### Cancellation and queues
-
-| Document | Summary |
-|---|---|
-| [cancellation-model.md](cancellation-model.md) | Navigation map of the cancellation layers (no rules); read first before changing any cancellation mechanism |
-| [cancellation-propagation.md](cancellation-propagation.md) | Guava cancellation-propagation mechanics `bind` relies on; read when wiring futures to tokens |
-| [sliding-window-refill.md](sliding-window-refill.md) | Event-driven sliding-window refill; read when changing batch windowing, refill threads, or abandonment |
-
-Related decisions:
-
-- [ADR 0013](../adr/0013-standalone-blocking-queues-artifact.md): the standalone artifact and
-  package boundary for general-purpose blocking queues.
-- [ADR 0015](../adr/0015-blocking-queues-standalone-repository.md): blocking-queues sources
-  moved out of this repository; queue sources, tests, and the [draining queue contract](https://github.com/monadrome/blocking-queues/blob/main/design/draining-queue-contract.md)
-  belong to the standalone repository.
-- [ADR 0018](../adr/0018-executor-owned-queue-admission.md) removes the core queue adapter
-  and dependency, including the queue warning described in [ADR 0017](../adr/0017-slf4j-core-logging.md).
-  The registered executor owns queue admission.
-- Retired ADRs (0003 automatic purge, 0004 abrupt-close, 0006 same-artifact release): their
-  conclusions and rejection reasons are in the Queues section of
-  [decision-log.md](decision-log.md); current rules follow execution-future-simplification,
-  the standalone repository's draining queue contract, and ADR 0013/0015 respectively.
-
-### Extension and wrapping
-
-| Document | Summary |
-|---|---|
-| [extension-and-wrapping.md](extension-and-wrapping.md) | The extension boundary and self-wrapping rules; read when wrapping executors, Callables, or context |
-| [interruption-contract.md](interruption-contract.md) | Interrupt-flag rules P1–P4 and per-role duties; read when code touches interruption or blocking waits |
-| [runner-interrupt-delivery.md](runner-interrupt-delivery.md) | The runner exit and cancel-interrupt handshake proof; read when changing runner exit or interrupt delivery |
-| [execution-future-simplification.md](execution-future-simplification.md) | Non-blocking execution phase queries and removed auto-purge; read when changing `phase()` or queue cleanup |
-
-### Repository process
-
-| Document | Summary |
-|---|---|
-| [issue-automation.md](issue-automation.md) | The optional issue triage and unattended runner; read when changing the runner, its labels, or its gates |
-| [proposal-lifecycle.md](proposal-lifecycle.md) | Proposal tracking, landing, and rejection; read when maintaining proposals or harvesting analysis drafts |
-
-Related decisions and engineering entries:
-
-- [ADR 0001](../adr/0001-layered-cartesian-concurrency-testing.md): layered Cartesian
-  concurrency testing. [ADR 0015](../adr/0015-blocking-queues-standalone-repository.md)
-  moves queue tests to the standalone repository. ADR 0016 supersedes the `TaskType` rules.
-- [ADR 0009](../adr/0009-comment-minimization-and-placement.md): comment retention and
-  placement principles; the implementation-note and local-proof placement parts are superseded
-  by ADR 0012.
-- [ADR 0011](../adr/0011-demo-and-verification-stay-on-junit-5.md): the JUnit major versions
-  and test-runtime boundaries of the root tests versus the demo/verification consumers.
-- [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md): the layering of call
-  contracts, implementation notes, and local correctness proofs.
-- Engineering rules and verification load by task: [root AGENTS.md](../AGENTS.md),
-  [demo/AGENTS.md](../demo/AGENTS.md), [PIT](../verification/pit.md),
-  [Lincheck](../verification/lincheck.md), [SpotBugs](../verification/spotbugs.md).
-
-### Design philosophy and decision records
-
-| Document | Summary |
-|---|---|
-| [first-principles.md](first-principles.md) | The project's axioms and evaluation criteria; read first when evaluating any new feature or concept |
-| [decision-log.md](decision-log.md) | Rejected, superseded, or harvested directions with reasons; read before reopening an old direction |
-| [docs/zh/design/philosophy.md](../docs/zh/design/philosophy.md) ([en](../docs/en/design/philosophy.md)) | The subtraction philosophy (published page); read when judging whether a feature fits the project |
-| [docs/zh/design/idea-graveyard.md](../docs/zh/design/idea-graveyard.md) ([en](../docs/en/design/idea-graveyard.md)) | Capabilities not provided, with alternatives (published page); read before introducing a feature |
+For package and queue ownership see [core](../core/AGENTS.md). For fixtures and
+test runtimes see [test design](../verification/testing.md). The
+[comment conventions](../contributing/conventions.md#comments) cover local proofs.
+For user-facing decisions see the [design review](../docs/en/design/philosophy.md)
+and [API trade-offs](../docs/en/design/idea-graveyard.md) in English or
+[Chinese](../docs/zh/design/idea-graveyard.md).
 
 ## In-flight proposals
 | Proposal | Summary |

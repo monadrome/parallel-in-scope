@@ -84,16 +84,6 @@ be inexpressible at the type level, not warned against in documentation.
 `par(...)` and `combine(...)` declarations. The rule that decides each type's fields is "Fields
 equal the consumption set" below.
 
-Queue admission belongs to the registered executor
-([ADR 0018](../adr/0018-executor-owned-queue-admission.md)). Batch, task and group options
-MUST NOT request or override queue admission. The batch window limits submitted, unfinished
-elements independently of the executor's queue. A handoff failure follows the
-[submission contract](task-group-submission.md#prepared-submission).
-
-> Note: the `runOnCallerThread` field once appeared in this table and was deleted before the
-> 0.3.0 release (rejection handling belongs to the executor's `RejectedExecutionHandler`); the
-> rest of this section's field division is unaffected.
-
 Group-level configuration is no longer an option type: the group name and timeout (or the
 inherit choice) are carried by the `ParRuntime.group(name, timeout)`/
 `ParRuntime.groupInheriting(name)` entries; close grace and request cancellation are carried by
@@ -165,31 +155,74 @@ any resolution result or execution behavior):
 separately at admission. The resolution entry and the three-parent decoupling semantics are in
 [lifecycle and state machine](task-group-lifecycle.md#decoupled-parents).
 
-#### 3.2.1 Admission diagnostics
+#### Queue admission <a id="queue-admission"></a>
 
-- Diagnostics MUST only log or enter reports; they MUST NOT fail a task, batch, or group, and
-  MUST NOT replace its result. Logs MUST be delivered on a runtime-owned thread; the admission
-  thread MUST NOT invoke log handlers: a handler throwing or blocking, the delivery executor
-  rejecting, or being unable to create a thread for delivery (including `OutOfMemoryError`)
-  must not affect admission — only that log record is lost. Records are delivered independently
-  and may appear out of admission order.
+The registered executor decides whether to queue, hand off or reject each command,
+including terminal combines. Batch, task and group options MUST NOT override that
+decision. The batch window bounds submitted, unfinished elements. A handoff
+failure follows the [submission contract](task-group-submission.md#prepared-submission).
 
-Rejected alternatives:
+Choose buffering or direct handoff when building the pool. This gives up per-unit
+buffering on a shared pool. A refusal flag would do nothing on ordinary queues.
+On a fixed pool with all workers started, refusing an offer can reject work even
+with an idle worker. Observing a free worker cannot reserve it. A queue cannot
+predict whether a waiting group will cancel a sibling. Pool owners can use
+[standalone queues](../core/AGENTS.md#queue-boundary) for capacity changes.
 
-- A workload label driving enqueue refusal (the former `CPU_BOUND`): a diagnostic label doubling
-  as a behavior switch — one wrong label corrupts both documentation and execution semantics,
-  making users afraid to declare casually.
-- A workload declaration on tasks and entries, compared at submission and screened by thread CPU
-  time: the comparison sees only deliberate declarations wired to the wrong pool and the screen
-  is an uncalibrated heuristic on the execution path; the reasons are in
-  [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md).
-- Catching a handler failure at the log call: a blocking or re-entrant handler would still hold
-  admission, so records are delivered off the admitting thread instead.
-- Strict ordering between records, or between records and a summary record: it would need a
-  serial delivery queue, and logs are best effort.
+Leave inline execution to the executor as well. A library fallback would run
+user code on unexpected threads and duplicate the rejection handler. Direct
+executors and caller-runs handlers still need
+[borrowed-thread isolation](interruption-contract.md#borrowed-thread-isolation).
+A caller-runs handler can silently discard work after shutdown.
 
-Historical source: `proposal:P0025` (`P0025-workload-fit-diagnostics`; the same-numbered
-`P0025-internal-cancellation-token` is a separate landed proposal).
+#### Admission diagnostics <a id="admission-diagnostics"></a>
+
+Diagnostics MUST NOT change admission, task results, cancellation or cleanup.
+Publish required information through reports or observations. Use the
+[executor dependency report](task-graph.md) for observed waits. Inferring
+starvation from a few samples costs a monitoring thread and can give false
+reassurance if sampling ends early. The application can monitor progress continuously.
+
+Applications can enforce pool purpose with distinct types and use a blocking-call
+detector in tests. Workload labels only catch known work wired to the wrong pool.
+They miss hidden JDBC, logging and RPC calls. Using a label to reject work turns
+misclassification into a failed request. CPU-time screening adds per-task timing
+and mistakes pauses or CPU quotas for blocking. Sampling adds uncertainty and
+opt-in checks miss unconfigured deployments. Revisit on missed incidents or a
+cheap, reliable signal that needs no per-environment calibration.
+
+The workload proposal used `proposal:P0025`, also used independently for
+the internal cancellation token.
+
+##### Logging <a id="logging"></a>
+
+Core uses `org.slf4j:slf4j-api` with no bundled provider. Use one
+`LoggerFactory.getLogger(Owner.class)` per class and the classic methods shared by
+1.7 and 2.x. Avoid fluent calls, markers and MDC. Keep stable categories and levels
+so applications can route failures, warnings and debug output independently.
+
+- Send runtime diagnostics, including TTL registration warnings and dependency
+  recording errors, through the runtime's announcements executor as assembled
+  messages. The admitting thread MUST NOT call a handler for these records.
+  Catching exceptions alone cannot isolate a blocking or reentrant handler.
+  Delivery can fail, even at thread creation, or arrive out of order. Lose only
+  the record. Strict ordering would require a serial queue.
+- Log failure paths such as late failures, hook failures and handoff errors on
+  the catching thread. Settle affected elements before logging a handoff
+  `Error`. Use `{}` arguments and guard expensive construction by log level.
+  Isolate backend exceptions. A blocking provider can still delay the logging thread.
+- The application selects, configures and aligns the provider. A missing or
+  incompatible provider can discard logs. Provider initialization failure can
+  prevent class initialization. Core MUST NOT configure a backend or switch to a
+  fallback based on lookup order. The JUL bridge used by core tests stays test-only,
+  so existing capture tests can assert mapped levels without maintaining a provider.
+
+SLF4J adds a transitive dependency but lets applications route records without a
+JUL bridge. Bundling a provider would choose for the whole application. A custom
+facade duplicates provider discovery and `System.Logger` requires Java 9.
+Reopen for a supported deployment blocked by the dependency, a newer Java baseline
+with a standard alternative, or structured events the reports and facade cannot
+express. Check provider absence, API versions, class loaders and delivery isolation.
 
 ### 3.3 Result types
 

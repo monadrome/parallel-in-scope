@@ -1,12 +1,12 @@
 # ADR 0005: GlobalPar executor binding and global management
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-08-22
 - Decision scope: GlobalPar executor topology, per-batch context, and cross-resource observation
 - Stability: stable
 - Category: core
 - Supersedes: None
-- Partially superseded by: [execution future simplification](../design/execution-future-simplification.md)
+- Superseded by: [current rule](../design/task-graph.md#executor-binding) and earlier partial changes in [execution future simplification](../design/execution-future-simplification.md)
   (the pool-level purge policy); the "Listener SPIs removed" entry in the
   [decision-log](../design/decision-log.md) (global listeners); [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md)
   (`TaskType` removed; rule 10)

@@ -1,12 +1,12 @@
 # ADR 0001: Layered Cartesian Concurrency Testing
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-07-26
 - Decision scope: Concurrency test architecture
 - Stability: stable
 - Category: non-core
 - Supersedes: None
-- Partially superseded by: [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md) (no workload
+- Superseded by: [current rule](../verification/testing.md#concurrency-cases) and earlier partial changes in [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md) (no workload
   declaration exists); [ADR 0015](0015-blocking-queues-standalone-repository.md) (queue tests
   live in the standalone repository)
 

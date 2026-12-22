@@ -23,8 +23,8 @@ already modifies.
 
 The sources listed under Precedence in [AGENTS.md](AGENTS.md) override every lens rule. Examples:
 the root package deliberately co-locates the public API with the package-private kernel, so
-"split into subpackages" is never a finding; `adr/0013-standalone-blocking-queues-artifact.md`
-closes the queue artifact boundary.
+a request to split those packages is out of scope. Respect the
+[standalone queue boundary](../core/AGENTS.md#queue-boundary) as well.
 
 ## R4 Findings are judgement calls with a cited rule and a concrete move
 

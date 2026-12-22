@@ -5,7 +5,8 @@ Java-specific bullets apply only to Java.
 
 ## Key Conventions
 
-- Java 8 APIs only in `core/src/main/java`.
+### Comments and Javadoc <a id="comments"></a>
+
 - Declaration Javadoc states the contract its reader can rely on: purpose,
   inputs and results, nullability, exceptions, concurrency, cancellation, and
   lifecycle. This includes internal declarations. Public Javadoc must make sense
@@ -22,8 +23,7 @@ Java-specific bullets apply only to Java.
 - Keep ordering, race, lifetime, and dependency proofs beside the statements
   they justify. In tests, preserve the reason for unusual setup or assertions.
   Keep durable decisions and cross-method invariants in the owning design
-  document or ADR. See [ADR 0012](../adr/0012-contract-and-implementation-comment-layers.md)
-  when choosing a layer.
+  document. A private protocol in public Javadoc can look like an API guarantee.
 - Write Javadoc and comments that make sense without following a reference.
   Replace pointers to repository Markdown files or numbered sections with the
   mechanism's name and its local effect. In Javadoc, link to Java symbols with
@@ -33,12 +33,17 @@ Java-specific bullets apply only to Java.
   or deleting a comment, preserve each distinct valid claim and correct claims
   that no longer match the code. Do not use comment count, density, or length
   as a deletion criterion or add mechanical gates for them. These rules apply
-  to library, tests, and demo.
+  to library, tests, and demo. A blanket ban can erase the reason two statements
+  must stay in order. A length limit cannot distinguish that proof from narration.
+
+### Language and Java conventions
+
+- Java 8 APIs only in `core/src/main/java`.
 - Use American English in code and prose, except the doubled-`l` family:
   `cancelled`, `cancelling`, `canceller`, `cancellable`, `signalling`, `labelled`.
   Respelled public members need changelog entries that name the replacement.
   Preserve third-party names and original spellings in dated records (released
-  changelogs, published migration guides, accepted ADRs).
+  changelogs and published migration guides).
 - For documentation language, including code/proper-name/historical exceptions and existing
   Chinese content, read Documentation Audiences in
   [documentation maintenance](documentation.md) before writing or editing that content.
@@ -72,8 +77,7 @@ Java-specific bullets apply only to Java.
   the immutable type instead. Apply this to new declarations and to existing ones
   whose signature or implementation changes, not Javadoc-only edits; changing an
   existing public signature follows the public API rules below.
-- Logging goes through SLF4J's classic API (`org.slf4j.Logger`, one
-  `LoggerFactory.getLogger(Owner.class)` per class); no fluent API, `Marker`, or `MDC`.
+- For logging, follow the [provider and delivery rules](../design/task-group-api-and-options.md#logging).
 - Runtime checks follow Guava's conditional-failure taxonomy: caller violations
   use `Preconditions.checkArgument` for arguments, `checkState` for state, and
   `checkNotNull` for nulls (prefer over `Objects.requireNonNull`); dependency and

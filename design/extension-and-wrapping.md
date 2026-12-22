@@ -420,7 +420,7 @@ and require the library to maintain TTL's cleanup protocol.
 |---|---|---|
 | INV-1 | The context layer sits outside all user code (I1) | Ordering assertions + context visible inside executions |
 | INV-2 | Replay takes effect inside task code's synchronous same-thread dynamic scope (I2) | In-execution context reads == submitting thread values; escape negative cases |
-| INV-3 | Precise restoration: success, exception, Error, interruption, rejection, and inline all restore the worker's original state | Single-thread pool running polluting/failing/successor tasks in sequence; interruption and inline paths with a pooled-path control ([ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md)) |
+| INV-3 | Precise restoration: success, exception, Error, interruption, rejection, and inline all restore the worker's original state | Single-thread pool running polluting/failing/successor tasks in sequence; interruption and inline paths with a pooled-path control ([borrowed-thread isolation](interruption-contract.md#borrowed-thread-isolation)) |
 | INV-4 | Independent snapshots: each prepare captures independently, never reused across tasks | Concurrent submissions with different context values |
 | INV-5 | Closed propagation set: only registered `TransmittableThreadLocal`s propagate | Registered/unregistered control tests |
 | INV-6 | Unique prepared-future identity: what is submitted to the executor is the instance prepare produced; the view returned to the caller wraps that instance from creation, identical inside and outside the window — no placeholders, no `bind` bridge | Spy executor reference-equality assertions |

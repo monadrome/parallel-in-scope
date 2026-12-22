@@ -141,6 +141,19 @@ registerAll(preparedTasks); // all futures simultaneously become the complete fr
 prepared.submitPrepared(executor); // executor.execute outside group lock
 ```
 
+The callable owns entry checks and context restoration. The prepared future
+owns cancellation, completion listeners and the execution claim. A callable
+alone cannot report settlement. A future alone cannot restore the worker's
+context. Keep the prepared execution reachable through the same view before
+handoff, even outside the window. Creating all views delays the first handoff
+but preserves input order and lets cancellation reach a task already running
+inline. A placeholder awaiting delegation misses that task.
+
+A distinct completion-service wrapper can remain queued after its inner future
+is cancelled. `CompletableFuture.cancel` cannot request interruption of the
+underlying runner. Submitting everything behind a semaphore would bound execution
+while still filling the executor queue.
+
 Must guarantee:
 
 - from creation, a member future is the same logical future that is registered, races for
@@ -202,11 +215,8 @@ batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic di
 
 ### 9.2 Must not reuse
 
-- `SlidingWindowSubmitter`: Group uses no sliding window and is not driven by a completion
-  queue either; (Batch's out-of-window placeholder was deleted with
-  [ADR 0007](../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md) — both sides are
-  now "the view wraps the prepared future from creation", so this no longer constitutes a
-  difference)
+- `SlidingWindowSubmitter` controls batch admission. Groups share the prepared
+  views but have no window or refill queue.
 - `TaskBatchResult`: Group is heterogeneous members and a fixed named set;
 - `Par.map(singletonList, ...)`: would introduce the wrong abstraction and unnecessary
   wrapping;
