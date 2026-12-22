@@ -142,21 +142,28 @@ proposals already identified in their contracts need no entry here.
 
 ## Finding a rule from an older reference <a id="former-records"></a>
 
-Older releases and audit reports refer to these records by number. Each title
-links to the current owner. For cancellation wiring also see the
-[bind protocol](cancellation-propagation.md#bind-protocol).
+Use the number from a release or audit report to find the current rule.
+For cancellation wiring see the [bind protocol](cancellation-propagation.md#bind-protocol).
+For the <a id="edit-link-policy"></a>[site edit link policy](../contributing/operations.md#site-migration)
+see release operations.
 
 | Former ADR | Date | Topic and current owner |
 |---|---|---|
-| 0002 | 2026-07-26 | [Separate Task Execution and Future Lifecycle Enhancement](task-group-submission.md#prepared-submission) |
-| 0007 | 2026-09-29 | [Bind Before Submit and Borrowed-Thread Isolation](interruption-contract.md#borrowed-thread-isolation) |
+| 0001 | 2026-07-26 | [Layered Cartesian Concurrency Testing](../verification/testing.md#concurrency-cases) |
+| 0002 | 2026-07-26 | <a id="prepared-task-submission-p0006"></a>[Separate Task Execution and Future Lifecycle Enhancement](task-group-submission.md#prepared-submission) |
+| 0003 | 2026-07-26 | [Cancelled-task purge](execution-future-simplification.md) |
+| 0004 | 2026-08-22 | [Queue shutdown and draining](https://github.com/monadrome/blocking-queues) |
 | 0005 | 2026-08-22 | [GlobalPar executor binding and global management](task-graph.md#executor-binding) |
+| 0006 | 2026-09-14 | [Queue artifact ownership](../core/AGENTS.md#queue-boundary) |
+| 0007 | 2026-09-29 | [Bind Before Submit and Borrowed-Thread Isolation](interruption-contract.md#borrowed-thread-isolation) |
+| 0008 | 2026-10-27 | <a id="workload-screening"></a>[Workload declarations](task-group-api-and-options.md#admission-diagnostics) |
+| 0009 | 2026-10-27 | [Comment Minimization and Placement](../contributing/conventions.md#comments) |
+| 0010 | 2026-10-30 | [Workload screening](task-group-api-and-options.md#admission-diagnostics) |
+| 0011 | 2026-10-31 | [Demo and verification consumer stay on JUnit 5 for Java 8](../verification/testing.md#test-runtimes) |
+| 0012 | 2026-10-31 | [Contract and Implementation Comment Layers](../contributing/conventions.md#comments) |
+| 0013 | 2026-11-07 | [Standalone publication of the general-purpose blocking queues](../core/AGENTS.md#queue-boundary) |
+| 0014 | 2026-11-08 | <a id="jul-logging"></a>[Logging backend](task-group-api-and-options.md#logging) |
+| 0015 | 2026-11-15 | [blocking-queues moves out of this repository](../core/AGENTS.md#queue-boundary) |
 | 0016 | 2026-11-24 | [Remove `TaskType` and workload-fit screening](task-group-api-and-options.md#admission-diagnostics) |
 | 0017 | 2026-12-05 | [Core logging goes through slf4j-api with no bundled provider](task-group-api-and-options.md#logging) |
 | 0018 | 2026-12-18 | [Leave queue admission to the registered executor](task-group-api-and-options.md#queue-admission) |
-| 0013 | 2026-11-07 | [Standalone publication of the general-purpose blocking queues](../core/AGENTS.md#queue-boundary) |
-| 0015 | 2026-11-15 | [blocking-queues moves out of this repository](../core/AGENTS.md#queue-boundary) |
-| 0001 | 2026-07-26 | [Layered Cartesian Concurrency Testing](../verification/testing.md#concurrency-cases) |
-| 0011 | 2026-10-31 | [Demo and verification consumer stay on JUnit 5 for Java 8](../verification/testing.md#test-runtimes) |
-| 0009 | 2026-10-27 | [Comment Minimization and Placement](../contributing/conventions.md#comments) |
-| 0012 | 2026-10-31 | [Contract and Implementation Comment Layers](../contributing/conventions.md#comments) |
