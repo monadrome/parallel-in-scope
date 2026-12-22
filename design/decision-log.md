@@ -131,7 +131,7 @@ proposals already identified in their contracts need no entry here.
 
 | Topic | Disposition |
 |---|---|
-| Batch reads · `proposal:P0007` | A fused pass regressed medium batches and failed reads in the original measurements. [Measure again](../verification/benchmarks/README.md#measurement-questions) before relying on that result. |
+| Batch reads · `proposal:P0007` | The original fused pass slowed medium batches and reads of failed results. [Measure again](../verification/benchmarks/README.md#measurement-questions) before relying on that result. |
 | Group values · `proposal:P0042` | Keep `valuesResult()` for non-throwing access to the stored cause and Guava adaptation. A throwing read requires a catch to recover that information. |
 | Source ownership · `proposal:P0031` | Closing returned values can double-close resources. See [adoption](task-group-adopted-futures.md#adoption-alternatives). |
 | Async suppliers · `proposal:P0032` | [Adoption](task-group-adopted-futures.md#adoption-alternatives) covers work that already started. A second declaration would need another executor and context policy. |

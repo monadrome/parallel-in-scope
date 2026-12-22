@@ -11,7 +11,7 @@ contracts, follow [first principles](first-principles.md) and the
 [proposal lifecycle](proposal-lifecycle.md). Flag decisions for the maintainer
 under the [delivery rules](../contributing/delivery.md).
 
-## Shared decisions
+## How to find a shared rule
 
 ### Invariant owners <a id="invariant-owners"></a>
 

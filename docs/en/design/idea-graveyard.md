@@ -23,7 +23,7 @@ preserve failures for `orThrow()` and honor deadlines, `cancelOn` and parent can
 ### Built-in retry
 
 Retries inside a batch element share one window slot. The scope sees
-only the final outcome. Let the application decide whether a request is safe to
+only the final outcome of the task. Let the application decide whether a request is safe to
 replay, which failures qualify and how much of the remaining budget to spend.
 Use a resilience library or retry inside the task. Preserve cancellation across attempts.
 

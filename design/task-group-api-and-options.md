@@ -158,9 +158,10 @@ separately at admission. The resolution entry and the three-parent decoupling se
 #### Queue admission <a id="queue-admission"></a>
 
 The registered executor decides whether to queue, hand off or reject each command,
-including terminal combines. Batch, task and group options MUST NOT override that
-decision. The batch window bounds submitted, unfinished elements. A handoff
-failure follows the [submission contract](task-group-submission.md#prepared-submission).
+including terminal combines. Batch, task and group options MUST NOT request
+or override queue admission, even with an advisory hint. The batch window
+bounds submitted, unfinished elements. A handoff failure follows the
+[submission contract](task-group-submission.md#prepared-submission).
 
 Choose buffering or direct handoff when building the pool. This gives up per-unit
 buffering on a shared pool. A refusal flag would do nothing on ordinary queues.
@@ -169,19 +170,28 @@ with an idle worker. Observing a free worker cannot reserve it. A queue cannot
 predict whether a waiting group will cancel a sibling. Pool owners can use
 [standalone queues](../core/AGENTS.md#queue-boundary) for capacity changes.
 
-Leave inline execution to the executor as well. A library fallback would run
-user code on unexpected threads and duplicate the rejection handler. Direct
-executors and caller-runs handlers still need
-[borrowed-thread isolation](interruption-contract.md#borrowed-thread-isolation).
-A caller-runs handler can silently discard work after shutdown.
+The library never retries rejected work inline. A fallback could run user
+code on an unexpected thread. An explicitly registered direct executor may
+run tasks inline. Ordinary tasks may also run inline under `CallerRunsPolicy`.
+Both paths require [borrowed-thread isolation](interruption-contract.md#borrowed-thread-isolation).
+After shutdown, that handler can silently discard a task.
+
+[Batch](batch-terminal-combine.md#combine-submission) and
+[group](task-group-terminal-combine.md#combine-inline-guard) terminal combines
+have a stricter rule. When a recognized `ThreadPoolExecutor` rejection handler
+runs the command on the submitting thread during submission, the combine body
+MUST NOT run. The result is `FAILED` with `SUBMISSION_REJECTED`. An explicitly
+registered direct executor remains valid.
 
 #### Admission diagnostics <a id="admission-diagnostics"></a>
 
 Diagnostics MUST NOT change admission, task results, cancellation or cleanup.
 Publish required information through reports or observations. Use the
-[executor dependency report](task-graph.md) for observed waits. Inferring
-starvation from a few samples costs a monitoring thread and can give false
-reassurance if sampling ends early. The application can monitor progress continuously.
+[executor dependency report](task-graph.md) to see the executors selected at
+admission. An edge can precede rejection or inline execution. A cycle cannot
+prove that threads blocked or that their waits overlapped. Inferring starvation
+from a few samples costs a monitoring thread and can give false reassurance
+if sampling ends early. The application can monitor progress continuously.
 
 Applications can enforce pool purpose with distinct types and use a blocking-call
 detector in tests. Workload labels only catch known work wired to the wrong pool.
