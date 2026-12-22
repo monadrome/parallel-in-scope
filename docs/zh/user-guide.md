@@ -172,6 +172,8 @@ TaskGroupResult<Page> result = global
 
 [Par.map](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java) 校验通过后，输入集合为 null 或空集合都无需执行。元素不能为 null，但映射函数**可以成功返回 null**。核心包用 JSpecify `@NullMarked` 默认声明非空，`@Nullable` 标记例外。注解供静态工具使用，不增加运行时检查。
 
+如果并发集合在批次接收输入时发生变化，实际复制到的元素数量决定可并行执行的任务数上限。复制耗时计入超时预算。若快照为空，`map` 成功返回空结果，不会监听 `cancelOn`，而 `mapAndCombine` 和 `raceK` 会拒绝该输入。`raceK` 还要求快照中至少有 `k` 个候选项。
+
 用 [ImmediateResult.fold](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ImmediateResult.java) 分别处理成功、失败和取消。仅看异常类型可能误判，例如任务主动抛出的 `CancellationException` 可能是业务失败。
 
 ```java

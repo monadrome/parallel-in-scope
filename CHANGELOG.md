@@ -34,6 +34,12 @@
   Run the [static checks](verification/static-policy.md) with the build JDK and the
   documentation dependencies. The library API is unchanged by these checks.
 
+### Fixed
+
+- Size the execution window of `map`, `mapAndCombine` and `raceK` from the copied inputs.
+  A concurrent size change could leave a nonempty batch waiting until its deadline.
+  An empty snapshot now follows the same rules as an initially empty collection.
+
 ### Breaking changes
 
 - Rename `ImmediateResult.failure()` to `throwable()`. Update calls and

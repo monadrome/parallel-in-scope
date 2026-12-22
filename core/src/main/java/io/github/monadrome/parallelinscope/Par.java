@@ -72,11 +72,12 @@ public final class Par {
      *
      * <p>The supplied elements are shallow-copied into an input-ordered snapshot before execution;
      * elements must be non-null. Callers must not mutate a non-concurrent collection while it is
-     * being copied. A {@code null} or empty collection returns an empty result without submitting
-     * work. When invoked within another scoped task, the child batch inherits cancellation and
-     * cannot outlive its parent's deadline. The selected executor never changes per call and is not
-     * owned by this {@code Par}. Once the owning {@link ParRuntime} is closed, this method throws
-     * {@link IllegalStateException} before submitting any task.
+     * being copied. The snapshot size limits parallelism. Null input, an empty collection or an
+     * empty snapshot returns an empty result without submitting work. When invoked within another
+     * scoped task, the child batch inherits cancellation and cannot outlive its parent's deadline.
+     * The selected executor never changes per call and is not owned by this {@code Par}. Once the
+     * owning {@link ParRuntime} is closed, this method throws {@link IllegalStateException} before
+     * submitting any task.
      *
      * <p>This call waits for all results, ignoring interruptions while waiting and restoring the
      * interrupt flag afterward. Interruption of this caller does not cancel the batch. Deadline,
@@ -185,12 +186,16 @@ public final class Par {
         MultiTaskContext parent =
                 MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
         if (elements == null || elements.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "mapAndCombine requires at least one element; use Par.map for an empty batch");
+            throw emptyCombineInput();
         }
         MultiTaskContext unit = admitUnit(options.spec(), elements.size(), parent);
         return executeCombined(
                 elements, item -> () -> function.apply(item), unit, options, combinePar, combiner, timing);
+    }
+
+    private static IllegalArgumentException emptyCombineInput() {
+        return new IllegalArgumentException(
+                "mapAndCombine requires at least one element; use Par.map for an empty batch");
     }
 
     /**
@@ -266,13 +271,14 @@ public final class Par {
             @Nullable ScopeTiming timing) {
         MultiTaskContext parent =
                 MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
-        MultiTaskContext unit = admitUnit(options.spec(), elements.size(), parent);
-        ImmutableList<T> list = snapshotInputs(elements, unit);
+        MultiTaskContext admission = admitUnit(options.spec(), elements.size(), parent);
+        ImmutableList<T> list = snapshotInputs(elements, admission);
         if (k > list.size()) {
-            unit.cancellationToken().cancel();
+            admission.cancellationToken().cancel();
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
+        MultiTaskContext unit = admission.forSnapshot(list.size(), options.parallelism(), this);
         runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
@@ -331,12 +337,17 @@ public final class Par {
     private <T, R, C> BatchCombinedResult<R, C> executeCombined(
             Collection<T> elements,
             Function<T, Callable<R>> callableMapper,
-            MultiTaskContext unit,
+            MultiTaskContext admission,
             BatchOptions options,
             Par combinePar,
             Combiner<List<@Nullable R>, C> combiner,
             @Nullable ScopeTiming timing) {
-        ImmutableList<T> list = snapshotInputs(elements, unit);
+        ImmutableList<T> list = snapshotInputs(elements, admission);
+        if (list.isEmpty()) {
+            admission.cancellationToken().cancel();
+            throw emptyCombineInput();
+        }
+        MultiTaskContext unit = admission.forSnapshot(list.size(), options.parallelism(), this);
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + 1);
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
                 .mapToObj(index -> TaskSubmissions.prepare(
@@ -530,9 +541,14 @@ public final class Par {
     private <T, R> TaskBatch<R> executeGlobal(
             Collection<T> elements,
             Function<T, Callable<R>> callableMapper,
-            MultiTaskContext unit,
+            MultiTaskContext admission,
             BatchOptions options) {
-        ImmutableList<T> list = snapshotInputs(elements, unit);
+        ImmutableList<T> list = snapshotInputs(elements, admission);
+        if (list.isEmpty()) {
+            admission.cancellationToken().cancel();
+            return emptyBatchResult();
+        }
+        MultiTaskContext unit = admission.forSnapshot(list.size(), options.parallelism(), this);
         runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())

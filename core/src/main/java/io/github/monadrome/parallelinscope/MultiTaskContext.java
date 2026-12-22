@@ -38,7 +38,7 @@ final class MultiTaskContext {
             TaskId.Unit unitId,
             String name,
             int taskCount,
-            int effectiveParallelism,
+            int requestedParallelism,
             @Nullable Par par,
             long deadlineNanos,
             CancellationToken cancellationToken,
@@ -46,13 +46,22 @@ final class MultiTaskContext {
         this.unitId = unitId;
         this.name = name;
         this.taskCount = taskCount;
-        this.effectiveParallelism = effectiveParallelism;
+        this.effectiveParallelism = Math.min(requestedParallelism, taskCount);
         this.executor = par == null ? null : par.executorRuntime().identity();
         ParRuntimeStats stats = par == null ? null : par.runtime().statistics;
         this.timingsEnabled = stats != null && stats.timingsEnabled();
         this.deadlineNanos = deadlineNanos;
         this.cancellationToken = cancellationToken;
         this.structuralParent = structuralParent;
+    }
+
+    /** Reuses the admission identity, deadline and token when a concurrent input changed size. */
+    MultiTaskContext forSnapshot(int count, int requestedParallelism, Par par) {
+        if (count == taskCount) {
+            return this;
+        }
+        return new MultiTaskContext(
+                unitId, name, count, requestedParallelism, par, deadlineNanos, cancellationToken, structuralParent);
     }
 
     /**
@@ -195,13 +204,12 @@ final class MultiTaskContext {
         Ticker domain = resolution.domain(cancellationParent);
         long resolutionTime = resolution.effectiveResolutionTimeNanos(domain);
         int requested = Validation.requirePositive(spec.requestedParallelism(), "requestedParallelism");
-        int effective = Math.min(requested, resolution.taskCount);
         long deadline = resolveDeadlineNanos(spec.timeout(), deadlineCeiling, resolutionTime);
         return new MultiTaskContext(
                 TaskId.unit(String.valueOf(UNIT_SEQUENCE.incrementAndGet())),
                 spec.name(),
                 resolution.taskCount,
-                effective,
+                requested,
                 resolution.par,
                 deadline,
                 new CancellationToken(cancellationParent, deadline, domain, resolution.timeoutScheduler),

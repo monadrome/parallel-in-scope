@@ -5,14 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
+import com.google.common.util.concurrent.ForwardingListenableFuture;
+import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -102,22 +104,7 @@ class BatchInputSnapshotTest {
             Par par = runtime.par(ParId.of("worker"));
             AtomicInteger executions = new AtomicInteger();
             BatchOptions options = BatchOptions.timeout("race-input", Duration.ofSeconds(5));
-            Collection<Integer> shrinking = new java.util.AbstractCollection<Integer>() {
-                @Override
-                public int size() {
-                    return 2;
-                }
-
-                @Override
-                public java.util.Iterator<Integer> iterator() {
-                    return Collections.singletonList(1).iterator();
-                }
-
-                @Override
-                public Object[] toArray() {
-                    return new Object[] {1};
-                }
-            };
+            Collection<Integer> shrinking = new ChangingInput(2, List.of(1));
 
             assertThatThrownBy(
                             () -> par.raceK(1, Arrays.asList(1, null), value -> executions.incrementAndGet(), options))
@@ -133,6 +120,153 @@ class BatchInputSnapshotTest {
             }
         } finally {
             executor.shutdownNow();
+        }
+    }
+
+    /** A collection may change between the admission checks and its atomic snapshot. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void anEmptySnapshotDoesNotSubscribeOrRunACombine(boolean combined) {
+        ExecutorService executor = MoreExecutors.newDirectExecutorService();
+        List<MultiTaskContext> admissions = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                        .register(ParId.of("worker"), executor)
+                        .build();
+                MockedStatic<MultiTaskContext> ignored = captureAdmissions(admissions)) {
+            Par par = runtime.par(ParId.of("worker"));
+            AtomicInteger calls = new AtomicInteger();
+            AtomicInteger registrations = new AtomicInteger();
+            ForwardingListenableFuture<Void> source =
+                    new ForwardingListenableFuture.SimpleForwardingListenableFuture<Void>(
+                            Futures.immediateVoidFuture()) {
+                        @Override
+                        public void addListener(Runnable listener, Executor delivery) {
+                            registrations.incrementAndGet();
+                            super.addListener(listener, delivery);
+                        }
+                    };
+            BatchOptions options =
+                    BatchOptions.timeout("empty", Duration.ofSeconds(5)).cancelOn(source);
+            Collection<Integer> input = new ChangingInput(1, List.of());
+            if (combined) {
+                assertThatThrownBy(() -> par.mapAndCombine(
+                                input,
+                                value -> calls.incrementAndGet(),
+                                options,
+                                par,
+                                values -> calls.incrementAndGet()))
+                        .isInstanceOf(IllegalArgumentException.class);
+            } else {
+                TaskBatchResult<Integer> result = par.map(input, value -> calls.incrementAndGet(), options);
+                assertThat(result.results()).isEmpty();
+                assertThat(result.termination().successful()).isTrue();
+            }
+            assertThat(registrations).hasValue(0);
+            assertThat(calls).hasValue(0);
+            assertThat(admissions).hasSize(1);
+            assertThat(admissions.get(0).cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** The window must use the copied count even when an earlier size read saw no work. */
+    @ParameterizedTest
+    @ValueSource(strings = {"map", "combine", "race"})
+    void nonemptySnapshotsAlwaysGetAnInitialSlot(String entry) {
+        ExecutorService executor = MoreExecutors.newDirectExecutorService();
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
+            Par par = runtime.par(ParId.of("worker"));
+            BatchOptions options = BatchOptions.timeout("grow", Duration.ofSeconds(2));
+            if (entry.equals("map")) {
+                assertThat(par.map(new ChangingInput(0, List.of(1)), i -> i, options)
+                                .valuesOrThrow())
+                        .containsExactly(1);
+            } else if (entry.equals("combine")) {
+                assertThat(par.mapAndCombine(
+                                        new ChangingInput(0, List.of(2)),
+                                        i -> i,
+                                        options,
+                                        par,
+                                        values -> verifyNotNull(values).get(0))
+                                .terminalValueOrThrow())
+                        .isEqualTo(2);
+            } else {
+                assertThat(par.raceK(1, new ChangingInput(0, List.of(3), 1), i -> i, options)
+                                .winnerValuesOrThrow())
+                        .containsExactly(3);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** Resizing uses the original admission and applies the requested limit to the copy. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 5})
+    void windowAndTaskMetadataFollowTheSnapshot(int estimate) {
+        ExecutorService executor = MoreExecutors.newDirectExecutorService();
+        List<MultiTaskContext> admissions = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                        .register(ParId.of("worker"), executor)
+                        .build();
+                MockedStatic<MultiTaskContext> ignored = captureAdmissions(admissions)) {
+            Par par = runtime.par(ParId.of("worker"));
+            BatchOptions options =
+                    BatchOptions.timeout("resize", Duration.ofSeconds(5)).parallelism(2);
+            List<MultiTaskContext> tasks = par.map(
+                            new ChangingInput(estimate, List.of(1, 2, 3)),
+                            value -> verifyNotNull(TaskExecutionContext.current())
+                                    .multiTaskContext(),
+                            options)
+                    .valuesOrThrow();
+            assertThat(admissions).hasSize(1);
+            MultiTaskContext admission = admissions.get(0);
+            assertThat(tasks).hasSize(3).allSatisfy(task -> {
+                assertThat(task.taskCount()).isEqualTo(3);
+                assertThat(task.effectiveParallelism()).isEqualTo(2);
+                assertThat(task.unitId()).isEqualTo(admission.unitId());
+                assertThat(task.cancellationToken()).isSameAs(admission.cancellationToken());
+                assertThat(task.deadlineNanos()).isEqualTo(admission.deadlineNanos());
+                assertThat(task.executor()).isSameAs(admission.executor());
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** Force a size change before copying without depending on thread scheduling. */
+    private static final class ChangingInput extends java.util.AbstractCollection<Integer> {
+        private final int estimate;
+        private final List<Integer> snapshot;
+        private final int[] earlier;
+        private int reads;
+
+        private ChangingInput(int estimate, List<Integer> snapshot, int... earlier) {
+            this.estimate = estimate;
+            this.snapshot = snapshot;
+            this.earlier = earlier;
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return false;
+        }
+
+        @Override
+        public int size() {
+            return reads < earlier.length ? earlier[reads++] : estimate;
+        }
+
+        @Override
+        public java.util.Iterator<Integer> iterator() {
+            return snapshot.iterator();
+        }
+
+        @Override
+        public Object[] toArray() {
+            return snapshot.toArray();
         }
     }
 

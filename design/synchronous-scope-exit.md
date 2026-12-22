@@ -258,6 +258,12 @@ unit's deadline budget; snapshot consistency under unsynchronized concurrent mod
 ordinary collection is not promised. Null collections and empty collections keep each entry
 point's existing rules; successful null results are unchanged; migration is in the 0.4 guide.
 
+After admission, the snapshot supplies the task count and caps the requested parallelism.
+A size change during copying preserves the original deadline and cancellation token. If the
+copy is empty, release the admission before registering any cancellation source. `map` returns
+an empty success, while `mapAndCombine` and `raceK` reject the input. A race also rejects a
+snapshot with fewer than `k` candidates.
+
 User code is `par.map(items, mapper, options).valuesOrThrow()` before and after; what is
 removed is the repeated traversal of sequential inputs and the cost of collecting the complete
 observation list early when only observation publication is awaited. No public entry is added.

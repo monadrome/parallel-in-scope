@@ -173,6 +173,8 @@ When a valid `runAll()` consumes the draft, the group takes responsibility for c
 
 For [Par.map](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java), null or empty input means no work after validation. Null elements are invalid. A mapper **can succeed with null**. JSpecify `@NullMarked` makes non-null the default in core and `@Nullable` marks exceptions for static tools. Neither enforces runtime checks.
 
+When a concurrent collection changes during admission, the copied elements determine how many tasks can run. Copying counts against the timeout. If the copy is empty, `map` succeeds without listening to `cancelOn`, and `mapAndCombine` and `raceK` reject the input. A race needs at least `k` candidates in the copy.
+
 Use [ImmediateResult.fold](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ImmediateResult.java) to choose separate policies for success, failure and cancellation. An exception’s type alone can mislead you. A task can throw `CancellationException` as a business failure.
 
 ```java
