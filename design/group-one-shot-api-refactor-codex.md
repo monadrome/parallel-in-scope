@@ -142,6 +142,18 @@ current thread is interrupted.
 
 ## 7. Trade-offs
 
+Reuse keys across runs. Keep task declarations local to one request. Saving
+a chain prefix or an immutable definition can retain request data through
+a `Callable`. A `Supplier<Callable<?>>` can capture the same objects. Neither
+an explicit input bag nor inspecting a lambda reliably rules out other captures.
+Resolving executor names on each run also delays configuration errors.
+
+A future exposed during declaration would precede the token, deadline and
+context. A placeholder would need rules for handoff, abandonment and invalid
+declarations that never reach admission. Revisit reusable declarations only
+for a concrete use case with a lifecycle that addresses both capture and
+admission. The application still owns the resources its tasks capture.
+
 A typed key keeps a result tied to its declaration. Untyped indexes can
 compile with the wrong type and fail far from the declaration. A tuple
 family requires new types for every arity and limits declarations in loops.
