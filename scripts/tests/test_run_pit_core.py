@@ -98,6 +98,12 @@ class BatchInventoryTest(unittest.TestCase):
 
     ROOT = SCRIPTS.parent / "core/src/main/java/io/github/monadrome/parallelinscope"
 
+    def class_names(self):
+        classes = {f"core.{p.stem}" for p in self.ROOT.glob("*.java") if p.name != "package-info.java"}
+        # Par is selected exactly, so its anonymous class needs an independent selector.
+        classes.add("core.Par$1")
+        return classes
+
     def batch_patterns(self):
         text = SCRIPT.read_text(encoding="utf-8")
         start = text.index("batch_classes()")
@@ -111,7 +117,7 @@ class BatchInventoryTest(unittest.TestCase):
         from fnmatch import fnmatchcase
 
         batches = self.batch_patterns()
-        classes = {f"core.{p.stem}" for p in self.ROOT.glob("*.java") if p.name != "package-info.java"}
+        classes = self.class_names()
         # An explicit nested selector can overlap an outer wildcard in another batch.
         classes.update(p.removesuffix("*") for patterns in batches.values() for p in patterns if "$" in p)
         for name in sorted(classes):
@@ -124,13 +130,12 @@ class BatchInventoryTest(unittest.TestCase):
     def test_every_pattern_names_an_existing_class(self):
         from fnmatch import fnmatchcase
 
-        classes = [p.stem for p in self.ROOT.glob("*.java")]
-        # Par$1 is Par's compiled anonymous class; it has no source file of its own.
+        classes = self.class_names()
         stale = [
             p
             for patterns in self.batch_patterns().values()
             for p in patterns
-            if p != "core.Par$1" and not any(fnmatchcase("core." + c, p.split("$")[0]) for c in classes)
+            if not any(fnmatchcase(c, p) for c in classes)
         ]
         self.assertEqual([], stale)
 
