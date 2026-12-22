@@ -23,6 +23,7 @@ python3 scripts/check-java-conventions.py  # new library-source convention viola
 python3 scripts/check-verification-integrity.py  # test weakening and verification-infrastructure protection; see verification/verification-integrity.md
 python3 scripts/process-metrics.py report  # read existing delivery records
 python3 scripts/process-metrics.py record --topic <topic> --route <route>  # only for an explicitly requested workflow evaluation
+python3 scripts/check-pit-inventory.py  # after mvn -pl core -am clean compile
 scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # default core PIT partition; archives XML, log, monitor, metadata; verify batch coverage of changed classes
 gh run list --commit <sha>            # one status check for the pushed commit if still working after about 20 minutes
 python3 scripts/watch-delivery-ci.py <sha>  # watch to completion only when requested
@@ -40,9 +41,9 @@ python3 -m unittest discover -s scripts -t scripts
 
 Core PIT partitions go through `scripts/run-pit-core.sh`, the durable default:
 it archives each batch's `mutations.xml`, `pit.log`, `process-monitor.log`, and
-`run-meta.txt` under `<archive-dir>/batch-<name>/`. Its batch patterns are
-fixed, so confirm they cover every changed class and fall back to explicit
-`targetClasses` otherwise. Procedure, durability, and dispositions:
+`run-meta.txt` under `<archive-dir>/batch-<name>/`. Use `scripts/run-pit-core.sh --list-batches`
+to inspect the selectors. The inventory check verifies the compiled classes
+against them. Confirm the actual mutation results in the XML. Procedure, durability, and dispositions:
 [PIT verification](../verification/pit.md).
 
 The current development line and its upstream ref are declared once in

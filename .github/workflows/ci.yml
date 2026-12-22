@@ -182,6 +182,9 @@ jobs:
       - name: Verify library bytecode targets Java 8
         run: python3 scripts/check-java-bytecode.py core/target/classes --release 8
 
+      - name: Check PIT batches against compiled core classes
+        run: python3 scripts/check-pit-inventory.py
+
       - name: Smoke-test the benchmarks against the library just installed
         run: |
           mvn -B -ntp -Pbenchmarks -pl verification/benchmarks spotless:check package

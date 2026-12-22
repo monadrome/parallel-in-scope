@@ -1,15 +1,20 @@
 """Tests for the core PIT audit runner."""
 
 import os
+import runpy
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 SCRIPT = SCRIPTS / "run-pit-core.sh"
+CHECKER = SCRIPTS / "check-pit-inventory.py"
+inventory = runpy.run_path(str(CHECKER))
+PACKAGE = inventory["PACKAGE"]
 
 
 class RunPitCoreTest(unittest.TestCase):
@@ -94,29 +99,17 @@ class RunPitCoreTest(unittest.TestCase):
 
 
 class BatchInventoryTest(unittest.TestCase):
-    """Each root-package production class belongs to exactly one A-E batch."""
+    """Fast source checks run even in a checkout without Maven output."""
 
-    ROOT = SCRIPTS.parent / "core/src/main/java/io/github/monadrome/parallelinscope"
+    ROOT = SCRIPTS.parent / "core/src/main/java" / PACKAGE.replace(".", "/")
 
     def class_names(self):
-        classes = {f"core.{p.stem}" for p in self.ROOT.glob("*.java") if p.name != "package-info.java"}
-        # Par is selected exactly, so its anonymous class needs an independent selector.
-        classes.add("core.Par$1")
-        return classes
-
-    def batch_patterns(self):
-        text = SCRIPT.read_text(encoding="utf-8")
-        start = text.index("batch_classes()")
-        function = text[start : text.index("\n}\n", start) + 2]
-        # Read PIT selectors with the runner's own quoting and batch boundaries.
-        command = 'package=core\n' + function + '\nfor batch in A B C D E; do batch_classes "$batch"; echo; done'
-        rows = subprocess.check_output(["bash", "-c", command], text=True).splitlines()
-        return {batch: row.split(",") for batch, row in zip("ABCDE", rows, strict=True)}
+        return {f"{PACKAGE}.{p.stem}" for p in self.ROOT.glob("*.java") if p.name != "package-info.java"}
 
     def test_every_root_package_class_is_in_a_batch(self):
         from fnmatch import fnmatchcase
 
-        batches = self.batch_patterns()
+        batches = inventory["batch_patterns"]()
         classes = self.class_names()
         # An explicit nested selector can overlap an outer wildcard in another batch.
         classes.update(p.removesuffix("*") for patterns in batches.values() for p in patterns if "$" in p)
@@ -133,11 +126,72 @@ class BatchInventoryTest(unittest.TestCase):
         classes = self.class_names()
         stale = [
             p
-            for patterns in self.batch_patterns().values()
+            for patterns in inventory["batch_patterns"]().values()
             for p in patterns
-            if not any(fnmatchcase(c, p) for c in classes)
+            # Only a clean compilation can establish which nested classes exist.
+            if not any(fnmatchcase(c, p.partition("$")[0]) for c in classes)
         ]
         self.assertEqual([], stale)
+
+
+class CompiledInventoryTest(unittest.TestCase):
+    """Exercise the CI command without a Maven build or mutation run."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.scripts = self.root / "scripts"
+        self.scripts.mkdir()
+        shutil.copy2(CHECKER, self.scripts)
+        self.classes = self.root / "core/target/classes" / PACKAGE.replace(".", "/")
+
+    def check(self, *names, last="Task"):
+        for name in names:
+            file = self.classes / f"{name}.class"
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        runner = self.scripts / SCRIPT.name
+        rows = [f"{batch} {PACKAGE}.{pattern}" for batch, pattern in
+                zip("ABCDE", ["Id*", "Token", "Group", f"Par,{PACKAGE}.Par$1", last], strict=True)]
+        runner.write_text("#!/bin/sh\n[ \"$1\" = --list-batches ] || exit 1\ncat <<'END'\n"
+                          + "\n".join(rows) + "\nEND\n", encoding="utf-8")
+        runner.chmod(0o755)
+        return subprocess.run([sys.executable, self.scripts / CHECKER.name], text=True, capture_output=True)
+
+    COMPLETE = ("Id", "Id$Nested", "Token", "Group", "Par", "Par$1", "Task")
+
+    def test_exact_and_prefix_selectors_ignore_metadata_and_subpackages(self):
+        result = self.check(*self.COMPLETE, "package-info", "sub/Unrelated")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("7 compiled", result.stdout)
+
+    def test_unassigned_anonymous_class(self):
+        result = self.check(*self.COMPLETE, "Par$2")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Par$2 has no PIT batch", result.stderr)
+
+    def test_overlapping_batches_and_stale_nested_selector(self):
+        result = self.check(*self.COMPLETE, last=f"Task,{PACKAGE}.Id$Nested,{PACKAGE}.Par$2")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Id$Nested belongs to multiple PIT batches A, E", result.stderr)
+        self.assertIn("Par$2 matches no compiled class", result.stderr)
+
+    def test_unsupported_pattern_cannot_pass_as_a_shell_glob(self):
+        result = self.check(*self.COMPLETE, last="Tas?")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("unsupported selector", result.stderr)
+
+    def test_two_matching_selectors_in_one_batch_have_one_owner(self):
+        result = self.check(*self.COMPLETE, last=f"Task,{PACKAGE}.Task*")
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_empty_inventory_is_a_failure(self):
+        for names in ((), ("package-info", "sub/Only")):
+            with self.subTest(names=names):
+                result = self.check(*names)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("clean compile", result.stderr)
 
 
 if __name__ == "__main__":
