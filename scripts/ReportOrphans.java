@@ -8,6 +8,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.stream.Collectors;
 import javax.lang.model.element.*;
+import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import javax.tools.*;
 
@@ -15,6 +16,7 @@ import javax.tools.*;
 final class ReportOrphans extends TreePathScanner<Void, Element> {
     private final Trees trees;
     private final Types types;
+    private final Elements elements;
     private final Map<Element, Set<Element>> edges = new HashMap<>();
     private final Map<Element, String> declarations = new HashMap<>();
     private final Set<Element> api = new HashSet<>();
@@ -24,6 +26,7 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
     private ReportOrphans(JavacTask task) {
         trees = Trees.instance(task);
         types = task.getTypes();
+        elements = task.getElements();
     }
 
     private void edge(Element from, Element to) {
@@ -36,15 +39,27 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
         return flags.contains(Modifier.PUBLIC) || flags.contains(Modifier.PROTECTED);
     }
 
+    private boolean overrides(Element symbol, TypeElement owner) {
+        if (!(symbol instanceof ExecutableElement method) || method.getModifiers().contains(Modifier.STATIC)
+                || method.getModifiers().contains(Modifier.PRIVATE)) return false;
+        for (var parent : types.directSupertypes(owner.asType())) {
+            for (var member : elements.getAllMembers((TypeElement) types.asElement(parent))) {
+                if (member instanceof ExecutableElement inherited && inherited.getKind() == ElementKind.METHOD
+                        && elements.overrides(method, inherited, owner)) return true;
+            }
+        }
+        return false;
+    }
+
     private void declare(Element symbol) {
         var unit = getCurrentPath().getCompilationUnit();
         long start = trees.getSourcePositions().getStartPosition(unit, getCurrentPath().getLeaf());
         declarations.put(symbol, unit.getSourceFile().getName() + ":" + unit.getLineMap().getLineNumber(start));
         Element owner = symbol.getEnclosingElement();
-        if (owner instanceof TypeElement) {
+        if (owner instanceof TypeElement type) {
             edge(symbol, owner);
             // Account for callbacks and inherited implementations even without a direct call.
-            if (exposed(symbol) || symbol.getAnnotation(Override.class) != null) edge(owner, symbol);
+            if (exposed(symbol) || overrides(symbol, type)) edge(owner, symbol);
         } else if (exposed(symbol)) {
             api.add(symbol);
         }
@@ -52,8 +67,9 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
 
     @Override public Void visitClass(ClassTree tree, Element caller) {
         var type = (TypeElement) trees.getElement(getCurrentPath());
-        if (testSource || type.getNestingKind() != NestingKind.TOP_LEVEL
-                && !declarations.containsKey(type.getEnclosingElement())) {
+        boolean namedMember = type.getNestingKind() == NestingKind.MEMBER
+                && declarations.containsKey(type.getEnclosingElement());
+        if (testSource || type.getNestingKind() != NestingKind.TOP_LEVEL && !namedMember) {
             return super.visitClass(tree, caller);
         }
         declare(type);

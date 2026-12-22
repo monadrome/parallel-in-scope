@@ -48,7 +48,7 @@ line, qualified type and erased method signatures.
 
 The report uses javac symbols because name searches confuse overloads, imports
 and comments. Public top-level types seed production reachability. Reachable
-owners retain public and protected members and explicit overrides. Each method
+owners retain public and protected members and compiler-resolved overrides. Each method
 retains its declaring type. Constructors, field initializers and local classes
 share the enclosing node. Test references seed a separate traversal, so even
 a cycle of helpers can lose its last production path. A declaration's use

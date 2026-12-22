@@ -79,6 +79,25 @@ class OrphanReportTest(unittest.TestCase):
         self.assertIn("[inventory, unreferenced] sample.Hidden#unused()", result.stdout)
         self.assertEqual(result.stdout.count("[inventory,"), 2)
 
+    def test_local_bodies_and_virtual_dispatch_without_override_annotation(self):
+        self.source(self.head, "Api", """
+            public class Api {
+                public void run() {
+                    class Local { void start() { Work.perform(); } void other() {} }
+                    new Local().start();
+                    new Runnable() { public void run() { Work.perform(); } }.run();
+                    Base action = new Child();
+                    action.invoke();
+                }
+            }
+            class Work { static void perform() {} }
+            abstract class Base { abstract void invoke(); }
+            class Child extends Base { void invoke() {} }
+        """)
+        result = self.report()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("[inventory,", result.stdout)
+
     def test_resolution_error_is_not_a_clean_report(self):
         self.source(self.head, "Broken", "class Broken { Unknown missing; }")
         result = self.report()
