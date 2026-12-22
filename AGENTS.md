@@ -115,7 +115,8 @@ Follow matching subject routes. Live contracts govern behavior. Proposals and an
 | Executable production, mutation-relevant tests/helpers, build/PIT configuration or PIT investigation | Read `verification/pit.md` before selecting scope or reporting completion |
 | SpotBugs | Read `verification/spotbugs.md` before selecting or running the audit |
 | User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; quickstart lives in `docs/{en,zh}/user-guide.md#quickstart` |
-| Demo/integrations | Their scoped `AGENTS.md`; integrations is standalone, outside root tests/CI |
+| Demo and integrations | Follow `demo/AGENTS.md` or `integrations/AGENTS.md`. The `integrations/` module sits outside the default Maven reactor. CI runs selected integration tests in `metrics-e2e`. |
+| Runtime metrics, `micrometer/` and `e2e/` | Read the [observability contract](design/task-group-observability%2Dand-verification.md) §§10.3–10.4 and follow [standalone setup and checks](contributing/commands.md#runtime-metrics). |
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
 | Planned release | [Release checks](contributing/operations.md#release-verification-questions) |
 | Site migration | [Migration deadline and comparison criteria](contributing/operations.md#site-migration) |

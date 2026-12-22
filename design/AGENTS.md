@@ -62,7 +62,7 @@ local effects, exceptions and related decisions.
 | [task-group-lifecycle.md](task-group-lifecycle.md) | Group state, three parents, TTL capture and runtime shutdown. Read for group convergence, parent resolution or service retention |
 | [task-group-submission.md](task-group-submission.md) | Freeze and uniform submission, rejection, the shared kernel; read when changing admission or handoff |
 | [task-group-cancellation.md](task-group-cancellation.md) | Group token topology, fail-fast, deadlines, members that skip bind, `originState()` attribution; read when changing group cancellation or timeouts |
-| [task-group-observability-and-verification.md](task-group-observability-and-verification.md) | Group observation snapshots, executor-wait rules, invariants; read when changing group observation or races |
+| [Task group observability and verification](task-group-observability%2Dand-verification.md) | Read for group observation, executor waits, race invariants, runtime result statistics, Micrometer bindings (§10.3) or optional timings (§10.4) |
 | [task-group-terminal-combine.md](task-group-terminal-combine.md) | The optional group terminal combine; read when changing combine gating, threads, or its inline guard |
 | [batch-race.md](batch-race.md) | `Par.raceK`: the first `k` successful batch elements win and unfinished work is interrupted without making the race a cancelled scope; read when changing the race decision, its token state, or its result |
 | [batch-terminal-combine.md](batch-terminal-combine.md) | `Par.mapAndCombine` combine invariants; read when changing the batch combine's lifecycle or attribution |

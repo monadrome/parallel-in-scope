@@ -7,7 +7,7 @@ skills are supplied by each contributor's workflow and are not part of this repo
 
 ```bash
 mvn test -Dtest='ClassName#methodName' # targeted test; replace class and method
-mvn test                              # all tests
+mvn test                              # default reactor tests
 mvn spotless:apply                    # format Java sources
 mvn spotless:check                    # verify formatting without writing; CI runs this
 mvn clean verify                      # tests + package checks; not a release build
@@ -34,9 +34,6 @@ python3 scripts/check-project-policy.py   # POM, workflow, site and verification
 python3 scripts/check-demo-articles.py    # links to supporting tests and retired claims
 BASE=$(git merge-base HEAD origin/dev/v0.7.0)
 python3 scripts/check-change-policy.py --base "$BASE"  # add --direct for direct agent delivery
-mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install  # prepare standalone module dependencies
-python3 scripts/report-orphans.py     # advisory inventory across Java modules
-python3 scripts/report-orphans.py --base "$BASE"  # new candidates only, optionally add --module core
 python3 scripts/check-adopt-compile-contract.py --base "$BASE"  # after core compile
 python3 -m unittest discover -s scripts -t scripts
 ```
@@ -54,3 +51,32 @@ checked with `python3 scripts/check-project-baseline.py`; update that manifest
 and all reported consumers together when the development line changes. A
 contributor's private workflow that hardcodes the development line keeps its own
 copy in sync.
+
+## Runtime metrics <a id="runtime-metrics"></a>
+
+From the repository root with JDK 25, install core and then the standalone Micrometer
+adapter. Both `integrations/` and `e2e/` resolve the adapter from the local Maven repository.
+
+```bash
+mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install
+mvn -B -ntp -f micrometer/pom.xml spotless:check clean install
+```
+
+To reproduce the [`metrics-e2e` CI job](../.github/workflows/ci.yml), continue with
+the selected Spring integration tests and the HTTP and Prometheus checks.
+
+```bash
+mvn -B -ntp -f integrations/pom.xml -Dtest=ParRuntimeMetricsTest,QuoteServiceTest clean test
+mvn -B -ntp -f e2e/pom.xml spotless:check clean test
+```
+
+## Java orphan report <a id="java-orphan-report"></a>
+
+Run the [two install commands](#runtime-metrics) first. The default report resolves
+the integration classpath. For core alone, use `--module core` and skip both installs.
+
+```bash
+python3 scripts/report-orphans.py     # advisory inventory across Java modules
+BASE=$(git merge-base HEAD origin/dev/v0.7.0)
+python3 scripts/report-orphans.py --base "$BASE"  # new candidates only
+```

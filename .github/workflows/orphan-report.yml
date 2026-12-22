@@ -30,8 +30,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Install the library for the standalone modules
-        run: mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install
+      - name: Install core and the Micrometer adapter for the standalone modules
+        run: |
+          mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install
+          mvn -B -ntp -f micrometer/pom.xml -Dmaven.test.skip=true install
       - name: Report new candidates on changes and the full inventory otherwise
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
