@@ -11,6 +11,11 @@ executor for its lifetime. Inject the chosen entry into the caller. Nested work
 selects its own entry and inherits cancellation and budget through the parent
 token. Keep per-call state off the entry.
 
+During construction, an identity map lets aliases share one executor binding.
+After construction, each entry in `ParRuntime.pars()` holds its binding. Tests
+can inspect those bindings directly without keeping extra lookup maps alive
+for the lifetime of the runtime.
+
 Rebuilding the topology costs more than updating a shared registry. It isolates
 registration and lookup across runtimes. The application still owns the supplied
 executors. Before shutting down a shared pool, coordinate with all its users.
