@@ -141,6 +141,11 @@ registerAll(preparedTasks); // all futures simultaneously become the complete fr
 prepared.submitPrepared(executor); // executor.execute outside group lock
 ```
 
+Pass the prepared future to `execute` on the executor as registered, including
+any caller-supplied wrapper. The future already supports listeners. Unwrap a TTL
+executor only to inspect capabilities. Submitting to the underlying pool would
+bypass the wrapper's execution behavior.
+
 The callable owns entry checks and context restoration. The prepared future
 owns cancellation, completion listeners and the execution claim. A callable
 alone cannot report settlement. A future alone cannot restore the worker's

@@ -19,7 +19,8 @@ runtimes free to submit work to the same pool.
 
 Per-call names and implicit routing conflate lookup, identity and workload.
 Two blocking clients can need separate pools. The runtime owns cross-entry
-observations. A listening adapter is a submission detail. Reflective unwrapping
+observations. [Prepared submission](task-group-submission.md#prepared-submission)
+uses the registered executor, including its wrapper. Reflective unwrapping
 cannot reliably establish identity through arbitrary decorators.
 
 Keep the runtime in application-owned state. A static installation slot would
