@@ -50,7 +50,8 @@ tests and migration paths before recommending or implementing. Existing usage in
 
 Select checks for the planned change, then verify the choice against the whole committed
 range. Trace affected callers, shared mechanisms and test evidence. Apply all matching rows.
-The strongest scope wins. Use full verification for unclassified code or uncertain impact.
+The strongest scope wins. Use full verification for high-risk executable changes (including
+destructive tooling), unclassified code or uncertain impact.
 A small diff can change a shared protocol. File count and private visibility alone cannot
 justify narrower checks.
 
@@ -59,7 +60,7 @@ justify narrower checks.
 | Documentation, site, comments or non-executable formatting | Documentation | Check the diff, references and cited commands against their sources. Run `python3 scripts/check-doc-refs.py` and applicable documentation checks. Build the site for site changes. Walk through affected routes for governance edits. |
 | Isolated tooling, standalone module, advisory job setup or additive test | Focused | Run affected tests and exercise the changed command or job with its real prerequisites. Include affected consumers. |
 | Behavior-preserving internal code with bounded callers | Focused | Run tests covering the changed paths, callers and boundary cases. Explain why results, errors, ordering and shared state are unchanged. |
-| Library behavior, public API, runtime contract, shared mechanism, concurrency, security, build or dependency change | Full | Run the complete local suite below. Build and dependency changes also require `python3 scripts/check-dependency-updates.py`. |
+| Library behavior, public API, runtime contract, shared mechanism, concurrency, security, project build configuration or dependency declaration change | Full | Run the complete local suite below. Project build and dependency changes also require `python3 scripts/check-dependency-updates.py`. |
 | Weakened or replaced test evidence, changes to executable verification gates, or a required contract-derived run | Full | Exercise affected gates, including their failure paths when enforcement changes. |
 
 When only the documentation row applies, skip Java tests and formatting. Governance and workflow
@@ -73,8 +74,9 @@ code will bypass PR checks, including direct core delivery with `ff`.
 - Summing the same counters in the same order can use `mvn -pl core -Dtest=ParRuntimeStatsTest test`
   when the read and update semantics are unchanged. A change to visibility or sampling order
   requires full verification, even in a private helper.
-- For a missing adapter in the advisory orphan report, start without project snapshots and
-  run both report modes. A change to a required CI gate takes the full route.
+- Installing an existing adapter for an advisory job leaves project build inputs unchanged.
+  For the orphan report, start without project snapshots and run both report modes.
+  Changing a dependency declaration or a required CI gate takes the full route.
 
 **Full verification** runs every locally reproducible CI/CD job on the committed tree.
 Include the full Maven suite (`mvn test` or the equivalent CI build), hidden regression job,
@@ -86,7 +88,8 @@ For the hidden job follow [hidden recovery](#hidden-contract-recovery).
 - For a reproducible defect, reproduce it first, fix the cause and add a regression.
   Temporarily revert only the fix, verify the regression fails, restore the fix and verify it passes.
 - For concurrency changes, state invariants and interleavings and test each affected race
-  with shared fixtures. Run `python3 scripts/check-race-claims.py` for registered claims.
+  with shared fixtures. Add or update tests for cancellation, context propagation, executor
+  binding and queue changes. Run `python3 scripts/check-race-claims.py` for registered claims.
 - For public API, documented contracts (including governance), new mechanisms and concurrency,
   decide [contract-derived verification](#contract-derived-verification) before the initial commit.
 - For Java code changes, format sources with `mvn spotless:apply` in the affected module and check formatting.
@@ -158,7 +161,10 @@ Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes
 
 ## Review <a id="review"></a>
 
-After the initial commit, run one refactoring review for code before independent review.
+After the initial commit, review the complete committed range. This timing applies to
+independent and adversarial review, including governance and documentation changes.
+
+For code, run one refactoring review before independent review.
 `refactoring-review/AGENTS.md` and `config.json` define applicability,
 detector scope and reporting. Land accepted refactors separately as `refactor:` commits with
 unchanged test assertions. These commits do not trigger another refactoring pass.
