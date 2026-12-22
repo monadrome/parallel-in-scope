@@ -818,8 +818,9 @@ class ParRuntimeTest {
             assertThat(global.find(ParId.of("one"))).contains(global.par(ParId.of("one")));
             assertThat(global.find(ParId.of("missing"))).isEmpty();
             assertThat(global.pars()).containsOnlyKeys(ParId.of("one"));
-            assertThat(global.runtimes()).containsOnlyKeys(ParId.of("one"));
-            assertThat(global.runtimesByIdentity()).hasSize(1);
+            Par entry = global.par(ParId.of("one"));
+            assertThat(global.pars().get(ParId.of("one"))).isSameAs(entry);
+            assertThat(entry.executorRuntime().submissionExecutor()).isSameAs(executor);
             assertThatThrownBy(() -> global.pars().clear()).isInstanceOf(UnsupportedOperationException.class);
         } finally {
             executor.shutdownNow();

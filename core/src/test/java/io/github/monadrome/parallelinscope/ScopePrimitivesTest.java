@@ -75,8 +75,9 @@ class ScopePrimitivesTest {
                 .build();
         try {
             assertThat(global.pars().keySet()).containsExactly(ParId.of(" db "), ParId.of("db"));
-            assertThat(global.runtimes().keySet()).containsExactly(ParId.of(" db "), ParId.of("db"));
-            assertThat(global.runtimesByIdentity().keySet()).containsExactly(new ExecutorIdentity(io));
+            ExecutorRuntime binding = global.par(ParId.of(" db ")).executorRuntime();
+            assertThat(global.par(ParId.of("db")).executorRuntime()).isSameAs(binding);
+            assertThat(binding.identity().suppliedExecutor()).isSameAs(io);
             assertThat(global.par(ParId.of(" db "))).isNotSameAs(global.par(ParId.of("db")));
             assertThat(global.par(ParId.of(" db ")).id()).isEqualTo(ParId.of(" db "));
             assertThatThrownBy(() -> global.par(null)).isInstanceOf(NullPointerException.class);
@@ -210,8 +211,8 @@ class ScopePrimitivesTest {
             assertThat(runtimeA).isNotSameAs(runtimeB);
             assertThat(runtimeA.submissionExecutor()).isSameAs(poolA);
             assertThat(runtimeB.submissionExecutor()).isSameAs(poolB);
-            assertThat(global.runtimesByIdentity().keySet())
-                    .contains(new ExecutorIdentity(poolA), new ExecutorIdentity(poolB));
+            assertThat(runtimeA.identity()).isEqualTo(new ExecutorIdentity(poolA));
+            assertThat(runtimeB.identity()).isEqualTo(new ExecutorIdentity(poolB));
         } finally {
             poolA.shutdownNow();
             poolB.shutdownNow();
