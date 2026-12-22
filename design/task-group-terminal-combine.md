@@ -306,6 +306,8 @@ the guard checks whether `run()` entered on the thread still inside the
 corresponding `execute()` call. If so, the combine body MUST NOT run.
 A saturated pool using `CallerRunsPolicy` can take this path without throwing.
 An override of `execute()` can do the same without invoking a rejection handler.
+When diagnosing this failure, check the handoff itself. The exception message
+can mention saturation even when an override ran the command directly.
 
 The guard attempts to settle the combine future. If the rejection wins,
 the terminal result is `FAILED` with `SUBMISSION_REJECTED`. If cancellation
