@@ -200,6 +200,42 @@ class CollectionTest(unittest.TestCase):
             self.assertEqual(standalone, versions["verification", f"org.example:{artifact}"])
             self.assertEqual(inherited, versions["core", f"org.example:{artifact}"])
 
+    def test_a_direct_override_does_not_hide_a_different_transitive_pin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = make_root(Path(temporary))
+            pom = root / "pom.xml"
+            pom.write_text(
+                pom.read_text(encoding="utf-8").replace(
+                    "<artifactId>managed</artifactId>\n        </dependency>",
+                    "<artifactId>managed</artifactId><version>2.0</version></dependency>",
+                ),
+                encoding="utf-8",
+            )
+            items = updates.collect_maven(root, timeout=1, offline=True)
+        self.assertCountEqual(
+            ["1.2.3", "2.0"], [item.current for item in items if item.component == "org.example:managed"]
+        )
+
+    def test_shared_metadata_and_failures_are_fetched_once_per_audit(self):
+        metadata = (FIXTURES / "maven-metadata.xml").read_bytes()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = make_root(Path(temporary))
+            (root / "demo/pom.xml").write_text(
+                "<project><dependencies><dependency><groupId>com.google.guava</groupId>"
+                "<artifactId>guava</artifactId><version>33.0.0-android</version>"
+                "</dependency></dependencies></project>", encoding="utf-8",
+            )
+            for failure in (TimeoutError("timeout"), None):
+                with mock.patch.object(updates, "fetch", return_value=metadata, side_effect=failure) as fetch:
+                    items = updates.collect_maven(root, timeout=1, offline=False)
+                guava = [item for item in items if item.component == "com.google.guava:guava"]
+                self.assertEqual(len(guava), 2)
+                self.assertEqual(1, fetch.call_args_list.count(mock.call(guava[0].source, 1)))
+                if failure:
+                    self.assertEqual(["unknown", "unknown"], [item.status for item in guava])
+                else:
+                    self.assertEqual(["34.0.0-jre", "34.0.0-android"], [item.latest for item in guava])
+
     def test_collect_maven_dedupes_managed_plugin(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = make_root(Path(temporary))
