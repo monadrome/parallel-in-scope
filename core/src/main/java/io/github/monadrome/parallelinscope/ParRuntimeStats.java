@@ -349,7 +349,11 @@ public final class ParRuntimeStats {
         }
     }
 
-    /** Paired samples from started tasks with an observation available at result freeze. */
+    /**
+     * Paired wait and execution samples for started tasks observed at result freeze.
+     * {@link #untimed()} counts the remaining positions, distinguishing known non-starts
+     * from missing observations.
+     */
     public static final class TaskTimings {
         private final Timer waitDuration = new Timer();
         private final Timer executionDuration = new Timer();
