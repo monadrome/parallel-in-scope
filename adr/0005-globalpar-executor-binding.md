@@ -11,6 +11,11 @@
   [decision-log](../design/decision-log.md) (global listeners); [ADR 0016](0016-remove-tasktype-and-workload-fit-screening.md)
   (`TaskType` removed; rule 10)
 
+> Note (2026-12-22): The [prepared task](../design/decision-log.md#prepared-task-submission-p0006)
+> now supplies the listenable future itself. The runtime uses the registered executor
+> directly, including any caller-provided wrapper. The optional adapter in rule 5
+> and the migration advice below describe the original implementation.
+
 > Note (2026-10-27): `GlobalPar` is now named `ParRuntime` (v0.3.0); the assembly boundary's string
 > name is now the typed `ParId`; the per-call input is now `BatchOptions`/`TaskOptions`. This
 > document's `GlobalExecutionPolicy`, `BatchExecutionContext`, and `ThreadRelay` are design shapes

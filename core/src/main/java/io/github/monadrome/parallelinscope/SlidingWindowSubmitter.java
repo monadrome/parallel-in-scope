@@ -6,11 +6,11 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
-import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -38,13 +38,13 @@ final class SlidingWindowSubmitter<V> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SlidingWindowSubmitter.class);
 
-    private final ListeningExecutorService pool;
+    private final Executor pool;
     private final MultiTaskContext unit;
     private final ExecutionExitTracker executionExit;
     private final @Nullable Duration closeGrace;
 
     /** Creates a submitter for the new immutable multi-task unit. */
-    SlidingWindowSubmitter(ListeningExecutorService pool, MultiTaskContext unit) {
+    SlidingWindowSubmitter(Executor pool, MultiTaskContext unit) {
         this(pool, unit, ExecutionExitTracker.empty(), null);
     }
 
@@ -54,10 +54,7 @@ final class SlidingWindowSubmitter<V> {
      * prepared task before {@link #submitAll(List, List)} runs.
      */
     SlidingWindowSubmitter(
-            ListeningExecutorService pool,
-            MultiTaskContext unit,
-            ExecutionExitTracker executionExit,
-            @Nullable Duration closeGrace) {
+            Executor pool, MultiTaskContext unit, ExecutionExitTracker executionExit, @Nullable Duration closeGrace) {
         this.unit = Objects.requireNonNull(unit, "unit cannot be null");
         this.executionExit = checkNotNull(executionExit, "executionExit cannot be null");
         this.closeGrace = closeGrace;
