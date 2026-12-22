@@ -24,6 +24,10 @@ Java-specific bullets apply only to Java.
   they justify. In tests, preserve the reason for unusual setup or assertions.
   Keep durable decisions and cross-method invariants in the owning design
   document. A private protocol in public Javadoc can look like an API guarantee.
+- Keep test comment cleanup separate from fixture, helper and synchronization
+  changes. Preserve the controlled interleaving. Verify a change to a gate or
+  sleep independently. Check negative assertions against what the code can
+  actually emit and what neighboring assertions cover.
 - Write Javadoc and comments that make sense without following a reference.
   Replace pointers to repository Markdown files or numbered sections with the
   mechanism's name and its local effect. In Javadoc, link to Java symbols with

@@ -20,6 +20,12 @@
 
 ### Changed
 
+- Contributor documentation now groups contracts and trade-offs by
+  [topic](design/AGENTS.md). The standalone ADR files have been retired.
+  Use the [old record lookup](design/decision-log.md#former-records) to
+  update bookmarks. Record new decisions beside their rules, following
+  [documentation maintenance](contributing/documentation.md). Library usage is unchanged.
+
 - For failure and cancellation, `ImmediateResult.valueOrThrow()` and both `asFuture().get`
   overloads now use only the throwable's class name as the `ExecutionException` message.
   This preserves the original cause even if its `toString()` throws. Read `getCause()`

@@ -236,6 +236,12 @@ Completion of `futureToken` revokes the timer so the scheduler cannot retain the
 until expiry. [Checkpoints and blocking waits](interruption-contract.md#checkpoint-waits)
 can enforce expiry independently, even on an unbound token.
 
+The runtime MUST dispatch timeout actions off the timer thread. A blocked
+callback or [diagnostic handler](task-group-api-and-options.md#logging) MUST NOT
+exhaust the workers available to cancel unrelated scopes. A fixed pool shared
+by these actions could stall every later timeout. The runtime accepts the cost
+of additional workers when actions block.
+
 - MUST: a child token inherits its parent's clock (enforced by the constructor); one token tree
   shares one clock domain; only a root token accepts an explicit `Ticker`.
   Production uses the system clock and tests may inject a manual clock.

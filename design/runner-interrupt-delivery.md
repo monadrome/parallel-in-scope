@@ -4,6 +4,9 @@
 > handshake: the failure it removes, the protocol, and the volatile-ordering proof. The normative
 > MUST/MUST NOT items live in the [interruption contract](interruption-contract.md#cancel-interrupt-delivery).
 
+Open the [interleaving stepper](runner-interrupt-explainer.html) in a browser
+to compare what the runner and the cancelling thread observe at each step.
+
 ## Failure and user behavior
 
 This record reproduces the failure through the internal single-task submission path

@@ -49,7 +49,8 @@ Java 8 的 `CompletableFuture.allOf` 能等所有请求结束。`orTimeout` 到 
 `bind()` 接好执行 future、提交循环、截止时间和失败处理后，滑动窗口才放行前 10 个。
 每完成一个，就有一个空位。窗口外的任务已经能被取消，却还没占用线程池队列。
 
-`map` 等所有结果确定，尝试有界清理，然后返回冻结的 `ImmediateResult`。
+`map` 等所有结果确定，尝试有界清理，然后返回 `TaskBatchResult`。
+其中的 `results()` 按输入顺序保存每项冻结的 `ImmediateResult`。
 `unexitedExecutions()` 提醒我们，结果已经取消的任务，代码仍可能在运行。
 
 ## 失败和取消分开统计

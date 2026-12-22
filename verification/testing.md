@@ -11,7 +11,9 @@ incompatibilities. Reconsider the split only with a decision to drop Java 8 veri
 
 ## Concurrency cases <a id="concurrency-cases"></a>
 
-Start with the claim and the observations needed to prove it. For example, to test
+Collect independent evidence for every observation a claim requires. A future
+claiming `run()` does not establish that the body entered, and cancellation
+does not establish exit. For example, to test
 cancellation before execution, capture the command, cancel before it can claim the
 execution, then let it run and check that the body never enters. To claim removal
 from the queue, inspect the queue independently. A cancelled future can still be there.
@@ -33,12 +35,15 @@ during cooperative and non-cooperative execution and against completion. Invalid
 timeouts belong in option validation. Cover propagation through nesting, siblings
 and admission, with direct future cancellation as a separate case.
 
-Use a local JUnit `@MethodSource` or `@TestFactory`. Put only axes and expected
-invariants in cases. Include all axes in names and failure messages. Review the cost
-of each new axis. Pairwise sampling is suitable for large products after filtering.
+Build shared race topologies in `PreparedStates` as described in the
+[race registry](race-claims/README.md). Use a local JUnit `@MethodSource` or
+`@TestFactory`. Put only axes and expected invariants in cases. Include all
+axes in names and failure messages. Review the cost of each new axis.
+Pairwise sampling is suitable for large products after filtering.
 Isolated examples hide missing combinations, while a global product spends time on
-unreachable states. Share fixtures before considering a test language. Revisit
-generation if duplication, CI cost, a model checker or changed lifecycles warrant it.
+unreachable states. Introduce a test language only if concrete duplication
+requires one. Revisit generation if duplication, CI cost, a model checker or
+changed lifecycles warrant it.
 
 ### Control the interleaving
 
@@ -48,12 +53,12 @@ generation if duplication, CI cost, a model checker or changed lifecycles warran
 - Bound waits for safety. Use latches, captured commands and release gates to prove
   preconditions before observing a real timer. Never use sleep to create a race
   or a transient `Thread.State` as the sole oracle.
-- For simultaneous starts, assert the allowed outcomes and their invariants.
+- Race tests must use a controlled simultaneous start. Assert that the outcome
+  belongs to the allowed set and check the invariants for every possible winner.
   Observe interruption at a controlled cooperative or interruptible point and
   confirm exit independently. Stress runs can supplement deterministic cases.
   Test queue condition races in the [queue project](../core/AGENTS.md#queue-boundary).
-- Follow the [race registry](race-claims/README.md) for ordering claims.
-  During diagnostic work, keep production unchanged and retain a minimal contract
+- During diagnostic work, keep production unchanged and retain a minimal contract
   reproduction. Report expected and observed results, impact and source evidence.
   If a known defect would keep the suite red, document the precise reason for
   disabling the new reproduction and follow [verification integrity](verification-integrity.md).

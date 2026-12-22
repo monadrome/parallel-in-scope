@@ -193,8 +193,8 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   depending on executions and sliding-window throttling; a list of futures has neither a
   mappable execution nor a throttleable submission. For a dynamic number of inputs, loop the
   adoptions and read by the saved keys.
-- **Returning an async handle or chaining orchestration on futures**: violates the synchronous
-  exit and idea-graveyard's orchestration rejection; results stay frozen `TaskGroupResult`s.
+- **Async handles and [chaining](../docs/en/design/idea-graveyard.md#composition)**
+  would let work escape the scope. Keep synchronous exit and frozen `TaskGroupResult`s.
 - **The group closing arbitrary sources' return values**: this requires the group to understand
   external resource lifetimes and risks closing a value twice. The recipient
   owns the value. A `ClosingFuture` pipeline closes only registered resources,

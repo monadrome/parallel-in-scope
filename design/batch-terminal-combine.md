@@ -47,7 +47,7 @@ the batch combine's mechanism invariants.
 - MUST NOT: combinePar must not belong to another ParRuntime (rejected at declaration); the
   batch's existing `Par.map` behavior is unchanged.
 
-## Submission and attribution
+## Submission and attribution <a id="combine-submission"></a>
 
 - The submitting thread is the converging thread (the last element's completion-callback
   thread, or the submitting thread under inline execution); for a ThreadPoolExecutor-backed

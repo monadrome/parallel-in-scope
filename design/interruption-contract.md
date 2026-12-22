@@ -265,12 +265,16 @@ registered on an already-cancelled or already-expired scope MUST run at once on 
 thread and the call MUST return normally. Abort failures MUST be logged at `DEBUG` and MUST NOT
 change results.
 
-Rejected: time slicing (waiting in short slices and checking the token between them) — many
-details to keep right (slice size, wakeup cost, condition semantics across slices) and latency
-fixed by a constant instead of by the event; a timed adapter throwing when the deadline was the
-shorter term — a second exit path at every timed call site, while the next checkpoint already
-reports the cancellation; removing the engine's cancellation interrupt — deferred, a separate
-decision the windows make self-contained.
+Polling introduces wakeups and makes responsiveness depend on the slice size.
+A timed adapter already has a timeout result. Throwing when the deadline was
+shorter would add another exit path, and the next checkpoint already reports
+cancellation. Removing the engine's cancellation interrupt remains a separate
+decision.
+
+Keep the abort hook synchronous for prompt delivery. `AutoCloseable` accepts
+checked close failures. A parallel `Runnable` overload would make no-argument
+lambdas ambiguous. Running the hook immediately for an already-cancelled
+scope gives the same outcome as a racing commit.
 
 ## 3. Per-role rules <a id="per-role-rules"></a>
 
@@ -528,15 +532,6 @@ Consequence: with two already-completed futures and the calling thread's interru
 **Rule: in this library, always use `Futures.getDone` for futures known to be complete; `get()`
 is forbidden.** `getDone` goes through `getUninterruptibly` internally, whose retry loop
 restores the flag before returning, so the conclusion is correct and no signal is lost.
-
-### Checkpoint trade-offs
-
-A per-call interrupt window wakes blocked operations on a cancellation event.
-Periodic polling makes responsiveness depend on a slice size and complicates
-condition waits. Keep the abort hook synchronous for prompt delivery.
-`AutoCloseable` accepts checked close failures directly. A parallel `Runnable`
-overload would make no-argument lambdas ambiguous. Running an already-cancelled
-registration immediately gives the same outcome as a racing commit.
 
 ## 6. Regression checks
 

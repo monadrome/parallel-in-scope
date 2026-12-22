@@ -83,11 +83,17 @@ failure mode and migration requirements.
 - Link directly to a section with a Markdown link and an explicit heading
   anchor such as `<a id="queue-admission"></a>`. Keep the ID on rename.
   Use section numbers only within one file.
-- Run the [documentation checks](commands.md). Historical exemptions in
-  `scripts/check-doc-refs.py` cover older analysis and dated records only.
+- Label examples with the release or development line they target. Prefer linking
+  to a tested example over maintaining copies. Verify the commands and examples
+  against the stated version. Keep breaking changes and migration steps together
+  in the changelog.
+- Run the [documentation checks](commands.md). For site moves and regrouping,
+  compare rendered paths and IDs in both languages. An automatically generated
+  heading ID can collide with a preserved bookmark even when the source links pass.
+- Historical exemptions in `scripts/check-doc-refs.py` cover older analysis, the changelog and dated records.
   Never add new hash references. The retired root `todo.md` exemption and its
   test must be removed before that path can hold a live document.
-  Walk the affected route from the reader's entry point. A link check can
+- Walk the affected route from the reader's entry point. A link check can
   confirm that the destination exists even if it answers the wrong question.
 
 ## Instruction Layout
@@ -114,7 +120,6 @@ Remove a question once the owning document and its examples resolve it.
   `ABORTED_BY_FAIL_FAST` covers both cancelled runs and unsubmitted tasks.
 - Check suspect 0.2 changelog entries against introducing commits. Move 0.3
   items and remove duplicates. Leave published typos alone.
-- Link `design/runner-interrupt-explainer.html` as teaching material or retire it.
 - Share a useful compilable example with the demo or consumer without copying the entire API.
 - Check that user guides describe `SubmissionException` as package-private.
-- Review frontmatter, overlapping graveyard content and bilingual differences for unique value.
+- Check front matter when editing the bilingual design articles.

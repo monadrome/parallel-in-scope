@@ -264,16 +264,13 @@ member C ──┘
   selected member and combine executors together. It MUST NOT invent single-parent
   edges or a group batch node.
 
-## 10. Relationship to idea-graveyard
+## 10. Why a single join
 
-What `docs/zh/design/idea-graveyard.md` rejects is general chained orchestration and arbitrary
-DAGs: user-defined topologies, exception-recovery policies, and result-transformation chains.
-This design does not conflict with it; the boundary is — the dependency shape is fixed as a
-single full join, with no user topology, no fallback, and no intermediate stages; the combine's
-value is structured cancellation, deadlines, and observation, not orchestration
-expressiveness. When adopting this document, revise the graveyard entry in the same change,
-listing "a single terminal full join" as a justified exception pointing here, so future
-maintainers can distinguish intentional evolution from accidental drift.
+A terminal combine runs after all inputs succeed. This fixed dependency
+lets the combine share the group's cancellation, deadline and observation
+rules. A general [dependency graph](../docs/en/design/idea-graveyard.md#composition)
+would also require policies for intermediate failures, recovery and the
+lifetime of each dependent stage.
 
 ## 11. Non-goals
 
@@ -310,7 +307,7 @@ Drawbacks:
 6. **It invites DAG requests.** Users may next ask for partial dependencies or multiple stages.
    The single full terminal-combine limit must be firmly held.
 
-## 13. Adoption threshold and the inline guard
+## 13. Adoption threshold and the inline guard <a id="combine-inline-guard"></a>
 
 The combine is only for non-trivial business computation that needs framework scheduling and
 observation. A combine body should be in-memory computation (assembly, trimming, aggregation,
