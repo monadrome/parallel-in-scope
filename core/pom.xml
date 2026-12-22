@@ -61,7 +61,7 @@
         <mockito.version>5.25.0</mockito.version>
         <byte-buddy.version>1.18.17</byte-buddy.version>
         <assertj.version>3.27.7</assertj.version>
-        <awaitility.version>4.4.0</awaitility.version>
+        <awaitility.version>4.4.1</awaitility.version>
         <jspecify.version>1.0.1</jspecify.version>
         <slf4j.version>2.0.20</slf4j.version>
         <errorprone.version>2.53.0</errorprone.version>
