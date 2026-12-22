@@ -118,7 +118,10 @@ TaskBatchResult<Price> elements = run.batchResult();
 Report report = run.terminalValueOrThrow();
 ```
 
-Check the combined result. A rejected handoff yields `SUBMISSION_REJECTED`. All prices can succeed while the report times out or its submission is rejected. Call from outside the worker pool and give the combine a separate buffered pool in the same runtime. The last worker can submit the combine before it becomes available again. A one-worker `SynchronousQueue` pool can then reject even a successful batch’s combine or a window refill.
+Check the combined result even if every price arrived. The report can still
+time out or fail with `SUBMISSION_REJECTED`. The [pool diagnostics](reference/diagnostics.md#executor-registration)
+explain how cancellation can win during handoff.
+Call from outside the worker pool and give the combine a separate buffered pool in the same runtime. The last worker can submit the combine before it becomes available again. A one-worker `SynchronousQueue` pool can then reject even a successful batch’s combine or a window refill.
 
 ## Execute a heterogeneous task group <a id="task-group"></a>
 

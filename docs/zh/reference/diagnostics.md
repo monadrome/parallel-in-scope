@@ -9,8 +9,13 @@
 | `ThreadPoolExecutor` 策略 | 影响 |
 |---|---|
 | `DiscardPolicy` 或 `DiscardOldestPolicy` | `build()` 拒绝使用这些可见策略的池。 |
-| `AbortPolicy` | 提交被拒时得到 `SUBMISSION_REJECTED`。 |
-| `CallerRunsPolicy` | 饱和时提交者内联执行普通任务，若运行时能识别该池，汇总任务会改为报告 `SUBMISSION_REJECTED`。关闭后会静默丢弃。请等待任务完成再关闭池。 |
+| `AbortPolicy` | 线程池拒绝提交时会抛出异常。检查任务结果中是否有 `SUBMISSION_REJECTED`。 |
+| `CallerRunsPolicy` | 饱和时由提交线程内联执行普通任务。关闭后会静默丢弃任务，请等任务完成后再关闭线程池。 |
+
+如果运行时能识别该线程池，而线程池在提交过程中试图让提交线程执行汇总任务，
+框架会阻止汇总函数运行。若这次拒绝先确定了 future 的结果，任务为 `FAILED`，
+原因为 `SUBMISSION_REJECTED`。若取消先确定了结果，任务仍为 `CANCELLED`，
+并保留原来的取消原因。显式注册的直接执行器可以内联执行汇总任务。
 
 `newSingleThreadExecutor` 和 Guava `listeningDecorator` 会隐藏拒绝策略。包装器若遮蔽了底层线程池，汇总任务就可能内联执行。TTL 包装器允许检查，但会重复捕获上下文并触发警告。需要可检查的单线程池时可直接构造。
 

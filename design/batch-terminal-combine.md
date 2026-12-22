@@ -55,8 +55,10 @@ the batch combine's mechanism invariants.
   The inline guard cannot replace a cancellation that settled the future first.
   If the executor throws before execution starts, apply the separate
   [handoff failure rules](task-group-submission.md#prepared-submission).
-  A recorded handoff failure takes precedence in task attribution even if the
-  underlying future was cancelled.
+  When the [settlement listener](batch-settle-attribution.md#settle-attribution)
+  classifies the terminal result, a handoff failure it can already read takes
+  precedence over cancellation of the underlying future. A later record cannot
+  change the pinned result.
 - A `TimeoutException` from the combine's business code is FAILED(USER_CODE_FAILURE), not a
   framework deadline (bind classifies by event source, see
   [cancellation-propagation.md](cancellation-propagation.md#bind-protocol)).

@@ -129,10 +129,11 @@ public final class Par {
      * returns only after their results settle and bounded cleanup has been attempted.
      *
      * <p>Everything {@link #map} documents about synchronous waiting, interruption, close grace,
-     * and borrowed executors applies to this method as well; the combine is submitted from the
-     * converging thread, so a {@code combinePar} backed by a saturating {@code CallerRunsPolicy}
-     * pool never runs the execution there — that handoff is recorded as {@code SUBMISSION_REJECTED}
-     * instead. A direct executor retains its normal inline behavior; see {@link Combiner}.
+     * and borrowed executors applies to this method as well. The converging thread submits the
+     * combine. For a recognized pool, a saturated {@code CallerRunsPolicy} cannot run the combine
+     * body on that thread during handoff. The guard reports {@code SUBMISSION_REJECTED} if it
+     * settles the future first. An earlier cancellation keeps its reason. Direct executors can
+     * run the combine inline. See {@link Combiner}.
      *
      * @param elements input elements; must contain at least one element — a combine over an empty
      *     batch has no fan-out to summarize, mirroring the group's rejection of an

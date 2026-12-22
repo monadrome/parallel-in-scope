@@ -12,12 +12,13 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The combine shares the group's deadline, cooperative cancellation, execution context, TTL
  * replay, and final observation. Its TTL context is captured when the group is admitted. It is
- * submitted to its declared {@link Par}; a rejected handoff is recorded as {@link
- * FailureCause.Kind#SUBMISSION_REJECTED}. For a recognized {@link
- * java.util.concurrent.ThreadPoolExecutor}, execution on the submitting thread during the handoff,
- * including a saturated {@code CallerRunsPolicy} fallback, is also rejected without entering the
- * execution. Such a pool remains usable when it dispatches normally. Direct executors retain their
- * inline behavior. Custom executors and handlers may reroute work, so registration does not
+ * submitted to its declared {@link Par}. For a recognized {@link
+ * java.util.concurrent.ThreadPoolExecutor}, the combine body cannot run on the submitting thread
+ * during handoff. If the pool tries to run it there, as a saturated {@code CallerRunsPolicy}
+ * pool can, the guard attempts to fail the combine with {@link
+ * FailureCause.Kind#SUBMISSION_REJECTED}. If cancellation settles the future first, it stays
+ * cancelled with its attributed reason. Direct executors retain their inline behavior.
+ * Custom executors and handlers may reroute work, so registration does not
  * guarantee ownership of the physical thread that executes the combiner.
  *
  * <p>The execution may capture this run's request and must compute from the member values and those

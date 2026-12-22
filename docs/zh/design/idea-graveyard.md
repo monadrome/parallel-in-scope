@@ -113,8 +113,9 @@ BatchOptions options = BatchOptions.timeout("fetch", Duration.ofSeconds(30))
 
 在执行器上选择是否让调用线程执行任务。逐次调用设置回退策略，既可能让任务
 意外占用提交线程，也可能与执行器的拒绝策略冲突。直接执行器会当场执行任务。
-`ThreadPoolExecutor.CallerRunsPolicy` 在饱和时让调用线程执行被拒绝的任务，
-但在线程池关闭后可能静默丢弃任务。两种路径都会隔离借用线程的中断标志，
+`ThreadPoolExecutor.CallerRunsPolicy` 在饱和时让提交线程执行普通任务，
+但在线程池关闭后可能静默丢弃任务。[汇总任务有额外的内联限制](../reference/diagnostics.md#executor-registration)。
+两种路径都会隔离借用线程的中断标志，
 代价是任务执行期间发给调用线程本身的中断也可能丢失。
 
 ### 自动清理已取消任务（Automatic Purge）

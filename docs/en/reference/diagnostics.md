@@ -14,8 +14,15 @@ the result waiting for a task that will never run.
 | `ThreadPoolExecutor` handler | Effect |
 |---|---|
 | `DiscardPolicy` or `DiscardOldestPolicy` | `build()` rejects a pool with either visible policy. |
-| `AbortPolicy` | A rejected submission becomes `SUBMISSION_REJECTED`. |
-| `CallerRunsPolicy` | Under load the submitting thread runs ordinary tasks inline. For a recognized pool, a combine reports `SUBMISSION_REJECTED` instead. Keep the pool open until work finishes, since shutdown silently discards the task. |
+| `AbortPolicy` | The pool throws on rejection. Check the task result for `SUBMISSION_REJECTED`. |
+| `CallerRunsPolicy` | At saturation the submitting thread runs ordinary tasks inline. After shutdown the handler silently drops work. Keep the pool open until work finishes. |
+
+If a recognized pool tries to run a terminal combine on the submitting
+thread during handoff, the guard prevents the body from running. If the
+guard settles the future first, the result is `FAILED` with
+`SUBMISSION_REJECTED`. If cancellation settles it first, the result stays
+`CANCELLED` with its original reason. An explicitly registered direct
+executor can run a combine inline.
 
 `newFixedThreadPool` and `newCachedThreadPool` expose a `ThreadPoolExecutor`.
 `newSingleThreadExecutor`, Guava's `listeningDecorator` and `ForkJoinPool` do
