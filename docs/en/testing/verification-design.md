@@ -198,13 +198,13 @@ can stay green. A broken harness fails the step. When a change touches
 a guarantee you depend on, inspect the race artifact for that run and the relevant
 claim. The summary alone loses that distinction.
 
-One limit has a concrete example. In a two-element sliding window, a worker can pass
-a range check just before cancellation moves the cursor to 2. Its next increment
-then returns 2. The guard must reject that index. The ordinary harness cannot pause
-the worker between the check and the increment. The registry records the reasoning.
-A separate [debugger experiment][probe] paused the worker there and showed that
-weakening `>=` to `>` led to an invalid read. That experiment supplied evidence the
-regular CI entry does not reproduce.
+The sliding window shows how a code argument can become a repeatable check.
+With two elements, cancellation can move the cursor to 2 after the refill loop
+checks the range. The next increment returns 2, which is already past the end.
+The [debugger experiment][probe] forced that ordering. The registry now runs
+a test that cancels immediately before the increment and records every attempted
+list access. Weakening the guard from `>=` to `>` makes the test catch the read
+at index 2 even if the completion listener catches the exception.
 
 [PIT][pit] asks maintainers to explain surviving mutations and uncovered sites.
 An unchanged result can mean that the test missed a fault. It can also mean that no

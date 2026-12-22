@@ -1,14 +1,21 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.spy;
 
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.util.AbstractList;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * Regression for the claim-range race (independent K3 review, F-K3-1).
@@ -21,14 +28,48 @@ import org.junit.jupiter.api.Test;
  * catches it and only logs a misleading SEVERE. Throwing would therefore be swallowed, so the list
  * records every index it is asked for and the test asserts none reached {@code size}.
  *
- * <p>No application callback separates the range check and the increment. This test samples that
- * interval with concurrent cancellation. A separate debugger probe in the task preparation PIT
- * audit pauses the worker between the two operations to force the same interleaving.
+ * <p>No application callback separates the range check and the increment. The concurrent test samples
+ * this interval. The deterministic test cancels just before the real increment on the refill path.
  */
 class SlidingWindowClaimRaceTest {
 
     private static final int ROUNDS = 3000;
     private static final int SIZE = 32;
+
+    @Test
+    void cancellationBetweenRangeCheckAndClaimCannotReadPastTheEnd() throws Exception {
+        ConcurrentLinkedQueue<Runnable> commands = new ConcurrentLinkedQueue<>();
+        SlidingWindowSubmitter<Integer> window =
+                new SlidingWindowSubmitter<>(commands::add, PreparedStates.windowUnit("batch", 1, 2));
+        List<ExecutionPhaseHintFuture<Integer>> futures = PreparedStates.indexFutures(2);
+        @SuppressWarnings("DoNotMock")
+        ExecutionPhaseHintFuture<Integer> first = spy(futures.get(0));
+        IndexRecordingList tasks = new IndexRecordingList(List.of(first, futures.get(1)));
+        List<Task<Integer>> views = window.viewsFor(tasks);
+        ArgumentCaptor<Runnable> listener = ArgumentCaptor.forClass(Runnable.class);
+        doCallRealMethod().when(first).addListener(listener.capture(), any(Executor.class));
+        TaskBatch<Integer> batch = window.submitAll(tasks, views);
+
+        // The first position is queued. Only its completion can start the second claim.
+        AtomicInteger cursor = PreparedStates.spyRefillField(listener.getValue(), "nextIndex", AtomicInteger.class);
+        AtomicInteger claimed = new AtomicInteger(-1);
+        doAnswer(call -> {
+                    batch.submitCanceller().cancel(true);
+                    int index = (int) call.callRealMethod();
+                    claimed.set(index);
+                    return index;
+                })
+                .when(cursor)
+                .getAndIncrement();
+
+        commands.remove().run();
+
+        assertThat(batch.submitCanceller().isCancelled()).isTrue();
+        assertThat(claimed.get()).isEqualTo(tasks.size());
+        assertThat(tasks.maxIndexSeen()).isLessThan(tasks.size());
+        assertThat(commands).isEmpty();
+        assertThat(futures.get(1).isDone()).isTrue();
+    }
 
     @Test
     void concurrentCancellationNeverClaimsAnIndexPastTheEnd() throws Exception {
