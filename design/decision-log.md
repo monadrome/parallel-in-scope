@@ -180,6 +180,15 @@ that still constrain bounded waiting are:
   method. A group-level `awaitTermination` was not added because one capability would have had two
   entries.
 
+### Prepared task submission (P0006) <a id="prepared-task-submission-p0006"></a>
+
+The prepared task already implements Guava’s `ListenableFuture` and carries its own
+cancellation state. Both batch and group submission pass it to the registered
+executor’s `execute` method. A framework-created `listeningDecorator` would forward
+that call unchanged. Calling `submit` instead could introduce a second future and
+separate cancellation from the queued task. Unwrapping a caller’s executor for
+submission would bypass its behavior. TTL unwrapping is for inspection only.
+
 ### Executor transparency (2026-09-25)
 
 The [dependency report](task-graph.md) replaced starvation classification and opaque
@@ -943,10 +952,6 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   observation-scope lookups. A lightweight convergence
   record could retain outcome, first failure, identity and settlement time until
   final snapshot creation. Keep independent member deadlines in group orchestration.
-  If submission uses only `execute(preparedFuture)`, check whether ExecutorRuntime
-  can keep the supplied ExecutorService directly. Removing `listeningDecorator`
-  is viable only if submission still honors the chosen wrapper and preserves
-  Guava future support.
 - **proposal:P0009 • Dynamic terminal inputs.** Reopen for a concrete consumer
   with a schema unknown at compile time. Typed keys address stable schemas and
   same-type reordering. String lookup validates at runtime. Reuse GroupValues
