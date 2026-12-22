@@ -34,7 +34,12 @@ The Java orphan report workflow compares the PR merge tree with its base or a
 development push with its previous tip. A manual run scans the selected revision.
 The Monday 03:17 UTC schedule scans the development line once a maintainer
 syncs the workflow to the default branch. Review the job summary for file,
-line, qualified type and erased method signatures.
+line, declared access, qualified type and erased method signatures.
+
+Read access and reachability separately. For example, a package-private method
+marked `unreferenced` can still have a caller in the same package in another
+artifact. A `public` method can appear when its declaring type has no production
+path. The access label describes the declaration alone. External usage is unknown.
 
 - **lost production path** means a declaration reachable from a production
   entry point in the base still exists but no longer has such a path.

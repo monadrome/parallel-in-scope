@@ -175,7 +175,15 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
                 .map(p -> types.erasure(p.asType()).toString()).collect(Collectors.joining(",", "(", ")"));
     }
 
-    private record Finding(String location, boolean production, boolean tested) {}
+    private static String declaredAccess(Element symbol) {
+        var flags = symbol.getModifiers();
+        if (flags.contains(Modifier.PUBLIC)) return "public";
+        if (flags.contains(Modifier.PROTECTED)) return "protected";
+        if (flags.contains(Modifier.PRIVATE)) return "private";
+        return "package-private";
+    }
+
+    private record Finding(String location, String access, boolean production, boolean tested) {}
 
     private Map<String, Finding> snapshot(Set<String> references) {
         references.stream().map(symbols::get).filter(Objects::nonNull).forEach(tests::add);
@@ -183,7 +191,8 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
         var tested = reachable(tests);
         var result = new TreeMap<String, Finding>();
         symbols.forEach((name, symbol) -> result.put(name,
-                new Finding(declarations.get(symbol), production.contains(symbol), tested.contains(symbol))));
+                new Finding(declarations.get(symbol), declaredAccess(symbol),
+                        production.contains(symbol), tested.contains(symbol))));
         return result;
     }
 
@@ -253,13 +262,14 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
                 ? scan(Path.of(args[2]), args.length > 3 ? priorClasspath(cp, args[3]) : cp,
                         Files.createTempDirectory(work, "previous"), false) : Map.of();
         System.out.println("Orphan candidates (advisory) for " + args[0]);
+        System.out.println("Reachability covers this module only. External usage is unknown.");
         head.forEach((key, finding) -> {
             if (finding.production()) return;
             var previous = base.get(key);
             if (previous != null && !previous.production()) return;
             String change = args.length == 2 ? "inventory"
                     : previous == null ? "new declaration" : "lost production path";
-            System.out.printf("%s [%s, %s] %s%n", finding.location(), change,
+            System.out.printf("%s [declared %s] [%s, %s] %s%n", finding.location(), finding.access(), change,
                     finding.tested() ? "test-only" : "unreferenced", key);
         });
     }

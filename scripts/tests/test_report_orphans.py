@@ -48,7 +48,7 @@ class OrphanReportTest(unittest.TestCase):
         delta = self.report(self.base)
         self.assertEqual(delta.returncode, 0, delta.stderr)
         self.assertIn("[lost production path, test-only] sample.Inspector\n", delta.stdout)
-        self.assertIn("[lost production path, test-only] sample.Inspector#read()", delta.stdout)
+        self.assertIn("[declared public] [lost production path, test-only] sample.Inspector#read()", delta.stdout)
         self.assertIn("[lost production path, test-only] sample.Helper#b()", delta.stdout)
         self.assertIn("[new declaration, unreferenced] sample.Added", delta.stdout)
         self.assertNotIn("sample.Old", delta.stdout)
@@ -79,6 +79,32 @@ class OrphanReportTest(unittest.TestCase):
         self.assertIn("[inventory, test-only] sample.Hidden#used(int)", result.stdout)
         self.assertIn("[inventory, unreferenced] sample.Hidden#unused()", result.stdout)
         self.assertEqual(result.stdout.count("[inventory,"), 2)
+
+    def test_access_describes_the_declaration_without_claiming_external_usage(self):
+        self.source(self.head, "Api", """
+            public class Api {
+                public void entry() {}
+                protected void callback() {}
+                void samePackage() {}
+                private void local() {}
+            }
+            class Hidden {
+                public void exposed() {}
+                protected void hook() {}
+            }
+        """)
+        result = self.report()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("External usage is unknown", result.stdout)
+        for access, name in [
+            ("package-private", "Api#samePackage()"),
+            ("private", "Api#local()"),
+            ("package-private", "Hidden"),
+            ("public", "Hidden#exposed()"),
+            ("protected", "Hidden#hook()"),
+        ]:
+            self.assertIn(f"[declared {access}] [inventory, unreferenced] sample.{name}\n", result.stdout)
+        self.assertEqual(result.stdout.count("[inventory,"), 5)
 
     def test_local_bodies_and_virtual_dispatch_without_override_annotation(self):
         self.source(self.head, "Api", """
