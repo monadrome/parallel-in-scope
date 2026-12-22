@@ -98,6 +98,59 @@ class OrphanReportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("[inventory,", result.stdout)
 
+    def test_test_type_cannot_shadow_a_production_import(self):
+        self.source(self.head, "Api", "import java.util.*; public class Api { List<String> items; }")
+        self.source(self.head, "List", "class List {}", "test")
+        result = self.report()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("[inventory,", result.stdout)
+
+    def test_indirect_override_across_packages(self):
+        self.source(self.head, "Base", "public class Base { void hook() {} public void run() { hook(); } }")
+        middle = self.head / "src/main/java/other/Middle.java"
+        middle.parent.mkdir()
+        middle.write_text("package other; public class Middle extends sample.Base {}", encoding="utf-8")
+        self.source(self.head, "Api", """
+            public class Api { public void run() { new Child().run(); } }
+            class Child extends other.Middle { @Override void hook() {} }
+        """)
+        result = self.report()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("[inventory,", result.stdout)
+
+    def test_source_entry_points_and_inherited_import(self):
+        self.source(self.head, "App", """
+            class App { public static void main(String[] args) {} }
+            class Parent { static void work() {} }
+            class Facade extends Parent {}
+            @interface InternalTag {}
+        """)
+        self.source(self.head, "Api", """
+            import static sample.Facade.work;
+            public class Api { public void use() { work(); } }
+        """)
+        package = self.head / "src/main/java/sample/package-info.java"
+        package.write_text("@sample.InternalTag package sample;", encoding="utf-8")
+        result = self.report()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("[inventory,", result.stdout)
+
+    def test_baseline_consumer_uses_prior_library_api(self):
+        outputs = []
+        for root, method in [(self.head, "current"), (self.base, "prior")]:
+            self.source(root, "Client", "public class Client { public void run() { Library." + method + "(); } }")
+            source = root / "Library.java"
+            source.write_text("package sample; public class Library { public static void " + method + "() {} }",
+                              encoding="utf-8")
+            output = root / "compiled"
+            subprocess.run(["javac", "-proc:none", "-d", output, source], check=True)
+            outputs.append(output)
+        self.cp = self.head / "classpath"
+        self.cp.write_text(str(outputs[0]), encoding="utf-8")
+        result = self.report(self.base, outputs[1])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("lost production path", result.stdout)
+
     def test_resolution_error_is_not_a_clean_report(self):
         self.source(self.head, "Broken", "class Broken { Unknown missing; }")
         result = self.report()

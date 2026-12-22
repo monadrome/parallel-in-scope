@@ -2,12 +2,14 @@ import com.sun.source.tree.*;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.stream.Collectors;
 import javax.lang.model.element.*;
+import javax.lang.model.type.*;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import javax.tools.*;
@@ -21,17 +23,20 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
     private final Map<Element, String> declarations = new HashMap<>();
     private final Set<Element> api = new HashSet<>();
     private final Set<Element> tests = new HashSet<>();
-    private boolean testSource;
+    private final boolean testSource;
+    private final Set<String> testReferences = new HashSet<>();
 
-    private ReportOrphans(JavacTask task) {
+    private ReportOrphans(JavacTask task, boolean testSource) {
+        this.testSource = testSource;
         trees = Trees.instance(task);
         types = task.getTypes();
         elements = task.getElements();
     }
 
     private void edge(Element from, Element to) {
-        if (testSource) tests.add(to);
-        else if (from != null) edges.computeIfAbsent(from, ignored -> new HashSet<>()).add(to);
+        if (testSource) testReferences.add(key(to));
+        else if (from == null) api.add(to); // Package annotations have no enclosing type.
+        else edges.computeIfAbsent(from, ignored -> new HashSet<>()).add(to);
     }
 
     private static boolean exposed(Element symbol) {
@@ -42,10 +47,23 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
     private boolean overrides(Element symbol, TypeElement owner) {
         if (!(symbol instanceof ExecutableElement method) || method.getModifiers().contains(Modifier.STATIC)
                 || method.getModifiers().contains(Modifier.PRIVATE)) return false;
-        for (var parent : types.directSupertypes(owner.asType())) {
-            for (var member : elements.getAllMembers((TypeElement) types.asElement(parent))) {
-                if (member instanceof ExecutableElement inherited && inherited.getKind() == ElementKind.METHOD
-                        && elements.overrides(method, inherited, owner)) return true;
+        var pending = new ArrayDeque<TypeMirror>(types.directSupertypes(owner.asType()));
+        var seen = new HashSet<Element>();
+        while (!pending.isEmpty()) {
+            var parent = (TypeElement) types.asElement(pending.remove());
+            if (!seen.add(parent)) continue;
+            pending.addAll(types.directSupertypes(parent.asType()));
+            for (var member : parent.getEnclosedElements()) {
+                if (!(member instanceof ExecutableElement inherited) || inherited.getKind() != ElementKind.METHOD
+                        || !method.getSimpleName().equals(inherited.getSimpleName())) continue;
+                if (elements.overrides(method, inherited, owner)) return true;
+                // An intervening class in another package can hide a package-private ancestor
+                // from getAllMembers and overrides, even when dispatch returns to its package.
+                if (!inherited.getModifiers().contains(Modifier.PRIVATE)
+                        && !inherited.getModifiers().contains(Modifier.STATIC)
+                        && elements.getPackageOf(parent).equals(elements.getPackageOf(owner))
+                        && types.isSubsignature((ExecutableType) method.asType(),
+                                (ExecutableType) types.asMemberOf((DeclaredType) owner.asType(), inherited))) return true;
             }
         }
         return false;
@@ -77,19 +95,37 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
     }
 
     @Override public Void visitMethod(MethodTree tree, Element caller) {
-        Element method = trees.getElement(getCurrentPath());
+        var method = (ExecutableElement) trees.getElement(getCurrentPath());
         // Initializers, constructors and local classes share their enclosing node.
         if (testSource || method.getKind() != ElementKind.METHOD
                 || !declarations.containsKey(method.getEnclosingElement())) {
             return super.visitMethod(tree, caller);
         }
         declare(method);
+        if (method.getSimpleName().contentEquals("main") && method.getModifiers().containsAll(
+                Set.of(Modifier.PUBLIC, Modifier.STATIC)) && method.getReturnType().getKind() == TypeKind.VOID && key(method).endsWith("#main(java.lang.String[])")) {
+            api.add(method);
+        }
         return super.visitMethod(tree, method);
     }
 
     private void reference(Element caller) {
         Element target = trees.getElement(getCurrentPath());
         if (target == null) return;
+        // An inherited static import can be the only reference to the importing facade.
+        if (getCurrentPath().getLeaf() instanceof IdentifierTree && target.getModifiers().contains(Modifier.STATIC)
+                && target.getEnclosingElement() instanceof TypeElement owner) {
+            for (var entry : getCurrentPath().getCompilationUnit().getImports()) {
+                if (!entry.isStatic() || !(entry.getQualifiedIdentifier() instanceof MemberSelectTree select)) continue;
+                var name = select.getIdentifier();
+                if (!name.contentEquals("*") && !name.equals(target.getSimpleName())) continue;
+                var facade = elements.getTypeElement(select.getExpression().toString());
+                if (facade != null && !owner.equals(facade)
+                        && types.isSubtype(types.erasure(facade.asType()), types.erasure(owner.asType()))) {
+                    edge(caller, facade);
+                }
+            }
+        }
         if (target instanceof TypeElement || target.getKind() == ElementKind.METHOD) {
             edge(caller, target);
         } else if (target.getKind().isField() || target.getKind() == ElementKind.CONSTRUCTOR) {
@@ -135,49 +171,67 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
 
     private record Finding(String location, boolean production, boolean tested) {}
 
-    private Map<String, Finding> snapshot() {
+    private Map<String, Finding> snapshot(Set<String> references) {
+        references.stream().map(symbols::get).filter(Objects::nonNull).forEach(tests::add);
         var production = reachable(api);
         var tested = reachable(tests);
         var result = new TreeMap<String, Finding>();
-        declarations.forEach((symbol, location) -> result.put(key(symbol),
-                new Finding(location, production.contains(symbol), tested.contains(symbol))));
+        symbols.forEach((name, symbol) -> result.put(name,
+                new Finding(declarations.get(symbol), production.contains(symbol), tested.contains(symbol))));
         return result;
     }
 
-    private static Map<String, Finding> scan(Path root, String cp, boolean includeTests) throws IOException {
-        var main = root.resolve("src/main/java");
-        var test = root.resolve("src/test/java");
-        var sources = new ArrayList<Path>();
-        for (var dir : includeTests && Files.isDirectory(test) ? List.of(main, test) : List.of(main)) {
-            try (var paths = Files.walk(dir)) {
-                paths.filter(p -> p.toString().endsWith(".java")).sorted().forEach(sources::add);
-            }
-            if (sources.isEmpty()) throw new IOException("no Java sources under " + dir);
+    private static ReportOrphans analyze(Path source, String cp, Path output, boolean test) throws IOException {
+        List<Path> sources;
+        try (var paths = Files.walk(source)) {
+            sources = paths.filter(p -> p.toString().endsWith(".java")).sorted().toList();
         }
+        if (sources.isEmpty()) throw new IOException("no Java sources under " + source);
         var compiler = ToolProvider.getSystemJavaCompiler();
         var log = new DiagnosticCollector<JavaFileObject>();
         try (var files = compiler.getStandardFileManager(log, Locale.ROOT, StandardCharsets.UTF_8)) {
             var task = (JavacTask) compiler.getTask(null, files, log,
-                    List.of("-proc:none", "-classpath", cp, "--release", "11"),
+                    List.of("-proc:none", "-classpath", cp, "--release", test ? "11" : "8", "-d", output.toString()),
                     null, files.getJavaFileObjectsFromPaths(sources));
             var units = task.parse();
             task.analyze();
-            for (var diagnostic : log.getDiagnostics()) {
-                if (diagnostic.getKind() == Diagnostic.Kind.ERROR) throw new IOException(diagnostic.toString());
+            checkErrors(log);
+            var graph = new ReportOrphans(task, test);
+            for (var unit : units) graph.scan(unit, null);
+            if (!test) {
+                graph.declarations.keySet().forEach(symbol -> graph.symbols.put(graph.key(symbol), symbol));
+                task.generate();
+                checkErrors(log);
             }
-            var graph = new ReportOrphans(task);
-            for (var unit : units) {
-                graph.testSource = Path.of(unit.getSourceFile().toUri()).startsWith(test.toAbsolutePath().normalize());
-                graph.scan(unit, null);
-            }
-            return graph.snapshot();
+            return graph;
         }
     }
 
+    private static void checkErrors(DiagnosticCollector<JavaFileObject> log) throws IOException {
+        for (var diagnostic : log.getDiagnostics()) {
+            if (diagnostic.getKind() == Diagnostic.Kind.ERROR) throw new IOException(diagnostic.toString());
+        }
+    }
+
+    // Source and class-file elements belong to distinct javac tasks. Join by erased signature.
+    private final Map<String, Element> symbols = new HashMap<>();
+
+    private static Map<String, Finding> scan(Path root, String cp, Path output, boolean includeTests) throws IOException {
+        var graph = analyze(root.resolve("src/main/java"), cp, output, false);
+        var test = root.resolve("src/test/java");
+        Set<String> references = includeTests && Files.isDirectory(test)
+                ? analyze(test, output + File.pathSeparator + cp, output, true).testReferences : Set.of();
+        return graph.snapshot(references);
+    }
+
     public static void main(String[] args) throws IOException {
-        String cp = Files.readString(Path.of(args[1])).strip();
-        var head = scan(Path.of(args[0]), cp, true);
-        Map<String, Finding> base = args.length > 2 ? scan(Path.of(args[2]), cp, false) : Map.of();
+        Path classpath = Path.of(args[1]).toAbsolutePath();
+        Path work = classpath.getParent();
+        String cp = Files.readString(classpath).strip();
+        var head = scan(Path.of(args[0]), cp, Files.createTempDirectory(work, "classes"), true);
+        Map<String, Finding> base = args.length > 2
+                ? scan(Path.of(args[2]), args.length > 3 ? args[3] + File.pathSeparator + cp : cp,
+                        Files.createTempDirectory(work, "previous"), false) : Map.of();
         System.out.println("Orphan candidates (advisory) for " + args[0]);
         head.forEach((key, finding) -> {
             if (finding.production()) return;
