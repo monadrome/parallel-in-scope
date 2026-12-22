@@ -27,7 +27,10 @@ class ProjectPolicyTest(unittest.TestCase):
 
     def test_orphan_report_installs_local_dependencies_before_resolving_integrations(self):
         workflow = project["config"](".github/workflows/orphan-report.yml")
-        commands = project["commands"](workflow["jobs"]["report"])
+        job = workflow["jobs"]["report"]
+        self.assertIsNone(project["condition"](job))
+        commands = "\n".join(project["executable"](step) for step in job["steps"]
+                             if project["condition"](step) is None)
         setup, report, _ = commands.partition("python3 scripts/report-orphans.py")
         self.assertTrue(report)
         installs = [line for line in setup.splitlines() if line.startswith("mvn ") and "install" in line.split()]
