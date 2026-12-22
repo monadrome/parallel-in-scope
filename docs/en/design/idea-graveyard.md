@@ -98,7 +98,8 @@ Priority scheduling can starve work and conflicts with the predictable sliding-w
 Choose inline execution on the executor. A per-call fallback can move work
 onto an unexpected thread and conflict with the executor’s rejection policy.
 A direct executor runs inline. `ThreadPoolExecutor.CallerRunsPolicy` runs
-rejected work inline during saturation but can silently drop it after shutdown.
+ordinary tasks inline at saturation and can silently drop them after shutdown.
+[Terminal combines have an inline guard](../reference/diagnostics.md#executor-registration).
 Both paths use the library’s [interrupt isolation](../user-guide.md#cleanup).
 An interrupt intended for the caller can be lost while it runs a task.
 

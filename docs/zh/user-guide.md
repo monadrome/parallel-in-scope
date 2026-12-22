@@ -117,7 +117,9 @@ TaskBatchResult<Price> elements = run.batchResult();
 Report report = run.terminalValueOrThrow();
 ```
 
-要检查汇总结果。提交被拒会得到 `SUBMISSION_REJECTED`。即使价格全部取到，报表也可能超时或被拒绝。请从工作池外发起调用，并在同一运行时为汇总配置独立的缓冲线程池。最后一个工作线程提交汇总时，自己还不能接活。单线程 `SynchronousQueue` 池此时可能拒绝汇总，补交下一项时也有同样风险。
+即使价格全部取到，也要检查汇总结果。生成报表仍可能超时，或因 `SUBMISSION_REJECTED` 失败。
+[线程池诊断](reference/diagnostics.md#executor-registration)说明了取消如何在提交期间先确定结果。
+请从工作池外发起调用，并在同一运行时为汇总配置独立的缓冲线程池。最后一个工作线程提交汇总时，自己还不能接活。单线程 `SynchronousQueue` 池此时可能拒绝汇总，补交下一项时也有同样风险。
 
 ## 用 `TaskKey` 声明异构任务组 <a id="task-group"></a>
 
