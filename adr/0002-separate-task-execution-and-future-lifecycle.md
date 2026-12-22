@@ -36,6 +36,10 @@
 > Update (2026-12-12) — [the scoped wrapper](../design/extension-and-wrapping.md#scoped-task-snapshot)
 > now relays those values through TTL's `Transmitter`. The executor still receives the future.
 
+> Update (2026-12-22) — The inspection distinction below survives the retirement
+> of `FutureInspector`. A pending task has no termination yet. `Task.failure()`
+> reads the attributed failure and preserves the caller’s interrupt flag.
+
 ## Context
 
 Java 8 exposes three related but distinct abstractions:
