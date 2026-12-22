@@ -37,8 +37,9 @@
 > now relays those values through TTL's `Transmitter`. The executor still receives the future.
 
 > Update (2026-12-22) — The inspection distinction below survives the retirement
-> of `FutureInspector`. A pending task has no termination yet. `Task.failure()`
-> reads the attributed failure and preserves the caller’s interrupt flag.
+> of `FutureInspector`. A [pending task](../design/task-termination-and-scope.md#logical-termination)
+> has no termination yet. [State queries](../design/interruption-contract.md#state-query-methods)
+> such as `Task.failure()` preserve the caller’s interrupt flag.
 
 ## Context
 
@@ -101,9 +102,9 @@ enhancement.
   a task that ignores it may keep a worker occupied, and cooperative code uses
   `Checkpoints` adapters, which restore the interrupt flag and translate
   `InterruptedException` into `LeanCancellationException`.
-- **Inspection.** `FutureInspector` gives a Java 8 state view in which
-  `RUNNING` is deliberately caller-side: any Future that is not done, without
-  distinguishing queued, claimed, or entered work. Reports are snapshots.
+- **Inspection.** The original Java 8 view used `RUNNING` for any unfinished
+  future. A pending result alone cannot distinguish queued, claimed or entered
+  work. Reports are snapshots.
 
 These distinctions SHALL stay explicit in implementation, documentation, and
 tests:
