@@ -341,13 +341,24 @@ def check_maven(
     current: str,
     timeout: float,
     offline: bool,
+    metadata_cache: dict[str, bytes | str] | None = None,
 ) -> Item:
     component = f"{group}:{artifact}"
     source = maven_metadata_url(group, artifact)
     if offline:
         return Item(kind, module, component, current, "", "unknown", "unknown", "offline mode", source)
+    # Share the response (including a failed request) across modules in this run.
+    # Each pin still needs its own suffix selection and version comparison.
+    cache = metadata_cache if metadata_cache is not None else {}
+    if source not in cache:
+        try:
+            cache[source] = fetch(source, timeout)
+        except Exception as exc:  # noqa: BLE001 - reported as an unknown check
+            cache[source] = f"metadata fetch failed: {exc}"
+    metadata = cache[source]
+    if isinstance(metadata, str):
+        return Item(kind, module, component, current, "", "unknown", "unknown", metadata, source)
     try:
-        metadata = fetch(source, timeout)
         latest = latest_stable(metadata, current)
     except Exception as exc:  # noqa: BLE001 - reported as an unknown check
         return Item(kind, module, component, current, "", "unknown", "unknown", f"metadata fetch failed: {exc}", source)
@@ -399,6 +410,7 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
     root_management, root_imports = management_from_root(project, root_properties)
     bom_cache: dict[tuple[str, str, str], dict[tuple[str, str, str], str]] = {}
     items: list[Item] = []
+    metadata_cache: dict[str, bytes | str] = {}
     for module, relative in POM_FILES:
         path = root / relative
         if not path.exists():
@@ -423,11 +435,14 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
                 by_coordinate[key] = entry["version"]
         # Audit local pins even when they constrain only transitive dependencies.
         # Inherited versions and BOM contents resolve usages without creating extra rows.
-        for key in declared:
-            by_coordinate.setdefault(key, None)
-        for group, artifact, version in imported:
-            by_coordinate.setdefault(("dependency", group, artifact), version)
-        for (element, group, artifact), version in by_coordinate.items():
+        pins = dict(declared)
+        pins.update({("dependency", group, artifact): version for group, artifact, version in imported})
+        declarations = list(by_coordinate.items())
+        for key, pin in pins.items():
+            direct = by_coordinate.get(key)
+            if key not in by_coordinate or (direct and "${" not in direct and direct != pin):
+                declarations.append((key, pin))
+        for (element, group, artifact), version in declarations:
             if (group, artifact) in PROJECT_COORDS:
                 continue
             kind = "maven-plugin" if element == "plugin" else "maven-dependency"
@@ -449,7 +464,7 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
             if "SNAPSHOT" in version.upper():
                 items.append(Item(kind, module, component, version, "", "none", "managed", "snapshot version"))
                 continue
-            item = check_maven(kind, module, group, artifact, version, timeout, offline)
+            item = check_maven(kind, module, group, artifact, version, timeout, offline, metadata_cache)
             if resolution_reason:
                 item.reason = "; ".join(filter(None, [resolution_reason, item.reason]))
             items.append(item)
