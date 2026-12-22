@@ -22,7 +22,7 @@ import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
-from collections import Counter
+from collections import ChainMap, Counter
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -381,7 +381,7 @@ def load_bom_management(
             cache[key] = {}
 
 
-def inherits_project(pom: ET.Element, project: ET.Element) -> bool:
+def parent_coordinates_match_project(pom: ET.Element, project: ET.Element) -> bool:
     # Maven also tries ../pom.xml for external parents. Only matching coordinates inherit it.
     parent = pom.find("{*}parent")
     if parent is None:
@@ -399,7 +399,6 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
     root_management, root_imports = management_from_root(project, root_properties)
     bom_cache: dict[tuple[str, str, str], dict[tuple[str, str, str], str]] = {}
     items: list[Item] = []
-    seen: set[tuple[str, str, str, str]] = set()
     for module, relative in POM_FILES:
         path = root / relative
         if not path.exists():
@@ -408,13 +407,15 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
             entries, management, imports = root_entries, root_management, root_imports
         else:
             pom = read_pom(path)
-            inherits_root = inherits_project(pom, project)
+            inherits_root = parent_coordinates_match_project(pom, project)
             entries, properties = pom_entries(pom, root_properties if inherits_root else None)
             management, imports = management_from_root(pom, properties)
             if inherits_root:
                 management = {**root_management, **management}
                 imports = list(dict.fromkeys(imports + root_imports))
         load_bom_management(imports, bom_cache, timeout, offline)
+        # Direct management takes precedence, then this module's BOMs in import order.
+        versions = ChainMap(management, *(bom_cache[key] for key in imports))
         # One entry per (kind, group, artifact) per module; a versioned declaration
         # wins over an unversioned pluginManagement placeholder.
         by_coordinate: dict[tuple[str, str, str], dict[str, str | None]] = {}
@@ -430,20 +431,11 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
             version = entry["version"]
             if (group, artifact) in PROJECT_COORDS:
                 continue
-            key = (module, element, group, artifact)
-            if key in seen:
-                continue
-            seen.add(key)
             kind = "maven-plugin" if element == "plugin" else "maven-dependency"
             component = f"{group}:{artifact}"
             resolution_reason = ""
             if not version or "${" in version:
-                managed = management.get((element, group, artifact))
-                if not managed:
-                    for imported in imports:
-                        managed = bom_cache[imported].get((element, group, artifact))
-                        if managed:
-                            break
+                managed = versions.get((element, group, artifact))
                 if managed and "${" not in managed:
                     version = managed
                     resolution_reason = "version from dependencyManagement/pluginManagement or a BOM"
