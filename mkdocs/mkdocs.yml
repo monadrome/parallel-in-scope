@@ -26,7 +26,7 @@ nav:
   - Design & reliability:
       - Verification design: testing/verification-design.md
       - Design philosophy: design/philosophy.md
-      - Rejected ideas: design/idea-graveyard.md
+      - API trade-offs: design/idea-graveyard.md
   - Issues: https://github.com/monadrome/parallel-in-scope/issues
 
 extra:
@@ -169,7 +169,7 @@ plugins:
             - 设计与可靠性:
                 - 并发保证是怎样验证的: testing/verification-design.md
                 - 设计哲学: design/philosophy.md
-                - 未采纳的方案: design/idea-graveyard.md
+                - API 取舍与替代方案: design/idea-graveyard.md
             - 问题反馈: https://github.com/monadrome/parallel-in-scope/issues
   - git-revision-date-localized
 

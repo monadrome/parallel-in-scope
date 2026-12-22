@@ -3,28 +3,25 @@
 Start with the [five-minute example](user-guide.md#quickstart) for **0.6.0**.
 Use the [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md) for released APIs. The rest of this book follows **0.7.0-SNAPSHOT**.
 
-## Choose a task <a id="user-documentation"></a>
+## Choose a task <a id="user-documentation"></a><a id="api-details"></a><a id="api-and-contracts"></a>
 
 | I want to… | Read | Try |
 |---|---|---|
 | Limit fan-out to a service | [Batch window](user-guide.md#submission-window) | [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) |
 | Combine calls or take the fastest replies | [Task groups](user-guide.md#task-group) · [Races](user-guide.md#race-k) | [Runnable examples](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.en.md) |
+| Read results and handle failures | [Outcomes](user-guide.md#task-future-attribution) · [Nullability](user-guide.md#nullability) | [Test batch reports](testing/testing-your-code.md#batch-reports) |
 | Handle deadlines and stuck work | [Cancellation](reference/cooperative-cancellation.md) · [Diagnostics](reference/diagnostics.md) | [Failure simulator](https://monadrome.github.io/parallel-in-scope/failure-simulator.html) |
 | Wire a service | [Register pools](reference/diagnostics.md#executor-registration) · [Recipes](recipes.md) | [Spring, Sentinel and Resilience4j](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md) |
 | Have an agent work in my application | [Install the skill](#agent-skill) | [Test the change](testing/testing-your-code.md) |
 
-## API details <a id="api-and-contracts"></a>
+## Evaluate the library <a id="implementation-and-design"></a><a id="testing-and-evidence"></a><a id="tests-and-cases"></a>
 
-For return values, see [results](user-guide.md#task-future-attribution) and [nullability](user-guide.md#nullability).
-
-## Evaluate the library <a id="implementation-and-design"></a>
-
-[Design choices](design/philosophy.md) · [Rejected ideas](design/idea-graveyard.md)
-
-## Testing and evidence <a id="tests-and-cases"></a>
-
-[How we verify concurrency](testing/verification-design.md) · [Test your application](testing/testing-your-code.md) ·
-[AI review case study](testing/verification-design.md#review-case)
+| Question | Start here |
+|---|---|
+| Which guarantees does the library provide? | [Design choices](design/philosophy.md) · [Verification design](testing/verification-design.md) · [Review case study](testing/verification-design.md#review-case) |
+| Where should retries and timeout policies live? | [Failure and deadlines](design/idea-graveyard.md#failure-and-timeouts) · [Test your application](testing/testing-your-code.md) |
+| When do I need an adapter or a separate framework? | [Composition](design/idea-graveyard.md#composition) · [Framework integration](design/idea-graveyard.md#integrations) |
+| What should my executor control? | [Concurrency and queues](design/idea-graveyard.md#concurrency) · [Monitoring](design/idea-graveyard.md#observability) |
 
 ## Breaking changes <a id="upgrades"></a><a id="upgrading"></a>
 
