@@ -311,6 +311,9 @@ _DEPENDENCY_REPORT_TEST_MOVES = frozenset(
     (f"{_CORE_TESTS}ParRuntimeTest.java", "V2", "aFreshRuntimeReportsAnEmptyNonNullExecutorWaitReport"),
 })
 
+# FutureInspector had no production callers. TaskFutureTest covers live failure inspection.
+_INSPECTOR_TEST = f"{_CORE_TESTS}FutureInspectorTest.java"
+
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     _DEPENDENCY_REPORT_TEST_MOVES
     | _RELEASE_060_CONTRACT_RENAMES
@@ -325,6 +328,7 @@ REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     | _ENQUEUED_REMOVAL_EXCEPTIONS
     | _QUEUE_ADMISSION_REMOVAL_EXCEPTIONS
     | _EXECUTOR_DEPENDENCY_EXCEPTIONS
+    | frozenset({(_INSPECTOR_TEST, "V1", _INSPECTOR_TEST)})
 )
 NON_EXCEPTIBLE_RULES = frozenset({"V6"})
 
