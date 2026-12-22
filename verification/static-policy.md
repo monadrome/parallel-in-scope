@@ -23,6 +23,45 @@ the current Maven coordinates and workflow steps rather than trying to implement
 or execute workflow expressions. Change the corresponding fixture and check together
 when a deliberate change replaces a protected boundary.
 
+## Java orphan report
+
+Run the [report commands](../contributing/commands.md) with JDK 25. Install the
+current library locally first for modules that consume it. Use `--module core`
+to scan just the library without installing it. The default inventory covers
+core, demo, integrations and benchmarks, each with its own Maven classpath.
+
+The Java orphan report workflow compares the PR merge tree with its base or a
+development push with its previous tip. A manual run scans the selected revision.
+The Monday 03:17 UTC schedule scans the development line once a maintainer
+syncs the workflow to the default branch. Review the job summary for file,
+line, qualified type and erased method signatures.
+
+- **lost production path** means a declaration reachable from a production
+  entry point in the base still exists but no longer has such a path.
+- **new declaration** means an unreachable signature first appears in the
+  compared tree. A rename can produce this result.
+- **inventory** includes older candidates. A new module without a base gets
+  this full scan.
+- **test-only** means a reference from module test sources reaches the
+  declaration, possibly through other helpers. **unreferenced** means neither
+  root set reaches it. Neither classification proves that a test ran.
+
+The report uses javac symbols because name searches confuse overloads, imports
+and comments. Public top-level types seed production reachability. Reachable
+owners retain public and protected members and explicit overrides. Each method
+retains its declaring type. Constructors, field initializers and local classes
+share the enclosing node. Test references seed a separate traversal, so even
+a cycle of helpers can lose its last production path. A declaration's use
+inside its own test cannot conceal that loss.
+
+Findings are advisory. Check reflection, framework callbacks, services, generated
+code, intentional test seams and consumers outside the module before removal.
+The graph approximates dispatch and can retain unused members. It analyzes
+sources with Java 11 symbols to include tests and disables annotation processing.
+Both trees use current dependencies. An incompatible baseline or unresolved
+symbol fails analysis and needs investigation. This report does not replace the
+Java 8 compilation or authorize deleting a test.
+
 ## How the checks are tested
 
 The project policy compares mandatory command blocks in the docs, build,
