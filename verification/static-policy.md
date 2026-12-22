@@ -25,10 +25,10 @@ when a deliberate change replaces a protected boundary.
 
 ## Java orphan report
 
-Run the [report commands](../contributing/commands.md) with JDK 25. Install the
-current library locally first for modules that consume it. Use `--module core`
-to scan just the library without installing it. The default inventory covers
-core, demo, integrations and benchmarks, each with its own Maven classpath.
+The default inventory covers core, demo, integrations and benchmarks, each with
+its own Maven classpath. Follow the [report commands](../contributing/commands.md#java-orphan-report)
+with JDK 25 to install core and the Micrometer adapter for integrations.
+Use `--module core` to scan just the library without either install.
 
 The Java orphan report workflow compares the PR merge tree with its base or a
 development push with its previous tip. A manual run scans the selected revision.

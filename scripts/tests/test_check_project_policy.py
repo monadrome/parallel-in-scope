@@ -25,6 +25,16 @@ class ProjectPolicyTest(unittest.TestCase):
         self.assertIn("-Daether.connector.http.retryHandler.interval=10000", options)
         self.assertEqual(ci["jobs"]["runtime-consumer"]["strategy"]["max-parallel"], "2")
 
+    def test_orphan_report_installs_local_dependencies_before_resolving_integrations(self):
+        workflow = project["config"](".github/workflows/orphan-report.yml")
+        commands = project["commands"](workflow["jobs"]["report"])
+        setup, report, _ = commands.partition("python3 scripts/report-orphans.py")
+        self.assertTrue(report)
+        installs = [line for line in setup.splitlines() if line.startswith("mvn ") and "install" in line.split()]
+        self.assertEqual(len(installs), 2)
+        self.assertIn("-pl core -am", installs[0])
+        self.assertIn("-f micrometer/pom.xml", installs[1])
+
     def test_maven_cache_is_scoped_to_the_job_and_precedes_first_maven_command(self):
         ci = project["config"](".github/workflows/ci.yml")
         self.assertNotIn("cache-mode", ci)
