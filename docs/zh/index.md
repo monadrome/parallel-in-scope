@@ -3,7 +3,7 @@
 用 **0.6.0** 跑通[五分钟示例](user-guide.md#quickstart)。已发布的 API 见[稳定版指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md)。
 本书其余内容跟随 **0.7.0-SNAPSHOT**。
 
-## 按需求阅读 <a id="api"></a>
+## 按需求阅读 <a id="api"></a><a id="api-细节"></a>
 
 | 我想做什么 | 阅读 | 动手试试 |
 |---|---|---|
@@ -14,7 +14,7 @@
 | 接入业务服务 | [注册线程池](reference/diagnostics.md#executor-registration) · [集成配方](recipes.md) | [Spring、Sentinel 和 Resilience4j](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md) |
 | 让 AI 在应用里使用本库 | [安装技能](#agent-skill) | [测试改动](testing/testing-your-code.md) |
 
-## 评估这个库<a id="_3"></a>
+## 评估这个库 <a id="_3"></a><a id="测试与证据"></a>
 
 | 问题 | 从这里开始 |
 |---|---|

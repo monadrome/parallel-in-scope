@@ -167,7 +167,7 @@ Micrometer `ExecutorServiceMetrics`、JMX 或 APM 可持续采集池大小、活
 只省去一小段显式注册代码。核心保持框架独立，应用在 `@Configuration` 中提供
 [`ParRuntime`](../user-guide.md#build-the-execution-topology) 和按用途绑定的 `Par`。
 
-### 其他系统的职责
+### 其他系统的职责 <a id="不会有的东西"></a>
 
 以下特性与 parallel-in-scope 的定位有根本冲突，不会被考虑：
 

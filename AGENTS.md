@@ -18,7 +18,7 @@ Start from the current upstream and preserve others' work. Follow
 1. Require a PR for [protected paths](contributing/delivery.md#separate-branch-or-pr),
    issue runners (local commits only), contributors without write access, introducing or
    changing direct low-level concurrency primitives and all other PR requirements below.
-2. Executable code or test logic under `core/` (including the executor wait graph) requires
+2. Executable code or test logic under `core/` (including the executor dependency graph) requires
    a PR with paired docs. Explicit user `ff` waives only this PR rule, never checks or review.
 3. Otherwise commit and push directly unless the user requests a PR, names a branch or
    an open PR carries the work. This covers core comments/Javadoc and changes confined
