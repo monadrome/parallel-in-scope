@@ -3,11 +3,15 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.AbstractList;
 import java.util.ArrayList;
@@ -20,6 +24,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -51,6 +56,63 @@ class SlidingWindowSubmitterTest {
     private static <V> TaskBatch<V> submitAllWithViews(
             SlidingWindowSubmitter<V> submitter, List<? extends ExecutionPhaseHintFuture<V>> tasks) {
         return submitter.submitAll(tasks, submitter.viewsFor(tasks));
+    }
+
+    /**
+     * A completion can return its slot after the owner sees a full window but before it
+     * releases the drain gate. The owner must then retry because the listener saw a busy gate.
+     */
+    @Test
+    void retriesWhenCompletionReturnsASlotJustBeforeGateRelease() throws Exception {
+        ConcurrentLinkedQueue<Runnable> commands = new ConcurrentLinkedQueue<>();
+        SlidingWindowSubmitter<Integer> window = new SlidingWindowSubmitter<>(commands::add, context(2, 1));
+        // Observe listener registration on a real future. All Future operations still delegate.
+        @SuppressWarnings("DoNotMock")
+        ExecutionPhaseHintFuture<Integer> first = spy(ExecutionPhaseHintFuture.create(() -> 1));
+        List<ExecutionPhaseHintFuture<Integer>> tasks = List.of(first, ExecutionPhaseHintFuture.create(() -> 2));
+        List<Task<Integer>> views = window.viewsFor(tasks);
+        doAnswer(call -> {
+                    completeAtGateRelease(call.getArgument(0), commands);
+                    return call.callRealMethod();
+                })
+                .when(first)
+                .addListener(any(Runnable.class), any(Executor.class));
+
+        TaskBatch<Integer> batch = window.submitAll(tasks, views);
+
+        assertThat(first.isDone()).isTrue();
+        assertThat(commands).hasSize(1);
+        assertThat(batch.submitCanceller().isDone()).isTrue();
+        commands.remove().run();
+        assertThat(batch.results())
+                .extracting(task -> task.get(1, TimeUnit.SECONDS))
+                .containsExactly(1, 2);
+    }
+
+    /** Intercept only the first release, leaving real task completion and the gate CAS intact. */
+    private static void completeAtGateRelease(Runnable listener, ConcurrentLinkedQueue<Runnable> commands)
+            throws ReflectiveOperationException {
+        for (Field capture : listener.getClass().getDeclaredFields()) {
+            if (capture.getType().getEnclosingClass() != SlidingWindowSubmitter.class) {
+                continue;
+            }
+            capture.setAccessible(true);
+            Object driver = capture.get(listener);
+            Field field = driver.getClass().getDeclaredField("draining");
+            field.setAccessible(true);
+            AtomicBoolean gate = spy((AtomicBoolean) field.get(driver));
+            doAnswer(release -> {
+                        assertThat(gate.get()).isTrue();
+                        commands.remove().run();
+                        return release.callRealMethod();
+                    })
+                    .doCallRealMethod()
+                    .when(gate)
+                    .set(false);
+            field.set(driver, gate);
+            return;
+        }
+        throw new AssertionError("missing refill listener");
     }
 
     @Test
