@@ -228,13 +228,27 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
         return graph.snapshot(references);
     }
 
+    private static String priorClasspath(String cp, String priorCore) throws IOException {
+        String[] entries = cp.split(File.pathSeparator);
+        boolean replaced = false;
+        for (int i = 0; i < entries.length; i++) {
+            Path path = Path.of(entries[i]).toAbsolutePath();
+            if (path.getNameCount() >= 6 && path.getParent().getParent().endsWith("io/github/monadrome/parallel-in-scope")) {
+                entries[i] = priorCore;
+                replaced = true;
+            }
+        }
+        if (!replaced) throw new IOException("missing core artifact on consumer classpath");
+        return String.join(File.pathSeparator, entries);
+    }
+
     public static void main(String[] args) throws IOException {
         Path classpath = Path.of(args[1]).toAbsolutePath();
         Path work = classpath.getParent();
         String cp = Files.readString(classpath).strip();
         var head = scan(Path.of(args[0]), cp, Files.createTempDirectory(work, "classes"), true);
         Map<String, Finding> base = args.length > 2
-                ? scan(Path.of(args[2]), args.length > 3 ? args[3] + File.pathSeparator + cp : cp,
+                ? scan(Path.of(args[2]), args.length > 3 ? priorClasspath(cp, args[3]) : cp,
                         Files.createTempDirectory(work, "previous"), false) : Map.of();
         System.out.println("Orphan candidates (advisory) for " + args[0]);
         head.forEach((key, finding) -> {

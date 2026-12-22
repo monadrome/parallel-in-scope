@@ -1,5 +1,6 @@
 """Run the actual compiler analysis on independent source trees."""
 
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -142,7 +143,7 @@ class OrphanReportTest(unittest.TestCase):
             source = root / "Library.java"
             source.write_text("package sample; public class Library { public static void " + method + "() {} }",
                               encoding="utf-8")
-            output = root / "compiled"
+            output = root / "io/github/monadrome/parallel-in-scope/1/parallel-in-scope-1.jar"
             subprocess.run(["javac", "-proc:none", "-d", output, source], check=True)
             outputs.append(output)
         self.cp = self.head / "classpath"
@@ -159,6 +160,23 @@ class OrphanReportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("[inventory, unreferenced] sample.Helper\n", result.stdout)
         self.assertIn("[inventory, unreferenced] sample.Helper#work()", result.stdout)
+
+    def test_new_core_class_cannot_shadow_a_prior_dependency(self):
+        current = self.head / "io/github/monadrome/parallel-in-scope/1/parallel-in-scope-1.jar"
+        dependency = self.base / "dependency"
+        prior = self.base / "prior-core"
+        prior.mkdir(parents=True)
+        for root, method, classes in [(self.head, "current", current), (self.base, "prior", dependency)]:
+            self.source(root, "Client", "public class Client { public void run() { Shared." + method + "(); } }")
+            source = root / "Shared.java"
+            source.write_text("package sample; public class Shared { public static void " + method + "() {} }",
+                              encoding="utf-8")
+            subprocess.run(["javac", "-proc:none", "-d", classes, source], check=True)
+        self.cp = self.head / "classpath"
+        self.cp.write_text(os.pathsep.join(map(str, (current, dependency))), encoding="utf-8")
+        result = self.report(self.base, prior)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("lost production path", result.stdout)
 
     def test_resolution_error_is_not_a_clean_report(self):
         self.source(self.head, "Broken", "class Broken { Unknown missing; }")
