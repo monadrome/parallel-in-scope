@@ -107,7 +107,7 @@ class BatchInventoryTest(unittest.TestCase):
         rows = subprocess.check_output(["bash", "-c", command], text=True).splitlines()
         return {batch: row.split(",") for batch, row in zip("ABCDE", rows, strict=True)}
 
-    def test_every_root_package_class_is_in_exactly_one_batch(self):
+    def test_every_root_package_class_is_in_a_batch(self):
         from fnmatch import fnmatchcase
 
         batches = self.batch_patterns()
