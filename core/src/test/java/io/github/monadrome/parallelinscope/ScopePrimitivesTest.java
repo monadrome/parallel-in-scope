@@ -208,8 +208,8 @@ class ScopePrimitivesTest {
             assertThat(runtimeA).isNotNull();
             assertThat(runtimeB).isNotNull();
             assertThat(runtimeA).isNotSameAs(runtimeB);
-            assertThat(runtimeA.suppliedExecutor()).isSameAs(poolA);
-            assertThat(runtimeB.suppliedExecutor()).isSameAs(poolB);
+            assertThat(runtimeA.submissionExecutor()).isSameAs(poolA);
+            assertThat(runtimeB.submissionExecutor()).isSameAs(poolB);
             assertThat(global.runtimesByIdentity().keySet())
                     .contains(new ExecutorIdentity(poolA), new ExecutorIdentity(poolB));
         } finally {

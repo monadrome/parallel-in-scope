@@ -39,7 +39,7 @@ class ExecutorRuntimeTest {
 
             ExecutorRuntime runtime = new ExecutorRuntime(wrapped);
 
-            assertThat(runtime.suppliedExecutor()).isSameAs(wrapped);
+            assertThat(runtime.submissionExecutor()).isSameAs(wrapped);
             assertThat(runtime.introspectableExecutor()).isSameAs(physical);
             assertThat(runtime.identity().suppliedExecutor()).isSameAs(wrapped);
             assertThat(runtime.threadPoolBacked()).isTrue();
