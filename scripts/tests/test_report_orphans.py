@@ -178,6 +178,14 @@ class OrphanReportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("lost production path", result.stdout)
 
+    def test_generated_test_enum_method_belongs_to_its_source_owner(self):
+        self.source(self.head, "Helper", "class Helper { static Helper[] values() { return null; } }")
+        self.source(self.head, "Helper", "enum Helper { A }", "test")
+        self.source(self.head, "Probe", "class Probe { void run() { Helper.values(); } }", "test")
+        result = self.report()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[inventory, unreferenced] sample.Helper#values()", result.stdout)
+
     def test_resolution_error_is_not_a_clean_report(self):
         self.source(self.head, "Broken", "class Broken { Unknown missing; }")
         result = self.report()
