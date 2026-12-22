@@ -274,9 +274,13 @@ public final class ParRuntimeStats {
                     batch.results().size() + 1L,
                     timing);
             positions(batch.results(), batch.completions(), batch.termination().successful());
-            combine.record(result.terminalResult());
+            recordCombine(result.terminalResult(), result.terminal());
+        }
+
+        private void recordCombine(ImmediateResult<?> result, @Nullable TaskExitObservation<?> observation) {
+            combine.record(result);
             if (timings != null) {
-                timings.combine.record(result.terminal());
+                timings.combine.record(observation);
             }
         }
 
@@ -305,15 +309,12 @@ public final class ParRuntimeStats {
             int members = result.results().size();
             recordScopeDecision(
                     result.termination(), result.unexitedExecutions(), members + (terminal == null ? 0L : 1L), timing);
-            tasks.record(result.results().values(), result.termination().successful());
-            if (timings != null) {
-                timings.tasks.record(members, result.members().values());
-            }
+            positions(
+                    result.results().values(),
+                    result.members().values(),
+                    result.termination().successful());
             if (terminal != null) {
-                combine.record(terminal);
-                if (timings != null) {
-                    timings.combine.record(result.terminal());
-                }
+                recordCombine(terminal, result.terminal());
             }
         }
     }
