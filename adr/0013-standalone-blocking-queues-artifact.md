@@ -1,6 +1,6 @@
 # ADR 0013: Standalone publication of the general-purpose blocking queues
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-11-07
 - Decision scope: the artifact and package boundary of `DrainingBlockingQueue` and
   `ResizableBlockingQueue`
@@ -8,7 +8,7 @@
 - Category: non-core
 - Supersedes: ADR 0006 (queues published in the same artifact as core, retired; its conclusions and
   rejection reasons are in the [decision-log](../design/decision-log.md))
-- Partially superseded by: [ADR 0015](0015-blocking-queues-standalone-repository.md) (source
+- Superseded by: [current rule](../core/AGENTS.md#queue-boundary) and earlier partial changes in [ADR 0015](0015-blocking-queues-standalone-repository.md) (source
   ownership and version cadence) and [ADR 0018](0018-executor-owned-queue-admission.md)
   (core adapter and dependency).
 

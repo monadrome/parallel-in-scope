@@ -1,6 +1,7 @@
 # ADR 0018: Leave queue admission to the registered executor
 
-- Status: Accepted
+- Status: Superseded
+- Superseded by: [current rule](../design/task-group-api-and-options.md#queue-admission)
 - Date: 2026-12-18
 - Decision scope: ownership of queue admission and the core dependency on blocking-queues
 - Stability: beta

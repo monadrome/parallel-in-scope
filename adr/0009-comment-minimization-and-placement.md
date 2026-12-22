@@ -1,8 +1,8 @@
 # ADR 0009: Comment Minimization and Placement
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-10-27
-- Partially superseded by: [ADR 0012](0012-contract-and-implementation-comment-layers.md), implementation-note and local-block placement
+- Superseded by: [current rule](../contributing/conventions.md#comments) and earlier partial changes in [ADR 0012](0012-contract-and-implementation-comment-layers.md), implementation-note and local-block placement
 - Decision scope: Retention and placement of explanatory comments in source, Javadoc, tests, and design documents
 - Stability: stable
 - Category: non-core

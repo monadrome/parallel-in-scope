@@ -172,6 +172,13 @@ signatures, so they still need a changelog entry without a reminder from CI.
 `PublicApiSurfaceTest` still pins the set of public types at test time; the CI
 check covers their members.
 
+## Where to document a change
+
+Start with the [reader's question](contributing/documentation.md) and the
+[contract by topic](design/AGENTS.md). Keep the decision and the cost of its
+alternative beside the rule. Update examples and translations where the change
+affects users. For test cases and supported runtimes see [test design](verification/testing.md).
+
 ## Design proposals
 
 Direction discussions happen either in a design proposal issue (form above) or

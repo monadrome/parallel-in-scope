@@ -1,6 +1,6 @@
 # ADR 0016: Remove `TaskType` and workload-fit screening
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-11-24
 - Decision scope: whether tasks and entries carry a workload declaration (`TaskType`), the
   submission-time comparison of the two declarations, and the runtime low-CPU screen; which of
@@ -12,7 +12,7 @@
   per entry (2026-10-30), both [retired](../design/decision-log.md#workload-screening). Also the
   `TaskType` declaration in [ADR 0001](0001-layered-cartesian-concurrency-testing.md) (its decision rule and L1 row); the
   optional `TaskType` declaration in [ADR 0005](0005-globalpar-executor-binding.md) rule 10
-- Partially superseded by: [executor dependencies](../design/task-graph.md) (cycle warnings), [ADR 0018](0018-executor-owned-queue-admission.md) (retained refusal option and warning)
+- Superseded by: [current rule](../design/task-group-api-and-options.md#admission-diagnostics) and earlier partial changes in [executor dependencies](../design/task-graph.md) (cycle warnings), [ADR 0018](0018-executor-owned-queue-admission.md) (retained refusal option and warning)
 
 ## Context
 

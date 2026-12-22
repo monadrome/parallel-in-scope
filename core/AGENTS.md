@@ -16,10 +16,17 @@ The root package deliberately co-locates the public API with package-private can
 context, graph, and scheduling implementation. This is the Java 8 encapsulation boundary: do not
 reintroduce public bridge types or conceptual subpackages merely to categorize files.
 
-General-purpose queues belong to the separate
-[blocking-queues](https://github.com/monadrome/blocking-queues) repository. Their contracts,
-sources and tests are outside this checkout's scope. Core leaves queue admission to the
-registered executor ([ADR 0018](../adr/0018-executor-owned-queue-admission.md)).
+### Queue ownership <a id="queue-boundary"></a>
+
+[blocking-queues](https://github.com/monadrome/blocking-queues) owns the general-purpose
+queues, their contract, tests and release cycle. The independent artifact
+`io.github.monadrome:blocking-queues` uses `io.github.monadrome.queues`. Neither
+artifact depends on the other. A reactor copy would require synchronizing sources
+and versions. A shared submission adapter would expose core's private execution
+context to ordinary queue users. See [executor admission](../design/task-group-api-and-options.md#queue-admission)
+when choosing a queue policy.
+
+### Execution
 
 Two invariants to respect:
 

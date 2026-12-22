@@ -39,7 +39,7 @@ Read only the rows your role needs.
 
 When rules disagree, the earlier source wins:
 
-1. Root `AGENTS.md`, the live contracts under `design/`, accepted ADRs under `adr/`, and the scoped
+1. Root `AGENTS.md`, live contracts, [conventions](../contributing/conventions.md) and the scoped
    `AGENTS.md` files governing the reviewed paths.
 2. [principles.md](principles.md).
 3. The lens files.

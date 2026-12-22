@@ -1,0 +1,59 @@
+# Test design
+
+## Java runtime coverage <a id="test-runtimes"></a>
+
+The root suite runs on the build JDK and may use JUnit 6. Keep the demo and
+[Maven consumer](maven-central-consumer/) on JUnit 5 and run both on JDK 8.
+Their [audit exceptions](../scripts/dependency-audit-exceptions.json) are deliberate.
+Changing the runner or moving tests to a separate module cannot make Java 8 load
+JUnit 6 classes, which need Java 17. Compiling to Java 8 alone misses runtime
+incompatibilities. Reconsider the split only with a decision to drop Java 8 verification.
+
+## Concurrency cases <a id="concurrency-cases"></a>
+
+Start with the claim and the observations needed to prove it. For example, to test
+cancellation before execution, capture the command, cancel before it can claim the
+execution, then let it run and check that the body never enters. To claim removal
+from the queue, inspect the queue independently. A cancelled future can still be there.
+
+| Observe separately | Vary where applicable |
+|---|---|
+| Admission | Initial, waiting outside the window, refill, abandoned before handoff, rejection, inline execution |
+| Executor | Worker model, saturation, queue policy, submitted identity, queue membership, claim, running thread and removal |
+| Future | Pending, success, failure, cancellation before a run or during it, settlement |
+| Cancellation | Direct, manual, fail-fast, parent, timeout, rejection or shutdown. Check direction, token state, interrupt request, observation and checkpoint response separately. |
+| User code | Entry, immediate return, failure, gated I/O, CPU or mixed work, cooperation, ignored interruption, side effects and exit |
+| Cleanup | Publication, window advancement or stop and execution exit |
+
+Use the full Cartesian product for small independent axes. For cross-layer cases,
+name the predicates that exclude impossible combinations. A queued case needs busy
+workers and a queue that accepts the command. A rejection case needs actual rejection.
+Race parent cancellation before and after binding. Exercise deadlines before entry,
+during cooperative and non-cooperative execution and against completion. Invalid
+timeouts belong in option validation. Cover propagation through nesting, siblings
+and admission, with direct future cancellation as a separate case.
+
+Use a local JUnit `@MethodSource` or `@TestFactory`. Put only axes and expected
+invariants in cases. Include all axes in names and failure messages. Review the cost
+of each new axis. Pairwise sampling is suitable for large products after filtering.
+Isolated examples hide missing combinations, while a global product spends time on
+unreachable states. Share fixtures before considering a test language. Revisit
+generation if duplication, CI cost, a model checker or changed lifecycles warrant it.
+
+### Control the interleaving
+
+- Give every blocking task explicit entry and release controls. A non-cooperative
+  task needs a release independent of interruption. Always close executors and
+  stop threads in `finally` or `@AfterEach`.
+- Bound waits for safety. Use latches, captured commands and release gates to prove
+  preconditions before observing a real timer. Never use sleep to create a race
+  or a transient `Thread.State` as the sole oracle.
+- For simultaneous starts, assert the allowed outcomes and their invariants.
+  Observe interruption at a controlled cooperative or interruptible point and
+  confirm exit independently. Stress runs can supplement deterministic cases.
+  Test queue condition races in the [queue project](../core/AGENTS.md#queue-boundary).
+- Follow the [race registry](race-claims/README.md) for ordering claims.
+  During diagnostic work, keep production unchanged and retain a minimal contract
+  reproduction. Report expected and observed results, impact and source evidence.
+  If a known defect would keep the suite red, document the precise reason for
+  disabling the new reproduction and follow [verification integrity](verification-integrity.md).

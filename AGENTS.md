@@ -105,10 +105,10 @@ Follow matching subject routes. Live contracts govern behavior. Proposals and an
 
 | Subject | Read when relevant |
 |---|---|
-| Execution engine, cancellation, groups, context, extensions, proposals | `design/AGENTS.md` summaries |
+| Execution, cancellation, groups, context, extensions, diagnostics, boundaries or proposals | [Contracts by topic](design/AGENTS.md) |
 | Core architecture, token binding, prepared task views, interruption | `core/AGENTS.md` |
-| New capability/tradeoff or reopening rejected direction | `design/first-principles.md`, `design/decision-log.md`, `docs/zh/design/philosophy.md`, `docs/zh/design/idea-graveyard.md` |
-| ADR rationale or boundary decision | `adr/AGENTS.md` and subject-linked ADRs; live behavior contracts take precedence except ADR-owned boundaries |
+| New capability/tradeoff or reopening rejected direction | `design/first-principles.md`, the [subject contract](design/AGENTS.md), `docs/zh/design/philosophy.md`, `docs/zh/design/idea-graveyard.md` |
+| Testing strategy, concurrency fixtures or JUnit baseline | [Test design](verification/testing.md) |
 | Refactoring-review | `refactoring-review/AGENTS.md`; detectors read assigned lenses only |
 | Races or ordering claims | `verification/race-claims/README.md` and the concurrency route |
 | Lincheck tests | `verification/lincheck.md` before changing `*LincheckTest` |

@@ -1,12 +1,12 @@
 # ADR 0002: Separate Task Execution and Future Lifecycle Enhancement
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-07-26
 - Decision scope: Callable, Runnable, and Future execution architecture
 - Stability: stable
 - Category: core
 - Supersedes: None
-- Partially superseded by: [ADR 0007](0007-bind-before-submit-and-borrowed-thread-isolation.md)
+- Superseded by: [current rule](../design/task-group-submission.md#prepared-submission) and earlier partial changes in [ADR 0007](0007-bind-before-submit-and-borrowed-thread-isolation.md)
   (placeholder admission and late binding); [execution future simplification](../design/execution-future-simplification.md)
   (automatic cancelled-queue cleanup); [sliding-window refill](../design/sliding-window-refill.md)
   (refill on a submitter loop)

@@ -27,7 +27,7 @@ Retired. The Java convention and compiler checks cover core accessors.
 ### V04 Comment in the wrong layer
 - Smell: a maintainer algorithm in Javadoc, a contract only in a `/* */` comment, a duplicated
   cross-method invariant, a reference that replaces a local explanation, or an `@implSpec` used
-  for a private algorithm. See [ADR 0012](../../adr/0012-contract-and-implementation-comment-layers.md).
+  for a private algorithm. See [comment conventions](../../contributing/conventions.md#comments).
 - Move: put each claim in its layer. Explain the local effect and preserve every distinct valid claim.
 - Tier: `T0`.
 - mechanizable: no

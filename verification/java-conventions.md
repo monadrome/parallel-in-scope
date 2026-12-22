@@ -147,9 +147,8 @@ case.
 
 - Text-based local annotation detection confuses declarations with nested type uses.
   The compiler pass owns this check.
-- Inline-comment rules and comment-count or comment-length gates. The section
-  "Comment gates rejected (2026-10-09)" of
-  [`design/decision-log.md`](../design/decision-log.md) rejects them.
+- Mechanical comment limits cannot distinguish narration from ordering proofs.
+  Use the [comment conventions](../contributing/conventions.md#comments).
 - A repository-wide scan. Existing violations (for example the
   `Objects.requireNonNull` calls already in the library) are migrated when
   touched, not by a gate that would force a sweep.

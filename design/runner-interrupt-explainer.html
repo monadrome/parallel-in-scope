@@ -240,7 +240,7 @@ or attribution. The user-facing rule is in the
 <p>The direct executor, <code>CallerRunsPolicy</code>, and custom rejection handlers can run the
 future on a borrowed thread (the caller or a completion-callback thread). <code>run()</code>
 isolates the task boundary per
-<a href="../adr/0007-bind-before-submit-and-borrowed-thread-isolation.md">ADR 0007</a>:</p>
+<a href="interruption-contract.md#borrowed-thread-isolation">the interruption contract</a>:</p>
 <ul class="tight">
   <li>On entry, <code>boolean interruptedOnEntry = Thread.interrupted();</code> saves and clears
   the flag.</li>

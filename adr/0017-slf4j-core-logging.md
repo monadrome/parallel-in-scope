@@ -1,6 +1,6 @@
 # ADR 0017: Core logging goes through slf4j-api with no bundled provider
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-12-05
 - Decision scope: the core library's logging API, logging backend dependencies, and the
   application-side integration boundary
@@ -8,7 +8,7 @@
 - Category: non-core
 - Supersedes: ADR 0014, Core logging stays on JUL, backend integration is the application's
   responsibility (2026-11-08, [retired](../design/decision-log.md#jul-logging))
-- Partially superseded by: [executor dependencies](../design/task-graph.md) and [ADR 0018](0018-executor-owned-queue-admission.md) (warning examples)
+- Superseded by: [current rule](../design/task-group-api-and-options.md#logging) and earlier partial changes in [executor dependencies](../design/task-graph.md) and [ADR 0018](0018-executor-owned-queue-admission.md) (warning examples)
 
 ## Context
 

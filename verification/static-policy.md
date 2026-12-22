@@ -171,9 +171,9 @@ That mode does not read the files, establish review status or replace the recove
 The CI compiler pass uses the merge base for a PR and the previous tip for a
 push. With no reachable previous tip it uses the first parent, or the current
 revision on a root commit. An invisible proposal marker cannot record a
-retirement. A retired ADR needs prior supersession and a destination with its
+retirement. The legacy ADR check requires prior supersession and a destination with the record’s
 title and date. The checker can require a route edit but a reviewer must
-confirm ownership. New ADR navigation and doubled-l spelling outside core
+confirm ownership. Links to legacy ADR paths in site navigation and doubled-l spelling outside core
 produce review notices so explicit requests and external names remain possible.
 
 The compiler checks structure, while cancellation timing, interrupt restoration and

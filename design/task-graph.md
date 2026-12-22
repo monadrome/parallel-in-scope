@@ -4,6 +4,21 @@ Each `ParRuntime` records which registered executors its nested calls depend on.
 One request can contribute A → B and another B → A. The combined graph exposes that
 relationship even when the requests never overlap. Historical source: `proposal:P0026`.
 
+## Executor binding <a id="executor-binding"></a>
+
+Build an immutable topology of unique `ParId` entries. Each `Par` binds one supplied
+executor for its lifetime. Inject the chosen entry into the caller. Nested work
+selects its own entry and inherits cancellation and budget through the parent
+token. Keep per-call state off the entry. The application owns the supplied
+executors and shuts them down after the runtime drains.
+
+Rebuilding the topology costs more than mutating a shared registry, but prevents
+one application's replacement or shutdown from changing another's calls.
+Per-call names and implicit routing conflate lookup, identity and workload.
+Two blocking clients can need separate pools. The runtime owns cross-entry
+observations. A listening adapter is a submission detail. Reflective unwrapping
+cannot reliably establish identity through arbitrary decorators.
+
 ## Recording rules <a id="admission-points"></a>
 
 A nested admission MUST record a directed edge from the structural caller's assigned
@@ -28,7 +43,7 @@ even if an element fails and the combine never runs.
 The graph MUST use the assigned executor even when a rejection handler runs a task
 inline. The recorder MUST NOT inspect queues, count workers, classify starvation,
 warn about a cycle or an opaque executor, or alter scheduling, results, cancellation
-or deadlines. The executor owns [queue admission](../adr/0018-executor-owned-queue-admission.md).
+or deadlines. The executor owns [queue admission](task-group-api-and-options.md#queue-admission).
 Visible discard policies, TTL double capture and inline combine safety have independent guards.
 
 ## Publication and lifetime
@@ -73,8 +88,6 @@ Visible discard policies, TTL double capture and inline combine safety have inde
   capacity observation cannot reserve a worker. Direct, handoff and opaque executors
   can participate in a dependency. Filtering them hid real selections. Applications
   can interpret the report using their executor policies and progress metrics.
-  This replaces the cycle-warning rule in [ADR 0016](../adr/0016-remove-tasktype-and-workload-fit-screening.md)
-  and the corresponding warning examples in [ADR 0017](../adr/0017-slf4j-core-logging.md).
 - **Inferring blocking or refusing work.** An edge can precede rejection, inline
   execution or a skipped combine. Absence of a cycle says nothing about locks, direct
   executor submissions, undeclared producers or edges beyond the runtime's registrations.

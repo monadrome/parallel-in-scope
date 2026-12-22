@@ -108,6 +108,6 @@ Ask in order; any "no" means redesign or reject:
 5. Can its failure shapes be expressed in the existing outcome vocabulary? (attribution)
 6. Would it burst the abstraction boundaries? (the Batch / Group / future DAG division)
 
-Rejected directions are recorded in [idea-graveyard](../docs/zh/design/idea-graveyard.md);
-historical decision snapshots are in [adr/](../adr/) (current behavior is governed by
-`design/`).
+Read the [subject contract](AGENTS.md) for the trade-offs behind a rule.
+The [API trade-offs](../docs/en/design/idea-graveyard.md) show callers how to
+handle needs that fall outside the library.
