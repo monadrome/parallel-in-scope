@@ -49,10 +49,10 @@ the batch combine's mechanism invariants.
 
 ## Submission and attribution <a id="combine-submission"></a>
 
-- The submitting thread is the converging thread (the last element's completion-callback
-  thread, or the submitting thread under inline execution); for a ThreadPoolExecutor-backed
-  combinePar, the group combine's inline guard is reused (saturated CallerRuns records
-  FAILED(SUBMISSION_REJECTED), and user code does not run on the converging thread).
+- The thread that observes convergence submits the combine. Apply the same
+  [inline guard](task-group-terminal-combine.md#combine-inline-guard) as for a
+  group combine. When the guard applies, the combine body never runs.
+  A submission failure cannot replace a cancellation that settled the future first.
 - A `TimeoutException` from the combine's business code is FAILED(USER_CODE_FAILURE), not a
   framework deadline (bind classifies by event source, see
   [cancellation-propagation.md](cancellation-propagation.md#bind-protocol)).

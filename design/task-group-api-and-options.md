@@ -179,9 +179,10 @@ After shutdown, that handler can silently discard a task.
 [Batch](batch-terminal-combine.md#combine-submission) and
 [group](task-group-terminal-combine.md#combine-inline-guard) terminal combines
 have a stricter rule. If a recognized `ThreadPoolExecutor` runs the command
-on the submitting thread during handoff, the combine body MUST NOT run. The
-result is `FAILED` with `SUBMISSION_REJECTED`. A saturated `CallerRunsPolicy`
-pool is one example. An explicitly registered direct executor remains valid.
+on the submitting thread during handoff, the combine body MUST NOT run.
+A saturated `CallerRunsPolicy` pool is one example. The guard can report a
+submission failure only if cancellation has not already settled the future.
+An explicitly registered direct executor remains valid.
 
 #### Admission diagnostics <a id="admission-diagnostics"></a>
 
