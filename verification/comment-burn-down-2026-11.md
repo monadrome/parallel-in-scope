@@ -19,7 +19,7 @@ Per-claim derivation gate, one feature group at a time:
    tightened.
 5. Independent read-only review of each group diff, then a small commit per group.
 
-The governing project convention is `adr/0009-comment-minimization-and-placement.md`. Probe
+See the [comment conventions](../contributing/conventions.md#comments). Probe
 and adjudicator shared one model in this run; a weaker reader model than the adjudicator is
 the stronger variant.
 

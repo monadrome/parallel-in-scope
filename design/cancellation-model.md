@@ -47,7 +47,7 @@ why work should stop. Interruption helps the execution observe that decision.
 
 ## Before extending cancellation
 
-Check [first principles](first-principles.md), the [decision log](decision-log.md),
+Check [first principles](first-principles.md), [open questions](decision-log.md#execution-lifetime-and-diagnostics),
 [interrupt delivery](cancellation-propagation.md#every-framework-cancellation-interrupts)
 and [token visibility](cancellation-propagation.md#token-kernel-type).
 The standalone public token proposed for application-built cancellation trees

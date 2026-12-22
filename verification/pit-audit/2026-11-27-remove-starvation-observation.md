@@ -2,8 +2,7 @@
 
 This record covers mutation testing for the change that removes
 `ParRuntime.openThreadPoolStarvationObservation(Duration)`, `ThreadPoolStarvationObservationScope`,
-`ThreadPoolStarvationReport`, and `ParRuntimeSnapshot.activeObservations()` (decision log entry
-"Thread-pool starvation observation removed", 2026-11-27). The evidence is archived under
+`ThreadPoolStarvationReport`, and `ParRuntimeSnapshot.activeObservations()` ([sampling limits](../../design/task-group-api-and-options.md#admission-diagnostics)). The evidence is archived under
 [`2026-11-27-remove-starvation-observation/`](2026-11-27-remove-starvation-observation/README.md).
 Every count below comes from its raw XML.
 

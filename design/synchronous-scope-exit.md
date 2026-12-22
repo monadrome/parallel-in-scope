@@ -241,11 +241,14 @@ result: manual `cancelled(CancellationReason, Throwable)` keeps the original exc
 unclassified kind MUST fall to `AssertionError` inside `TaskTermination.fold`, never absorbed by a
 default branch: when a new `TaskTermination.Kind` value is added, the test iterating all kinds
 goes red first, forcing explicit classification. All three handlers MUST be non-null; fold and
-`successful()` only read frozen data — no waiting, no interruption consumption. The rejected
-parallel snapshot types, typestate chain, and single-task fetch entry are in
-[decision-log.md](decision-log.md).
-Historical source: `proposal:P0019`; the implementation facts of the three-branch terminal
-dispatch are maintained by the current `ImmediateResult` contract and its tests.
+`successful()` only read frozen data. Neither waits nor consumes an interrupt.
+
+A separate snapshot would duplicate `ImmediateResult`. Reading a live future
+cannot recover the frozen cause. A staged handler chain can be left unfinished
+in statement position, and one handler per outcome would break callers on
+every new outcome. A one-element batch or group already serves a single
+synchronous read. Reconsider with concrete consuming code these entries and
+`fold` cannot serve. Historical source `proposal:P0019`.
 
 ### Input snapshots and the observation barrier <a id="batch-observation-barrier"></a>
 

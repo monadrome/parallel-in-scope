@@ -75,6 +75,10 @@ Recheck these points against the release candidate before relying on a prior res
 
 ## Site migration <a id="site-migration"></a>
 
+Keep site edit links on the publishing branch. Changing them for each development
+line risks sending readers to that line after a manual release merge. A deploy-time
+rewrite would hide the published value from reviewers of the site configuration.
+
 - Plan the docs-site move off Material for MkDocs before its end of life on
   2027-05-05 (https://zensical.org/upcoming-changes/). Its successor, Zensical,
   cannot build this site yet: it does not support `mkdocs-static-i18n`, which

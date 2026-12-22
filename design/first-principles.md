@@ -108,6 +108,12 @@ Ask in order; any "no" means redesign or reject:
 5. Can its failure shapes be expressed in the existing outcome vocabulary? (attribution)
 6. Would it burst the abstraction boundaries? (the Batch / Group / future DAG division)
 
+For a removal, identify the consumer that would lose a guarantee and what
+replaces it. In particular, adapters preserve interrupt handling and Guava
+composition, keyed and aggregate reads serve different failure policies, and
+runtime queries let the pool owner diagnose and await shutdown. Reopen a
+retained capability only when the reason for retaining it has changed.
+
 Read the [subject contract](AGENTS.md) for the trade-offs behind a rule.
 The [API trade-offs](../docs/en/design/idea-graveyard.md) show callers how to
 handle needs that fall outside the library.

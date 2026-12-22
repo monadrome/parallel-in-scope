@@ -529,6 +529,15 @@ Consequence: with two already-completed futures and the calling thread's interru
 is forbidden.** `getDone` goes through `getUninterruptibly` internally, whose retry loop
 restores the flag before returning, so the conclusion is correct and no signal is lost.
 
+### Checkpoint trade-offs
+
+A per-call interrupt window wakes blocked operations on a cancellation event.
+Periodic polling makes responsiveness depend on a slice size and complicates
+condition waits. Keep the abort hook synchronous for prompt delivery.
+`AutoCloseable` accepts checked close failures directly. A parallel `Runnable`
+overload would make no-argument lambdas ambiguous. Running an already-cancelled
+registration immediately gives the same outcome as a racing commit.
+
 ## 6. Regression checks
 
 Check a completed future with an already interrupted caller. Reading a success

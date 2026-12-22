@@ -19,6 +19,10 @@ Two blocking clients can need separate pools. The runtime owns cross-entry
 observations. A listening adapter is a submission detail. Reflective unwrapping
 cannot reliably establish identity through arbitrary decorators.
 
+Keep the runtime in application-owned state. A static installation slot would
+couple every close to process-wide lookup and make tests coordinate cleanup.
+It also needs a protocol for installation racing with shutdown.
+
 ## Recording rules <a id="admission-points"></a>
 
 A nested admission MUST record a directed edge from the structural caller's assigned

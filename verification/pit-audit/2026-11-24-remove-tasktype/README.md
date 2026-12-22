@@ -1,7 +1,7 @@
 # PIT evidence: remove TaskType and workload-fit screening, 2026-11-24
 
 This directory archives the mutation runs for the change that removes `TaskType` and
-workload-fit screening ([ADR 0016](../../../adr/0016-remove-tasktype-and-workload-fit-screening.md)).
+workload-fit screening ([workload screening](../../../design/task-group-api-and-options.md#admission-diagnostics)).
 The dispositions, attributions, and overall status are in the parent record
 [`2026-11-24-remove-tasktype.md`](../2026-11-24-remove-tasktype.md). The raw XML statuses are the
 source of truth; PIT's console headline folds `TIMED_OUT` into its killed count.

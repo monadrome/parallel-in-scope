@@ -1,7 +1,7 @@
 # PIT record: remove the process-wide installation slot (2026-11-28)
 
 The change deletes `ParRuntime.installGlobal(ParRuntime)`, `ParRuntime.global()`, and the static
-slot behind them (decision log entry "Process-wide installation slot removed"), with the tests that
+slot behind them ([runtime ownership](../../design/task-graph.md#executor-binding)), with the tests that
 exercised them. The deleted methods leave no mutation sites. It edits `ParRuntime.close()`, which
 loses the compare-and-set that released the slot. The retained contract is the runtime lifecycle in
 the `ParRuntime` Javadoc: `close()` is idempotent, rejects new work, and shuts down only
