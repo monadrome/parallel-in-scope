@@ -939,8 +939,8 @@ and [proposal lifecycle](proposal-lifecycle.md) before reconsidering any of them
   timeout scheduler needs separate review of Guava completion ordering.
   Recheck the F6–F8 candidates against current code. Compare MultiTaskContext and
   token deadlines before consolidating storage. Test whether two factories can
-  replace UnitSpec and Resolution setters for batch and group. Recount FutureInspector
-  callers and compare both observation-scope lookups. A lightweight convergence
+  replace UnitSpec and Resolution setters for batch and group. Compare both
+  observation-scope lookups. A lightweight convergence
   record could retain outcome, first failure, identity and settlement time until
   final snapshot creation. Keep independent member deadlines in group orchestration.
   If submission uses only `execute(preparedFuture)`, check whether ExecutorRuntime
