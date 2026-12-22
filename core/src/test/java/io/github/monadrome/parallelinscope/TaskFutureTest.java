@@ -61,6 +61,7 @@ class TaskFutureTest {
             TaskFuture<String> pending = batch.results().get(2);
             assertThat(pending.taskName()).isEqualTo("orders");
             TerminationAssertions.assertPending(pending.termination());
+            assertThat(pending.failure()).isNull();
             assertThat(pending.deadlineNanos()).isNotEqualTo(Long.MAX_VALUE);
 
             block.countDown();
@@ -964,11 +965,15 @@ class TaskFutureTest {
     @Test
     void terminationReadsSuccessEvenWhenTheCallingThreadIsInterrupted() {
         Task<String> succeeded = ordersTask(Futures.immediateFuture("done"));
+        IllegalArgumentException cause = new IllegalArgumentException("business failure");
+        Task<String> failed = ordersTask(Futures.immediateFailedFuture(cause));
 
         Thread.currentThread().interrupt();
         try {
             TerminationAssertions.assertSuccess(succeeded.termination());
             assertThat(succeeded.failure()).isNull();
+            assertThat(failed.failure()).isSameAs(cause);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
         } finally {
             Thread.interrupted();
         }
