@@ -9,13 +9,9 @@ See `pom.xml` for versions and `.github/workflows/` for checks. Standalone `bloc
 
 All new work targets `dev/v0.7.0`, never `main`. Branch and upstream come from `.agents/project-baseline.json`.
 
-- Run `git fetch origin` at start and before each commit and push. Verify [PR ownership](contributing/delivery.md#pr-ownership)
-  before preparing changes to an existing PR or its branch.
-- If behind, update first. Use `git merge --ff-only` without local commits or
-  `git rebase --autostash` onto upstream with local commits. Preserve both sides.
-  Stop and report conflicts unless [PR rebase](contributing/delivery.md#pr-rebase) permits resolution.
-- Before development-line pushes or release, snapshot or development-line maintenance,
-  read Current Development Line in [operations](contributing/operations.md).
+Start from the current upstream and preserve others' work. Follow
+[checkout and synchronization](contributing/delivery.md#checkout-isolation) and verify
+[PR ownership](contributing/delivery.md#pr-ownership) before preparing changes to an existing PR or its branch.
 
 **Delivery path** — first match governs the whole change.
 
@@ -56,25 +52,15 @@ hidden tests. On hidden failure block pushes, report the step and follow
 
 ## Task Routes
 
-Minimize scope. Apply all matching routes and take the stricter gate. Stop and reclassify at new gates.
+Minimize scope. Apply all matching routes and the strictest applicable gates in
+[Local Verification](contributing/delivery.md#local-verification). Reclassify when scope changes.
 
-- **Mechanical, non-behavioral one-file edit** — narrow check, commit and lightweight independent review.
-- **Docs/site only** — Local Verification documentation checks and lightweight independent review.
-- **Reproducible defect** — reproduce failure first, fix cause, add regression test and reverse-verify.
-- **Build/dependencies** — run `python3 scripts/check-dependency-updates.py`, `mvn test` and
-  the local runtime-consumer matrix.
-- **Public API, documented contracts (including governance/workflows) or new mechanisms** —
-  apply Design Decisions and contract-derived verification. Require a PR unless confined
-  to agent instructions or delivery rules.
-- **Cancellation, interruption, deadlines, visibility, context propagation, executor binding
-  or queue behavior** — state invariants and interleavings, test every race with shared fixtures,
-  run registered race checks and the full suite. Require adversarial review and contract-derived verification.
+- **Public API, documented contracts (including governance and workflows) or new mechanisms** —
+  apply Design Decisions. Require a PR unless confined to agent instructions or delivery rules.
+- **Concurrency** — include cancellation, interruption, deadlines, visibility, context propagation,
+  executor binding and queue behavior, even when the public API stays unchanged.
 - **Release, snapshot, merge into `main` or issue-runner delivery** — follow Permissions or the runner's
   `design/issue-automation.md` route exclusively.
-
-Where applicable, decide before the initial commit whether to run
-[contract-derived verification](contributing/delivery.md#contract-derived-verification)
-or document a reviewable skip.
 
 ## Design Decisions
 
@@ -124,7 +110,7 @@ Follow matching subject routes. Live contracts govern behavior. Proposals and an
 | New capability/tradeoff or reopening rejected direction | `design/first-principles.md`, `design/decision-log.md`, `docs/zh/design/philosophy.md`, `docs/zh/design/idea-graveyard.md` |
 | ADR rationale or boundary decision | `adr/AGENTS.md` and subject-linked ADRs; live behavior contracts take precedence except ADR-owned boundaries |
 | Refactoring-review | `refactoring-review/AGENTS.md`; detectors read assigned lenses only |
-| Races or ordering claims | `verification/race-claims/README.md`; run `python3 scripts/check-race-claims.py` for registered claims |
+| Races or ordering claims | `verification/race-claims/README.md` and the concurrency route |
 | Lincheck tests | `verification/lincheck.md` before changing `*LincheckTest` |
 | Executable production, mutation-relevant tests/helpers, build/PIT configuration or PIT investigation | Read `verification/pit.md` before selecting scope or reporting completion |
 | SpotBugs | Read `verification/spotbugs.md` before selecting or running the audit |
@@ -150,25 +136,15 @@ Run [route-specific commands](contributing/commands.md) from the repository root
 
 ## Independent Review
 
-Before delivery, someone other than the author reviews every nonempty diff including metadata.
-Agent authors require a different model family. If unavailable, use a maintainer-authorized
-fallback within its approved scope without asking again. Each fallback reviewer must use a
-fresh read-only session and a model distinct from the author's and every other reviewer's.
-Preserve the required reviewer count, strength and coverage.
-For code, run refactoring review first.
-Block failed, timed-out or unreadable reviews. Fix confirmed findings in follow-up commits
-and re-review.
+Every nonempty diff, including metadata, requires [independent review](contributing/delivery.md#review).
+Agent authors require a different model family unless a maintainer-authorized fallback applies.
 
 ## Adversarial Review <a id="adversarial-review"></a>
 
-For public API, documented contracts, concurrency/security-sensitive work, workflow contracts
-and other high-risk changes, also require a reviewer to challenge invariants, interleavings
-and contract claims after the initial commit.
+Public APIs, documented contracts (including workflows), concurrency, security and other high-risk
+changes also require [adversarial review](contributing/delivery.md#review).
 
 ## Verification And Completion <a id="verification-and-completion"></a>
 
-Follow [delivery rules](contributing/delivery.md) over local defaults through cleanup.
-Complete local checks, reviews and delivery. Each gate must pass, have a valid skip or
-remain externally blocked after retry. Fix introduced failures. Report blockers with causes
-and decisions made for maintainers. Skip metrics, ledger records and review archives unless
-explicitly requested for scoped workflow evaluation. Wait for remote CI only on request.
+Follow [delivery rules](contributing/delivery.md) through cleanup. Required gates must pass or
+have a valid skip. Local scope never reduces CI coverage, review requirements or merge gates.

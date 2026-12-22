@@ -1,13 +1,18 @@
 # Delivery Rules
 
-The root `AGENTS.md` sets Task Routes, Permissions and the Delivery path. Each contributor's
-workflow sequences these gates. Before editing, read Checkout Isolation, matching Local
-Verification rules, Commit And Preflight (including Code changes for code), Delivery Records and the
-matching Delivery And CI steps (including Remote CI for every push or PR).
-Include Contract-Derived Verification for public API, documented contract, new mechanism
-or concurrency routes and Who May Update a PR for existing PRs. Recheck when scope changes.
+The [root instructions](../AGENTS.md) set permissions, task routes and the delivery path.
+Before edits, read Checkout Isolation, Local Verification, Commit And Preflight, Review,
+Delivery Records and the applicable Delivery And CI steps. Check [ownership](#pr-ownership)
+before work on an existing PR.
 
-## Checkout Isolation
+## Checkout Isolation <a id="checkout-isolation"></a>
+
+Run `git fetch origin` at start and before every commit and push. Check ownership before
+changing branches or integrating upstream. If behind, use `git merge --ff-only` without local
+commits or `git rebase --autostash` onto upstream with local commits. Preserve both sides.
+Stop and report conflicts unless [PR rebase](#pr-rebase) permits resolution. Before a
+development-line push, release, snapshot or development-line maintenance, read Current
+Development Line in [operations](operations.md).
 
 For [hidden contract recovery](#hidden-contract-recovery), the assigned failing commit
 is the baseline for the fresh maintenance checkout, even if unpublished. Apply the
@@ -41,16 +46,58 @@ structure, adoption and migration costs, and historical rejection records. Follo
 tests and migration paths before recommending or implementing. Existing usage informs a
 `0.x` decision without vetoing it. Keep unknown usage explicit.
 
-## Local Verification
+## Local Verification <a id="local-verification"></a>
 
-- **Documentation/site only** — check the diff, referenced paths and cited commands against
-  source configuration. Run `python3 scripts/check-doc-refs.py` and applicable documentation
-  gates. Skip Java tests and formatting unless another route requires them.
-- **Code** — use targeted tests while iterating, run `mvn spotless:apply` for Java changes and
-  finish with green `mvn test`. A full suite passing on final code satisfies targeted verification.
-  Add or update tests for cancellation, context propagation, executor binding and queue changes.
-- **Maven** — serialize build, test and PIT in each checkout. Independent verification
-  checkouts may run in parallel.
+Select checks for the planned change, then verify the choice against the whole committed
+range. Trace affected callers, shared mechanisms and test evidence. Apply all matching rows.
+The strongest scope wins. Use full verification for unclassified code or uncertain impact.
+A small diff can change a shared protocol. File count and private visibility alone cannot
+justify narrower checks.
+
+| Change | Local scope | Evidence |
+|---|---|---|
+| Documentation, site, comments or non-executable formatting | Documentation | Check the diff, references and cited commands against their sources. Run `python3 scripts/check-doc-refs.py` and applicable documentation checks. Build the site for site changes. Walk through affected routes for governance edits. |
+| Isolated tooling, standalone module, advisory job setup or additive test | Focused | Run affected tests and exercise the changed command or job with its real prerequisites. Include affected consumers. |
+| Behavior-preserving internal code with bounded callers | Focused | Run tests covering the changed paths, callers and boundary cases. Explain why results, errors, ordering and shared state are unchanged. |
+| Library behavior, public API, runtime contract, shared mechanism, concurrency, security, build or dependency change | Full | Run the complete local suite below. Build and dependency changes also require `python3 scripts/check-dependency-updates.py`. |
+| Weakened or replaced test evidence, changes to executable verification gates, or a required contract-derived run | Full | Exercise affected gates, including their failure paths when enforcement changes. |
+
+When only the documentation row applies, skip Java tests and formatting. Governance and workflow
+contracts still require [adversarial review](#review) and an assurance decision, even in Markdown.
+
+**Focused verification** requires independent confirmation that the selected checks cover
+the impact and that [CI](../.github/workflows/ci.yml) will run the remaining jobs before
+merge. Use full verification if coverage is insufficient, the reviewer disagrees or the
+code will bypass PR checks, including direct core delivery with `ff`.
+
+- Summing the same counters in the same order can use `mvn -pl core -Dtest=ParRuntimeStatsTest test`
+  when the read and update semantics are unchanged. A change to visibility or sampling order
+  requires full verification, even in a private helper.
+- For a missing adapter in the advisory orphan report, start without project snapshots and
+  run both report modes. A change to a required CI gate takes the full route.
+
+**Full verification** runs every locally reproducible CI/CD job on the committed tree.
+Include the full Maven suite (`mvn test` or the equivalent CI build), hidden regression job,
+registered race checks, documentation, static analysis, packaging and runtime-consumer matrix.
+For the hidden job follow [hidden recovery](#hidden-contract-recovery).
+
+### Gates at every scope
+
+- For a reproducible defect, reproduce it first, fix the cause and add a regression.
+  Temporarily revert only the fix, verify the regression fails, restore the fix and verify it passes.
+- For concurrency changes, state invariants and interleavings and test each affected race
+  with shared fixtures. Run `python3 scripts/check-race-claims.py` for registered claims.
+- For public API, documented contracts (including governance), new mechanisms and concurrency,
+  decide [contract-derived verification](#contract-derived-verification) before the initial commit.
+- For Java code changes, format sources with `mvn spotless:apply` in the affected module and check formatting.
+- Apply [PIT scope](../verification/pit.md) independently. A focused core refactor still needs
+  scoped mutation evidence. Serialize Maven and PIT in each checkout.
+- Run [committed preflight](#commit-and-preflight) and [review](#review) for every diff.
+  Record the selected scope, supporting evidence and jobs left to CI with reasons in the delivery report.
+
+Run a check once when the same result covers several routes on identical inputs. A passing
+suite covers its included tests. Rerun affected checks when inputs change and respect each
+gate's freshness rules. Remote workflows and mandatory checks before merge stay unchanged.
 
 ### Mockito attach failure
 
@@ -89,7 +136,7 @@ Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes
    and all affected checks. Require every step to pass, including execution evidence.
    A repeat failure stops for scoped review without recursive dispatch. All other gates apply.
 
-## Commit And Preflight
+## Commit And Preflight <a id="commit-and-preflight"></a>
 
 - Give each commit one purpose. Split independently acceptable or revertible changes even in
   one PR. Keep code, tests and docs for a working step together. Fixed line limits can split
@@ -106,22 +153,32 @@ Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes
 - Run the [static policy checks](../verification/static-policy.md) on the committed
   range. Use the direct route check before direct agent delivery. Review the reported
   paths against all applicable routes.
-- Inspect the exact committed tree after the initial commit. Documentation-only changes use
-  Local Verification. Fix failures in follow-up commits and rerun affected jobs before push.
-  Remote workflows still apply.
+- Verify the committed tree at the [selected scope](#local-verification). Fix introduced
+  failures in follow-up commits and rerun affected checks before pushing.
 
-### Code changes
+## Review <a id="review"></a>
 
-- After the behavior commit and before independent review, run one refactoring review using
-  the contributor's engine. `refactoring-review/AGENTS.md` and `config.json` define code paths,
-  detector scope and the report. Documentation-only and comment-only changes are excluded.
-  Land accepted behavior-preserving refactors as separate `refactor:` commits with unchanged
-  test assertions. These commits do not trigger another pass.
-- On the committed tree run every locally reproducible CI/CD job regardless of task route,
-  including documentation, Maven, runtime-consumer, static analysis and packaging. Follow
-  [hidden-contract recovery](#hidden-contract-recovery) for the hidden job.
+After the initial commit, run one refactoring review for code before independent review.
+`refactoring-review/AGENTS.md` and `config.json` define applicability,
+detector scope and reporting. Land accepted refactors separately as `refactor:` commits with
+unchanged test assertions. These commits do not trigger another refactoring pass.
+
+Independent review checks every changed path and the chosen verification scope. Documentation
+and mechanical non-behavioral one-file changes qualify for lightweight review unless a stricter
+route applies. When [adversarial review](../AGENTS.md#adversarial-review) applies, also
+challenge the invariants, interleavings and contract claims against the implementation.
+
+If a different reviewer family is unavailable, use an authorized fallback within its approved
+scope without asking again. Each fallback reviewer needs a fresh read-only session and a
+model distinct from the author's and every other reviewer's.
+Preserve reviewer count, strength and coverage. Block failed, timed-out or unreadable reviews.
+Fix confirmed findings in follow-up commits and re-review.
 
 ## Delivery Records <a id="delivery-records"></a>
+
+Retry external failures once and report any remaining blocker
+with its cause. A blocked gate cannot authorize direct delivery, PR readiness or merge.
+Include decisions made for maintainers in the delivery report.
 
 Record significant decisions and review findings in the relevant commit messages and any
 PR description. Explain what changed in response, how it was verified and what remains

@@ -128,8 +128,7 @@ merge into contract rules, and rejected or downgraded findings with their reason
 [decision-log.md](../design/decision-log.md); reverse verifications, PIT classifications, and round
 transcripts are not archived — the commit message records the round's outcome.
 Baseline reading for later review rounds: read the decision-log and the document body first.
-How the review itself runs belongs to the contributor's workflow (Independent Review and
-Adversarial Review in the root `AGENTS.md`).
+Each contributor's workflow implements the [review rules](delivery.md#review).
 
 ## Document maintenance principles
 
@@ -223,14 +222,12 @@ When writing, changing, or deleting documents in this directory:
 
 ## Instruction Layout
 
-The root `AGENTS.md` owns task classification, approval boundaries, loading triggers, and the
-gates each route requires. `contributing/` owns the project's conventions, commands,
-operations, documentation rules, and delivery rules; scoped `AGENTS.md` files own
-directory-specific guidance. Keep one authoritative full rule and use short routing summaries
-elsewhere. Root section anchors remain entry points for existing links.
+The root `AGENTS.md` owns authorization, invariants and routing.
+[Delivery rules](delivery.md) own local check selection, review and delivery procedures.
+Scoped `AGENTS.md` files own directory-specific guidance. Keep one authoritative full rule
+and use short routing summaries elsewhere. Root section anchors remain entry points for existing links.
 
-Agent workflows (skills, review tooling, delivery procedures) are not tracked. Each contributor
-brings one through the harness's untracked local instructions (for example
+Contributors supply their own skills and review tools through the harness's untracked local instructions (for example
 `.kiro/steering/*.md` or `CLAUDE.local.md`), and every workflow must satisfy the gates the
 tracked documents name. Tracked instructions therefore name contracts, scripts, and CI jobs,
 never a skill or a file that exists only in one contributor's setup.

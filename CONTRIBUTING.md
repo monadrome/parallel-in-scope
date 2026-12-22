@@ -95,7 +95,7 @@ independent example project that is not published; it builds against the
 library installed in your local Maven repository.
 
 ```bash
-mvn test                               # all tests
+mvn test                               # default reactor tests
 mvn test -Dtest='ClassName#methodName' # targeted test while iterating
 mvn spotless:apply                     # format Java sources before committing
 mvn clean verify                       # full build with all checks
@@ -106,23 +106,14 @@ mvn -f demo/pom.xml test               # build and test the demo against it
 To measure a core optimization, run the [JMH benchmarks](verification/benchmarks/README.md).
 The optional Maven profile builds them against the current checkout.
 
-For a code change, finish with a green `mvn test`. Documentation-only changes
-do not need Java tests — see
-[AGENTS.md — Verification And Completion](AGENTS.md#verification-and-completion).
-For executable production changes (including refactors), mutation-relevant test
-or helper changes, and toolchain or build/PIT configuration changes, follow
-[PIT verification](verification/pit.md) for applicability, scope, commands, and
-result dispositions.
-
 ## Verification and review expectations
 
 The gates are the same for every contributor, human or agent, whatever tools
 you use:
 
-- The root [AGENTS.md](AGENTS.md) classifies a change into task routes; each
-  route names the checks it needs (`mvn test`, `scripts/check-*.py`, race-claim
-  checks, PIT under [verification/pit.md](verification/pit.md)) and whether it
-  goes through a pull request.
+- Use [AGENTS.md](AGENTS.md) for authorization and routing. Select checks from the
+  [local verification matrix](contributing/delivery.md#local-verification) for the whole
+  change, including applicable [mutation testing](verification/pit.md).
 - Project conventions, commands, operations, documentation rules, and delivery
   rules live in [contributing/](contributing/):
   [conventions](contributing/conventions.md),
@@ -130,12 +121,9 @@ you use:
   [operations](contributing/operations.md),
   [documentation](contributing/documentation.md), and
   [delivery](contributing/delivery.md).
-- Every change gets an independent review; high-risk changes (public API,
-  documented contracts, concurrency) also get an adversarial one. CI and the
-  integrity gate in
-  [verification/verification-integrity.md](verification/verification-integrity.md)
-  must pass before merge. The [delivery rules](contributing/delivery.md#delivery-and-ci)
-  explain when to check remote CI after local verification.
+- Follow the [review rules](contributing/delivery.md#review). Full CI and the
+  [integrity gate](verification/verification-integrity.md) must pass before merge.
+  See [Delivery And CI](contributing/delivery.md#delivery-and-ci) for remote checks.
 
 Coding agents are welcome. The repository tracks no agent skills or review
 tooling: bring your own workflow through your harness's untracked local
@@ -153,7 +141,7 @@ satisfy the gates above.
 - Commit messages follow Conventional Commits with a lowercase summary, e.g.
   `feat: add batch deadline option`, `fix: drain queue before close`,
   `docs: clarify cancellation contract` (see
-  [AGENTS.md — Verification And Completion](AGENTS.md#verification-and-completion)).
+  [Commit And Preflight](contributing/delivery.md#commit-and-preflight)).
 - Link the pull request to its issue: `Closes #NN` when the PR completes the
   issue, `Refs #NN` when it is one step of it. Changes that don't require an
   issue (list above) may omit the link.
