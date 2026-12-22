@@ -124,7 +124,7 @@ final class MultiTaskContext {
             return this;
         }
 
-        /** The registered executor identity used in diagnostics. */
+        /** Supplies the executor identity for diagnostics and the runtime timing setting for this unit. */
         Resolution executor(Par par) {
             this.par = checkNotNull(par, "par cannot be null");
             return this;
