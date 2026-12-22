@@ -31,10 +31,18 @@ ROOT = Path(__file__).resolve().parents[1]
 MAVEN_CENTRAL = "https://repo1.maven.org/maven2"
 GITHUB_API = "https://api.github.com"
 PYPI_API = "https://pypi.org/pypi"
-PROJECT_COORD = ("io.github.monadrome", "parallel-in-scope")
+PROJECT_COORDS = {
+    ("io.github.monadrome", "parallel-in-scope"),
+    ("io.github.monadrome", "parallel-in-scope-micrometer"),
+}
 POM_FILES = (
     ("root", "pom.xml"),
+    ("core", "core/pom.xml"),
     ("demo", "demo/pom.xml"),
+    ("micrometer", "micrometer/pom.xml"),
+    ("integrations", "integrations/pom.xml"),
+    ("e2e", "e2e/pom.xml"),
+    ("benchmarks", "verification/benchmarks/pom.xml"),
     ("verification", "verification/maven-central-consumer/pom.xml"),
 )
 LATEST_LTS = 25
@@ -141,12 +149,20 @@ def resolve(value: str | None, properties: dict[str, str], depth: int = 0) -> st
     return PROPERTY_RE.sub(replace, value)
 
 
-def parse_pom(path: Path, inherited: dict[str, str] | None = None) -> tuple[list[dict[str, str | None]], dict[str, str]]:
+def read_pom(path: Path) -> ET.Element:
     try:
-        root = ET.parse(path).getroot()
+        return ET.parse(path).getroot()
     except (OSError, ET.ParseError) as exc:
         raise FatalAuditError(f"cannot parse {path}: {exc}") from exc
 
+
+def parse_pom(path: Path, inherited: dict[str, str] | None = None) -> tuple[list[dict[str, str | None]], dict[str, str]]:
+    return pom_entries(read_pom(path), inherited)
+
+
+def pom_entries(
+    root: ET.Element, inherited: dict[str, str] | None = None
+) -> tuple[list[dict[str, str | None]], dict[str, str]]:
     properties = dict(inherited or {})
     for element in root.iter():
         if local_name(element.tag) != "properties":
@@ -171,13 +187,21 @@ def parse_pom(path: Path, inherited: dict[str, str] | None = None) -> tuple[list
     entries: list[dict[str, str | None]] = []
     for element in root.iter():
         kind = local_name(element.tag)
-        if kind not in ("dependency", "plugin"):
+        if kind not in ("dependency", "plugin", "path", "palantirJavaFormat"):
             continue
         if inside(element, {"dependencyManagement", "pluginManagement"}):
             continue
-        if kind == "dependency" and inside(element, {"plugin"}):
-            continue
         group = artifact = version = None
+        if kind == "path":
+            if local_name(parents[element].tag) != "annotationProcessorPaths":
+                continue
+            kind = "dependency"
+        elif kind == "palantirJavaFormat":
+            # Spotless supplies the formatter coordinates, the POM pins only its version.
+            if not inside(element, {"plugin"}):
+                continue
+            kind = "dependency"
+            group, artifact = "com.palantir.javaformat", "palantir-java-format"
         for child in element:
             child_name = local_name(child.tag)
             text = (child.text or "").strip()
@@ -263,11 +287,7 @@ def management_from_root(
 def parse_management(
     path: Path, inherited: dict[str, str] | None = None
 ) -> tuple[dict[tuple[str, str, str], str], list[tuple[str, str, str]]]:
-    try:
-        root = ET.parse(path).getroot()
-    except (OSError, ET.ParseError) as exc:
-        raise FatalAuditError(f"cannot parse {path}: {exc}") from exc
-    return management_from_root(root, inherited)
+    return management_from_root(read_pom(path), inherited)
 
 
 def parse_management_bytes(
@@ -361,10 +381,22 @@ def load_bom_management(
             cache[key] = {}
 
 
+def inherits_project(pom: ET.Element, project: ET.Element) -> bool:
+    # Maven also tries ../pom.xml for external parents. Only matching coordinates inherit it.
+    parent = pom.find("{*}parent")
+    if parent is None:
+        return False
+    for field in ("groupId", "artifactId", "version"):
+        value = (parent.findtext("{*}" + field) or "").strip()
+        if not value or value != (project.findtext("{*}" + field) or "").strip():
+            return False
+    return True
+
+
 def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
-    root_pom = root / "pom.xml"
-    _, root_properties = parse_pom(root_pom)
-    root_management, root_imports = parse_management(root_pom, root_properties)
+    project = read_pom(root / "pom.xml")
+    root_entries, root_properties = pom_entries(project)
+    root_management, root_imports = management_from_root(project, root_properties)
     bom_cache: dict[tuple[str, str, str], dict[tuple[str, str, str], str]] = {}
     items: list[Item] = []
     seen: set[tuple[str, str, str, str]] = set()
@@ -372,10 +404,16 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
         path = root / relative
         if not path.exists():
             raise FatalAuditError(f"missing POM: {path}")
-        entries, properties = parse_pom(path, inherited=root_properties)
-        module_management, module_imports = parse_management(path, properties)
-        management = {**root_management, **module_management}
-        imports = list(dict.fromkeys(root_imports + module_imports))
+        if module == "root":
+            entries, management, imports = root_entries, root_management, root_imports
+        else:
+            pom = read_pom(path)
+            inherits_root = inherits_project(pom, project)
+            entries, properties = pom_entries(pom, root_properties if inherits_root else None)
+            management, imports = management_from_root(pom, properties)
+            if inherits_root:
+                management = {**root_management, **management}
+                imports = list(dict.fromkeys(imports + root_imports))
         load_bom_management(imports, bom_cache, timeout, offline)
         # One entry per (kind, group, artifact) per module; a versioned declaration
         # wins over an unversioned pluginManagement placeholder.
@@ -390,7 +428,7 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
             artifact = str(entry["artifact"])
             element = str(entry["element"])
             version = entry["version"]
-            if (group, artifact) == PROJECT_COORD:
+            if (group, artifact) in PROJECT_COORDS:
                 continue
             key = (module, element, group, artifact)
             if key in seen:
@@ -402,8 +440,8 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
             if not version or "${" in version:
                 managed = management.get((element, group, artifact))
                 if not managed:
-                    for bom_entries in bom_cache.values():
-                        managed = bom_entries.get((element, group, artifact))
+                    for imported in imports:
+                        managed = bom_cache[imported].get((element, group, artifact))
                         if managed:
                             break
                 if managed and "${" not in managed:

@@ -1,8 +1,6 @@
 """Tests for scripts/check-dependency-updates.py.
 
-All fixtures are local; these tests never touch the network. The integration test
-builds a temporary repository root from the fixtures so collect_maven's three-POM
-walk can run without the real project tree.
+All fixtures are local. Inventory checks read the project POMs offline.
 """
 
 import contextlib
@@ -37,21 +35,11 @@ updates = load_script()
 def make_root(directory: Path) -> Path:
     root = directory
     shutil.copy(FIXTURES / "pom.xml", root / "pom.xml")
-    (root / "demo").mkdir(parents=True, exist_ok=True)
-    (root / "demo" / "pom.xml").write_text(
-        '<project xmlns="http://maven.apache.org/POM/4.0.0">'
-        "<modelVersion>4.0.0</modelVersion><groupId>example</groupId>"
-        "<artifactId>demo</artifactId><version>1.0.0</version></project>",
-        encoding="utf-8",
-    )
-    verification = root / "verification" / "maven-central-consumer"
-    verification.mkdir(parents=True, exist_ok=True)
-    (verification / "pom.xml").write_text(
-        '<project xmlns="http://maven.apache.org/POM/4.0.0">'
-        "<modelVersion>4.0.0</modelVersion><groupId>example</groupId>"
-        "<artifactId>verification</artifactId><version>1.0.0</version></project>",
-        encoding="utf-8",
-    )
+    for module, relative in updates.POM_FILES:
+        if module != "root":
+            pom = root / relative
+            pom.parent.mkdir(parents=True, exist_ok=True)
+            pom.write_text(f"<project><artifactId>{module}</artifactId></project>", encoding="utf-8")
     workflows = root / ".github" / "workflows"
     workflows.mkdir(parents=True, exist_ok=True)
     shutil.copy(FIXTURES / "workflow.yml", workflows / "fixture.yml")
@@ -153,6 +141,62 @@ class ParsingTest(unittest.TestCase):
 
 
 class CollectionTest(unittest.TestCase):
+    def test_inventory_covers_public_builds(self):
+        root = SCRIPTS.parent
+        poms = {root / "pom.xml", *root.glob("*/pom.xml"), *root.glob("verification/*/pom.xml")}
+        poms.discard(root / "verification/contract-tests/pom.xml")
+        self.assertEqual({relative for _, relative in updates.POM_FILES}, {str(p.relative_to(root)) for p in poms})
+
+    def test_project_modules_and_build_tools_have_resolved_versions(self):
+        items = updates.collect_maven(SCRIPTS.parent, timeout=1, offline=True)
+        pins = {(item.module, item.component): item.current for item in items}
+        for key in (
+            ("core", "com.google.guava:guava"),
+            ("core", "com.google.errorprone:error_prone_core"),
+            ("core", "com.uber.nullaway:nullaway"),
+            ("core", "org.pitest:pitest-junit5-plugin"),
+            ("core", "com.palantir.javaformat:palantir-java-format"),
+            ("demo", "com.palantir.javaformat:palantir-java-format"),
+            ("integrations", "org.springframework:spring-context"),
+            ("micrometer", "io.micrometer:micrometer-core"),
+            ("e2e", "io.micrometer:micrometer-registry-prometheus"),
+            ("benchmarks", "org.openjdk.jmh:jmh-generator-annprocess"),
+        ):
+            with self.subTest(pin=key):
+                self.assertRegex(pins.get(key, ""), r"^\d")
+        self.assertFalse(any(item.component.startswith("io.github.monadrome:parallel-in-scope") for item in items))
+
+    def test_standalone_module_does_not_inherit_root_properties_management_or_boms(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = make_root(Path(temporary))
+            dependencies = """
+                <dependencies>
+                  <dependency><groupId>org.example</groupId><artifactId>managed</artifactId></dependency>
+                  <dependency><groupId>org.example</groupId><artifactId>in-bom</artifactId></dependency>
+                  <dependency><groupId>org.example</groupId><artifactId>explicit</artifactId>
+                    <version>${guava.version}</version></dependency>
+                </dependencies>"""
+            parent = "<parent><groupId>example</groupId><artifactId>fixture</artifactId><version>1.0.0</version></parent>"
+            (root / "demo/pom.xml").write_text(f"<project>{dependencies}</project>", encoding="utf-8")
+            external = parent.replace("fixture", "another-parent")
+            (root / "verification/maven-central-consumer/pom.xml").write_text(
+                f"<project>{external}{dependencies}</project>", encoding="utf-8"
+            )
+            (root / "core").mkdir(exist_ok=True)
+            (root / "core/pom.xml").write_text(f"<project>{parent}{dependencies}</project>", encoding="utf-8")
+            bom = b"""<project><dependencyManagement><dependencies><dependency>
+                <groupId>org.example</groupId><artifactId>in-bom</artifactId><version>4.2</version>
+                </dependency></dependencies></dependencyManagement></project>"""
+            with mock.patch.object(updates, "fetch", return_value=bom):
+                items = updates.collect_maven(root, timeout=1, offline=False)
+        versions = {(item.module, item.component): item.current for item in items}
+        for artifact, inherited, standalone in (
+            ("managed", "1.2.3", ""), ("in-bom", "4.2", ""), ("explicit", "33.0.0-jre", "${guava.version}")
+        ):
+            self.assertEqual(standalone, versions["demo", f"org.example:{artifact}"])
+            self.assertEqual(standalone, versions["verification", f"org.example:{artifact}"])
+            self.assertEqual(inherited, versions["core", f"org.example:{artifact}"])
+
     def test_collect_maven_dedupes_managed_plugin(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = make_root(Path(temporary))
