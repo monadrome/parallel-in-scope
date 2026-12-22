@@ -23,6 +23,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ParRuntimeTest {
@@ -826,8 +827,10 @@ class ParRuntimeTest {
     }
 
     @Test
+    @DisplayName("Submission uses the registered plain, scheduled, or listening executor directly")
     void executorRuntimeKeepsSuppliedIdentityAndCreatesOnlyNeededAdapter() {
         ExecutorService plain = Executors.newSingleThreadExecutor();
+        ExecutorService scheduled = Executors.newSingleThreadScheduledExecutor();
         ListeningExecutorService listening = MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor());
         try {
             ExecutorRuntime plainRuntime = new ExecutorRuntime(plain);
@@ -835,16 +838,17 @@ class ParRuntimeTest {
             ExecutorIdentity samePlain = new ExecutorIdentity(plain);
             ExecutorIdentity different = new ExecutorIdentity(listening);
 
-            assertThat(plainRuntime.suppliedExecutor()).isSameAs(plain);
-            assertThat(plainRuntime.submissionExecutorIsAdapter()).isTrue();
+            assertThat(plainRuntime.submissionExecutor()).isSameAs(plain);
+            assertThat(new ExecutorRuntime(scheduled).submissionExecutor()).isSameAs(scheduled);
             assertThat(listeningRuntime.submissionExecutor()).isSameAs(listening);
-            assertThat(listeningRuntime.submissionExecutorIsAdapter()).isFalse();
+            assertThat(listeningRuntime.identity().suppliedExecutor()).isSameAs(listening);
             assertThat(plainRuntime.identity()).isEqualTo(samePlain).isNotEqualTo(different);
             assertThat(plainRuntime.identity().hashCode()).isEqualTo(samePlain.hashCode());
             assertThat(plainRuntime.identity().suppliedExecutor()).isSameAs(plain);
             assertThat(plainRuntime.identity().toString()).contains("@");
         } finally {
             plain.shutdownNow();
+            scheduled.shutdownNow();
             listening.shutdownNow();
         }
     }
