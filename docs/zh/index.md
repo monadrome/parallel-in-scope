@@ -3,29 +3,26 @@
 用 **0.6.0** 跑通[五分钟示例](user-guide.md#quickstart)。已发布的 API 见[稳定版指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md)。
 本书其余内容跟随 **0.7.0-SNAPSHOT**。
 
-## 按需求阅读
+## 按需求阅读 <a id="api"></a>
 
 | 我想做什么 | 阅读 | 动手试试 |
 |---|---|---|
 | 限制下游并发 | [批次窗口](user-guide.md#submission-window) | [交互演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) |
 | 合并多个调用或取最快的结果 | [任务组](user-guide.md#task-group) · [竞速](user-guide.md#race-k) | [可运行示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.md) · [场景索引](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/docs/zh-CN/articles/scenarios.md) |
+| 读取结果和处理失败 | [任务结局](user-guide.md#task-future-attribution) · [空值](user-guide.md#nullability) | [验证批次报告](testing/testing-your-code.md#batch-reports) |
 | 处理超时和卡住的任务 | [协作式取消](reference/cooperative-cancellation.md) · [诊断](reference/diagnostics.md) | [故障模拟器](https://monadrome.github.io/parallel-in-scope/failure-simulator.html) |
 | 接入业务服务 | [注册线程池](reference/diagnostics.md#executor-registration) · [集成配方](recipes.md) | [Spring、Sentinel 和 Resilience4j](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md) |
 | 让 AI 在应用里使用本库 | [安装技能](#agent-skill) | [测试改动](testing/testing-your-code.md) |
 
-## API 细节
+## 评估这个库<a id="_3"></a>
 
-读取返回值时，参阅[结果](user-guide.md#task-future-attribution)和[空值注解](user-guide.md#nullability)。
-
-## 评估这个库
-
-[设计哲学](design/philosophy.md) · [未采纳的方案](design/idea-graveyard.md) ·
-[架构与数据链路](visuals/parallel-in-scope-architecture.html) · [可视化使用指南](visuals/parallel-in-scope-user-guide.html)
-
-## 测试与证据
-
-[并发保证是怎样验证的](testing/verification-design.md) · [测试自己的代码](testing/testing-your-code.md) ·
-[AI 审查案例](testing/verification-design.md#review-case)
+| 问题 | 从这里开始 |
+|---|---|
+| 库能保证什么？ | [设计哲学](design/philosophy.md) · [验证方法](testing/verification-design.md) · [审查案例](testing/verification-design.md#review-case) |
+| 重试和超时由谁控制？ | [失败、重试与超时](design/idea-graveyard.md#failure-and-timeouts) · [测试自己的代码](testing/testing-your-code.md) |
+| 什么时候需要适配器或其他框架？ | [任务组合](design/idea-graveyard.md#composition) · [框架集成](design/idea-graveyard.md#integrations) |
+| 哪些决策交给线程池？ | [并发与排队](design/idea-graveyard.md#concurrency) · [监控与诊断](design/idea-graveyard.md#observability) |
+| 想看完整流程？ | [架构与数据链路](visuals/parallel-in-scope-architecture.html) · [可视化使用指南](visuals/parallel-in-scope-user-guide.html) |
 
 ## 版本变更（Changelog） <a id="upgrades"></a><a id="0x"></a>
 

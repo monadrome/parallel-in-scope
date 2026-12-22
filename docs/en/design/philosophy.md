@@ -2,8 +2,7 @@
 
 > **Enforce what we know, diagnose what we suspect, and delegate what we don't control.**
 
-The [Chinese design review](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/zh/design/philosophy.md)
-tells the full story. Ten workers were waiting for their own children, all queued behind
+Ten workers were waiting for their own children, all queued behind
 those same workers. No thread appeared as `BLOCKED`.
 
 ## The central API: `Par.map`
@@ -62,4 +61,4 @@ window slots and claims one before handing each element to the executor.
 
 Typed groups cover independent operations with different return types. Retries,
 streaming input and general workflow composition stay with the caller. The
-[Idea Graveyard](idea-graveyard.md) explains the tradeoffs and alternatives.
+[API trade-offs](idea-graveyard.md) guide explains where to handle each concern.

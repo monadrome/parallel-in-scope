@@ -98,14 +98,14 @@ fail-fast、截止时间、`cancelOn` 会中断运行中的任务体，任务体
 
 ## Spring：`integrations.spring`
 
-- `ParallelInScopeConfiguration` 注册物理 `ThreadPoolExecutor` Bean。Spring 的 `ThreadPoolTaskExecutor`
-  对运行时的线程饥饿风险检查不透明，其 `TaskDecorator` 也不作用于本库提交的任务。会等待的任务体（`quotes` 入口）和被等待的工作
+- `ParallelInScopeConfiguration` 注册物理 `ThreadPoolExecutor` Bean。示例直接把任务交给这些线程池，
+  因此任务不会经过 Spring 的 `TaskDecorator`。会等待的任务体（`quotes` 入口）和被等待的工作
   （`downstream` 入口）使用不同线程池，`QuoteServiceTest` 断言 `executorDependencyReport()` 中没有环。
 - 关闭顺序：`ParRuntimeLifecycle`（`SmartLifecycle`，phase 为 `DEFAULT_PHASE - 4096`）在 stop 阶段关闭运行时并
   `awaitQuiescence`，此时 Spring 还没有销毁任何 Bean，任务体结束前仍可使用客户端和线程池。之后线程池 Bean 通过 `destroyMethod`
   关闭。Boot 的 Web 服务器优雅关闭更早停止，请求会先停止进入。
 - 配置使用 `proxyBeanMethods = false` 和普通 `@Bean` 方法，Boot 应用可直接导入。项目刻意不提供 starter，见
-  [想法墓地](../docs/zh/design/idea-graveyard.md)。
+  [Spring 的接入取舍](../docs/zh/design/idea-graveyard.md#spring-wiring)。
 
 ## 组合服务：`integrations.app.QuoteService`
 

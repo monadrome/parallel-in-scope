@@ -113,6 +113,5 @@ for (Item item : items) {
 
 <a id="spring-boot-starter"></a><a id="completablefuture"></a><a id="_7"></a>
 
-我们借鉴 [Guava](https://github.com/google/guava/wiki/IdeaGraveyard)，把内置重试、
-Spring Boot Starter、直接返回 `CompletableFuture` 等取舍记在 [Idea Graveyard](idea-graveyard.md)。
-下次再提同一个想法，就能从上次没解决的问题谈起。
+[API 取舍与替代方案](idea-graveyard.md)按场景介绍如何安排重试、接入 Spring Boot、
+桥接 `CompletableFuture`，以及这些决策对调用方的影响。

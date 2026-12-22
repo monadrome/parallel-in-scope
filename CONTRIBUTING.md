@@ -50,9 +50,10 @@ Blank issues are also enabled for anything that does not fit a form. The
 new-issue page links the [user guide](docs/en/user-guide.md), the
 [changelog](CHANGELOG.md), and
 [design/first-principles.md](design/first-principles.md) — the criteria a
-proposal is judged against. Ideas already weighed and declined are recorded in
-the [idea graveyard](docs/zh/design/idea-graveyard.md)
-([en](docs/en/design/idea-graveyard.md)); check there before proposing.
+proposal is judged against. Before proposing a feature, check the
+[API trade-offs](docs/en/design/idea-graveyard.md)
+([Chinese](docs/zh/design/idea-graveyard.md)) and the relevant
+[contract](design/AGENTS.md).
 
 ### Issue maintenance
 

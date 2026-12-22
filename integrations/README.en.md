@@ -118,9 +118,9 @@ A `SocketTimeoutException` stays a downstream failure.
 
 ## Spring: `integrations.spring`
 
-- `ParallelInScopeConfiguration` registers physical `ThreadPoolExecutor` beans. Spring's
-  `ThreadPoolTaskExecutor` is opaque to the runtime's starvation-risk inspection, and its
-  `TaskDecorator` does not apply to work this library submits. Bodies that wait (the `quotes`
+- `ParallelInScopeConfiguration` registers physical `ThreadPoolExecutor` beans. The sample
+  submits directly to those pools, bypassing Spring's `TaskDecorator`.
+  Bodies that wait (the `quotes`
   entry) and the work they wait for (the `downstream` entry) use separate pools, and
   `QuoteServiceTest` asserts that `executorDependencyReport()` has no cycle.
 - Shutdown order: `ParRuntimeLifecycle` (a `SmartLifecycle`, phase `DEFAULT_PHASE - 4096`) closes the
@@ -130,7 +130,7 @@ A `SocketTimeoutException` stays a downstream failure.
   first.
 - The configuration uses `proxyBeanMethods = false` and plain `@Bean` methods. A Boot application
   imports it as is; the project deliberately ships no starter (see the
-  [idea graveyard](../docs/en/design/idea-graveyard.md)).
+  [Spring wiring trade-off](../docs/en/design/idea-graveyard.md#spring-wiring)).
 
 ## The combined service: `integrations.app.QuoteService`
 
