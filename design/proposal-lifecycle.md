@@ -68,8 +68,9 @@ deleted. One id MUST NOT stand for both a landed source and remaining work.
 
 For rejection or supersession, preserve the `proposal:P<NNNN>` marker and
 a short disposition in the decision log. Name the decisive constraint or
-link to the owner's trade-off. Identify any remaining work. Remove the file
-and route row in that same commit. A rejection MUST NOT create a landing
+link to the owner's trade-off. Before deleting the proposal, link each
+surviving item to the place where contributors can follow up on it.
+Remove the file and route row in that same commit. A rejection MUST NOT create a landing
 back-reference in a behavior contract. Older wording and review chronology
 belong in version control.
 
