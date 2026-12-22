@@ -151,6 +151,9 @@ class CollectionTest(unittest.TestCase):
         items = updates.collect_maven(SCRIPTS.parent, timeout=1, offline=True)
         pins = {(item.module, item.component): item.current for item in items}
         for key in (
+            ("root", "net.bytebuddy:byte-buddy"),
+            ("core", "net.bytebuddy:byte-buddy"),
+            ("core", "net.bytebuddy:byte-buddy-agent"),
             ("core", "com.google.guava:guava"),
             ("core", "com.google.errorprone:error_prone_core"),
             ("core", "com.uber.nullaway:nullaway"),
@@ -203,6 +206,10 @@ class CollectionTest(unittest.TestCase):
             items = updates.collect_maven(root, timeout=1, offline=True)
         surefire = [item for item in items if item.component.endswith("maven-surefire-plugin")]
         self.assertEqual(len(surefire), 1)
+        self.assertEqual(1, sum(item.component == "org.example:managed" for item in items))
+        bom = next(item for item in items if item.component == "org.example:fixture-bom")
+        self.assertEqual("9.9.9", bom.current)
+        self.assertFalse(any(item.module == "demo" and item.component == bom.component for item in items))
         self.assertEqual(surefire[0].current, "3.0.0")
         guava = next(item for item in items if item.component == "com.google.guava:guava")
         self.assertEqual(guava.current, "33.0.0-jre")

@@ -404,31 +404,30 @@ def collect_maven(root: Path, timeout: float, offline: bool) -> list[Item]:
         if not path.exists():
             raise FatalAuditError(f"missing POM: {path}")
         if module == "root":
-            entries, management, imports = root_entries, root_management, root_imports
+            entries, declared, imported = root_entries, root_management, root_imports
+            inherits_root = False
         else:
             pom = read_pom(path)
             inherits_root = parent_coordinates_match_project(pom, project)
             entries, properties = pom_entries(pom, root_properties if inherits_root else None)
-            management, imports = management_from_root(pom, properties)
-            if inherits_root:
-                management = {**root_management, **management}
-                imports = list(dict.fromkeys(imports + root_imports))
+            declared, imported = management_from_root(pom, properties)
+
+        imports = list(dict.fromkeys(imported + root_imports)) if inherits_root else imported
         load_bom_management(imports, bom_cache, timeout, offline)
         # Direct management takes precedence, then this module's BOMs in import order.
-        versions = ChainMap(management, *(bom_cache[key] for key in imports))
-        # One entry per (kind, group, artifact) per module; a versioned declaration
-        # wins over an unversioned pluginManagement placeholder.
-        by_coordinate: dict[tuple[str, str, str], dict[str, str | None]] = {}
+        versions = ChainMap(declared, root_management if inherits_root else {}, *(bom_cache[b] for b in imports))
+        by_coordinate: dict[tuple[str, str, str], str | None] = {}
         for entry in entries:
             key = (str(entry["element"]), str(entry["group"]), str(entry["artifact"]))
-            existing = by_coordinate.get(key)
-            if existing is None or (not existing["version"] and entry["version"]):
-                by_coordinate[key] = entry
-        for entry in by_coordinate.values():
-            group = str(entry["group"])
-            artifact = str(entry["artifact"])
-            element = str(entry["element"])
-            version = entry["version"]
+            if not by_coordinate.get(key):
+                by_coordinate[key] = entry["version"]
+        # Audit local pins even when they constrain only transitive dependencies.
+        # Inherited versions and BOM contents resolve usages without creating extra rows.
+        for key in declared:
+            by_coordinate.setdefault(key, None)
+        for group, artifact, version in imported:
+            by_coordinate.setdefault(("dependency", group, artifact), version)
+        for (element, group, artifact), version in by_coordinate.items():
             if (group, artifact) in PROJECT_COORDS:
                 continue
             kind = "maven-plugin" if element == "plugin" else "maven-dependency"
