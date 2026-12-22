@@ -16,7 +16,7 @@ TREE = ("project-baseline", "project-policy", "demo-articles", "design-content",
 RANGE = ("change-policy", "java-conventions", "verification-integrity")
 # These need build outputs, a separate execution environment or a dedicated job.
 SEPARATE = ("adopt-compile-contract", "api-surface", "contract-tests", "dependency-updates",
-            "java-bytecode", "race-claims")
+            "java-bytecode", "pit-inventory", "race-claims")
 QUIET = {"verification-integrity", "english-docs"}
 
 
