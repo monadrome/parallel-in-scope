@@ -196,10 +196,11 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
 - **Async handles and [chaining](../docs/en/design/idea-graveyard.md#composition)**
   would let work escape the scope. Keep synchronous exit and frozen `TaskGroupResult`s.
 - **The group closing arbitrary sources' return values**: this requires the group to understand
-  external resource lifetimes and risks closing a value twice. The recipient
-  owns the value. A `ClosingFuture` pipeline closes only registered resources,
-  and settlement need not wait for asynchronous close. Revisit only with a
-  use case that neither ownership model can support.
+  external resource lifetimes and risks closing a value twice. Adoption leaves
+  ownership of a returned resource unchanged. The recipient closes it only
+  when the application transfers that responsibility. A `ClosingFuture` pipeline
+  closes only registered resources, and settlement need not wait for asynchronous
+  close. Revisit only if neither ownership model can serve a concrete use case.
 - **Withholding values in frozen results**: the member termination stays `SUCCESS`; replacing the
   value with null would fabricate the result; whether the resource has been released by an
   external mechanism is a separate fact.

@@ -42,11 +42,13 @@ Chinese user guides, examples and READMEs can be written in Chinese.
    reviewers and round outcomes in verification records or delivery notes.
    Preserve required evidence, including [PIT records](../verification/pit.md).
    Leave transcripts and completed work plans out of live guides.
-6. **Update all readers together.** Change contracts with the implementation.
+6. **Update all readers together.** Commit each behavior change and its
+   contract update in the same commit so a checkout at that point is accurate.
    Check callers, both languages, examples, route tables and inbound links.
    Preserve published URLs or add redirects in [MkDocs](../mkdocs/mkdocs.yml).
-   Search scripts, tests and configuration before changing headings or table shapes.
-   For example, the design checker recognizes `### Invariant owners` at that depth.
+   Before changing a heading or table, find the scripts, tests and configuration
+   that depend on it. Update those references in the same commit. For example,
+   the design checker recognizes `### Invariant owners` at that depth.
 7. **Check what deletion would lose.** Locate every surviving requirement,
    exception, trade-off and open question at its destination before removing a
    page. Record the destinations in the change. Keep a rule even when a test

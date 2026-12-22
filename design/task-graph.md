@@ -9,11 +9,14 @@ relationship even when the requests never overlap. Historical source: `proposal:
 Build an immutable topology of unique `ParId` entries. Each `Par` binds one supplied
 executor for its lifetime. Inject the chosen entry into the caller. Nested work
 selects its own entry and inherits cancellation and budget through the parent
-token. Keep per-call state off the entry. The application owns the supplied
-executors and shuts them down after the runtime drains.
+token. Keep per-call state off the entry.
 
-Rebuilding the topology costs more than mutating a shared registry, but prevents
-one application's replacement or shutdown from changing another's calls.
+Rebuilding the topology costs more than updating a shared registry. It isolates
+registration and lookup across runtimes. The application still owns the supplied
+executors. Before shutting down a shared pool, coordinate with all its users.
+[Draining one runtime](task-group-lifecycle.md#runtime-quiescence) leaves other
+runtimes free to submit work to the same pool.
+
 Per-call names and implicit routing conflate lookup, identity and workload.
 Two blocking clients can need separate pools. The runtime owns cross-entry
 observations. A listening adapter is a submission detail. Reflective unwrapping

@@ -57,9 +57,9 @@ Direct corollaries:
   submission does no `whileOpen()` check, so "`ParRuntime.close()` after submission racing the
   join" produces no new problem — once the group is fully admitted, the combine is submitted
   and goes terminal as usual;
-- a combine must not enter execution when the pool's rejection handler borrows the submitting
-  thread; it records `FAILED` with `SUBMISSION_REJECTED`. An explicit direct executor is allowed to inline per
-  the contract the registrant chose; a normal unsaturated pool is not rejected by policy name;
+- the [inline guard](#combine-inline-guard) rejects a recognized thread pool
+  running a combine on the submitting thread during handoff. A direct executor
+  may run it inline. The guard allows ordinary dispatch regardless of policy name.
 - the combine's structural parent is the same as members' (the outer scoped task at the
   submission site, or null); the last-completing member MUST NOT be treated as the structural
   parent.
@@ -124,11 +124,9 @@ Key points:
   `terminalResult()`/`terminalValueOrThrow()`, the observation snapshot via `terminal()`
   (@Nullable, null when there is no combine); `members()` keeps containing only ordinary
   members;
-- `combineOptions` is `TaskOptions`, the same single-task option type members use: execution
-  it sets the timeout; a rejection records
-  `SUBMISSION_REJECTED`, and if the target pool's rejection handler would execute inline
-  (`CallerRunsPolicy` when saturated), the execution likewise does not run and records
-  `SUBMISSION_REJECTED` (the inline guard, §13).
+- `combineOptions` uses the same `TaskOptions` as members to set a timeout.
+  Rejection by the executor or the [inline guard](#combine-inline-guard)
+  records `SUBMISSION_REJECTED`.
   Identity is the combine's declaration name. `TaskOptions` contains no name/listeners, so a
   combine cannot override the Group's name or cancellation policy through options (see
   [API and options](task-group-api-and-options.md#scope-options));
@@ -169,35 +167,20 @@ rules are unchanged.
 
 ### Execution threads and thread roles
 
-The user lambda is submitted through the `Par` specified by `combine(...)`. A thread-pool
-target allows only workers; when the registrant explicitly chose a direct executor, its inline
-contract is allowed. The remaining candidates for the thread-pool path are rejected:
+The join callback builds the value view and submits the prepared combine
+through the declared `Par`. With normal pool dispatch a worker executes the
+body. The callback and the body can share a thread with a direct executor.
+The [inline guard](#combine-inline-guard) covers a recognized thread pool
+executing on the submitting thread during handoff. A custom executor may
+redirect work. No universal thread identity or bound on `execute()` follows
+from the API.
 
-- **The last-completing member's thread (callback inlining)**: which member completes last is a
-  race outcome, so the combine's execution location would be indeterminate, and a heavy
-  recomputation could randomly occupy an IO pool worker; the convergence callback runs inside
-  the framework's future-completion machinery, where contracts already forbid executing user
-  code. This shares its root with Guava `directExecutor()`'s famous risks (reentrancy,
-  deadlock, heavy work on IO threads);
-- **The calling thread**: the join is driven by member completions, and the combine's
-  scheduling point converges inside member completion callbacks; the calling thread is not a
-  schedulable execution position (under a direct executor the join may even fire inline inside
-  the submission loop, before the calling thread enters its wait); having the calling thread
-  run the combine would also bypass the target `Par`'s queue and isolation, coupling business
-  computation to the submission site;
-- **A framework-built hidden executor**: violates the "Group creates no new executor"
-  convention; all Groups' combines would crowd into a shared pool with no business semantics,
-  losing the ability to choose and isolate pools by computation nature — which is exactly why
-  the registered `Par` system exists.
-
-Two thread roles are therefore distinguished:
-
-1. **The convergence callback thread** (the last successful member's worker): performs only
-   framework actions — building the value view and calling
-   `executor.execute()` — bounded and free of user code;
-2. **A worker thread of the target `Par`**: the only thread running the user lambda;
-   `TaskExecutionContext.current()`, TTL replay, and observation-snapshot publication behave
-   identically to members.
+Let the executor schedule the combine. Calling the body directly in the
+last member's callback could put heavy work on an arbitrary I/O thread and
+cause reentrancy or deadlock. The original caller need not be running the
+join callback. A hidden shared pool would defeat the application's choice
+of isolation. Apply the same `TaskExecutionContext`, TTL replay and
+observation rules as for an ordinary member.
 
 ## 7. Results and terminations
 
@@ -298,9 +281,8 @@ Drawbacks:
    dynamic name/position reads stay `Object`.
 3. **A larger failure surface.** Assembly becomes a task that can fail, be rejected, cancelled,
    or time out; results, metrics, tests, and documentation all expand.
-4. **One extra scheduling hop.** An explicit executor avoids polluting the last-completing
-   member's thread (with inline fallback forbidden this is a guarantee, not a choice), but pure
-   field assembly pays queueing and context-switch overhead.
+4. **One extra submission.** An executor can move the work off the last member's
+   thread. Even simple field assembly then pays for queuing and scheduling.
 5. **A tighter end-to-end budget.** After members consume most of the deadline, the combine may
    time out before starting; this is the correct end-to-end semantics but must be clearly
    communicated to users.
@@ -318,32 +300,19 @@ observation snapshots; when the caller needs to consume results item by item, re
 through `results`/`resultOf`/`resultAt`; for partial results, fallbacks, or multi-dependency
 nodes, design a workflow/DAG API separately.
 
-When all members succeed, the combine executes exactly once, its callable runs on the
-specified executor's thread, and even when rejected it does not inline onto the convergence
-callback thread (rejection records `SUBMISSION_REJECTED`). The library itself has no inline
-fallback path (`runOnCallerThread` was deleted); the remaining gap is a user pool's `RejectedExecutionHandler` running the execution
-synchronously inside `execute()` **without throwing at all** — this is caught by
-`forbidInlineExecution()` checking thread identity inside `run()` (enabled only for
-`ThreadPoolExecutor`, see below).
-Without it, a saturated `CallerRunsPolicy` pool would silently run the combine on the
-convergence callback thread while the group still reports `SUCCESS` — which was once the
-actual behavior.
+After the join succeeds, submit the prepared combine to its declared executor.
+The library makes no inline fallback. For a recognized `ThreadPoolExecutor`,
+the guard checks whether `run()` entered on the thread still inside the
+corresponding `execute()` call. If so, skip the combine body and record
+`FAILED` with `SUBMISSION_REJECTED`. A saturated pool using `CallerRunsPolicy`
+can take this path without throwing. An override of `execute()` can do the
+same without invoking any rejection handler.
 
-**Why judge by execution-time thread identity instead of rejecting by policy at submission
-time:** `CallerRunsPolicy` inlines only when the pool is actually saturated; for users whose
-pools never saturate, the combine never violated any guarantee. Punishing by policy
-association would turn these compliant users into certain failures — collateral damage, not
-"safety first" (compare `ParRuntime` rejecting the Discard family: Discard's harm is
-unconditional — registration means certain task loss).
-The judgment also requires the executing thread to be the very submitting thread inside
-execute. Other workers may start a normally enqueued task before execute returns — that is
-not inline; the submitting worker may also, after execute returns and clears the
-submitting-thread marker, take the combine from the queue and execute it normally. The guard
-distinguishes executions on the current submission stack, not roles a thread once held.
+Checking the policy name would reject normal dispatch on an unsaturated pool.
+Another worker can start the task before `execute()` returns. The submitting
+worker can also take it from the queue after `execute()` returns. Both are
+valid. Mark the submitting thread only for the duration of the handoff.
 
-**Why enabled only for `ThreadPoolExecutor`:** a TPE either dispatches to a worker or
-throws, and the only path onto the caller's stack is its rejection handler, so "the
-execution runs on the submitting thread" and "the rejection handler ran it" are the same
-fact. For an always-inline executor like `directExecutor()`, inline is not a saturation
-symptom but its entire contract, explicitly chosen by the registrant and listed in the
-`Combiner` Javadoc as an accepted exception, so it is allowed through.
+An explicitly registered direct executor runs inline by design. Custom
+executors or handlers can reroute work. Choosing an executor cannot
+guarantee the identity of the physical thread.
