@@ -278,7 +278,7 @@ public final class Par {
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
-        MultiTaskContext unit = admission.forSnapshot(list.size(), options.parallelism(), this);
+        MultiTaskContext unit = admission.forSnapshot(list.size());
         runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
@@ -347,7 +347,7 @@ public final class Par {
             admission.cancellationToken().cancel();
             throw emptyCombineInput();
         }
-        MultiTaskContext unit = admission.forSnapshot(list.size(), options.parallelism(), this);
+        MultiTaskContext unit = admission.forSnapshot(list.size());
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + 1);
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
                 .mapToObj(index -> TaskSubmissions.prepare(
@@ -548,7 +548,7 @@ public final class Par {
             admission.cancellationToken().cancel();
             return emptyBatchResult();
         }
-        MultiTaskContext unit = admission.forSnapshot(list.size(), options.parallelism(), this);
+        MultiTaskContext unit = admission.forSnapshot(list.size());
         runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())

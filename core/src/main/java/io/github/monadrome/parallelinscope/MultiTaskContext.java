@@ -16,8 +16,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Resolution is the only place where a {@link UnitSpec} becomes executable values: requested
  * parallelism is capped by task count, an explicit timeout uses the earlier of its own and any
  * parent deadline, and an inherited timeout resolves to the enclosing deadline (rejected when there
- * is none). The cancellation token is always a new child token, so cancellation propagates downward
- * without making child failure cancel its parent.
+ * is none). Initial resolution creates a child token so cancellation propagates downward without
+ * making child failure cancel its parent. Resizing a batch to its input snapshot reuses that token.
  */
 final class MultiTaskContext {
 
@@ -27,7 +27,7 @@ final class MultiTaskContext {
     private final TaskId.Unit unitId;
     private final String name;
     private final int taskCount;
-    private final int effectiveParallelism;
+    private final int requestedParallelism;
     private final @Nullable ExecutorIdentity executor;
     private final boolean timingsEnabled;
     private final long deadlineNanos;
@@ -39,29 +39,41 @@ final class MultiTaskContext {
             String name,
             int taskCount,
             int requestedParallelism,
-            @Nullable Par par,
+            @Nullable ExecutorIdentity executor,
+            boolean timingsEnabled,
             long deadlineNanos,
             CancellationToken cancellationToken,
             @Nullable MultiTaskContext structuralParent) {
         this.unitId = unitId;
         this.name = name;
         this.taskCount = taskCount;
-        this.effectiveParallelism = Math.min(requestedParallelism, taskCount);
-        this.executor = par == null ? null : par.executorRuntime().identity();
-        ParRuntimeStats stats = par == null ? null : par.runtime().statistics;
-        this.timingsEnabled = stats != null && stats.timingsEnabled();
+        this.requestedParallelism = requestedParallelism;
+        this.executor = executor;
+        this.timingsEnabled = timingsEnabled;
         this.deadlineNanos = deadlineNanos;
         this.cancellationToken = cancellationToken;
         this.structuralParent = structuralParent;
     }
 
-    /** Reuses the admission identity, deadline and token when a concurrent input changed size. */
-    MultiTaskContext forSnapshot(int count, int requestedParallelism, Par par) {
+    /**
+     * Returns this admission when the snapshot has the expected size. Otherwise only the task
+     * count changes. The new count caps the original parallelism request without resolving a
+     * new identity, executor, timing setting, deadline, token or parent.
+     */
+    MultiTaskContext forSnapshot(int count) {
         if (count == taskCount) {
             return this;
         }
         return new MultiTaskContext(
-                unitId, name, count, requestedParallelism, par, deadlineNanos, cancellationToken, structuralParent);
+                unitId,
+                name,
+                count,
+                requestedParallelism,
+                executor,
+                timingsEnabled,
+                deadlineNanos,
+                cancellationToken,
+                structuralParent);
     }
 
     /**
@@ -205,12 +217,15 @@ final class MultiTaskContext {
         long resolutionTime = resolution.effectiveResolutionTimeNanos(domain);
         int requested = Validation.requirePositive(spec.requestedParallelism(), "requestedParallelism");
         long deadline = resolveDeadlineNanos(spec.timeout(), deadlineCeiling, resolutionTime);
+        Par par = resolution.par;
+        ParRuntimeStats stats = par == null ? null : par.runtime().statistics;
         return new MultiTaskContext(
                 TaskId.unit(String.valueOf(UNIT_SEQUENCE.incrementAndGet())),
                 spec.name(),
                 resolution.taskCount,
                 requested,
-                resolution.par,
+                par == null ? null : par.executorRuntime().identity(),
+                stats != null && stats.timingsEnabled(),
                 deadline,
                 new CancellationToken(cancellationParent, deadline, domain, resolution.timeoutScheduler),
                 parent);
@@ -249,7 +264,7 @@ final class MultiTaskContext {
     }
 
     int effectiveParallelism() {
-        return effectiveParallelism;
+        return Math.min(requestedParallelism, taskCount);
     }
 
     /** The registered executor or declared producer, absent for an unattributed source. */
