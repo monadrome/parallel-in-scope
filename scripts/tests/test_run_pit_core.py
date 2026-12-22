@@ -94,30 +94,31 @@ class RunPitCoreTest(unittest.TestCase):
 
 
 class BatchInventoryTest(unittest.TestCase):
-    """The A-E partition must name every root-package production class."""
+    """Each root-package production class belongs to exactly one A-E batch."""
 
     ROOT = SCRIPTS.parent / "core/src/main/java/io/github/monadrome/parallelinscope"
 
-    def patterns(self):
-        import re
-
+    def batch_patterns(self):
         text = SCRIPT.read_text(encoding="utf-8")
-        body = text[text.index("batch_classes()") :]
-        body = body[: body.index("\n}\n")]
-        return [
-            p.replace("$package.", "").replace("\\$", "$")
-            for p in re.findall(r"\$package\.[A-Za-z0-9_\\$]+\*?", body)
-        ]
+        start = text.index("batch_classes()")
+        function = text[start : text.index("\n}\n", start) + 2]
+        # Read PIT selectors with the runner's own quoting and batch boundaries.
+        command = 'package=core\n' + function + '\nfor batch in A B C D E; do batch_classes "$batch"; echo; done'
+        rows = subprocess.check_output(["bash", "-c", command], text=True).splitlines()
+        return {batch: row.split(",") for batch, row in zip("ABCDE", rows, strict=True)}
 
-    def test_every_root_package_class_is_in_a_batch(self):
+    def test_every_root_package_class_is_in_exactly_one_batch(self):
         from fnmatch import fnmatchcase
 
-        patterns = self.patterns()
-        classes = sorted(
-            p.stem for p in self.ROOT.glob("*.java") if p.name != "package-info.java"
-        )
-        uncovered = [c for c in classes if not any(fnmatchcase(c, p) for p in patterns)]
-        self.assertEqual([], uncovered)
+        batches = self.batch_patterns()
+        for source in sorted(self.ROOT.glob("*.java")):
+            if source.name == "package-info.java":
+                continue
+            owners = [
+                batch for batch, patterns in batches.items()
+                if any(fnmatchcase(f"core.{source.stem}", pattern) for pattern in patterns)
+            ]
+            self.assertEqual(1, len(owners), f"{source.stem} belongs to batches {owners}")
 
     def test_every_pattern_names_an_existing_class(self):
         from fnmatch import fnmatchcase
@@ -126,8 +127,9 @@ class BatchInventoryTest(unittest.TestCase):
         # Par$1 is Par's compiled anonymous class; it has no source file of its own.
         stale = [
             p
-            for p in self.patterns()
-            if p != "Par$1" and not any(fnmatchcase(c, p.split("$")[0]) for c in classes)
+            for patterns in self.batch_patterns().values()
+            for p in patterns
+            if p != "core.Par$1" and not any(fnmatchcase("core." + c, p.split("$")[0]) for c in classes)
         ]
         self.assertEqual([], stale)
 
