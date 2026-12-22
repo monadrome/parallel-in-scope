@@ -79,7 +79,7 @@
                 <version>3.12.0</version>
                 <configuration>
                     <java>
-                        <palantirJavaFormat><version>2.97.0</version></palantirJavaFormat>
+                        <palantirJavaFormat><version>2.103.0</version></palantirJavaFormat>
                     </java>
                 </configuration>
             </plugin>
