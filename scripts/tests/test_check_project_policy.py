@@ -29,14 +29,15 @@ class ProjectPolicyTest(unittest.TestCase):
         workflow = project["config"](".github/workflows/orphan-report.yml")
         job = workflow["jobs"]["report"]
         self.assertIsNone(project["condition"](job))
-        commands = "\n".join(project["executable"](step) for step in job["steps"]
-                             if project["condition"](step) is None)
-        setup, report, _ = commands.partition("python3 scripts/report-orphans.py")
-        self.assertTrue(report)
-        installs = [line for line in setup.splitlines() if line.startswith("mvn ") and "install" in line.split()]
-        self.assertEqual(len(installs), 2)
-        self.assertIn("-pl core -am", installs[0])
-        self.assertIn("-f micrometer/pom.xml", installs[1])
+        blocks = (project["command_block"](step) for step in job["steps"]
+                  if project["condition"](step) is None)
+        # Consume the setup block so only later steps can satisfy the report check.
+        self.assertIn((
+            "mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install",
+            "mvn -B -ntp -f micrometer/pom.xml -Dmaven.test.skip=true install",
+        ), blocks)
+        self.assertTrue(any(line.startswith("python3 scripts/report-orphans.py")
+                            for block in blocks for line in block))
 
     def test_maven_cache_is_scoped_to_the_job_and_precedes_first_maven_command(self):
         ci = project["config"](".github/workflows/ci.yml")
