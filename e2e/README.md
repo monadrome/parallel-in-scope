@@ -29,7 +29,9 @@ mvn -q -f e2e/pom.xml compile exec:java
 
 应用启动时启用 `recordStats("quote", "replica").recordTimings()`，通过 `withReasons()` 一次性绑定注册表。
 两次报价贡献两份作用域和清理耗时样本、四份元素等待和执行耗时样本，规模区间 `2-4` 计数为二。
-竞速时只有赢家贡献任务耗时，慢副本为 `pis_task_untimed_total` 增加一次计数。
+竞速时只有赢家贡献任务耗时。慢副本已经启动，返回时缺少最终观测，
+`pis_task_observation_missing_total` 和 `pis_task_untimed_total` 各增加一次，
+`pis_task_never_started_total` 保持为零。
 Prometheus 通过 `_seconds_count` 和 `_seconds_sum` 输出样本数和总耗时。
 抓取结果带有 `runtime="default"` 标签。
 [多运行时测试](src/test/java/e2e/MultipleRuntimesTest.java)还验证了共享注册表的两个运行时分别输出各自的指标。

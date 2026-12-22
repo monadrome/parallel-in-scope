@@ -9,6 +9,7 @@
 - Enable cumulative scope and task outcomes with `ParRuntime.builder().recordStats()`.
   Each scope contributes to a fixed size range. Add `recordTimings()` for scope and cleanup
   duration, task wait and execution time, and counts of tasks without timing samples.
+  `neverStarted()` and `missingObservations()` explain the `untimed()` total.
   Pass a fixed set of operation names to report them separately. Read `runtime.stats()`
   directly or bind the [optional Micrometer adapter](micrometer/README.md) once per runtime.
   The default binder aggregates failures and cancellations separately. Use `withReasons()`

@@ -135,7 +135,7 @@ class ParRuntimeMetricsTest {
             Par input = timed.par(INLINE);
             input.mapAndCombine(Arrays.asList(1, 2), i -> i, OPTIONS, timed.par(WORKER), List::size);
             new ParRuntimeMetrics(timed).bindTo(target);
-            assertThat(target.getMeters()).hasSize(99);
+            assertThat(target.getMeters()).hasSize(111);
             ParRuntimeStats.Timings times = timed.stats()
                     .scope("other", ParRuntimeStats.Kind.COMBINED_BATCH)
                     .timings();
@@ -166,6 +166,16 @@ class ParRuntimeMetricsTest {
                     })
                     .combineValues(TaskKey.named("skipped"), timed.par(WORKER), values -> 1)
                     .runAll();
+            assertThat(target.get("pis.task.never.started")
+                            .tags("kind", "group", "role", "combine")
+                            .functionCounter()
+                            .count())
+                    .isOne();
+            assertThat(target.get("pis.task.observation.missing")
+                            .tags("kind", "group", "role", "combine")
+                            .functionCounter()
+                            .count())
+                    .isZero();
             assertThat(target.get("pis.task.untimed")
                             .tags("kind", "group", "role", "combine")
                             .functionCounter()

@@ -74,25 +74,29 @@ scope return path.
 | `pis.scope.cleanup.duration` | Time at exit and observation barriers | None |
 | `pis.task.wait.duration` | Preparation to start, including slot and input waits | `role` |
 | `pis.task.execution.duration` | Start to exit, or connection to settlement for adopted futures | `role` |
-| `pis.task.untimed` | Never started or missing an observation at return | `role` |
+| `pis.task.untimed` | Total of the two counters below | `role` |
+| `pis.task.never.started` | An available observation marks the execution as never started | `role` |
+| `pis.task.observation.missing` | No final observation was available at return | `role` |
 
-All rows use `runtime`, `operation` and `kind`. The last five require `recordTimings()`.
+All rows use `runtime`, `operation` and `kind`. The last seven require `recordTimings()`.
 Each duration is a Micrometer `FunctionTimer` with a count and sum. Divide the sum by the
 count for a mean over the same interval. Percentiles require separate instrumentation.
 The other rows are function counters. Size ranges are disjoint. Elapsed time stops at
 the frozen result. Equal nonzero start and end readings give a valid zero-duration sample.
 A pair of zero timestamps is the observation API's marker for a missing execution interval.
-A task without a timing
-contributes to its outcome and to `untimed`, and contributes no duration sample.
+A task without a timing contributes to its outcome and to `untimed`, and contributes no
+duration sample. Missing observations can reflect delayed publication even after exit.
+Use the exit counters for outstanding work. Compare `pis.task.untimed` with task results
+over the same interval to see how many logical positions the timers missed.
 
 | Binder | Prometheus series per operation | With timings |
 | --- | --- | --- |
-| Default | 70 | 116 |
-| `withReasons()` | 154 | 200 |
+| Default | 70 | 128 |
+| `withReasons()` | 154 | 212 |
 
 Multiply by the number of configured names plus one for `other`, then add three runtime
 gauges. With the default binder, `recordStats()` exports 73 series and
-`recordStats("quote", "replica").recordTimings()` exports 351. These figures use the
+`recordStats("quote", "replica").recordTimings()` exports 387. These figures use the
 [example Prometheus registry](../e2e/README.en.md) without filters.
 
 ## Live gauges

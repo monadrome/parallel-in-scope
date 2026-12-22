@@ -173,6 +173,8 @@ class ParRuntimeStatsTest {
             assertThat(group.tasks().failed()).isOne();
             assertThat(group.timings().tasks().executionDuration().count()).isOne();
             assertThat(group.timings().combine().untimed()).isOne();
+            assertThat(group.timings().combine().neverStarted()).isOne();
+            assertThat(group.timings().combine().missingObservations()).isZero();
             assertThat(group.timings().combine().executionDuration().count()).isZero();
             assertThat(group.timings().combine().waitDuration().count()).isZero();
             assertDurations(group.timings(), 1);
@@ -233,6 +235,8 @@ class ParRuntimeStatsTest {
             assertThat(race.tasks().total()).isEqualTo(3);
             assertThat(race.tasks().cancelled()).isEqualTo(2);
             assertThat(race.timings().tasks().untimed()).isEqualTo(2);
+            assertThat(race.timings().tasks().missingObservations()).isEqualTo(2);
+            assertThat(race.timings().tasks().neverStarted()).isZero();
             assertThat(race.timings().tasks().waitDuration().count()).isOne();
             assertThat(race.timings().tasks().executionDuration().count()).isOne();
             assertDurations(race.timings(), 1);
@@ -305,6 +309,22 @@ class ParRuntimeStatsTest {
                             .scopeDuration()
                             .count())
                     .isZero();
+        }
+    }
+
+    @Test
+    void rejectedAndAbandonedPositionsAreKnownNeverStarted() {
+        ExecutorService stopped = Executors.newSingleThreadExecutor();
+        stopped.shutdown();
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(IO, stopped).recordTimings().build()) {
+            TaskBatchResult<Integer> result = runtime.par(IO).map(Arrays.asList(1, 2), i -> i, OPTIONS);
+            assertThat(result.termination().successful()).isFalse();
+            ParRuntimeStats.TaskTimings samples =
+                    runtime.stats().scope("read", BATCH).timings().tasks();
+            assertThat(samples.neverStarted()).isEqualTo(2);
+            assertThat(samples.missingObservations()).isZero();
+            assertThat(samples.untimed()).isEqualTo(2);
         }
     }
 
@@ -397,6 +417,8 @@ class ParRuntimeStatsTest {
             ParRuntimeStats.Counts group = stats.scope("other", GROUP);
             assertThat(group.size(ONE)).isOne();
             assertThat(group.timings().tasks().untimed()).isOne();
+            assertThat(group.timings().tasks().missingObservations()).isOne();
+            assertThat(group.timings().tasks().neverStarted()).isZero();
             assertThat(group.timings().tasks().executionDuration().count()).isZero();
             assertThat(group.timings().combine().untimed()).isZero();
         } finally {

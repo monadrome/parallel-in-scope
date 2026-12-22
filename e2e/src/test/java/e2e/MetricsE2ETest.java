@@ -82,6 +82,8 @@ class MetricsE2ETest {
                 1.0);
         addMeasurements(expected, ParRuntimeStats.Kind.RACE, "replica", "candidate", 1, 1);
         expected.put("pis_task_untimed_total{kind=race,operation=replica,role=candidate,runtime=default}", 1.0);
+        expected.put(
+                "pis_task_observation_missing_total{kind=race,operation=replica,role=candidate,runtime=default}", 1.0);
         expected.put("pis_execution_exit_unconfirmed_total{kind=race,operation=replica,runtime=default}", 1.0);
         assertEquals(expected, scrape());
     }
@@ -151,7 +153,7 @@ class MetricsE2ETest {
                 }
             }
         }
-        assertEquals(600, series);
+        assertEquals(636, series);
         assertEquals(60, sums.size());
         sums.forEach((key, seconds) -> {
             if (samples.containsKey(key)) {

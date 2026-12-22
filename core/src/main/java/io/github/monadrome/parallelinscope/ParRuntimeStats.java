@@ -353,7 +353,8 @@ public final class ParRuntimeStats {
     public static final class TaskTimings {
         private final Timer waitDuration = new Timer();
         private final Timer executionDuration = new Timer();
-        private final LongAdder untimed = new LongAdder();
+        private final LongAdder neverStarted = new LongAdder();
+        private final LongAdder missingObservations = new LongAdder();
 
         private TaskTimings() {}
 
@@ -367,15 +368,25 @@ public final class ParRuntimeStats {
             return executionDuration;
         }
 
-        /** Logical tasks that never started or whose observation was absent at freeze. */
+        /** Available observations with the never-started marker, including skipped combines. */
+        public long neverStarted() {
+            return neverStarted.sum();
+        }
+
+        /** Positions without a final observation at freeze. Their execution state is unknown here. */
+        public long missingObservations() {
+            return missingObservations.sum();
+        }
+
+        /** Sum of {@link #neverStarted()} and {@link #missingObservations()}. */
         public long untimed() {
-            return untimed.sum();
+            return neverStarted() + missingObservations();
         }
 
         private void record(int declared, Collection<? extends @Nullable TaskExitObservation<?>> observations) {
             // Groups omit missing observations. Batches and races keep null positions.
             if (declared > observations.size()) {
-                untimed.add(declared - observations.size());
+                missingObservations.add(declared - observations.size());
             }
             for (TaskExitObservation<?> observation : observations) {
                 record(observation);
@@ -383,8 +394,12 @@ public final class ParRuntimeStats {
         }
 
         private void record(@Nullable TaskExitObservation<?> observation) {
-            if (observation == null || observation.neverStarted()) {
-                untimed.increment();
+            if (observation == null) {
+                missingObservations.increment();
+                return;
+            }
+            if (observation.neverStarted()) {
+                neverStarted.increment();
                 return;
             }
             waitDuration.record(observation.waitTime().toNanos());
