@@ -1,0 +1,18 @@
+package io.github.monadrome.parallelinscope.consumer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+@Tag("C-0117")
+class C0117RaceInitiallyShortContractTest extends BatchSnapshotFixture {
+    @Test
+    void snap09RaceRejectsInitiallyInsufficientInputDespiteGrowth() {
+        var input = changing(List.of(1), List.of(2, 3));
+        assertThatThrownBy(() -> par.raceK(2, input, this::map, options)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(mappings.get()).isZero();
+    }
+}
