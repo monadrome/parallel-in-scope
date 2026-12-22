@@ -122,7 +122,7 @@ Recheck these questions when touching the associated helper, rule or fixture.
 - Verify and clean test usages before considering raising `MustBeClosedChecker` above WARN (P0030).
 - Before proposing `RestrictedApi`, identify allowed tests and production delegation paths (P0030).
 - Measure additional findings before extending `CheckReturnValue` from types to packages (P0030).
-- Decide annotations for `submissionExecutorIsAdapter` and `TaskExecutionContext`
+- Decide annotations for `TaskExecutionContext`
   timing queries and when callers may ignore `awaitQuiescence` or `awaitExecutionExit` (P0030).
 - In `scripts/tests/test_check_proposal.py`, use a literal English fixture or
   assert that the replacement changed `VALID` (refactoring review R7/T2).
