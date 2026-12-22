@@ -240,6 +240,12 @@ after close, with no admission in progress, no retained incomplete futures, ever
 services shut down. Track exit independently by submission even after synchronous return.
 Neither `inFlight()` nor independent snapshot counters prove this conjunction.
 
+Keep the wait bounded. An execution can ignore interruption, and an
+[adopted source](task-group-adopted-futures.md#adopted-exit) can remain
+pending. An unbounded `awaitQuiescence()` overload or a blocking `close()`
+could strand the shutdown caller indefinitely. Only the owner can decide
+how long to wait before escalating.
+
 Check for a null timeout (`NullPointerException`) before interruption, then check
 quiescence. Interruption before or during the wait throws `InterruptedException` and
 clears the flag. A nonpositive timeout checks once. Otherwise return false on timeout,
