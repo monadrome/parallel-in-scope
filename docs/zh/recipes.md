@@ -157,8 +157,12 @@ new ParRuntimeMetrics(runtime).bindTo(registry);
 `cancelledTasks()` 和 `totalTasks()`。已声明的合并任务即使跳过也计入总数。
 `unconfirmedScopes()` 统计返回时仍有执行未确认退出的作用域数，`unconfirmedExits()` 统计这些直接执行的总数。
 
+定期查询某个操作时，可以复用该操作的计数对象，按需读取最新值。
+每次查询运行时总数都会遍历所有已配置的操作和作用域类型。
+
 ```java
 ParRuntimeStats.Counts batches = runtime.stats().scope("accounts", ParRuntimeStats.Kind.BATCH);
+long failedElements = batches.tasks().failed();
 long smallBatches = batches.size(ParRuntimeStats.SizeBucket.TWO_TO_FOUR);
 ParRuntimeStats.Timings timings = batches.timings();
 long skipped = timings.tasks().neverStarted();

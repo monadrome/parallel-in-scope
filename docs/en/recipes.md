@@ -170,8 +170,12 @@ and `completedScopes()` on `runtime.stats()`. The task counterparts are `success
 when skipped. Compare `unconfirmedScopes()` with `unconfirmedExits()` to see how many scopes
 returned with outstanding work and how many direct executions they reported.
 
+When polling one operation, reuse its live counts and read just the outcomes you need.
+The runtime-wide totals scan every configured operation and scope kind on each call.
+
 ```java
 ParRuntimeStats.Counts batches = runtime.stats().scope("accounts", ParRuntimeStats.Kind.BATCH);
+long failedElements = batches.tasks().failed();
 long smallBatches = batches.size(ParRuntimeStats.SizeBucket.TWO_TO_FOUR);
 ParRuntimeStats.Timings timings = batches.timings();
 long skipped = timings.tasks().neverStarted();
