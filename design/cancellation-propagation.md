@@ -282,6 +282,13 @@ can enforce expiry independently, even on an unbound token.
   happen on real threads; deterministic interleaving tests (gates/latches) are unchanged and
   are not replaced by the time seam.
 
+A public clock replacement would have to control the scheduler as well. Advancing
+one without the other can strand a synchronous waiter. Test application timeouts
+with injected budgets and interruptible stubs. Revisit only for a concrete gap
+and a design covering paired replacement, nested runtimes, fallback and firing
+threads. Keep explicit or inherited deadlines unless every finite bound harms a
+real use case and a deadline-free design preserves liveness.
+
 ## 5.3 The token is a package-private kernel type <a id="token-kernel-type"></a>
 
 `CancellationToken` and `CancellationToken.State` MUST stay package-private: no public member

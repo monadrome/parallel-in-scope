@@ -142,6 +142,11 @@ current thread is interrupted.
 
 ## 7. Trade-offs
 
+A typed key keeps a result tied to its declaration. Untyped indexes can
+compile with the wrong type and fail far from the declaration. A tuple
+family requires new types for every arity and limits declarations in loops.
+Revisit positional tuples only for repeated concrete uses and an agreed cap.
+
 The reflection, storage, and comparison of Class/TypeToken are gone, along with the repeated
 type argument at every declaration/query. Runtime schema type introspection is no longer
 supported; dynamic callers handle Object themselves. Keys must keep the original object —

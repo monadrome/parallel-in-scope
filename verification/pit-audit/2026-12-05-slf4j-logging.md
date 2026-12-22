@@ -6,7 +6,7 @@ The production change moves core logging from `java.util.logging` to `org.slf4j.
 late-failure levels with `acknowledgesCancellation`, shares quiet error logging in
 `TaskObservation`, and preserves the interrupt-delivery and handoff-Error ordering contracts. The
 observable logging contract is which records appear, at which level, with which throwable, and the
-requirement that a failing backend never changes a result (`adr/0017-slf4j-core-logging.md`).
+requirement that a failing backend never changes a result ([logging](../../design/task-group-api-and-options.md#logging)).
 
 The final run used commit `d70afc3bcdf6cf5537797deb7fa53812b38b806d`, JDK 25.0.4.1, PIT 1.30.2,
 and no history input. The checkout contained only the unrelated untracked `tools/` directory.

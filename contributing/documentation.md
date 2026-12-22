@@ -46,6 +46,7 @@ Chinese user guides, examples and READMEs can be written in Chinese.
    Check callers, both languages, examples, route tables and inbound links.
    Preserve published URLs or add redirects in [MkDocs](../mkdocs/mkdocs.yml).
    Search scripts, tests and configuration before changing headings or table shapes.
+   For example, the design checker recognizes `### Invariant owners` at that depth.
 7. **Check what deletion would lose.** Locate every surviving requirement,
    exception, trade-off and open question at its destination before removing a
    page. Record the destinations in the change. Keep a rule even when a test

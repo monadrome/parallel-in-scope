@@ -23,7 +23,8 @@ queues, their contract, tests and release cycle. The independent artifact
 `io.github.monadrome:blocking-queues` uses `io.github.monadrome.queues`. Neither
 artifact depends on the other. A reactor copy would require synchronizing sources
 and versions. A shared submission adapter would expose core's private execution
-context to ordinary queue users. See [executor admission](../design/task-group-api-and-options.md#queue-admission)
+context to ordinary queue users. Keep this boundary closed in reviews, triage
+and refactoring proposals. See [executor admission](../design/task-group-api-and-options.md#queue-admission)
 when choosing a queue policy.
 
 ### Execution

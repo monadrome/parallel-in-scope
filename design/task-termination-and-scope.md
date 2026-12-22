@@ -129,8 +129,8 @@ adding one later is additive. Rejected alternatives (2026-11-26):
 - Lazy group input (the P0032 `parAsync(key, par, AsyncCallable)` shape, or an async batch with
   a window) to make "never started" provable for asynchronous work. Eager sources (shared or
   handed-over futures) remain, so `adopt(future)` stays; the proof it would add has no consumer.
-  Users who need it today wrap a blocking wait in `par`. The 2026-11-02 rejection of
-  `parAsync` in [decision-log.md](decision-log.md) stands.
+  Users who need it today wrap a blocking wait in `par`. See the
+  [async supplier trade-off](task-group-adopted-futures.md#adoption-alternatives).
 
 ## 3. The three completion layers <a id="completion-layers" data-invariant></a>
 

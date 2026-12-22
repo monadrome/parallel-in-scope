@@ -163,7 +163,12 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   If the source stays queued there and the group reaches its deadline while waiting for it,
   the group ends `CANCELLED` with `DEADLINE_EXCEEDED` and cancels the source.
 
-## 3. Rejected alternatives
+## 3. Rejected alternatives <a id="adoption-alternatives"></a>
+
+- **Starting the source with a `parAsync` supplier** would miss existing cache
+  and client futures and require a second context and executor policy. A batch
+  variant would first need to specify which thread refills the window on
+  third-party completion.
 
 - **Throwing from `runAll()` on a failed connection** strands already bound members and can
   skip later submissions under `AWAIT_ALL`. The existing member handoff failure path keeps
@@ -191,9 +196,10 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
 - **Returning an async handle or chaining orchestration on futures**: violates the synchronous
   exit and idea-graveyard's orchestration rejection; results stay frozen `TaskGroupResult`s.
 - **The group closing arbitrary sources' return values**: this requires the group to understand
-  external resources' lifetimes and stacks onto ClosingFuture's or the caller's ownership. The
-  current boundary and the reasons for withdrawing `proposal:P0031` are in
-  [decision-log.md](decision-log.md).
+  external resource lifetimes and risks closing a value twice. The recipient
+  owns the value. A `ClosingFuture` pipeline closes only registered resources,
+  and settlement need not wait for asynchronous close. Revisit only with a
+  use case that neither ownership model can support.
 - **Withholding values in frozen results**: the member termination stays `SUCCESS`; replacing the
   value with null would fabricate the result; whether the resource has been released by an
   external mechanism is a separate fact.

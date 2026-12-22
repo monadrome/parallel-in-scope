@@ -134,6 +134,10 @@ Recheck these questions when touching the associated helper, rule or fixture.
   `verification/comment-burn-down-2026-11.md`. Include later edits and revisit
   which claims readers can infer from the current code.
 
+Revisit full NullAway JSpecify mode when generic, array and varargs support
+is sufficient. An annotation cannot stand in for a protocol proof. Add a
+return-value check only when a specific misuse justifies its scope.
+
 ### Error Prone triage <a id="error-prone-triage"></a>
 
 For new findings, reproduce diagnostics on the current

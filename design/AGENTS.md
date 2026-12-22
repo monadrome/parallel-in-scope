@@ -11,7 +11,9 @@ contracts, follow [first principles](first-principles.md) and the
 [proposal lifecycle](proposal-lifecycle.md). Flag decisions for the maintainer
 under the [delivery rules](../contributing/delivery.md).
 
-## Invariant owners <a id="invariant-owners"></a>
+## Shared decisions
+
+### Invariant owners <a id="invariant-owners"></a>
 
 Start with the decision that can change. Each row points to its full rule. When several
 decisions interact, follow the relevant rows together. Use the live contracts below for

@@ -2,7 +2,7 @@
 
 This record covers mutation testing for the change that removes `TaskType`, the submission-time
 comparison of task and entry declarations, and the runtime workload-fit screen with its report
-([ADR 0016](../../adr/0016-remove-tasktype-and-workload-fit-screening.md)). The change consists of
+([workload screening](../../design/task-group-api-and-options.md#admission-diagnostics)). The change consists of
 `8b883a1a` (`feat!`), `e57602a8` (`docs`), and `f020503d` (`test`) on base `f093bb12`. The evidence
 is archived under [`2026-11-24-remove-tasktype/`](2026-11-24-remove-tasktype/README.md). Every
 count below comes from its raw XML, and every comparison reproduces from the archived files.
@@ -15,8 +15,7 @@ PIT applies because the change edits executable production code and deletes test
 `BatchOptions`, `TaskOptions`, `UnitSpec`, `TaskNode`, and `SubmissionAwareBlockingQueue`. The
 `GroupStart` change is Javadoc on an interface and yields no mutants. The retained contract is
 enqueue refusal through `rejectEnqueue`, the once-per-entry warning that a requested refusal is
-inert, and diagnostic delivery on a runtime-owned thread (ADR 0016 decisions 2 and 3;
-[task-group API and options](../../design/task-group-api-and-options.md) §3.2.1).
+inert, and diagnostic delivery on a runtime-owned thread at the time of this audit.
 
 The runs look for two failure modes:
 
