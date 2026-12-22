@@ -58,7 +58,7 @@ From the repository root with JDK 25, install core and then the standalone Micro
 adapter. Both `integrations/` and `e2e/` resolve the adapter from the local Maven repository.
 
 ```bash
-mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install
+mvn -B -ntp -Dmaven.test.skip=true -Dmaven.javadoc.skip=true clean install
 mvn -B -ntp -f micrometer/pom.xml spotless:check clean install
 ```
 
@@ -72,10 +72,13 @@ mvn -B -ntp -f e2e/pom.xml spotless:check clean test
 
 ## Java orphan report <a id="java-orphan-report"></a>
 
-Run the [two install commands](#runtime-metrics) first. The default report resolves
-the integration classpath. For core alone, use `--module core` and skip both installs.
+The default report resolves the integration classpath. With JDK 25, install core
+and the adapter as the [orphan workflow](../.github/workflows/orphan-report.yml) does.
+For core alone, use `--module core` and skip both installs.
 
 ```bash
+mvn -B -ntp -pl core -am -Dmaven.test.skip=true -Dmaven.javadoc.skip=true install
+mvn -B -ntp -f micrometer/pom.xml -Dmaven.test.skip=true install
 python3 scripts/report-orphans.py     # advisory inventory across Java modules
 BASE=$(git merge-base HEAD origin/dev/v0.7.0)
 python3 scripts/report-orphans.py --base "$BASE"  # new candidates only
