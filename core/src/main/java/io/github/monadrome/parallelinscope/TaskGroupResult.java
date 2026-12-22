@@ -95,9 +95,9 @@ public final class TaskGroupResult<R> {
     }
 
     /**
-     * The group's absolute deadline, the earlier of its own timeout and any enclosing deadline, in
-     * the execution's monotonic clock domain. Compare it only with deadlines from the same clock
-     * domain; it is not a wall-clock timestamp. {@link Long#MAX_VALUE} means no deadline.
+     * Returns the group's finite deadline in nanoseconds on the execution's monotonic clock.
+     * A group inherits its enclosing deadline if it has no timeout of its own. When both apply,
+     * the earlier deadline wins. Compare deadlines only within the same clock domain.
      */
     public long deadlineNanos() {
         return report.deadlineNanos();

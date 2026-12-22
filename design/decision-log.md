@@ -1005,6 +1005,3 @@ targeting Java 11. Neither had PIT or adversarial verification.
   Removing published adapters would require a migration for both languages,
   tests, examples, exception messages and interrupt handling. Keeping both
   families without a selection rule leaves callers guessing.
-- **Deadline documentation.** Check the final saturation review and whether public
-  groups can return the no-deadline sentinel described by TaskGroupResult.deadlineNanos().
-  The overflow probe returned Long.MAX_VALUE minus one for an explicit timeout.
