@@ -366,6 +366,24 @@ class ParRuntimeStatsTest {
     }
 
     @Test
+    void cancellationInsideExecuteOmitsTheHandoffFromTheSkippedSnapshot() throws Exception {
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(IO, direct).recordTimings().build()) {
+            TaskExecutionContext context = PreparedStates.trackedTaskContext(runtime.par(IO), OPTIONS);
+            ExecutionPhaseHintFuture<Integer> task = TaskSubmissions.prepare(context, () -> 1);
+
+            task.submitPrepared(command -> task.cancel(false));
+
+            assertThat(task.isCancelled()).isTrue();
+            assertThat(context.handoffTimeNanos()).isNotNull();
+            TaskExitObservation<Integer> skipped =
+                    requireNonNull(task.observation()).view().get(2, TimeUnit.SECONDS);
+            assertThat(skipped.neverStarted()).isTrue();
+            assertThat(skipped.handoffTimeNanos()).isNull();
+        }
+    }
+
+    @Test
     void rejectedAndAbandonedPositionsAreKnownNeverStarted() {
         ExecutorService stopped = Executors.newSingleThreadExecutor();
         stopped.shutdown();

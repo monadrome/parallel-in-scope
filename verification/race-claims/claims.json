@@ -1,6 +1,22 @@
 {
   "claims": [
     {
+      "id": "skip-omits-executor-handoff",
+      "protocol": "Task observation publication",
+      "claim": "Cancellation before task start can settle a skipped observation during execute. Only a started task may copy the handoff reading into its snapshot.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskObservation.java",
+      "mutations": [
+        {
+          "find": "Long handoff = TaskExitObservation.neverStarted(start, end) ? null : context.handoffTimeNanos();",
+          "replace": "Long handoff = context.handoffTimeNanos();"
+        }
+      ],
+      "tests": "ParRuntimeStatsTest#cancellationInsideExecuteOmitsTheHandoffFromTheSkippedSnapshot",
+      "expect": "failure",
+      "note": "Cancel inside execute before the command runs. The submitter has already recorded the handoff, so copying it unconditionally would expose the reading in a skipped snapshot."
+    },
+    {
       "id": "snapshot-consumed-before-replay",
       "protocol": "Scoped task TTL replay",
       "claim": "A call that overlaps the first replay must fail before it can run TTL hooks or enter the scoped task a second time.",
