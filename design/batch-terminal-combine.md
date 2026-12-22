@@ -52,7 +52,11 @@ the batch combine's mechanism invariants.
 - The thread that observes convergence submits the combine. Apply the same
   [inline guard](task-group-terminal-combine.md#combine-inline-guard) as for a
   group combine. When the guard applies, the combine body never runs.
-  A submission failure cannot replace a cancellation that settled the future first.
+  The inline guard cannot replace a cancellation that settled the future first.
+  If the executor throws before execution starts, apply the separate
+  [handoff failure rules](task-group-submission.md#prepared-submission).
+  A recorded handoff failure takes precedence in task attribution even if the
+  underlying future was cancelled.
 - A `TimeoutException` from the combine's business code is FAILED(USER_CODE_FAILURE), not a
   framework deadline (bind classifies by event source, see
   [cancellation-propagation.md](cancellation-propagation.md#bind-protocol)).
