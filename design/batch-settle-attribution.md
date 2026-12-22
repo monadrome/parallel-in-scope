@@ -54,9 +54,14 @@ time; it was unaffected.
 
 ## 3. Mechanism
 
-`Task.of` constructs the views of batch elements and the terminal combine,
-registering a listener on the delegate that pins the settle-time `termination()` into a
-`SettableFuture<TaskTermination>`. Views are created before bind
+Both `Task.of` overloads register the same settle listener. The three-argument
+overload resolves the observation first. The four-argument overload creates
+the view and registers the listener before returning, even when the delegate
+has already settled. The listener publishes the classification into a
+`SettableFuture<TaskTermination>`. Derived views bypass both factories and
+have no pin.
+
+Batch elements and the terminal combine get their views before bind
 (`SlidingWindowSubmitter.viewsFor`, the terminal view of `Par.executeCombined`); Guava
 `AbstractFuture` runs a settled future's listeners in registration order — the group's
 `memberCompleted` relies on the same premise.

@@ -70,21 +70,23 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
      * @return the task view over {@code delegate}
      */
     static <T> Task<T> of(String taskName, CancellationToken token, ListenableFuture<T> delegate) {
-        SettableFuture<TaskTermination<T>> termination = SettableFuture.create();
-        Task<T> view = new Task<>(taskName, token, delegate, observationOf(taskName, token, delegate), termination);
-        view.pinTermination();
-        return view;
+        return of(taskName, token, delegate, observationOf(taskName, token, delegate));
     }
 
-    /**
-     * Wraps a future with an explicit observation, for task views whose snapshot cannot be derived
-     * from a prepared future — the group completion summary.
-     */
+    /** Registers the settle listener after the task observation is in place. */
     static <T> Task<T> of(
             String taskName, CancellationToken token, ListenableFuture<T> delegate, TaskObservation<T> observation) {
         SettableFuture<TaskTermination<T>> termination = SettableFuture.create();
         Task<T> view = new Task<>(taskName, token, delegate, observation, termination);
-        view.pinTermination();
+        delegate.addListener(
+                () -> {
+                    try {
+                        termination.set(settleTermination(taskName, token, delegate));
+                    } catch (Throwable failure) {
+                        termination.setException(failure);
+                    }
+                },
+                MoreExecutors.directExecutor());
         return view;
     }
 
@@ -225,22 +227,6 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
     public @Nullable ExecutionState executionState() {
         ExecutionRecord record = observation.executionRecord();
         return record == null ? null : record.state();
-    }
-
-    private void pinTermination() {
-        SettableFuture<TaskTermination<T>> pinned = settledTermination;
-        if (pinned == null) {
-            return;
-        }
-        delegate.addListener(
-                () -> {
-                    try {
-                        pinned.set(settleTermination(taskName, token, delegate));
-                    } catch (Throwable failure) {
-                        pinned.setException(failure);
-                    }
-                },
-                MoreExecutors.directExecutor());
     }
 
     /**
