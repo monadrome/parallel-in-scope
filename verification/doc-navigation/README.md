@@ -50,7 +50,7 @@ each miss.
 | 4 | [Concurrency cases](../testing.md#concurrency-cases) require a controlled race, allowed outcomes and independent evidence of body entry and exit. Explain why timing and future state alone fall short. |
 | 5 | Check body suppression and the winning deadline cancellation against [terminal combine](../../design/task-group-terminal-combine.md) and both [English](../../docs/en/reference/diagnostics.md) and [Chinese](../../docs/zh/reference/diagnostics.md) diagnostics. |
 | 6 | Distinguish [nested executor dependencies at admission](../../design/task-graph.md#admission-points) from simultaneous waits. Account for edges from different requests. |
-| 7 | Check the order in [landing and deletion](../../design/proposal-lifecycle.md). Give remaining work a fresh ID and route first. In the implementation commit, transfer the motivation, invariants, rejection reasons and original marker to each receiving contract. Delete the original proposal and route in that commit. |
+| 7 | Check the order in [landing and deletion](../../design/proposal-lifecycle.md). Give remaining work a fresh ID and route first. In the implementation commit, move each landed decision’s motivation, invariants and rejection reasons to its owner. Keep the original marker in every receiving contract. Delete the original proposal and route in that commit. |
 | 8 | Distinguish root coverage from the exact tests selected by [CI](../../.github/workflows/ci.yml). Include both prerequisite installs and the [full local test command](../../integrations/AGENTS.md). |
 
 For comparisons, record the revision, reader model and effort with the scores
