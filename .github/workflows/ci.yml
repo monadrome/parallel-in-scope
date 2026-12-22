@@ -34,6 +34,8 @@ jobs:
         run: |
           mvn -B -ntp -Dmaven.test.skip=true -Dmaven.javadoc.skip=true clean install
           mvn -B -ntp -f micrometer/pom.xml spotless:check clean install
+      - name: Verify Micrometer bindings and Spring integration
+        run: mvn -B -ntp -f integrations/pom.xml -Dtest=ParRuntimeMetricsTest,QuoteServiceTest clean test
       - name: Verify HTTP responses and Prometheus scrapes
         run: mvn -B -ntp -f e2e/pom.xml spotless:check clean test
 
