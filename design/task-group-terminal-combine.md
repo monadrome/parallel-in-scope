@@ -125,8 +125,8 @@ Key points:
   (@Nullable, null when there is no combine); `members()` keeps containing only ordinary
   members;
 - `combineOptions` uses the same `TaskOptions` as members to set a timeout.
-  Rejection by the executor or the [inline guard](#combine-inline-guard)
-  records `SUBMISSION_REJECTED`.
+  The [inline guard](#combine-inline-guard) explains how submission failure
+  competes with cancellation.
   Identity is the combine's declaration name. `TaskOptions` contains no name/listeners, so a
   combine cannot override the Group's name or cancellation policy through options (see
   [API and options](task-group-api-and-options.md#scope-options));
@@ -194,8 +194,8 @@ the public side reads through `terminalResult()`/`terminalValueOrThrow()`. `runA
 | All succeed | Executes and succeeds | Success returning `R` | `SUCCESS` |
 | Member non-success | Does not execute | `CANCELLED` under the [join policy](cancellation-propagation.md#join-policy) or a prior cancellation | [Primary task or token](task-termination-and-scope.md#scope-termination) |
 | combine user failure | Executes | `FAILED` (`USER_CODE_FAILURE`, original exception) | `FAILED` (`USER_CODE_FAILURE`) |
-| combine rejected | Submitted but rejected (no inline) | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
-| combine's pool would run it inline (`CallerRunsPolicy` saturated) | Blocked after entering `run()`; execution does not run | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
+| Executor rejection settles the future first | Submitted but rejected | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
+| Inline guard settles the future first | Combine body skipped | `FAILED` (`SUBMISSION_REJECTED`) | `FAILED` (`SUBMISSION_REJECTED`) |
 | combine's own deadline expires first | Escalates `groupToken.timeoutCancel()` | `CANCELLED` (`DEADLINE_EXCEEDED`) | `CANCELLED` (`DEADLINE_EXCEEDED`) |
 | group deadline expires first | Does not execute or is interrupted | `CANCELLED` (`DEADLINE_EXCEEDED`) | `CANCELLED` (`DEADLINE_EXCEEDED`) |
 | ancestor cancellation | Does not execute or is interrupted | `CANCELLED` (`CANCELLED_BY_PARENT_SCOPE`, or `DEADLINE_EXCEEDED` when the ancestor timed out) | `CANCELLED` with the same reason |
@@ -303,10 +303,16 @@ nodes, design a workflow/DAG API separately.
 After the join succeeds, submit the prepared combine to its declared executor.
 The library makes no inline fallback. For a recognized `ThreadPoolExecutor`,
 the guard checks whether `run()` entered on the thread still inside the
-corresponding `execute()` call. If so, skip the combine body and record
-`FAILED` with `SUBMISSION_REJECTED`. A saturated pool using `CallerRunsPolicy`
-can take this path without throwing. An override of `execute()` can do the
-same without invoking any rejection handler.
+corresponding `execute()` call. If so, the combine body MUST NOT run.
+A saturated pool using `CallerRunsPolicy` can take this path without throwing.
+An override of `execute()` can do the same without invoking a rejection handler.
+
+The guard attempts to settle the combine future. If the rejection wins,
+the terminal result is `FAILED` with `SUBMISSION_REJECTED`. If cancellation
+settles the future first, the result stays `CANCELLED` with its
+[attributed reason](task-group-cancellation.md#outcome-attribution-mapping).
+Claiming the execution phase does not reserve the outcome. For example, a
+deadline can still cancel the future before the guard records the failure.
 
 Checking the policy name would reject normal dispatch on an unsaturated pool.
 Another worker can start the task before `execute()` returns. The submitting
