@@ -53,6 +53,14 @@ final class PreparedStates {
                 singleTaskScope(name), 0, Ticker.systemTicker().read());
     }
 
+    /** A tracked task whose executor and timing setting come from the supplied runtime binding. */
+    static TaskExecutionContext trackedTaskContext(Par par, BatchOptions options) {
+        MultiTaskContext unit = MultiTaskContext.resolve(
+                MultiTaskContext.resolution(options.spec(), 1).executor(par));
+        ExecutionRecord record = ExecutionExitTracker.create(1).register(unit);
+        return new TaskExecutionContext(unit, 0, Ticker.systemTicker().read(), record);
+    }
+
     /** Pauses context restoration after user code exits and before its result reaches the future. */
     static TransmittableThreadLocal<String> pauseAfterExecution(CountDownLatch exited, CountDownLatch publish) {
         return new TransmittableThreadLocal<String>() {
