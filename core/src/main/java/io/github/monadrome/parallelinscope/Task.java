@@ -56,8 +56,7 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
      *
      * <p>The observation is the one the {@link TaskSubmissions} pipeline attached to the prepared
      * future, so the caller-facing view and the future that executes the task publish the same
-     * observation. A delegate carrying none — a derived view or a test-created task — gets an
-     * unattributed observation publishing on settle.
+     * observation. A delegate carrying none gets an unattributed observation on settlement.
      *
      * <p>Callers must create this view before binding the token, so the termination is recorded
      * before this element's failure can trigger fail-fast. The view is still the element's only
@@ -73,11 +72,12 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
         return of(taskName, token, delegate, observationOf(taskName, token, delegate));
     }
 
-    /** Registers the settle listener after the task observation is in place. */
+    /** Wraps the delegate with the supplied observation, including for adopted members and group summaries. */
     static <T> Task<T> of(
             String taskName, CancellationToken token, ListenableFuture<T> delegate, TaskObservation<T> observation) {
         SettableFuture<TaskTermination<T>> termination = SettableFuture.create();
         Task<T> view = new Task<>(taskName, token, delegate, observation, termination);
+        // The observation must be in place first. A settled delegate can run this listener inline.
         delegate.addListener(
                 () -> {
                     try {
