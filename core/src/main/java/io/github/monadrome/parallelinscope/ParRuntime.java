@@ -62,8 +62,6 @@ import org.slf4j.LoggerFactory;
 public final class ParRuntime implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(ParRuntime.class);
     private final ImmutableMap<ParId, Par> pars;
-    private final ImmutableMap<ParId, ExecutorRuntime> runtimes;
-    private final ImmutableMap<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity;
     private final @Nullable ParId defaultId;
     private final ExecutorDependencyGraph executorDependencies;
     final @Nullable ParRuntimeStats statistics;
@@ -110,8 +108,6 @@ public final class ParRuntime implements AutoCloseable {
         Announcements announcements =
                 new Announcements(builder.announcements != null ? builder.announcements : timeoutActionPool);
         ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
-        ImmutableMap.Builder<ParId, ExecutorRuntime> builtRuntimes =
-                ImmutableMap.builderWithExpectedSize(builder.executors.size());
         Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
         ImmutableSetMultimap.Builder<ExecutorIdentity, ParId> aliases = ImmutableSetMultimap.builder();
         for (Map.Entry<ParId, ExecutorService> entry : builder.executors.entrySet()) {
@@ -119,11 +115,8 @@ public final class ParRuntime implements AutoCloseable {
             ExecutorRuntime runtime = identityRuntimes.computeIfAbsent(
                     identity, ignored -> runtimeFor(entry.getKey(), entry.getValue(), announcements));
             aliases.put(identity, entry.getKey());
-            builtRuntimes.put(entry.getKey(), runtime);
             builtPars.put(entry.getKey(), Par.forRuntime(this, entry.getKey(), runtime));
         }
-        this.runtimes = builtRuntimes.build();
-        this.runtimesByIdentity = ImmutableMap.copyOf(identityRuntimes);
         this.pars = builtPars.build();
         this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
     }
@@ -219,18 +212,6 @@ public final class ParRuntime implements AutoCloseable {
     /** Returns the immutable id-to-entry topology; ids are the registration keys. */
     public ImmutableMap<ParId, Par> pars() {
         return pars;
-    }
-
-    /** Package-private diagnostic topology for scope tests. */
-    @VisibleForTesting
-    ImmutableMap<ParId, ExecutorRuntime> runtimes() {
-        return runtimes;
-    }
-
-    /** Package-private identity index for scope tests. */
-    @VisibleForTesting
-    ImmutableMap<ExecutorIdentity, ExecutorRuntime> runtimesByIdentity() {
-        return runtimesByIdentity;
     }
 
     /**
