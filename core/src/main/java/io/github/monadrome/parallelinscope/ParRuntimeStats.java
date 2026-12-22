@@ -488,12 +488,20 @@ public final class ParRuntimeStats {
 
         /** Number of failures across all causes. */
         public long failed() {
-            return failures.values().stream().mapToLong(LongAdder::sum).sum();
+            return sumReasons(failures.values());
         }
 
         /** Number of cancellations across all reasons. */
         public long cancelled() {
-            return cancellations.values().stream().mapToLong(LongAdder::sum).sum();
+            return sumReasons(cancellations.values());
+        }
+
+        private static long sumReasons(Iterable<LongAdder> counters) {
+            long total = 0;
+            for (LongAdder counter : counters) {
+                total += counter.sum();
+            }
+            return total;
         }
 
         /** Number of outcomes of all kinds. */
