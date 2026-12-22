@@ -41,7 +41,11 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             args=(--base "$PR_BASE")
           elif [[ "$GITHUB_EVENT_NAME" == push && "$PREVIOUS" != 0000000000000000000000000000000000000000 ]]; then
-            args=(--base "$PREVIOUS")
+            if git cat-file -e "$PREVIOUS^{commit}" 2>/dev/null; then
+              args=(--base "$PREVIOUS")
+            else
+              echo "::warning::Previous tip unavailable. Reporting the full inventory."
+            fi
           fi
           python3 scripts/report-orphans.py "${args[@]}" | tee "$RUNNER_TEMP/orphans.txt"
           echo '### Java orphan candidates (advisory)' >> "$GITHUB_STEP_SUMMARY"

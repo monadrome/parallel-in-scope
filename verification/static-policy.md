@@ -40,14 +40,13 @@ line, qualified type and erased method signatures.
   entry point in the base still exists but no longer has such a path.
 - **new declaration** means an unreachable signature first appears in the
   compared tree. A rename can produce this result.
-- **inventory** includes older candidates. A new module without a base gets
-  this full scan.
+- **inventory** includes older candidates. New modules and pushes with an unavailable previous tip get a full scan.
 - **test-only** means a reference from module test sources reaches the
   declaration, possibly through other helpers. **unreferenced** means neither
   root set reaches it. Neither classification proves that a test ran.
 
 The report uses javac symbols because name searches confuse overloads, imports
-and comments. Public top-level types seed production reachability. Reachable
+and comments. Public top-level types, package annotations and Java main methods seed production reachability. Reachable
 owners retain public and protected members and compiler-resolved overrides. Each method
 retains its declaring type. Constructors, field initializers and local classes
 share the enclosing node. Test references seed a separate traversal, so even
@@ -56,9 +55,10 @@ inside its own test cannot conceal that loss.
 
 Findings are advisory. Check reflection, framework callbacks, services, generated
 code, intentional test seams and consumers outside the module before removal.
-The graph approximates dispatch and can retain unused members. It analyzes
-sources with Java 11 symbols to include tests and disables annotation processing.
-Both trees use current dependencies. An incompatible baseline or unresolved
+The graph approximates dispatch and can retain unused members. It compiles production at release 8, then resolves tests
+at release 11 against those classes with annotation processing disabled.
+Comparisons compile the old core sources for standalone consumers. Both trees use
+current third-party dependencies. An incompatible baseline or unresolved
 symbol fails analysis and needs investigation. This report does not replace the
 Java 8 compilation or authorize deleting a test.
 
