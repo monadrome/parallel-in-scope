@@ -111,3 +111,5 @@ and the [Prometheus example](../e2e/README.en.md).
 
 Run `mvn -f integrations/pom.xml clean test` and `mvn -f e2e/pom.xml clean test`
 to verify the local adapter against both registries.
+The metrics CI job runs `ParRuntimeMetricsTest` and `QuoteServiceTest` before the HTTP
+tests to cover concurrent binding, registry filters, composite registries and Spring wiring.
