@@ -151,6 +151,15 @@ class OrphanReportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("lost production path", result.stdout)
 
+    def test_same_named_test_helper_is_not_a_reference_to_production(self):
+        for kind in ("main", "test"):
+            self.source(self.head, "Helper", "class Helper { static void work() {} }", kind)
+        self.source(self.head, "Probe", "class Probe { void run() { Helper.work(); } }", "test")
+        result = self.report()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[inventory, unreferenced] sample.Helper\n", result.stdout)
+        self.assertIn("[inventory, unreferenced] sample.Helper#work()", result.stdout)
+
     def test_resolution_error_is_not_a_clean_report(self):
         self.source(self.head, "Broken", "class Broken { Unknown missing; }")
         result = self.report()

@@ -34,8 +34,12 @@ final class ReportOrphans extends TreePathScanner<Void, Element> {
     }
 
     private void edge(Element from, Element to) {
-        if (testSource) testReferences.add(key(to));
-        else if (from == null) api.add(to); // Package annotations have no enclosing type.
+        if (testSource) {
+            // A test source can shadow a production class with the same binary name.
+            if (trees.getPath(to) == null) testReferences.add(key(to));
+            return;
+        }
+        if (from == null) api.add(to); // Package annotations have no enclosing type.
         else edges.computeIfAbsent(from, ignored -> new HashSet<>()).add(to);
     }
 
