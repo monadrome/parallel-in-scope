@@ -205,16 +205,26 @@ public final class TaskBatchResult<T> {
 
     /**
      * A one-line summary for logs: the {@link #terminationKindCounts()} and the first recorded
-     * failure's message, as in {@code SUCCESS:2,FAILED:1 | firstException=boom}. The format is
-     * diagnostic, not a parsing contract.
+     * failure's message, as in {@code SUCCESS:2,FAILED:1 | firstException=boom}. Line breaks become spaces.
+     * If reading the message throws, the report uses the exception class name. The format
+     * is diagnostic, not a parsing contract.
      */
     public String reportString() {
         StringBuilder text =
                 new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(terminationKindCounts()));
         failedTaskResult()
                 .map(ImmediateResult::throwable)
-                .ifPresent(failure -> text.append(" | firstException=").append(failure.getMessage()));
+                .ifPresent(failure -> text.append(" | firstException=").append(reportMessage(failure)));
         return text.toString();
+    }
+
+    /** Keeps the diagnostic on one line even when the failure cannot supply a message. */
+    static String reportMessage(Throwable failure) {
+        try {
+            return String.valueOf(failure.getMessage()).replaceAll("\\R", " ");
+        } catch (Throwable unreadable) {
+            return failure.getClass().getName();
+        }
     }
 
     String batchName() {

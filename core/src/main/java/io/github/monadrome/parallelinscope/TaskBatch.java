@@ -603,7 +603,7 @@ final class TaskBatch<T> implements AutoCloseable {
             sb.append("PENDING:").append(r.pending());
         }
         if (r.firstException() != null) {
-            sb.append(" | firstException=").append(r.firstException().getMessage());
+            sb.append(" | firstException=").append(TaskBatchResult.reportMessage(r.firstException()));
         }
         return sb.toString();
     }

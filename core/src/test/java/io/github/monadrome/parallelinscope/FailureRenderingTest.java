@@ -107,4 +107,27 @@ class FailureRenderingTest {
                 runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
         assertThat(group.resultOf(PRICE).throwable()).isSameAs(failure);
     }
+
+    @Test
+    void reportFallsBackToClassName() {
+        RuntimeException unreadable = new RuntimeException() {
+            @Override
+            public String getMessage() {
+                throw new IllegalStateException("no message");
+            }
+
+            @Override
+            public String toString() {
+                return "safe";
+            }
+        };
+        assertThat(failedBatch(unreadable).reportString())
+                .isEqualTo("FAILED:1 | firstException=" + unreadable.getClass().getName());
+    }
+
+    @Test
+    void reportStaysOnOneLine() {
+        assertThat(failedBatch(new RuntimeException("a\r\nb\nc\rd")).reportString())
+                .isEqualTo("FAILED:1 | firstException=a b c d");
+    }
 }
