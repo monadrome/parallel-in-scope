@@ -31,7 +31,8 @@ mvn -q -f e2e/pom.xml compile exec:java \
 [Storefront](src/main/java/e2e/Storefront.java) offers read-only quotes. A book
 costs 10 with 7 in stock. A pen costs 3 with 12 in stock. The `offline` product
 returns HTTP 503 for its price while its stock lookup still works. The CLI and
-the application connect directly to the loopback servers, bypassing JVM proxies.
+the application use loopback URLs and bypass HTTP proxies. On Java 8, the JVM
+can still consult its SOCKS settings. Keep loopback traffic direct there too.
 
 | GET | Response | What happened |
 | --- | --- | --- |

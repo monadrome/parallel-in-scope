@@ -29,7 +29,8 @@ mvn -q -f e2e/pom.xml compile exec:java \
 [Storefront](src/main/java/e2e/Storefront.java) 只提供试算，不扣减库存。
 书的单价为 10，库存为 7。笔的单价为 3，库存为 12。
 查询 `offline` 的价格会收到 HTTP 503，库存查询仍然成功。
-命令行客户端和应用都直连本机回环地址，跳过 JVM 代理。
+命令行客户端和应用都使用本机回环地址，跳过 HTTP 代理。Java 8 仍可能查询
+SOCKS 设置。使用 SOCKS 时，请确保回环地址走直连。
 
 | GET | 响应 | 执行过程 |
 | --- | --- | --- |
