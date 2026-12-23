@@ -3,6 +3,8 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
+import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.Collections;
@@ -10,6 +12,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -62,6 +65,22 @@ class FailureRenderingTest {
     }
 
     @Test
+    void settlingWhileFormattingATimeoutDoesNotRenderTheCause() {
+        FailurePreservingFuture<Integer> future = new FailurePreservingFuture<Integer>() {
+            @Override
+            protected String pendingToString() {
+                // Force completion between the pending check and the diagnostic's final state read.
+                setException(failure);
+                return "pending";
+            }
+        };
+        assertThatThrownBy(() -> future.get(0, TimeUnit.NANOSECONDS)).isInstanceOf(TimeoutException.class);
+        assertThat(future.toString())
+                .contains("status=FAILURE", failure.getClass().getName())
+                .doesNotContain("pending");
+    }
+
+    @Test
     void combineFailureIsPreserved() {
         BatchCombinedResult<Integer, Integer> batch = par.mapAndCombine(
                 Collections.singletonList(1), value -> value, BatchOptions.timeout("prices", TIMEOUT), par, values -> {
@@ -106,6 +125,49 @@ class FailureRenderingTest {
         TaskGroupResult<?> group =
                 runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
         assertThat(group.resultOf(PRICE).throwable()).isSameAs(failure);
+    }
+
+    @Test
+    void cancelledSourceNeedsNoRead() {
+        SimpleForwardingListenableFuture<Integer> source =
+                new SimpleForwardingListenableFuture<Integer>(Futures.immediateCancelledFuture()) {
+                    @Override
+                    public Integer get() {
+                        throw new AssertionError("cancelled source was read");
+                    }
+                };
+        TaskGroupResult<?> result =
+                runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
+        assertThat(result.resultOf(PRICE).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
+    }
+
+    @Test
+    void opaqueSourceExposesOnlyItsReadError() {
+        SimpleForwardingListenableFuture<Integer> source =
+                new SimpleForwardingListenableFuture<Integer>(Futures.immediateFailedFuture(failure)) {
+                    @Override
+                    public Integer get() {
+                        throw failure;
+                    }
+                };
+        TaskGroupResult<?> result =
+                runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
+        assertThat(result.resultOf(PRICE).throwable()).isSameAs(failure);
+    }
+
+    @Test
+    void adoptedReadPreservesAnExecutionExceptionWithoutACause() {
+        ExecutionException original = new ExecutionException("missing cause", null);
+        SimpleForwardingListenableFuture<Integer> source =
+                new SimpleForwardingListenableFuture<Integer>(Futures.immediateFailedFuture(original)) {
+                    @Override
+                    public Integer get() throws ExecutionException {
+                        throw original;
+                    }
+                };
+        TaskGroupResult<?> result =
+                runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
+        assertThat(result.resultOf(PRICE).throwable()).isSameAs(original);
     }
 
     @Test

@@ -192,8 +192,10 @@ Quote quote = quotes.results().get(i).fold(
 
 In 0.7 replace `ImmediateResult.failure()` with `throwable()` and recompile. It covers both failure and cancellation. Use `termination()` to tell them apart.
 
-A task exception whose `toString()` throws still reaches the result as the original
-object. You can inspect its type with `throwable().getClass()` after checking for failure.
+For tasks the library runs, the result preserves the original exception even when
+its `toString()` throws. For an adopted future, the library can preserve only what
+the source exposes. A wrapper that fails while reading its own result may expose
+the read error alone. Check for failure before using `throwable().getClass()`.
 
 Batch `reportString()` replaces each line break in the first failure message with a space.
 If reading the message throws, the report prints the exception class name.

@@ -4,9 +4,13 @@ import static com.google.common.base.Verify.verify;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
-import com.google.common.util.concurrent.FutureCallback;
+import com.google.common.base.MoreObjects;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.internal.InternalFutureFailureAccess;
+import com.google.common.util.concurrent.internal.InternalFutures;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -73,9 +77,7 @@ final class AdoptedSource {
         prepared.markStarted(System.nanoTime());
         connected = true;
         try {
-            // Run the settle hook before Guava reads the value. Even a slow get() must
-            // not delay exit, and registration failure can still win during that read.
-            Futures.addCallback(source, mirror, this::sourceSettled);
+            source.addListener(this::sourceSettled, directExecutor());
         } catch (Throwable failure) {
             connectionFailed(failure);
         }
@@ -143,11 +145,6 @@ final class AdoptedSource {
     }
 
     private void sourceSettled() {
-        // Cancellation or registration failure already settled the mirror. Only exit remains.
-        sourceSettled(null);
-    }
-
-    private void sourceSettled(@Nullable Runnable deliver) {
         if (!settled.compareAndSet(false, true)) {
             return;
         }
@@ -156,8 +153,8 @@ final class AdoptedSource {
         try {
             verifyNotNull(prepared.executionRecord()).exited();
         } finally {
-            if (deliver != null && !mirror.isDone()) {
-                deliver.run();
+            if (!mirror.isDone()) {
+                mirror.settleFrom(source);
             }
         }
     }
@@ -193,7 +190,7 @@ final class AdoptedSource {
      * always cancels with {@code cancel(true)}, while the mirror's own {@code cancel(false)} only
      * completes it as cancelled after the source already settled.
      */
-    private final class Mirror extends FailurePreservingFuture<Object> implements FutureCallback<Object> {
+    private final class Mirror extends FailurePreservingFuture<Object> {
         /**
          * Publishes the listener registration error as a {@link SubmissionException}. Returns
          * true only if this failure won the race with cancellation or inline delivery.
@@ -202,19 +199,35 @@ final class AdoptedSource {
             return setException(new SubmissionException(failure));
         }
 
-        @Override
-        public void onSuccess(@Nullable Object value) {
-            set(value);
-        }
-
-        @Override
-        public void onFailure(Throwable failure) {
-            // A task can itself throw CancellationException without cancelling its future.
-            if (source.isCancelled()) {
+        void settleFrom(ListenableFuture<?> settled) {
+            if (settled.isCancelled()) {
                 cancel(false);
-            } else {
-                setException(failure);
+                return;
             }
+            // Guava can expose a stored failure without constructing ExecutionException(cause),
+            // which would invoke user rendering. Other futures still need the ordinary read.
+            if (settled instanceof InternalFutureFailureAccess) {
+                Throwable failure =
+                        InternalFutures.tryInternalFastPathGetFailure((InternalFutureFailureAccess) settled);
+                if (failure != null) {
+                    setException(failure);
+                    return;
+                }
+            }
+            Object value;
+            try {
+                value = Futures.getDone(settled);
+            } catch (ExecutionException failure) {
+                setException(MoreObjects.firstNonNull(failure.getCause(), failure));
+                return;
+            } catch (CancellationException cancelled) {
+                cancel(false);
+                return;
+            } catch (RuntimeException | Error readFailure) {
+                setException(readFailure);
+                return;
+            }
+            set(value);
         }
 
         /** Names the adopted member while the mirror still waits on its source. */

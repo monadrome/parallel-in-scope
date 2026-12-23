@@ -352,10 +352,9 @@ final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> imple
     /** Names the task and its phase hint while the future is pending. */
     @Override
     protected @Nullable String pendingToString() {
-        /* Guava's rendering appends this to the pending branch and redoes the whole string when the
-         * future settles mid-call, so a hint that raced with completion never leaks into the
-         * terminal branch. The name and phase fields are never cleared on completion, so no
-         * retained-local copy is needed. */
+        /* The diagnostic rechecks completion after reading the hint, so a hint that
+         * raced with completion never leaks into the terminal branch. The name and phase
+         * fields are never cleared on completion, so no retained-local copy is needed. */
         return "task='" + taskLabel() + "', phase=" + phase();
     }
 

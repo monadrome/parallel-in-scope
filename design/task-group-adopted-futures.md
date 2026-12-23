@@ -97,10 +97,12 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   mirror cancelled in bind, and the mirror then cancels the source; the connection still
   attempts registration so the execution slot can be released when the source settles.
   Source outcomes MUST pass through the settle callback. It records the member's end time
-  before publishing the outcome. Guava's callback can deliver a stored failure directly.
-  Run the exit hook before the callback reads the source so that a slow read cannot
-  delay exit. Preserve the cause the callback supplies. An opaque source that throws
-  from its own read may expose only that read error. The mirror MUST NOT directly copy an already-completed
+  before publishing the outcome.
+  Prefer the stored cause exposed by Guava's failureaccess library. Otherwise read
+  the source once and retain the `ExecutionException` itself when its cause is null.
+  A Guava callback alone loses that wrapper when it passes a null cause to the listener.
+  An opaque source that throws from its own read may expose only that read error.
+  The mirror MUST NOT directly copy an already-completed
   source because `setFuture` can bypass earlier listeners.
   If `addListener` throws after binding, the first outcome wins. A completed mirror MUST keep
   its cancellation or delivered outcome. The source can finish and release its execution

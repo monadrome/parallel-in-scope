@@ -37,6 +37,15 @@ abstract class FailurePreservingFuture<V> extends AbstractFuture<V> {
         }
     }
 
+    /** Keeps failure rendering safe even when completion races Guava's timeout diagnostic. */
+    @Override
+    public final String toString() {
+        String hint = isDone() ? null : pendingToString();
+        String status = isDone() ? ResultObjects.doneBranch(this, this) : "PENDING, info=[" + hint + "]";
+        return getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(this)) + "[status=" + status
+                + "]";
+    }
+
     private static ExecutionException originalFailure(ExecutionException failure) {
         Throwable stored = failure.getCause();
         if (stored instanceof StoredFailure) {
