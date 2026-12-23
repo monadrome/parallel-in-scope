@@ -13,6 +13,10 @@ The public promise is in `TaskExitObservation.failure()` and the user guide's
   implementation can prevent the completion listener from recording the outcome.
   Store a private carrier in the same future transition and unwrap it on both reads.
   A separate failure field could expose an exception after cancellation won.
+- Reading a batch report MUST preserve an interrupt already present on the caller.
+  A user-defined message may consume it. Restore it on the same thread in a
+  `finally` block. Retrying a diagnostic could repeat side effects, and no
+  uninterruptible wait helper covers this synchronous call.
 - A batch's frozen element outcome MUST come from the classification at that element's settle
   time; settled elements MUST NOT be reclassified at freeze time by the token's current state.
 - The settle classification MUST be read by a listener registered on the element's delegate

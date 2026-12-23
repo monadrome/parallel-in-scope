@@ -5,9 +5,9 @@ import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
 import com.google.common.base.MoreObjects;
+import com.google.common.util.concurrent.AbstractFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
-import com.google.common.util.concurrent.internal.InternalFutureFailureAccess;
 import com.google.common.util.concurrent.internal.InternalFutures;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -206,14 +206,9 @@ final class AdoptedSource {
             }
             // Guava can expose a stored failure without constructing ExecutionException(cause),
             // which would invoke user rendering. Other futures still need the ordinary read.
-            if (settled instanceof InternalFutureFailureAccess) {
-                Throwable failure;
-                try {
-                    failure = InternalFutures.tryInternalFastPathGetFailure((InternalFutureFailureAccess) settled);
-                } catch (Throwable unavailable) {
-                    // Optional access cannot override a readable result.
-                    failure = null;
-                }
+            // Only AbstractFuture guarantees a final, nonblocking implementation of this hook.
+            if (settled instanceof AbstractFuture<?>) {
+                Throwable failure = InternalFutures.tryInternalFastPathGetFailure((AbstractFuture<?>) settled);
                 if (failure != null) {
                     setException(failure);
                     return;

@@ -220,10 +220,17 @@ public final class TaskBatchResult<T> {
 
     /** Keeps the diagnostic on one line even when the failure cannot supply a message. */
     static String reportMessage(Throwable failure) {
+        Thread caller = Thread.currentThread();
+        boolean interrupted = caller.isInterrupted();
         try {
             return String.valueOf(failure.getMessage()).replaceAll("\\R", " ");
         } catch (Throwable unreadable) {
             return failure.getClass().getName();
+        } finally {
+            // A user-defined message can consume the reporting thread’s existing interrupt.
+            if (interrupted && !caller.isInterrupted()) {
+                caller.interrupt();
+            }
         }
     }
 
