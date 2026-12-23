@@ -239,8 +239,8 @@
       "note": "Reverse only the publication order and keep the guard for members already complete.",
       "mutations": [
         {
-          "find": "        prepared.markEnded(System.nanoTime());\n        try {\n            verifyNotNull(prepared.executionRecord()).exited();\n        } finally {\n            if (!mirror.isDone()) {\n                mirror.settleFrom(source);\n            }\n        }",
-          "replace": "        try {\n            verifyNotNull(prepared.executionRecord()).exited();\n        } finally {\n            if (!mirror.isDone()) {\n                mirror.settleFrom(source);\n            }\n        }\n        prepared.markEnded(System.nanoTime());"
+          "find": "        prepared.markEnded(System.nanoTime());\n        try {\n            verifyNotNull(prepared.executionRecord()).exited();\n        } finally {\n            if (deliver != null && !mirror.isDone()) {\n                deliver.run();\n            }\n        }",
+          "replace": "        try {\n            verifyNotNull(prepared.executionRecord()).exited();\n        } finally {\n            if (deliver != null && !mirror.isDone()) {\n                deliver.run();\n            }\n        }\n        prepared.markEnded(System.nanoTime());"
         }
       ]
     },
