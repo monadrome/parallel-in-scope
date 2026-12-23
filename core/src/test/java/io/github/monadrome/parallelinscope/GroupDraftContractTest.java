@@ -250,14 +250,13 @@ class GroupDraftContractTest {
     @Test
     void memberLookupsExcludeTheCombineAndRequireTheDeclaredKey() {
         ExecutorService executor = Executors.newSingleThreadExecutor();
-        ParRuntime global =
-                ParRuntime.builder().register(ParId.of("worker"), executor).build();
-        Par worker = global.par(ParId.of("worker"));
+        ParId worker = ParId.of("worker");
         TaskKey<Long> combine = TaskKey.named("assemble");
-        try (TaskGroup<Long> group = global.groupDraft("page", TIMEOUT)
-                .par(KEY_USER_STRING, worker, () -> "alice")
-                .combineValues(combine, worker, values -> 1L)
-                .submitAll()) {
+        try (ParRuntime global = ParRuntime.builder().register(worker, executor).build();
+                TaskGroup<Long> group = global.groupDraft("page", TIMEOUT)
+                        .par(KEY_USER_STRING, global.par(worker), () -> "alice")
+                        .combineValues(combine, global.par(worker), values -> 1L)
+                        .submitAll()) {
             assertThat(group.futureAt(0)).isSameAs(group.futureOf("user")).isSameAs(group.futureOf(KEY_USER_STRING));
             assertThatThrownBy(() -> group.futureOf(TaskKey.<String>named("user")))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -266,10 +265,15 @@ class GroupDraftContractTest {
             assertThat(group.findMember("assemble")).isEmpty();
             assertThatThrownBy(() -> group.futureOf("assemble")).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> group.futureOf(combine)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> group.futureAt(-1)).isInstanceOf(IndexOutOfBoundsException.class);
-            assertThatThrownBy(() -> group.futureAt(1)).isInstanceOf(IndexOutOfBoundsException.class);
+            assertThatThrownBy(() -> group.futureAt(-1))
+                    .isInstanceOf(IndexOutOfBoundsException.class)
+                    .hasMessageContaining("index -1")
+                    .hasMessageContaining("group with 1");
+            assertThatThrownBy(() -> group.futureAt(1))
+                    .isInstanceOf(IndexOutOfBoundsException.class)
+                    .hasMessageContaining("index 1")
+                    .hasMessageContaining("group with 1");
         } finally {
-            global.close();
             executor.shutdownNow();
         }
     }
