@@ -18,6 +18,8 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -222,11 +224,25 @@ final class CancellationToken {
                 futures, submitCanceller, timer, allFutures -> joinOutcome(futures, allFutures, failFast), () -> true);
     }
 
-    /** Completes after all inputs settle and propagates cancellation to pending inputs. */
-    static ListenableFuture<?> allSettled(Iterable<? extends ListenableFuture<?>> futures) {
-        // Collecting values can log a failed Error. Its renderer could then interrupt
-        // the cancellation cascade before the remaining inputs have been cancelled.
-        return Futures.whenAllComplete(futures).run(() -> {}, directExecutor());
+    /** Waits for all signals, forwarding cancellation without running an interruptible action. */
+    static ListenableFuture<?> allSettled(List<? extends ListenableFuture<?>> futures) {
+        return Futures.successfulAsList(outcomeSignals(futures));
+    }
+
+    /** Only success versus non-success matters to the token and the combine gate. */
+    static <T> ListenableFuture<List<T>> failFastOutcome(List<? extends ListenableFuture<? extends T>> futures) {
+        return Futures.allAsList(outcomeSignals(futures));
+    }
+
+    private static <T> List<ListenableFuture<T>> outcomeSignals(List<? extends ListenableFuture<? extends T>> futures) {
+        List<ListenableFuture<T>> signals = new ArrayList<>(futures.size());
+        for (ListenableFuture<? extends T> future : futures) {
+            // Guava logs Errors and secondary failures during aggregation. Keep the actual
+            // failure on the task, and let only a cancelled signal reach the aggregate.
+            signals.add(Futures.catchingAsync(
+                    future, Throwable.class, ignored -> Futures.immediateCancelledFuture(), directExecutor()));
+        }
+        return signals;
     }
 
     /**
@@ -236,7 +252,7 @@ final class CancellationToken {
     private <T> ListenableFuture<?> joinOutcome(
             List<? extends ListenableFuture<T>> futures, ListenableFuture<?> allFutures, boolean failFast) {
         // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
-        ListenableFuture<?> businessOutcome = failFast ? Futures.allAsList(futures) : allSettled(futures);
+        ListenableFuture<?> businessOutcome = failFast ? failFastOutcome(futures) : allSettled(futures);
         Futures.addCallback(
                 businessOutcome,
                 new FutureCallback<Object>() {
@@ -326,8 +342,7 @@ final class CancellationToken {
         // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
         // clock can no longer advance, so the caller's timer fires no later than the domain would.
         ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
-        ListenableFuture<?> allFutures =
-                Futures.whenAllComplete(allSettled(futures), submitCanceller).run(() -> {}, directExecutor());
+        ListenableFuture<?> allFutures = allSettled(Arrays.asList(allSettled(futures), submitCanceller));
         if (Deadlines.remaining(deadlineNanos, ticker.read()) == 0L) {
             transitionTo(TIMEOUT);
             cancelBoundWork(allFutures);

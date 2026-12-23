@@ -413,7 +413,7 @@ public final class Par {
         } else {
             // Under fail-fast the first non-success already cancelled the combine through the token.
             Futures.addCallback(
-                    Futures.allAsList(views),
+                    CancellationToken.failFastOutcome(views),
                     new FutureCallback<List<R>>() {
                         @Override
                         public void onSuccess(@Nullable List<R> values) {
