@@ -185,13 +185,14 @@ class JavaPolicyTest(unittest.TestCase):
             ("AdoptedSource", "connect", reference),
             ("ParRuntime", "group", reference),
             ("ParRuntime", "groupInheriting", "class Local { Runnable call = par::map; }"),
+            ("ParRuntime", "groupInheriting", "class Local { Runnable lookup() { return par::map; } }"),
             ("ParRuntime", "groupDraft", "Runnable outer = () -> { Runnable call = par::map; };"),
             ("ParRuntime", "groupDraftInheriting", reference),
             ("ParRuntime", "submitPreparedGroup", reference),
         )
         # Separate compilations keep swapped owner diagnostics from satisfying each other.
         for owner, method, body in owners:
-            with self.subTest(owner=owner, method=method):
+            with self.subTest(owner=owner, method=method, body=body):
                 result = self.inspect("class Par { void map() {} }\n"
                                       f"class {owner} {{ void {method}(Par par) {{ {body} }} }}")
                 self.assertEqual(result.returncode, 1, result.stderr)
