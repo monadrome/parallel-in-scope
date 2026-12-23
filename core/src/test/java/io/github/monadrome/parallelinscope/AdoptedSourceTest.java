@@ -18,6 +18,19 @@ class AdoptedSourceTest {
     }
 
     @Test
+    void completedGuavaSuccessPublishesTheValueImmediately() throws Exception {
+        SettableFuture<String> source = SettableFuture.create();
+        source.set("value");
+        AdoptedSource adopted = new AdoptedSource("adopted", source);
+        adopted.attach(prepared(ExecutionExitTracker.create(1)));
+
+        adopted.connect();
+
+        assertThat(adopted.mirror().isDone()).isTrue();
+        assertThat(adopted.mirror().get()).isEqualTo("value");
+    }
+
+    @Test
     void exitListenerErrorCannotPreventDeliveryOfAnAdoptedFailure() {
         ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
         SettableFuture<String> source = SettableFuture.create();
