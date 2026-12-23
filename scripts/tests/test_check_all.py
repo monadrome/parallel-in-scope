@@ -90,6 +90,23 @@ class PreflightTest(unittest.TestCase):
         self.invoke(status=1)
         self.assertFalse(self.log.exists())
 
+    def test_preview_hides_both_streams_of_an_ordinary_checker(self):
+        name = next(name for name in policy["TREE"][:-1] if name not in policy["QUIET"])
+        checker = f"scripts/check-{name}.py"
+        with (self.root / checker).open("a") as script:
+            script.write("print('private stdout')\nprint('private stderr', file=sys.stderr)\n"
+                         "sys.exit(int(os.environ['CHECK_STATUS']))\n")
+        for child_status, status in ((0, 0), (7, 1)):
+            with self.subTest(child_status=child_status):
+                output = self.invoke("--working-tree", status=status, CHECK_STATUS=str(child_status))
+                self.assertIn("Checking " + name, output)
+                self.assertNotIn("private stdout", output)
+                self.assertNotIn("private stderr", output)
+                calls = self.log.read_text().splitlines()
+                self.assertIn(checker, calls)
+                self.assertEqual(calls[-1], checker if status else f"scripts/check-{policy['TREE'][-1]}.py")
+                self.log.unlink()
+
     def test_working_tree_stops_at_quiet_failure_without_disclosing_output(self):
         failure = "english-docs"
         output = self.invoke("--working-tree", status=1, FAIL=f"scripts/check-{failure}.py")
