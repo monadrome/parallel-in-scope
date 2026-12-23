@@ -4,6 +4,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,6 +19,23 @@ import org.jspecify.annotations.Nullable;
 final class ResultObjects {
 
     private ResultObjects() {}
+
+    /** Reads a failure detail once without letting user code consume the caller's interrupt. */
+    static <T> T readFailureDetail(Supplier<T> read, T fallback) {
+        Thread caller = Thread.currentThread();
+        boolean interrupted = caller.isInterrupted();
+        try {
+            return read.get();
+        } catch (Throwable unreadable) {
+            // A non-Java accessor can throw InterruptedException without declaring it.
+            interrupted |= unreadable instanceof InterruptedException;
+            return fallback;
+        } finally {
+            if (interrupted && !caller.isInterrupted()) {
+                caller.interrupt();
+            }
+        }
+    }
 
     /**
      * Renders {@code value} without calling its {@code toString}: "null" when null, "this future"

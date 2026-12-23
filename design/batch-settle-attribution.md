@@ -13,7 +13,8 @@ The public promise is in `TaskExitObservation.failure()` and the user guide's
   implementation can prevent the completion listener from recording the outcome.
   Store a private carrier in the same future transition and unwrap it on both reads.
   A separate failure field could expose an exception after cancellation won.
-- Reading a batch report MUST preserve an interrupt already present on the caller.
+- Reading a batch message or adopted failure cause MUST preserve an existing caller
+  interrupt and restore the flag if the accessor throws `InterruptedException`.
   A user-defined message may consume it. Restore it on the same thread in a
   `finally` block. Retrying a diagnostic could repeat side effects, and no
   uninterruptible wait helper covers this synchronous call.
