@@ -98,8 +98,9 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   attempts registration so the execution slot can be released when the source settles.
   Source outcomes MUST pass through the settle callback. It records the member's end time
   before publishing the outcome.
-  Prefer the stored cause exposed by Guava's failureaccess library. If that optional
-  accessor throws or provides no cause, read
+  Only Guava's `AbstractFuture` provides a final failure accessor that cannot call
+  foreign code. Prefer its stored cause. Calling an arbitrary optional accessor could
+  block admission or consume a caller interrupt. For other sources or no stored cause, read
   the source with Guava's interruption-restoring read, which may retry after an
   interruption. Retain the `ExecutionException` when its cause is null or inaccessible.
   A Guava callback alone loses that wrapper when it passes a null cause to the listener.

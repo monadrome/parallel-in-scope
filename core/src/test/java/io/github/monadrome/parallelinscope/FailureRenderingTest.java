@@ -228,19 +228,30 @@ class FailureRenderingTest {
     }
 
     @Test
-    void brokenOptionalAccessorCannotOverrideAReadableValue() throws Exception {
-        ListenableFuture<Integer> source = new BrokenFailureAccess(new UnsupportedOperationException()) {
+    void foreignFailureAccessorIsNeverCalled() throws Exception {
+        CountDownLatch called = new CountDownLatch(1);
+        ListenableFuture<Integer> source = new BrokenFailureAccess(failure) {
+            @Override
+            protected Throwable tryInternalFastPathGetFailure() {
+                called.countDown();
+                return super.tryInternalFastPathGetFailure();
+            }
+
             @Override
             public Integer get() {
                 return 17;
             }
         };
-        TaskGroupResult<?> result =
-                runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
-        assertThat(result.valuesOrThrow().valueOf(PRICE)).isEqualTo(17);
+        assertThat(runtime.group("prices", TIMEOUT)
+                        .adopt(PRICE, source)
+                        .runAll()
+                        .valuesOrThrow()
+                        .valueOf(PRICE))
+                .isEqualTo(17);
+        assertThat(called.getCount()).isOne();
     }
 
-    /** A finished source whose optional failure accessor throws before get can run. */
+    /** A foreign source with a broken optional accessor and an independent ordinary read. */
     private static class BrokenFailureAccess extends InternalFutureFailureAccess implements ListenableFuture<Integer> {
         private final Throwable problem;
 
@@ -334,6 +345,27 @@ class FailureRenderingTest {
         };
         assertThat(failedBatch(unreadable).reportString())
                 .isEqualTo("FAILED:1 | firstException=" + unreadable.getClass().getName());
+    }
+
+    @Test
+    void reportingPreservesAnExistingInterruptEvenWhenTheMessageConsumesIt() {
+        RuntimeException unreadable = new RuntimeException() {
+            @Override
+            public String getMessage() {
+                if (Thread.interrupted()) {
+                    throw new IllegalStateException("interrupted");
+                }
+                return "message";
+            }
+        };
+        Thread.currentThread().interrupt();
+        try {
+            String message = TaskBatchResult.reportMessage(unreadable);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            assertThat(message).isEqualTo(unreadable.getClass().getName());
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test
