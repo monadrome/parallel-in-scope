@@ -237,6 +237,11 @@ final class TaskGroup<R> implements AutoCloseable {
         if (timing != null) {
             timing.cleanupFinished(start);
         }
+        return ScopeTiming.frozen(timing, freezeResults(report));
+    }
+
+    /** Assembles the caller's snapshot after cleanup, sampling only observations already published. */
+    private TaskGroupResult<R> freezeResults(TaskGroupReport report) {
         ImmutableMap.Builder<String, ImmediateResult<?>> results =
                 ImmutableMap.builderWithExpectedSize(orderedMembers.size());
         ImmutableMap.Builder<TaskKey<?>, ImmediateResult<?>> keyedResults =
@@ -258,21 +263,18 @@ final class TaskGroup<R> implements AutoCloseable {
         if (terminal != null) {
             keyedResults.put(terminal.key, com.google.common.base.Verify.verifyNotNull(terminalResult));
         }
-        return ScopeTiming.frozen(
-                timing,
-                new TaskGroupResult<>(
-                        report,
-                        memberIndex.names,
-                        results.build(),
-                        keyedResults.build(),
-                        observations.build(),
-                        frozenValues,
-                        terminalResult,
-                        terminal == null
-                                ? null
-                                : finalObservation(
-                                        terminal, com.google.common.base.Verify.verifyNotNull(terminalResult)),
-                        unfinished));
+        return new TaskGroupResult<>(
+                report,
+                memberIndex.names,
+                results.build(),
+                keyedResults.build(),
+                observations.build(),
+                frozenValues,
+                terminalResult,
+                terminal == null
+                        ? null
+                        : finalObservation(terminal, com.google.common.base.Verify.verifyNotNull(terminalResult)),
+                unfinished);
     }
 
     /**

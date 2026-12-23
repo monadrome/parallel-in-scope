@@ -31,6 +31,11 @@ on what callers can infer from that data.
    was unavailable. The contract requires a warning when cleanup runs out of time.
    [Runtime tracking](task-group-lifecycle.md#runtime-quiescence) continues after return.
 
+In a group, `TaskGroup.finishWithTiming` ends cleanup timing before calling
+`freezeResults`. Assembly counts toward total elapsed time. A final observation can
+arrive while the result is being built, so each observation is sampled where it is
+used. The unfinished execution count is a separate snapshot.
+
 A nested call can return with an unconfirmed exit even if its parent later succeeds.
 Java cannot force an arbitrary callable or resource close to finish. Even
 `executor.execute` may block in inline user code. This budget bounds cleanup waits,
