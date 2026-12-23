@@ -42,7 +42,7 @@ Start from the current upstream and preserve others' work. Follow
 ## Context Loading
 
 Read-only questions use matching subject routes only. Before edits (including `ff`), follow
-[delivery rules](contributing/delivery.md), applicable Task and Document Routes and scoped
+[delivery rules](contributing/delivery.md), all matching Task and Document Routes and scoped
 `AGENTS.md` files. Untracked contributor workflows and review tools must satisfy tracked gates.
 
 Implementers including production fixers see only pass/fail for checks that could expose
@@ -52,8 +52,8 @@ hidden tests. On hidden failure block pushes, report the step and follow
 
 ## Task Routes
 
-Minimize scope. Apply all matching routes and the strictest applicable gates in
-[Local Verification](contributing/delivery.md#local-verification). Reclassify when scope changes.
+Minimize scope. Apply the strictest applicable [local checks](contributing/delivery.md#local-verification)
+and reclassify when scope changes.
 
 - **Public API, documented contracts (including governance and workflows) or new mechanisms** —
   apply Design Decisions. Require a PR unless confined to agent instructions or delivery rules.
@@ -101,7 +101,7 @@ For issue/PR maintenance or public API/contract proposals read Issue Tracking in
 
 ## Document Routes
 
-Follow matching subject routes. Live contracts govern behavior. Proposals and analysis are advisory.
+Live contracts govern behavior. Proposals and analysis are advisory.
 
 | Subject | Read when relevant |
 |---|---|
