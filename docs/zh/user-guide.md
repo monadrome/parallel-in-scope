@@ -4,12 +4,14 @@
 
 | 需求 | 从这里开始 |
 |---|---|
-| 跑通第一次调用 | [快速上手](#quickstart) → [注册线程池](#build-the-execution-topology) |
-| 对多个输入执行同一操作 | [批量映射](#batch) → [限制提交](#submission-window) → [处理部分失败](#join-policy) |
-| 取可互换的结果 | [取前 k 个成功](#race-k) |
-| 合并不同操作 | [任务组](#task-group)或[收养已有的 future](#adopted-futures) |
+| 跑通第一次调用 | [快速上手](#quickstart) |
+| 对多个输入执行同一操作 | [`map`](#batch) → [限制提交](#submission-window) → [处理部分失败](#join-policy) |
+| 在同一截止时间内将整批结果汇总为一个值 | [`mapAndCombine`](#batch-combine) |
+| 从多个副本中取得最先成功的 *k* 个响应 | [`raceK`](#race-k) |
+| 执行返回类型不同的操作 | [`ParRuntime.group`](#task-group)或[收养已有的 future](#adopted-futures) |
 | 处理超时 | [读取结果](#task-future-attribution) → [确认退出](#cleanup) → [编写测试](testing/testing-your-code.md) |
-| 接入应用 | [MDC](#mdc) · [集成配方](recipes.md) · [停机](#shutdown) |
+| 管理服务的线程池 | [用 `ParRuntime` 注册线程池](#build-the-execution-topology) → [安全停机](#shutdown) |
+| 与其他库配合使用 | [MDC](#mdc) · [集成配方](recipes.md) |
 
 ## 5 分钟快速上手 <a id="quickstart"></a>
 
