@@ -42,6 +42,8 @@
 
 ### Fixed
 
+- Preserve the original task failure when its `toString()` throws. A batch could raise an
+  assertion error and a group could stay blocked even after its deadline.
 - Size the execution window of `map`, `mapAndCombine` and `raceK` from the copied inputs.
   A concurrent size change could leave a nonempty batch waiting until its deadline.
   An empty snapshot now follows the same rules as an initially empty collection.

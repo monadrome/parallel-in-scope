@@ -3,7 +3,6 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Verify.verifyNotNull;
 
-import com.google.common.util.concurrent.AbstractFuture;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
@@ -22,7 +21,7 @@ import org.slf4j.LoggerFactory;
  *
  * @param <V> result type
  */
-final class ExecutionPhaseHintFuture<V> extends AbstractFuture<V> implements RunnableFuture<V> {
+final class ExecutionPhaseHintFuture<V> extends FailurePreservingFuture<V> implements RunnableFuture<V> {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ExecutionPhaseHintFuture.class);
 

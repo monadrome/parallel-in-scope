@@ -1,0 +1,110 @@
+package io.github.monadrome.parallelinscope;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.google.common.util.concurrent.SettableFuture;
+import java.time.Duration;
+import java.util.Collections;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/** A broken diagnostic must never prevent a scope from recording a task failure. */
+@Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class FailureRenderingTest {
+    private static final Duration TIMEOUT = Duration.ofSeconds(2);
+    private static final TaskKey<Integer> PRICE = TaskKey.named("price");
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ParRuntime runtime =
+            ParRuntime.builder().register(ParId.of("io"), executor).build();
+    private final Par par = runtime.par(ParId.of("io"));
+    private final RuntimeException failure = new RuntimeException("original") {
+        @Override
+        public String toString() {
+            throw new IllegalStateException("cannot render");
+        }
+    };
+
+    @AfterEach
+    void tearDown() throws InterruptedException {
+        runtime.close();
+        executor.shutdownNow();
+        assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+    }
+
+    private TaskBatchResult<Integer> failedBatch(RuntimeException problem) {
+        return par.map(
+                Collections.singletonList(1),
+                value -> {
+                    throw problem;
+                },
+                BatchOptions.timeout("prices", TIMEOUT));
+    }
+
+    @Test
+    void bothFutureReadsPreserveTheCause() throws Exception {
+        ExecutionPhaseHintFuture<Integer> future = ExecutionPhaseHintFuture.create(() -> {
+            throw failure;
+        });
+        future.run();
+        assertThatThrownBy(future::get).isInstanceOf(ExecutionException.class).hasCauseReference(failure);
+        assertThatThrownBy(() -> future.get(1, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseReference(failure);
+        ExecutionPhaseHintFuture<Integer> success = ExecutionPhaseHintFuture.create(() -> 17);
+        success.run();
+        assertThat(success.get(1, TimeUnit.SECONDS)).isEqualTo(17);
+    }
+
+    @Test
+    void combineFailureIsPreserved() {
+        BatchCombinedResult<Integer, Integer> batch = par.mapAndCombine(
+                Collections.singletonList(1), value -> value, BatchOptions.timeout("prices", TIMEOUT), par, values -> {
+                    throw failure;
+                });
+        assertThatThrownBy(batch::terminalValueOrThrow).isSameAs(failure);
+        TaskGroupResult<Integer> group = runtime.group("prices", TIMEOUT)
+                .par(PRICE, par, () -> 1)
+                .combineValues(TaskKey.<Integer>named("quote"), par, values -> {
+                    throw failure;
+                })
+                .runAll();
+        assertThatThrownBy(group::terminalValueOrThrow).isSameAs(failure);
+    }
+
+    @Test
+    void batchPreservesFailure() {
+        TaskBatchResult<Integer> batch = failedBatch(failure);
+        assertThat(batch.results().get(0).throwable()).isSameAs(failure);
+        assertThat(batch.completions().get(0).failure()).isSameAs(failure);
+        assertThatThrownBy(batch::valuesOrThrow).isSameAs(failure);
+    }
+
+    @Test
+    void groupFinishesWithOriginalFailure() {
+        TaskGroupResult<?> group = runtime.group("prices", TIMEOUT)
+                .par(PRICE, par, () -> {
+                    throw failure;
+                })
+                .runAll();
+        assertThat(group.resultOf(PRICE).throwable()).isSameAs(failure);
+        assertThat(java.util.Objects.requireNonNull(group.members().get("price"))
+                        .failure())
+                .isSameAs(failure);
+        assertThatThrownBy(group::orThrow).isSameAs(failure);
+    }
+
+    @Test
+    void adoptedFailureIsPreserved() {
+        SettableFuture<Integer> source = SettableFuture.create();
+        source.setException(failure);
+        TaskGroupResult<?> group =
+                runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
+        assertThat(group.resultOf(PRICE).throwable()).isSameAs(failure);
+    }
+}

@@ -4,12 +4,9 @@ import static com.google.common.base.Verify.verify;
 import static com.google.common.base.Verify.verifyNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
-import com.google.common.base.MoreObjects;
-import com.google.common.util.concurrent.AbstractFuture;
+import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -76,7 +73,9 @@ final class AdoptedSource {
         prepared.markStarted(System.nanoTime());
         connected = true;
         try {
-            source.addListener(this::sourceSettled, directExecutor());
+            // Run the settle hook before Guava reads the value. Even a slow get() must
+            // not delay exit, and registration failure can still win during that read.
+            Futures.addCallback(source, mirror, this::sourceSettled);
         } catch (Throwable failure) {
             connectionFailed(failure);
         }
@@ -144,6 +143,11 @@ final class AdoptedSource {
     }
 
     private void sourceSettled() {
+        // Cancellation or registration failure already settled the mirror. Only exit remains.
+        sourceSettled(null);
+    }
+
+    private void sourceSettled(@Nullable Runnable deliver) {
         if (!settled.compareAndSet(false, true)) {
             return;
         }
@@ -152,8 +156,8 @@ final class AdoptedSource {
         try {
             verifyNotNull(prepared.executionRecord()).exited();
         } finally {
-            if (!mirror.isDone()) {
-                mirror.settleFrom(source);
+            if (deliver != null && !mirror.isDone()) {
+                deliver.run();
             }
         }
     }
@@ -189,7 +193,7 @@ final class AdoptedSource {
      * always cancels with {@code cancel(true)}, while the mirror's own {@code cancel(false)} only
      * completes it as cancelled after the source already settled.
      */
-    private final class Mirror extends AbstractFuture<Object> {
+    private final class Mirror extends FailurePreservingFuture<Object> implements FutureCallback<Object> {
         /**
          * Publishes the listener registration error as a {@link SubmissionException}. Returns
          * true only if this failure won the race with cancellation or inline delivery.
@@ -198,17 +202,18 @@ final class AdoptedSource {
             return setException(new SubmissionException(failure));
         }
 
-        void settleFrom(ListenableFuture<?> settled) {
-            if (settled.isCancelled()) {
+        @Override
+        public void onSuccess(@Nullable Object value) {
+            set(value);
+        }
+
+        @Override
+        public void onFailure(Throwable failure) {
+            // A task can itself throw CancellationException without cancelling its future.
+            if (source.isCancelled()) {
                 cancel(false);
-                return;
-            }
-            try {
-                set(Futures.getDone(settled));
-            } catch (ExecutionException failure) {
-                setException(MoreObjects.firstNonNull(failure.getCause(), failure));
-            } catch (CancellationException cancelled) {
-                cancel(false);
+            } else {
+                setException(failure);
             }
         }
 
