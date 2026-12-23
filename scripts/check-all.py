@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the repository's static preflight from a clean, committed checkout."""
+"""Run static preflight on a clean commit or preview tree checks while editing."""
 
 import argparse
 import json
@@ -72,7 +72,8 @@ def check_range(tree, base, direct, ff):
         run(tree, name, args, name in QUIET)
 
 
-def check_tree(tree, bases):
+def check_tree(tree, bases=()):
+    """Run file checks and add script tests for affected committed ranges."""
     for name in TREE:
         run(tree, name, [f"scripts/check-{name}.py"], name in QUIET)
     if any(git("diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--",
@@ -101,6 +102,8 @@ def comparison_base(head, base, ci_range):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--working-tree", action="store_true",
+                       help="preview current files without range checks or script tests")
     modes.add_argument("--install-hook", action="store_true", help="create the local Git pre-push hook")
     modes.add_argument("--base", help="ancestor revision (default: development merge base)")
     modes.add_argument("--pre-push", action="store_true", help="read Git pre-push updates on stdin")
@@ -108,6 +111,8 @@ def main():
     parser.add_argument("--direct", action="store_true", help="reject mandatory PR routes")
     parser.add_argument("--ff", action="store_true", help="explicit waiver for ordinary core edits")
     args = parser.parse_args()
+    if args.working_tree and args.direct:
+        parser.error("--direct needs a committed range")
     if args.ff and not (args.direct or args.pre_push):
         parser.error("--ff needs --direct or --pre-push")
     try:
@@ -117,6 +122,10 @@ def main():
         # Neither the temporary clone nor its tests may inherit the caller's index.
         for key in git("rev-parse", "--local-env-vars").splitlines():
             os.environ.pop(key, None)
+        if args.working_tree:
+            print("Working tree only (no range checks or script tests)", flush=True)
+            check_tree(ROOT)
+            return 0
         head = git("rev-parse", "HEAD")
         topic = False
         base = args.base
