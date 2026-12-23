@@ -190,6 +190,9 @@ Quote quote = quotes.results().get(i).fold(
 
 升级到 0.7 时，把 `ImmediateResult.failure()` 改为 `throwable()` 并重新编译。失败和取消都有异常，用 `termination()` 区分。
 
+即使任务异常的 `toString()` 会抛出异常，结果中也会保留原始异常对象。
+确认任务失败后，可以用 `throwable().getClass()` 查看异常类型。
+
 ### 作用域终止 `ScopeTermination` <a id="scope-termination"></a>
 
 普通批次和任务组中，失败优先于取消。首个失败按输入或声明顺序确定，汇总排最后。`failedTaskResult()` 为空只表示没有记录失败，超时仍可能留下取消项。报告成功前要检查 `termination()`。[竞速](#race-k)按成功数判定。
