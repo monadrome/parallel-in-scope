@@ -180,21 +180,23 @@ class JavaPolicyTest(unittest.TestCase):
             self.assertIn("ParRuntime." + edge, result.stderr)
 
     def test_bound_batch_references_keep_their_group_owner(self):
-        result = self.inspect("""
-            class Par { void map() {} }
-            class AdoptedSource { Runnable start(Par par) { return par::map; } }
-            class ParRuntime {
-                Runnable group(Par par) { return par::map; }
-                void groupInheriting(Par par) { class Local { Runnable call = par::map; } }
-                java.util.function.Supplier<Runnable> groupDraft(Par par) { return () -> par::map; }
-                Runnable groupDraftInheriting(Par par) { return par::map; }
-                Runnable submitPreparedGroup(Par par) { return par::map; }
-            }
-        """)
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("AdoptedSource -> Par.map", result.stderr)
-        for method in ("group", "groupInheriting", "groupDraft", "groupDraftInheriting", "submitPreparedGroup"):
-            self.assertIn(f"ParRuntime.{method} -> Par.map", result.stderr)
+        reference = "Runnable call = par::map;"
+        owners = (
+            ("AdoptedSource", "connect", reference),
+            ("ParRuntime", "group", reference),
+            ("ParRuntime", "groupInheriting", "class Local { Runnable call = par::map; }"),
+            ("ParRuntime", "groupDraft", "Runnable outer = () -> { Runnable call = par::map; };"),
+            ("ParRuntime", "groupDraftInheriting", reference),
+            ("ParRuntime", "submitPreparedGroup", reference),
+        )
+        # Separate compilations keep swapped owner diagnostics from satisfying each other.
+        for owner, method, body in owners:
+            with self.subTest(owner=owner, method=method):
+                result = self.inspect("class Par { void map() {} }\n"
+                                      f"class {owner} {{ void {method}(Par par) {{ {body} }} }}")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                source = f"{owner}.{method}" if owner == "ParRuntime" else owner
+                self.assertIn(f"{source} -> Par.map", result.stderr)
 
     def test_runtime_shared_services_and_nested_names_stay_outside_group_methods(self):
         result = self.inspect("""
