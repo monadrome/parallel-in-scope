@@ -52,6 +52,11 @@ group's run state; the members registry, convergence counting, and completion pu
 holds are specified normatively in §6. Its internal `CancellationToken` and its internal
 completion future are kernel-internal and are not public control entries.
 
+The run builds its plain-member index in declaration order. Positions, names and original
+keys address the same future view. The terminal combine stays outside that index. Frozen
+results retain detached lists of names and keys because a view backed by the live registry
+could keep the member futures reachable after return.
+
 [Scope termination](task-termination-and-scope.md#scope-termination) selects the reason.
 [Direct member cancellation](task-group-cancellation.md#direct-member-cancellation)
 depends on the join policy.
