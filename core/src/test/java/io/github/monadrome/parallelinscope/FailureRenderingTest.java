@@ -87,6 +87,30 @@ class FailureRenderingTest {
     }
 
     @Test
+    void failFastDoesNotRenderAnErrorOnTheWorker() throws Exception {
+        CountDownLatch rendered = new CountDownLatch(1);
+        AssertionError original = new AssertionError("original") {
+            @Override
+            public String toString() {
+                rendered.countDown();
+                throw new AssertionError("cannot render");
+            }
+        };
+        BatchCombinedResult<Integer, Integer> batch = par.mapAndCombine(
+                Collections.singletonList(1),
+                value -> {
+                    throw original;
+                },
+                BatchOptions.timeout("prices", TIMEOUT).joinPolicy(JoinPolicy.FAIL_FAST),
+                par,
+                values -> 42);
+        assertThatThrownBy(batch::terminalValueOrThrow).isSameAs(original);
+        // A second job on the single worker runs only after completion listeners finish.
+        executor.submit(() -> {}).get(2, TimeUnit.SECONDS);
+        assertThat(rendered.getCount()).isOne();
+    }
+
+    @Test
     void failedElementCannotStrandTheCombineDuringDeadlineCancellation() {
         AssertionError original = new AssertionError("original") {
             @Override
@@ -203,9 +227,21 @@ class FailureRenderingTest {
         assertThat(result.resultOf(PRICE).throwable()).isSameAs(checked);
     }
 
+    @Test
+    void brokenOptionalAccessorCannotOverrideAReadableValue() throws Exception {
+        ListenableFuture<Integer> source = new BrokenFailureAccess(new UnsupportedOperationException()) {
+            @Override
+            public Integer get() {
+                return 17;
+            }
+        };
+        TaskGroupResult<?> result =
+                runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
+        assertThat(result.valuesOrThrow().valueOf(PRICE)).isEqualTo(17);
+    }
+
     /** A finished source whose optional failure accessor throws before get can run. */
-    private static final class BrokenFailureAccess extends InternalFutureFailureAccess
-            implements ListenableFuture<Integer> {
+    private static class BrokenFailureAccess extends InternalFutureFailureAccess implements ListenableFuture<Integer> {
         private final Throwable problem;
 
         BrokenFailureAccess(Throwable problem) {
@@ -219,7 +255,7 @@ class FailureRenderingTest {
 
         // A non-Java source can throw a checked exception through a method with no throws clause.
         @SuppressWarnings("unchecked")
-        private static <E extends Throwable> Throwable throwUnchecked(Throwable problem) throws E {
+        private static <V, E extends Throwable> V throwUnchecked(Throwable problem) throws E {
             throw (E) problem;
         }
 
@@ -245,7 +281,7 @@ class FailureRenderingTest {
 
         @Override
         public Integer get() {
-            throw new AssertionError("unexpected second read");
+            return throwUnchecked(problem);
         }
 
         @Override

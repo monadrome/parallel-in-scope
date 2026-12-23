@@ -12,19 +12,22 @@
 `bind` connects one already-constructed token to the submitted work and arms its deadline. The
 protocol assembles four roles:
 
+- **Private outcome signals**: the token, combine gate and admission tracker MUST NOT
+  give an aggregate a task failure to render. Guava can log Errors and secondary failures
+  while delivering listeners. A throwing renderer can stop cancellation or kill a worker.
+  Each signal forwards success and turns a failure or cancellation into a cancelled
+  signal. The original task keeps its actual outcome. Cancelling a pending signal still
+  cancels the task. A completion action via `whenAllComplete` would introduce an
+  interruptible runner on the thread delivering the last input.
 - **Unified cancel handle**: a still-pending aggregate built as
-  `whenAllComplete(whenAllComplete(futures), submitCanceller)`. `whenAllComplete` stays
+  `allSettled(allSettled(futures), submitCanceller)` over signals. `successfulAsList` stays
   pending until every input completes, so at the moment "one member has failed" it is still
   pending, and cancelling it cascades to all inputs, including the submit canceller (§3).
-  Completion-only barriers MUST NOT collect results. Guava's `successfulAsList`
-  can log an input Error and call its rendering code while cancellation is still
-  propagating. Use `whenAllComplete` with an empty direct action for these barriers,
-  including the batch combine gate and runtime admission tracking.
   [Commit and cascade](#token-commit) determines when to cancel it.
 - **Business outcome**: chosen by the scope's join policy (§1.1) and observed through a
-  direct-executor `addCallback`. Under `FAIL_FAST` it is `allAsList(futures)`: `onSuccess`
+  direct-executor `addCallback`. Under `FAIL_FAST` it is `allAsList` over those signals: `onSuccess`
   attempts `COMPLETED` and `onFailure` attempts `FAIL_FAST` and cascades. Under
-  `AWAIT_ALL` it is `whenAllComplete(futures)`, which never fails: `onSuccess` commits
+  `AWAIT_ALL` it is `successfulAsList` over the signals, which never fails: `onSuccess` commits
   `COMPLETED` once every future settled, and `onFailure` is reached only when the aggregate is
   cancelled through the futureToken bridge after another transition already committed.
 - **Deadline timer**: [deadline enforcement](#deadline-clock-domain) handles immediate expiry,
@@ -152,22 +155,22 @@ cancelled future throws `CancellationException` (a RuntimeException), which land
 catch-all `Throwable` branch → `onFailure(e)` is invoked. **Both directions enter
 onFailure** — this is the essential difference between addCallback and the catching family.
 
-## 3. Mechanic two: the aggregate future's cancellation cascade (allAsList ≠ whenAllComplete)
+## 3. Mechanic two: the aggregate future's cancellation cascade (allAsList ≠ successfulAsList)
 
 `AggregateFuture.afterDone()`: when an aggregate future is cancelled, it iterates and cancels
 all inputs (`future.cancel(wasInterrupted())`). **Precondition: the aggregate future is still
 pending and its `futures` field has not been cleared.**
 
-| | `allAsList` (allMustSucceed=true) | `whenAllComplete` (allMustSucceed=false) |
+| | `allAsList` (allMustSucceed=true) | `successfulAsList` (allMustSucceed=false) |
 |---|---|---|
-| An input fails | The aggregate future **fails immediately** (terminal) → cancelling it afterwards is a no-op, no cascade to any input | The result is never read. The aggregate completes only when **all** inputs complete → still pending at this moment |
+| An input fails | The aggregate future **fails immediately** (terminal) → cancelling it afterwards is a no-op, no cascade to any input | The failure is recorded as null; terminal only when **all** inputs complete → still pending at this moment |
 | An input is cancelled | `processAllMustSucceedDoneFuture`: `futures = null; cancel(false)` → the aggregate completes as **cancelled**, **no** cascade to other inputs | Stays pending as above |
 | Cancel the aggregate (while pending) | Cascades to all inputs | Cascades to all inputs |
 | Suitable role | The "all must succeed" arbiter | **The unified cancel handle** |
 
 Conclusion: **only a still-pending aggregate future is safe to use as a cancel handle.**
 `allAsList` is terminal at the first failure/cancellation and naturally misses the cancellation
-window. Nesting one layer of `whenAllComplete(futures, submitCanceller)` pulls the task futures
+window. Nesting one layer of `successfulAsList(futures, submitCanceller)` pulls the task futures
 and the submitter into the same cancellable handle.
 
 ## 4. The two-way bridge of setFuture and cancel <a id="setfuture-cancel-bridge"></a>
@@ -379,7 +382,7 @@ fault injection that wrote `TIMEOUT` directly. A business exception cannot commi
 | `withTimeout` | `Fire` mirrors the cancelled delegate into the output (no interruption) | Cancels the delegate + the timer task |
 | `addCallback` | `onFailure(CancellationException)` | `onFailure(CancellationException)` |
 | `allAsList` | Itself becomes cancelled-terminal, no cascade | Cascades to all while pending; no-op once failed |
-| `whenAllComplete` | Stays pending | Cascades to all |
+| `successfulAsList` | Stays pending | Cascades to all |
 
 ## 7. Rules for ourselves <a id="own-rules"></a>
 

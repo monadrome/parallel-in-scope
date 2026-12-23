@@ -210,8 +210,9 @@ final class AdoptedSource {
                 Throwable failure;
                 try {
                     failure = InternalFutures.tryInternalFastPathGetFailure((InternalFutureFailureAccess) settled);
-                } catch (Throwable readFailure) {
-                    failure = readFailure;
+                } catch (Throwable unavailable) {
+                    // Optional access cannot override a readable result.
+                    failure = null;
                 }
                 if (failure != null) {
                     setException(failure);
