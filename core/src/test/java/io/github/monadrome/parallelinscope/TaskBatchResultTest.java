@@ -55,6 +55,7 @@ public class TaskBatchResultTest {
                 TaskBatch.of(Arrays.asList(task(token, pending), task(token, Futures.immediateFuture("already done"))));
 
         TaskBatch.BatchReport beforeCompletion = batch.report();
+        assertThat(batch.reportString()).isEqualTo("SUCCESS:1,PENDING:1");
         pending.set("now done");
         TaskBatch.BatchReport afterCompletion = batch.report();
 

@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
@@ -14,6 +15,26 @@ class AdoptedSourceTest {
         MultiTaskContext unit = MultiTaskContext.resolve(MultiTaskContext.resolution(
                 TaskOptions.timeout(Duration.ofSeconds(5)).spec("adopted"), 1));
         return new TaskExecutionContext(unit, 0, System.nanoTime(), tracker.register(unit));
+    }
+
+    @Test
+    void exitListenerErrorCannotPreventDeliveryOfAnAdoptedFailure() {
+        ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
+        SettableFuture<String> source = SettableFuture.create();
+        AdoptedSource adopted = new AdoptedSource("adopted", source);
+        adopted.attach(prepared(tracker));
+        adopted.connect();
+        AssertionError listenerError = new AssertionError("exit listener");
+        tracker.executionExit()
+                .addListener(
+                        () -> {
+                            throw listenerError;
+                        },
+                        Runnable::run);
+        RuntimeException original = new RuntimeException("source");
+        assertThatThrownBy(() -> source.setException(original)).isSameAs(listenerError);
+        assertThat(adopted.mirror().isDone()).isTrue();
+        assertThatThrownBy(() -> adopted.mirror().get()).hasCauseReference(original);
     }
 
     @Test
