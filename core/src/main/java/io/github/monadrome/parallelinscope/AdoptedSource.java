@@ -218,12 +218,8 @@ final class AdoptedSource {
             try {
                 value = Futures.getDone(settled);
             } catch (ExecutionException failure) {
-                Throwable cause;
-                try {
-                    cause = MoreObjects.firstNonNull(failure.getCause(), failure);
-                } catch (Throwable unreadable) {
-                    cause = failure;
-                }
+                Throwable cause = ResultObjects.readFailureDetail(
+                        () -> MoreObjects.firstNonNull(failure.getCause(), failure), failure);
                 setException(cause);
                 return;
             } catch (CancellationException cancelled) {

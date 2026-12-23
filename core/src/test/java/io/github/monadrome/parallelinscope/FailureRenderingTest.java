@@ -369,6 +369,39 @@ class FailureRenderingTest {
     }
 
     @Test
+    void interruptedMessageReadRestoresTheSignal() {
+        RuntimeException unreadable = new RuntimeException() {
+            @Override
+            public String getMessage() {
+                return BrokenFailureAccess.throwUnchecked(new InterruptedException());
+            }
+        };
+        try {
+            String message = TaskBatchResult.reportMessage(unreadable);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            assertThat(message).isEqualTo(unreadable.getClass().getName());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void interruptedCauseReadRestoresTheSignal() {
+        ExecutionException original = new ExecutionException("unreadable", null) {
+            @Override
+            public Throwable getCause() {
+                return BrokenFailureAccess.throwUnchecked(new InterruptedException());
+            }
+        };
+        try {
+            assertAdoptedWrapper(original);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     void reportStaysOnOneLine() {
         assertThat(failedBatch(new RuntimeException("a\r\nb\nc\rd")).reportString())
                 .isEqualTo("FAILED:1 | firstException=a b c d");
