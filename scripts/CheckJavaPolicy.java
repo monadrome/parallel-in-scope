@@ -422,7 +422,8 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         boolean group = GROUP.contains(target) || target.equals("TaskGroupResult");
         if (!batch && !group) return;
         String source = executionSource();
-        if (PREPARATION.contains(source) || (batch && GROUP.contains(source))
+        if ((PREPARATION.contains(source) && (BATCH.contains(target) || GROUP.contains(target)))
+                || (batch && GROUP.contains(source))
                 || (group && (source.equals("Par") || BATCH.contains(source)))) {
             fail("forbidden execution dependency " + source + " -> " + target);
         }

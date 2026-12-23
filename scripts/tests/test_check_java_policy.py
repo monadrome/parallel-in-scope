@@ -137,6 +137,15 @@ class JavaPolicyTest(unittest.TestCase):
                      "ScopedCallable -> TaskBatch", "ExecutionPhaseHintFuture -> Par.map"):
             self.assertIn(edge, result.stderr)
 
+    def test_preparation_may_call_frozen_result_helpers(self):
+        result = self.inspect("""
+            class TaskBatchResult { static int count() { return 1; } }
+            class TaskGroupResult { static int count() { return 2; } }
+            class TaskSubmissions { int count() { return TaskBatchResult.count(); } }
+            class ScopedCallable { int count() { return TaskGroupResult.count(); } }
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_runtime_group_methods_cannot_delegate_to_batch_execution(self):
         result = self.inspect("""
             class Par { void map() {} }
