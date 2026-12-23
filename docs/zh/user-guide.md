@@ -190,8 +190,9 @@ Quote quote = quotes.results().get(i).fold(
 
 升级到 0.7 时，把 `ImmediateResult.failure()` 改为 `throwable()` 并重新编译。失败和取消都有异常，用 `termination()` 区分。
 
-即使任务异常的 `toString()` 会抛出异常，结果中也会保留原始异常对象。
-确认任务失败后，可以用 `throwable().getClass()` 查看异常类型。
+对库执行的任务，即使异常的 `toString()` 抛出异常，结果也会保留原始异常对象。
+接管外部 future 时，库只能保留源对象提供的异常。如果包装器在读取结果时出错，
+库可能只能获得这个读取错误。确认任务失败后，可以用 `throwable().getClass()` 查看异常类型。
 
 批次的 `reportString()` 将首个失败消息中的每个换行符替换为空格。
 如果读取消息抛出异常，报告会显示异常类名。
