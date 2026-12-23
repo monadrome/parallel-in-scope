@@ -42,7 +42,7 @@ class ProjectPolicyTest(unittest.TestCase):
     def test_maven_cache_is_scoped_to_the_job_and_precedes_first_maven_command(self):
         ci = project["config"](".github/workflows/ci.yml")
         self.assertNotIn("cache-mode", ci)
-        for job in ("build", "hidden-contract-regression", "runtime-consumer", "javadoc"):
+        for job in ("build", "metrics-e2e", "hidden-contract-regression", "runtime-consumer", "javadoc"):
             with self.subTest(job=job):
                 self.assertNotIn("cache-mode", ci["jobs"][job])
                 steps = ci["jobs"][job]["steps"]
