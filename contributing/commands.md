@@ -27,6 +27,7 @@ python3 scripts/check-pit-inventory.py  # after mvn -pl core -am clean compile
 scripts/run-pit-core.sh --batch <A|B|C|D|E|all> --out <archive-dir>  # default core PIT partition; archives XML, log, monitor, metadata; verify batch coverage of changed classes
 gh run list --commit <sha>            # one status check for the pushed commit if still working after about 20 minutes
 python3 scripts/watch-delivery-ci.py <sha>  # watch to completion only when requested
+python3 scripts/check-all.py --working-tree  # preview file checks while editing
 python3 scripts/check-all.py             # static preflight on a clean committed checkout
 python3 scripts/check-all.py --direct    # also reject mandatory PR routes
 python3 scripts/check-all.py --install-hook  # opt in locally, see static policy first
@@ -38,6 +39,11 @@ python3 scripts/check-change-policy.py --base "$BASE"  # add --direct for direct
 python3 scripts/check-adopt-compile-contract.py --base "$BASE"  # after core compile
 python3 -m unittest discover -s scripts -t scripts
 ```
+
+Use `--working-tree` for a quick check of current files, including unstaged edits.
+Each checker applies its usual file selection, so local scratch files can affect the result.
+After committing, run [static preflight](../verification/static-policy.md) without that flag
+to check the committed range and run any required script tests in a clean clone.
 
 Core PIT partitions go through `scripts/run-pit-core.sh`, the durable default:
 it archives each batch's `mutations.xml`, `pit.log`, `process-monitor.log`, and

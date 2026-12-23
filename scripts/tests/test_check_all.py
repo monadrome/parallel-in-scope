@@ -74,6 +74,35 @@ class PreflightTest(unittest.TestCase):
                                  "checker trace: " + event)
                 self.log.unlink()
 
+    def test_working_tree_runs_only_tree_checks_on_current_files(self):
+        (self.root / "note").write_text("staged text")
+        self.git("add", "note")
+        (self.root / "note").write_text("latest edit")
+        checker = self.root / f"scripts/check-{policy['TREE'][0]}.py"
+        with checker.open("a") as script:
+            script.write("from pathlib import Path\nprint(Path.cwd().resolve(), Path('note').read_text())\n")
+        output = self.invoke("--working-tree")
+        self.assertIn(f"{self.root} latest edit", output)
+        self.assertNotIn("Checking script tests", output)
+        self.assertEqual(self.log.read_text().splitlines(), [f"scripts/check-{name}.py" for name in policy["TREE"]])
+        self.log.unlink()
+        self.invoke(status=1)
+        self.assertFalse(self.log.exists())
+
+    def test_working_tree_stops_at_quiet_failure_without_disclosing_output(self):
+        failure = "english-docs"
+        output = self.invoke("--working-tree", status=1, FAIL=f"scripts/check-{failure}.py")
+        self.assertNotIn("private diagnostic", output)
+        self.assertIn("Checking " + failure, output)
+        self.assertEqual(self.log.read_text().splitlines()[-1], f"scripts/check-{failure}.py")
+
+    def test_working_tree_rejects_preflight_options(self):
+        for flags in (("--base", self.base), ("--pre-push",), ("--install-hook",),
+                      ("--ci-range",), ("--direct",), ("--ff",), ("--direct", "--ff")):
+            with self.subTest(flags=flags):
+                self.invoke("--working-tree", *flags, status=2)
+                self.assertFalse(self.log.exists())
+
     def test_every_failure_stops_the_next_checker(self):
         names = policy["RANGE"] + policy["TREE"]
         for index, name in enumerate(names):
