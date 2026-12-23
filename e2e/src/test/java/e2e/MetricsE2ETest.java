@@ -10,9 +10,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -94,19 +92,23 @@ class MetricsE2ETest {
     @Test
     void cartRefillsTheWindowAndCombinesPricesInRequestOrder() throws IOException {
         request("/cart/book,pen,book,pen", 200, "prices=[10, 3, 10, 3] total=26");
+        assertEquals(successfulCart(4, "5-16"), scrape());
+    }
+
+    private Map<String, Double> successfulCart(int items, String sizeRange) {
         Map<String, Double> expected = new TreeMap<>();
         expected.put(
                 "pis_scope_results_total{exit=confirmed,kind=combined_batch,operation=cart,outcome=success,reason=none,runtime=default}",
                 1.0);
         expected.put(
                 "pis_task_results_total{kind=combined_batch,operation=cart,outcome=success,reason=none,role=element,runtime=default}",
-                4.0);
+                (double) items);
         expected.put(
                 "pis_task_results_total{kind=combined_batch,operation=cart,outcome=success,reason=none,role=combine,runtime=default}",
                 1.0);
-        addMeasurements(expected, ParRuntimeStats.Kind.COMBINED_BATCH, "cart", "element", 1, 4, "5-16");
+        addMeasurements(expected, ParRuntimeStats.Kind.COMBINED_BATCH, "cart", "element", 1, items, sizeRange);
         addCombineMeasurements(expected, ParRuntimeStats.Kind.COMBINED_BATCH, "cart", 1);
-        assertEquals(expected, scrape());
+        return expected;
     }
 
     @Test
@@ -160,24 +162,11 @@ class MetricsE2ETest {
     @Test
     void invalidCartKeepsExistingMetricsAndLabels() throws IOException {
         request("/cart/book", 200, "prices=[10] total=10");
-        Set<String> before = countSamples();
-        assertEquals(before, countSamples());
+        Map<String, Double> expected = successfulCart(1, "2-4");
+        assertEquals(expected, scrape());
+        assertEquals(expected, scrape());
         request("/cart/unknownproduct", 400, "invalid cart item");
-        assertEquals(before, countSamples());
-    }
-
-    private Set<String> countSamples() throws IOException {
-        Response response = Response.get(app.endpoint().resolve("/metrics"), 20000);
-        assertEquals(200, response.status);
-        assertFalse(response.body.contains("unknownproduct"));
-        Set<String> counts = new TreeSet<>();
-        for (String line : response.body.split("\n")) {
-            if (line.startsWith("pis_") && (line.contains("_total{") || line.contains("_count{"))) {
-                counts.add(line);
-            }
-        }
-        assertFalse(counts.isEmpty());
-        return counts;
+        assertEquals(expected, scrape());
     }
 
     @Test
@@ -284,6 +273,7 @@ class MetricsE2ETest {
     private Map<String, Double> scrape() throws IOException {
         Response response = Response.get(app.endpoint().resolve("/metrics"), 20000);
         assertEquals(200, response.status);
+        assertFalse(response.body.contains("unknownproduct"));
         Map<String, Double> samples = new TreeMap<>();
         Map<String, Double> sums = new TreeMap<>();
         int series = 0;
