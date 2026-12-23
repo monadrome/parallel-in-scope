@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.internal.InternalFutureFailureAccess;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -153,6 +156,52 @@ class FailureRenderingTest {
         TaskGroupResult<?> result =
                 runtime.group("prices", TIMEOUT).adopt(PRICE, source).runAll();
         assertThat(result.resultOf(PRICE).throwable()).isSameAs(failure);
+    }
+
+    @Test
+    void adoptedFailureAccessorCannotStrandTheMirror() {
+        TaskGroupResult<?> result = runtime.group("prices", TIMEOUT)
+                .adopt(PRICE, new BrokenFailureAccess())
+                .runAll();
+        assertThat(result.resultOf(PRICE).throwable()).isSameAs(failure);
+    }
+
+    /** A finished source whose optional failure accessor throws before get can run. */
+    private final class BrokenFailureAccess extends InternalFutureFailureAccess implements ListenableFuture<Integer> {
+        @Override
+        protected Throwable tryInternalFastPathGetFailure() {
+            throw failure;
+        }
+
+        @Override
+        public boolean isDone() {
+            return true;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return false;
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            return false;
+        }
+
+        @Override
+        public void addListener(Runnable listener, Executor executor) {
+            executor.execute(listener);
+        }
+
+        @Override
+        public Integer get() {
+            throw new AssertionError("unexpected second read");
+        }
+
+        @Override
+        public Integer get(long timeout, TimeUnit unit) {
+            return get();
+        }
     }
 
     @Test
