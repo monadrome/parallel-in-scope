@@ -137,6 +137,17 @@ class JavaPolicyTest(unittest.TestCase):
                      "ScopedCallable -> TaskBatch", "ExecutionPhaseHintFuture -> Par.map"):
             self.assertIn(edge, result.stderr)
 
+    def test_adoption_and_convergence_belong_to_the_group(self):
+        result = self.inspect("""
+            class AdoptedSource { void connect() {} }
+            class TaskSubmissions { void submit(AdoptedSource source) { source.connect(); } }
+            class TaskGroupReport { int termination() { return 0; } }
+            class TaskBatch { int finish(TaskGroupReport report) { return report.termination(); } }
+        """)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("TaskSubmissions -> AdoptedSource", result.stderr)
+        self.assertIn("TaskBatch -> TaskGroupReport", result.stderr)
+
     def test_preparation_may_call_frozen_result_helpers(self):
         result = self.inspect("""
             class TaskBatchResult { static int count() { return 1; } }

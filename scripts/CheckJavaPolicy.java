@@ -21,10 +21,11 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private static final Set<String> PREPARATION = Set.of("TaskSubmissions", "ScopedCallable", "ExecutionPhaseHintFuture");
     private static final Set<String> BATCH = Set.of("TaskBatch", "SlidingWindowSubmitter", "QuorumRace",
             "Par.map", "Par.mapAndCombine", "Par.raceK", "Par.submitBatch");
-    private static final Set<String> GROUP = Set.of("GroupDraft", "TaskGroupDefinition", "TaskGroup",
+    private static final Set<String> GROUP = Set.of("GroupDraft", "TaskGroupDefinition", "TaskGroup", "AdoptedSource",
             "GroupStart", "GroupStep", "CombinedGroupStep", "ParRuntime.group", "ParRuntime.groupInheriting", "ParRuntime.groupDraft",
             "ParRuntime.groupDraftInheriting", "ParRuntime.submitPreparedGroup");
     private static final Set<String> BATCH_RESULTS = Set.of("TaskBatchResult", "BatchCombinedResult", "BatchRaceResult");
+    private static final Set<String> GROUP_RESULTS = Set.of("TaskGroupResult", "TaskGroupReport");
     private static final String LOGGER = "org.slf4j.Logger";
     private static final Set<String> LOG_API = Set.of(LOGGER, "org.slf4j.LoggerFactory");
     private final DocTrees trees;
@@ -419,7 +420,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         String target = executionTarget(reference);
         if (target == null) return;
         boolean batch = BATCH.contains(target) || BATCH_RESULTS.contains(target);
-        boolean group = GROUP.contains(target) || target.equals("TaskGroupResult");
+        boolean group = GROUP.contains(target) || GROUP_RESULTS.contains(target);
         if (!batch && !group) return;
         String source = executionSource();
         if ((PREPARATION.contains(source) && (BATCH.contains(target) || GROUP.contains(target)))
