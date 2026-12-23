@@ -10,7 +10,6 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.collect.Sets;
-import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.Monitor;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -456,7 +455,7 @@ public final class ParRuntime implements AutoCloseable {
      */
     void trackAdmission(List<? extends ListenableFuture<?>> results, ExecutionExitTracker executionExit) {
         if (!results.isEmpty()) {
-            retainUntilComplete(Futures.successfulAsList(results));
+            retainUntilComplete(CancellationToken.allSettled(results));
         }
         trackExecutions(executionExit);
     }
