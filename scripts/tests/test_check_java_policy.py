@@ -137,6 +137,35 @@ class JavaPolicyTest(unittest.TestCase):
                      "ScopedCallable -> TaskBatch", "ExecutionPhaseHintFuture -> Par.map"):
             self.assertIn(edge, result.stderr)
 
+    def test_runtime_group_methods_cannot_delegate_to_batch_execution(self):
+        result = self.inspect("""
+            class Par { void map() {} }
+            class TaskBatch {}
+            class ParRuntime {
+                void submitPreparedGroup(Par par) { par.map(); }
+                Runnable group(Par par) { return () -> par.map(); }
+                void groupInheriting() { class Local { TaskBatch lookup() { return null; } } }
+                TaskBatch groupDraft() { return null; }
+                void groupDraftInheriting() { new Object() { TaskBatch batch; }; }
+            }
+        """)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for edge in ("submitPreparedGroup -> Par.map", "group -> Par.map",
+                     "groupInheriting -> TaskBatch", "groupDraft -> TaskBatch",
+                     "groupDraftInheriting -> TaskBatch"):
+            self.assertIn("ParRuntime." + edge, result.stderr)
+
+    def test_runtime_shared_services_and_nested_names_stay_outside_group_methods(self):
+        result = self.inspect("""
+            class TaskBatch {}
+            class ParRuntime {
+                TaskBatch shared() { return null; }
+                class Other { TaskBatch submitPreparedGroup() { return null; } }
+                void service() { class Local { TaskBatch group() { return null; } } }
+            }
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_execution_dependencies_allow_shared_kernel_and_unrelated_symbols(self):
         result = self.inspect("""
             class Par { String id() { return ""; } }

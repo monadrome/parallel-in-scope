@@ -397,16 +397,31 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         return target;
     }
 
+    // Only a method declared directly on ParRuntime identifies a group entry point.
+    // Keep its identity through lambdas and local classes inside the method.
+    private String executionSource() {
+        Tree child = null;
+        for (TreePath path = getCurrentPath(); path != null; path = path.getParentPath()) {
+            Tree tree = path.getLeaf();
+            if (tree instanceof ClassTree type && path.getParentPath().getLeaf() instanceof CompilationUnitTree) {
+                String owner = type.getSimpleName().toString();
+                if (owner.equals("ParRuntime") && child instanceof MethodTree method) {
+                    return owner + "." + method.getName();
+                }
+                return owner;
+            }
+            child = tree;
+        }
+        return "";
+    }
+
     private void checkExecutionDependency(Element reference) {
         String target = executionTarget(reference);
         if (target == null) return;
         boolean batch = BATCH.contains(target) || BATCH_RESULTS.contains(target);
         boolean group = GROUP.contains(target) || target.equals("TaskGroupResult");
         if (!batch && !group) return;
-        String source = "";
-        for (Tree tree : getCurrentPath()) {
-            if (tree instanceof ClassTree type) source = type.getSimpleName().toString();
-        }
+        String source = executionSource();
         if (PREPARATION.contains(source) || (batch && GROUP.contains(source))
                 || (group && (source.equals("Par") || BATCH.contains(source)))) {
             fail("forbidden execution dependency " + source + " -> " + target);
