@@ -301,7 +301,7 @@
       <span>Core source</span>
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#link"/></svg>
     </a>
-    <button type="button" aria-label="Print all four diagrams or save as PDF" onclick="window.print()">
+    <button type="button" aria-label="Print / PDF for all four diagrams" onclick="window.print()">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6ZM17 11.5h1"/>
       </svg>
@@ -434,7 +434,7 @@
       <div class="note">
         <div class="kicker">06 / Return</div>
         <h3>Frozen results</h3>
-        <p>Once outcomes settle, the caller waits up to the cleanup budget. A cancelled task can still be running.</p>
+        <p>The cleanup budget limits the wait for exit and final observations. A cancelled task can still be running.</p>
       </div>
     </div>
     <aside>
@@ -570,7 +570,7 @@
       <div class="note">
         <div class="kicker">04 / Decision</div>
         <h3>Quorum reached</h3>
-        <p>The second accepted success wins this race. The scope stops new submissions and requests cancellation of C.</p>
+        <p>The race stops claiming candidates and requests cancellation of C. A handoff already in progress can still reach the pool.</p>
       </div>
       <div class="note">
         <div class="kicker">05 / Cleanup</div>
