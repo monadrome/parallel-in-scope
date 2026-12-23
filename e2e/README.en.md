@@ -45,9 +45,10 @@ can still consult its SOCKS settings. Keep loopback traffic direct there too.
 Use 1–8 comma-separated products in a cart or a quantity of 1–99 without
 leading zeros at checkout. Invalid items or quantities return 400 before any
 scope starts. Both operations use `AWAIT_ALL`. A failed lookup leaves its
-siblings running. If all lookups finish before the deadline, the skipped
-combine counts as cancelled with reason `aborted_by_fail_fast`. If the deadline
-wins, `deadline_exceeded` can cancel pending lookups and the combine.
+siblings running. The first cancellation recorded for the scope determines
+the reason for a skipped combine. A failed dependency gives
+`aborted_by_fail_fast` if its cancellation wins. A deadline that wins gives
+`deadline_exceeded`, even if the lookups have already finished.
 A skipped combine contributes to `pis_task_never_started_total` and
 `pis_task_untimed_total`, with no duration sample. Four cart items plus the
 combine put one `combined_batch` scope in size range `5-16`.

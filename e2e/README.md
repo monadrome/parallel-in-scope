@@ -42,9 +42,10 @@ SOCKS 设置。使用 SOCKS 时，请确保回环地址走直连。
 
 购物车接受 1 至 8 个用逗号分隔的商品名。结算数量为 1 至 99，不带前导零。
 商品或数量无效时，服务在创建作用域前返回 400。两个操作都使用 `AWAIT_ALL`。
-单次查询失败不影响其他查询。若所有查询在截止时间前结束，跳过的合并任务按
-`aborted_by_fail_fast` 计为取消。若先到截止时间，尚未结束的查询和合并任务可能因
-`deadline_exceeded` 取消。合并任务未启动时，`pis_task_never_started_total` 和 `pis_task_untimed_total` 各增加一次，不产生耗时样本。
+单次查询失败不影响其他查询。作用域最先记录的取消原因决定了合并任务的取消原因。
+若依赖失败引发的取消先生效，原因为 `aborted_by_fail_fast`。若超时取消先生效，
+即使所有查询都已结束，原因仍为 `deadline_exceeded`。
+合并任务未启动时，`pis_task_never_started_total` 和 `pis_task_untimed_total` 各增加一次，不产生耗时样本。
 购物车的四个商品加上合并任务共五项，计入 `combined_batch` 的 `5-16` 规模区间。
 
 ## 对比其他路径
