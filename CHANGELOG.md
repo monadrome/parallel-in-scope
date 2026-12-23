@@ -42,6 +42,7 @@
 
 ### Fixed
 
+- Keep batch reports on one line and use the exception class name if reading the message throws.
 - Preserve the original task failure when its `toString()` throws. A batch could raise an
   assertion error and a group could stay blocked even after its deadline.
 - Size the execution window of `map`, `mapAndCombine` and `raceK` from the copied inputs.

@@ -193,6 +193,9 @@ Quote quote = quotes.results().get(i).fold(
 即使任务异常的 `toString()` 会抛出异常，结果中也会保留原始异常对象。
 确认任务失败后，可以用 `throwable().getClass()` 查看异常类型。
 
+批次的 `reportString()` 将首个失败消息中的每个换行符替换为空格。
+如果读取消息抛出异常，报告会显示异常类名。
+
 ### 作用域终止 `ScopeTermination` <a id="scope-termination"></a>
 
 普通批次和任务组中，失败优先于取消。首个失败按输入或声明顺序确定，汇总排最后。`failedTaskResult()` 为空只表示没有记录失败，超时仍可能留下取消项。报告成功前要检查 `termination()`。[竞速](#race-k)按成功数判定。

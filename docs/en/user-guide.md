@@ -195,6 +195,9 @@ In 0.7 replace `ImmediateResult.failure()` with `throwable()` and recompile. It 
 A task exception whose `toString()` throws still reaches the result as the original
 object. You can inspect its type with `throwable().getClass()` after checking for failure.
 
+Batch `reportString()` replaces each line break in the first failure message with a space.
+If reading the message throws, the report prints the exception class name.
+
 ### Scope termination
 
 For ordinary batches and groups, failures take priority over cancellation. The first failure follows input or declaration order, with the combine last. An empty `failedTaskResult()` means no recorded failure. A timeout can still leave cancelled tasks. Check `termination()` before reporting success. [Races](#race-k) decide by quorum.
