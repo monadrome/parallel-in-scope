@@ -154,6 +154,10 @@ class JavaPolicyTest(unittest.TestCase):
             class TaskGroupResult { static int count() { return 2; } }
             class TaskSubmissions { int count() { return TaskBatchResult.count(); } }
             class ScopedCallable { int count() { return TaskGroupResult.count(); } }
+            class ExecutionPhaseHintFuture {
+                java.util.function.IntSupplier batch = TaskBatchResult::count;
+                java.util.function.IntSupplier group = TaskGroupResult::count;
+            }
         """)
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -174,6 +178,23 @@ class JavaPolicyTest(unittest.TestCase):
                      "groupInheriting -> TaskBatch", "groupDraft -> TaskBatch",
                      "groupDraftInheriting -> TaskBatch"):
             self.assertIn("ParRuntime." + edge, result.stderr)
+
+    def test_bound_batch_references_keep_their_group_owner(self):
+        result = self.inspect("""
+            class Par { void map() {} }
+            class AdoptedSource { Runnable start(Par par) { return par::map; } }
+            class ParRuntime {
+                Runnable group(Par par) { return par::map; }
+                void groupInheriting(Par par) { class Local { Runnable call = par::map; } }
+                java.util.function.Supplier<Runnable> groupDraft(Par par) { return () -> par::map; }
+                Runnable groupDraftInheriting(Par par) { return par::map; }
+                Runnable submitPreparedGroup(Par par) { return par::map; }
+            }
+        """)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("AdoptedSource -> Par.map", result.stderr)
+        for method in ("group", "groupInheriting", "groupDraft", "groupDraftInheriting", "submitPreparedGroup"):
+            self.assertIn(f"ParRuntime.{method} -> Par.map", result.stderr)
 
     def test_runtime_shared_services_and_nested_names_stay_outside_group_methods(self):
         result = self.inspect("""
