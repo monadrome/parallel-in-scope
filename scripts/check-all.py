@@ -10,7 +10,6 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = json.loads((ROOT / ".agents/project-baseline.json").read_text(encoding="utf-8"))
 TREE = ("project-baseline", "project-policy", "demo-articles", "design-content",
         "english-docs", "local-links", "design-routes", "adr", "proposal", "doc-refs")
 RANGE = ("change-policy", "java-conventions", "verification-integrity")
@@ -18,6 +17,10 @@ RANGE = ("change-policy", "java-conventions", "verification-integrity")
 SEPARATE = ("adopt-compile-contract", "api-surface", "contract-tests", "dependency-updates",
             "java-bytecode", "pit-inventory", "race-claims")
 QUIET = {"verification-integrity", "english-docs"}
+
+
+def read_baseline():
+    return json.loads((ROOT / ".agents/project-baseline.json").read_text(encoding="utf-8"))
 
 
 def git(*args):
@@ -36,7 +39,7 @@ def install_hook():
     print(f"Installed {hook}")
 
 
-def push_target(lines, head):
+def push_target(lines, head, baseline):
     """Return the prior development tip and whether a topic also needs checking."""
     target = None
     topic = False
@@ -46,7 +49,7 @@ def push_target(lines, head):
             continue
         if local != head:
             raise ValueError("push each branch from its checked-out tip")
-        if ref == "refs/heads/" + BASELINE["developmentLine"]:
+        if ref == "refs/heads/" + baseline["developmentLine"]:
             if not remote.strip("0"):
                 raise ValueError("cannot verify creation of the development branch")
             target = remote
@@ -82,7 +85,7 @@ def check_tree(tree, bases):
         run(tree, "script tests", ["-m", "unittest", "discover", "-s", "scripts", "-t", "scripts"])
 
 
-def comparison_base(head, base, ci_range):
+def comparison_base(head, base, ci_range, baseline):
     if ci_range and os.environ.get("GITHUB_EVENT_NAME") == "push":
         base = os.environ.get("PREVIOUS_HEAD", "")
         if base == "0" * len(head):
@@ -94,7 +97,7 @@ def comparison_base(head, base, ci_range):
     if base:
         base = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}")
     else:
-        base = git("merge-base", head, BASELINE["upstreamRef"])
+        base = git("merge-base", head, baseline["upstreamRef"])
         if ci_range and base == head:
             base = git("rev-parse", "HEAD^")
     return base
@@ -117,6 +120,8 @@ def main():
     if args.ff and not (args.direct or args.pre_push):
         parser.error("--ff needs --direct or --pre-push")
     try:
+        # Preview lets the first tree checker report an invalid or missing manifest.
+        baseline = None if args.working_tree else read_baseline()
         if args.install_hook:
             install_hook()
             return 0
@@ -131,7 +136,7 @@ def main():
         topic = False
         base = args.base
         if args.pre_push:
-            base, topic = push_target(sys.stdin, head)
+            base, topic = push_target(sys.stdin, head, baseline)
             if not base and not topic:
                 return 0
             args.direct = args.direct or bool(base)
@@ -139,10 +144,10 @@ def main():
                 args.ff = git("rev-list", "--parents", "-1", head).split() == [head, base]
         if git("status", "--porcelain", "--untracked-files=normal"):
             raise ValueError("commit or set aside local changes before running preflight")
-        base = comparison_base(head, base, args.ci_range)
+        base = comparison_base(head, base, args.ci_range, baseline)
         bases = {base: args.direct}
         if topic and args.direct:
-            bases.setdefault(comparison_base(head, None, False), False)
+            bases.setdefault(comparison_base(head, None, False, baseline), False)
         # Tree checkers traverse directories, including ignored scratch files.
         # Check out only the outgoing commit without changing the caller's Git state.
         with tempfile.TemporaryDirectory() as tree:

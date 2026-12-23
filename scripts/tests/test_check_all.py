@@ -13,6 +13,7 @@ from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[1]
 CHECK = SCRIPTS / "check-all.py"
 policy = runpy.run_path(str(CHECK))
+BASELINE = policy["read_baseline"]()
 
 
 class PreflightTest(unittest.TestCase):
@@ -40,7 +41,7 @@ class PreflightTest(unittest.TestCase):
                 f"with open({str(self.log)!r}, 'a') as log: print(shlex.join(sys.argv), file=log)\n"
                 "if os.getenv('FAIL') == sys.argv[0]: print('private diagnostic'); sys.exit(1)\n")
         self.base = self.commit()
-        self.git("update-ref", "refs/remotes/" + policy["BASELINE"]["upstreamRef"], self.base)
+        self.git("update-ref", "refs/remotes/" + BASELINE["upstreamRef"], self.base)
         (self.root / "note").touch()
         self.head = self.commit()
 
@@ -104,6 +105,14 @@ class PreflightTest(unittest.TestCase):
         self.assertIn("Checking doc-refs", output)
         self.assertNotIn(marker, output)
 
+    def test_preview_reports_invalid_manifest_through_first_checker(self):
+        shutil.copy(SCRIPTS / "check-project-baseline.py", self.root / "scripts")
+        (self.root / ".agents/project-baseline.json").write_text('{"developmentLine":')
+        output = self.invoke("--working-tree", status=1)
+        self.assertIn("Checking project-baseline", output)
+        self.assertNotIn("Traceback", output)
+        self.assertFalse(self.log.exists())
+
     def test_working_tree_rejects_preflight_options(self):
         for flags in (("--base", self.base), ("--pre-push",), ("--install-hook",),
                       ("--ci-range",), ("--direct",), ("--ff",), ("--direct", "--ff")):
@@ -124,7 +133,7 @@ class PreflightTest(unittest.TestCase):
                 self.log.unlink()
 
     def test_routes_and_wrong_tip(self):
-        dev = self.update(policy["BASELINE"]["developmentLine"])
+        dev = self.update(BASELINE["developmentLine"])
         self.invoke("--pre-push", lines=self.update("topic") + dev, status=0)
         self.assertIn(f"--base {self.base} --direct", self.log.read_text())
         self.log.unlink()
@@ -153,7 +162,7 @@ class PreflightTest(unittest.TestCase):
         self.assertIn("checked-out tip", failure.stderr)
 
     def test_mixed_push_compares_both_bases(self):
-        dev = self.update(policy["BASELINE"]["developmentLine"]).replace(self.base, self.head)
+        dev = self.update(BASELINE["developmentLine"]).replace(self.base, self.head)
         self.invoke("--pre-push", lines=dev + self.update("topic"))
         self.assertIn(f"--base {self.base}", self.log.read_text())
         self.assertIn(f"--base {self.head} --direct", self.log.read_text())
@@ -173,7 +182,7 @@ class PreflightTest(unittest.TestCase):
         self.assertTrue((self.root / "scratch").is_file())
 
     def test_hook_waiver_is_bound_to_one_commit(self):
-        dev = self.update(policy["BASELINE"]["developmentLine"])
+        dev = self.update(BASELINE["developmentLine"])
         self.invoke("--pre-push", lines=dev, PIS_FF_FOR=self.head)
         self.assertIn("--direct --ff", self.log.read_text())
         self.log.unlink()
@@ -183,7 +192,7 @@ class PreflightTest(unittest.TestCase):
     def test_waiver_does_not_cover_previous_outgoing_commit(self):
         (self.root / "second").touch()
         self.head = self.commit()
-        dev = self.update(policy["BASELINE"]["developmentLine"])
+        dev = self.update(BASELINE["developmentLine"])
         self.invoke("--pre-push", lines=dev, PIS_FF_FOR=self.head)
         self.assertNotIn("--ff", self.log.read_text())
 
@@ -193,7 +202,7 @@ class PreflightTest(unittest.TestCase):
         self.assertNotIn("check-project-policy", self.log.read_text())
 
     def test_manual_and_push_base(self):
-        self.git("update-ref", "refs/remotes/" + policy["BASELINE"]["upstreamRef"], self.head)
+        self.git("update-ref", "refs/remotes/" + BASELINE["upstreamRef"], self.head)
         self.invoke("--ci-range", GITHUB_EVENT_NAME="workflow_dispatch")
         self.assertIn("--base " + self.base, self.log.read_text())
         self.assertNotIn("check-project-policy", self.log.read_text())
