@@ -29,7 +29,9 @@ The compiler pass checks [lifecycle ownership](../design/task-group-submission.m
 in core production sources. The preparation classes cannot reference either scope's
 orchestration. They may reference result types for shared helpers. Review those calls
 for purity separately. Batch and group coordinators cannot reference each other or the other
-scope's result container. The checker resolves type, field and method uses, including
+scope's result container. Group orchestration includes connecting an `AdoptedSource`.
+Group results include the internal `TaskGroupReport` and the public `TaskGroupResult`.
+The checker resolves type, field and method uses, including
 method references and calls through static imports. Nested classes count toward their
 outer type. An unused import has no reference inside a coordinator and falls outside the check.
 It checks specific batch and group entry points on `Par` and `ParRuntime` so both paths
