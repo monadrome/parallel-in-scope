@@ -16,7 +16,7 @@
 让一组任务共享截止时间，限制提交到线程池的任务数，并在失败时取消未完成的任务。
 Parallel in Scope 还能跨线程传播 TransmittableThreadLocal 的值，报告线程池之间的循环等待。
 
-[安装](#安装) · [运行示例](#快速示例) ·
+[安装](#安装) · [运行示例](#快速示例) · [选择 API](#文档) ·
 [交互式演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·
 [AI 技能](docs/zh/index.md#agent-skill) · [在线文档](https://monadrome.github.io/parallel-in-scope/zh/)
 
@@ -132,8 +132,10 @@ public final class QuickStart {
 | 需求 | 用法 |
 | --- | --- |
 | 对集合中的每个元素执行相同的操作 | [`map`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#batch) |
+| 在同一截止时间内将整批结果汇总为一个值 | [`mapAndCombine`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#batch-combine) |
 | 从多个副本中取得最先成功的 *k* 个响应 | [`raceK`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#race-k) |
-| 同时查询用户和账户，再合并结果 | [一次性任务组](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#task-group) |
+| 同时查询用户和账户，再合并结果 | [`ParRuntime.group`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#task-group) |
+| 注册线程池并指定默认线程池 | [`ParRuntime`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#build-the-execution-topology) |
 
 [5 分钟快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md) · [使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md) ·
 [可运行示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/demo) · [Resilience4j、Sentinel 和 Spring 集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/integrations)

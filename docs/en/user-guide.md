@@ -4,12 +4,14 @@ This guide follows development. For `0.6.0` see the [stable guide](https://githu
 
 | If you need to… | Start here |
 |---|---|
-| Run your first call | [Quickstart](#quickstart) → [register pools](#build-the-execution-topology) |
-| Apply one operation to many inputs | [Map](#batch) → [bound submissions](#submission-window) → [handle partial failures](#join-policy) |
-| Take interchangeable replies | [Race for k successes](#race-k) |
-| Combine different operations | [Task groups](#task-group) or [adopt existing futures](#adopted-futures) |
+| Run your first call | [Quickstart](#quickstart) |
+| Apply one operation to many inputs | [`map`](#batch) → [bound submissions](#submission-window) → [handle partial failures](#join-policy) |
+| Combine a batch into one result under the same deadline | [`mapAndCombine`](#batch-combine) |
+| Take the first *k* successful replies from replicas | [`raceK`](#race-k) |
+| Run operations with different return types | [`ParRuntime.group`](#task-group) or [adopt existing futures](#adopted-futures) |
 | Handle a timeout | [Read the outcome](#task-future-attribution) → [check exit](#cleanup) → [test it](testing/testing-your-code.md) |
-| Connect a service | [MDC](#mdc) · [Integration recipes](recipes.md) · [Shutdown](#shutdown) |
+| Manage a service’s thread pools | [Register pools with `ParRuntime`](#runtime-setup) → [shut down safely](#shutdown) |
+| Integrate with other libraries | [MDC](#mdc) · [Integration recipes](recipes.md) |
 
 ## 5-Minute Quickstart <a id="quickstart"></a>
 

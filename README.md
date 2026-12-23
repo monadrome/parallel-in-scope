@@ -17,7 +17,7 @@ Give related tasks a shared deadline, limit concurrent submissions and cancel un
 on failure. Parallel in Scope also propagates TransmittableThreadLocal values across threads
 and reports wait cycles between pools.
 
-[Install](#installation) · [Run the example](#quick-example) ·
+[Install](#installation) · [Run the example](#quick-example) · [Choose an API](#documentation) ·
 [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) ·
 [AI skill](#use-with-a-coding-agent) · [Documentation](https://monadrome.github.io/parallel-in-scope/)
 
@@ -137,8 +137,10 @@ The walkthrough connects a failure scenario to the tests that exercise it and ex
 | Task | API |
 | --- | --- |
 | Apply one operation to a collection | [`map`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md#batch) |
+| Combine a batch into one result under the same deadline | [`mapAndCombine`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md#batch-combine) |
 | Get the first *k* successful replies from replicas | [`raceK`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md#race-k) |
-| Load a user and an account together, then combine them | [One-shot task group](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md#task-group) |
+| Load a user and an account together, then combine them | [`ParRuntime.group`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md#task-group) |
+| Register thread pools and select a default | [`ParRuntime`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md#build-the-execution-topology) |
 
 [5-minute quickstart](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/quickstart.md) · [User guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md) ·
 [Runnable demos](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/demo) · [Resilience4j, Sentinel and Spring samples](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/integrations)
