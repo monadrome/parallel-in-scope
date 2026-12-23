@@ -99,7 +99,8 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   Source outcomes MUST pass through the settle callback. It records the member's end time
   before publishing the outcome.
   Prefer the stored cause exposed by Guava's failureaccess library. Otherwise read
-  the source once and retain the `ExecutionException` itself when its cause is null.
+  the source with Guava's interruption-restoring read, which may retry after an
+  interruption. Retain the `ExecutionException` when its cause is null or inaccessible.
   A Guava callback alone loses that wrapper when it passes a null cause to the listener.
   An opaque source that throws from its own read may expose only that read error.
   The mirror MUST NOT directly copy an already-completed

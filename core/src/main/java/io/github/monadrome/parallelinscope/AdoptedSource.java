@@ -210,7 +210,7 @@ final class AdoptedSource {
                 Throwable failure;
                 try {
                     failure = InternalFutures.tryInternalFastPathGetFailure((InternalFutureFailureAccess) settled);
-                } catch (RuntimeException | Error readFailure) {
+                } catch (Throwable readFailure) {
                     failure = readFailure;
                 }
                 if (failure != null) {
@@ -222,12 +222,18 @@ final class AdoptedSource {
             try {
                 value = Futures.getDone(settled);
             } catch (ExecutionException failure) {
-                setException(MoreObjects.firstNonNull(failure.getCause(), failure));
+                Throwable cause;
+                try {
+                    cause = MoreObjects.firstNonNull(failure.getCause(), failure);
+                } catch (Throwable unreadable) {
+                    cause = failure;
+                }
+                setException(cause);
                 return;
             } catch (CancellationException cancelled) {
                 cancel(false);
                 return;
-            } catch (RuntimeException | Error readFailure) {
+            } catch (Throwable readFailure) {
                 setException(readFailure);
                 return;
             }
