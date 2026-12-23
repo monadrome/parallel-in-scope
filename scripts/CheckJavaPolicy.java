@@ -380,20 +380,26 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
 
     // Charge nested declarations to their outer owner. Par and ParRuntime also provide
     // shared services, so only their specific orchestration methods cross the boundary.
-    private void checkExecutionDependency(Element reference) {
+    private static String executionTarget(Element reference) {
         if (!(reference instanceof TypeElement || reference instanceof ExecutableElement
-                || reference != null && reference.getKind().isField())) return;
+                || reference != null && reference.getKind().isField())) return null;
         // Synthetic members such as array.length have no top-level class.
         Element owner = reference;
         while (owner != null && !(owner.getEnclosingElement() instanceof PackageElement)) {
             owner = owner.getEnclosingElement();
         }
-        if (!(owner instanceof TypeElement) || !owner.getEnclosingElement().toString().equals(ROOT)) return;
+        if (!(owner instanceof TypeElement) || !owner.getEnclosingElement().toString().equals(ROOT)) return null;
         String target = owner.getSimpleName().toString();
         if (reference instanceof ExecutableElement && owner.equals(reference.getEnclosingElement())
                 && (target.equals("Par") || target.equals("ParRuntime"))) {
             target += "." + reference.getSimpleName();
         }
+        return target;
+    }
+
+    private void checkExecutionDependency(Element reference) {
+        String target = executionTarget(reference);
+        if (target == null) return;
         boolean batch = BATCH.contains(target) || BATCH_RESULTS.contains(target);
         boolean group = GROUP.contains(target) || target.equals("TaskGroupResult");
         if (!batch && !group) return;
