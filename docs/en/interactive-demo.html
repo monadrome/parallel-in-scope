@@ -1475,7 +1475,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       if (!orders || orders.state !== "running") { return; }
       orders.state = "cancelled"; orders.reason = "CANCELLED_BY_CALLER"; orders.direct = true; orders.exitAt = sim.t;
       log(sim, "you call orders.cancel(true): a direct member cancellation; the member reads CANCELLED, CANCELLED_BY_CALLER");
-      if (sim.c.join === "FAIL_FAST") { cancelGroup(sim, "ABORTED_BY_FAIL_FAST", "FAIL_FAST after the direct cancellation"); }
+      if (sim.c.join === "FAIL_FAST") { cancelGroup(sim, "CANCELLED_BY_PARENT_SCOPE", "FAIL_FAST after the direct cancellation"); }
       else { log(sim, "AWAIT_ALL: the cancellation ends only orders"); }
       render();
     });
