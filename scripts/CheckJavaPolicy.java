@@ -18,6 +18,13 @@ import javax.tools.*;
 /** Run on the build JDK. Parse standalone consumers without putting their dependencies in core. */
 final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private static final String ROOT = "io.github.monadrome.parallelinscope";
+    private static final Set<String> PREPARATION = Set.of("TaskSubmissions", "ScopedCallable", "ExecutionPhaseHintFuture");
+    private static final Set<String> BATCH = Set.of("TaskBatch", "SlidingWindowSubmitter", "QuorumRace",
+            "Par.map", "Par.mapAndCombine", "Par.raceK", "Par.submitBatch");
+    private static final Set<String> GROUP = Set.of("GroupDraft", "TaskGroupDefinition", "TaskGroup",
+            "GroupStart", "GroupStep", "CombinedGroupStep", "ParRuntime.group", "ParRuntime.groupInheriting", "ParRuntime.groupDraft",
+            "ParRuntime.groupDraftInheriting", "ParRuntime.submitPreparedGroup");
+    private static final Set<String> BATCH_RESULTS = Set.of("TaskBatchResult", "BatchCombinedResult", "BatchRaceResult");
     private static final String LOGGER = "org.slf4j.Logger";
     private static final Set<String> LOG_API = Set.of(LOGGER, "org.slf4j.LoggerFactory");
     private final DocTrees trees;
@@ -371,13 +378,54 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         }
     }
 
+    // Charge nested declarations to their outer owner. Par and ParRuntime also provide
+    // shared services, so only their specific orchestration methods cross the boundary.
+    private void checkExecutionDependency(Element reference) {
+        if (!(reference instanceof TypeElement || reference instanceof ExecutableElement
+                || reference != null && reference.getKind().isField())) return;
+        // Synthetic members such as array.length have no top-level class.
+        Element owner = reference;
+        while (owner != null && !(owner.getEnclosingElement() instanceof PackageElement)) {
+            owner = owner.getEnclosingElement();
+        }
+        if (!(owner instanceof TypeElement) || !owner.getEnclosingElement().toString().equals(ROOT)) return;
+        String target = owner.getSimpleName().toString();
+        if (reference instanceof ExecutableElement && owner.equals(reference.getEnclosingElement())
+                && (target.equals("Par") || target.equals("ParRuntime"))) {
+            target += "." + reference.getSimpleName();
+        }
+        boolean batch = BATCH.contains(target) || BATCH_RESULTS.contains(target);
+        boolean group = GROUP.contains(target) || target.equals("TaskGroupResult");
+        if (!batch && !group) return;
+        String source = "";
+        for (Tree tree : getCurrentPath()) {
+            if (tree instanceof ClassTree type) source = type.getSimpleName().toString();
+        }
+        if (PREPARATION.contains(source) || (batch && GROUP.contains(source))
+                || (group && (source.equals("Par") || BATCH.contains(source)))) {
+            fail("forbidden execution dependency " + source + " -> " + target);
+        }
+    }
+
+    private void checkReference() {
+        if (!core) return;
+        Element reference = symbol();
+        checkLogging(reference);
+        checkExecutionDependency(reference);
+    }
+
+    @Override public Void visitMemberReference(MemberReferenceTree tree, Void unused) {
+        if (core) checkExecutionDependency(symbol());
+        return super.visitMemberReference(tree, unused);
+    }
+
     @Override public Void visitIdentifier(IdentifierTree tree, Void unused) {
-        if (core) checkLogging(symbol());
+        checkReference();
         return super.visitIdentifier(tree, unused);
     }
 
     @Override public Void visitMemberSelect(MemberSelectTree tree, Void unused) {
-        if (core) checkLogging(symbol());
+        checkReference();
         return super.visitMemberSelect(tree, unused);
     }
 
