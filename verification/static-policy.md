@@ -30,7 +30,8 @@ in core production sources. The preparation classes cannot reference either scop
 orchestration. They may reference result types for shared helpers. Review those calls
 for purity separately. Batch and group coordinators cannot reference each other or the other
 scope's result container. The checker resolves type, field and method uses, including
-method references and static imports, and attributes nested classes to their outer type.
+method references and calls through static imports. Nested classes count toward their
+outer type. An unused import has no reference inside a coordinator and falls outside the check.
 It checks specific batch and group entry points on `Par` and `ParRuntime` so both paths
 can still use executor bindings and runtime services.
 
