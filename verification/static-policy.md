@@ -23,6 +23,21 @@ the current Maven coordinates and workflow steps rather than trying to implement
 or execute workflow expressions. Change the corresponding fixture and check together
 when a deliberate change replaces a protected boundary.
 
+## Internal execution dependencies
+
+The compiler pass checks [lifecycle ownership](../design/task-group-submission.md#lifecycle-ownership)
+in core production sources. The preparation classes cannot reference either scope's
+orchestration. Batch and group coordinators cannot reference each other or the other
+scope's result container. The checker resolves type, field and method uses, including
+method references and static imports, and attributes nested classes to their outer type.
+It checks specific batch and group entry points on `Par` and `ParRuntime` so both paths
+can still use executor bindings and runtime services.
+
+The sets in `CheckJavaPolicy` name the covered coordinators and entry points. Update
+them and the positive and negative fixtures when moving a responsibility. Review
+indirect calls and new helpers separately. A package-wide ban would also prohibit
+sharing pure result helpers and the token's explicit race binding.
+
 ## Java orphan report
 
 The default inventory covers core, demo, integrations and benchmarks, each with

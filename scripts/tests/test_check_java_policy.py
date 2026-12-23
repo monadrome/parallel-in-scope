@@ -111,6 +111,54 @@ class JavaPolicyTest(unittest.TestCase):
             }""")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_execution_dependencies_resolve_owners_and_member_references(self):
+        result = self.inspect("""
+            import static io.github.monadrome.parallelinscope.TaskGroup.start;
+            class TaskGroup {
+                static void start() {}
+                class Member { SlidingWindowSubmitter window; TaskBatchResult result; }
+                Runnable call(Par par) { return par::map; }
+            }
+            class SlidingWindowSubmitter {}
+            class GroupStep {}
+            class Par { void map() {} GroupStep stage; }
+            class TaskBatchResult {}
+            class ParRuntime { void group() {} }
+            class TaskBatch { void begin(ParRuntime runtime) { start(); runtime.group(); } }
+            class GroupDraft { static class Step {} }
+            class TaskSubmissions { GroupDraft.Step stage; }
+            class ScopedCallable { io.github.monadrome.parallelinscope.TaskBatch batch; }
+            class ExecutionPhaseHintFuture { void submit(Par par) { par.map(); } }
+        """)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for edge in ("TaskGroup -> SlidingWindowSubmitter", "TaskGroup -> Par.map",
+                     "TaskGroup -> TaskBatchResult", "TaskBatch -> ParRuntime.group", "Par -> GroupStep",
+                     "TaskBatch -> TaskGroup", "TaskSubmissions -> GroupDraft",
+                     "ScopedCallable -> TaskBatch", "ExecutionPhaseHintFuture -> Par.map"):
+            self.assertIn(edge, result.stderr)
+
+    def test_execution_dependencies_allow_shared_kernel_and_unrelated_symbols(self):
+        result = self.inspect("""
+            class Par { String id() { return ""; } }
+            class Unrelated { static class TaskGroup {} }
+            class TaskSubmissions {
+                Unrelated.TaskGroup shadow;
+                int size(Object[] values) { return values.length; }
+            }
+            class TaskGroup {
+                TaskSubmissions kernel;
+                String use(Par par) { return par.id(); }
+                void map() {}
+                Runnable call() { return this::map; }
+            }
+            class TaskBatch { TaskSubmissions kernel; }
+            class CancellationToken { QuorumRace race; }
+            class QuorumRace {}
+            class TaskBatchResult { static int count() { return 1; } }
+            class TaskGroupResult { int count() { return TaskBatchResult.count(); } }
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_sibling_null_helper_does_not_hide_a_wildcard_import(self):
         result = self.inspect("""import static java.util.Objects.*;
             class Helper { void requireNonNull(Object input, String message) {} }
