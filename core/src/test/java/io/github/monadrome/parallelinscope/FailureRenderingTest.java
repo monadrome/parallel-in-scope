@@ -369,6 +369,25 @@ class FailureRenderingTest {
     }
 
     @Test
+    void successfulMessageReadCannotConsumeAnExistingInterrupt() {
+        RuntimeException readable = new RuntimeException() {
+            @Override
+            public String getMessage() {
+                Thread.interrupted();
+                return "message";
+            }
+        };
+        Thread.currentThread().interrupt();
+        try {
+            String message = TaskBatchResult.reportMessage(readable);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            assertThat(message).isEqualTo("message");
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     void interruptedMessageReadRestoresTheSignal() {
         RuntimeException unreadable = new RuntimeException() {
             @Override
