@@ -222,6 +222,13 @@ final class CancellationToken {
                 futures, submitCanceller, timer, allFutures -> joinOutcome(futures, allFutures, failFast), () -> true);
     }
 
+    /** Completes after all inputs settle and propagates cancellation to pending inputs. */
+    static ListenableFuture<?> allSettled(Iterable<? extends ListenableFuture<?>> futures) {
+        // Collecting values can log a failed Error. Its renderer could then interrupt
+        // the cancellation cascade before the remaining inputs have been cancelled.
+        return Futures.whenAllComplete(futures).run(() -> {}, directExecutor());
+    }
+
     /**
      * Builds the join-policy business outcome over {@code futures} and connects its commit: {@code
      * COMPLETED} on success, and under fail-fast {@code FAIL_FAST} plus cancellation on failure.
@@ -229,7 +236,7 @@ final class CancellationToken {
     private <T> ListenableFuture<?> joinOutcome(
             List<? extends ListenableFuture<T>> futures, ListenableFuture<?> allFutures, boolean failFast) {
         // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
-        ListenableFuture<?> businessOutcome = failFast ? Futures.allAsList(futures) : Futures.successfulAsList(futures);
+        ListenableFuture<?> businessOutcome = failFast ? Futures.allAsList(futures) : allSettled(futures);
         Futures.addCallback(
                 businessOutcome,
                 new FutureCallback<Object>() {
@@ -319,7 +326,8 @@ final class CancellationToken {
         // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
         // clock can no longer advance, so the caller's timer fires no later than the domain would.
         ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
-        ListenableFuture<?> allFutures = Futures.successfulAsList(Futures.successfulAsList(futures), submitCanceller);
+        ListenableFuture<?> allFutures =
+                Futures.whenAllComplete(allSettled(futures), submitCanceller).run(() -> {}, directExecutor());
         if (Deadlines.remaining(deadlineNanos, ticker.read()) == 0L) {
             transitionTo(TIMEOUT);
             cancelBoundWork(allFutures);

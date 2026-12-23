@@ -10,7 +10,9 @@ import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.internal.InternalFutureFailureAccess;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -82,6 +84,31 @@ class FailureRenderingTest {
         assertThat(future.toString())
                 .contains("status=FAILURE", failure.getClass().getName())
                 .doesNotContain("pending");
+    }
+
+    @Test
+    void failedElementCannotStrandTheCombineDuringDeadlineCancellation() {
+        AssertionError original = new AssertionError("original") {
+            @Override
+            public String toString() {
+                throw new AssertionError("cannot render");
+            }
+        };
+        CountDownLatch pending = new CountDownLatch(1);
+        BatchCombinedResult<Integer, Integer> batch = par.mapAndCombine(
+                Arrays.asList(1, 2),
+                value -> {
+                    if (value == 1) {
+                        throw original;
+                    }
+                    Checkpoints.checkAwait(pending);
+                    return value;
+                },
+                BatchOptions.timeout("prices", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL),
+                par,
+                values -> 42);
+        assertThatThrownBy(batch::terminalValueOrThrow).isSameAs(original);
+        assertThat(batch.terminalResult().termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
     }
 
     @Test

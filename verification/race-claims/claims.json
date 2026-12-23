@@ -343,7 +343,7 @@
     {
       "id": "await-all-token-decides-on-settle",
       "protocol": "CancellationToken bind join policy",
-      "claim": "Under AWAIT_ALL the bind's business outcome is successfulAsList, so no future's failure or cancellation commits FAIL_FAST or cancels the bound work; the token commits COMPLETED only once every future settled, and a batch's sliding window keeps refilling after an element fails.",
+      "claim": "Under AWAIT_ALL the bind's business outcome is whenAllComplete, so no future's failure or cancellation commits FAIL_FAST or cancels the bound work; the token commits COMPLETED only once every future settled, and a batch's sliding window keeps refilling after an element fails.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
       "mutations": [
@@ -426,7 +426,7 @@
     {
       "id": "await-all-batch-combine-skip",
       "protocol": "Par executeCombined",
-      "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled, a successfulAsList listener submits the combine when all succeeded and otherwise commits FAIL_FAST on the batch token, cancelling the never-submitted combine as ABORTED_BY_FAIL_FAST; without the commit the combine would stay pending until the batch deadline.",
+      "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled, a whenAllComplete listener submits the combine when all succeeded and otherwise commits FAIL_FAST on the batch token, cancelling the never-submitted combine as ABORTED_BY_FAIL_FAST; without the commit the combine would stay pending until the batch deadline.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [

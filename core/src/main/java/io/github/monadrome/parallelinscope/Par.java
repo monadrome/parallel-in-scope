@@ -399,9 +399,8 @@ public final class Par {
         if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
             /* Nothing else settles the combine under await-all: once every element has settled, a
              * non-success skips it by committing fail-fast on the batch token, which cancels the only
-             * future still bound to it. successfulAsList, unlike allAsList, does not log each
-             * additional element failure, which await-all makes ordinary. */
-            Futures.successfulAsList(views)
+             * future still bound to it. Wait for settlement without asking Guava to log failures. */
+            CancellationToken.allSettled(views)
                     .addListener(
                             () -> {
                                 if (allSucceeded(views)) {
