@@ -68,10 +68,6 @@
   .sheet { display: none }
   main:has(#overview:checked) .overview, main:has(#batch:checked) .batch,
   main:has(#race:checked) .race, main:has(#group:checked) .group { display: block }
-  @supports not selector(:has(*)) {
-    .views { display: none }
-    .sheet { display: block; margin-bottom: 40px }
-  }
   h1, h2, h3, p { margin: 0 }
   h2 { font-size: clamp(32px, 3vw, 43px); font-weight: 650; letter-spacing: -.045em; line-height: 1.12 }
   h2, .lead { max-width: calc(100% - 365px) }
@@ -89,9 +85,23 @@
     grid-column: 2;
     grid-row: 1 / 4;
     width: 100%;
+    min-width: 0;
+    margin: 0;
+    text-align: center;
     background-image: radial-gradient(#bccbe68a .85px, transparent 1px);
     background-position: center;
     background-size: 17px 17px;
+  }
+  .zoom { display: inline-flex; align-items: center; gap: 6px; padding: 6px; color: var(--blue); font-size: 14px }
+  .zoom input { accent-color: var(--blue); width: 16px; height: 16px; margin: 0 }
+  .scroll { overflow-x: auto; outline-offset: -3px }
+  .chart { display: block; width: 100% }
+  @media screen {
+    .zoom:has(:checked) + .scroll .chart { min-width: 760px }
+  }
+  @media (forced-colors: active) {
+    .views input:checked + label { text-decoration: underline 3px; text-underline-offset: 4px }
+    .drawing svg, svg.drawing { forced-color-adjust: none; background-color: var(--paper) }
   }
   .note { max-width: 295px; padding: 11px 15px 11px 0; --accent: var(--blue) }
   .note:nth-of-type(even) { padding: 11px 0 11px 19px; justify-self: end; width: 100% }
@@ -162,18 +172,27 @@
     .map { margin-bottom: 0 }
   }
   @media (max-width: 380px) { .tools a span { display: none } }
+  @media (max-width: 300px) {
+    .views { display: grid; grid-template-columns: 1fr 1fr }
+    .tools { gap: 0 }
+    .brand { font-size: 16px }
+  }
+  @supports not selector(:has(*)) {
+    .views, .zoom { display: none }
+    .sheet { display: block; margin-bottom: 40px }
+  }
   @page { size: A4 landscape; margin: 10mm 12mm }
   @media print {
     * { print-color-adjust: exact; -webkit-print-color-adjust: exact }
     body { background: white }
-    header, .views { display: none }
+    header, .views, .zoom { display: none }
+    .scroll { overflow: visible }
     main { width: 100%; padding: 0 }
     main .sheet { display: block; break-after: page; padding-top: 4mm; margin: 0 }
     main .sheet:last-child { break-after: auto }
     .print-brand { display: block; font: 11px var(--mono); color: var(--slate); float: right; margin: 8px 0 0 }
     h2 { max-width: none; font-size: 30px }
-    h2, .lead { max-width: calc(100% - 365px) }
-  .lead { margin-top: 5px; font-size: 14px; max-width: none }
+    .lead { margin-top: 5px; font-size: 14px; max-width: none }
     .map { display: grid; grid-template-columns: 1fr 48% 1fr; grid-template-rows: repeat(3, 1fr); gap: 0; margin: 19px 0 }
     .drawing { grid-column: 2; grid-row: 1 / 4; width: 100%; max-width: none; margin: 0 }
     .leads { display: inline }
@@ -430,29 +449,34 @@
     <h2 id="batch-title">A bounded batch</h2>
     <p class="lead">Square four inputs with two submissions in flight at a time.</p>
     <div class="map">
-      <svg class="drawing chart" viewBox="0 0 560 570" role="img" aria-label="Two submission slots over time. Input 2 finishes first, making room for 3. Input 1 finishes next, making room for 4. The squares return in input order.">
-        <rect class="box entry" x="100" y="24" width="360" height="82"/>
-        <text class="label inverted" x="280" y="58">Par.map</text>
-        <text class="inverted" x="280" y="86">[1, 2, 3, 4]</text>
-        <path class="path" d="M280 106v23H177v44"/>
-        <path class="path" d="M280 129H383v44"/>
-        <g transform="translate(65 308) rotate(-90)"><text class="sub">Time</text></g>
-        <path class="path" d="M61 342V419"/>
-        <rect class="box active" x="91" y="178" width="172" height="144"/>
-        <text class="label" x="177" y="244">Input 1</text><text class="sub" x="177" y="271">1 × 1</text>
-        <rect class="box active" x="297" y="178" width="172" height="73"/>
-        <text class="label" x="383" y="208">Input 2</text><text class="sub" x="383" y="232">2 × 2</text>
-        <path class="path" d="M383 251v31"/>
-        <rect class="box active" x="297" y="286" width="172" height="155"/>
-        <text class="label" x="383" y="357">Input 3</text><text class="sub" x="383" y="384">3 × 3</text>
-        <path class="path" d="M177 322v31"/>
-        <rect class="box active" x="91" y="357" width="172" height="84"/>
-        <text class="label" x="177" y="394">Input 4</text><text class="sub" x="177" y="418">4 × 4</text>
-        <path class="path" d="M177 441v24H383v-24" style="marker-end:none"/>
-        <path class="path" d="M280 465v22"/>
-        <rect class="box" x="100" y="491" width="360" height="65"/>
-        <text x="280" y="530">[1, 4, 9, 16]</text>
-      </svg>
+      <figure class="drawing">
+        <label class="zoom"><input type="checkbox"> Enlarge diagram</label>
+        <div class="scroll" role="region" aria-label="Batch diagram" tabindex="0">
+          <svg class="chart" viewBox="0 0 560 570" role="img" aria-label="Two submission slots over time. Input 2 finishes first, making room for 3. Input 1 finishes next, making room for 4. The squares return in input order.">
+            <rect class="box entry" x="100" y="24" width="360" height="82"/>
+            <text class="label inverted" x="280" y="58">Par.map</text>
+            <text class="inverted" x="280" y="86">[1, 2, 3, 4]</text>
+            <path class="path" d="M280 106v23H177v44"/>
+            <path class="path" d="M280 129H383v44"/>
+            <g transform="translate(65 308) rotate(-90)"><text class="sub">Time</text></g>
+            <path class="path" d="M61 342V419"/>
+            <rect class="box active" x="91" y="178" width="172" height="144"/>
+            <text class="label" x="177" y="244">Input 1</text><text class="sub" x="177" y="271">1 × 1</text>
+            <rect class="box active" x="297" y="178" width="172" height="73"/>
+            <text class="label" x="383" y="208">Input 2</text><text class="sub" x="383" y="232">2 × 2</text>
+            <path class="path" d="M383 251v31"/>
+            <rect class="box active" x="297" y="286" width="172" height="155"/>
+            <text class="label" x="383" y="357">Input 3</text><text class="sub" x="383" y="384">3 × 3</text>
+            <path class="path" d="M177 322v31"/>
+            <rect class="box active" x="91" y="357" width="172" height="84"/>
+            <text class="label" x="177" y="394">Input 4</text><text class="sub" x="177" y="418">4 × 4</text>
+            <path class="path" d="M177 441v24H383v-24" style="marker-end:none"/>
+            <path class="path" d="M280 465v22"/>
+            <rect class="box" x="100" y="491" width="360" height="65"/>
+            <text x="280" y="530">[1, 4, 9, 16]</text>
+          </svg>
+        </div>
+      </figure>
       <div class="note">
         <div class="kicker">01 / Inputs</div>
         <h3>One mapper</h3>
@@ -496,33 +520,38 @@
     <h2 id="race-title">A race for two replies</h2>
     <p class="lead">Ask three replicas and accept the first two successful responses.</p>
     <div class="map">
-      <svg class="drawing chart" viewBox="0 0 560 570" role="img" aria-label="Replica B succeeds first, then A. Two accepted successes win the race. Quorum triggers cancellation of C. Winner indices are 1 and 0.">
-        <rect class="box entry" x="100" y="24" width="360" height="82"/>
-        <text class="label inverted" x="280" y="58">Par.raceK</text>
-        <text class="inverted" x="280" y="86">k = 2</text>
-        <path class="path" d="M280 106v58"/>
-        <path class="path" d="M280 133H109v31"/>
-        <path class="path" d="M280 133H451v31"/>
-        <rect class="box" x="36" y="168" width="146" height="60"/><text class="label" x="109" y="206">Replica A</text>
-        <rect class="box" x="207" y="168" width="146" height="60"/><text class="label" x="280" y="206">Replica B</text>
-        <rect class="box" x="378" y="168" width="146" height="60"/><text class="label" x="451" y="206">Replica C</text>
-        <path class="path" d="M109 228v125"/><path class="path" d="M280 228v39"/>
-        <path d="M451 228V377" stroke="#91a3bc" stroke-width="2" stroke-dasharray="5 5"/>
-        <rect class="box active" x="207" y="271" width="146" height="57"/>
-        <text class="label" x="280" y="307">1st reply</text>
-        <rect class="box active" x="36" y="357" width="146" height="57"/>
-        <text class="label" x="109" y="393">2nd reply</text>
-        <path class="path" d="M280 328v50"/><path class="path" d="M182 405h34"/>
-        <rect class="box active" x="220" y="382" width="120" height="52"/>
-        <text x="280" y="415">2 of 2</text>
-        <path class="path" d="M340 408h34" style="stroke:#c46a30;stroke-dasharray:5 3"/>
-        <rect class="box cancel" x="378" y="382" width="146" height="52"/>
-        <text class="label" x="451" y="415">Cancel C</text>
-        <path class="path" d="M280 434v43"/>
-        <rect class="box" x="100" y="481" width="360" height="76"/>
-        <text class="label" x="280" y="512">Winning replies</text>
-        <text x="280" y="539">[B, A]</text>
-      </svg>
+      <figure class="drawing">
+        <label class="zoom"><input type="checkbox"> Enlarge diagram</label>
+        <div class="scroll" role="region" aria-label="Race diagram" tabindex="0">
+          <svg class="chart" viewBox="0 0 560 570" role="img" aria-label="Replica B succeeds first, then A. Two accepted successes win the race. Quorum triggers cancellation of C. Winner indices are 1 and 0.">
+            <rect class="box entry" x="100" y="24" width="360" height="82"/>
+            <text class="label inverted" x="280" y="58">Par.raceK</text>
+            <text class="inverted" x="280" y="86">k = 2</text>
+            <path class="path" d="M280 106v58"/>
+            <path class="path" d="M280 133H109v31"/>
+            <path class="path" d="M280 133H451v31"/>
+            <rect class="box" x="36" y="168" width="146" height="60"/><text class="label" x="109" y="206">Replica A</text>
+            <rect class="box" x="207" y="168" width="146" height="60"/><text class="label" x="280" y="206">Replica B</text>
+            <rect class="box" x="378" y="168" width="146" height="60"/><text class="label" x="451" y="206">Replica C</text>
+            <path class="path" d="M109 228v125"/><path class="path" d="M280 228v39"/>
+            <path d="M451 228V377" stroke="#91a3bc" stroke-width="2" stroke-dasharray="5 5"/>
+            <rect class="box active" x="207" y="271" width="146" height="57"/>
+            <text class="label" x="280" y="307">1st reply</text>
+            <rect class="box active" x="36" y="357" width="146" height="57"/>
+            <text class="label" x="109" y="393">2nd reply</text>
+            <path class="path" d="M280 328v50"/><path class="path" d="M182 405h34"/>
+            <rect class="box active" x="220" y="382" width="120" height="52"/>
+            <text x="280" y="415">2 of 2</text>
+            <path class="path" d="M340 408h34" style="stroke:#c46a30;stroke-dasharray:5 3"/>
+            <rect class="box cancel" x="378" y="382" width="146" height="52"/>
+            <text class="label" x="451" y="415">Cancel C</text>
+            <path class="path" d="M280 434v43"/>
+            <rect class="box" x="100" y="481" width="360" height="76"/>
+            <text class="label" x="280" y="512">Winning replies</text>
+            <text x="280" y="539">[B, A]</text>
+          </svg>
+        </div>
+      </figure>
       <div class="note">
         <div class="kicker">01 / Candidates</div>
         <h3>Three replicas</h3>
@@ -566,25 +595,30 @@
     <h2 id="group-title">A typed task group</h2>
     <p class="lead">Join a database lookup and an HTTP call into a single profile.</p>
     <div class="map">
-      <svg class="drawing chart" viewBox="0 0 560 570" role="img" aria-label="runAll starts a profile group. The database pool loads a User and the HTTP pool fetches an Account. When both succeed, a combine on the HTTP pool builds a Profile.">
-        <rect class="box entry" x="100" y="24" width="360" height="82"/>
-        <text class="label inverted" x="280" y="58">Profile group</text>
-        <text class="inverted" x="280" y="86">runAll()</text>
-        <path class="path" d="M280 106v32H152v40"/>
-        <path class="path" d="M280 138H408v40"/>
-        <rect class="box active" x="45" y="182" width="214" height="94"/>
-        <text class="label" x="152" y="220">Load user</text><text class="sub" x="152" y="249">Database pool</text>
-        <rect class="box active" x="301" y="182" width="214" height="94"/>
-        <text class="label" x="408" y="220">Fetch account</text><text class="sub" x="408" y="249">HTTP pool</text>
-        <path class="path" d="M152 276v60H408v-60" style="marker-end:none"/>
-        <text class="sub" x="102" y="314">User</text><text class="sub" x="464" y="314">Account</text>
-        <path class="path" d="M280 336v42"/>
-        <rect class="box active" x="132" y="382" width="296" height="78"/>
-        <text class="label" x="280" y="415">combineValues</text><text class="sub" x="280" y="440">HTTP pool</text>
-        <path class="path" d="M280 460v32"/>
-        <rect class="box" x="132" y="496" width="296" height="60"/>
-        <text x="280" y="533">Profile</text>
-      </svg>
+      <figure class="drawing">
+        <label class="zoom"><input type="checkbox"> Enlarge diagram</label>
+        <div class="scroll" role="region" aria-label="Group diagram" tabindex="0">
+          <svg class="chart" viewBox="0 0 560 570" role="img" aria-label="runAll starts a profile group. The database pool loads a User and the HTTP pool fetches an Account. When both succeed, a combine on the HTTP pool builds a Profile.">
+            <rect class="box entry" x="100" y="24" width="360" height="82"/>
+            <text class="label inverted" x="280" y="58">Profile group</text>
+            <text class="inverted" x="280" y="86">runAll()</text>
+            <path class="path" d="M280 106v32H152v40"/>
+            <path class="path" d="M280 138H408v40"/>
+            <rect class="box active" x="45" y="182" width="214" height="94"/>
+            <text class="label" x="152" y="220">Load user</text><text class="sub" x="152" y="249">Database pool</text>
+            <rect class="box active" x="301" y="182" width="214" height="94"/>
+            <text class="label" x="408" y="220">Fetch account</text><text class="sub" x="408" y="249">HTTP pool</text>
+            <path class="path" d="M152 276v60H408v-60" style="marker-end:none"/>
+            <text class="sub" x="102" y="314">User</text><text class="sub" x="464" y="314">Account</text>
+            <path class="path" d="M280 336v42"/>
+            <rect class="box active" x="132" y="382" width="296" height="78"/>
+            <text class="label" x="280" y="415">combineValues</text><text class="sub" x="280" y="440">HTTP pool</text>
+            <path class="path" d="M280 460v32"/>
+            <rect class="box" x="132" y="496" width="296" height="60"/>
+            <text x="280" y="533">Profile</text>
+          </svg>
+        </div>
+      </figure>
       <div class="note">
         <div class="kicker">01 / Declaration</div>
         <h3>Typed keys</h3>
