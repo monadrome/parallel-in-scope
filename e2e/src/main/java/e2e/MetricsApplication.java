@@ -29,15 +29,16 @@ import java.util.concurrent.TimeUnit;
 /** A loopback service with its own downstream and Prometheus endpoint. */
 public final class MetricsApplication implements AutoCloseable {
     private static final ParId IO = ParId.of("http");
-    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    static final Duration TIMEOUT = Duration.ofSeconds(10);
     private final PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
     private final ParRuntime runtime = ParRuntime.builder()
             .register(IO, workers)
-            .recordStats("quote", "replica")
+            .recordStats("quote", "replica", "cart", "checkout")
             .recordTimings()
             .build();
     private final Par par = runtime.par(IO);
+    private final Storefront store = new Storefront(runtime, par, path -> Integer.parseInt(fetch(path)));
     private HttpServer downstream;
     private HttpServer service;
 
@@ -61,6 +62,8 @@ public final class MetricsApplication implements AutoCloseable {
             app.downstream = servers.create(loopback, 0);
             app.downstream.createContext("/price", exchange -> send(exchange, 200, "10"));
             app.downstream.createContext("/stock", exchange -> send(exchange, 200, "7"));
+            app.downstream.createContext("/pen-price", exchange -> send(exchange, 200, "3"));
+            app.downstream.createContext("/pen-stock", exchange -> send(exchange, 200, "12"));
             app.downstream.createContext("/unavailable", exchange -> send(exchange, 503, "offline"));
             app.downstream.start();
             app.service = servers.create(loopback, 0);
@@ -90,7 +93,8 @@ public final class MetricsApplication implements AutoCloseable {
             send(exchange, 405, "GET only");
             return;
         }
-        switch (exchange.getRequestURI().getPath()) {
+        String path = exchange.getRequestURI().getPath();
+        switch (path) {
             case "/batch":
                 quote(exchange, "/stock");
                 break;
@@ -105,7 +109,8 @@ public final class MetricsApplication implements AutoCloseable {
                 send(exchange, 200, registry.scrape());
                 break;
             default:
-                send(exchange, 404, "unknown route");
+                Response response = store.handle(path);
+                send(exchange, response.status, response.body);
         }
     }
 
@@ -188,8 +193,23 @@ public final class MetricsApplication implements AutoCloseable {
 
     public static void main(String[] args) throws IOException {
         try (MetricsApplication app = start()) {
-            for (String path : Arrays.asList("/batch", "/mixed", "/race", "/metrics")) {
-                Response response = Response.get(app.endpoint().resolve(path), 20000);
+            String[] paths = args.length == 0
+                    ? new String[] {
+                        "/batch",
+                        "/mixed",
+                        "/race",
+                        "/cart/book,pen,book,pen",
+                        "/checkout/book/3",
+                        "/checkout/book/8",
+                        "/checkout/offline/1",
+                        "/metrics"
+                    }
+                    : args;
+            for (String path : paths) {
+                if (!path.startsWith("/")) {
+                    throw new IllegalArgumentException("expected a local path starting with /");
+                }
+                Response response = Response.get(URI.create(app.endpoint() + path.substring(1)), 20000);
                 System.out.println(path + " " + response.status);
                 System.out.println(response.body);
             }
