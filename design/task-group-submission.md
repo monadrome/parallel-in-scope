@@ -27,8 +27,9 @@ submission-preparation boundary.
 
 Executor rejection is knowable only at actual submission, so it belongs to the member's run
 result after submission, not to declaration validation. A member rejected by the target executor
-does not run the user callable; that member terminates `FAILED` with `SUBMISSION_REJECTED` and triggers the
-Group's fail-fast (the same rejection on the batch side fail-fasts the whole batch); the library
+does not run the user callable. That member terminates `FAILED` with `SUBMISSION_REJECTED`.
+The [join policy](cancellation-propagation.md#join-policy) decides whether to cancel siblings.
+[Batch rejection](#prepared-submission) also affects the unsubmitted suffix. The library
 itself has no inline fallback path — if the executor's own rejection policy executes inline on
 the submitting thread (such as `CallerRunsPolicy`), that is the executor's contract and still
 passes through the unified kernel's execution-rights race.
@@ -46,8 +47,9 @@ with the Batch/shared `TaskSubmissions` kernel.
 
 ### 7.2 submit linearization and steps <a id="group-admission"></a>
 
-`runAll()` (via the package-private `submitAll()`) must linearize with `ParRuntime.close()` as
-one integral admission; it must not cross the close boundary member by member. The whole
+`runAll()` goes through `GroupDraft.submit` and `ParRuntime.submitPreparedGroup`.
+It must linearize with `ParRuntime.close()` as one integral admission. It must not
+cross the close boundary member by member. The whole
 start-up — preparation, all binds (arming the deadlines of the group and tighter members), and
 the actual submissions to the target executors — takes place inside the same
 `ParRuntime.whileOpen()`:
@@ -210,7 +212,7 @@ batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic di
 |---|---|
 | `ParRuntime.whileOpen()` | Linearization of the integral submit against shutdown |
 | `ParRuntime.timeoutScheduler()` | Group/member deadlines |
-| `ParRuntime.retainUntilComplete()` | Retain internal services until frozen members complete |
+| `ParRuntime.trackAdmission` | Retain internal services through member completion and track execution exit separately |
 | `Par`/`ExecutorRuntime` | executor, identity, label |
 | `ScopedCallable` | current task, checkpoint, timing, execution-exit publication, restoration |
 | `TaskExecutionContext` | Single-member task execution identity and timing |
@@ -222,7 +224,9 @@ batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic di
 
 - `SlidingWindowSubmitter` controls batch admission. Groups share the prepared
   views but have no window or refill queue.
-- `TaskBatchResult`: Group is heterogeneous members and a fixed named set;
+- A group cannot use a `TaskBatchResult` to represent heterogeneous, named members.
+  `TaskGroupResult` reuses its static exception translation and counting helpers on frozen
+  outcomes without constructing a batch or scheduling work.
 - `Par.map(singletonList, ...)`: would introduce the wrong abstraction and unnecessary
   wrapping;
 - a fictitious Group `MultiTaskContext`: membership is not a Batch;
@@ -248,20 +252,20 @@ the same-package kernel directly; task preparation and the real submission targe
 by the same binding, and no second preparation or wrapping mechanism MUST be kept for the group
 path.
 
-The shared kernel separates at least these phases:
+### 9.4 Lifecycle ownership <a id="lifecycle-ownership"></a>
 
-```text
-Par/package-private entry
-  ├─ validate owner and resolve member MultiTaskContext
-  ├─ create TaskExecutionContext + ScopedCallable + TTL wrapper
-  └─ internal kernel prepare execution future
+Keep orchestration out of `TaskSubmissions`, `ScopedCallable` and `ExecutionPhaseHintFuture`.
+A change to context replay, execution claims or observation attachment belongs in that
+shared path. A change to which tasks may proceed belongs with the scope that owns them.
 
-Group
-  ├─ register prepared future (linearization)
-  └─ invoke prepared submission outside Group lock
-```
+| Decision | Batch | Group |
+|---|---|---|
+| What gets prepared? | `Par` snapshots inputs and prepares elements, including those waiting for a window slot. | `TaskGroup.prepare` builds the full named registry. [Adopted sources](task-group-adopted-futures.md#adopted-exit) supply their own execution and connect through mirrors. |
+| What binds before handoff? | `Par.bindAll` includes the submission signal. A [race](batch-race.md#race-decision) uses `bindRace` to count successes and misses. | `TaskGroup.bindTokens` binds the scope and [tighter member deadlines](task-group-cancellation.md#group-deadline) after registering completion observers. |
+| Who handles rejection? | The [window](sliding-window-refill.md) claims the affected suffix before settling it. | Each prepared member handles its own rejection. Applying the window rule here would fail independent siblings under `AWAIT_ALL`. |
+| What starts bounded cleanup? | `TaskBatch` waits for submission and [settle attribution](batch-settle-attribution.md#settle-attribution), plus the combine or race decision when present. | `TaskGroup` waits for the [convergence report](task-group-lifecycle.md#group-convergence), including the terminal task when declared. |
 
-The Batch path is organized by `SlidingWindowSubmitter`'s sliding window, but its future
-creation, phase claim, and scoped-callable wrapping share the same kernel with Group.
-The window handles rejection for the unsubmitted suffix. Do not copy `ScopedCallable`, the execution phase
-future, or the cancellation token separately for Group.
+Both finish paths use `ExecutionExitTracker` for the [shared cleanup budget](synchronous-scope-exit.md#decision-and-boundaries).
+The batch waits for aggregate element observations and any terminal observation.
+The group waits for each member and terminal observation. Moving the start of that budget
+into generic future completion would charge the wait for logical outcomes against cleanup.
