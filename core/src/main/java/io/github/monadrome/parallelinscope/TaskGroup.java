@@ -81,11 +81,8 @@ final class TaskGroup<R> implements AutoCloseable {
 
     private final ImmutableList<MemberState> membersAndTerminal;
 
-    private final ImmutableList<String> memberNames;
-
-    private final ImmutableList<TaskKey<?>> memberKeys;
+    private final MemberIndex memberIndex;
     private final @Nullable MemberState terminal;
-    private final ImmutableMap<String, TaskFuture<?>> members;
     private final SettableFuture<TaskGroupReport> completion = SettableFuture.create();
 
     /**
@@ -140,17 +137,7 @@ final class TaskGroup<R> implements AutoCloseable {
         this.closeGrace = closeGrace;
         this.memberStates = ImmutableMap.copyOf(memberStates);
         this.orderedMembers = this.memberStates.values().asList();
-        ImmutableList.Builder<String> names = ImmutableList.builder();
-
-        ImmutableList.Builder<TaskKey<?>> keys = ImmutableList.builder();
-        for (MemberState member : this.orderedMembers) {
-            names.add(member.name);
-
-            keys.add(member.key);
-        }
-        this.memberNames = names.build();
-
-        this.memberKeys = keys.build();
+        this.memberIndex = new MemberIndex(orderedMembers);
         this.terminal = terminal;
         this.membersAndTerminal = terminal == null
                 ? this.orderedMembers
@@ -161,12 +148,6 @@ final class TaskGroup<R> implements AutoCloseable {
         this.totalTasks = this.membersAndTerminal.size();
         this.completionTask = Task.of(
                 groupName, groupToken, completion, TaskObservation.of(() -> groupSummary(completion), completion));
-        ImmutableMap.Builder<String, TaskFuture<?>> publicMembers =
-                ImmutableMap.builderWithExpectedSize(this.orderedMembers.size());
-        for (MemberState member : this.orderedMembers) {
-            publicMembers.put(member.name, member.view);
-        }
-        this.members = publicMembers.build();
     }
 
     public TaskId.GroupRun groupId() {
@@ -281,7 +262,7 @@ final class TaskGroup<R> implements AutoCloseable {
                 timing,
                 new TaskGroupResult<>(
                         report,
-                        memberNames,
+                        memberIndex.names,
                         results.build(),
                         keyedResults.build(),
                         observations.build(),
@@ -349,7 +330,7 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     public Optional<TaskFuture<?>> findMember(String memberName) {
-        return Optional.ofNullable(members.get(memberName));
+        return Optional.ofNullable(memberIndex.views.get(memberName));
     }
 
     /**
@@ -357,7 +338,7 @@ final class TaskGroup<R> implements AutoCloseable {
      * part of this map; see {@link #terminalFuture()}.
      */
     public ImmutableMap<String, TaskFuture<?>> members() {
-        return members;
+        return memberIndex.views;
     }
 
     /**
@@ -371,7 +352,7 @@ final class TaskGroup<R> implements AutoCloseable {
      *     count; the message carries both
      */
     public TaskFuture<?> futureAt(int index) {
-        return memberAt(index).view;
+        return memberIndex.at(index).view;
     }
 
     /**
@@ -382,18 +363,11 @@ final class TaskGroup<R> implements AutoCloseable {
      *     the name
      */
     public TaskFuture<?> futureOf(String name) {
-        return memberNamed(name).view;
+        return memberIndex.named(name);
     }
 
-    @SuppressWarnings("ReferenceEquality")
     <T> TaskFuture<T> futureOf(TaskKey<T> key) {
-        checkNotNull(key, "key cannot be null");
-        for (MemberState member : memberStates.values()) {
-            if (member.key == key) {
-                return castView(member);
-            }
-        }
-        throw new IllegalArgumentException("no member declared with task key '" + key + "'");
+        return memberIndex.keyed(key);
     }
 
     /**
@@ -505,7 +479,7 @@ final class TaskGroup<R> implements AutoCloseable {
      */
     @VisibleForTesting
     boolean callableReleasedAt(int index) {
-        return memberAt(index).callableReleased();
+        return memberIndex.at(index).callableReleased();
     }
 
     /**
@@ -526,23 +500,6 @@ final class TaskGroup<R> implements AutoCloseable {
             throw new IllegalArgumentException("no member named '" + name + "'");
         }
         return member.callableReleased();
-    }
-
-    private MemberState memberAt(int index) {
-        if (index < 0 || index >= orderedMembers.size()) {
-            throw new IndexOutOfBoundsException(
-                    "index " + index + " is out of bounds for a group with " + orderedMembers.size() + " members");
-        }
-        return orderedMembers.get(index);
-    }
-
-    private MemberState memberNamed(String name) {
-        checkNotNull(name, "name cannot be null");
-        MemberState member = memberStates.get(name);
-        if (member == null) {
-            throw new IllegalArgumentException("no member named '" + name + "'");
-        }
-        return member;
     }
 
     @SuppressWarnings("unchecked")
@@ -615,7 +572,7 @@ final class TaskGroup<R> implements AutoCloseable {
             cancelPrepared(states, terminal);
             throw failure;
         }
-        List<ListenableFuture<?>> retained = new ArrayList<>(group.members.values());
+        List<ListenableFuture<?>> retained = new ArrayList<>(group.members().values());
         if (terminal != null) {
             retained.add(terminal.future);
         }
@@ -1065,7 +1022,7 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     private void setValues(List<@Nullable Object> collected) {
-        values.set(GroupValues.of(memberNames, memberKeys, collected));
+        values.set(GroupValues.of(memberIndex.names, memberIndex.keys, collected));
     }
 
     /**
@@ -1176,6 +1133,58 @@ final class TaskGroup<R> implements AutoCloseable {
     /** Returns a member or terminal awaited by the caller; member-to-combine data flow adds no edge. */
     private @Nullable ExecutorIdentity targetAt(int index) {
         return membersAndTerminal.get(index).context.multiTaskContext().executor();
+    }
+
+    /** Declaration-ordered lookups for plain members. The terminal combine has its own view. */
+    private static final class MemberIndex {
+        private final ImmutableList<MemberState> ordered;
+        private final ImmutableList<String> names;
+        private final ImmutableList<TaskKey<?>> keys;
+        private final ImmutableMap<String, TaskFuture<?>> views;
+
+        private MemberIndex(ImmutableList<MemberState> ordered) {
+            this.ordered = ordered;
+            // Results retain names and keys. A key-set view of the map could retain all live futures.
+            ImmutableList.Builder<String> names = ImmutableList.builderWithExpectedSize(ordered.size());
+            ImmutableList.Builder<TaskKey<?>> keys = ImmutableList.builderWithExpectedSize(ordered.size());
+            ImmutableMap.Builder<String, TaskFuture<?>> views = ImmutableMap.builderWithExpectedSize(ordered.size());
+            for (MemberState member : ordered) {
+                names.add(member.name);
+                keys.add(member.key);
+                views.put(member.name, member.view);
+            }
+            this.names = names.build();
+            this.keys = keys.build();
+            this.views = views.build();
+        }
+
+        private MemberState at(int index) {
+            if (index < 0 || index >= ordered.size()) {
+                throw new IndexOutOfBoundsException(
+                        "index " + index + " is out of bounds for a group with " + ordered.size() + " members");
+            }
+            return ordered.get(index);
+        }
+
+        private TaskFuture<?> named(String name) {
+            checkNotNull(name, "name cannot be null");
+            TaskFuture<?> view = views.get(name);
+            if (view == null) {
+                throw new IllegalArgumentException("no member named '" + name + "'");
+            }
+            return view;
+        }
+
+        @SuppressWarnings("ReferenceEquality")
+        private <T> TaskFuture<T> keyed(TaskKey<T> key) {
+            checkNotNull(key, "key cannot be null");
+            for (MemberState member : ordered) {
+                if (member.key == key) {
+                    return castView(member);
+                }
+            }
+            throw new IllegalArgumentException("no member declared with task key '" + key + "'");
+        }
     }
 
     /** Internal per-run state of one frozen member or of the terminal combine. */
