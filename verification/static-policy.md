@@ -27,7 +27,8 @@ when a deliberate change replaces a protected boundary.
 
 The compiler pass checks [lifecycle ownership](../design/task-group-submission.md#lifecycle-ownership)
 in core production sources. The preparation classes cannot reference either scope's
-orchestration. Batch and group coordinators cannot reference each other or the other
+orchestration. They may reference result types for shared helpers. Review those calls
+for purity separately. Batch and group coordinators cannot reference each other or the other
 scope's result container. The checker resolves type, field and method uses, including
 method references and static imports, and attributes nested classes to their outer type.
 It checks specific batch and group entry points on `Par` and `ParRuntime` so both paths
