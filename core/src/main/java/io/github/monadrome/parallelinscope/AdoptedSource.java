@@ -207,8 +207,12 @@ final class AdoptedSource {
             // Guava can expose a stored failure without constructing ExecutionException(cause),
             // which would invoke user rendering. Other futures still need the ordinary read.
             if (settled instanceof InternalFutureFailureAccess) {
-                Throwable failure =
-                        InternalFutures.tryInternalFastPathGetFailure((InternalFutureFailureAccess) settled);
+                Throwable failure;
+                try {
+                    failure = InternalFutures.tryInternalFastPathGetFailure((InternalFutureFailureAccess) settled);
+                } catch (RuntimeException | Error readFailure) {
+                    failure = readFailure;
+                }
                 if (failure != null) {
                     setException(failure);
                     return;
