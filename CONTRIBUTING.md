@@ -1,10 +1,14 @@
 # Contributing to parallel-in-scope
 
-Thanks for your interest in contributing! Bug reports, documentation fixes,
-tests, small bug fixes, and design proposals are all welcome. This file is the
-short entry point for human contributors; the detailed engineering conventions
-live in [AGENTS.md](AGENTS.md), which this document links to rather than
-repeats.
+We welcome bug reports, documentation fixes, tests, small bug fixes and design proposals.
+
+| What are you working on? | Where to start |
+|---|---|
+| Library behavior | [Contracts by topic](design/AGENTS.md#invariant-owners) · [Core source](core/src/main/java/io/github/monadrome/parallelinscope/) · [Tests](core/src/test/java/io/github/monadrome/parallelinscope/) |
+| User documentation | [English guide](docs/en/user-guide.md) · [Chinese guide](docs/zh/user-guide.md) · [Documentation conventions](contributing/documentation.md) |
+| Runnable examples | [Demos](demo/README.en.md) · [Framework integrations](integrations/README.en.md) |
+| Runtime metrics | [Micrometer adapter](micrometer/README.md) · [End-to-end example](e2e/README.en.md) · [Setup and checks](contributing/commands.md#runtime-metrics) |
+| Verification | [Test design](verification/testing.md) · [Local checks](contributing/delivery.md#local-verification) · [Commands](contributing/commands.md) |
 
 ## Before you write code: file an issue first
 
@@ -90,16 +94,16 @@ compile at release 11. Build with JDK 25 (LTS) and Maven 3.9.x. Error Prone and
 NullAway run at compile time, and the enforcer rejects older build JDKs such as
 JDK 21; the published artifact is still Java 8 bytecode.
 
-The root POM is the build aggregator. The published artifact
-(`io.github.monadrome:parallel-in-scope`) is the `core/` module. `demo/` is an
-independent example project that is not published; it builds against the
-library installed in your local Maven repository.
+The [root POM](pom.xml) builds one module by default. The `core/` module produces
+the published `io.github.monadrome:parallel-in-scope` library. Install it locally
+to run the standalone, unpublished `demo/` project. For `integrations/` and `e2e/`,
+[install the Micrometer adapter too](contributing/commands.md#runtime-metrics).
 
 ```bash
 mvn test                               # default reactor tests
 mvn test -Dtest='ClassName#methodName' # targeted test while iterating
 mvn spotless:apply                     # format Java sources before committing
-mvn clean verify                       # full build with all checks
+mvn clean verify                       # default reactor tests and package checks
 mvn install -DskipTests -Dmaven.javadoc.skip=true  # install the library locally
 mvn -f demo/pom.xml test               # build and test the demo against it
 ```
@@ -126,10 +130,10 @@ you use:
   [integrity gate](verification/verification-integrity.md) must pass before merge.
   See [Delivery And CI](contributing/delivery.md#delivery-and-ci) for remote checks.
 
-Coding agents are welcome. The repository tracks no agent skills or review
-tooling: bring your own workflow through your harness's untracked local
-instructions (for example `CLAUDE.local.md` or `.kiro/steering/`), and make it
-satisfy the gates above.
+The [consumer skill](skills/use-parallel-in-scope/SKILL.md) helps coding agents
+use the library in applications. For contributions here, supply your own review
+workflow through untracked local instructions such as `CLAUDE.local.md` or
+`.kiro/steering/`. The same gates apply.
 
 ## Commits and pull requests
 
