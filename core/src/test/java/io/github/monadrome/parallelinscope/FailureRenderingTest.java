@@ -8,6 +8,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.internal.InternalFutureFailureAccess;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.concurrent.ExecutionException;
@@ -161,16 +162,38 @@ class FailureRenderingTest {
     @Test
     void adoptedFailureAccessorCannotStrandTheMirror() {
         TaskGroupResult<?> result = runtime.group("prices", TIMEOUT)
-                .adopt(PRICE, new BrokenFailureAccess())
+                .adopt(PRICE, new BrokenFailureAccess(failure))
                 .runAll();
         assertThat(result.resultOf(PRICE).throwable()).isSameAs(failure);
     }
 
+    @Test
+    void checkedFailureFromAnAdoptedAccessorIsPreserved() {
+        IOException checked = new IOException("read failed");
+        TaskGroupResult<?> result = runtime.group("prices", TIMEOUT)
+                .adopt(PRICE, new BrokenFailureAccess(checked))
+                .runAll();
+        assertThat(result.resultOf(PRICE).throwable()).isSameAs(checked);
+    }
+
     /** A finished source whose optional failure accessor throws before get can run. */
-    private final class BrokenFailureAccess extends InternalFutureFailureAccess implements ListenableFuture<Integer> {
+    private static final class BrokenFailureAccess extends InternalFutureFailureAccess
+            implements ListenableFuture<Integer> {
+        private final Throwable problem;
+
+        BrokenFailureAccess(Throwable problem) {
+            this.problem = problem;
+        }
+
         @Override
         protected Throwable tryInternalFastPathGetFailure() {
-            throw failure;
+            return throwUnchecked(problem);
+        }
+
+        // A non-Java source can throw a checked exception through a method with no throws clause.
+        @SuppressWarnings("unchecked")
+        private static <E extends Throwable> Throwable throwUnchecked(Throwable problem) throws E {
+            throw (E) problem;
         }
 
         @Override
@@ -205,8 +228,22 @@ class FailureRenderingTest {
     }
 
     @Test
+    void adoptedReadKeepsTheWrapperWhenItsCauseCannotBeRead() {
+        ExecutionException original = new ExecutionException("cannot read", null) {
+            @Override
+            public Throwable getCause() {
+                throw new IllegalStateException("no cause");
+            }
+        };
+        assertAdoptedWrapper(original);
+    }
+
+    @Test
     void adoptedReadPreservesAnExecutionExceptionWithoutACause() {
-        ExecutionException original = new ExecutionException("missing cause", null);
+        assertAdoptedWrapper(new ExecutionException("missing cause", null));
+    }
+
+    private void assertAdoptedWrapper(ExecutionException original) {
         SimpleForwardingListenableFuture<Integer> source =
                 new SimpleForwardingListenableFuture<Integer>(Futures.immediateFailedFuture(original)) {
                     @Override
