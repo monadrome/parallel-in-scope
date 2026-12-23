@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runtime architecture · Parallel in Scope</title>
+<meta name="description" content="See how Parallel in Scope runs batches, races and typed groups on application-owned Java executors.">
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --ink: #15223b;
+    --blue: #2453d4;
+    --teal: #00756d;
+    --slate: #405673;
+    --rust: #ad480a;
+    --line: #d8dfea;
+    --paper: #fafbfd;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0;
+    color: var(--ink);
+    background: var(--paper);
+    font: 16px/1.48 "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header, main { width: min(91%, 1260px); margin: auto }
+  header, .brand, .tools, .tools > *, .views, aside, aside a { display: flex; align-items: center }
+  header { padding: 21px 0; border-bottom: 1px solid var(--line); justify-content: space-between }
+  .brand { gap: 11px; font-size: 22px; letter-spacing: -.045em; font-weight: 700 }
+  .brand small {
+    border-left: 1px solid #cbd3e0;
+    margin-left: 8px;
+    padding: 2px 0 2px 18px;
+    font: 12px var(--mono);
+    letter-spacing: .02em;
+    color: var(--slate);
+  }
+  a, button { color: inherit; text-decoration: none }
+  button, label { cursor: pointer }
+  .tools { gap: 24px }
+  .tools > *, aside a { gap: 8px; font-size: 14px; line-height: 1.25; font-weight: 500 }
+  button {
+    background: #fff;
+    border-radius: 8px;
+    padding: 9px 14px;
+    border: 1px solid #cbd3df;
+    font-family: inherit;
+  }
+  a:hover { color: var(--blue); text-decoration: underline; text-underline-offset: .23em }
+  button:hover { color: var(--blue); border-color: var(--blue) }
+  .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round }
+  main { position: relative; padding: 33px 0 26px }
+  .views {
+    position: absolute; right: 0; top: 41px; z-index: 1;
+    gap: 3px; padding: 4px; border: 1px solid var(--line);
+    background: #edf1f7; border-radius: 12px;
+  }
+  .views input, .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+  .views label {
+    font-size: 14px; font-weight: 500; padding: 8px 17px;
+    border-radius: 8px; line-height: 1.4; color: var(--slate);
+  }
+  .views label:hover { background: #e0e7f2; color: var(--ink) }
+  .views input:checked + label { background: var(--blue); color: #fff; box-shadow: 0 2px 4px #172a672b }
+  :focus-visible, .views input:focus-visible + label { outline: 3px solid #9b4b00; outline-offset: 4px }
+  .sheet { display: none }
+  main:has(#overview:checked) .overview, main:has(#batch:checked) .batch,
+  main:has(#race:checked) .race, main:has(#group:checked) .group { display: block }
+  @supports not selector(:has(*)) {
+    .views { display: none }
+    .sheet { display: block; margin-bottom: 40px }
+  }
+  h1, h2, h3, p { margin: 0 }
+  h2 { font-size: clamp(32px, 3vw, 43px); font-weight: 650; letter-spacing: -.045em; line-height: 1.12 }
+  h2, .lead { max-width: calc(100% - 365px) }
+  .lead { margin-top: 9px; font-size: 17px; color: var(--slate) }
+  .map {
+    display: grid;
+    grid-template-columns: 25% 50% 25%;
+    grid-template-rows: repeat(3, 1fr);
+    align-items: center;
+    position: relative;
+    margin: 18px 0 15px;
+  }
+  .drawing {
+    display: block;
+    grid-column: 2;
+    grid-row: 1 / 4;
+    width: 100%;
+    background-image: radial-gradient(#bccbe68a .85px, transparent 1px);
+    background-position: center;
+    background-size: 17px 17px;
+  }
+  .note { max-width: 295px; padding: 11px 15px 11px 0; --accent: var(--blue) }
+  .note:nth-of-type(even) { padding: 11px 0 11px 19px; justify-self: end; width: 100% }
+  .note:nth-of-type(3), .note:nth-of-type(4) { --accent: var(--teal) }
+  .note:nth-of-type(5) { --accent: var(--slate) }
+  .note:nth-of-type(6) { --accent: var(--rust) }
+  .kicker { color: var(--accent); font: 600 12px/1.2 var(--mono); letter-spacing: .09em; text-transform: uppercase }
+  .kicker code { font: inherit; text-transform: none; letter-spacing: .02em; color: inherit }
+  h3 { margin: 9px 0 6px; font-size: clamp(20px, 1.75vw, 25px); line-height: 1.15; letter-spacing: -.035em }
+  .note p, aside p { font-size: clamp(15px, 1.18vw, 17px); color: #41516a }
+  code { font: .9em/1.25 var(--mono); color: #172e55; overflow-wrap: anywhere }
+  aside { gap: 15px; border-top: 1px solid var(--line); padding: 19px 0 0 }
+  aside > .icon { width: 24px; height: 24px; color: var(--blue); flex: none }
+  aside p { font-size: 15px; max-width: 910px }
+  aside b { color: var(--ink) }
+  aside a { color: var(--blue); margin-left: auto; white-space: nowrap; font-weight: 600 }
+  .print-brand { display: none }
+  .wire { fill: none; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round }
+  .leads { stroke-width: 1.2; fill: none }
+  .leads circle { fill: var(--paper); stroke-width: 2.5 }
+  .chart text { text-anchor: middle; font-family: var(--mono); fill: var(--ink); font-size: 18px }
+  .chart .label { font: 600 21px "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: -.025em }
+  .chart .sub { fill: var(--slate); font-size: 15px }
+  .chart .inverted { fill: white }
+  .chart .path { fill: none; stroke: #697f9d; stroke-width: 2; marker-end: url(#arrow) }
+  .chart .box { stroke-width: 1.5; rx: 12px; fill: #fff; stroke: #a7b9d2 }
+  .chart .active { fill: #e4f7f3; stroke: #23a298 }
+  .chart .cancel { fill: #fff0e5; stroke: #e17b3c }
+  .chart .entry { fill: var(--blue); stroke: #1d45b5 }
+  @media (max-width: 1080px) {
+    h2, .lead { max-width: calc(100% - 320px) }
+    .views label { padding: 8px 12px }
+    .map { grid-template-columns: 27% 46% 27% }
+    .note { padding-right: 10px }
+    .note:nth-of-type(even) { padding-left: 10px }
+    h3 { font-size: 20px }
+  }
+  @media (max-width: 880px) {
+    header { padding: 15px 0 }
+    main { padding-top: 20px }
+    .views { position: static; width: fit-content; margin-bottom: 23px }
+    h2, .lead { max-width: none }
+    .map { grid-template-columns: 1fr 1fr; grid-template-rows: auto; gap: 18px 32px; margin: 14px 0 24px }
+    .drawing { grid-column: 1 / -1; grid-row: 1; max-width: 480px; margin: auto }
+    .note, .note:nth-of-type(even) { max-width: none; align-self: start; padding: 0; justify-self: stretch }
+    .leads { display: none }
+    aside { flex-wrap: wrap; gap: 9px }
+    aside p { width: calc(100% - 35px) }
+    aside a { margin: 3px 0 0 33px }
+  }
+  @media (max-width: 610px) {
+    .brand { font-size: 18px; gap: 7px }
+    .brand svg { width: 26px; height: 26px }
+    .brand small, .tools button span { display: none }
+    .tools a span { font-size: 12px }
+    .tools a { gap: 3px }
+    .tools { gap: 14px }
+    .tools > * { padding: 7px }
+    .views { width: 100%; margin-bottom: 20px }
+    .views label { font-size: 13px; flex: 1; text-align: center; padding: 9px 6px }
+    h2 { font-size: 30px }
+    .lead { font-size: 16px }
+    .map { display: flex; flex-direction: column; gap: 0 }
+    .drawing { margin-bottom: 12px }
+    .note, .note:nth-of-type(even) { width: 100%; padding: 16px 0; border-top: 1px solid var(--line) }
+    h3 { margin: 7px 0 5px }
+    aside { padding-top: 16px }
+    .map { margin-bottom: 0 }
+  }
+  @media (max-width: 380px) { .tools a span { display: none } }
+  @page { size: A4 landscape; margin: 10mm 12mm }
+  @media print {
+    * { print-color-adjust: exact; -webkit-print-color-adjust: exact }
+    body { background: white }
+    header, .views { display: none }
+    main { width: 100%; padding: 0 }
+    main .sheet { display: block; break-after: page; padding-top: 4mm; margin: 0 }
+    main .sheet:last-child { break-after: auto }
+    .print-brand { display: block; font: 11px var(--mono); color: var(--slate); float: right; margin: 8px 0 0 }
+    h2 { max-width: none; font-size: 30px }
+    h2, .lead { max-width: calc(100% - 365px) }
+  .lead { margin-top: 5px; font-size: 14px; max-width: none }
+    .map { display: grid; grid-template-columns: 1fr 48% 1fr; grid-template-rows: repeat(3, 1fr); gap: 0; margin: 19px 0 }
+    .drawing { grid-column: 2; grid-row: 1 / 4; width: 100%; max-width: none; margin: 0 }
+    .leads { display: inline }
+    .note, .note:nth-of-type(even) { width: auto; max-width: none; align-self: center; padding: 0 10px 0 0; border: 0 }
+    .note:nth-of-type(even) { padding: 0 0 0 12px }
+    .note p { font-size: 14px }
+    aside p, aside a { font-size: 13px }
+    .kicker { font-size: 11px }
+    h3 { font-size: 19px; margin: 6px 0 4px }
+    aside { padding: 12px 0 0; flex-wrap: nowrap }
+    aside a { margin: 0 0 0 auto }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <path id="link" d="M6 18 18 6M7 6h11v11"/>
+    <path id="signal" d="M2 12h5l3-9 4 18 3-9h5"/>
+    <marker id="arrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" orient="auto" refX="7" refY="4">
+      <path fill="#697f9d" d="M0 0 8 4 0 8 2 4Z"/>
+    </marker>
+    <!-- Project each board onto the same plane. Local coordinates are centered on its top face. -->
+    <linearGradient id="glass" x2="1" y2="1">
+      <stop stop-color="#f4f8ff"/><stop offset=".52" stop-color="#e3ecff"/><stop offset="1" stop-color="#bfd1fc"/>
+    </linearGradient>
+    <linearGradient id="aqua" x2=".7" y2="1">
+      <stop stop-color="#ecfffc"/><stop offset="1" stop-color="#8be0d3"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".85" y2="1">
+      <stop stop-color="#eef4ff"/><stop offset="1" stop-color="#b5c6df"/>
+    </linearGradient>
+    <linearGradient id="silicon" x2=".8" y2="1">
+      <stop stop-color="#6594ff"/><stop offset=".6" stop-color="#315aec"/><stop offset="1" stop-color="#1e3abe"/>
+    </linearGradient>
+    <linearGradient id="turquoise" x2=".35" y2="1">
+      <stop stop-color="#39d4be"/><stop offset="1" stop-color="#02877f"/>
+    </linearGradient>
+    <linearGradient id="rack" x2=".15" y2="1">
+      <stop stop-color="#687e9e"/><stop offset="1" stop-color="#354965"/>
+    </linearGradient>
+    <filter id="blur" x="-50%" y="-80%" width="200%" height="260%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <g id="plate">
+      <path fill="currentColor" d="M-208 0v13q0 5 11 10L-13 103q13 6 26 0l184-80q11-5 11-10V0Z"/>
+      <path fill="#101f5140" d="M0 106q7 0 13-3l184-80q11-5 11-10V0L0 88Z"/>
+      <g transform="matrix(1 .435 -1 .435 0 0)">
+        <rect x="-108" y="-108" width="216" height="216" rx="14" stroke="currentColor" stroke-width="2"/>
+        <rect x="-104" y="-104" width="208" height="208" rx="12" fill="none" stroke="white" stroke-width="2"/>
+      </g>
+    </g>
+    <g id="chip">
+      <path d="M-94 0v14q0 4 8 8l77 33q9 4 18 0l77-33q8-4 8-8V0Z" fill="#1838ae"/>
+      <path d="M0 57q4 0 9-2l77-33q8-4 8-8V0L0 39Z" fill="#111f81"/>
+      <g transform="matrix(1 .435 -1 .435 0 0)">
+        <rect x="-50" y="-50" width="100" height="100" rx="10" fill="url(#silicon)" stroke="#adc8ff" stroke-width="1.6"/>
+        <rect x="-46" y="-46" width="92" height="92" rx="8" fill="none" stroke="#ffffff69"/>
+        <g transform="translate(-29 -29) scale(.91)" fill="none" stroke="white" stroke-width="6.5">
+          <path d="M19 7H14Q5 7 5 16V48Q5 57 14 57H19M45 7H50Q59 7 59 16V48Q59 57 50 57H45"/>
+          <path fill="white" stroke="none" d="M15 47 26 17H34L23 47ZM30 47 41 17H49L38 47Z"/>
+        </g>
+      </g>
+    </g>
+    <g id="circuit" class="wire" stroke="#7097f3">
+      <path d="M-40 44V66l-16 16M-26 44V71l-14 14M-12 44V88M2 44V71l9 9M19 44V62l17 17M34 44V56l26 26"/>
+      <g fill="white" stroke-width="2">
+        <circle cx="-56" cy="82" r="3"/><circle cx="-40" cy="85" r="3"/><circle cx="-12" cy="88" r="3"/>
+        <circle cx="11" cy="80" r="3"/><circle cx="36" cy="79" r="3"/><circle cx="60" cy="82" r="3"/>
+      </g>
+    </g>
+    <g id="module">
+      <path d="M-54 0v17q0 3 6 6l41 18q7 3 14 0l41-18q6-3 6-6V0Z" fill="#067c79"/>
+      <path d="M0 42q4 0 7-1l41-18q6-3 6-6V0L0 23Z" fill="#035861"/>
+      <rect transform="matrix(1 .435 -1 .435 0 0)" x="-29" y="-29" width="58" height="58" rx="7"
+            fill="url(#turquoise)" stroke="#d7fff9" stroke-width="1.5"/>
+      <path d="m-44 14 9 4m4 2 4 2" fill="none" stroke="#67ffe3" stroke-width="2.4"/>
+    </g>
+    <g id="server">
+      <path d="M-70 0v30q0 4 7 7l55 24q8 3 16 0l55-24q7-3 7-7V0Z" fill="#293c5a"/>
+      <path d="M0 62q4 0 8-1l55-24q7-3 7-7V0L0 28Z" fill="#142642"/>
+      <path d="M-70 18 0 48 70 18" fill="none" stroke="#091b39" stroke-width="2"/>
+      <rect transform="matrix(1 .435 -1 .435 0 0)" x="-37" y="-37" width="74" height="74" rx="7"
+            fill="url(#rack)" stroke="#acbfd4" stroke-width="1.4"/>
+      <path transform="matrix(1 .435 -1 .435 0 0)" d="M-20-18h40m-40 7h40m-40 7h40m-40 7h40m-40 7h40m-40 7h40"
+            class="wire" stroke="#233b59" stroke-width="3"/>
+      <g transform="matrix(1 .435 0 1 -58 13)">
+        <path d="M0 0h6m3 0h3M0 14h6m3 0h3" stroke="#54f7db" stroke-width="3"/>
+        <path d="M18 0h25M18 14h25" stroke="#8195b1" stroke-width="2"/>
+      </g>
+      <path d="m13 35 43-19m-43 33 43-19" stroke="#3f5b7b" stroke-width="3"/>
+    </g>
+  </defs>
+</svg>
+<header>
+  <div class="brand">
+    <svg width="33" height="33" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path stroke="currentColor" stroke-width="6.5" d="M19 7H14Q5 7 5 16V48Q5 57 14 57H19M45 7H50Q59 7 59 16V48Q59 57 50 57H45"/>
+      <path fill="#2c56e3" d="M15 47 26 17H34L23 47ZM30 47 41 17H49L38 47Z"/>
+    </svg>
+    Parallel in Scope
+    <small>0.7.0-SNAPSHOT</small>
+  </div>
+  <div class="tools">
+    <a href="https://github.com/monadrome/parallel-in-scope/tree/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope" aria-label="Core source on GitHub">
+      <span>Core source</span>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#link"/></svg>
+    </a>
+    <button type="button" aria-label="Print all four diagrams or save as PDF" onclick="window.print()">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6ZM17 11.5h1"/>
+      </svg>
+      <span>Print / PDF</span>
+    </button>
+  </div>
+</header>
+<main>
+  <h1 class="sr-only">Parallel in Scope architecture</h1>
+  <div class="views" role="radiogroup" aria-label="Architecture view">
+    <input id="overview" name="view" type="radio" checked><label for="overview">Overview</label>
+    <input id="batch" name="view" type="radio"><label for="batch">Batch</label>
+    <input id="race" name="view" type="radio"><label for="race">Race</label>
+    <input id="group" name="view" type="radio"><label for="group">Group</label>
+  </div>
+
+  <section class="sheet overview" aria-labelledby="architecture-title">
+    <div class="print-brand">Parallel in Scope  /  0.7.0-SNAPSHOT</div>
+    <h2 id="architecture-title">Runtime architecture</h2>
+    <p class="lead">Java 8+ structured concurrency on your existing thread pools.</p>
+    <div class="map">
+      <svg class="drawing" viewBox="0 0 560 570" role="img" aria-label="Public calls enter ParRuntime. The shared execution kernel prepares and binds tasks before handing them to application executors. Results return to the caller.">
+        <!-- Application-owned executors -->
+        <g transform="translate(280 452)">
+          <path d="M-200 24 0 113 200 24 0-60Z" fill="#263a654a" filter="url(#blur)"/>
+          <use href="#plate" color="#859bb9" fill="url(#metal)"/>
+          <g class="wire" stroke="#8599b5" transform="matrix(1 .435 -1 .435 0 0)">
+            <path d="M-95 0H95M0-95V95M-90-90H90V90H-90Z"/>
+            <g fill="#f8fbff">
+              <circle cx="-90" cy="90" r="4"/><circle cx="90" cy="-90" r="4"/><circle cx="90" cy="90" r="4"/>
+            </g>
+          </g>
+          <use href="#server" x="0" y="-70"/>
+          <use href="#server" x="-84" y="-33"/>
+          <use href="#server" x="84" y="-33"/>
+          <use href="#server" y="4"/>
+        </g>
+        <!-- Vertical paths cross the same three layers at each edge. -->
+        <g fill="none" stroke-linecap="round" stroke-width="2">
+          <path d="M120 120V438M158 143V407M402 145V393M440 120V435" stroke="#8dacc7" stroke-dasharray="3 6"/>
+          <path d="M97 110V448" stroke="#3669ed"/>
+          <path d="M463 448V110" stroke="#e38140"/>
+          <path d="m92 197 5 6 5-6m-10 171 5 6 5-6" stroke="#3669ed"/>
+          <path d="m458 357 5-6 5 6" stroke="#e38140"/>
+          <path d="m458 186 5-6 5 6" stroke="#e38140"/>
+        </g>
+        <!-- Execution kernel. The three modules are context, timing and dispatch. -->
+        <g transform="translate(280 279)">
+          <use href="#plate" color="#4db9af" fill="url(#aqua)"/>
+          <g transform="matrix(1 .435 -1 .435 0 0)" stroke="#389e99" class="wire">
+            <path d="M-97 0H96M0-97V96M-91-13H-64L-13-64V-91M91 12H65L12 65V91M-90 13H-64L-15 62V92M90-12H65L13-64V-91"/>
+            <path d="M-94 24H-72L-26 70V95M94-24H72L26-70V-94M-84 64H-66L-50 80H-30M84-64H66L50-80H30"/>
+            <g fill="#f0fffd" stroke-width="1.8">
+              <circle cx="-84" cy="64" r="3"/><circle cx="84" cy="-64" r="3"/>
+              <circle cx="-50" cy="80" r="3"/><circle cx="50" cy="-80" r="3"/>
+            </g>
+          </g>
+          <g fill="#03646050" filter="url(#blur)">
+            <ellipse cx="-88" cy="3" rx="52" ry="21"/><ellipse cx="88" cy="3" rx="52" ry="21"/>
+            <ellipse cy="44" rx="52" ry="21"/>
+          </g>
+          <use href="#module" x="-88" y="-20"/>
+          <use href="#module" x="88" y="-20"/>
+          <use href="#module" y="21"/>
+          <g class="wire" stroke="white" style="stroke-width:3.3">
+            <g transform="matrix(1 .435 -1 .435 -88 -20)">
+              <circle r="15"/><path d="M0-9V0H8"/>
+            </g>
+            <g transform="matrix(1 .435 -1 .435 88 -20)">
+              <path d="M-16-6 0-15 16-6 0 3ZM-16 1 0 10 16 1M-16 8 0 17 16 8"/>
+            </g>
+            <g transform="matrix(1 .435 -1 .435 0 21)">
+              <path d="M0-12V10M-14 10V-2H14V10"/>
+              <g fill="white"><circle cy="-13" r="2"/><circle cx="-14" cy="11" r="2"/><circle cy="11" r="2"/><circle cx="14" cy="11" r="2"/></g>
+            </g>
+          </g>
+        </g>
+        <!-- Public entry points -->
+        <g transform="translate(280 104)">
+          <use href="#plate" color="#7096ee" fill="url(#glass)"/>
+          <g transform="matrix(1 .435 -1 .435 0 0)">
+            <use href="#circuit"/><use href="#circuit" transform="rotate(90)"/>
+            <use href="#circuit" transform="rotate(180)"/><use href="#circuit" transform="rotate(270)"/>
+          </g>
+          <path d="M-108 8 0 57 108 8 0-35Z" filter="url(#blur)" fill="#19367778"/>
+          <use href="#chip" y="-18"/>
+        </g>
+        <g class="leads">
+          <g stroke="#426ce1">
+            <path d="M0 85H46L89 104M560 85H514L471 104"/>
+            <circle cx="89" cy="104" r="4"/><circle cx="471" cy="104" r="4"/>
+          </g>
+          <g stroke="#128f88">
+            <path d="M0 260H46L89 279M560 260H514L471 279"/>
+            <circle cx="89" cy="279" r="4"/><circle cx="471" cy="279" r="4"/>
+          </g>
+          <g stroke="#526e93">
+            <path d="M0 476H40L91 453"/><circle cx="91" cy="453" r="4"/>
+          </g>
+          <g stroke="#da6a23">
+            <path d="M560 476H519L463 451"/><circle cx="463" cy="451" r="4"/>
+          </g>
+        </g>
+      </svg>
+      <div class="note">
+        <div class="kicker">01 / Registration</div>
+        <h3>ParRuntime</h3>
+        <p>Each named <code>Par</code> binds to one registered executor. The runtime owns the deadline timer.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">02 / Public API</div>
+        <h3>Batches, races &amp; groups</h3>
+        <p>Use <code>map</code> for a collection, <code>raceK</code> for the first k successes or <code>runAll</code> for typed tasks.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">03 / Scope</div>
+        <h3>Cancellation &amp; time</h3>
+        <p>A <code>CancellationToken</code> links nested calls to their parent and arms the earlier deadline before dispatch.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">04 / Execution</div>
+        <h3>Shared task kernel</h3>
+        <p><code>TaskSubmissions</code> prepares Guava futures and captures the caller’s TransmittableThreadLocal context.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">05 / Dispatch</div>
+        <h3>Application executors</h3>
+        <p>Your pools control queuing, rejection and worker capacity. Your application shuts them down.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">06 / Return</div>
+        <h3>Frozen results</h3>
+        <p>Once outcomes settle, the caller waits up to the cleanup budget. A cancelled task can still be running.</p>
+      </div>
+    </div>
+    <aside>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#signal"/></svg>
+      <p><b>Observability.</b> The runtime records nested executor dependencies. Optional counters and timings feed the Micrometer adapter.</p>
+      <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/reference/diagnostics.md">Diagnostics <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#link"/></svg></a>
+    </aside>
+  </section>
+
+  <section class="sheet batch" aria-labelledby="batch-title">
+    <div class="print-brand">Parallel in Scope  /  0.7.0-SNAPSHOT</div>
+    <h2 id="batch-title">A bounded batch</h2>
+    <p class="lead">Square four inputs with two submissions in flight at a time.</p>
+    <div class="map">
+      <svg class="drawing chart" viewBox="0 0 560 570" role="img" aria-label="Two submission slots over time. Input 2 finishes first, making room for 3. Input 1 finishes next, making room for 4. The squares return in input order.">
+        <rect class="box entry" x="100" y="24" width="360" height="82"/>
+        <text class="label inverted" x="280" y="58">Par.map</text>
+        <text class="inverted" x="280" y="86">[1, 2, 3, 4]</text>
+        <path class="path" d="M280 106v23H177v44"/>
+        <path class="path" d="M280 129H383v44"/>
+        <g transform="translate(65 308) rotate(-90)"><text class="sub">Time</text></g>
+        <path class="path" d="M61 342V419"/>
+        <rect class="box active" x="91" y="178" width="172" height="144"/>
+        <text class="label" x="177" y="244">Input 1</text><text class="sub" x="177" y="271">1 × 1</text>
+        <rect class="box active" x="297" y="178" width="172" height="73"/>
+        <text class="label" x="383" y="208">Input 2</text><text class="sub" x="383" y="232">2 × 2</text>
+        <path class="path" d="M383 251v31"/>
+        <rect class="box active" x="297" y="286" width="172" height="155"/>
+        <text class="label" x="383" y="357">Input 3</text><text class="sub" x="383" y="384">3 × 3</text>
+        <path class="path" d="M177 322v31"/>
+        <rect class="box active" x="91" y="357" width="172" height="84"/>
+        <text class="label" x="177" y="394">Input 4</text><text class="sub" x="177" y="418">4 × 4</text>
+        <path class="path" d="M177 441v24H383v-24" style="marker-end:none"/>
+        <path class="path" d="M280 465v22"/>
+        <rect class="box" x="100" y="491" width="360" height="65"/>
+        <text x="280" y="530">[1, 4, 9, 16]</text>
+      </svg>
+      <div class="note">
+        <div class="kicker">01 / Inputs</div>
+        <h3>One mapper</h3>
+        <p><code>Par.map</code> snapshots the inputs. Each position gets its own task and shares the batch deadline.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">02 / Preparation</div>
+        <h3>Four futures</h3>
+        <p>The kernel prepares all four futures and binds cancellation before any task enters the pool.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">03 / Window</div>
+        <h3>Two open slots</h3>
+        <p><code>parallelism(2)</code> limits outstanding submissions in this batch. Work in the executor queue counts too.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">04 / Refill</div>
+        <h3>Completion frees a slot</h3>
+        <p>Input 2 finishes first. Its completion lets <code>SlidingWindowSubmitter</code> hand off input 3 while 1 is still running.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">05 / Join policy</div>
+        <h3>Failure handling</h3>
+        <p>By default, a failure cancels unfinished siblings. Choose <code>AWAIT_ALL</code> to continue after a mapper fails.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">06 / <code>TaskBatchResult</code></div>
+        <h3>Input order</h3>
+        <p><code>valuesOrThrow()</code> returns the four squares in input order. Use <code>results()</code> to inspect individual outcomes.</p>
+      </div>
+    </div>
+    <aside>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#signal"/></svg>
+      <p><b>One more step.</b> Use <code>mapAndCombine</code> to run a final computation under the same deadline if every element succeeds.</p>
+      <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/user-guide.md#submission-window">Batch guide <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#link"/></svg></a>
+    </aside>
+  </section>
+
+  <section class="sheet race" aria-labelledby="race-title">
+    <div class="print-brand">Parallel in Scope  /  0.7.0-SNAPSHOT</div>
+    <h2 id="race-title">A race for two replies</h2>
+    <p class="lead">Ask three replicas and accept the first two successful responses.</p>
+    <div class="map">
+      <svg class="drawing chart" viewBox="0 0 560 570" role="img" aria-label="Replica B succeeds first, then A. Two accepted successes win the race. Quorum triggers cancellation of C. Winner indices are 1 and 0.">
+        <rect class="box entry" x="100" y="24" width="360" height="82"/>
+        <text class="label inverted" x="280" y="58">Par.raceK</text>
+        <text class="inverted" x="280" y="86">k = 2</text>
+        <path class="path" d="M280 106v58"/>
+        <path class="path" d="M280 133H109v31"/>
+        <path class="path" d="M280 133H451v31"/>
+        <rect class="box" x="36" y="168" width="146" height="60"/><text class="label" x="109" y="206">Replica A</text>
+        <rect class="box" x="207" y="168" width="146" height="60"/><text class="label" x="280" y="206">Replica B</text>
+        <rect class="box" x="378" y="168" width="146" height="60"/><text class="label" x="451" y="206">Replica C</text>
+        <path class="path" d="M109 228v125"/><path class="path" d="M280 228v39"/>
+        <path d="M451 228V377" stroke="#91a3bc" stroke-width="2" stroke-dasharray="5 5"/>
+        <rect class="box active" x="207" y="271" width="146" height="57"/>
+        <text class="label" x="280" y="307">1st reply</text>
+        <rect class="box active" x="36" y="357" width="146" height="57"/>
+        <text class="label" x="109" y="393">2nd reply</text>
+        <path class="path" d="M280 328v50"/><path class="path" d="M182 405h34"/>
+        <rect class="box active" x="220" y="382" width="120" height="52"/>
+        <text x="280" y="415">2 of 2</text>
+        <path class="path" d="M340 408h34" style="stroke:#c46a30;stroke-dasharray:5 3"/>
+        <rect class="box cancel" x="378" y="382" width="146" height="52"/>
+        <text class="label" x="451" y="415">Cancel C</text>
+        <path class="path" d="M280 434v43"/>
+        <rect class="box" x="100" y="481" width="360" height="76"/>
+        <text class="label" x="280" y="512">Winning replies</text>
+        <text x="280" y="539">[B, A]</text>
+      </svg>
+      <div class="note">
+        <div class="kicker">01 / Candidates</div>
+        <h3>Three replicas</h3>
+        <p>Inputs A, B and C occupy positions 0, 1 and 2. Each position can contribute one success.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">02 / Target</div>
+        <h3>Two successes</h3>
+        <p><code>k</code> sets the number of replies needed. The batch window limits concurrent submissions independently.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">03 / Acceptance</div>
+        <h3>B arrives first</h3>
+        <p><code>QuorumRace</code> accepts B, then A. If two successes compete for the last slot, either can win.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">04 / Decision</div>
+        <h3>Quorum reached</h3>
+        <p>The second accepted success wins this race. The scope stops new submissions and requests cancellation of C.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">05 / Cleanup</div>
+        <h3>Check for exit</h3>
+        <p>Cancellation requests an interrupt. <code>executionExitConfirmed()</code> reports whether all direct work had stopped at the exit check.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">06 / <code>BatchRaceResult</code></div>
+        <h3>Acceptance order</h3>
+        <p><code>winnerIndices()</code> gives <code>[1, 0]</code>. A late success can appear in <code>results()</code> without winning a slot.</p>
+      </div>
+    </div>
+    <aside>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#signal"/></svg>
+      <p><b>If a replica fails.</b> The race can continue while two successes are possible. A miss that makes the target unreachable ends the race.</p>
+      <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/user-guide.md#race-k">Race guide <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#link"/></svg></a>
+    </aside>
+  </section>
+
+  <section class="sheet group" aria-labelledby="group-title">
+    <div class="print-brand">Parallel in Scope  /  0.7.0-SNAPSHOT</div>
+    <h2 id="group-title">A typed task group</h2>
+    <p class="lead">Join a database lookup and an HTTP call into a single profile.</p>
+    <div class="map">
+      <svg class="drawing chart" viewBox="0 0 560 570" role="img" aria-label="runAll starts a profile group. The database pool loads a User and the HTTP pool fetches an Account. When both succeed, a combine on the HTTP pool builds a Profile.">
+        <rect class="box entry" x="100" y="24" width="360" height="82"/>
+        <text class="label inverted" x="280" y="58">Profile group</text>
+        <text class="inverted" x="280" y="86">runAll()</text>
+        <path class="path" d="M280 106v32H152v40"/>
+        <path class="path" d="M280 138H408v40"/>
+        <rect class="box active" x="45" y="182" width="214" height="94"/>
+        <text class="label" x="152" y="220">Load user</text><text class="sub" x="152" y="249">Database pool</text>
+        <rect class="box active" x="301" y="182" width="214" height="94"/>
+        <text class="label" x="408" y="220">Fetch account</text><text class="sub" x="408" y="249">HTTP pool</text>
+        <path class="path" d="M152 276v60H408v-60" style="marker-end:none"/>
+        <text class="sub" x="102" y="314">User</text><text class="sub" x="464" y="314">Account</text>
+        <path class="path" d="M280 336v42"/>
+        <rect class="box active" x="132" y="382" width="296" height="78"/>
+        <text class="label" x="280" y="415">combineValues</text><text class="sub" x="280" y="440">HTTP pool</text>
+        <path class="path" d="M280 460v32"/>
+        <rect class="box" x="132" y="496" width="296" height="60"/>
+        <text x="280" y="533">Profile</text>
+      </svg>
+      <div class="note">
+        <div class="kicker">01 / Declaration</div>
+        <h3>Typed keys</h3>
+        <p>Declare a <code>TaskKey</code> for each value. Keep the original key objects to read the corresponding results.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">02 / Admission</div>
+        <h3>One group deadline</h3>
+        <p><code>runAll()</code> consumes the draft. The group prepares its members and binds their deadlines before dispatch.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">03 / Routing</div>
+        <h3>Two pools</h3>
+        <p>Each member selects a <code>Par</code> from the same runtime. The database query and HTTP request can run in parallel.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">04 / Join</div>
+        <h3>Both must succeed</h3>
+        <p>By default a failure cancels unfinished siblings. Even with <code>AWAIT_ALL</code>, a failed member prevents the combine.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">05 / Combine</div>
+        <h3>Build the profile</h3>
+        <p><code>combineValues</code> declares a final task on a chosen executor. It reads both values under the group deadline.</p>
+      </div>
+      <div class="note">
+        <div class="kicker">06 / <code>TaskGroupResult</code></div>
+        <h3>Read by key</h3>
+        <p><code>terminalValueOrThrow()</code> returns the profile on success. Even if the combine fails, <code>resultOf(key)</code> gives the member’s outcome.</p>
+      </div>
+    </div>
+    <aside>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#signal"/></svg>
+      <p><b>Work already in flight?</b> A group can adopt a Guava <code>ListenableFuture</code>. It takes responsibility for cancellation when a valid <code>runAll()</code> consumes the draft. Check the producer’s lifetime separately.</p>
+      <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/user-guide.md#task-group">Group guide <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#link"/></svg></a>
+    </aside>
+  </section>
+</main>
+</body>
+</html>

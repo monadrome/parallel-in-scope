@@ -18,6 +18,7 @@ Use the [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.
 
 | Question | Start here |
 |---|---|
+| How do batches, races and groups use my pools? | [Runtime architecture diagrams](visuals/parallel-in-scope-architecture.html) |
 | Which guarantees does the library provide? | [Design choices](design/philosophy.md) · [Verification design](testing/verification-design.md) · [Review case study](testing/verification-design.md#review-case) |
 | Where should retries and timeout policies live? | [Failure and deadlines](design/idea-graveyard.md#failure-and-timeouts) · [Test your application](testing/testing-your-code.md) |
 | When do I need an adapter or a separate framework? | [Composition](design/idea-graveyard.md#composition) · [Framework integration](design/idea-graveyard.md#integrations) |
