@@ -1,6 +1,7 @@
 package e2e;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,7 +10,9 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -137,7 +140,7 @@ class MetricsE2ETest {
         addSkippedCombine(expected, "group", "checkout");
         checkCheckoutTotals(expected, 0);
 
-        request("/checkout/book/8", 409, "insufficient stock available=7");
+        request("/checkout/pen/13", 409, "insufficient stock available=12");
         checkCheckoutTotals(expected, 1);
         request("/checkout/pen/12", 200, "quantity=12 total=36");
         checkCheckoutTotals(expected, 2);
@@ -147,11 +150,34 @@ class MetricsE2ETest {
 
     @Test
     void acceptsTheCartLimitAndQuotesDoNotReserveStock() throws IOException {
-        request("/cart/book", 200, "prices=[10] total=10");
         request("/cart/pen,book,pen,pen,book,pen,pen,pen", 200, "prices=[3, 10, 3, 3, 10, 3, 3, 3] total=38");
         request("/checkout/book/7", 200, "quantity=7 total=70");
         request("/checkout/book/7", 200, "quantity=7 total=70");
+        request("/checkout/book/8", 409, "insufficient stock available=7");
         request("/checkout/book/99", 409, "insufficient stock available=7");
+    }
+
+    @Test
+    void invalidCartKeepsExistingMetricsAndLabels() throws IOException {
+        request("/cart/book", 200, "prices=[10] total=10");
+        Set<String> before = countSamples();
+        assertEquals(before, countSamples());
+        request("/cart/unknownproduct", 400, "invalid cart item");
+        assertEquals(before, countSamples());
+    }
+
+    private Set<String> countSamples() throws IOException {
+        Response response = Response.get(app.endpoint().resolve("/metrics"), 20000);
+        assertEquals(200, response.status);
+        assertFalse(response.body.contains("unknownproduct"));
+        Set<String> counts = new TreeSet<>();
+        for (String line : response.body.split("\n")) {
+            if (line.startsWith("pis_") && (line.contains("_total{") || line.contains("_count{"))) {
+                counts.add(line);
+            }
+        }
+        assertFalse(counts.isEmpty());
+        return counts;
     }
 
     @Test
