@@ -42,6 +42,8 @@ python3 -m unittest discover -s scripts -t scripts
 
 Use `--working-tree` for a quick check of current files, including unstaged edits.
 Each checker applies its usual file selection, so local scratch files can affect the result.
+Preview reports the failing check and hides child output because diagnostics can quote
+uncommitted content. Inspect the relevant files before running that checker directly.
 After committing, run [static preflight](../verification/static-policy.md) without that flag
 to check the committed range and run any required script tests in a clean clone.
 

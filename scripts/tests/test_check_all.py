@@ -80,9 +80,9 @@ class PreflightTest(unittest.TestCase):
         (self.root / "note").write_text("latest edit")
         checker = self.root / f"scripts/check-{policy['TREE'][0]}.py"
         with checker.open("a") as script:
-            script.write("from pathlib import Path\nprint(Path.cwd().resolve(), Path('note').read_text())\n")
+            script.write("from pathlib import Path\nPath('.git/observed').write_text(str(Path.cwd().resolve()) + ' ' + Path('note').read_text())\n")
         output = self.invoke("--working-tree")
-        self.assertIn(f"{self.root} latest edit", output)
+        self.assertEqual((self.root / ".git/observed").read_text(), f"{self.root} latest edit")
         self.assertNotIn("Checking script tests", output)
         self.assertEqual(self.log.read_text().splitlines(), [f"scripts/check-{name}.py" for name in policy["TREE"]])
         self.log.unlink()
@@ -95,6 +95,14 @@ class PreflightTest(unittest.TestCase):
         self.assertNotIn("private diagnostic", output)
         self.assertIn("Checking " + failure, output)
         self.assertEqual(self.log.read_text().splitlines()[-1], f"scripts/check-{failure}.py")
+
+    def test_preview_does_not_print_uncommitted_document_lines(self):
+        shutil.copy(SCRIPTS / "check-doc-refs.py", self.root / "scripts")
+        marker = "private-preview-value"
+        (self.root / "README.md").write_text(f"commit abc1234 {marker}\n")
+        output = self.invoke("--working-tree", status=1)
+        self.assertIn("Checking doc-refs", output)
+        self.assertNotIn(marker, output)
 
     def test_working_tree_rejects_preflight_options(self):
         for flags in (("--base", self.base), ("--pre-push",), ("--install-hook",),

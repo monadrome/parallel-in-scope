@@ -72,10 +72,11 @@ def check_range(tree, base, direct, ff):
         run(tree, name, args, name in QUIET)
 
 
-def check_tree(tree, bases=()):
+def check_tree(tree, bases):
     """Run file checks and add script tests for affected committed ranges."""
+    # A working copy can contain private edits that have not passed change policy.
     for name in TREE:
-        run(tree, name, [f"scripts/check-{name}.py"], name in QUIET)
+        run(tree, name, [f"scripts/check-{name}.py"], not bases or name in QUIET)
     if any(git("diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--",
                "scripts", ".github/workflows", "mkdocs/requirements.txt") for base in bases):
         run(tree, "script tests", ["-m", "unittest", "discover", "-s", "scripts", "-t", "scripts"])
@@ -124,7 +125,7 @@ def main():
             os.environ.pop(key, None)
         if args.working_tree:
             print("Working tree only (no range checks or script tests)", flush=True)
-            check_tree(ROOT)
+            check_tree(ROOT, ())
             return 0
         head = git("rev-parse", "HEAD")
         topic = False
