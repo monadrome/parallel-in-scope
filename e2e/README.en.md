@@ -30,7 +30,8 @@ mvn -q -f e2e/pom.xml compile exec:java \
 
 [Storefront](src/main/java/e2e/Storefront.java) offers read-only quotes. A book
 costs 10 with 7 in stock. A pen costs 3 with 12 in stock. The `offline` product
-returns HTTP 503 for its price while its stock lookup still works.
+returns HTTP 503 for its price while its stock lookup still works. The CLI and
+the application connect directly to the loopback servers, bypassing JVM proxies.
 
 | GET | Response | What happened |
 | --- | --- | --- |
@@ -43,8 +44,10 @@ returns HTTP 503 for its price while its stock lookup still works.
 Use 1–8 comma-separated products in a cart or a quantity of 1–99 without
 leading zeros at checkout. Invalid items or quantities return 400 before any
 scope starts. Both operations use `AWAIT_ALL`. A failed lookup leaves its
-siblings running, and the skipped combine counts as cancelled with reason
-`aborted_by_fail_fast`. It contributes to `pis_task_never_started_total` and
+siblings running. If all lookups finish before the deadline, the skipped
+combine counts as cancelled with reason `aborted_by_fail_fast`. If the deadline
+wins, `deadline_exceeded` can cancel pending lookups and the combine.
+A skipped combine contributes to `pis_task_never_started_total` and
 `pis_task_untimed_total`, with no duration sample. Four cart items plus the
 combine put one `combined_batch` scope in size range `5-16`.
 

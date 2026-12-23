@@ -141,11 +141,13 @@ class MetricsE2ETest {
         checkCheckoutTotals(expected, 1);
         request("/checkout/pen/12", 200, "quantity=12 total=36");
         checkCheckoutTotals(expected, 2);
+        request("/checkout/book/01", 400, "expected product and quantity 1-99");
         assertEquals(expected, scrape());
     }
 
     @Test
     void acceptsTheCartLimitAndQuotesDoNotReserveStock() throws IOException {
+        request("/cart/book", 200, "prices=[10] total=10");
         request("/cart/pen,book,pen,pen,book,pen,pen,pen", 200, "prices=[3, 10, 3, 3, 10, 3, 3, 3] total=38");
         request("/checkout/book/7", 200, "quantity=7 total=70");
         request("/checkout/book/7", 200, "quantity=7 total=70");
@@ -155,10 +157,11 @@ class MetricsE2ETest {
     @Test
     void badInputsNeverStartWork() throws IOException {
         request("/cart/", 400, "invalid cart item");
+        request("/cart/book,,pen", 400, "invalid cart item");
         request("/cart/book,", 400, "invalid cart item");
         request("/cart/pen,unknown", 400, "invalid cart item");
         request("/cart/book,pen,book,pen,book,pen,book,pen,book", 400, "cart limit is 8");
-        for (String order : Arrays.asList("book", "unknown/1", "book/0", "pen/100", "pen/-1", "book/1/2")) {
+        for (String order : Arrays.asList("book", "unknown/1", "book/0", "pen/100", "pen/-1", "book/1.5", "book/1/2")) {
             request("/checkout/" + order, 400, "expected product and quantity 1-99");
         }
         request("/unknown", 404, "unknown route");
