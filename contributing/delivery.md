@@ -1,9 +1,10 @@
 # Delivery Rules
 
 The [root instructions](../AGENTS.md) set permissions, task routes and the delivery path.
-Before edits, read Checkout Isolation, Local Verification, Commit And Preflight, Review,
-Delivery Records and the applicable Delivery And CI steps. Check [ownership](#pr-ownership)
-before work on an existing PR.
+Before edits, read [Checkout Isolation](#checkout-isolation), [Local Verification](#local-verification),
+[Commit And Preflight](#commit-and-preflight), [Review](#review), [Delivery Records](#delivery-records)
+and the applicable [Delivery And CI](#delivery-and-ci) steps. For an existing PR, first
+check [ownership](#pr-ownership).
 
 ## Checkout Isolation <a id="checkout-isolation"></a>
 
@@ -48,12 +49,11 @@ tests and migration paths before recommending or implementing. Existing usage in
 
 ## Local Verification <a id="local-verification"></a>
 
-Select checks for the planned change, then verify the choice against the whole committed
-range. Trace affected callers, shared mechanisms and test evidence. Apply all matching rows.
-The strongest scope wins. Use full verification for high-risk executable changes (including
-destructive tooling), unclassified code or uncertain impact.
-A small diff can change a shared protocol. File count and private visibility alone cannot
-justify narrower checks.
+Trace callers, shared mechanisms and test evidence for the planned change. Apply all matching
+rows and use the strongest scope. Recheck that choice against the whole committed range. Use full verification
+for high-risk executable changes (including destructive tooling), unclassified code or
+uncertain impact. File count and private visibility alone cannot justify narrower checks
+because a small diff can change a shared protocol.
 
 | Change | Local scope | Evidence |
 |---|---|---|
@@ -83,7 +83,7 @@ Include the full Maven suite (`mvn test` or the equivalent CI build), hidden reg
 registered race checks, documentation, static analysis, packaging and runtime-consumer matrix.
 For the hidden job follow [hidden recovery](#hidden-contract-recovery).
 
-### Gates at every scope
+### Gates at every scope <a id="scope-gates"></a>
 
 - For a reproducible defect, reproduce it first, fix the cause and add a regression.
   Temporarily revert only the fix, verify the regression fails, restore the fix and verify it passes.
@@ -207,13 +207,13 @@ for historical analysis.
 
 ## Contract-Derived Verification <a id="contract-derived-verification"></a>
 
-The public API, documented-contract, new mechanism and concurrency routes need verification
-derived from the contract independently of the implementation: a fresh context that sees only the frozen contract
-and the public API writes candidate tests, and they run against the real implementation. How the
-run is carried out belongs to the contributor's workflow; eligible regressions are promoted into
-`verification/contract-tests/` under its `AGENTS.md`.
+For the [applicable routes](#scope-gates), classify the complete diff by its semantic
+effect. File, line and method counts cannot determine the classification.
 
-Classify the semantic effect of the complete diff, not its number of files, lines, or methods.
+When a run is required, a fresh context writes candidate tests using only the frozen contract
+and public API. Run them against the real implementation. The contributor's workflow supplies
+the procedure. Eligible regressions are promoted into `verification/contract-tests/` under its
+`AGENTS.md` and the [hidden suite access rules](#hidden-contract-recovery).
 
 **Run required** when any condition holds:
 
@@ -257,9 +257,10 @@ and test assumptions are the blind spot this gate addresses.
 
 ## Who May Update a PR <a id="pr-ownership"></a>
 
-For an existing PR, agents check the assignment before preparing changes and again before
-each push, PR refresh, review hand-off or requested CI watch. Runner branches (`auto/issue-*`) follow
-[issue automation](../design/issue-automation.md#execution-and-gates).
+For an existing PR, agents check assignment before preparing changes. Recheck it before
+each push, PR refresh, review hand-off or requested CI watch. When updating the PR branch,
+run [PR rebase](#pr-rebase) before each of those four actions. Runner branches (`auto/issue-*`)
+follow [issue automation](../design/issue-automation.md#execution-and-gates).
 
 1. **Assignment.** This session must have opened the PR or received an explicit user request
    for this task on this specific PR. A mention, a plan to merge or a shared Git identity
@@ -298,10 +299,8 @@ would add a handoff without changing checks or independent review.
 
 ### PR rebase <a id="pr-rebase"></a>
 
-When updating a PR branch, follow these steps before each push, PR refresh, review hand-off
-and requested CI watch during delivery.
-
-1. Run both [ownership checks](#pr-ownership). Integrate any remote commit missing locally,
+1. Before each [action requiring an ownership recheck](#pr-ownership) during a branch update,
+   run both checks. Integrate any remote commit missing locally,
    then confirm the recorded SHA is an ancestor of the local head. Stop and report without
    pushing if integration or the ancestor test fails.
 2. If the recorded development tip is not an ancestor of the local head, record the old base
