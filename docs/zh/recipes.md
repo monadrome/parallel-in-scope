@@ -118,6 +118,41 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 
 运行[回环 HTTP 测试](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md#http-abort)，比较读取超时和接收响应期间取消的结果。
 
+## 在编译期发现被丢弃的结果 <a id="discarded-results"></a>
+
+直接调用 `par.map(ids, this::load, options);` 可能漏掉返回结果里的失败。
+如果应用已经启用 Error Prone，在现有的 `-Xplugin:ErrorProne` 参数内追加以下选项。
+
+```text
+-Xep:CheckReturnValue:ERROR -XepOpt:CheckReturnValue:Packages=io.github.monadrome.parallelinscope
+```
+
+这项检查对整个包生效，覆盖 `map`、`raceK` 和 `runAll`。如果批次只执行副作用且需要传播失败，
+可写成 `par.map(ids, this::load, options).orThrow();`。如果需要部分结果，请检查返回的快照。
+检查能发现直接丢弃结果的调用。赋值给变量之后，仍需自行处理结果。
+
+## 诊断单个批次 <a id="batch-summary"></a>
+
+假设 `batch` 的类型是 `TaskBatchResult<?>`。即使缺少退出观测，任务也可能已有结果。
+按取消原因统计时，应遍历冻结的结果。
+
+```java
+java.util.Map<CancellationReason.Kind, Integer> reasons =
+        new java.util.EnumMap<>(CancellationReason.Kind.class);
+for (ImmediateResult<?> result : batch.results()) {
+    CancellationReason reason = result.cancellationReason();
+    if (reason != null) reasons.merge(reason.kind(), 1, Integer::sum);
+}
+int unconfirmed = batch.unexitedExecutions().values().stream()
+        .mapToInt(Integer::intValue).sum();
+System.out.printf("%s tasks=%s cancellations=%s unconfirmed=%d%n",
+        batch.termination().kind(), batch.terminationKindCounts(), reasons, unconfirmed);
+```
+
+取消原因只是任务计数的细分。多个执行可能同名，所以要把各项的值相加。
+总数表示返回时仍未确认退出的执行数。竞速时把循环改为遍历 `race.results()`。
+即使竞速成功，落选任务也可能因 `QUORUM_REACHED` 被取消。
+
 ## 运行时指标 <a id="metrics"></a>
 
 在应用启动时启用统计。即使没有 Micrometer，也可以直接读取

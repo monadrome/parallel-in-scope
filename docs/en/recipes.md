@@ -130,6 +130,45 @@ even after fail-fast, `cancelOn` or a decided race. For earlier cancellation, re
 
 Run the [loopback HTTP test](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md#http-abort) to compare a read timeout with cancellation during a response.
 
+## Catch discarded results at compile time <a id="discarded-results"></a>
+
+A call such as `par.map(ids, this::load, options);` can return a failure that nobody
+reads. In a consumer build that already runs Error Prone, append these options
+inside its existing `-Xplugin:ErrorProne` argument.
+
+```text
+-Xep:CheckReturnValue:ERROR -XepOpt:CheckReturnValue:Packages=io.github.monadrome.parallelinscope
+```
+
+This opt-in check applies to the whole package, including `map`, `raceK` and `runAll`.
+Use `par.map(ids, this::load, options).orThrow();` for a batch of side effects when
+any failure should propagate. For partial results, inspect the returned snapshot.
+The check can catch a discarded call. Assigning the result to a variable still
+leaves handling it up to you.
+
+## Diagnose one batch <a id="batch-summary"></a>
+
+For a single `TaskBatchResult<?>` named `batch`, count cancellation reasons from the
+frozen results. A task can have a result even when its exit observation is missing.
+
+```java
+java.util.Map<CancellationReason.Kind, Integer> reasons =
+        new java.util.EnumMap<>(CancellationReason.Kind.class);
+for (ImmediateResult<?> result : batch.results()) {
+    CancellationReason reason = result.cancellationReason();
+    if (reason != null) reasons.merge(reason.kind(), 1, Integer::sum);
+}
+int unconfirmed = batch.unexitedExecutions().values().stream()
+        .mapToInt(Integer::intValue).sum();
+System.out.printf("%s tasks=%s cancellations=%s unconfirmed=%d%n",
+        batch.termination().kind(), batch.terminationKindCounts(), reasons, unconfirmed);
+```
+
+The cancellation breakdown is part of the task counts. Sum the exit counts because
+several executions can share a name. The sum describes what was unconfirmed at return.
+For a race, use the same loop over `race.results()`. A successful race can cancel
+losers with `QUORUM_REACHED`.
+
 ## Runtime metrics <a id="metrics"></a>
 
 Enable statistics once during application startup. Without Micrometer you can read
