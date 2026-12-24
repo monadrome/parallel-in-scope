@@ -21,8 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-@Tag("C-0128")
-class C0128CheckedGroupAggregateReadsContractTest {
+@Tag("C-0132")
+class C0132CheckedGroupAggregateReadsContractTest {
     private ExecutorService pool;
     private ParRuntime runtime;
     private Par par;

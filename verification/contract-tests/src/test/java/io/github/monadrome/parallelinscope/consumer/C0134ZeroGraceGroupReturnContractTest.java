@@ -24,8 +24,8 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-@Tag("C-0130")
-class C0130ZeroGraceGroupReturnContractTest {
+@Tag("C-0134")
+class C0134ZeroGraceGroupReturnContractTest {
     // CONTRACT-TDD-004: C-0204 and C-0205
     @Test
     void cancellationReturnsBeforeHeldWorkerExitsAndFreezesObservations() throws Exception {

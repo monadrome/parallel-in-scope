@@ -246,6 +246,19 @@ _RELEASE_060_CONTRACT_RENAMES = frozenset(
     )
 )
 
+# Renumber only the later tests that reused existing contract IDs. The filenames,
+# class names and tags must agree, so the moves cannot be byte-identical.
+# The same test methods run with their original bodies and assertions.
+_DUPLICATE_CONTRACT_ID_RENAMES = frozenset(
+    (path, "V1", path)
+    for path in (
+        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0127SkippedGroupTerminalFailureContractTest.java",
+        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0128CheckedGroupAggregateReadsContractTest.java",
+        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0129FrozenSingleMemberExitContractTest.java",
+        "verification/contract-tests/src/test/java/io/github/monadrome/parallelinscope/consumer/C0130ZeroGraceGroupReturnContractTest.java",
+    )
+)
+
 # Removal of per-unit enqueue refusal. The flag, its warning, adapter and submission
 # binding have no remaining contract. NestedSamePoolAdmissionTest covers buffering,
 # growth, abort and caller-runs with JDK queues. Inline and refill tests now verify
@@ -317,6 +330,7 @@ _INSPECTOR_TEST = f"{_CORE_TESTS}FutureInspectorTest.java"
 REVIEWED_EXCEPTIONS: frozenset[tuple[str, str, str]] = (
     _DEPENDENCY_REPORT_TEST_MOVES
     | _RELEASE_060_CONTRACT_RENAMES
+    | _DUPLICATE_CONTRACT_ID_RENAMES
     | _WORKFLOW_SEPARATION_EXCEPTIONS
     | _TASK_TYPE_REMOVAL_EXCEPTIONS
     | _SCOPE_TERMINATION_ACCUMULATOR_REMOVAL_EXCEPTIONS
