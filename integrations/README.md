@@ -25,6 +25,18 @@ mvn exec:java                                        # integrations.app.QuoteApp
 `QuoteApplication` 先对健康的模拟服务报价 12 个 SKU，然后让定价服务宕机：熔断器打开前报价失败，
 打开后定价降级为“不可用”。
 
+## 中止缓慢的 HTTP 响应 <a id="http-abort"></a>
+
+完成上面的两次安装后，在本目录运行 `mvn -Dtest=HttpCancellationTest test`。
+[HttpCancellationTest](src/test/java/integrations/http/HttpCancellationTest.java)
+启动本地回环服务器，暂不发送最后一个字节。客户端在连接前用 `Checkpoints.onCancellation`
+注册关闭套接字的动作。收到第一个字节后，让兄弟任务失败或让另一个副本赢得竞速。
+两个测试分别检查取消原因、中止回调、读取失败以及执行已退出。
+
+客户端还用剩余预算限制每次等待。套接字超时设为零会无限等待，所以不足一毫秒时直接放弃调用。
+如果客户端较短的读取超时先到，任务组将报告应用失败。
+竞速成功时清理仍未结束的示例见 [HTTP 指标测试](../e2e/README.md)。
+
 ## 用 Micrometer 统计返回结果
 
 使用 `QuoteConfiguration` 时，请由应用提供一个 `MeterRegistry` Bean。

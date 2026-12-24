@@ -25,6 +25,20 @@ mvn exec:java                                        # integrations.app.QuoteApp
 `QuoteApplication` quotes 12 SKUs against healthy simulated services, then takes pricing down:
 quotes fail until the breaker opens, then degrade to an unavailable price.
 
+## Abort a slow HTTP response <a id="http-abort"></a>
+
+After the two installs above, run `mvn -Dtest=HttpCancellationTest test` in this directory.
+[HttpCancellationTest](src/test/java/integrations/http/HttpCancellationTest.java) starts a
+loopback server and holds back the last byte. The client registers a socket close with
+`Checkpoints.onCancellation` before connecting. Once the first byte arrives, a sibling
+fails or another replica wins. Each test checks the cancellation reason, the abort callback,
+the failed read and confirmed execution exit separately.
+
+The client also caps each wait by the remaining budget and refuses a timeout below one
+millisecond because zero disables the socket timeout. When the client's shorter read timeout
+fires first, the group reports application failure. For a winner that returns before cleanup
+finishes, see the [HTTP metrics example](../e2e/README.en.md).
+
 ## Count returned results with Micrometer <a id="count-returned-results-with-micrometer"></a>
 
 Supply one application-owned `MeterRegistry` bean when importing `QuoteConfiguration`.

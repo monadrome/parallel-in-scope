@@ -72,10 +72,10 @@ mvn -B -ntp -f micrometer/pom.xml spotless:check clean install
 ```
 
 To reproduce the [`metrics-e2e` CI job](../.github/workflows/ci.yml), continue with
-the selected Spring integration tests and the HTTP and Prometheus checks.
+the selected Spring and cancellation tests and the HTTP and Prometheus checks.
 
 ```bash
-mvn -B -ntp -f integrations/pom.xml -Dtest=ParRuntimeMetricsTest,QuoteServiceTest clean test
+mvn -B -ntp -f integrations/pom.xml -Dtest=ParRuntimeMetricsTest,QuoteServiceTest,HttpCancellationTest clean test
 mvn -B -ntp -f e2e/pom.xml spotless:check clean test
 ```
 
