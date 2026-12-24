@@ -2,7 +2,9 @@ package integrations.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import integrations.spring.ParallelInScopeConfiguration;
 import io.github.monadrome.parallelinscope.Checkpoints;
+import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
 import io.github.monadrome.parallelinscope.TaskTermination;
@@ -141,8 +143,14 @@ class QuoteServiceTest {
         assertThat(successes(registry, "pis.scope.results", "quote")).isEqualTo(5);
         assertThat(successes(registry, "pis.task.results", "quotes")).isEqualTo(5);
         assertThat(successes(registry, "pis.task.results", "quote")).isEqualTo(15);
-        assertThat(context.getBean(ParRuntime.class).executorDependencyReport().cyclicComponents())
-                .isEmpty();
+
+        ExecutorDependencyReport report = context.getBean(ParRuntime.class).executorDependencyReport();
+        // A cycle check alone would miss unexpected acyclic dependencies.
+        assertThat(report.dependencies()).singleElement().satisfies(edge -> {
+            assertThat(edge.from()).containsExactly(ParallelInScopeConfiguration.QUOTES);
+            assertThat(edge.to()).containsExactly(ParallelInScopeConfiguration.DOWNSTREAM);
+        });
+        assertThat(report.cyclicComponents()).isEmpty();
     }
 
     @Test

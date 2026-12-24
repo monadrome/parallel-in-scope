@@ -120,9 +120,12 @@ A `SocketTimeoutException` stays a downstream failure.
 
 - `ParallelInScopeConfiguration` registers physical `ThreadPoolExecutor` beans. The sample
   submits directly to those pools, bypassing Spring's `TaskDecorator`.
-  Bodies that wait (the `quotes`
-  entry) and the work they wait for (the `downstream` entry) use separate pools, and
-  `QuoteServiceTest` asserts that `executorDependencyReport()` has no cycle.
+  The outer batch uses `quotes` and the inner groups use `downstream`.
+  [QuoteServiceTest](src/test/java/integrations/app/QuoteServiceTest.java) requires exactly
+  one observed dependency, `quotes → downstream`. Checking only for cycles would miss
+  an unexpected call to a third pool. Exercise every relevant path in a fresh runtime
+  because the report accumulates selected executors across requests. An edge alone
+  cannot establish that a thread blocked.
 - Shutdown order: `ParRuntimeLifecycle` (a `SmartLifecycle`, phase `DEFAULT_PHASE - 4096`) closes the
   runtime and calls `awaitQuiescence` during the stop phase, before Spring destroys any bean. Bodies
   can still use clients and pools while they finish. The executor beans are shut down afterwards by
