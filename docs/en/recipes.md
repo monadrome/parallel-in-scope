@@ -128,6 +128,8 @@ The read timeout bounds each wait. A full response or a blocking close may outla
 even after fail-fast, `cancelOn` or a decided race. For earlier cancellation, register the
 [resource to abort](reference/cooperative-cancellation.md#on-cancellation).
 
+Run the [loopback HTTP test](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md#http-abort) to compare a read timeout with cancellation during a response.
+
 ## Runtime metrics <a id="metrics"></a>
 
 Enable statistics once during application startup. Without Micrometer you can read

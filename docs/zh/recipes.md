@@ -116,6 +116,8 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 读取超时只限制单次等待。即便触发快速失败、`cancelOn` 或竞速结束，读完整个响应或关闭资源仍可能超出清理预算。
 若需尽早终止，见[登记可中止的资源](reference/cooperative-cancellation.md#on-cancellation)。
 
+运行[回环 HTTP 测试](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md#http-abort)，比较读取超时和接收响应期间取消的结果。
+
 ## 运行时指标 <a id="metrics"></a>
 
 在应用启动时启用统计。即使没有 Micrometer，也可以直接读取
