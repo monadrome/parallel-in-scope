@@ -30,7 +30,9 @@ mvn exec:java                                        # integrations.app.QuoteApp
 完成上面的两次安装后，在本目录运行 `mvn -Dtest=HttpCancellationTest test`。
 [HttpCancellationTest](src/test/java/integrations/http/HttpCancellationTest.java)
 启动本地回环服务器，暂不发送最后一个字节。客户端在连接前用 `Checkpoints.onCancellation`
-注册关闭套接字的动作。收到第一个字节后，让兄弟任务失败或让另一个副本赢得竞速。
+注册关闭套接字的动作。收到第一个字节后，另一个任务会等到在工作线程的调用栈上看到
+`InputStreamReader.read`，再触发失败或赢得竞速。运行测试的 JVM 需要提供这个栈帧。
+客户端本身无需检查调用栈。
 两个测试分别检查取消原因、中止回调、读取失败以及执行已退出。
 
 客户端还用剩余预算限制每次等待。套接字超时设为零会无限等待，所以不足一毫秒时直接放弃调用。

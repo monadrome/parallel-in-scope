@@ -30,8 +30,10 @@ quotes fail until the breaker opens, then degrade to an unavailable price.
 After the two installs above, run `mvn -Dtest=HttpCancellationTest test` in this directory.
 [HttpCancellationTest](src/test/java/integrations/http/HttpCancellationTest.java) starts a
 loopback server and holds back the last byte. The client registers a socket close with
-`Checkpoints.onCancellation` before connecting. Once the first byte arrives, a sibling
-fails or another replica wins. Each test checks the cancellation reason, the abort callback,
+`Checkpoints.onCancellation` before connecting. After the first byte, the other task waits until
+it sees `InputStreamReader.read` on the worker's stack. Then it fails or wins the race.
+This test requires a JVM that exposes that frame. The client itself needs no stack inspection.
+Each test checks the cancellation reason, the abort callback,
 the failed read and confirmed execution exit separately.
 
 The client also caps each wait by the remaining budget and refuses a timeout below one
