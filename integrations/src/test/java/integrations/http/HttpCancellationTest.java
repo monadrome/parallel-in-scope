@@ -47,6 +47,8 @@ class HttpCancellationTest {
     private final CountDownLatch releaseServer = new CountDownLatch(1);
     private final CountDownLatch closedByAbort = new CountDownLatch(1);
     private final AtomicReference<IOException> readFailure = new AtomicReference<>();
+
+    // The test starts the server before submitting fetch, so the worker sees the initialized server.
     private HttpServer server;
 
     @AfterEach
