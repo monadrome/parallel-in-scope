@@ -1,6 +1,7 @@
 package integrations.http;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
+import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,7 +44,7 @@ class HttpCancellationTest {
     private final ParRuntime runtime =
             ParRuntime.builder().register(IO, workers).build();
     private final Par io = runtime.par(IO);
-    private final CountDownLatch readingBody = new CountDownLatch(1);
+    private final AtomicReference<Thread> bodyReader = new AtomicReference<>();
     private final CountDownLatch releaseServer = new CountDownLatch(1);
     private final CountDownLatch closedByAbort = new CountDownLatch(1);
     private final AtomicReference<IOException> readFailure = new AtomicReference<>();
@@ -75,7 +76,7 @@ class HttpCancellationTest {
         TaskGroupResult<Void> group = runtime.group("request", REQUEST_TIMEOUT)
                 .par(slow, io, TaskOptions.inheritTimeout(), () -> fetch(CLIENT_LIMIT))
                 .par(TaskKey.named("sibling"), io, () -> {
-                    awaitBody();
+                    awaitPendingRead();
                     throw failure;
                 })
                 .runAll();
@@ -97,7 +98,7 @@ class HttpCancellationTest {
                     if (replica.equals("slow")) {
                         return fetch(CLIENT_LIMIT);
                     }
-                    awaitBody();
+                    awaitPendingRead();
                     return 42;
                 },
                 BatchOptions.timeout("replicas", REQUEST_TIMEOUT).parallelism(2));
@@ -159,7 +160,7 @@ class HttpCancellationTest {
             // Only shorten the timeout once the first byte has arrived. Setup time is independent.
             int remaining = timeoutMillis(Checkpoints.remaining().orElse(CLIENT_LIMIT));
             socket.setSoTimeout(Math.min(remaining, timeoutMillis(bodyLimit)));
-            readingBody.countDown();
+            bodyReader.set(Thread.currentThread());
             try {
                 return response.read();
             } catch (IOException failure) {
@@ -187,8 +188,21 @@ class HttpCancellationTest {
         server.start();
     }
 
-    private void awaitBody() {
-        assertThat(Checkpoints.checkAwait(readingBody, 5, SECONDS)).isTrue();
+    private void awaitPendingRead() {
+        // Publishing the reader alone would allow cancellation before the second read starts.
+        // Observe entry through a public Java frame, independent of the VM's socket implementation.
+        long deadline = System.nanoTime() + SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            Thread reader = bodyReader.get();
+            if (reader != null
+                    && Arrays.stream(reader.getStackTrace())
+                            .anyMatch(frame -> frame.getClassName().equals(InputStreamReader.class.getName())
+                                    && frame.getMethodName().equals("read"))) {
+                return;
+            }
+            Checkpoints.checkSleep(1, MILLISECONDS);
+        }
+        throw new AssertionError("no pending HTTP body read observed");
     }
 
     private void assertReadAborted() throws InterruptedException {
