@@ -159,6 +159,9 @@ jobs:
       - name: Build and test library on build JDK ${{ matrix.java-version }}
         run: mvn -B -ntp clean install
 
+      - name: Check the consumer upgrade from 0.6.0
+        run: python3 scripts/check-consumer-migration.py
+
       - name: Verify library bytecode targets Java 8
         run: python3 scripts/check-java-bytecode.py core/target/classes --release 8
 
