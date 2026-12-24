@@ -36,9 +36,12 @@ This test requires a JVM that exposes that frame. The client itself needs no sta
 Each test checks the cancellation reason, the abort callback,
 the failed read and confirmed execution exit separately.
 
-The client also caps each wait by the remaining budget and refuses a timeout below one
-millisecond because zero disables the socket timeout. When the client's shorter read timeout
-fires first, the group reports application failure. For a winner that returns before cleanup
+The client samples the remaining budget before connecting, before reading the headers
+and after receiving the first byte of the body. It refuses a timeout below one millisecond
+because zero disables the socket timeout. Each socket read uses the last configured timeout.
+Slow headers can span several reads, so the scope deadline may trigger cancellation first.
+When the shorter client timeout fires first, the group reports application failure.
+For a winner that returns before cleanup
 finishes, see the [HTTP metrics example](../e2e/README.en.md).
 
 ## Count returned results with Micrometer <a id="count-returned-results-with-micrometer"></a>
