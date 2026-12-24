@@ -26,8 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-@Tag("C-0129")
-class C0129FrozenSingleMemberExitContractTest {
+@Tag("C-0133")
+class C0133FrozenSingleMemberExitContractTest {
     private ExecutorService pool;
     private ParRuntime runtime;
     private Par par;

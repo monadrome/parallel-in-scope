@@ -24,8 +24,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-@Tag("C-0127")
-class C0127SkippedGroupTerminalFailureContractTest {
+@Tag("C-0131")
+class C0131SkippedGroupTerminalFailureContractTest {
     private ExecutorService pool;
     private ParRuntime runtime;
     private Par par;
