@@ -51,6 +51,14 @@
 
 ### Breaking changes
 
+- To try the upgrade on a single-worker pool, compare the
+  [0.6.0 caller](verification/consumer-migration/Before.java) and
+  [updated caller](verification/consumer-migration/After.java).
+  Run `mvn -B -ntp -Dmaven.test.skip=true -Dmaven.javadoc.skip=true clean install` on JDK 25,
+  then `python3 scripts/check-consumer-migration.py` from this checkout. Maven resolves 0.6.0
+  and reads the installed development build offline. The old source must fail to compile
+  against the new API. Both matching versions must reject the nested submission while
+  the only worker is busy. The new pool applies direct handoff to every submission.
 - Rename `ImmediateResult.failure()` to `throwable()`. Update calls and
   `ImmediateResult::failure` references to `throwable()` and `ImmediateResult::throwable`,
   then recompile. Both failure and cancellation carry a throwable. To count only failures,
