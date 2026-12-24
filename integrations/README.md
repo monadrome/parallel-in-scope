@@ -100,7 +100,10 @@ fail-fast、截止时间、`cancelOn` 会中断运行中的任务体，任务体
 
 - `ParallelInScopeConfiguration` 注册物理 `ThreadPoolExecutor` Bean。示例直接把任务交给这些线程池，
   因此任务不会经过 Spring 的 `TaskDecorator`。会等待的任务体（`quotes` 入口）和被等待的工作
-  （`downstream` 入口）使用不同线程池，`QuoteServiceTest` 断言 `executorDependencyReport()` 中没有环。
+  （`downstream` 入口）使用不同线程池。
+  [QuoteServiceTest](src/test/java/integrations/app/QuoteServiceTest.java) 要求观测到的依赖只有
+  `quotes → downstream`。只检查环会漏掉意外调用第三个线程池的情况。
+  报告会累积多次请求选择的执行器，测试时应新建运行时并覆盖关心的调用路径。单条依赖无法证明线程发生了阻塞。
 - 关闭顺序：`ParRuntimeLifecycle`（`SmartLifecycle`，phase 为 `DEFAULT_PHASE - 4096`）在 stop 阶段关闭运行时并
   `awaitQuiescence`，此时 Spring 还没有销毁任何 Bean，任务体结束前仍可使用客户端和线程池。之后线程池 Bean 通过 `destroyMethod`
   关闭。Boot 的 Web 服务器优雅关闭更早停止，请求会先停止进入。
