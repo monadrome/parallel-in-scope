@@ -339,8 +339,12 @@ class ParMapAndCombineTest {
             assertThat(result.unexitedExecutions()).containsEntry("prices", 1);
         } finally {
             release.countDown();
-            caller.shutdownNow();
-            worker.shutdownNow();
+            // On an early test failure the combine may still be queued. Drain it so the
+            // caller can finish even though the manual clock will no longer advance.
+            caller.shutdown();
+            worker.shutdown();
+            assertThat(caller.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(worker.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
         }
     }
 
