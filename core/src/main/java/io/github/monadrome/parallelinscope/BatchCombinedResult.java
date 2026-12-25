@@ -110,7 +110,7 @@ public final class BatchCombinedResult<E, C> {
      *
      * @return the terminal value, possibly {@code null} on a null combine result
      * @throws CompletionException wrapping the selected failure when it is checked
-     * @throws CancellationException when the run did not succeed and no task recorded a failure
+     * @throws CancellationException when an element or the combine was cancelled and no task failed
      */
     public @Nullable C terminalValueOrThrow() {
         orThrow();
@@ -122,14 +122,16 @@ public final class BatchCombinedResult<E, C> {
     }
 
     /**
-     * Returns this result on success. The first recorded element failure in input order
+     * Returns this result when every element and the combine succeeded, even if the caller
+     * cancelled the scope before those successes reached it. Check {@link #termination()} for
+     * the scope outcome. The first recorded element failure in input order
      * takes precedence, followed by a recorded combine failure. Either takes precedence
      * over cancellation, including a request cancelled while the combine ran. Unchecked
      * failures are rethrown as-is.
      *
      * @return this result
      * @throws CompletionException wrapping the recorded failure when it is checked
-     * @throws CancellationException when the run did not succeed and no task recorded a failure
+     * @throws CancellationException when an element or the combine was cancelled and no task failed
      */
     @CanIgnoreReturnValue
     public BatchCombinedResult<E, C> orThrow() {
