@@ -51,6 +51,8 @@ the terminal outside the cancellation set.
   the batch timer) MUST escalate to the batch token, as a group member's does
   ([group deadline](task-group-cancellation.md#group-deadline)); otherwise the combine's
   acknowledgement settles as a user failure.
+  For example, if mapping consumes 80 ms of a 100 ms budget, the combine starts
+  with 20 ms left. Time spent queued for the combine also counts against that budget.
 - MUST: the sliding-window cap, closeGrace bounded cleanup, and execution-exit tracking cover
   both elements and the combine (tracker slots N+1); the frozen result keeps the elements'
   `TaskBatchResult`, the combine's `ImmediateResult`, the combine's terminal observation, and
