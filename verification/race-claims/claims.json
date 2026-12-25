@@ -424,6 +424,22 @@
       "note": "With the skip moved before the success count, the last successful member reads one success too few and cancels the combine."
     },
     {
+      "id": "batch-combine-inline-after-bind",
+      "protocol": "Par.PreparedCombine",
+      "claim": "When an inline combine finishes successfully, cancellation after its command returns cannot undo success. The final mapper must notify bind before triggering the inline handoff.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+      "mutations": [
+        {
+          "find": "            CancellationToken.allSettled(views).addListener(this::elementsSettled, MoreExecutors.directExecutor());\n",
+          "replace": "            CancellationToken.allSettled(outcomes).addListener(this::elementsSettled, MoreExecutors.directExecutor());\n"
+        }
+      ],
+      "tests": "BatchCombineCancellationTest#cancellationAfterInlineCombineReturnsCannotUndoSuccess",
+      "expect": "failure",
+      "note": "The direct executor completes the cancellation signal after the terminal command returns. An inline handoff inside pin publication delays the mapper bind listener. The token still accepts cancellation and incorrectly records a cancelled scope under both policies."
+    },
+    {
       "id": "batch-combine-cancel-before-handoff",
       "protocol": "Par.PreparedCombine",
       "claim": "A batch cancellation already committed when the last mapper succeeds prevents combine submission even if the bound combine future has yet to be cancelled.",
@@ -442,7 +458,7 @@
     {
       "id": "await-all-batch-combine-skip",
       "protocol": "Par.PreparedCombine",
-      "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled, the listener on the pinned outcomes submits the combine when all succeeded and otherwise commits FAIL_FAST on the batch token, cancelling the never-submitted combine as ABORTED_BY_FAIL_FAST; without the commit the combine would stay pending until the batch deadline.",
+      "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled, the listener on the element views submits the combine when every pinned outcome succeeded and cancellation has not committed and otherwise commits FAIL_FAST on the batch token, cancelling the never-submitted combine as ABORTED_BY_FAIL_FAST; without the commit the combine would stay pending until the batch deadline.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
