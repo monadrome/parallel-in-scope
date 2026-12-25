@@ -9,6 +9,7 @@ import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import io.github.monadrome.parallelinscope.BatchCombinedResult;
 import io.github.monadrome.parallelinscope.BatchOptions;
+import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.Checkpoints;
 import io.github.monadrome.parallelinscope.FailureCause;
 import io.github.monadrome.parallelinscope.ImmediateResult;
@@ -22,6 +23,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,7 @@ class C0135RecordedMapperFailurePrecedenceContractTest {
         SettableFuture<Void> signal = SettableFuture.create();
         IllegalStateException failure = new IllegalStateException("mapper failure");
         AtomicInteger failedIndex = new AtomicInteger(-1);
+        AtomicBoolean completedByMapper = new AtomicBoolean();
         AtomicInteger combines = new AtomicInteger();
         ExecutorService executor = MoreExecutors.newDirectExecutorService();
         try (ParRuntime runtime = ParRuntime.builder().register(id, executor).build()) {
@@ -49,7 +52,8 @@ class C0135RecordedMapperFailurePrecedenceContractTest {
                                 if (failedIndex.compareAndSet(-1, index)) {
                                     throw failure;
                                 }
-                                signal.setException(new IllegalArgumentException("caller signal"));
+                                completedByMapper.set(
+                                        signal.setException(new IllegalArgumentException("caller signal")));
                                 Checkpoints.checkpoint();
                                 return index;
                             },
@@ -59,6 +63,7 @@ class C0135RecordedMapperFailurePrecedenceContractTest {
                                 combines.incrementAndGet();
                                 return values.size();
                             });
+            assertTrue(completedByMapper.get());
             assertTrue(signal.isDone());
             assertEquals(0, combines.get());
             assertEquals(2, result.batchResult().results().size());
@@ -75,6 +80,12 @@ class C0135RecordedMapperFailurePrecedenceContractTest {
             assertEquals(
                     TaskTermination.Kind.CANCELLED,
                     result.terminalResult().termination().kind());
+            assertEquals(
+                    CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE,
+                    cancelled.cancellationReason().kind());
+            assertEquals(
+                    CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE,
+                    result.terminalResult().cancellationReason().kind());
             assertEquals(ScopeTermination.Kind.FAILED, result.termination().kind());
             assertSame(failure, result.termination().failure());
             assertEquals(
