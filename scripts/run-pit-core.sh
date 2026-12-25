@@ -110,7 +110,7 @@ batch_classes() {
       printf '%s' "$package.TaskGroup*,$package.GroupDraft*,$package.GroupStart*,$package.GroupStep*,$package.GroupValues*,$package.CombinedGroupStep*,$package.Combiner*,$package.TaskBatch*,$package.BatchCombinedResult*,$package.BatchRaceResult*,$package.QuorumRace*,$package.MultiTaskContext*,$package.Checkpoints*,$package.CancellationHooks*,$package.Announcements*,$package.AdoptedSource*"
       ;;
     D)
-      printf '%s' "$package.Par,$package.ParRuntime*,$package.ScopeTiming,$package.SlidingWindowSubmitter*,$package.TaskSubmissions*,$package.SubmissionException*"
+      printf '%s' "$package.Par,$package.Par\$*,$package.ParRuntime*,$package.ScopeTiming,$package.SlidingWindowSubmitter*,$package.TaskSubmissions*,$package.SubmissionException*"
       ;;
     E)
       printf '%s' "$package.Task,$package.ContextExecutors*,$package.TaskExecutionContext*,$package.ScopedCallable*,$package.ExecutorRuntime*,$package.ExecutorDependencyGraph*"

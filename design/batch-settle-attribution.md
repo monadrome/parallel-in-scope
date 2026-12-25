@@ -73,7 +73,7 @@ has already settled. The listener publishes the classification into a
 have no pin.
 
 Batch elements and the terminal combine get their views before bind
-(`SlidingWindowSubmitter.viewsFor`, the terminal view of `Par.executeCombined`); Guava
+(`SlidingWindowSubmitter.viewsFor`, the terminal view of `Par.PreparedCombine`); Guava
 `AbstractFuture` runs a settled future's listeners in registration order — the group's
 `memberCompleted` relies on the same premise.
 
