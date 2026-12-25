@@ -120,6 +120,11 @@ TaskBatchResult<Price> elements = run.batchResult();
 Report report = run.terminalValueOrThrow();
 ```
 
+If a cancellation hook closes a response and the mapper returns partial data,
+the cancelled element prevents the report from running under either join policy.
+If the report itself records a failure during request cancellation, `run.termination()`
+reports that failure and `elements.valuesOrThrow()` still returns the prices.
+
 Check the combined result even if every price arrived. The report can still
 time out or fail with `SUBMISSION_REJECTED`. The [pool diagnostics](reference/diagnostics.md#executor-registration)
 explain how cancellation can win during handoff.

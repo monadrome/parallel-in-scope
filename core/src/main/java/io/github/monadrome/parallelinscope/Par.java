@@ -3,8 +3,8 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 
+import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
-import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -16,7 +16,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -371,60 +370,44 @@ public final class Par {
             }
         });
         runtime.executorDependencies().record(unit.parentExecutor(), unit.executor(), terminalUnit.executor());
-        TaskExecutionContext terminalContext =
-                new TaskExecutionContext(terminalUnit, 0, System.nanoTime(), executionExit.register(terminalUnit));
-        ExecutionPhaseHintFuture<C> terminalFuture =
-                TaskSubmissions.prepare(terminalContext, () -> combiner.apply(settledValues(tasks)));
-        if (combinePar.executorRuntime().threadPoolBacked()) {
-            terminalFuture.forbidInlineExecution();
-        }
-        Task<C> terminalView = Task.of(unit.name(), unit.cancellationToken(), terminalFuture);
         SlidingWindowSubmitter<R> submitter = new SlidingWindowSubmitter<>(
                 executorRuntime.submissionExecutor(),
                 unit,
                 executionExit,
                 options.closeGrace().orElse(null));
         ImmutableList<Task<R>> views = submitter.viewsFor(tasks);
+        ImmutableList<ListenableFuture<TaskTermination<R>>> outcomes =
+                views.stream().map(Task::terminationFuture).collect(toImmutableList());
+        TaskExecutionContext terminalContext =
+                new TaskExecutionContext(terminalUnit, 0, System.nanoTime(), executionExit.register(terminalUnit));
+        ExecutionPhaseHintFuture<C> terminalFuture =
+                TaskSubmissions.prepare(terminalContext, () -> combiner.apply(settledValues(outcomes)));
+        if (combinePar.executorRuntime().threadPoolBacked()) {
+            terminalFuture.forbidInlineExecution();
+        }
+        Task<C> terminalView = Task.of(unit.name(), batchToken, terminalFuture);
         SettableFuture<Object> submitCanceller = SettableFuture.create();
         List<ListenableFuture<?>> bound = new ArrayList<>(views.size() + 1);
         bound.addAll(views);
         bound.add(terminalView);
-        ListenableFuture<?> completion = bindAll(unit.cancellationToken(), options, bound, submitCanceller);
+        ListenableFuture<?> completion = bindAll(batchToken, options, bound, submitCanceller);
         AtomicBoolean terminalSubmitted = new AtomicBoolean();
-        Runnable submitTerminal = () -> {
-            if (terminalSubmitted.compareAndSet(false, true) && !terminalFuture.isDone()) {
-                terminalFuture.submitPrepared(combinePar.executorRuntime().submissionExecutor());
-            }
-        };
-        if (options.joinPolicy() == JoinPolicy.AWAIT_ALL) {
-            /* Nothing else settles the combine under await-all: once every element has settled, a
-             * non-success skips it by committing fail-fast on the batch token, which cancels the only
-             * future still bound to it. Wait for settlement without asking Guava to log failures. */
-            CancellationToken.allSettled(views)
-                    .addListener(
-                            () -> {
-                                if (allSucceeded(views)) {
-                                    submitTerminal.run();
-                                } else {
-                                    unit.cancellationToken().failFastCancel();
-                                }
-                            },
-                            MoreExecutors.directExecutor());
-        } else {
-            // Under fail-fast the first non-success already cancelled the combine through the token.
-            Futures.addCallback(
-                    CancellationToken.failFastOutcome(views),
-                    new FutureCallback<List<R>>() {
-                        @Override
-                        public void onSuccess(@Nullable List<R> values) {
-                            submitTerminal.run();
-                        }
-
-                        @Override
-                        public void onFailure(Throwable failure) {}
-                    },
-                    MoreExecutors.directExecutor());
-        }
+        // Only the elements decide readiness. The terminal is already bound for cancellation.
+        CancellationToken.allSettled(outcomes)
+                .addListener(
+                        () -> {
+                            if (!allSucceeded(outcomes)) {
+                                // Fail-fast already has a cancellation path through bind. Await-all needs this
+                                // last settlement to cancel the unsubmitted terminal. A prior commit wins.
+                                batchToken.failFastCancel();
+                            } else if (terminalSubmitted.compareAndSet(false, true)
+                                    && !terminalFuture.isDone()
+                                    && batchToken.state() == CancellationToken.State.RUNNING) {
+                                terminalFuture.submitPrepared(
+                                        combinePar.executorRuntime().submissionExecutor());
+                            }
+                        },
+                        MoreExecutors.directExecutor());
         runtime.trackAdmission(completion, executionExit);
         TaskBatch<R> batch = submitter.submitAll(tasks, views);
         submitCanceller.setFuture(batch.submitCanceller());
@@ -453,26 +436,29 @@ public final class Par {
         }
     }
 
-    /** Whether every future is done and succeeded; callers pass only settled futures. */
-    private static boolean allSucceeded(List<? extends ListenableFuture<?>> futures) {
-        for (ListenableFuture<?> future : futures) {
+    /** An abort can turn a normally returned value into a logical cancellation. */
+    private static <R> boolean allSucceeded(List<ListenableFuture<TaskTermination<R>>> outcomes) {
+        for (ListenableFuture<TaskTermination<R>> outcome : outcomes) {
             try {
-                Futures.getDone(future);
-            } catch (ExecutionException | CancellationException notSuccessful) {
+                if (!Verify.verifyNotNull(Futures.getDone(outcome)).successful()) {
+                    return false;
+                }
+            } catch (ExecutionException brokenPin) {
+                // Skip the terminal so that freezing can surface the broken attribution.
                 return false;
             }
         }
         return true;
     }
 
-    /** Reads every element's successful value in input order; the success gate settled them all. */
-    private static <R> List<@Nullable R> settledValues(List<? extends ExecutionPhaseHintFuture<R>> tasks) {
-        List<@Nullable R> values = new ArrayList<>(tasks.size());
-        for (int index = 0; index < tasks.size(); index++) {
+    /** Collects the values on the combine executor from the same successful outcomes. */
+    private static <R> List<@Nullable R> settledValues(List<ListenableFuture<TaskTermination<R>>> outcomes) {
+        List<@Nullable R> values = new ArrayList<>(outcomes.size());
+        for (ListenableFuture<TaskTermination<R>> outcome : outcomes) {
             try {
-                values.add(Futures.getDone(tasks.get(index)));
+                values.add(Verify.verifyNotNull(Futures.getDone(outcome)).value());
             } catch (ExecutionException impossible) {
-                throw new IllegalStateException("element " + index + " has not completed successfully", impossible);
+                throw new AssertionError("successful element attribution cannot fail", impossible);
             }
         }
         return values;
