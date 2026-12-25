@@ -4,14 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
+import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -22,6 +26,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * {@code Par.mapAndCombine}: a finite batch with one prepared terminal combine. The combine shares
@@ -271,6 +277,70 @@ class ParMapAndCombineTest {
             assertThat(result.terminalValueOrThrow()).isEqualTo("[30, 10, 20]");
         } finally {
             executor.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(JoinPolicy.class)
+    void runningCombineUsesOnlyTheBudgetLeftByMapping(JoinPolicy policy) throws Exception {
+        ManualClock clock = new ManualClock();
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        SettableFuture<Duration> remainingAtEntry = SettableFuture.create();
+        CountDownLatch interrupted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            runtime = ParRuntime.builder()
+                    .register(ParId.of("worker"), worker)
+                    .ticker(clock.ticker())
+                    .timeoutScheduler(clock.scheduler())
+                    .build();
+            Par par = runtime.par(ParId.of("worker"));
+            BatchOptions options = BatchOptions.timeout("prices", Duration.ofMillis(100))
+                    .joinPolicy(policy)
+                    .closeGrace(Duration.ZERO);
+            Future<BatchCombinedResult<Integer, Integer>> call = caller.submit(() -> par.mapAndCombine(
+                    List.of(7),
+                    price -> {
+                        clock.advance(Duration.ofMillis(80));
+                        return price;
+                    },
+                    options,
+                    par,
+                    prices -> {
+                        remainingAtEntry.set(Checkpoints.remaining().orElseThrow());
+                        try {
+                            release.await(30, TimeUnit.SECONDS);
+                        } catch (InterruptedException deadline) {
+                            interrupted.countDown();
+                            // Keep the execution alive until the caller has inspected the frozen result.
+                            if (!Uninterruptibles.awaitUninterruptibly(release, 30, TimeUnit.SECONDS)) {
+                                throw new AssertionError("caller did not release the combine");
+                            }
+                        }
+                        return 42;
+                    }));
+
+            assertThat(remainingAtEntry.get(10, TimeUnit.SECONDS)).isEqualTo(Duration.ofMillis(20));
+            clock.advance(Duration.ofMillis(19));
+            assertThat(clock.pendingHandles()).isOne();
+            assertThat(call.isDone()).isFalse();
+            assertThat(interrupted.getCount()).isOne();
+
+            clock.advance(Duration.ofMillis(1));
+            assertThat(interrupted.await(10, TimeUnit.SECONDS)).isTrue();
+            BatchCombinedResult<Integer, Integer> result = call.get(10, TimeUnit.SECONDS);
+            TerminationAssertions.assertScopeCancelled(result.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            TerminationAssertions.assertCancelled(
+                    result.terminalResult().termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+            assertThat(result.batchResult().valuesOrThrow()).containsExactly(7);
+            assertThatThrownBy(result::terminalValueOrThrow).isInstanceOf(CancellationException.class);
+            assertThat(result.executionExitConfirmed()).isFalse();
+            assertThat(result.unexitedExecutions()).containsEntry("prices", 1);
+        } finally {
+            release.countDown();
+            caller.shutdownNow();
+            worker.shutdownNow();
         }
     }
 
