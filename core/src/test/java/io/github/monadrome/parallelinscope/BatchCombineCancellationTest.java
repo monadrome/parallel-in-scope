@@ -179,13 +179,16 @@ class BatchCombineCancellationTest {
     }
 
     @Test
-    void lingeringMapperReleasesOtherInputsAfterCancellation() {
+    void lingeringMapperReleasesOtherInputsAfterCancellation() throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         CountDownLatch release = new CountDownLatch(1);
         try (ParRuntime local =
                 ParRuntime.builder().register(ParId.of("pool"), pool).build()) {
             try {
-                WeakReference<byte[]> first = cancelDuringSecondMapper(local.par(ParId.of("pool")), release);
+                // Keep control of release even if a regression strands the synchronous caller.
+                WeakReference<byte[]> first = canceller
+                        .submit(() -> cancelDuringSecondMapper(local.par(ParId.of("pool")), release))
+                        .get(10, TimeUnit.SECONDS);
                 Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> {
                     System.gc();
                     return first.get() == null;
