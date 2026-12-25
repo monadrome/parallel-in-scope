@@ -8,6 +8,11 @@ the batch combine's mechanism invariants.
 
 ## Lifecycle invariants
 
+`Par.PreparedBatch` owns element preparation and window startup for both `map` and
+`mapAndCombine`. The optional `PreparedCombine` owns the handoff after the elements
+settle. Reusing a completed `map` would close the budget before assembly and leave
+the terminal outside the cancellation set.
+
 - MUST: the combine task is prepared in the same admission as all elements (token,
   TaskExecutionContext, and TTL capture all complete on the calling thread), and bound before
   submission; no lazy preparation.

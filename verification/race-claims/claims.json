@@ -425,13 +425,13 @@
     },
     {
       "id": "await-all-batch-combine-skip",
-      "protocol": "Par executeCombined",
+      "protocol": "Par.PreparedCombine",
       "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled, the listener on the pinned outcomes submits the combine when all succeeded and otherwise commits FAIL_FAST on the batch token, cancelling the never-submitted combine as ABORTED_BY_FAIL_FAST; without the commit the combine would stay pending until the batch deadline.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
         {
-          "find": "                                batchToken.failFastCancel();\n",
+          "find": "                batchToken.failFastCancel();\n",
           "replace": ""
         }
       ],

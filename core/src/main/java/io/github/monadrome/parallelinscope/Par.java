@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -189,8 +190,12 @@ public final class Par {
             throw emptyCombineInput();
         }
         MultiTaskContext unit = admitUnit(options.spec(), elements.size(), parent);
-        return executeCombined(
-                elements, item -> () -> function.apply(item), unit, options, combinePar, combiner, timing);
+        PreparedBatch<R> batch = prepareBatch(elements, function, unit, options, true);
+        if (batch == null) {
+            throw emptyCombineInput();
+        }
+        PreparedCombine<R, C> terminal = batch.prepareCombine(combinePar, combiner);
+        return batch.start(terminal).finishCombined(terminal.view, timing);
     }
 
     private static IllegalArgumentException emptyCombineInput() {
@@ -329,89 +334,169 @@ public final class Par {
                 .executor(this));
     }
 
-    /**
-     * Executes the batch and its terminal combine under one execution and cleanup budget. The
-     * combine is submitted only after every element succeeds; the returned snapshot covers both the
-     * elements and the combine.
-     */
-    private <T, R, C> BatchCombinedResult<R, C> executeCombined(
+    /** Takes the input snapshot inside admission, before installing request cancellation. */
+    private <T, R> @Nullable PreparedBatch<R> prepareBatch(
             Collection<T> elements,
-            Function<T, Callable<R>> callableMapper,
+            Function<? super T, ? extends @Nullable R> function,
             MultiTaskContext admission,
             BatchOptions options,
-            Par combinePar,
-            Combiner<List<@Nullable R>, C> combiner,
-            @Nullable ScopeTiming timing) {
+            boolean withCombine) {
         ImmutableList<T> list = snapshotInputs(elements, admission);
         if (list.isEmpty()) {
             admission.cancellationToken().cancel();
-            throw emptyCombineInput();
+            return null;
         }
         MultiTaskContext unit = admission.forSnapshot(list.size());
-        ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + 1);
-        List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
-                .mapToObj(index -> TaskSubmissions.prepare(
-                        new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
-                        callableMapper.apply(list.get(index))))
-                .collect(toImmutableList());
-        MultiTaskContext terminalUnit =
-                MultiTaskContext.resolve(MultiTaskContext.resolution(new UnitSpec(unit.name(), 1, null), 1)
-                        .structuralParent(unit)
-                        .cancellationParent(unit.cancellationToken())
-                        .deadlineCeilingNanos(unit.deadlineNanos())
-                        .executor(combinePar));
-        /* The combine's token has no bind of its own, so a TIMEOUT it commits itself (a checkpoint
-         * reaching the shared deadline before the batch timer) must reach the batch token, which is
-         * the one that cancels the combine and attributes it; a group member escalates the same way. */
-        CancellationToken batchToken = unit.cancellationToken();
-        terminalUnit.cancellationToken().addStateListener(state -> {
-            if (state == CancellationToken.State.TIMEOUT) {
-                batchToken.timeoutCancel();
-            }
-        });
-        runtime.executorDependencies().record(unit.parentExecutor(), unit.executor(), terminalUnit.executor());
-        SlidingWindowSubmitter<R> submitter = new SlidingWindowSubmitter<>(
-                executorRuntime.submissionExecutor(),
-                unit,
-                executionExit,
-                options.closeGrace().orElse(null));
-        ImmutableList<Task<R>> views = submitter.viewsFor(tasks);
-        ImmutableList<ListenableFuture<TaskTermination<R>>> outcomes =
-                views.stream().map(Task::terminationFuture).collect(toImmutableList());
-        TaskExecutionContext terminalContext =
-                new TaskExecutionContext(terminalUnit, 0, System.nanoTime(), executionExit.register(terminalUnit));
-        ExecutionPhaseHintFuture<C> terminalFuture =
-                TaskSubmissions.prepare(terminalContext, () -> combiner.apply(settledValues(outcomes)));
-        if (combinePar.executorRuntime().threadPoolBacked()) {
-            terminalFuture.forbidInlineExecution();
+        if (!withCombine) {
+            runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         }
-        Task<C> terminalView = Task.of(unit.name(), batchToken, terminalFuture);
-        SettableFuture<Object> submitCanceller = SettableFuture.create();
-        List<ListenableFuture<?>> bound = new ArrayList<>(views.size() + 1);
-        bound.addAll(views);
-        bound.add(terminalView);
-        ListenableFuture<?> completion = bindAll(batchToken, options, bound, submitCanceller);
-        AtomicBoolean terminalSubmitted = new AtomicBoolean();
-        // Only the elements decide readiness. The terminal is already bound for cancellation.
-        CancellationToken.allSettled(outcomes)
-                .addListener(
-                        () -> {
-                            if (!allSucceeded(outcomes)) {
-                                // Fail-fast already has a cancellation path through bind. Await-all needs this
-                                // last settlement to cancel the unsubmitted terminal. A prior commit wins.
-                                batchToken.failFastCancel();
-                            } else if (terminalSubmitted.compareAndSet(false, true)
-                                    && !terminalFuture.isDone()
-                                    && batchToken.state() == CancellationToken.State.RUNNING) {
-                                terminalFuture.submitPrepared(
-                                        combinePar.executorRuntime().submissionExecutor());
-                            }
-                        },
-                        MoreExecutors.directExecutor());
-        runtime.trackAdmission(completion, executionExit);
-        TaskBatch<R> batch = submitter.submitAll(tasks, views);
-        submitCanceller.setFuture(batch.submitCanceller());
-        return batch.finishCombined(terminalView, timing);
+        ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + (withCombine ? 1 : 0));
+        ImmutableList<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
+                .mapToObj(index -> TaskSubmissions.<R>prepare(
+                        new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
+                        () -> function.apply(list.get(index))))
+                .collect(toImmutableList());
+        return new PreparedBatch<>(unit, options, executionExit, tasks);
+    }
+
+    /** A nonempty mapper window. Every view is ready for binding before any handoff. */
+    private final class PreparedBatch<R> {
+        private final MultiTaskContext unit;
+        private final BatchOptions options;
+        private final ExecutionExitTracker executionExit;
+        private final ImmutableList<ExecutionPhaseHintFuture<R>> tasks;
+        private final SlidingWindowSubmitter<R> submitter;
+        private final ImmutableList<Task<R>> views;
+
+        PreparedBatch(
+                MultiTaskContext unit,
+                BatchOptions options,
+                ExecutionExitTracker executionExit,
+                ImmutableList<ExecutionPhaseHintFuture<R>> tasks) {
+            this.unit = unit;
+            this.options = options;
+            this.executionExit = executionExit;
+            this.tasks = tasks;
+            submitter = new SlidingWindowSubmitter<>(
+                    executorRuntime.submissionExecutor(),
+                    unit,
+                    executionExit,
+                    options.closeGrace().orElse(null));
+            views = submitter.viewsFor(tasks);
+        }
+
+        /** Captures the terminal context on the caller while the batch admission is still open. */
+        <C> PreparedCombine<R, C> prepareCombine(Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
+            CancellationToken batchToken = unit.cancellationToken();
+            MultiTaskContext terminalUnit =
+                    MultiTaskContext.resolve(MultiTaskContext.resolution(new UnitSpec(unit.name(), 1, null), 1)
+                            .structuralParent(unit)
+                            .cancellationParent(unit.cancellationToken())
+                            .deadlineCeilingNanos(unit.deadlineNanos())
+                            .executor(combinePar));
+            /* The combine's token has no bind of its own, so a TIMEOUT it commits itself (a checkpoint
+             * reaching the shared deadline before the batch timer) must reach the batch token, which is
+             * the one that cancels the combine and attributes it; a group member escalates the same way. */
+            terminalUnit.cancellationToken().addStateListener(state -> {
+                if (state == CancellationToken.State.TIMEOUT) {
+                    batchToken.timeoutCancel();
+                }
+            });
+            runtime.executorDependencies().record(unit.parentExecutor(), unit.executor(), terminalUnit.executor());
+            TaskExecutionContext context =
+                    new TaskExecutionContext(terminalUnit, 0, System.nanoTime(), executionExit.register(terminalUnit));
+            return new PreparedCombine<>(views, context, batchToken, combinePar.executorRuntime(), combiner);
+        }
+
+        /** Binds the full scope once, then hands only the mapper tasks to the window. */
+        TaskBatch<R> start(@Nullable PreparedCombine<R, ?> terminal) {
+            List<? extends ListenableFuture<?>> bound = terminal == null
+                    ? views
+                    : ImmutableList.<ListenableFuture<?>>builderWithExpectedSize(views.size() + 1)
+                            .addAll(views)
+                            .add(terminal.view)
+                            .build();
+            SettableFuture<Object> submitCanceller = SettableFuture.create();
+            ListenableFuture<?> completion = bindAll(unit.cancellationToken(), options, bound, submitCanceller);
+            if (terminal != null) {
+                terminal.listen();
+            }
+            runtime.trackAdmission(completion, executionExit);
+            TaskBatch<R> batch = submitter.submitAll(tasks, views);
+            submitCanceller.setFuture(batch.submitCanceller());
+            return batch;
+        }
+    }
+
+    /** One deferred execution. Its input contains only the pinned logical outcomes of the mappers. */
+    private static final class PreparedCombine<R, C> {
+        private final CancellationToken batchToken;
+        private final Executor executor;
+        private final ImmutableList<ListenableFuture<TaskTermination<R>>> outcomes;
+        private final ExecutionPhaseHintFuture<C> future;
+        private final Task<C> view;
+        private final AtomicBoolean submitted = new AtomicBoolean();
+
+        PreparedCombine(
+                ImmutableList<Task<R>> views,
+                TaskExecutionContext context,
+                CancellationToken batchToken,
+                ExecutorRuntime target,
+                Combiner<List<@Nullable R>, C> combiner) {
+            this.batchToken = batchToken;
+            executor = target.submissionExecutor();
+            outcomes = views.stream().map(Task::terminationFuture).collect(toImmutableList());
+            future = TaskSubmissions.prepare(context, () -> combiner.apply(settledValues()));
+            if (target.threadPoolBacked()) {
+                future.forbidInlineExecution();
+            }
+            view = Task.of(context.multiTaskContext().name(), batchToken, future);
+        }
+
+        /** Only the elements decide readiness. The terminal is already bound for cancellation. */
+        void listen() {
+            CancellationToken.allSettled(outcomes).addListener(this::elementsSettled, MoreExecutors.directExecutor());
+        }
+
+        private void elementsSettled() {
+            if (!allSucceeded()) {
+                // Bind can stop a fail-fast batch earlier. Under await-all this is the only
+                // path that cancels the skipped combine after an element failure.
+                batchToken.failFastCancel();
+            } else if (submitted.compareAndSet(false, true)
+                    && !future.isDone()
+                    && batchToken.state() == CancellationToken.State.RUNNING) {
+                future.submitPrepared(executor);
+            }
+        }
+
+        /** An abort can turn a normally returned value into a logical cancellation. */
+        private boolean allSucceeded() {
+            for (ListenableFuture<TaskTermination<R>> outcome : outcomes) {
+                try {
+                    if (!Verify.verifyNotNull(Futures.getDone(outcome)).successful()) {
+                        return false;
+                    }
+                } catch (ExecutionException brokenPin) {
+                    // Skip the terminal so that freezing can surface the broken attribution.
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** Collects the values on the combine executor from the same successful outcomes. */
+        private List<@Nullable R> settledValues() {
+            List<@Nullable R> values = new ArrayList<>(outcomes.size());
+            for (ListenableFuture<TaskTermination<R>> outcome : outcomes) {
+                try {
+                    values.add(Verify.verifyNotNull(Futures.getDone(outcome)).value());
+                } catch (ExecutionException impossible) {
+                    throw new AssertionError("successful element attribution cannot fail", impossible);
+                }
+            }
+            return values;
+        }
     }
 
     /**
@@ -434,34 +519,6 @@ public final class Par {
             }
             throw failure;
         }
-    }
-
-    /** An abort can turn a normally returned value into a logical cancellation. */
-    private static <R> boolean allSucceeded(List<ListenableFuture<TaskTermination<R>>> outcomes) {
-        for (ListenableFuture<TaskTermination<R>> outcome : outcomes) {
-            try {
-                if (!Verify.verifyNotNull(Futures.getDone(outcome)).successful()) {
-                    return false;
-                }
-            } catch (ExecutionException brokenPin) {
-                // Skip the terminal so that freezing can surface the broken attribution.
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Collects the values on the combine executor from the same successful outcomes. */
-    private static <R> List<@Nullable R> settledValues(List<ListenableFuture<TaskTermination<R>>> outcomes) {
-        List<@Nullable R> values = new ArrayList<>(outcomes.size());
-        for (ListenableFuture<TaskTermination<R>> outcome : outcomes) {
-            try {
-                values.add(Verify.verifyNotNull(Futures.getDone(outcome)).value());
-            } catch (ExecutionException impossible) {
-                throw new AssertionError("successful element attribution cannot fail", impossible);
-            }
-        }
-        return values;
     }
 
     <T, R> TaskBatch<R> submitBatch(
@@ -521,39 +578,8 @@ public final class Par {
                 MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
         if (elements == null || elements.isEmpty()) return emptyBatchResult();
         MultiTaskContext unit = admitUnit(options.spec(), taskCount, parent);
-        return executeGlobal(elements, item -> () -> function.apply(item), unit, options);
-    }
-
-    private <T, R> TaskBatch<R> executeGlobal(
-            Collection<T> elements,
-            Function<T, Callable<R>> callableMapper,
-            MultiTaskContext admission,
-            BatchOptions options) {
-        ImmutableList<T> list = snapshotInputs(elements, admission);
-        if (list.isEmpty()) {
-            admission.cancellationToken().cancel();
-            return emptyBatchResult();
-        }
-        MultiTaskContext unit = admission.forSnapshot(list.size());
-        runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
-        ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
-        List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
-                .mapToObj(index -> TaskSubmissions.prepare(
-                        new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
-                        callableMapper.apply(list.get(index))))
-                .collect(toImmutableList());
-        SlidingWindowSubmitter<R> submitter = new SlidingWindowSubmitter<>(
-                executorRuntime.submissionExecutor(),
-                unit,
-                executionExit,
-                options.closeGrace().orElse(null));
-        ImmutableList<Task<R>> views = submitter.viewsFor(tasks);
-        SettableFuture<Object> submitCanceller = SettableFuture.create();
-        ListenableFuture<?> completion = bindAll(unit.cancellationToken(), options, views, submitCanceller);
-        runtime.trackAdmission(completion, executionExit);
-        TaskBatch<R> result = submitter.submitAll(tasks, views);
-        submitCanceller.setFuture(result.submitCanceller());
-        return result;
+        PreparedBatch<R> batch = prepareBatch(elements, function, unit, options, false);
+        return batch == null ? emptyBatchResult() : batch.start(null);
     }
 
     private static <T> TaskBatch<T> emptyBatchResult() {
