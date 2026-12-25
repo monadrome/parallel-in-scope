@@ -424,6 +424,22 @@
       "note": "With the skip moved before the success count, the last successful member reads one success too few and cancels the combine."
     },
     {
+      "id": "batch-combine-cancel-before-handoff",
+      "protocol": "Par.PreparedCombine",
+      "claim": "A batch cancellation already committed when the last mapper succeeds prevents combine submission even if the bound combine future has yet to be cancelled.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+      "mutations": [
+        {
+          "find": "                    && !future.isDone()\n                    && batchToken.state() == CancellationToken.State.RUNNING) {\n",
+          "replace": "                    && !future.isDone()) {\n"
+        }
+      ],
+      "tests": "BatchCombineCancellationTest#committedRequestCancellationPreventsHandoffEvenWithSuccessfulElements",
+      "expect": "failure",
+      "note": "The cancellation listener holds the cascade after token commit until the last mapper returns. Removing the state check hands work to the combine executor under both join policies."
+    },
+    {
       "id": "await-all-batch-combine-skip",
       "protocol": "Par.PreparedCombine",
       "claim": "Under AWAIT_ALL, once every element of a mapAndCombine batch has settled, the listener on the pinned outcomes submits the combine when all succeeded and otherwise commits FAIL_FAST on the batch token, cancelling the never-submitted combine as ABORTED_BY_FAIL_FAST; without the commit the combine would stay pending until the batch deadline.",

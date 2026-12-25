@@ -334,7 +334,11 @@ public final class Par {
                 .executor(this));
     }
 
-    /** Takes the input snapshot inside admission, before installing request cancellation. */
+    /**
+     * Takes the snapshot inside admission, before installing request cancellation.
+     * An empty snapshot cancels the admitted token and returns {@code null}.
+     * Otherwise the prepared mapper window is ready to bind.
+     */
     private <T, R> @Nullable PreparedBatch<R> prepareBatch(
             Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
@@ -459,6 +463,9 @@ public final class Par {
         }
 
         private void elementsSettled() {
+            // Cancellation commits before it cancels the bound future. During that gap even
+            // a successful last mapper must skip handoff. A later cancellation still reaches
+            // the already bound future and competes with its execution claim.
             if (!allSucceeded()) {
                 // Bind can stop a fail-fast batch earlier. Under await-all this is the only
                 // path that cancels the skipped combine after an element failure.

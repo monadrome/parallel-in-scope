@@ -122,16 +122,14 @@ public final class BatchCombinedResult<E, C> {
     }
 
     /**
-     * Returns this result when every element and the combine succeeded; otherwise throws the
-     * selected failure. Elements are checked first, exactly as {@link TaskBatchResult#orThrow()};
-     * then the combine's own recorded failure ({@code USER_CODE_FAILURE} or {@code
-     * SUBMISSION_REJECTED}) is rethrown as-is when unchecked and wrapped in {@link
-     * CompletionException} when checked. A combine that ended otherwise throws its {@link
-     * CancellationException}.
+     * Returns this result on success. The first recorded element failure in input order
+     * takes precedence, followed by a recorded combine failure. Either takes precedence
+     * over cancellation, including a request cancelled while the combine ran. Unchecked
+     * failures are rethrown as-is.
      *
      * @return this result
      * @throws CompletionException wrapping the recorded failure when it is checked
-     * @throws CancellationException when a selected element or the combine ended cancelled
+     * @throws CancellationException when the run did not succeed and no task recorded a failure
      */
     @CanIgnoreReturnValue
     public BatchCombinedResult<E, C> orThrow() {
