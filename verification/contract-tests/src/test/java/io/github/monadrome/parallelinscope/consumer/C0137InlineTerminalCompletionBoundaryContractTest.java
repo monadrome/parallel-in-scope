@@ -154,6 +154,7 @@ class C0137InlineTerminalCompletionBoundaryContractTest {
             assertEquals(
                     CancellationReason.Kind.CANCELLED_BY_CALLER,
                     next.termination().cancellationReason().kind());
+            assertEquals(2, next.batchResult().results().size());
             next.batchResult().results().forEach(item -> {
                 assertEquals(TaskTermination.Kind.CANCELLED, item.termination().kind());
                 assertEquals(
