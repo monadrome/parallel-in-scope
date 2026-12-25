@@ -119,6 +119,10 @@ TaskBatchResult<Price> elements = run.batchResult();
 Report report = run.terminalValueOrThrow();
 ```
 
+如果取消钩子关闭了响应，映射函数仍返回了部分数据，该项会被判为取消，两种等待策略都会跳过汇总。
+如果请求取消时生成报表的任务已记录失败，`run.termination()` 报告这次失败，
+`elements.valuesOrThrow()` 仍可读取全部价格。
+
 即使价格全部取到，也要检查汇总结果。生成报表仍可能超时，或因 `SUBMISSION_REJECTED` 失败。
 [线程池诊断](reference/diagnostics.md#executor-registration)说明了取消如何在提交期间先确定结果。
 请从工作池外发起调用，并在同一运行时为汇总配置独立的缓冲线程池。最后一个工作线程提交汇总时，自己还不能接活。单线程 `SynchronousQueue` 池此时可能拒绝汇总，补交下一项时也有同样风险。

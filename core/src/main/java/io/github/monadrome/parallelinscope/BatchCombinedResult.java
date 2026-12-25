@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class BatchCombinedResult<E, C> {
 
+    private final ScopeTermination termination;
     private final TaskBatchResult<E> elements;
     private final ImmediateResult<C> terminal;
     private final @Nullable TaskExitObservation<C> terminalObservation;
@@ -42,6 +43,7 @@ public final class BatchCombinedResult<E, C> {
         this.elements = checkNotNull(elements, "elements cannot be null");
         this.terminal = checkNotNull(terminal, "terminal cannot be null");
         this.terminalObservation = terminalObservation;
+        this.termination = combinedTermination(elements, terminal);
     }
 
     static <E, C> BatchCombinedResult<E, C> of(
@@ -71,15 +73,24 @@ public final class BatchCombinedResult<E, C> {
         return terminal;
     }
 
-    /** Returns the shared three-state termination for elements and the terminal combine. */
+    /** Returns the frozen scope outcome, with recorded failures taking precedence over cancellation. */
     public ScopeTermination termination() {
-        if (!elements.termination().successful()) {
-            return elements.termination();
+        return termination;
+    }
+
+    private static ScopeTermination combinedTermination(TaskBatchResult<?> elements, ImmediateResult<?> terminal) {
+        ScopeTermination batch = elements.termination();
+        // Caller cancellation during the combine can leave every element successful.
+        if (batch.kind() == ScopeTermination.Kind.FAILED) {
+            return batch;
         }
-        if (terminal.successful()) {
-            return ScopeTermination.succeeded();
+        if (TaskBatchResult.isRecordedFailure(terminal)) {
+            return ScopeTermination.failed(Verify.verifyNotNull(terminal.failureCause()), elements.batchName());
         }
-        return ScopeTermination.fromResults(elements.batchName(), java.util.Collections.singletonList(terminal));
+        if (batch.successful() && !terminal.successful()) {
+            return ScopeTermination.cancelled(Verify.verifyNotNull(terminal.cancellationReason()));
+        }
+        return batch;
     }
 
     /**
@@ -124,14 +135,18 @@ public final class BatchCombinedResult<E, C> {
      */
     @CanIgnoreReturnValue
     public BatchCombinedResult<E, C> orThrow() {
-        elements.orThrow();
-        if (terminal.successful()) {
+        if (termination.successful()) {
             return this;
         }
         String batchName = elements.batchName();
-        if (TaskBatchResult.isRecordedFailure(terminal)) {
+        if (termination.kind() == ScopeTermination.Kind.FAILED
+                && elements.termination().kind() != ScopeTermination.Kind.FAILED) {
             throw TaskBatchResult.selectedFailure(
-                    Verify.verifyNotNull(terminal.throwable()), "batch '" + batchName + "' failed in its combine");
+                    Verify.verifyNotNull(termination.failure()), "batch '" + batchName + "' failed in its combine");
+        }
+        elements.orThrow();
+        if (terminal.successful()) {
+            return this;
         }
         throw TaskBatchResult.asCancellation(terminal, "batch '" + batchName + "' combine ended with ");
     }

@@ -21,6 +21,11 @@ the batch combine's mechanism invariants.
   submission rejection is FAILED(SUBMISSION_REJECTED). The
   [join policy](cancellation-propagation.md#join-policy) determines when to cancel a
   skipped combine under `AWAIT_ALL`.
+- MUST: both join policies decide eligibility and read values from the same
+  [pinned element outcomes](batch-settle-attribution.md#settle-attribution).
+  A future may return truncated data after an abort. Only the element pins participate
+  in readiness. Including the terminal would make it wait for itself. A cancellation
+  already visible on the batch token prevents handoff even before it reaches the child.
 - MUST: the combiner is a `Combiner<List<@Nullable E>, C>`, receiving element success values in
   input order; successful null elements appear as null entries, and element-level nullability
   must be written on the signature (JSpecify-aware users check for null accordingly); checked
@@ -49,7 +54,9 @@ the batch combine's mechanism invariants.
 
 ## Submission and attribution <a id="combine-submission"></a>
 
-- The thread that observes convergence submits the combine. Apply the same
+- The thread that observes convergence submits the combine. Routing submission back
+  through the waiting caller could delay it until an executor returns from handoff
+  or occupy that caller in a direct combine during cancellation. Apply the same
   [inline guard](task-group-terminal-combine.md#combine-inline-guard) as for a
   group combine. When the guard applies, the combine body never runs.
   The inline guard cannot replace a cancellation that settled the future first.
@@ -64,6 +71,10 @@ the batch combine's mechanism invariants.
   [cancellation-propagation.md](cancellation-propagation.md#bind-protocol)).
 - A combine failure does not tamper with element results: element SUCCESS/failure attribution
   and observations are kept as-is.
+- MUST: freeze the primary outcome once. Select the first failed element in input
+  order, then a recorded terminal failure, ahead of cancellation. Returning a cancelled
+  batch outcome first would hide a combine failure when a caller cancels during assembly.
+  Keep successful element values readable independently.
 - MUST apply the [aggregate read order](synchronous-scope-exit.md#public-results) to
   `terminalValueOrThrow()` and `orThrow()`. A skipped combine must never mask the element
   failure that triggered its cancellation.
