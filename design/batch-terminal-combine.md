@@ -28,8 +28,12 @@ the terminal outside the cancellation set.
   skipped combine under `AWAIT_ALL`.
 - MUST: both join policies decide eligibility and read values from the same
   [pinned element outcomes](batch-settle-attribution.md#settle-attribution).
-  A future may return truncated data after an abort. Only the element pins participate
-  in readiness. Including the terminal would make it wait for itself. A cancellation
+  A future may return truncated data after an abort. Register the wakeup on the
+  element views after bind, before submission. For successful mappers, the prepared
+  future publishes its pin and notifies the bind listener before this wakeup. Running
+  the combine inline inside pin publication would delay the last bind notification
+  and let a late cancellation undo success. Including the terminal would make it
+  wait for itself. A cancellation
   already visible on the batch token prevents handoff even before it reaches the child.
 - MUST: the combiner is a `Combiner<List<@Nullable E>, C>`, receiving element success values in
   input order; successful null elements appear as null entries, and element-level nullability

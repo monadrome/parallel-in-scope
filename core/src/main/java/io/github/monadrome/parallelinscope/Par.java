@@ -356,9 +356,13 @@ public final class Par {
         }
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + (withCombine ? 1 : 0));
         ImmutableList<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
-                .mapToObj(index -> TaskSubmissions.<R>prepare(
-                        new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
-                        () -> function.apply(list.get(index))))
+                .mapToObj(index -> {
+                    // A mapper can outlive cleanup. Keep only its own input in the callable.
+                    T item = list.get(index);
+                    return TaskSubmissions.<R>prepare(
+                            new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
+                            () -> function.apply(item));
+                })
                 .collect(toImmutableList());
         return new PreparedBatch<>(unit, options, executionExit, tasks);
     }
@@ -423,7 +427,7 @@ public final class Par {
             SettableFuture<Object> submitCanceller = SettableFuture.create();
             ListenableFuture<?> completion = bindAll(unit.cancellationToken(), options, bound, submitCanceller);
             if (terminal != null) {
-                terminal.listen();
+                terminal.listen(views);
             }
             runtime.trackAdmission(completion, executionExit);
             TaskBatch<R> batch = submitter.submitAll(tasks, views);
@@ -457,9 +461,12 @@ public final class Par {
             view = Task.of(context.multiTaskContext().name(), batchToken, future);
         }
 
-        /** Only the elements decide readiness. The terminal is already bound for cancellation. */
-        void listen() {
-            CancellationToken.allSettled(outcomes).addListener(this::elementsSettled, MoreExecutors.directExecutor());
+        /**
+         * Register on the prepared views after bind. An inline combine inside pin publication
+         * would delay the last mapper's bind listener, letting a late cancellation undo success.
+         */
+        void listen(ImmutableList<Task<R>> views) {
+            CancellationToken.allSettled(views).addListener(this::elementsSettled, MoreExecutors.directExecutor());
         }
 
         private void elementsSettled() {
@@ -481,7 +488,9 @@ public final class Par {
         private boolean allSucceeded() {
             for (ListenableFuture<TaskTermination<R>> outcome : outcomes) {
                 try {
-                    if (!Verify.verifyNotNull(Futures.getDone(outcome)).successful()) {
+                    // Cancellation during bind can settle a view before its pin listener returns.
+                    if (!outcome.isDone()
+                            || !Verify.verifyNotNull(Futures.getDone(outcome)).successful()) {
                         return false;
                     }
                 } catch (ExecutionException brokenPin) {
