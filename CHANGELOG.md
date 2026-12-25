@@ -42,6 +42,11 @@
 
 ### Fixed
 
+- `mapAndCombine` skips the combine when a mapper returns partial data after a cancellation
+  callback aborts its work or when it observes cancellation at the handoff check.
+  If the combine records a failure during cancellation, `termination()` and `orThrow()`
+  report that failure. Successful element values remain available through `batchResult()`.
+
 - Keep batch reports on one line and use the exception class name if reading the message throws.
 - Preserve the original task failure when its `toString()` throws. A batch could raise an
   assertion error and a group could stay blocked even after its deadline.
