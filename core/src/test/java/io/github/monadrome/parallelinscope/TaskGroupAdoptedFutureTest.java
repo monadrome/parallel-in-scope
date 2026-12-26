@@ -39,6 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -135,10 +136,14 @@ class TaskGroupAdoptedFutureTest {
     /** A listenable source exposing the JDK's periodicity query to the general adoption overload. */
     private static final class RunnableScheduledListenableFuture<T> extends AbstractFuture<T>
             implements RunnableScheduledFuture<T> {
-        private final boolean periodic;
+        private final BooleanSupplier periodic;
         private final AtomicInteger listeners = new AtomicInteger();
 
         private RunnableScheduledListenableFuture(boolean periodic) {
+            this(() -> periodic);
+        }
+
+        private RunnableScheduledListenableFuture(BooleanSupplier periodic) {
             this.periodic = periodic;
         }
 
@@ -157,7 +162,7 @@ class TaskGroupAdoptedFutureTest {
 
         @Override
         public boolean isPeriodic() {
-            return periodic;
+            return periodic.getAsBoolean();
         }
 
         @Override
@@ -606,6 +611,34 @@ class TaskGroupAdoptedFutureTest {
     @SuppressWarnings("NullAway")
     private static ListenableFuture<String> nullFuture() {
         return null;
+    }
+
+    @Test
+    void periodicityCheckCannotReviveAConsumedDeclaration() {
+        ParRuntime runtime = runtime(pool(1));
+        GroupStart start = runtime.group("reentrant", TIMEOUT);
+        RunnableScheduledListenableFuture<String> source = new RunnableScheduledListenableFuture<>(() -> {
+            start.runAll().orThrow();
+            return false;
+        });
+
+        assertThatThrownBy(() -> start.adopt(FIRST, source)).isInstanceOf(IllegalStateException.class);
+        assertThat(source.listeners.get()).isZero();
+        assertThat(source.isDone()).isFalse();
+        assertThatThrownBy(start::runAll).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @SuppressWarnings("NullAway")
+    void staleStagesRejectAdoptionBeforeValidatingTheProducer() {
+        ParRuntime runtime = runtime(pool(1));
+        GroupStart start = runtime.group("stale", TIMEOUT);
+        ListenableFuture<String> source = Futures.immediateFuture("ready");
+        assertThatThrownBy(() -> start.adopt(FIRST, null, source)).isInstanceOf(NullPointerException.class);
+        GroupStep step = start.adopt(FIRST, source);
+        step.runAll().orThrow();
+        assertThatThrownBy(() -> start.adopt(SECOND, null, source)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> step.adopt(SECOND, null, source)).isInstanceOf(IllegalStateException.class);
     }
 
     /** Scheduled sources are rejected regardless of timeout, scheduling mode, or completion. */

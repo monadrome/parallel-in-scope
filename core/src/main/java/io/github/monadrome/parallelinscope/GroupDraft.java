@@ -125,9 +125,18 @@ final class GroupDraft {
         return new Step(this, advance());
     }
 
-    private <T> Step addAdopted(
-            int expectedStage, TaskKey<T> key, @Nullable Par producer, ListenableFuture<? extends T> source) {
+    private <T> Step addAdopted(int expectedStage, TaskKey<T> key, ListenableFuture<? extends T> source) {
         checkCurrent(expectedStage);
+        return registerAdopted(expectedStage, key, null, source);
+    }
+
+    private <T> Step addAdopted(int expectedStage, TaskKey<T> key, Par producer, ListenableFuture<? extends T> source) {
+        checkCurrent(expectedStage);
+        return registerAdopted(expectedStage, key, checkNotNull(producer, "producer cannot be null"), source);
+    }
+
+    private <T> Step registerAdopted(
+            int expectedStage, TaskKey<T> key, @Nullable Par producer, ListenableFuture<? extends T> source) {
         checkNotNull(key, "key cannot be null");
         checkNotNull(source, "source cannot be null");
         checkNameAvailable(key.name());
@@ -138,8 +147,12 @@ final class GroupDraft {
                 !adoptedSources.contains(source),
                 "the future adopted as '%s' is already adopted by this group; adopt each future once",
                 key.name());
-        if (source instanceof RunnableScheduledFuture<?> && ((RunnableScheduledFuture<?>) source).isPeriodic()) {
-            throw new UnsupportedOperationException(PERIODIC_ADOPTION_MESSAGE);
+        if (source instanceof RunnableScheduledFuture<?>) {
+            if (((RunnableScheduledFuture<?>) source).isPeriodic()) {
+                throw new UnsupportedOperationException(PERIODIC_ADOPTION_MESSAGE);
+            }
+            // The source can re-enter this declaration from isPeriodic().
+            checkCurrent(expectedStage);
         }
         seenNames.add(key.name());
         adoptedSources.add(source);
@@ -270,7 +283,7 @@ final class GroupDraft {
 
         @Override
         public <T> Step adopt(TaskKey<T> key, ListenableFuture<? extends T> source) {
-            return draft.addAdopted(0, key, null, source);
+            return draft.addAdopted(0, key, source);
         }
 
         @Override
@@ -283,7 +296,7 @@ final class GroupDraft {
 
         @Override
         public <T> Step adopt(TaskKey<T> key, Par producer, ListenableFuture<? extends T> source) {
-            return draft.addAdopted(0, key, checkNotNull(producer, "producer cannot be null"), source);
+            return draft.addAdopted(0, key, producer, source);
         }
 
         @Override
@@ -378,7 +391,7 @@ final class GroupDraft {
 
         @Override
         public <T> Step adopt(TaskKey<T> key, ListenableFuture<? extends T> source) {
-            return draft.addAdopted(expectedStage, key, null, source);
+            return draft.addAdopted(expectedStage, key, source);
         }
 
         @Override
@@ -391,7 +404,7 @@ final class GroupDraft {
 
         @Override
         public <T> Step adopt(TaskKey<T> key, Par producer, ListenableFuture<? extends T> source) {
-            return draft.addAdopted(expectedStage, key, checkNotNull(producer, "producer cannot be null"), source);
+            return draft.addAdopted(expectedStage, key, producer, source);
         }
 
         @Override
