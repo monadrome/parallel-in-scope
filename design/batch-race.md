@@ -1,22 +1,22 @@
-# `Par.raceK`: first k successes, cancel the rest
+# First k successes with `MappedBatch.raceK`
 
 Landed from `proposal:P0040`.
 
 ## Purpose
 
-A caller reading interchangeable replicas needs `k` replies, not the first `k` attempts to
-finish or an answer from every replica. `Par.raceK(k, elements, function, options)` makes the
-race own the decision and the cleanup: it accepts at most `k` successful input positions, stops
+A caller reading interchangeable replicas needs `k` successful replies.
+`par.batch(options).map(elements, function).raceK(k)` gives the race responsibility for
+the decision and cleanup. It accepts at most `k` successful input positions, stops
 admitting work once decided, and requests interrupting cancellation of every unfinished
 candidate. A won race is not a cancelled scope, and the call does not promise that interrupted
 code has exited.
 
-Using `map` with `cancelOn` to approximate a race can lose the winning value. If a mapper
+Using `runAll` with `cancelOn` to approximate a race can lose the winning value. If a mapper
 fires the request signal on the `k`th success and cancellation wins before the mapper returns,
 the cancelled mapper reports `CANCELLED_BY_PARENT_SCOPE`. When that request determines the
 [scope outcome](cancellation-propagation.md#explicit-request-cancellation-inputs), the batch
 reports `CANCELLED` with `CANCELLED_BY_CALLER` and `orThrow()` throws. Taking `k` values
-after `map` waits for the stragglers and selects by input order.
+after `runAll` waits for the stragglers and selects by input order.
 
 ## Arguments
 
@@ -25,9 +25,11 @@ after `map` waits for the stragglers and selects by input order.
 - For `n` input positions, `1 <= k <= n`. An invalid `k`, a null or empty collection, or
   `JoinPolicy.AWAIT_ALL` is rejected with `IllegalArgumentException` before any work is submitted
   or `cancelOn` is subscribed. The race decides when the batch ends, so a join policy has no
-  meaning for it. A null element is rejected with `NullPointerException`, as in `map`.
-- `BatchOptions.parallelism` limits concurrent candidates, not winners: `parallelism < k` is
-  valid.
+  meaning for it. A null element is rejected with `NullPointerException`, as in `runAll`.
+  The [declaration rules](task-group-api-and-options.md#batch-declaration) distinguish
+  errors that leave the mapped stage usable from those that require reading the inputs.
+- `parallelism` limits concurrent candidates. A race can collect winners across
+  successive window refills, so `parallelism < k` is valid.
 
 ## The decision <a id="race-decision" data-invariant></a>
 
@@ -62,8 +64,8 @@ throwable is a `SubmissionException` whose cause is the executor's `RejectedExec
 ## Mechanism
 
 The race reuses the prepared batch views, [token binding](cancellation-propagation.md), the
-refill driver, and [synchronous exit](synchronous-scope-exit.md). Like `map`, a nested race is an
-admission point of the [executor dependency graph](task-graph.md#admission-points). Two boundaries change:
+refill driver, and [synchronous exit](synchronous-scope-exit.md). Like `runAll`, a nested race is an
+admission point of the [executor dependency graph](task-graph.md#admission-points).
 
 - **Bind.** `CancellationToken.bindRace` binds a `QuorumRace` as the business outcome in place
   of `allAsList`/`successfulAsList`. The race subscribes to every view's pinned settle
@@ -73,8 +75,8 @@ admission point of the [executor dependency graph](task-graph.md#admission-point
   completes the race (which completes the token's future and cancels child tokens), and only
   then cancels the candidates and the submission canceller. A completed race therefore implies
   a committed token, and a nested scope running inline in a loser reads its parent's
-  cancellation before the loser's thread is interrupted. Nothing is attached after `map`,
-  polled, or waited on by an extra thread.
+  cancellation before the loser's thread is interrupted. The race needs no polling, extra
+  waiting thread or listener attached after submission.
 - **Window.** The refill driver claims nothing once the token has committed, so cancelling a
   running loser, whose completion runs a refill, cannot hand an unclaimed element to the
   executor ([sliding-window refill](sliding-window-refill.md)).
@@ -100,7 +102,7 @@ inside a loser reads `CANCELLED_BY_PARENT_SCOPE`, not a win of its own. The wind
 fresh element after the commit. A position whose
 execution claim loses to cancellation never enters the function and is not reported as
 rejected; a handoff already in flight still races its own execution claim. The inherited
-deadline ceiling and the waiting caller's interrupt flag behave as for `map`, and the caller's
+deadline ceiling and the waiting caller's interrupt flag behave as for `runAll`, and the caller's
 source, parent, unrelated scopes, and executor are not cancelled.
 
 Apply the [synchronous freeze](synchronous-scope-exit.md#decision-and-boundaries) to
@@ -120,7 +122,7 @@ check. Other tests cover unclaimed candidates after a win or deciding miss, a pr
 source, nested-scope attribution (including inline execution), and `cancelOn` and deadline
 decisions. They force a freeze before a decision, a late success after cancellation, a decision
 during unfinished cancellation, and a late deadline on either side of race completion.
-Ordinary `map`, `mapAndCombine`, and `runAll` retain separate bind-outcome tests.
+Plain batches, combined batches and groups retain separate bind-outcome tests.
 
 ## Boundaries and rejected alternatives
 

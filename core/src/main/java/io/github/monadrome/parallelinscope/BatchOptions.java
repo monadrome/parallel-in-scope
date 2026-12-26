@@ -9,8 +9,8 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Immutable options of one {@link Par#map} batch: its name, its requested parallelism, and the
- * execution policy applied to every element.
+ * Reusable options for {@link Par#batch(BatchOptions)}. Each draft starts with the supplied name,
+ * parallelism, application inputs and execution policy.
  *
  * <p>A batch is a fan-out over homogeneous input: its identity is shared by all elements, and its
  * concurrency limit controls the sliding window. The executor decides whether to queue work.
@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * batch or every element runs to completion.
  *
  * <p>The timeout is a forced explicit choice between {@link #inheritTimeout(String)} and {@link
- * #timeout(String, Duration)}; inheriting requires an enclosing scoped task at map time. Every
+ * #timeout(String, Duration)}; inheriting requires an enclosing scoped task at the terminal call. Every
  * wither returns a new instance.
  */
 @CheckReturnValue
@@ -100,7 +100,7 @@ public final class BatchOptions {
     }
 
     /**
-     * Returns a copy with the cleanup budget used by {@link Par#map} after results settle, waiting
+     * Returns a copy with the cleanup budget used by {@link MappedBatch#runAll} after results settle, waiting
      * for direct task executions and their final observations before returning.
      *
      * <p>The budget starts after result convergence. {@link Duration#ZERO} checks exit without
@@ -217,7 +217,7 @@ public final class BatchOptions {
     }
 
     /**
-     * The explicit post-convergence cleanup budget used by {@link Par#map}; empty means the budget
+     * The explicit post-convergence cleanup budget used by {@link MappedBatch#runAll}; empty means the budget
      * is derived from the batch's remaining deadline.
      */
     public Optional<Duration> closeGrace() {

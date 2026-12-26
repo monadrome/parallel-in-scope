@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Immutable resolved state for one multi-task unit — a {@code Par.map} batch or one task-group
+ * Immutable resolved state for one multi-task unit — a batch or one task-group
  * member; never cached by a {@code Par} or {@code ParRuntime}.
  *
  * <p>Resolution is the only place where a {@link UnitSpec} becomes executable values: requested

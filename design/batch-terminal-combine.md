@@ -1,16 +1,16 @@
-# Batch Terminal Combine (Par.mapAndCombine) Contract
+# Batch Terminal Combine Contract
 
-`Par.mapAndCombine(elements, function, options, combinePar, combiner)`: a bounded homogeneous
-batch carrying **one** terminal combine task. The Batch/Group boundary is unchanged — the batch
-side is not a role-enumerated superset; the group contract is in
-[task-group-terminal-combine.md](task-group-terminal-combine.md). This document constrains only
-the batch combine's mechanism invariants.
+`par.batch(options).map(elements, function).combine(combinePar, combiner).runAll()`
+executes a homogeneous batch and **one** all-success combine in the same scope.
+The [batch declaration](task-group-api-and-options.md#batch-declaration) owns stage
+transitions and validation. [Group combines](task-group-terminal-combine.md) have
+their own member and value rules.
 
 ## Lifecycle invariants
 
-`Par.PreparedBatch` owns element preparation and window startup for both `map` and
-`mapAndCombine`. The optional `PreparedCombine` owns the handoff after the elements
-settle. Reusing a completed `map` would close the budget before assembly and leave
+`Par.PreparedBatch` owns element preparation and window startup for both forms of
+batch `runAll`. The optional `PreparedCombine` owns the handoff after the elements
+settle. Reusing a completed plain batch would close the budget before assembly and leave
 the terminal outside the cancellation set.
 
 - MUST: the combine task is prepared in the same admission as all elements (token,
@@ -57,11 +57,11 @@ the terminal outside the cancellation set.
   both elements and the combine (tracker slots N+1); the frozen result keeps the elements'
   `TaskBatchResult`, the combine's `ImmediateResult`, the combine's terminal observation, and
   the unexited-execution diagnostics together.
-- MUST NOT: empty input (null or empty collection) is not allowed — zero elements have no
-  fan-out to combine, rejected consistently with an empty group carrying a combine; use
-  `Par.map` for an empty batch.
-- MUST NOT: combinePar must not belong to another ParRuntime (rejected at declaration); the
-  batch's existing `Par.map` behavior is unchanged.
+- The combine MUST NOT run on an empty batch. Zero elements have no fan-out to
+  combine. `CombinedBatch.runAll` rejects empty input even when the declaration
+  originally referenced a nonempty collection.
+- `combine` MUST NOT accept a `Par` from a different runtime. The caller may correct
+  this declaration before `runAll`.
 
 ## Submission and attribution <a id="combine-submission"></a>
 

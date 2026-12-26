@@ -61,7 +61,7 @@ duplicates and the reserved name `other`. It copies the names immediately. Exact
 group names select fixed buckets, with all unmatched names sharing `other`. The empty list
 therefore aggregates by kind. `ParRuntime.stats()` MUST throw when collection is disabled.
 
-Each public `map`, `mapAndCombine`, `raceK` or `runAll` that produces a frozen result MUST
+Each public `runAll` or `raceK` that produces a frozen result MUST
 record it once before returning. Count nested calls separately, an empty result as one scope
 and a combined batch as one scope. Count every logical member, candidate, element and declared
 combine including skips, regardless of missing timings. Classify directly from frozen failure
@@ -127,7 +127,7 @@ backend in core.
 `Counts.timings()` on a counts-only runtime MUST throw `IllegalStateException`.
 Counts alone keep the bulk success path. Only timed runtimes scan successful observations.
 
-For each returned scope, measure elapsed caller time from entry through result freezing
+For each returned scope, measure elapsed caller time from the terminal call through result freezing
 and the included interval spent in the existing bounded cleanup phase. Stop at the frozen
 outer result, before any admission release that follows it or updates to counters. The cleanup interval
 starts with the shared grace budget, includes execution exit and publication barriers
@@ -205,7 +205,7 @@ Rules:
   declared producers. A top-level call records nothing.
 - the graph MUST NOT add edges between members or from members to the combine. It MUST NOT
   invent a group node. Only Group telemetry records groupId/memberName membership.
-- when a member callable calls `Par.map()` inside, the existing
+- when a member callable invokes batch `runAll` or `raceK`, the existing
   `TaskExecutionContext.current()` makes that Batch the member's real structural child, and
   the member's assigned executor is the source of the dependency on the Batch executor.
 - members on the same physical executor produce no self-loop merely for

@@ -120,7 +120,7 @@ abstract class BatchDraft<D> {
         @Override
         public TaskBatchResult<R> runAll() {
             Mapping<T, R> mapping = take();
-            return mapping.par.map(mapping.elements, mapping.function, mapping.options);
+            return mapping.par.runBatch(mapping.elements, mapping.function, mapping.options);
         }
 
         @Override
@@ -128,9 +128,12 @@ abstract class BatchDraft<D> {
             Mapping<T, R> mapping = current();
             checkNotNull(combinePar, "combinePar cannot be null");
             checkNotNull(combiner, "combiner cannot be null");
-            mapping.par.checkCombinePar(combinePar);
+            checkArgument(
+                    combinePar.runtime() == mapping.par.runtime(),
+                    "combinePar '%s' belongs to a different ParRuntime",
+                    combinePar.id());
             take();
-            return new Combined<>(() -> mapping.par.mapAndCombine(
+            return new Combined<>(() -> mapping.par.runCombinedBatch(
                     mapping.elements, mapping.function, mapping.options, combinePar, combiner));
         }
 
@@ -142,7 +145,7 @@ abstract class BatchDraft<D> {
                     mapping.options.joinPolicy() != JoinPolicy.AWAIT_ALL,
                     "raceK decides on its own rule; remove joinPolicy(AWAIT_ALL)");
             take();
-            return mapping.par.raceK(k, mapping.elements, mapping.function, mapping.options);
+            return mapping.par.runRace(k, mapping.elements, mapping.function, mapping.options);
         }
     }
 

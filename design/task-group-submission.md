@@ -190,18 +190,19 @@ Must guarantee:
   respect registration and the execution-rights race;
 - every frozen future eventually reaches a terminal state.
 
-This kernel serves both `Par.map()` and Group, avoiding two sets of
+This kernel serves both Batch and Group, avoiding two sets of
 cancellation/phase/TTL/ScopedCallable implementations. Batch keeps `SlidingWindowSubmitter`'s
 sliding window on top of it; Group uses no sliding window.
 
 ### 7.4 Batch call arguments <a id="batch-call-arguments"></a>
 
-Ordinary Par.map MUST reject a null mapping function before preparation, empty-input return, or
-executor submission, expressed as a NullPointerException carrying the parameter name for a
-caller violation; it MUST NOT be wrapped into a `USER_CODE_FAILURE`. Validation checks options first,
-then the function, and only then enters runtime admission and inherited-timeout validation,
-consistent with mapAndCombine's non-null argument handling. Null elements still mean an empty
-batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic directions are in
+Apply the [declaration guards](task-group-api-and-options.md#batch-declaration) first.
+`Par.batch(options)` checks the options at entry. `BatchStart.map` MUST reject a null
+function immediately with a `NullPointerException` naming the parameter, even for null
+or empty input. It MUST NOT turn that error into a `USER_CODE_FAILURE`. Only a terminal
+call checks runtime admission and the inherited deadline. A null collection and a
+[null element](synchronous-scope-exit.md#batch-observation-barrier) have different rules.
+Historical source: `proposal:P0010`; the remaining executor-diagnostic directions are in
 [measurement questions](../verification/benchmarks/README.md#measurement-questions) (from `P0021`).
 
 ## 9. The single-task run kernel's reuse boundary
@@ -227,8 +228,7 @@ batch. Historical source: `proposal:P0010`; the remaining executor-diagnostic di
 - A group cannot use a `TaskBatchResult` to represent heterogeneous, named members.
   `TaskGroupResult` reuses its static exception translation and counting helpers on frozen
   outcomes without constructing a batch or scheduling work.
-- `Par.map(singletonList, ...)`: would introduce the wrong abstraction and unnecessary
-  wrapping;
+- Running a singleton batch for each member would add a needless window and result wrapper.
 - a fictitious Group `MultiTaskContext`: membership is not a Batch;
 - Group ThreadLocal/TTL: a Group is held by explicit objects, not implicit thread state.
 

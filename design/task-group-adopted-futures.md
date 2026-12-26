@@ -197,10 +197,9 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   Here argument overload selection is static. Keep the existing draft validation order and
   argument-error vocabulary instead of unconditionally throwing `UnsupportedOperationException`.
 
-- **The batch shape `Par.map(List<ListenableFuture<T>>)`**: a batch is a homogeneous mapping
-  depending on executions and sliding-window throttling; a list of futures has neither a
-  mappable execution nor a throttleable submission. For a dynamic number of inputs, loop the
-  adoptions and read by the saved keys.
+- **Adopting a list of futures as a batch.** Existing futures leave no mapper for the
+  library to run and no submission for the window to throttle. For a dynamic number of
+  inputs, loop over the adoptions and read by the saved keys.
 - **Async handles and [chaining](../docs/en/design/idea-graveyard.md#composition)**
   would let work escape the scope. Keep synchronous exit and frozen `TaskGroupResult`s.
 - **The group closing arbitrary sources' return values**: this requires the group to understand

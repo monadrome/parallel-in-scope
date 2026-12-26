@@ -103,7 +103,7 @@ AccountPage page = result.terminalValueOrThrow();
 converge as-is into `FAILED` with `USER_CODE_FAILURE`), and the combine sits alongside members on the same
 declaration chain, so checked-exception handling must be symmetric; no JDK functional interface
 is "single-argument and throws checked" — that is the sole reason for adding this interface.
-Note that Batch's (`Par.map`) user function is a JDK `Function` that throws no checked
+`BatchStart.map` takes a JDK `Function` that throws no checked
 exception — this is the existing fork (batch elements follow `Stream.map`, group members follow
 `ExecutorService.submit(Callable)`), and the combine follows the member side.
 

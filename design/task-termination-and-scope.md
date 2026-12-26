@@ -261,7 +261,7 @@ Tasks and scopes use the following cancellation reasons.
 | `DEADLINE_EXCEEDED` | The effective deadline expired |
 | `ABORTED_BY_FAIL_FAST` | A [fail-fast cascade](cancellation-propagation.md#join-policy), including a skipped combine under `AWAIT_ALL` |
 | `CANCELLED_BY_MEMBER` | A scope cancellation caused by direct member cancellation |
-| `QUORUM_REACHED` | A `Par.raceK` race already accepted its `k` winners; the race scope itself is `SUCCESS` ([batch race](batch-race.md)) |
+| `QUORUM_REACHED` | [`MappedBatch.raceK`](batch-race.md) already accepted its `k` winners. The race scope itself is `SUCCESS`. |
 
 For an [adopted future](task-group-cancellation.md#outcome-attribution-mapping),
 distinguish the member's own reason from the [group's primary termination](#scope-termination).

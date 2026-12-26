@@ -21,7 +21,7 @@ public final class ScopeTermination {
     public enum Kind {
         /**
          * The scope's success condition held: every logical member succeeded, or, for a {@link
-         * Par#raceK} race, {@code k} members succeeded and the rest may have any termination.
+         * MappedBatch#raceK} race, {@code k} members succeeded and the rest may have any termination.
          */
         SUCCESS,
         /** A primary member or combine failure ended the scope. */
@@ -103,7 +103,7 @@ public final class ScopeTermination {
 
     /**
      * Returns whether the scope's success condition held; see {@link Kind#SUCCESS}. A successful
-     * {@link Par#raceK} race can still hold failed or cancelled candidates.
+     * {@link MappedBatch#raceK} race can still hold failed or cancelled candidates.
      */
     public boolean successful() {
         return kind == Kind.SUCCESS;

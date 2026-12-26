@@ -21,7 +21,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private static final Set<String> PREPARATION = Set.of("TaskSubmissions", "ScopedCallable", "ExecutionPhaseHintFuture");
     private static final Set<String> BATCH = Set.of("BatchDraft", "BatchStart", "MappedBatch", "CombinedBatch", "Par.batch", "Par.batchInheriting",
             "TaskBatch", "SlidingWindowSubmitter", "QuorumRace",
-            "Par.map", "Par.mapAndCombine", "Par.raceK", "Par.submitBatch");
+            "Par.map", "Par.mapAndCombine", "Par.raceK", "Par.runBatch", "Par.runCombinedBatch", "Par.runRace", "Par.submitBatch");
     private static final Set<String> GROUP = Set.of("GroupDraft", "TaskGroupDefinition", "TaskGroup", "AdoptedSource",
             "GroupStart", "GroupStep", "CombinedGroupStep", "ParRuntime.group", "ParRuntime.groupInheriting", "ParRuntime.groupDraft",
             "ParRuntime.groupDraftInheriting", "ParRuntime.submitPreparedGroup");
@@ -256,8 +256,8 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                 || owner.equals("TaskGroupResult") && Set.of("terminal", "terminalResult", "terminalValueOrThrow").contains(name)) {
             if (!nullable(method.getReturnType())) fail("preserve nullable result for " + method);
         }
-        if (owner.equals("Par") && name.equals("mapAndCombine")
-                || owner.equals("MappedBatch") && name.equals("combine")) {
+        if (owner.equals("Par") && Set.of("map", "mapAndCombine", "raceK").contains(name)) fail("use the batch declaration stages");
+        if (owner.equals("MappedBatch") && name.equals("combine")) {
             for (var parameter : method.getParameters()) {
                 if (parameter.asType() instanceof DeclaredType combiner
                         && types.erasure(combiner).toString().equals(ROOT + ".Combiner")
@@ -278,12 +278,15 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         if (name.equals("rejectEnqueue") || name.equals("runOnCallerThread")) fail("executor owns admission");
         if (Set.of("TaskKey", "ScopeLocal").contains(owner) && Set.of("equals", "hashCode").contains(name)) fail("keys require object identity");
         if (owner.equals("TaskOptions") && !Set.of("timeout", "inheritTimeout", "where", "context").contains(name)) fail("unexpected task option");
+        if (owner.equals("BatchStart") && !Set.of("parallelism", "closeGrace", "cancelOn", "joinPolicy", "where", "context", "map").contains(name)
+                || owner.equals("MappedBatch") && !Set.of("combine", "raceK", "runAll").contains(name)
+                || owner.equals("CombinedBatch") && !name.equals("runAll")) fail("invalid batch stage " + name);
         if (owner.equals("GroupStart") && Set.of("parallelism", "combine", "combineValues").contains(name)
                 || owner.equals("GroupStep") && Set.of("parallelism", "closeGrace", "cancelOn", "where", "context").contains(name)
                 || owner.equals("CombinedGroupStep") && !name.equals("runAll")) fail("invalid group stage " + name);
         for (var param : method.getParameters()) {
             String type = types.erasure(param.asType()).toString();
-            if (type.equals(ROOT + ".BatchOptions") && !(owner.equals("Par") && Set.of("batch", "map", "mapAndCombine", "raceK").contains(name))
+            if (type.equals(ROOT + ".BatchOptions") && !(owner.equals("Par") && name.equals("batch"))
                     || type.equals(ROOT + ".TaskOptions") && !Set.of("par", "combine", "combineValues").contains(name)) {
                 fail("wrong option role on " + method);
             }

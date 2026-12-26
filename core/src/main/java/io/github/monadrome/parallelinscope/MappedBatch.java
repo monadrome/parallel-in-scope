@@ -17,7 +17,7 @@ public interface MappedBatch<R> {
      * Snapshots the inputs, runs the batch and waits synchronously for its frozen, input-ordered
      * results. A null or empty input returns an empty result without submitting any task or
      * registering a cancellation signal. A nested batch inherits cancellation and cannot extend
-     * its enclosing deadline. A direct executor can run mappers on the caller.
+     * its enclosing deadline. A direct executor or CallerRunsPolicy can run mappers on the caller.
      *
      * <p>Waiting preserves the caller's interrupt flag and does not cancel the batch on interruption.
      * Cleanup is bounded by the configured grace or remaining deadline. Check
@@ -45,6 +45,12 @@ public interface MappedBatch<R> {
      * order. Equal values and successful nulls count separately. Once k wins are accepted or
      * success becomes impossible, the batch cancels the remaining work and waits for frozen
      * results and bounded cleanup. The parallelism limit counts candidates, not winners.
+     *
+     * <p>The winning positions stay frozen. Unfinished work is interrupted with
+     * {@link CancellationReason.Kind#QUORUM_REACHED} after a win. A miss that makes success
+     * impossible decides failure or cancellation. A deadline, cancellation signal or enclosing
+     * scope can also stop the race. Waiting preserves interruption as in {@link #runAll()}.
+     * Inspect {@link BatchRaceResult#executionExitConfirmed()} before releasing shared resources.
      *
      * <p>A nonpositive k or an explicit {@link JoinPolicy#AWAIT_ALL} is rejected without
      * consuming the stage. Input size is checked only after consumption.

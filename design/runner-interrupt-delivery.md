@@ -16,7 +16,7 @@ single-worker executor, with a deadline for A. A may finish its execution
 while the cancelling thread is paused before delivering A's interrupt. Previously the
 worker could start B before that delivery, and B could receive A's cancellation interrupt.
 The fix removes this failure without an API change or migration requirement; public users reach
-the same executor-handoff shape through `Par.map` elements or group members.
+the same executor-handoff shape through batch elements or group members.
 
 ## Protocol and proof
 

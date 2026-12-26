@@ -12,7 +12,7 @@ import java.util.concurrent.ExecutionException;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Frozen results of one {@link Par#raceK} race. No accessor waits or cancels work.
+ * Frozen results of one {@link MappedBatch#raceK} race. No accessor waits or cancels work.
  *
  * <p>{@link #termination()} is {@code SUCCESS} when the race accepted {@code k} successful
  * positions; the candidates it then cancelled carry {@link CancellationReason.Kind#QUORUM_REACHED}

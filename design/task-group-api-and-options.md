@@ -39,24 +39,23 @@ It does not provide:
 - any promise to propagate arbitrary application `ThreadLocal`/MDC;
 - an implicit "current task group" ThreadLocal.
 
-List processing continues to use `Par.map()`. A Group member always represents one `Callable`
-execution; if that callable explicitly calls `Par.map()` inside, that map is a nested Batch the
-member created, not a member the Group automatically expands.
+Use a [batch](#batch-declaration) to map a collection. A group member that runs a batch
+creates a nested scope. Its elements stay outside the group's member registry.
 
 ## 2. The Group/Batch semantic boundary
 
-| Dimension | Batch (`Par.map`) | Group (`TaskGroup`) |
+| Dimension | Batch (`Par.batch`) | Group (`ParRuntime.group`) |
 |---|---|---|
 | Business meaning | One function mapping homogeneous inputs | Multiple heterogeneous operations sharing a coordination scope |
-| Set formation | Fixed at the `map()` call | Fixed item by item through chained declaration; `runAll()` freezes and submits uniformly |
+| Set formation | `map` declares one collection and mapper. `runAll` or `raceK` snapshots the inputs. | Declare members one by one. `runAll` freezes the set and submits it. |
 | Member identity | `taskIndex` | Unique `memberName` |
 | Return type | All the same `R` | Each member may have a different `T` |
-| Executor | One `Par` for the whole Batch | Each member chooses its own `Par` |
+| Executor | One `Par` for all elements. An optional combine selects its own `Par`. | Each member chooses its own `Par` |
 | Scheduling | `SlidingWindowSubmitter` sliding window | At submit, all members are prepared and then submitted independently one by one |
 | Completion | All fixed futures terminal | All members frozen at submit terminal |
 | Relationships | Nested Batches can add executor dependencies | Membership alone adds no dependency |
 
-Group MUST NOT be implemented through `Par.map(singletonList, ...)`, and MUST NOT expose
+Group MUST NOT be implemented through a singleton batch and MUST NOT expose
 `TaskBatchResult<Object>` externally.
 
 ## 3. Public API
@@ -66,8 +65,66 @@ the package and stays package-private.
 
 The declaration chain (`GroupStart`/`GroupStep`/`CombinedGroupStep`), the value view
 (`GroupValues`), and the submission shape are governed by
-[group-one-shot-api-refactor-codex.md](group-one-shot-api-refactor-codex.md); this section
-constrains only option types and result types.
+[the group declaration contract](group-one-shot-api-refactor-codex.md).
+
+### 3.1 One-shot batch declarations <a id="batch-declaration" data-invariant></a>
+
+`Par.batch(name, timeout)`, `Par.batchInheriting(name)` and `Par.batch(options)` MUST each
+open a fresh `BatchStart`. The first two use the validation and defaults of
+`BatchOptions.timeout` and `BatchOptions.inheritTimeout`. The third starts with the supplied
+non-null `BatchOptions`. Only the initial stage offers `where`, `context`, `parallelism`,
+`cancelOn`, `closeGrace` and `joinPolicy`. Each updates the same draft in place by
+applying the corresponding options method in declaration order.
+
+| Stage | Operation | Result |
+|---|---|---|
+| `BatchStart` | `map(elements, function)` declares one homogeneous mapping | `MappedBatch<R>` |
+| `MappedBatch<R>` | `runAll()` executes the batch | `TaskBatchResult<R>` |
+| `MappedBatch<R>` | [`raceK(k)`](batch-race.md#race-decision) races for k successful positions | `BatchRaceResult<R>` |
+| `MappedBatch<R>` | `combine(combinePar, combiner)` declares one [all-success combine](batch-terminal-combine.md) | `CombinedBatch<R, C>` |
+| `CombinedBatch<R, C>` | `runAll()` executes both parts in one scope | `BatchCombinedResult<R, C>` |
+
+The public stages MUST expose only these transitions and the initial settings.
+`map` accepts a nullable `Collection<T>` and a `Function<? super T, ? extends @Nullable R>`.
+The combine takes a `Par` from the same runtime and a `Combiner<List<@Nullable R>, C>`.
+Validate required references at declaration. Null options, mapper, combine executor or combiner
+cause `NullPointerException`. A foreign `Par` causes `IllegalArgumentException`.
+
+Every stage operation MUST check the creating thread and current stage before checking
+arguments. Wrong-thread use and stale or consumed stages throw `IllegalStateException`.
+Successful `map` and `combine` invalidate all aliases of their preceding stage. A failed
+declaration MUST leave the current stage and its settings intact. `raceK` MUST also
+preserve the stage when rejecting `k < 1` or `JoinPolicy.AWAIT_ALL` with
+`IllegalArgumentException`. Both errors can be detected without touching the collection.
+
+Declarations retain the collection by reference. They MUST NOT inspect it (even its size),
+admit work, start timing or a deadline, resolve a parent or inherited inputs, capture TTL,
+register cancellation, prepare tasks or submit work. Changes to the collection before the
+terminal call are visible to that call. An abandoned draft can retain these references
+but owns no running work.
+
+The first legal `runAll` or `raceK` MUST consume the draft and detach its payloads before
+admission or any input access. No stage may keep the options, inputs, mapper or combine
+declaration alive through the draft. Even a reentrant call from the collection sees a
+consumed stage. Admission failures MUST NOT restore the draft.
+
+- A closed runtime causes `IllegalStateException`. Inheritance requires a scoped
+  task enclosing the terminal call, even for an empty batch. Missing that task
+  causes `IllegalArgumentException`.
+- Null or empty input means empty success for plain `runAll`. A race or combined
+  batch rejects it with `IllegalArgumentException`. A null element causes
+  `NullPointerException`. A race rejects `k` larger than the available input count
+  with `IllegalArgumentException`. Apply these rules to the
+  [actual snapshot](synchronous-scope-exit.md#batch-observation-barrier).
+
+The stages make the operation that starts work explicit and keep the window, race and
+combine on the same [execution kernel](task-group-submission.md#lifecycle-ownership).
+Keeping eager `Par` shortcuts would give mapping two different start times. A reusable
+draft would retain request closures and mutable inputs across runs. Reuse `BatchOptions`
+instead. A second mapping or a combine after a race would need new rules for intermediate
+results, failures and cancellation. Revisit those shapes only for a concrete use case
+that one mapper and a single all-success combine cannot serve. A separate `raceFirst`
+would duplicate `raceK(1)`.
 
 ### 3.2 Options: one type per scope <a id="scope-options"></a>
 
@@ -80,7 +137,7 @@ type lets `parallelism` be written in a member position — a field "parsed but 
 the user believes a concurrency cap was set, and the runtime silently ignores it. Fields must
 be inexpressible at the type level, not warned against in documentation.
 
-`BatchOptions` is accepted only by `Par.map` / `Par.mapAndCombine` / `Par.raceK`, and `TaskOptions` only by the
+`BatchOptions` is accepted only by `Par.batch`, and `TaskOptions` only by the group's
 `par(...)` and `combine(...)` declarations. The rule that decides each type's fields is "Fields
 equal the consumption set" below.
 
@@ -98,13 +155,10 @@ task is one execution with no fan-out, so `TaskOptions` MUST NOT contain name, p
 listeners; a group is not a single task execution, so group-level configuration MUST NOT
 contain parallelism.
 
-**The discriminator is statically decided by the call site.** As far as "one unit's options" is
-concerned, this replaces the former single product type with role-divided products: `Par.map`
-accepts only `BatchOptions`, and `par`/`combine` accept only `TaskOptions` — the compiler
-excludes the other branches' fields while selecting one, and no tag is needed or exists at
-runtime. Therefore no public supertype, role enum, or runtime discriminator field MUST be
-introduced: the moment a public supertype exists, "passing group options to a member position"
-becomes compilable again, and this section's compile-time guarantee is void.
+**The call site fixes the option type.** A batch entry accepting options takes
+`BatchOptions`. The group's member and combine declarations accept `TaskOptions`.
+The API MUST NOT introduce a common public options supertype, role enum or runtime
+discriminator. A shared parameter would let callers pass batch options to a group member.
 
 **The explicit timeout choice is promoted to an entry/type invariant.** The group-level
 one-of-two is carried by two factory entries: explicit `group(name, timeout)` and nested
@@ -114,13 +168,13 @@ state (omitting the declaration is a compile error), and the two declarations ca
 (both factories return terminal instances). This is stronger than the former "validate exactly
 one of the two at `build()`"; the constraint's semantics are unchanged.
 
-**Immutable withers, no mutable intermediate state.** `parallelism(...)`/`joinPolicy(...)`/
-`closeGrace(...)`/`cancelOn(...)` return new instances, leaving the original unchanged; no Builder and no intermediate mutable state. No-arg factories (such as
+**Immutable options.** Each options method that changes a setting returns a new instance.
+Updating a draft leaves any supplied options unchanged. No-arg factories (such as
 `TaskOptions.inheritTimeout()`) MAY return a shared immutable instance.
 
 Request cancellation belongs only to Batch/Group scopes: `TaskOptions` MUST NOT grow
 `cancelOn`, or the same request would form a second interruption policy and attribution surface
-at member level. `GroupStart`'s stage guard and creating-thread constraint apply to `cancelOn`
+at member level. The stage and thread guards on `BatchStart` and `GroupStart` apply to `cancelOn`
 equally; the declaration phase only stores the value — the admission protocol is in the
 [cancellation propagation contract](cancellation-propagation.md#explicit-request-cancellation-inputs). Historical source:
 `proposal:P0001`.
@@ -128,7 +182,7 @@ equally; the declaration phase only stores the value — the admission protocol 
 Semantics are unchanged item by item (the split only changes the types carrying the values, not
 any resolution result or execution behavior):
 
-- name non-empty; timeout positive — negative or zero is rejected at the factory;
+- factories require a non-blank name and a positive explicit timeout;
 - the `timeout()` accessor returns an empty `Optional` to mean inheriting the outer deadline;
 - a group declared with `groupInheriting` requires an outer scoped task at the submission site,
   otherwise the submission fails as a whole during run preparation (`IllegalArgumentException`,
@@ -142,7 +196,7 @@ any resolution result or execution behavior):
   that forced choice was already made and documented at group level, so the member-side second
   declaration normally carries no information. Pass options explicitly for a tighter budget;
 - a member is a single task and produces no multiple execution instances; a member's internal
-  nested submissions (`Par.map`, nested groups) read the nested submission's own options;
+  nested submissions (batches, nested groups) read the nested submission's own options;
 - options hold no run state and are safe to reuse; options carrying a request source
   deliberately hold that source and therefore have request lifetime — they are not required to
   clear automatically after execution. Options carry no

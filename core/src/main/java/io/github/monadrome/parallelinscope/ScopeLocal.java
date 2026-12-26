@@ -9,7 +9,7 @@ import java.util.NoSuchElementException;
  * A typed key for an application input shared by the tasks in a scope. Keep the same key for
  * declaration and lookup, typically in a {@code static final} field. Each key has its own identity.
  *
- * <p>Bind a value with {@link GroupStart#where}, {@link BatchOptions#where} or
+ * <p>Bind a value with {@link GroupStart#where}, {@link BatchStart#where}, {@link BatchOptions#where} or
  * {@link TaskOptions#where}. The key has no setter and holds no request data. Only a running
  * library task provides bindings. See {@link ScopeContext} for inheritance and lifetime.
  *

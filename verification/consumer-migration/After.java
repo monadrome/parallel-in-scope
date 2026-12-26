@@ -1,6 +1,5 @@
 package verification;
 
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.ImmediateResult;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -14,11 +13,13 @@ import java.util.concurrent.TimeUnit;
 public final class After {
     public static void main(String[] args) throws Exception {
         TaskOptions parent = TaskOptions.inheritTimeout();
-        BatchOptions child = BatchOptions.inheritTimeout("child");
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
                 1, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<>(), new ThreadPoolExecutor.AbortPolicy());
         try (ParRuntime runtime = ParRuntime.builder().register(Admission.POOL, pool).build()) {
-            ImmediateResult<Integer> result = Admission.nested(runtime, parent, child);
+            ImmediateResult<Integer> result = Admission.nested(
+                    runtime, parent, (par, inputs, mapper) -> par.batchInheriting("child")
+                            .map(inputs, mapper)
+                            .runAll());
             Admission.checkRejection(result, result.throwable());
             ExecutorDependencyReport report = runtime.executorDependencyReport();
             if (report.cyclicComponents().size() != 1 || report.dependencies().size() != 1) {

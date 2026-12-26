@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The first-{@code k}-successes decision of one {@link Par#raceK} batch, used as the business
+ * The first-{@code k}-successes decision of one {@link MappedBatch#raceK} batch, used as the business
  * outcome its {@link CancellationToken} binds.
  *
  * <p>The race counts each candidate's settle-time termination exactly once, in the order the

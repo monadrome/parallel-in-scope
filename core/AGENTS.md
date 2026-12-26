@@ -33,8 +33,9 @@ Two invariants to respect:
 
 - Parent propagation is wired in the `CancellationToken` constructor;
   `CancellationToken.bind()` wires the deadline timer and fail-fast. Every
-  entry point binds **before** submitting — `Par.submit`, `Par.map`, and
-  `TaskGroup.start` alike — because submission can run an execution on the
+  execution path binds **before** submitting, including `Par.submit`,
+  [batch terminals](../design/task-group-api-and-options.md#batch-declaration)
+  and `TaskGroup.start`, because submission can run an execution on the
   submitting thread, and the deadline is that path's only source of liveness.
   The deadline itself lives in the token (min of the requested deadline and
   the parent's).
@@ -52,6 +53,6 @@ The thread owner chooses post-interruption policy, so blocking APIs propagate
 exception or when the method is the documented sole consumer of the signal;
 otherwise inspect with `isInterrupted()`. Read-only query methods must not
 change their result or throw merely because the calling thread is interrupted.
-Exception: synchronous `Par.map` / group `runAll` deliberately wait uninterruptibly
+The synchronous `runAll` and `raceK` calls deliberately wait uninterruptibly
 and restore the flag, including their bounded cleanup waits. Caller interruption
 does not cancel these executions. `ParRuntime.awaitQuiescence` remains interruptible.

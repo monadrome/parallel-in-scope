@@ -36,10 +36,11 @@ def check_breaks(result):
     missing = re.findall(
         r"^Before\.java:\d+:\d+: compiler\.err\.cant\.resolve[.\w]*: kindname\.(?:class|method), (\w+),",
         result.stderr, re.MULTILINE)
-    expected = {"ExecutorWaitReport", "executorWaitReport", "failure", "SubmissionAwareBlockingQueue", "rejectEnqueue"}
+    expected = {"ExecutorWaitReport", "executorWaitReport", "failure", "map",
+                "SubmissionAwareBlockingQueue", "rejectEnqueue"}
     # Both the boolean setter and the getter must be gone on each option type.
     if (result.returncode != 1 or set(missing) != expected or missing.count("rejectEnqueue") != 4
-            or len(missing) != result.stderr.count("compiler.err.")):
+            or missing.count("map") != 1 or len(missing) != result.stderr.count("compiler.err.")):
         raise SystemExit(f"Expected only unresolved migration symbols {sorted(expected)}, got:\n{result.stderr}")
 
 
@@ -52,7 +53,7 @@ def check(sample, version, jars, *, incompatible=False):
         result = subprocess.run(command, cwd=out, capture_output=True, text=True, timeout=30)
         if incompatible:
             check_breaks(result)
-            print(f"PASS: {label} failed to compile on the removed report, failure and queue APIs")
+            print(f"PASS: {label} failed to compile on the removed report, failure, queue and batch APIs")
             return
         if result.returncode:
             raise SystemExit(f"Could not compile {label}:\n{result.stderr}")
