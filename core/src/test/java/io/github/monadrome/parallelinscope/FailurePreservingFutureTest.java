@@ -1,0 +1,73 @@
+package io.github.monadrome.parallelinscope;
+
+import static com.google.common.base.Verify.verifyNotNull;
+import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.google.common.util.concurrent.ListenableFuture;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class FailurePreservingFutureTest {
+    @Test
+    void aReturnedThrowableIsStillAValue() throws Exception {
+        IllegalArgumentException value = new IllegalArgumentException();
+        ExecutionPhaseHintFuture<Throwable> task = ExecutionPhaseHintFuture.create(() -> value);
+        ListenableFuture<?> signal = task.outcomeSignal();
+        task.run();
+
+        assertThat(task.get()).isSameAs(value);
+        assertThat(FailurePreservingFuture.settledResult(task).valueOrThrow()).isSameAs(value);
+        assertThat(signal.get(1, TimeUnit.SECONDS)).isNull();
+        assertThat(task.isCancelled()).isFalse();
+    }
+
+    @Test
+    void aFailedTaskCancelsOnlyItsSignalAndKeepsTheCause() {
+        CancellationException original = new CancellationException("application failure");
+        ExecutionPhaseHintFuture<Integer> task = ExecutionPhaseHintFuture.create(() -> {
+            throw original;
+        });
+        AtomicReference<ImmediateResult<Integer>> seen = new AtomicReference<>();
+        task.addListener(() -> seen.set(FailurePreservingFuture.settledResult(task)), directExecutor());
+        ListenableFuture<?> signal = task.outcomeSignal();
+        task.run();
+
+        assertThat(signal.isCancelled()).isTrue();
+        assertThat(task.isCancelled()).isFalse();
+        ImmediateResult<Integer> observed = verifyNotNull(seen.get());
+        assertThat(observed.throwable()).isSameAs(original);
+        assertThat(verifyNotNull(observed.failureCause()).kind()).isEqualTo(FailureCause.Kind.USER_CODE_FAILURE);
+        assertThatThrownBy(task::get).isInstanceOf(ExecutionException.class).hasCauseReference(original);
+        assertThatThrownBy(() -> task.get(1, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseReference(original);
+        assertThat(task.cancel(true)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cancellingAPendingSignalPreventsTaskEntry(boolean interrupt) {
+        AtomicInteger calls = new AtomicInteger();
+        ExecutionPhaseHintFuture<Integer> task = ExecutionPhaseHintFuture.create(calls::incrementAndGet);
+        ListenableFuture<?> signal = task.outcomeSignal();
+        ListenableFuture<?> second = task.outcomeSignal();
+
+        assertThat(signal.cancel(interrupt)).isTrue();
+        task.run();
+
+        assertThat(calls).hasValue(0);
+        assertThat(task.isCancelled()).isTrue();
+        assertThat(task.wasInterrupted()).isEqualTo(interrupt);
+        assertThat(second.isCancelled()).isTrue();
+        assertThat(task.callableReleased()).isTrue();
+        assertThatThrownBy(task::get).isInstanceOf(CancellationException.class);
+    }
+}

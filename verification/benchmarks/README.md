@@ -24,7 +24,7 @@ java -jar "$jar" -foe true -f 0 -wi 0 -i 1 -r 50ms
 | Benchmark | Work measured | What to vary or inspect |
 |---|---|---|
 | `ScopeBenchmark` | Whole successful batches, terminal reductions, first-k successes, group declarations and execution, keyed combines and adoption | Batch size and parallelism, winners among 32 candidates, group size, already completed and pending sources |
-| `OutcomeBenchmark` | Failure propagation, skipped or failed combine, quorum reached after a miss or no longer reachable, cancellation at admission or inside a task | Compare `FAIL_FAST` with `AWAIT_ALL`. A one-slot batch fails its first element. Group siblings can finish in either order. The failure object is prebuilt. |
+| `OutcomeBenchmark` | Failure propagation, skipped or failed combine, quorum reached after a miss or no longer reachable, cancellation at admission or inside a task | Compare `FAIL_FAST` with `AWAIT_ALL`. A one-slot batch fails its first element. Group siblings can finish in either order. Most cases reuse a failure. `awaitAllBatch` also measures exceptions created by the mapper. |
 | `AdmissionBenchmark` | One batch on a buffered pool or a saturated handoff pool | Compare queueing with abort and caller-runs policies. For direct handoff a fixture occupies the sole worker for the trial. |
 | `RuntimeBenchmark` | Registration and shutdown with reused pools, empty scopes, nested batches and groups, deadlines, runtime and wait-graph queries | Nested calls inherit cancellation and deadlines across distinct pools. An already cancelled source exercises member cancellation. Setup records opposite waits sequentially for a stable cyclic report. `expirePendingSource` includes the 1 ms deadline and timer latency. |
 | `ContextBenchmark` | TTL capture, replay and restoration in direct callbacks and a 32-element map | Vary live bindings. Registration callbacks reuse a snapshot from setup. Direct callbacks capture on every execution. |
@@ -49,10 +49,18 @@ combination and can take considerably longer.
 ```bash
 java -jar "$jar" 'BatchReadBenchmark.orThrow' -foe true -f 3 -prof gc
 java -jar "$jar" 'ScopeBenchmark.map$' -foe true -p execution=FIXED -p size=32 -p parallelism=1,4 -t 2
+java -jar "$jar" 'OutcomeBenchmark.awaitAllBatch' -foe true -p execution=DIRECT,FIXED -p failures=0,4,32 -p freshException=true,false -prof gc
 java -jar "$jar" 'ContextBenchmark.mapWithContext' -foe true -p bindings=0,8 -prof gc
 java -jar "$jar" 'ScopeInputsBenchmark.*One' -foe true -p bindings=3,32 -prof gc
 java -jar "$jar" -foe true -prof gc -rf json -rff verification/benchmarks/target/results.json
 ```
+
+`OutcomeBenchmark.awaitAllBatch` runs 32 independent elements with a window of four.
+It includes declaration, execution, cleanup, freezing and checks of every outcome
+and observation. Compare zero failures with a partial or complete outage.
+Set `freshException=true` to include application stack construction. Reusing a
+prebuilt failure isolates propagation overhead. Measure both executor types
+separately because stack depth and concurrent execution change the cost.
 
 1. Keep the harness and parameters identical. Save each jar and JSON file outside
    `target/` before rebuilding. Record the revisions, hardware, OS, JVM, heap settings and command.

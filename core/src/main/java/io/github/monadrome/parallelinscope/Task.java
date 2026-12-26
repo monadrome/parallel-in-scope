@@ -137,28 +137,14 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
                     TokenOutcomes.cancellationReason(token, taskName, CancellationReason.cancelledByCaller(taskName));
             return TaskTermination.cancelled(Verify.verifyNotNull(reason));
         }
-        try {
-            T value = Futures.getDone(delegate);
-            if (TokenOutcomes.abortRan(delegate)) {
-                CancellationReason reason = TokenOutcomes.cancellationReason(token, taskName, null);
-                if (reason != null) {
-                    return TaskTermination.cancelled(reason);
-                }
+        ImmediateResult<T> outcome = FailurePreservingFuture.settledResult(delegate);
+        if (TokenOutcomes.mayReflectCancellation(outcome, delegate)) {
+            CancellationReason reason = TokenOutcomes.cancellationReason(token, taskName, null);
+            if (reason != null) {
+                return TaskTermination.cancelled(reason);
             }
-            return TaskTermination.success(value);
-        } catch (ExecutionException failure) {
-            Throwable cause = Verify.verifyNotNull(failure.getCause());
-            if (cause instanceof SubmissionException) {
-                return TaskTermination.failed(FailureCause.submissionRejected(cause));
-            }
-            if (TokenOutcomes.causedByCancellation(cause, delegate)) {
-                CancellationReason reason = TokenOutcomes.cancellationReason(token, taskName, null);
-                if (reason != null) {
-                    return TaskTermination.cancelled(reason);
-                }
-            }
-            return TaskTermination.failed(FailureCause.userCodeFailure(cause));
         }
+        return outcome.termination();
     }
 
     @Override

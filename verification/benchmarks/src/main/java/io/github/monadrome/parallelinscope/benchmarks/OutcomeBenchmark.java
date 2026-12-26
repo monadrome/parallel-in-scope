@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -63,6 +64,54 @@ public class OutcomeBenchmark {
         public void prepare() {
             options = OPTIONS.joinPolicy(policy);
         }
+    }
+
+    /** A complete batch with zero, some or all elements failing independently. */
+    @State(Scope.Benchmark)
+    public static class IndependentTasks {
+        private static final ImmutableList<Integer> ITEMS =
+                IntStream.range(0, 32).boxed().collect(ImmutableList.toImmutableList());
+        private static final BatchOptions AWAIT_ALL = OPTIONS.parallelism(4).joinPolicy(JoinPolicy.AWAIT_ALL);
+
+        @Param({"0", "4", "32"})
+        public int failures;
+
+        @Param({"true", "false"})
+        public boolean freshException;
+
+        private int map(int index) {
+            if (index < failures) {
+                throw freshException ? new IllegalStateException("expected failure") : FAILURE;
+            }
+            return index;
+        }
+    }
+
+    @Benchmark
+    public TaskBatchResult<Integer> awaitAllBatch(BenchmarkRuntime trial, IndependentTasks tasks) {
+        TaskBatchResult<Integer> result = trial.worker()
+                .batch(IndependentTasks.AWAIT_ALL)
+                .map(IndependentTasks.ITEMS, tasks::map)
+                .runAll();
+        verify(
+                result.executionExitConfirmed() && result.results().size() == IndependentTasks.ITEMS.size(),
+                "incomplete batch");
+        verify(result.termination().successful() == (tasks.failures == 0), "wrong batch outcome");
+        for (int index = 0; index < result.results().size(); index++) {
+            TaskTermination<Integer> outcome = result.results().get(index).termination();
+            verify(result.completions().get(index).termination() == outcome, "missing or inconsistent observation");
+            if (index < tasks.failures) {
+                Throwable cause = outcome.failureCause().cause();
+                verify(
+                        tasks.freshException
+                                ? cause instanceof IllegalStateException && cause != FAILURE
+                                : cause == FAILURE,
+                        "wrong element failure");
+            } else {
+                verify(outcome.successful() && outcome.value() == index, "wrong element value");
+            }
+        }
+        return result;
     }
 
     private static int failFirst(int value) {

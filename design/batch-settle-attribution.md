@@ -11,8 +11,14 @@ The public promise is in `TaskExitObservation.failure()` and the user guide's
   cause's rendering methods. This applies to group members and combines as well.
   Guava's cause-only exception constructor calls `toString()` during a read. A throwing
   implementation can prevent the completion listener from recording the outcome.
-  Store a private carrier in the same future transition and unwrap it on both reads.
-  A separate failure field could expose an exception after cancellation won.
+  A private Guava future settles atomically with an `ImmediateResult` for either a
+  value or a failure. Cancellation competes for the same transition and still
+  delivers interruption and cleanup through Guava. A separate failure field could
+  expose an exception after cancellation won.
+  Listeners read this result directly to avoid building a stack trace for each
+  classification. Both forms of `get` still throw a fresh `ExecutionException`
+  with the original cause. A raw value or failure can still reflect an abort.
+  The token decides that attribution at each existing observation point.
 - Reading a batch message or adopted failure cause MUST preserve an existing caller
   interrupt and restore the flag if the accessor throws `InterruptedException`.
   A user-defined message may consume it. Restore it on the same thread in a

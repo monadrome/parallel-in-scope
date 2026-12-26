@@ -230,17 +230,24 @@ final class CancellationToken {
     }
 
     /** Only success versus non-success matters to the token and the combine gate. */
-    static <T> ListenableFuture<List<T>> failFastOutcome(List<? extends ListenableFuture<? extends T>> futures) {
+    private static ListenableFuture<?> failFastOutcome(List<? extends ListenableFuture<?>> futures) {
         return Futures.allAsList(outcomeSignals(futures));
     }
 
-    private static <T> List<ListenableFuture<T>> outcomeSignals(List<? extends ListenableFuture<? extends T>> futures) {
-        List<ListenableFuture<T>> signals = new ArrayList<>(futures.size());
-        for (ListenableFuture<? extends T> future : futures) {
-            // Guava logs Errors and secondary failures during aggregation. Keep the actual
-            // failure on the task, and let only a cancelled signal reach the aggregate.
-            signals.add(Futures.catchingAsync(
-                    future, Throwable.class, ignored -> Futures.immediateCancelledFuture(), directExecutor()));
+    private static List<ListenableFuture<?>> outcomeSignals(List<? extends ListenableFuture<?>> futures) {
+        List<ListenableFuture<?>> signals = new ArrayList<>(futures.size());
+        for (ListenableFuture<?> future : futures) {
+            // Registration on the completion preserves the view's listener order. Keep an
+            // independent signal for each aggregate so their cancellation paths stay separate.
+            ListenableFuture<?> source = future instanceof Task ? ((Task<?>) future).delegate() : future;
+            if (source instanceof FailurePreservingFuture) {
+                signals.add(((FailurePreservingFuture<?>) source).outcomeSignal());
+            } else {
+                // Guava can log Errors and secondary failures during aggregation. Convert
+                // failures of ordinary futures to cancellation before the aggregate sees them.
+                signals.add(Futures.catchingAsync(
+                        future, Throwable.class, ignored -> Futures.immediateCancelledFuture(), directExecutor()));
+            }
         }
         return signals;
     }

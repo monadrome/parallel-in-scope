@@ -4,10 +4,8 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.ForwardingListenableFuture;
-import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -267,15 +265,6 @@ final class TaskObservation<T> {
                 settle);
     }
 
-    /**
-     * The value to record for a settled future that holds {@code value}: the value itself on
-     * success, and none for a value attributed as a cancellation, which happens only after an
-     * {@link Checkpoints#onCancellation} abort ran and is not the task's result.
-     */
-    private static <T> @Nullable T successfulValue(TaskTermination<T> termination, @Nullable T value) {
-        return termination.kind() == TaskTermination.Kind.SUCCESS ? value : null;
-    }
-
     private static <T> TaskExitObservation<T> settledSnapshot(
             String taskName,
             TaskId.@Nullable Unit unitId,
@@ -287,15 +276,11 @@ final class TaskObservation<T> {
             CancellationToken token,
             ListenableFuture<T> settle) {
         TaskTermination<T> termination = Task.settleTermination(taskName, token, settle);
-        T value = null;
-        Throwable failure = null;
-        if (!settle.isCancelled()) {
-            try {
-                value = successfulValue(termination, Futures.getDone(settle));
-            } catch (ExecutionException thrown) {
-                failure = thrown.getCause();
-            }
-        }
+        // An abort can turn a returned value or a thrown exception into a cancellation.
+        // Preserve the original failure for diagnostics and expose only a logical success value.
+        Throwable failure = termination.successful() || settle.isCancelled()
+                ? null
+                : FailurePreservingFuture.settledResult(settle).throwable();
         return TaskExitObservation.snapshot(
                 taskName,
                 unitId,
@@ -305,7 +290,7 @@ final class TaskObservation<T> {
                 startTimeNanos,
                 endTimeNanos,
                 termination,
-                value,
+                termination.value(),
                 failure);
     }
 }

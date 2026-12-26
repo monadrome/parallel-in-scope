@@ -16,8 +16,13 @@ protocol assembles four roles:
   give an aggregate a task failure to render. Guava can log Errors and secondary failures
   while delivering listeners. A throwing renderer can stop cancellation or kill a worker.
   Each signal forwards success and turns a failure or cancellation into a cancelled
-  signal. The original task keeps its actual outcome. Cancelling a pending signal still
-  cancels the task. A completion action via `whenAllComplete` would introduce an
+  signal. For prepared tasks and adopted mirrors, a direct Guava transform reads
+  the [stored outcome](batch-settle-attribution.md#settle-attribution) and signals
+  success without copying the user value into the aggregate. Other futures still
+  need exception handling. Keep a separate signal for each aggregate so cancellation
+  of one signal cannot settle another ahead of the original task.
+  Cancelling a pending signal still cancels the task. A completion action via
+  `whenAllComplete` would introduce an
   interruptible runner on the thread delivering the last input.
 - **Unified cancel handle**: a still-pending aggregate built as
   `allSettled(allSettled(futures), submitCanceller)` over signals. `successfulAsList` stays

@@ -952,35 +952,15 @@ final class TaskGroup<R> implements AutoCloseable {
             return TaskTermination.cancelled(com.google.common.base.Verify.verifyNotNull(
                     memberCancellation(member, CancellationReason.cancelledByCaller(member.name))));
         }
-        try {
-            Object value = Futures.getDone(member.future);
-            if (TokenOutcomes.abortRan(member.future)) {
-                CancellationReason reason = memberCancellation(member, null);
-                if (reason != null) {
-                    return TaskTermination.cancelled(reason);
-                }
+        ImmediateResult<Object> outcome = FailurePreservingFuture.settledResult(member.future);
+        member.failure = outcome.throwable();
+        if (TokenOutcomes.mayReflectCancellation(outcome, member.future)) {
+            CancellationReason reason = memberCancellation(member, null);
+            if (reason != null) {
+                return TaskTermination.cancelled(reason);
             }
-            return TaskTermination.success(value);
-        } catch (ExecutionException failure) {
-            member.failure = failure.getCause();
-            if (member.failure instanceof SubmissionException) {
-                return TaskTermination.failed(FailureCause.submissionRejected(member.failure));
-            }
-            /* A failure that merely signals observed cancellation — a checkpoint threw a
-             * CancellationException, or the worker thread was interrupted — can win the race
-             * against the cascade cancel on the member future; it is attributed through the tokens
-             * like a cancellation instead of being recorded as a user failure. A spontaneous
-             * CancellationException from user code with no committed framework cancellation still
-             * reads USER_CODE_FAILURE. */
-            if (TokenOutcomes.causedByCancellation(member.failure, member.future)) {
-                CancellationReason reason = memberCancellation(member, null);
-                if (reason != null) {
-                    return TaskTermination.cancelled(reason);
-                }
-            }
-            return TaskTermination.failed(
-                    FailureCause.userCodeFailure(com.google.common.base.Verify.verifyNotNull(member.failure)));
         }
+        return outcome.termination();
     }
 
     /**

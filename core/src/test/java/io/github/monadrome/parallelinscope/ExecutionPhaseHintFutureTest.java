@@ -4,8 +4,11 @@ import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.withSettings;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
@@ -23,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -564,11 +568,19 @@ public class ExecutionPhaseHintFutureTest {
         CountDownLatch executionRelease = new CountDownLatch(1);
         CountDownLatch cleanupEntered = new CountDownLatch(1);
         CountDownLatch cleanupRelease = new CountDownLatch(1);
-        ExecutionPhaseHintFuture<Integer> future = spy(ExecutionPhaseHintFuture.create(() -> {
+        Callable<Integer> task = () -> {
             executionEntered.countDown();
             executionRelease.await();
             return 1;
-        }));
+        };
+        // A shallow spy copies the completion object, whose callbacks still target the original.
+        // Construct the spy itself so the real cancel(false) reaches this afterDone gate.
+        @SuppressWarnings("unchecked")
+        ExecutionPhaseHintFuture<Integer> future = mock(
+                ExecutionPhaseHintFuture.class,
+                withSettings()
+                        .useConstructor(task, null, (BooleanSupplier) () -> false)
+                        .defaultAnswer(CALLS_REAL_METHODS));
         doAnswer(invocation -> {
                     cleanupEntered.countDown();
                     Uninterruptibles.awaitUninterruptibly(cleanupRelease);
