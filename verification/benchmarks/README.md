@@ -28,6 +28,7 @@ java -jar "$jar" -foe true -f 0 -wi 0 -i 1 -r 50ms
 | `AdmissionBenchmark` | One batch on a buffered pool or a saturated handoff pool | Compare queueing with abort and caller-runs policies. For direct handoff a fixture occupies the sole worker for the trial. |
 | `RuntimeBenchmark` | Registration and shutdown with reused pools, empty scopes, nested batches and groups, deadlines, runtime and wait-graph queries | Nested calls inherit cancellation and deadlines across distinct pools. An already cancelled source exercises member cancellation. Setup records opposite waits sequentially for a stable cyclic report. `expirePendingSource` includes the 1 ms deadline and timer latency. |
 | `ContextBenchmark` | TTL capture, replay and restoration in direct callbacks and a 32-element map | Vary live bindings. Registration callbacks reuse a snapshot from setup. Direct callbacks capture on every execution. |
+| `ScopeInputsBenchmark` | Select, omit or replace one key in a saved snapshot (ns), or execute a group with two input policies (µs) | Vary the number of parent bindings. Audit selects one key. Statistics omits one and overrides another. Group timing includes submission and result reads. |
 | `CheckpointBenchmark` | Cooperative polls, cancellation registration, cancellation propagation and blocking adapters inside a direct task | Each invocation runs 64 operations. JMH divides the scope cost among them. The queue case pairs put and take, the lock and permit cases include release. Timed calls use ready resources except for a zero-timeout condition wait. |
 | `BatchReadBenchmark` | Success checks, failure lookup and rethrow, collecting values, timing observations, counting outcomes and formatting reports | Compare a successful snapshot with a batch whose last element failed under `AWAIT_ALL`. |
 | `GroupLookupBenchmark` | Lookup by key, position or name, member timings, outcome counts and reports | Reads rotate through all positions. Name queries use equal, distinct strings. `failureCounts` has one failed member under `AWAIT_ALL`. |
@@ -49,6 +50,7 @@ combination and can take considerably longer.
 java -jar "$jar" 'BatchReadBenchmark.orThrow' -foe true -f 3 -prof gc
 java -jar "$jar" 'ScopeBenchmark.map$' -foe true -p execution=FIXED -p size=32 -p parallelism=1,4 -t 2
 java -jar "$jar" 'ContextBenchmark.mapWithContext' -foe true -p bindings=0,8 -prof gc
+java -jar "$jar" 'ScopeInputsBenchmark.*One' -foe true -p bindings=3,32 -prof gc
 java -jar "$jar" -foe true -prof gc -rf json -rff verification/benchmarks/target/results.json
 ```
 
