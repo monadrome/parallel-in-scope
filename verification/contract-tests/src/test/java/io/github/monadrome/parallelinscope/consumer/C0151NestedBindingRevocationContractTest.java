@@ -39,7 +39,7 @@ class C0151NestedBindingRevocationContractTest extends BindingContractFixture {
                                     revoked(b);
                                     live(c, y);
                                     live(d, x);
-                                    ScopeContext mid = ScopeContext.current();
+                                    ScopeContext mid = ScopeContext.capture();
                                     assertSame(x, mid.get(a));
                                     assertFalse(mid.contains(b));
                                     assertThrows(NoSuchElementException.class, () -> mid.get(b));
@@ -56,7 +56,7 @@ class C0151NestedBindingRevocationContractTest extends BindingContractFixture {
                 revoked(b);
                 revoked(c);
                 revoked(d);
-                ScopeContext after = ScopeContext.current();
+                ScopeContext after = ScopeContext.capture();
                 assertFalse(after.contains(a));
                 assertFalse(after.contains(b));
                 assertFalse(after.contains(c));

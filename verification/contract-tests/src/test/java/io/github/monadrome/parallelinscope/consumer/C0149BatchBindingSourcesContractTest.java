@@ -38,7 +38,7 @@ class C0149BatchBindingSourcesContractTest extends BindingContractFixture {
                                         live(b, y);
                                         missing(c);
                                         missing(d);
-                                        return ScopeContext.current();
+                                        return ScopeContext.capture();
                                     })
                                     .combine(child, inputs -> {
                                         assertEquals(2, inputs.size());
@@ -46,7 +46,7 @@ class C0149BatchBindingSourcesContractTest extends BindingContractFixture {
                                         live(a, x);
                                         live(b, y);
                                         missing(c);
-                                        return ScopeContext.current();
+                                        return ScopeContext.capture();
                                     })
                                     .runAll()
                                     .terminalValueOrThrow());
@@ -55,7 +55,7 @@ class C0149BatchBindingSourcesContractTest extends BindingContractFixture {
                                     .map(List.of(1), i -> {
                                         missing(b);
                                         missing(c);
-                                        return ScopeContext.current();
+                                        return ScopeContext.capture();
                                     })
                                     .runAll()
                                     .valuesOrThrow()

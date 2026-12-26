@@ -21,7 +21,7 @@ class C0143ScopeLocalIdentityContractTest extends ScopedBatchFixture {
         ScopeLocal<Object> b = ScopeLocal.named("key");
         ScopeLocal<Object> absent = ScopeLocal.named("key");
         Object first = new Object(), second = new Object();
-        ScopeContext outside = ScopeContext.current();
+        ScopeContext outside = ScopeContext.capture();
         expect(NoSuchElementException.class, a::get);
         expect(NoSuchElementException.class, () -> outside.get(a));
         check(a.find().orElse(first) == first && outside.orElse(a, first) == first, "fallback");
@@ -43,7 +43,7 @@ class C0143ScopeLocalIdentityContractTest extends ScopedBatchFixture {
                                     && !absent.find().isPresent(),
                             "local identity");
                     check(a.find().orElse(null) == first && absent.find().orElse(null) == null, "optional fallback");
-                    return ScopeContext.current();
+                    return ScopeContext.capture();
                 })
                 .runAll();
         ScopeContext saved = result.valuesOrThrow().get(0);

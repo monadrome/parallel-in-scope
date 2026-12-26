@@ -40,8 +40,8 @@ class C0154TaskBaseReplacementContractTest extends BindingReplacementFixture {
             TaskKey<ScopeContext> second = TaskKey.named("original");
             Par par = runtime.defaultPar();
             GroupValues values = runtime.group("requests", TIMEOUT)
-                    .par(first, par, revised, ScopeContext::current)
-                    .par(second, par, original, ScopeContext::current)
+                    .par(first, par, revised, ScopeContext::capture)
+                    .par(second, par, original, ScopeContext::capture)
                     .runAll()
                     .valuesOrThrow();
             checkReplacement(
