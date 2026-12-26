@@ -63,6 +63,9 @@
 
 ### Fixed
 
+- Reject a stale group stage before validating a producer in ordinary `adopt` calls.
+  A future that runs the group from `isPeriodic()` can no longer revive the declaration.
+
 - A combined batch skips the combine when a mapper returns partial data after a cancellation
   callback aborts its work or when it observes cancellation at the handoff check.
   If the combine records a failure during cancellation, `termination()` and `orThrow()`

@@ -64,7 +64,9 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   `RunnableScheduledFuture` and whose `isPeriodic()` returns true, throwing
   `UnsupportedOperationException` before changing the draft stage, member names, or adopted-source
   registry and without cancelling or connecting the source. A non-periodic
-  `RunnableScheduledFuture` MUST remain adoptable.
+  `RunnableScheduledFuture` MUST remain adoptable on a current stage. If its periodicity check
+  advances or consumes the declaration, the outer adoption MUST reject the stale stage with
+  `IllegalStateException` before registering the source.
 - One-shot scheduled results remain supported through a `ListenableFuture`-typed reference. An
   arbitrary future wrapper can hide `RunnableScheduledFuture` and its periodicity query; the static
   and runtime guards do not prove that an arbitrary external future is finite. Adopting an opaque
