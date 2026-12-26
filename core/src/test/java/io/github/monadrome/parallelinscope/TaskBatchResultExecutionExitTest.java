@@ -154,7 +154,7 @@ class TaskBatchResultExecutionExitTest {
         }
     }
 
-    /** Sleeps interruptibly without a checked exception, for {@code Par.map} functions. */
+    /** Sleeps interruptibly without a checked exception, for {@code BatchStart.map} functions. */
     private static void sleepInterruptibly(long millis) {
         try {
             Thread.sleep(millis);

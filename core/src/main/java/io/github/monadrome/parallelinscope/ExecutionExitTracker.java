@@ -169,7 +169,7 @@ final class ExecutionExitTracker {
     }
 
     /**
-     * Shared close sequence for {@code TaskGroup} and {@code TaskBatch} (the {@code Par.map}
+     * Shared close sequence for {@code TaskGroup} and {@code TaskBatch} (the {@code MappedBatch.runAll}
      * convergence path): reject self-awaits, run the scope's cancellation entry, then wait up to
      * the close grace for task executions to exit. A grace that elapses leaves the outstanding
      * execution state available through the owning scope's exit query.
@@ -196,7 +196,7 @@ final class ExecutionExitTracker {
 
     /**
      * Derives the close wait budget shared by {@code TaskGroup.close()} and {@code TaskBatch}'s
-     * post-settle execution exit wait for {@code Par.map}: the configured close grace when the
+     * post-settle execution exit wait for {@code MappedBatch.runAll}: the configured close grace when the
      * scope declared one, otherwise what is left of its execution deadline.
      *
      * @param configured the declared close grace, or null to derive from the deadline

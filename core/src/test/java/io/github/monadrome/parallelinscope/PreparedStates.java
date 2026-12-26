@@ -183,7 +183,7 @@ final class PreparedStates {
     }
 
     /**
-     * Binds a first-{@code k} race over the views of {@code batch}, as {@code Par.raceK} does, with
+     * Binds a first-{@code k} race over the views of {@code batch}, as {@code MappedBatch.raceK} does, with
      * no submission pipeline. Listeners a test registered on the views' settle terminations before
      * this call run before the race reads them.
      */

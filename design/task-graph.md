@@ -41,12 +41,12 @@ MUST share one node. An independently registered wrapper is a separate node.
 
 | Admission | Targets |
 |---|---|
-| `Par.map`, internal `Par.submit`, `Par.raceK` | The selected entry's executor |
-| `Par.mapAndCombine` | The batch and terminal executors |
+| `MappedBatch.runAll`, `MappedBatch.raceK`, internal `Par.submit` | The selected entry's executor |
+| `CombinedBatch.runAll` | The batch and terminal executors |
 | Group `runAll` | Each member and optional terminal executor, after successful preparation of the whole group |
 | Adopted group member | Only the [declared producer](task-group-adopted-futures.md), even for an already completed source |
 
-Top-level calls, missing or unregistered endpoints, group membership and data flow
+Declarations alone, top-level calls, missing or unregistered endpoints, group membership and data flow
 into a combine MUST NOT add edges. A group preparation failure contributes nothing.
 Window refills and eventual combine submission belong to the original admission.
 The caller, rather than an element or member, depends on the combine. The batch can

@@ -14,7 +14,10 @@ public interface CombinedBatch<R, C> {
      * Consumes this stage, prepares all mappers and the combine together and waits for frozen
      * results as in {@link MappedBatch#runAll()}. Only a nonempty batch with all elements
      * successful executes the combine. Every task shares the batch deadline, cancellation
-     * and application inputs. TTL is captured on the admitting thread.
+     * and application inputs. TTL is captured on the admitting thread. Any non-success skips
+     * the combine. With {@link JoinPolicy#AWAIT_ALL}, the remaining elements can still finish.
+     * An executor rejection is recorded as {@link FailureCause.Kind#SUBMISSION_REJECTED}.
+     * A direct executor can run the combine inline. See {@link Combiner} for the pool guard.
      *
      * @throws NullPointerException if an input element is null
      * @throws IllegalArgumentException if the batch is empty or inherits a timeout without an

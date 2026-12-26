@@ -30,7 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * {@code Par.mapAndCombine}: a finite batch with one prepared terminal combine. The combine shares
+ * {@code CombinedBatch.runAll}: a finite batch with one prepared terminal combine. The combine shares
  * the batch deadline and cancellation lifecycle, runs exactly once and only after every element
  * succeeded, and is terminal (cancelled or submission failure) whenever the batch does not fully
  * succeed.

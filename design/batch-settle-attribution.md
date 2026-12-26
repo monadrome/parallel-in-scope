@@ -1,7 +1,7 @@
 # Batch Elements Attributed at Settle Time
 
 The settle listener pins the [task classification](task-group-cancellation.md#outcome-attribution-mapping)
-of each batch element, including race candidates and the `mapAndCombine` terminal.
+of each batch element, including race candidates, and of the optional terminal combine.
 The public promise is in `TaskExitObservation.failure()` and the user guide's
 "Final observations" section.
 

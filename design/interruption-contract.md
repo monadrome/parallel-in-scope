@@ -109,9 +109,9 @@ Rationale:
 - **Thread policy belongs to the owner (P2).** A synchronous entry point executes on the caller's
   thread and does not own that thread; translating the owner's signal into the library's own
   cancellation semantics would decide the meaning of interruption on the owner's behalf.
-- **Synchronous entry points declare no checked exception.** `map` is called in lambdas and
-  nested executions; declaring `InterruptedException` would force every call site to handle a
-  signal this library does not intend to interpret.
+- **Synchronous entry points declare no checked exception.** Callers use `runAll` and
+  `raceK` in lambdas and nested executions. Declaring `InterruptedException` would force
+  every call site to handle a signal this library does not intend to interpret.
 
 Accepted cost: interrupting the calling thread cannot end executions early — unlike JDK 25
 `StructuredTaskScope`, where `join()` exits when the owner is interrupted and `close()` then

@@ -84,7 +84,8 @@ class PublicApiSurfaceTest {
     @Test
     void executionSurfaceOnlyExposesTerminalResults() {
         assertThat(Arrays.stream(Par.class.getMethods()).map(java.lang.reflect.Method::getName))
-                .doesNotContain("submit", "submitBatch");
+                .contains("batch", "batchInheriting")
+                .doesNotContain("submit", "submitBatch", "map", "mapAndCombine", "raceK");
         for (Class<?> type : new Class<?>[] {GroupStart.class, GroupStep.class, CombinedGroupStep.class}) {
             assertThat(Arrays.stream(type.getMethods()).map(java.lang.reflect.Method::getName))
                     .contains("runAll")

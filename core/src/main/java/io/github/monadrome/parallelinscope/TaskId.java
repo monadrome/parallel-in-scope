@@ -7,7 +7,7 @@ import com.google.errorprone.annotations.Immutable;
  *
  * <p>The hierarchy is closed: the base constructor is private, so {@link Unit} and {@link
  * GroupRun} are the only kinds, and the two identity spaces are disjoint at compile time. A {@code
- * Unit} id names a task unit — a single task, a {@code Par.map} batch, a group member, or a
+ * Unit} id names a task unit — a single task, a batch, a group member, or a
  * terminal combine — and a {@code GroupRun} id names one run of a task group. Neither converts to
  * the other, so maps typed for one kind reject ids of the other kind at compile time.
  *
@@ -73,7 +73,7 @@ public abstract class TaskId {
     }
 
     /**
-     * The identity of a task unit: a single task, a {@code Par.map} batch, a group member, or a
+     * The identity of a task unit: a single task, a batch, a group member, or a
      * terminal combine — anything with its own execution.
      */
     @Immutable

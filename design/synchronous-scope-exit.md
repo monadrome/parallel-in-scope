@@ -14,7 +14,7 @@ on what callers can infer from that data.
 
 1. Wait for every logical result. Batch waits for the
    [settle pins](batch-settle-attribution.md#settle-attribution) and the submission loop,
-   including the terminal pin for `mapAndCombine` or the
+   including the terminal pin for `CombinedBatch.runAll` or the
    [race decision](batch-race.md#race-decision) for `raceK`. Group waits for the
    [convergence report](task-group-lifecycle.md#group-convergence). Returning initiates
    no cancellation.
@@ -43,7 +43,7 @@ without promising resource closure or a wall-clock cap on the whole call.
 
 ## 2. Best user code and the failure modes removed
 
-Before:
+The historical batch API required the caller to manage a run handle.
 
 ```java
 List<Price> loadPrices(List<String> skus) throws ExecutionException {
@@ -53,11 +53,12 @@ List<Price> loadPrices(List<String> skus) throws ExecutionException {
 }
 ```
 
-After:
+On the development line, the [batch terminal](task-group-api-and-options.md#batch-declaration)
+returns the frozen result.
 
 ```java
-List<Price> loadPrices(List<String> skus) throws ExecutionException {
-    return par.map(skus, this::fetchPrice, options).valuesOrThrow();
+List<Price> loadPrices(List<String> skus) {
+    return par.batch(options).map(skus, this::fetchPrice).runAll().valuesOrThrow();
 }
 ```
 
@@ -96,23 +97,21 @@ fact explicitly. Single tasks migrate to single-member groups; no separate unary
 added and no async variants are provided. Breaking changes to public interfaces and signatures
 have no compatibility shims.
 
-For request cancellation, the best before code could only poll an application flag at
-checkpoints:
+Polling an application flag for request cancellation leaves a gap between checkpoints.
 
 ```java
-par.map(ids, id -> {
+par.batch(options).map(ids, id -> {
     if (requestCancelled.get()) throw new CancellationException();
     return fetch(id);
-}, options);
+}).runAll();
 ```
 
-After, a caller-held `ListenableFuture` wires into the whole scope:
+A caller-held `ListenableFuture` can signal the whole scope.
 
 ```java
 SettableFuture<Void> disconnect = SettableFuture.create();
 onClientDisconnect(() -> disconnect.set(null));
-par.map(ids, this::fetch,
-        BatchOptions.timeout("fetch", timeout).cancelOn(disconnect));
+par.batch("fetch", timeout).cancelOn(disconnect).map(ids, this::fetch).runAll();
 ```
 
 The removed failure mode is cancellation being unreachable between checkpoints (especially
@@ -124,7 +123,9 @@ cooperative interruption into arbitrary I/O having stopped.
 
 | API | Semantics |
 |---|---|
-| Par.map | Synchronous TaskBatchResult<T> |
+| `MappedBatch.runAll` | Synchronous `TaskBatchResult<R>` |
+| `MappedBatch.raceK` | Synchronous `BatchRaceResult<R>` with [winner positions](batch-race.md#race-decision) |
+| `CombinedBatch.runAll` | Synchronous `BatchCombinedResult<R, C>` with [element and combine results](batch-terminal-combine.md) |
 | Each group stage.runAll | Synchronous TaskGroupResult<R>, keeping the one-shot, creating-thread, and stage guards |
 | Batch.results | Input-ordered ImmutableList<ImmediateResult<T>> |
 | Batch.termination | ScopeTermination three-state snapshot and a single primary cause |
@@ -263,18 +264,14 @@ per-index reads on sequential linked lists. Input elements MUST be non-null; a c
 MUST terminate the already-admitted units' tokens and release their parent-propagation links
 rather than leave running child units that will never bind. The copy still counts against the
 unit's deadline budget; snapshot consistency under unsynchronized concurrent modification of an
-ordinary collection is not promised. Null collections and empty collections keep each entry
-point's existing rules; successful null results are unchanged; migration is in the 0.4 guide.
+ordinary collection is not promised. Follow the [terminal's input rules](task-group-api-and-options.md#batch-declaration)
+for null and empty collections. A mapper may still return a successful null value.
 
 After admission, the snapshot supplies the task count and caps the requested parallelism.
 A size change during copying preserves the original deadline and cancellation token. If the
-copy is empty, release the admission before registering any cancellation source. `map` returns
-an empty success, while `mapAndCombine` and `raceK` reject the input. A race also rejects a
+copy is empty, release the admission before registering any cancellation source. `MappedBatch.runAll`
+returns an empty success. `CombinedBatch.runAll` and `raceK` reject the input. A race also rejects a
 snapshot with fewer than `k` candidates.
-
-User code is `par.map(items, mapper, options).valuesOrThrow()` before and after; what is
-removed is the repeated traversal of sequential inputs and the cost of collecting the complete
-observation list early when only observation publication is awaited. No public entry is added.
 
 For the [cleanup wait](#decision-and-boundaries), the batch observation barrier MUST
 use a Guava success combination that collects no values when the complete observation
@@ -288,7 +285,7 @@ cost. Reusing its snapshots unchanged would lose the public attribution correcti
 
 ## 4. Interruption and bounded cleanup <a id="interruption-and-bounded-cleanup"></a>
 
-`map` and `runAll` declare no `InterruptedException`. Apply the
+`raceK` and `runAll` declare no `InterruptedException`. Apply the
 [caller interruption exception to P2](interruption-contract.md#caller-interruption)
 throughout [both waits](#decision-and-boundaries) using Guava `Uninterruptibles`.
 Direct and CallerRuns executions on the caller's thread remain subject to borrowed-thread

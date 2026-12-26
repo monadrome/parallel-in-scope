@@ -176,7 +176,7 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     /**
-     * The {@link #finish()} of a {@link Par#raceK} batch: the same waits, then the race's own scope
+     * The {@link #finish()} of a {@link MappedBatch#raceK} batch: the same waits, then the race's own scope
      * termination instead of the all-success rule.
      */
     BatchRaceResult<T> finishRace(QuorumRace race) {

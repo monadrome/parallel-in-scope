@@ -46,10 +46,11 @@ for derived views, outside [result attribution](task-group-cancellation.md#outco
 
 ### 1.1 Join policy <a id="join-policy" data-invariant></a>
 
-A batch (`BatchOptions.joinPolicy`) or group (`GroupStart.joinPolicy`, before the first member)
-declares one `JoinPolicy` at admission; the default is `FAIL_FAST` and there is no runtime-level
-default. The policy chooses only when the scope's outcome is decided; what follows the decision
-(commit, cascade, interrupt, attribute, freeze) is shared.
+A batch selects `joinPolicy` on `BatchOptions` or `BatchStart` before `map`. A group
+selects it on `GroupStart` before the first member. The default is `FAIL_FAST` and there
+is no runtime-level default. A [race](batch-race.md#race-decision) has its own decision
+rule. For `runAll`, the policy chooses only when the scope's outcome is decided.
+Both policies share the commit, cascade, interruption, attribution and freeze steps.
 
 - MUST: under `FAIL_FAST`, the first member failure or cancellation cancels every unfinished
   member. A failure attempts `FAIL_FAST`. A directly cancelled group member instead triggers
@@ -86,11 +87,11 @@ Rejected alternatives (2026-11-28):
   it and weaken the `orThrow()` gate.
 - **First-k-successes as a third policy.** It returns k winners, not input-aligned results, and
   `orThrow()` means "every element succeeded"; that shape belongs to its own entry point,
-  [`Par.raceK`](batch-race.md).
+  [`MappedBatch.raceK`](batch-race.md).
 - **A per-member "optional" flag.** It collides with null-as-success in `GroupValues`; a member
   that may degrade returns a fallback value itself.
 - **A runtime-wide default policy.** It would silently change the meaning of every existing
-  `map` call site.
+  `runAll` call site.
 - **Committing the combine skip on the combine's own token.** A batch combine's view is bound to
   the batch token so that fail-fast reads `ABORTED_BY_FAIL_FAST`; a child token would read
   `CANCELLED_BY_PARENT_SCOPE` under fail-fast. Committing on the scope token after every member
@@ -229,10 +230,11 @@ need appears, and the new design takes effect consistently across all cancellati
 ## 5.2 The deadline clock domain (an internal time seam) <a id="deadline-clock-domain" data-invariant></a>
 
 At construction `CancellationToken` takes the earlier of the requested and parent deadlines.
-Bind accepts no duration. An explicit timeout (`BatchOptions.timeout`, `TaskOptions.timeout`,
-`ParRuntime.group`) MUST resolve to a finite deadline. Clamp the sum at `Long.MAX_VALUE - 1`
-even on overflow. Reaching the `Long.MAX_VALUE` no-deadline sentinel would drop the timer and
-reduce default cleanup to zero for a larger timeout. Only inheritance can supply that sentinel.
+Bind accepts no duration. An explicit timeout (`Par.batch`, `BatchOptions.timeout`,
+`TaskOptions.timeout`, `ParRuntime.group`) MUST resolve to a finite deadline. Clamp the
+sum at `Long.MAX_VALUE - 1` even on overflow. Reaching the `Long.MAX_VALUE` no-deadline
+sentinel would drop the timer and reduce default cleanup to zero for a larger timeout.
+Only inheritance can supply that sentinel.
 Public entries always have a deadline. At the clamp point the deadline has already expired,
 a case reachable with a manual clock.
 
@@ -320,10 +322,10 @@ the attribution state machine). Historical source: `proposal:P0025`
 
 ## 5.4 Explicit request-cancellation inputs <a id="explicit-request-cancellation-inputs"></a>
 
-`BatchOptions.cancelOn(ListenableFuture<?> signal)` and
-`GroupStart.cancelOn(ListenableFuture<?> signal)` wire external events such as request
-disconnects into the existing execution token. They express only scope-level cancellation;
-`TaskOptions` MUST NOT grow a same-named capability, to avoid creating a second policy and
+`cancelOn(ListenableFuture<?> signal)` on `BatchStart`, `BatchOptions` and
+`GroupStart` wires external events such as request disconnects into the existing execution
+token. This expresses only scope-level cancellation. `TaskOptions` MUST NOT grow a
+same-named capability, to avoid creating a second policy and
 attribution surface on members. A declaration only stores the source and MUST NOT create
 runtime state or register listeners.
 
@@ -347,10 +349,10 @@ runtime state or register listeners.
   Tasks cancelled by the scope see `CANCELLED_BY_PARENT_SCOPE`. The existing
   [scope termination rules](task-termination-and-scope.md) still determine the primary outcome.
   Races with ancestors, deadlines and fail-fast remain first-wins.
-- Empty batches and empty groups register no source and remain immediately `SUCCESS` as usual;
-  `mapAndCombine`'s empty-input rejection is unchanged. The synchronous exit, bounded cleanup,
-  and execution-exit confirmation are unchanged; interruption is a cooperative signal and MUST
-  NOT be claimed to have stopped arbitrary HTTP/JDBC I/O or user code.
+- Empty plain batches and empty groups register no source and return `SUCCESS`.
+  Combined batches and races reject empty input before registration. The synchronous exit,
+  bounded cleanup and execution-exit confirmation are unchanged. Interruption is a
+  cooperative signal and MUST NOT be claimed to have stopped arbitrary HTTP/JDBC I/O or user code.
 
 Rejected alternative directions: re-exposing the token or adding a public `CancellationSource`
 (a duplicated concept exposing the internal state machine); accepting a `CompletionStage`

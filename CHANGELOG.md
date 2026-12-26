@@ -7,8 +7,8 @@
 - Declare group inputs before the first member with `GroupStart.where` or `context`.
   Override one member or the final combine with `TaskOptions`. An adopted future
   keeps its original execution environment.
-- Bind typed application inputs with `BatchOptions.where` and `context` in
-  `map`, `raceK` and `mapAndCombine`. Read them through `ScopeLocal` or keep a
+- Bind typed application inputs with `where` and `context` on `BatchStart` or
+  `BatchOptions`. Read them through `ScopeLocal` or keep a
   `ScopeContext` snapshot. Existing TTL propagation is unchanged.
 - The [standalone E2E project](e2e/README.en.md) checks HTTP responses and Prometheus
   counters for successful batches, mixed downstream outcomes and a winning race.
@@ -53,7 +53,7 @@
 
 ### Fixed
 
-- `mapAndCombine` skips the combine when a mapper returns partial data after a cancellation
+- A combined batch skips the combine when a mapper returns partial data after a cancellation
   callback aborts its work or when it observes cancellation at the handoff check.
   If the combine records a failure during cancellation, `termination()` and `orThrow()`
   report that failure. Successful element values remain available through `batchResult()`.
@@ -61,11 +61,28 @@
 - Keep batch reports on one line and use the exception class name if reading the message throws.
 - Preserve the original task failure when its `toString()` throws. A batch could raise an
   assertion error and a group could stay blocked even after its deadline.
-- Size the execution window of `map`, `mapAndCombine` and `raceK` from the copied inputs.
+- Size the execution window of plain batches, combined batches and races from the copied inputs.
   A concurrent size change could leave a nonempty batch waiting until its deadline.
   An empty snapshot now follows the same rules as an initially empty collection.
 
 ### Breaking changes
+
+- Removed `Par.map`, `Par.raceK` and `Par.mapAndCombine`. All three now share one
+  batch declaration with an explicit synchronous start. Update calls and method
+  references, then recompile.
+
+  | 0.6.0 | Development version |
+  |---|---|
+  | `par.map(items, fn, options)` | `par.batch(options).map(items, fn).runAll()` |
+  | `par.raceK(k, items, fn, options)` | `par.batch(options).map(items, fn).raceK(k)` |
+  | `par.mapAndCombine(items, fn, options, cpu, merge)` | `par.batch(options).map(items, fn).combine(cpu, merge).runAll()` |
+
+  Keep reusable `BatchOptions` or start with `par.batch(name, timeout)` or
+  `par.batchInheriting(name)` and set options before `map`. Keep each draft on
+  its creating thread and use it once. Only `runAll()` or `raceK(k)` reads the
+  collection, resolves inherited context and starts the execution budget. If Java
+  infers `Object` for a mapper such as `item -> null`, specify the types at
+  `map`, for example `par.batch(options).<Item, Price>map(items, item -> null).runAll()`.
 
 - To try the upgrade on a single-worker pool, compare the
   [0.6.0 caller](verification/consumer-migration/Before.java) and

@@ -15,7 +15,8 @@ independent review. Missing inputs and parse failures need investigation.
 | Current files | `check-project-policy.py` reads the branch manifest, POM declarations, workflow structure, release examples, navigation, race registry, review configuration and verification safeguards. | Effective Maven profiles, indirect dependencies, remote settings and actual execution |
 | Committed range | `check-change-policy.py --base <merge-base>` checks ordinary commit headers, selected governance body lines, visible proposal and ADR numbering, retirement records, refactoring rule IDs, public documentation anchors and frozen records. | Meaning of a contract, historical evidence outside the current tree and the completeness of a migration |
 | Java declarations | `CheckJavaPolicy.java` inspects compiler trees. Core production symbols resolve against the Maven classpath with annotation processing disabled. Other modules are parsed separately without resolution. | Behavioral effects, reflection and obligations behind aliases or delegated calls |
-| Java callers | The compile-contract step builds positive and deliberately invalid Java 8 group, option and key uses, both quickstarts and both complete MDC bridge examples. | Incomplete fragments, runtime effects and user-supplied clients |
+| Java callers | The compile-contract step builds positive and deliberately invalid Java 8 batch, group, option and key uses, both quickstarts and both complete MDC bridge examples. | Incomplete fragments, runtime effects and user-supplied clients |
+| Consumer migration | `check-consumer-migration.py` runs the 0.6.0 and development examples against their matching artifacts. The old example must fail against the development build on the removed report, failure, queue and batch APIs. | Other call shapes and application-specific admission policies |
 | Public removals | The API gate requires new visible text in the Unreleased section. Deleted words, reflow, comments, headings, repeated paragraphs and fenced examples alone do not qualify. | Whether the entry actually explains each break, its replacement and migration |
 
 The project policy compares the supported declarations in this checkout. It uses
@@ -34,8 +35,9 @@ Group results include the internal `TaskGroupReport` and the public `TaskGroupRe
 The checker resolves type, field and method uses, including
 method references and calls through static imports. Nested classes count toward their
 outer type. An unused import has no reference inside a coordinator and falls outside the check.
-It checks specific batch and group entry points on `Par` and `ParRuntime` so both paths
-can still use executor bindings and runtime services.
+The checker covers both scopes' declaration stages and drafts. On `Par` and `ParRuntime`
+it checks the scope factories and execution methods so both paths can still use
+executor bindings and runtime services.
 
 The sets in `CheckJavaPolicy` name the covered coordinators and entry points. Update
 them and the positive and negative fixtures when moving a responsibility. Review

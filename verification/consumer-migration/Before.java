@@ -20,7 +20,8 @@ public final class Before {
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
                 1, 1, 0, TimeUnit.SECONDS, new SubmissionAwareBlockingQueue<>(1), new ThreadPoolExecutor.AbortPolicy());
         try (ParRuntime runtime = ParRuntime.builder().register(Admission.POOL, pool).build()) {
-            ImmediateResult<Integer> result = Admission.nested(runtime, parent, child);
+            ImmediateResult<Integer> result = Admission.nested(
+                    runtime, parent, (par, inputs, mapper) -> par.map(inputs, mapper, child));
             Admission.checkRejection(result, result.failure());
             ExecutorWaitReport report = runtime.executorWaitReport();
             if (report.cyclicComponents().size() != 1) {

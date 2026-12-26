@@ -130,8 +130,10 @@ read does not bind. Null keys, values, projection arrays and fallbacks are rejec
 MUST select only existing bindings from the supplied context, ignore duplicates and absent keys,
 and drop references to excluded entries. It cannot sever references inside values.
 
-Resolve a batch once at admission against the enclosing task's inputs, or empty at the root.
-Apply options from left to right. `where` overwrites a key. `context` replaces everything
+At batch `runAll` or `raceK`, resolve inputs once against the task enclosing admission,
+or empty at the root. Apply `BatchOptions` and then any
+[draft settings](task-group-api-and-options.md#batch-declaration) from left to right.
+`where` overwrites a key. `context` replaces everything
 declared or inherited so far. Mappers, race entrants and the optional terminal combine MUST
 use that same resolved context, independent of refill and completion threads.
 

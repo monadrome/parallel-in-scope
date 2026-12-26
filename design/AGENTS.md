@@ -22,6 +22,7 @@ local effects, exceptions and related decisions.
 | Decision | Owner |
 |---|---|
 | Can settlement, execution exit or observation publication happen first? | [Completion layers](task-termination-and-scope.md#completion-layers) |
+| When does a batch declaration advance, start work or become unusable? | [Batch declaration](task-group-api-and-options.md#batch-declaration) |
 | Can this prepared task still enter user code or release its slot? | [Execution claim](task-termination-and-scope.md#execution-claim) |
 | Which failures must be recorded before settling a handoff? | [Prepared submission](task-group-submission.md#prepared-submission) |
 | What counts as exit for externally owned execution? | [Adopted sources](task-group-adopted-futures.md#adopted-exit) |
@@ -50,7 +51,7 @@ local effects, exceptions and related decisions.
 | Document | Summary |
 |---|---|
 | [Typed group declarations](group-one-shot-api-refactor-codex.md) | One-shot drafts, member names and TaskKey reads |
-| [Options and results](task-group-api-and-options.md) | Group and batch boundaries, validation, queue admission and logging |
+| [Options and results](task-group-api-and-options.md) | Batch declarations, group and batch boundaries, validation, queue admission and logging |
 | [Group lifecycle](task-group-lifecycle.md) | Parent selection, context capture, convergence and runtime shutdown |
 | [Adopted futures](task-group-adopted-futures.md) | External ownership, cancellation and values |
 | [Group combine](task-group-terminal-combine.md) | All-success gate, execution thread and inline guard |
@@ -63,7 +64,7 @@ local effects, exceptions and related decisions.
 | [Batch window](sliding-window-refill.md) | Refill, backpressure and abandonment |
 | [Element outcomes](batch-settle-attribution.md) | Which result freezes at settlement |
 | [Race winners](batch-race.md) | First k successes, interruption of remaining tasks and race results |
-| [Batch combine](batch-terminal-combine.md) | Lifecycle and attribution of mapAndCombine |
+| [Batch combine](batch-terminal-combine.md) | Lifecycle and attribution of the all-success combine |
 
 ### Execution and context
 

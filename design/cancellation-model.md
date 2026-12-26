@@ -39,9 +39,9 @@ why work should stop. Interruption helps the execution observe that decision.
 
 | Entry | Ownership | Read first |
 |---|---|---|
-| `Par.map` | Elements share the batch token. It binds their views and the submission loop once. | [Sliding window](sliding-window-refill.md) |
-| `Par.raceK` | The batch token binds the quorum race, which observes each candidate's pinned result. | [Batch race](batch-race.md) |
-| `Par.mapAndCombine` | The batch binds elements and the pending combine together. The combine's child token has no separate bind. | [Batch combine](batch-terminal-combine.md) |
+| `MappedBatch.runAll` | Elements share the batch token. It binds their views and the submission loop once. | [Sliding window](sliding-window-refill.md) |
+| `MappedBatch.raceK` | The batch token binds the quorum race, which observes each candidate's pinned result. | [Batch race](batch-race.md) |
+| `CombinedBatch.runAll` | The batch binds elements and the pending combine together. The combine's child token has no separate bind. | [Batch combine](batch-terminal-combine.md) |
 | `group().runAll()` | Members and the combine have child tokens. The group binds all work. Only tighter deadlines need separate binding. | [Group topology](task-group-cancellation.md#token-structure) and [attribution](task-group-cancellation.md#outcome-attribution-mapping) |
 | `adopt` | The group binds the mirror before connecting its source. The mirror forwards cancellation. | [Adoption](task-group-adopted-futures.md) |
 

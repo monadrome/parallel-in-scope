@@ -28,7 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Cross-entry contract tests: {@code Par.map} and {@code TaskGroup} prepare and submit
+ * Cross-entry contract tests: {@code MappedBatch.runAll} and {@code TaskGroup} prepare and submit
  * every task through the same {@code TaskSubmissions} pipeline, so the single-task semantics —
  * instrumentation, TTL capture, and rejection handling — must agree across both
  * entry points.

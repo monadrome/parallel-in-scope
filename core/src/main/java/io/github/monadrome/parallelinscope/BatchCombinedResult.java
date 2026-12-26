@@ -11,7 +11,7 @@ import java.util.concurrent.ExecutionException;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Frozen terminal data of one {@link Par#mapAndCombine} run: the element batch result plus the
+ * Frozen terminal data of one {@link CombinedBatch#runAll} run: the element batch result plus the
  * terminal combine's own outcome.
  *
  * <p>The terminal combine shares the batch's deadline and cancellation lifecycle: it runs exactly

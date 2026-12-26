@@ -28,7 +28,7 @@ public final class CancellationReason {
         /** A member cancellation caused a containing scope to stop. */
         CANCELLED_BY_MEMBER,
         /**
-         * A {@link Par#raceK} race already accepted its {@code k} winners, so the task was no
+         * A {@link MappedBatch#raceK} race already accepted its {@code k} winners, so the task was no
          * longer needed. The race itself succeeded; only the unfinished candidates carry this
          * reason.
          */
@@ -82,7 +82,7 @@ public final class CancellationReason {
     }
 
     /**
-     * Creates the reason for a task cancelled because its {@link Par#raceK} race had already
+     * Creates the reason for a task cancelled because its {@link MappedBatch#raceK} race had already
      * accepted its winners.
      *
      * @param source the diagnostic identity of the race, usually its batch name

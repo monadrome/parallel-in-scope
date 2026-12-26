@@ -13,7 +13,7 @@ not by a sweep.
 The [static policy](static-policy.md) compiler pass also checks the single-package
 boundary, JSpecify package defaults and local type uses, real accessor overrides,
 Javadoc tags and public symbol links, the core logging surface, option roles,
-typed identities, group stages, result futures and selected nullable results.
+typed identities, batch and group stages, result futures and selected nullable results.
 It also checks constant string fields and string concatenations in direct throws
 and resolved Guava preconditions. Existing private or package accessors retain their exemption while their
 declaration and body remain unchanged at the same path. JSpecify annotations on

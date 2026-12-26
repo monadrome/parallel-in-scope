@@ -6,7 +6,7 @@ each a label the library mints and records, never a handle for reading results. 
 
 ## Spaces and minting
 
-- A unit id (`TaskId.Unit`) names one admitted execution unit: a single task, a `Par.map` batch,
+- A unit id (`TaskId.Unit`) names one admitted execution unit: a single task, a batch,
   a group member, or a terminal combine. `MultiTaskContext` MUST mint exactly one per unit at
   resolution.
 - A group-run id (`TaskId.GroupRun`) names one run of a task group: a coordination scope with no
