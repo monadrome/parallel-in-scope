@@ -233,6 +233,31 @@ class TaskBatchObservationBarrierTest {
         }
     }
 
+    /** Both exits can encounter a thread factory that consumes a previously restored interrupt. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cleanupWarningPreservesInterrupt(boolean delivered) {
+        SettableFuture<Void> publication = SettableFuture.create();
+        TaskBatch<Integer> batch = batch(publication, Duration.ZERO, snapshot());
+        List<Boolean> atSubmission = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                .announcements(message -> atSubmission.add(Thread.interrupted()))
+                .build()) {
+            Thread.currentThread().interrupt();
+            if (delivered) {
+                batch.exit().finish(runtime, null);
+            } else {
+                batch.exit().finishUndelivered(runtime);
+            }
+            boolean restored = Thread.interrupted();
+            assertThat(atSubmission).containsExactly(true);
+            assertThat(restored).isTrue();
+        } finally {
+            Thread.interrupted();
+            publication.set(null);
+        }
+    }
+
     /** Observation construction failures remain visible even when the barrier was already terminal. */
     @Test
     void failedObservationsStillFailFreezing() {

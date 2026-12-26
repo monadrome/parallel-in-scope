@@ -282,7 +282,12 @@ so applications can route failures, warnings and debug output independently.
   messages. The admitting thread MUST NOT call a handler for these records.
   Catching exceptions alone cannot isolate a blocking or reentrant handler.
   Delivery can fail, even at thread creation, or arrive out of order. Lose only
-  the record. Strict ordering would require a serial queue.
+  the record. Creating a worker can run thread-local inheritance callbacks
+  on the submitting thread. Preserve its [interrupt flag](interruption-contract.md#caller-interruption)
+  even if a callback clears it or throws. Uninterruptible waits alone cannot
+  protect the subsequent call to the executor. Restore a consumed interrupt
+  on the same thread without clearing a later one. Strict ordering would
+  require a serial queue.
 - Log failure paths such as late failures, hook failures and handoff errors on
   the catching thread. Settle affected elements before logging a handoff
   `Error`. Use `{}` arguments and guard expensive construction by log level.
