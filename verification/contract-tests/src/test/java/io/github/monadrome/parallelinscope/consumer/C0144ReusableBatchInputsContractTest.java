@@ -32,10 +32,11 @@ class C0144ReusableBatchInputsContractTest extends ScopedBatchFixture {
             ScopeContext context =
                     ScopeContext.empty().with(a, parent).with(b, "excluded").with(c, "parent");
             List<String> observed = p.batch("outer", LIMIT)
-                    .binding(d, "old")
+                    .binding(b, "old")
                     .baseContext(context)
                     .map(Collections.singletonList(1), n -> {
-                        eq("old", d.get());
+                        eq("old", b.get());
+                        check(!d.find().isPresent(), "child-only binding");
                         return child.batch(reusable)
                                 .map(
                                         Collections.singletonList(n),
