@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 
-/** A task or adopted mirror whose failed reads preserve the exact cause without rendering it. */
+/** A task, adopted mirror or submission signal that preserves the exact failure without rendering it. */
 abstract class FailurePreservingFuture<V> implements ListenableFuture<V> {
     private final Completion completion = new Completion();
 
@@ -48,10 +48,12 @@ abstract class FailurePreservingFuture<V> implements ListenableFuture<V> {
         }
     }
 
+    /** Publishes a possibly null value. Returns true only if this call won settlement. */
     final boolean set(@Nullable V value) {
         return completion.publish(ImmediateResult.succeeded(value));
     }
 
+    /** Publishes the original failure as data. Returns true only if this call won settlement. */
     final boolean setException(Throwable failure) {
         return completion.publish(failed(failure));
     }
@@ -63,6 +65,7 @@ abstract class FailurePreservingFuture<V> implements ListenableFuture<V> {
                         : FailureCause.userCodeFailure(failure));
     }
 
+    /** Whether the winning cancellation requested interruption, regardless of interrupt delivery. */
     final boolean wasInterrupted() {
         return completion.interruptionRequested();
     }
@@ -73,9 +76,13 @@ abstract class FailurePreservingFuture<V> implements ListenableFuture<V> {
     /** Runs after settlement and before Guava delivers the registered listeners. */
     protected void afterDone() {}
 
+    /** Returns a diagnostic hint or null. Settlement may race this pending-state query. */
     protected abstract @Nullable String pendingToString();
 
-    /** The raw outcome of a settled, non-cancelled future, before token attribution. */
+    /**
+     * Reads a completed, non-cancelled input before token attribution. The result carries any
+     * original failure as data. Guava's completed read preserves the caller's interrupt flag.
+     */
     static <T> ImmediateResult<T> settledResult(ListenableFuture<T> input) {
         if (input instanceof FailurePreservingFuture) {
             try {
