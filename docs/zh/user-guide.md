@@ -62,6 +62,7 @@ try {
 从 0.7.0-SNAPSHOT 起，`par.batch("prices", timeout).parallelism(8).map(ids, this::price).runAll()`
 在终结调用时才复制输入、解析继承的上下文、启动计时并提交任务。整个声明链在同一线程上使用一次。
 `batchInheriting("prices")` 继承执行时所在任务的截止时间。
+在 `map` 后选择 `runAll()`、`raceK(k)` 或 `combine(combinePar, combiner).runAll()`。汇合共享批次截止时间和取消信号。竞速不能使用 `AWAIT_ALL`。
 
 ## 用 `ParRuntime` 绑定执行器 <a id="build-the-execution-topology"></a>
 

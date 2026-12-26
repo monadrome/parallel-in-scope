@@ -64,6 +64,7 @@ In 0.7.0-SNAPSHOT, `par.batch("prices", timeout).parallelism(8).map(ids, this::p
 runs a single-use declaration. The terminal call snapshots the inputs, resolves inherited
 application inputs, starts the timeout and submits work. Keep every stage on the declaring thread.
 Use `batchInheriting("prices")` to inherit the deadline of the task enclosing execution.
+After `map`, choose `runAll()`, `raceK(k)` or `combine(combinePar, combiner).runAll()`. The combine shares the batch deadline and cancellation. Racing rejects `AWAIT_ALL`.
 
 ## Build the execution topology <a id="runtime-setup"></a>
 

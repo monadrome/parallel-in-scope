@@ -77,4 +77,54 @@ class BatchDraftTest {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void combineAdvancesWithoutReadingInputsAndUsesOneAdmission() throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build();
+                ParRuntime other = ParRuntime.builder().register(POOL, pool).build()) {
+            Par par = runtime.par(POOL);
+            List<Integer> ids = new ArrayList<>();
+            MappedBatch<String> mapped =
+                    par.batch("summary", LIMIT).where(TRACE, "A").map(ids, id -> TRACE.get() + id);
+            assertThatThrownBy(() -> mapped.combine(other.par(POOL), values -> values.get(0)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            CombinedBatch<String, String> combined = mapped.combine(par, values -> TRACE.get() + values);
+            assertThatThrownBy(mapped::runAll).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> mapped.raceK(1)).isInstanceOf(IllegalStateException.class);
+            pool.submit(() -> assertThatThrownBy(combined::runAll).isInstanceOf(IllegalStateException.class))
+                    .get(5, TimeUnit.SECONDS);
+            ids.add(1);
+            assertThat(combined.runAll().terminalValueOrThrow()).isEqualTo("A[A1]");
+            assertThatThrownBy(combined::runAll).isInstanceOf(IllegalStateException.class);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void raceIsATerminalChoiceAndRejectsBadDeclarationsBeforeConsumption() {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
+            Par par = runtime.par(POOL);
+            BatchOptions options = BatchOptions.timeout("read", LIMIT).where(TRACE, "original");
+            MappedBatch<String> first =
+                    par.batch(options).where(TRACE, "race").map(Collections.singleton(1), id -> TRACE.get());
+            assertThatThrownBy(() -> first.raceK(0)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(first.raceK(1).winnerValuesOrThrow()).containsExactly("race");
+            assertThatThrownBy(first::runAll).isInstanceOf(IllegalStateException.class);
+
+            MappedBatch<String> all = par.batch(options)
+                    .joinPolicy(JoinPolicy.AWAIT_ALL)
+                    .map(Collections.singleton(1), id -> TRACE.get());
+            assertThatThrownBy(() -> all.raceK(1)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(all.runAll().valuesOrThrow()).containsExactly("original");
+
+            MappedBatch<Integer> small = par.batch(options).map(Collections.singleton(1), id -> id);
+            assertThatThrownBy(() -> small.raceK(2)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(small::runAll).isInstanceOf(IllegalStateException.class);
+        } finally {
+            direct.shutdownNow();
+        }
+    }
 }

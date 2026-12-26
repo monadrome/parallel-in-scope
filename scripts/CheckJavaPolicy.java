@@ -19,7 +19,7 @@ import javax.tools.*;
 final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private static final String ROOT = "io.github.monadrome.parallelinscope";
     private static final Set<String> PREPARATION = Set.of("TaskSubmissions", "ScopedCallable", "ExecutionPhaseHintFuture");
-    private static final Set<String> BATCH = Set.of("BatchDraft", "BatchStart", "MappedBatch", "Par.batch", "Par.batchInheriting",
+    private static final Set<String> BATCH = Set.of("BatchDraft", "BatchStart", "MappedBatch", "CombinedBatch", "Par.batch", "Par.batchInheriting",
             "TaskBatch", "SlidingWindowSubmitter", "QuorumRace",
             "Par.map", "Par.mapAndCombine", "Par.raceK", "Par.submitBatch");
     private static final Set<String> GROUP = Set.of("GroupDraft", "TaskGroupDefinition", "TaskGroup", "AdoptedSource",
@@ -256,7 +256,8 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                 || owner.equals("TaskGroupResult") && Set.of("terminal", "terminalResult", "terminalValueOrThrow").contains(name)) {
             if (!nullable(method.getReturnType())) fail("preserve nullable result for " + method);
         }
-        if (owner.equals("Par") && name.equals("mapAndCombine")) {
+        if (owner.equals("Par") && name.equals("mapAndCombine")
+                || owner.equals("MappedBatch") && name.equals("combine")) {
             for (var parameter : method.getParameters()) {
                 if (parameter.asType() instanceof DeclaredType combiner
                         && types.erasure(combiner).toString().equals(ROOT + ".Combiner")

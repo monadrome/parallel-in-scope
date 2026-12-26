@@ -1,12 +1,15 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.base.Preconditions.checkState;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -118,6 +121,40 @@ abstract class BatchDraft<D> {
         public TaskBatchResult<R> runAll() {
             Mapping<T, R> mapping = take();
             return mapping.par.map(mapping.elements, mapping.function, mapping.options);
+        }
+
+        @Override
+        public <C> CombinedBatch<R, C> combine(Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
+            Mapping<T, R> mapping = current();
+            checkNotNull(combinePar, "combinePar cannot be null");
+            checkNotNull(combiner, "combiner cannot be null");
+            mapping.par.checkCombinePar(combinePar);
+            take();
+            return new Combined<>(() -> mapping.par.mapAndCombine(
+                    mapping.elements, mapping.function, mapping.options, combinePar, combiner));
+        }
+
+        @Override
+        public BatchRaceResult<R> raceK(int k) {
+            Mapping<T, R> mapping = current();
+            checkArgument(k > 0, "k must be positive: %s", k);
+            checkArgument(
+                    mapping.options.joinPolicy() != JoinPolicy.AWAIT_ALL,
+                    "raceK decides on its own rule; remove joinPolicy(AWAIT_ALL)");
+            take();
+            return mapping.par.raceK(k, mapping.elements, mapping.function, mapping.options);
+        }
+    }
+
+    private static final class Combined<R, C> extends BatchDraft<Supplier<BatchCombinedResult<R, C>>>
+            implements CombinedBatch<R, C> {
+        Combined(Supplier<BatchCombinedResult<R, C>> run) {
+            super(run);
+        }
+
+        @Override
+        public BatchCombinedResult<R, C> runAll() {
+            return take().get();
         }
     }
 }
