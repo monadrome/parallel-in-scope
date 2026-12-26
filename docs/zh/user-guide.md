@@ -274,6 +274,10 @@ TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
 
 关闭运行时以停止准入。只有线程池所有者负责关池。`inFlight()` 归零时任务可能还在清理，因此要等待静默。传播 `InterruptedException` 或恢复中断标志。超时或中断后仍需负责清理。
 
+运行时还要确认两个内部服务都接受了关闭请求，才能报告静默。如果某个服务阻塞或拒绝关闭，
+等待超时后仍需处理未完成的清理。`close()` 执行期间的关闭异常可能直接抛给调用方。
+之后在完成回调中发生的关闭异常不会改写任务结果。
+
 ```java
 global.close();
 if (global.awaitQuiescence(Duration.ofSeconds(30))) {

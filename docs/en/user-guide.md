@@ -284,6 +284,11 @@ The default exit wait uses the remaining budget, usually zero at timeout. Set `c
 
 Close the runtime to stop admissions. Only the owner should shut down its pools. `inFlight()` can reach zero while tasks unwind, so wait for quiescence. Propagate `InterruptedException` or restore the flag. On timeout or interruption, keep ownership of cleanup.
 
+Quiescence also requires both internal services to accept shutdown. If a
+service stalls or refuses shutdown, treat a timed-out wait as incomplete
+cleanup. A failure during `close()` can reach the caller. A later service
+failure in a completion callback leaves the task results intact.
+
 ```java
 global.close();
 if (global.awaitQuiescence(Duration.ofSeconds(30))) {

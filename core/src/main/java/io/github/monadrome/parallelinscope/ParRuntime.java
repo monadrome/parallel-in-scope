@@ -69,14 +69,17 @@ public final class ParRuntime implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicInteger activeAdmissions = new AtomicInteger();
     private final AtomicInteger activeBatches = new AtomicInteger();
-    private final AtomicBoolean servicesShutdown = new AtomicBoolean();
+    private final AtomicBoolean shutdownClaimed = new AtomicBoolean();
+    /** Guarded by the quiescence monitor. Only successful shutdown of both services publishes this. */
+    private boolean servicesShutdown;
+
     private final Monitor quiescenceMonitor = new Monitor();
     private final Set<ListenableFuture<@Nullable Void>> liveExecutionSignals = Sets.newConcurrentHashSet();
 
     private final Monitor.Guard quiescent = new Monitor.Guard(quiescenceMonitor) {
         @Override
         public boolean isSatisfied() {
-            return servicesShutdown.get() && liveExecutionSignals.isEmpty();
+            return servicesShutdown && liveExecutionSignals.isEmpty();
         }
     };
 
@@ -316,6 +319,10 @@ public final class ParRuntime implements AutoCloseable {
      * executions already being set up, so each either completes setup and returns its result or is
      * rejected before any task is submitted. Services drain runs admitted before shutdown. This
      * method does not wait for task executions to finish.
+     *
+     * <p>The thread releasing the last admission or retained result can initiate shutdown.
+     * If a service refuses shutdown during this call, the exception reaches this caller.
+     * A failure in a later completion callback leaves quiescence unconfirmed.
      */
     @Override
     public void close() {
@@ -327,8 +334,9 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Waits until this topology is closed and fully drained: no admission is setting up an
      * execution, no admitted run retains incomplete futures, every admitted task execution has exited,
-     * and the framework-owned services have shut down. Call {@link #close()} first; without it this
-     * method simply waits out the timeout.
+     * and both framework services have accepted shutdown. This does not wait for their worker
+     * threads to terminate. An incomplete or failed service shutdown cannot confirm quiescence.
+     * Call {@link #close()} first. Without it this method waits out the timeout.
      *
      * <p>Task-execution exit is tracked separately from future completion: a task cancelled while
      * running completes its future immediately but may still be executing user code that ignores
@@ -521,11 +529,22 @@ public final class ParRuntime implements AutoCloseable {
         if (closed.get()
                 && activeAdmissions.get() == 0
                 && activeBatches.get() == 0
-                && servicesShutdown.compareAndSet(false, true)) {
-            timerService.shutdown();
+                && shutdownClaimed.compareAndSet(false, true)) {
+            // Keep shutdown outside the monitor. A blocked or failed call must leave
+            // zero-budget queries free to observe that shutdown is still unconfirmed.
+            try {
+                timerService.shutdown();
+            } catch (Throwable failure) {
+                cleanupAfterFailure(failure, timeoutActionPool::shutdown);
+                throw failure;
+            }
             timeoutActionPool.shutdown();
             quiescenceMonitor.enter();
-            quiescenceMonitor.leave();
+            try {
+                servicesShutdown = true;
+            } finally {
+                quiescenceMonitor.leave();
+            }
         }
     }
 
@@ -560,7 +579,12 @@ public final class ParRuntime implements AutoCloseable {
         completion.addListener(
                 () -> {
                     activeBatches.decrementAndGet();
-                    shutdownServicesWhenAdmissionsComplete();
+                    try {
+                        shutdownServicesWhenAdmissionsComplete();
+                    } catch (Throwable failure) {
+                        // An Error escaping a direct listener would skip later completion listeners.
+                        announcements.deliver(() -> LOGGER.warn("Runtime service shutdown failed", failure));
+                    }
                 },
                 MoreExecutors.directExecutor());
     }

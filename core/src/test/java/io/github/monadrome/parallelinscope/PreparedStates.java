@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -66,6 +67,16 @@ final class PreparedStates {
                     ? batch.runAll().termination()
                     : batch.combine(par, values -> values.get(0)).runAll().termination();
         }
+    }
+
+    /** Replace one shutdown target for fault injection. Always release the real service separately. */
+    static AutoCloseable replaceRuntimeService(ParRuntime runtime, String name, ExecutorService replacement)
+            throws ReflectiveOperationException {
+        Field field = ParRuntime.class.getDeclaredField(name);
+        field.setAccessible(true);
+        ExecutorService real = (ExecutorService) field.get(runtime);
+        field.set(runtime, replacement);
+        return real::shutdownNow;
     }
 
     /** A running parent token with one linked child; construction wires parent-to-child propagation. */
