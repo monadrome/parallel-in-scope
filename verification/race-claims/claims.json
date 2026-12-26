@@ -197,6 +197,22 @@
       "expect": "failure"
     },
     {
+      "id": "scope-snapshot-cross-owner-cut",
+      "protocol": "Binding ownership",
+      "claim": "A snapshot cannot retain a binding that closed before a different binding omitted from the same snapshot.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ActiveBindings.java",
+      "mutations": [
+        {
+          "find": "        } while (expired.size() != previous);",
+          "replace": "        } while (false);"
+        }
+      ],
+      "tests": "ScopeBindingLifetimeTest#aSnapshotCannotIncludeAnEarlierOwnerAndOmitOneThatClosedLater",
+      "expect": "failure",
+      "note": "Observing the later closure closes the earlier grant. A single sweep could otherwise export a combination that never existed."
+    },
+    {
       "id": "scope-binding-close-before-return",
       "protocol": "Binding ownership",
       "claim": "A task still running after terminal return cannot read a revoked grant, even when cleanup did not confirm exit.",
