@@ -91,6 +91,11 @@ abstract class BatchDraft<D> {
         }
 
         @Override
+        public Start selectInputs(ScopeLocal<?>... keys) {
+            return update(current().selectInputs(keys));
+        }
+
+        @Override
         public <T, R> MappedBatch<R> map(
                 @Nullable Collection<T> elements, Function<? super T, ? extends @Nullable R> function) {
             BatchOptions options = current();

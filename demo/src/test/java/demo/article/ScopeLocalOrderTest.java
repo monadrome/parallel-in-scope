@@ -7,6 +7,7 @@ import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.ScopeContext;
 import io.github.monadrome.parallelinscope.ScopeLocal;
+import io.github.monadrome.parallelinscope.ScopeStart;
 import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
 import io.github.monadrome.parallelinscope.TaskOptions;
@@ -22,6 +23,9 @@ class ScopeLocalOrderTest {
     private static final ScopeLocal<String> TENANT = ScopeLocal.create();
     private static final ScopeLocal<String> TRACE = ScopeLocal.create();
     private static final ScopeLocal<String> CURRENCY = ScopeLocal.create();
+
+    // 保存键即可。每次执行都从当前订单取链路号。
+    private static final TaskOptions AUDIT_INPUTS = TaskOptions.inheritTimeout().selectInputs(TRACE);
 
     private static final TaskKey<List<String>> PRICES = TaskKey.named("prices");
     private static final TaskKey<String> AUDIT = TaskKey.named("audit");
@@ -40,12 +44,10 @@ class ScopeLocalOrderTest {
             Par order = runtime.par(orderPool);
             Par quote = runtime.par(quotePool);
 
-            ScopeContext request = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "r42");
-            TaskOptions auditOnly = TaskOptions.inheritTimeout().context(request.select(TRACE));
+            ScopeContext request = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "incoming");
 
-            TaskGroupResult<String> checkout = runtime.group("checkout", Duration.ofSeconds(5))
-                    .context(request)
-                    .where(CURRENCY, "USD")
+            TaskGroupResult<String> checkout = forRequest(runtime.group("checkout", Duration.ofSeconds(5)), request)
+                    .where(TRACE, "r42")
                     .par(
                             PRICES,
                             order,
@@ -54,7 +56,7 @@ class ScopeLocalOrderTest {
                                     .map(Arrays.asList(12, 30), ScopeLocalOrderTest::price)
                                     .runAll()
                                     .valuesOrThrow())
-                    .par(AUDIT, order, auditOnly, () -> TRACE.get() + " tenant=" + TENANT.orElse("-"))
+                    .par(AUDIT, order, AUDIT_INPUTS, () -> TRACE.get() + " tenant=" + TENANT.orElse("-"))
                     .combine(
                             RECEIPT, order, values -> TENANT.get() + " " + CURRENCY.get() + " " + values.valueOf(AUDIT))
                     .runAll();
@@ -73,6 +75,10 @@ class ScopeLocalOrderTest {
             orders.shutdownNow();
             quotes.shutdownNow();
         }
+    }
+
+    private static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
+        return start.context(request).where(CURRENCY, "USD");
     }
 
     private static String price(int amount) {

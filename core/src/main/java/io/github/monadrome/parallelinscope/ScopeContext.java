@@ -3,6 +3,7 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import com.google.errorprone.annotations.CheckReturnValue;
 import java.util.HashMap;
 import java.util.Map;
@@ -17,8 +18,9 @@ import org.jspecify.annotations.Nullable;
  * <p>Nested submissions inherit the enclosing task's bindings at admission. Group members and
  * the terminal combine each start from the group bindings. A batch shares one context across
  * its elements and optional combine. On each declaration, {@code where} overlays a key and
- * {@code context} replaces all bindings, including earlier overrides. Neither changes the
- * caller, siblings, deadlines, cancellation or TransmittableThreadLocal propagation.
+ * {@code context} replaces all bindings, including earlier overrides. {@code selectInputs}
+ * narrows the inputs declared so far when the parent becomes known. These operations leave
+ * the caller, siblings, deadlines, cancellation and TransmittableThreadLocal propagation alone.
  *
  * <p>A context carries no task or runtime control state. Keeping one retains its keys and
  * values. Projection limits the bindings carried, but cannot remove references inside a value.
@@ -71,7 +73,7 @@ public final class ScopeContext {
         }
         Map<ScopeLocal<?>, Object> next = new HashMap<>(values);
         next.remove(key);
-        return new ScopeContext(ImmutableMap.copyOf(next));
+        return next.isEmpty() ? EMPTY : new ScopeContext(ImmutableMap.copyOf(next));
     }
 
     /**
@@ -81,14 +83,26 @@ public final class ScopeContext {
      * @throws NullPointerException if the array or a key is null
      */
     public ScopeContext select(ScopeLocal<?>... keys) {
-        Map<ScopeLocal<?>, Object> selected = new HashMap<>();
-        for (ScopeLocal<?> key : checkNotNull(keys, "keys cannot be null")) {
-            Object value = values.get(checkNotNull(key, "key cannot be null"));
+        return project(ImmutableSet.copyOf(keys));
+    }
+
+    /** A snapshot and a declaration use the same projection, at different times. */
+    ScopeContext project(ImmutableSet<ScopeLocal<?>> keys) {
+        if (keys.isEmpty() || values.isEmpty()) {
+            return EMPTY;
+        }
+        if (keys.containsAll(values.keySet())) {
+            return this;
+        }
+        ImmutableMap.Builder<ScopeLocal<?>, Object> selected = ImmutableMap.builder();
+        for (ScopeLocal<?> key : keys) {
+            Object value = values.get(key);
             if (value != null) {
                 selected.put(key, value);
             }
         }
-        return new ScopeContext(ImmutableMap.copyOf(selected));
+        ImmutableMap<ScopeLocal<?>, Object> result = selected.buildOrThrow();
+        return result.isEmpty() ? EMPTY : new ScopeContext(result);
     }
 
     /**

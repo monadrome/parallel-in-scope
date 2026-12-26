@@ -73,6 +73,16 @@ public final class TaskOptions {
         return new TaskOptions(timeout, ScopeBindings.replace(context));
     }
 
+    /**
+     * Returns new options keeping only the listed inputs so far. Inherited bindings come
+     * from the group at admission. See {@link ScopeStart#selectInputs} for ordering.
+     *
+     * @throws NullPointerException if the array or any key is null
+     */
+    public TaskOptions selectInputs(ScopeLocal<?>... keys) {
+        return new TaskOptions(timeout, bindings.selectInputs(keys));
+    }
+
     /** Resolves the declaration against the group at admission. */
     ScopeContext resolveContext(ScopeContext parent) {
         return bindings.resolve(parent);

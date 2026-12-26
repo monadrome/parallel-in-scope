@@ -87,7 +87,7 @@ Par databasePar = global.par(ParId.of("database"));
 每次执行都用 `par.batch(options)` 新建批次。
 
 1. 在 `BatchStart` 上按需设置 `parallelism`、`joinPolicy`、`closeGrace`、`cancelOn`，
-   用 `context` 或 `where` 绑定[作用域输入](#scope-inputs)。这些设置都要在 `map` 之前完成。
+   用 `context`、`where` 或 `selectInputs` 声明[作用域输入](#scope-inputs)。这些设置都要在 `map` 之前完成。
 2. 调用 `map(inputs, function)` 声明映射，得到 `MappedBatch<R>`。
 3. 用 `runAll()` 取按输入排列的结果，或用 [`raceK(k)`](#race-k) 取最先成功的 *k* 项。
    要在全部成功后[汇总](#batch-combine)，就在映射后调用 `combine(combinePar, combiner)`。
@@ -359,17 +359,28 @@ TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
 复用上面的两个输入键，`PRICE`、`AUDIT` 和 `RECEIPT` 都是 `TaskKey<String>`。
 
 ```java
-ScopeContext order = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "r42");
-TaskOptions audit = TaskOptions.inheritTimeout().context(order.select(TRACE));
+TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(TRACE);
+ScopeContext order = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "incoming");
 
-TaskGroupResult<String> result = runtime.group("checkout", Duration.ofSeconds(3))
-        .context(order)
+TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.ofSeconds(3)), order)
+        .where(TRACE, "r42")
         .par(PRICE, par, () -> TENANT.get() + "/price")
         .par(AUDIT, par, audit, () -> TRACE.get() + "/" + TENANT.orElse("-"))
         .combine(RECEIPT, par, values -> TENANT.get() + "/" + values.valueOf(AUDIT))
         .runAll();
 // result.terminalValueOrThrow() returns "shop-A/r42/-"
 ```
+
+同一个审计任务，取值时机不同，记录的链路号也不同。
+
+| 审计任务的声明 | 上例读到的链路号 | 适用场景 |
+|---|---|---|
+| `selectInputs(TRACE)` | `r42` | 多个订单复用同一份配置，运行时读取各自任务组的链路号 |
+| `context(order.select(TRACE))` | `incoming` | 保留传入快照时已有的值 |
+
+`selectInputs` 当场复制键列表，筛选此前声明和继承的输入，包括已覆盖的值。连续筛选只会缩小范围。
+之后仍可用 `where` 添加新绑定，或用 `context` 整体替换。空参数会清空业务输入。
+筛选只作用于作用域键。TTL 以及值内部引用的对象仍可能携带其他数据。
 
 `runAll()` 接纳任务组时确定组的默认输入。成员和汇合分别应用各自的 `TaskOptions`，
 最后完成的成员不会改变汇合的绑定。收养已有 future 不改变其运行环境。

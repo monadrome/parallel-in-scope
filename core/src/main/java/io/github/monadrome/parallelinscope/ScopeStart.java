@@ -46,6 +46,18 @@ public interface ScopeStart<S extends ScopeStart<S>> {
     S context(ScopeContext context);
 
     /**
+     * Keeps only the listed application inputs, including earlier overrides. The enclosing
+     * task supplies inherited values at admission. Missing keys and duplicates are ignored.
+     * No keys means no inputs. Later {@link #where} calls can add new bindings. A second
+     * selection cannot restore an excluded input. The keys are copied immediately.
+     *
+     * @throws NullPointerException if the array or any key is null
+     * @throws IllegalStateException if stale or called on another thread
+     */
+    @CanIgnoreReturnValue
+    S selectInputs(ScopeLocal<?>... keys);
+
+    /**
      * Sets the bounded wait for execution exit after results settle. Zero skips waiting.
      * By default the wait uses the remaining execution budget, which can be zero at the
      * deadline. An explicit wait does not extend that deadline. Waiting preserves interruption.

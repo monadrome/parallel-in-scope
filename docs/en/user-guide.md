@@ -88,7 +88,7 @@ To reuse immutable [BatchOptions](https://github.com/monadrome/parallel-in-scope
 call `par.batch(options)` for each run.
 
 1. On `BatchStart` set `parallelism`, `joinPolicy`, `closeGrace`, `cancelOn` and
-   [scope inputs](#scope-inputs) (`context` or `where`) as needed, all before `map`.
+   [scope inputs](#scope-inputs) (`context`, `where`, `selectInputs`) as needed, all before `map`.
 2. Call `map(inputs, function)` to declare the work and get a `MappedBatch<R>`.
 3. Choose `runAll()` for input-ordered results or [`raceK(k)`](#race-k) for the first *k*
    successes. To [combine](#batch-combine) values after all elements succeed, call
@@ -370,17 +370,30 @@ combine read the group's tenant. Declare `PRICE`, `AUDIT` and `RECEIPT` as `Task
 and reuse the two keys above.
 
 ```java
-ScopeContext order = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "r42");
-TaskOptions audit = TaskOptions.inheritTimeout().context(order.select(TRACE));
+TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(TRACE);
+ScopeContext order = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "incoming");
 
-TaskGroupResult<String> result = runtime.group("checkout", Duration.ofSeconds(3))
-        .context(order)
+TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.ofSeconds(3)), order)
+        .where(TRACE, "r42")
         .par(PRICE, par, () -> TENANT.get() + "/price")
         .par(AUDIT, par, audit, () -> TRACE.get() + "/" + TENANT.orElse("-"))
         .combine(RECEIPT, par, values -> TENANT.get() + "/" + values.valueOf(AUDIT))
         .runAll();
 // result.terminalValueOrThrow() returns "shop-A/r42/-"
 ```
+
+Choose when to read a value. These two declarations produce different audit records.
+
+| Declaration on the audit task | Trace in this example | When to use it |
+|---|---|---|
+| `selectInputs(TRACE)` | `r42` | Reuse one policy across orders. Read the group's trace when the group runs. |
+| `context(order.select(TRACE))` | `incoming` | Keep the value already in the supplied snapshot. |
+
+`selectInputs` keeps only the listed keys from the inputs so far, including earlier overrides.
+It copies the key list immediately. Selecting twice can only narrow the set. A later `where`
+can add a new binding, and `context` starts over. An empty selection clears all inputs.
+Selection applies only to scope locals. TTL values and references inside a value may still
+carry other data.
 
 `runAll()` resolves the group's defaults. Each member and the combine applies its own
 `TaskOptions` independently. The last member to finish cannot change the combine's inputs.

@@ -314,6 +314,14 @@ final class GroupDraft {
 
         @Override
         @CanIgnoreReturnValue
+        public Start selectInputs(ScopeLocal<?>... keys) {
+            checkCurrent();
+            draft.settings = draft.settings.selectInputs(keys);
+            return this;
+        }
+
+        @Override
+        @CanIgnoreReturnValue
         public Start closeGrace(Duration grace) {
             checkCurrent();
             draft.settings = draft.settings.closeGrace(grace);
