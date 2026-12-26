@@ -3,6 +3,8 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -375,6 +377,62 @@ class RequestCancellationTest {
         assertThat(groupSource.isDone()).isFalse();
         assertThat(groupSource.listeners()).hasSize(1);
         assertSevered(groupSource, 0);
+    }
+
+    @Test
+    void aLateRequestCannotReattributeCancellationCommittedByFailedGroupAdmission() throws Exception {
+        ParRuntime runtime = rejectingDeadlineRuntime();
+        TrackingFuture<Void> source = new TrackingFuture<>();
+        TaskGroupDefinition definition = new TaskGroupDefinition(
+                "rejected",
+                Duration.ofMinutes(1),
+                ScopeSettings.DEFAULTS.cancelOn(source),
+                List.of(new TaskGroupDefinition.Slot(MEMBER, runtime.par(WORKER), TaskOptions.inheritTimeout())),
+                null);
+        TaskGroup.RunBindings bindings =
+                new TaskGroup.RunBindings(new Callable<?>[] {() -> 1}, new AdoptedSource[1], null);
+        TaskGroup<?> group = runtime.whileOpen(() -> {
+            TaskGroup<?> prepared = TaskGroup.prepare(runtime, definition, bindings);
+            completeRequestAtCancellationCommit(prepared, source);
+            assertThatThrownBy(() -> prepared.start(runtime, definition))
+                    .isInstanceOf(RejectedExecutionException.class)
+                    .hasMessageContaining("deadline scheduler is shut down")
+                    .hasNoSuppressedExceptions();
+            return prepared;
+        });
+
+        assertThat(source.listeners()).hasSize(1);
+        assertThat(source.isDone()).isTrue();
+        TaskGroupReport report = group.convergenceFuture().get(2, TimeUnit.SECONDS);
+        TerminationAssertions.assertScopeCancelled(
+                report.termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+    }
+
+    // A state listener runs after the token has already detached its request. Complete the
+    // signal just after the real commit, while only admission cleanup could have detached it.
+    private static void completeRequestAtCancellationCommit(TaskGroup<?> group, TrackingFuture<Void> source) {
+        try {
+            Field tokenField = TaskGroup.class.getDeclaredField("groupToken");
+            tokenField.setAccessible(true);
+            Object token = tokenField.get(group);
+            Field stateField = CancellationToken.class.getDeclaredField("state");
+            stateField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            AtomicReference<CancellationToken.State> state =
+                    spy((AtomicReference<CancellationToken.State>) stateField.get(token));
+            stateField.set(token, state);
+            doAnswer(commit -> {
+                        boolean won = (boolean) commit.callRealMethod();
+                        if (won) {
+                            source.succeed(null);
+                        }
+                        return won;
+                    })
+                    .when(state)
+                    .compareAndSet(CancellationToken.State.RUNNING, CancellationToken.State.CANCELLED);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     @Test
