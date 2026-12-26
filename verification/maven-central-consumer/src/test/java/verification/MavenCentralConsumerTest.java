@@ -6,6 +6,7 @@ import io.github.monadrome.parallelinscope.BatchCombinedResult;
 import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.Checkpoints;
 import io.github.monadrome.parallelinscope.GroupValues;
+import io.github.monadrome.parallelinscope.MappedBatch;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -14,12 +15,16 @@ import io.github.monadrome.parallelinscope.ImmediateResult;
 import io.github.monadrome.parallelinscope.TaskGroupResult;
 import io.github.monadrome.parallelinscope.TaskKey;
 import io.github.monadrome.parallelinscope.TaskTermination;
+import io.github.monadrome.parallelinscope.ScopeContext;
+import io.github.monadrome.parallelinscope.ScopeLocal;
+import io.github.monadrome.parallelinscope.ScopeStart;
 import io.github.monadrome.parallelinscope.ScopeTermination;
 import io.github.monadrome.parallelinscope.TaskOptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -62,6 +67,45 @@ class MavenCentralConsumerTest {
             assertThrows(IllegalArgumentException.class, () -> result.valuesOrThrow().valueOf(total));
         } finally {
             executor.shutdownNow();
+        }
+    }
+
+    private static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
+        return start.context(request).closeGrace(Duration.ofMillis(50));
+    }
+
+    @Test
+    void aJava8HelperPreservesBothStartTypesAndTheTimingOfEachInput() {
+        ScopeLocal<String> tenant = ScopeLocal.named("tenant");
+        ScopeLocal<String> trace = ScopeLocal.named("trace");
+        ScopeContext request = ScopeContext.empty().with(tenant, "A").with(trace, "incoming");
+        TaskKey<String> live = TaskKey.named("live");
+        TaskKey<String> saved = TaskKey.named("saved");
+        Duration limit = Duration.ofSeconds(5);
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime = ParRuntime.builder().register(CONSUMER, worker).build()) {
+            Par par = runtime.par(CONSUMER);
+            GroupValues values = forRequest(runtime.group("request", limit), request)
+                    .where(trace, "active")
+                    .par(live, par, TaskOptions.inheritTimeout().without(tenant),
+                            () -> trace.get() + "/" + tenant.orElse("-"))
+                    .par(saved, par, TaskOptions.inheritTimeout().context(request.without(tenant)),
+                            () -> trace.get() + "/" + tenant.orElse("-"))
+                    .runAll().valuesOrThrow();
+            assertEquals("active/-", values.valueOf(live));
+            assertEquals("incoming/-", values.valueOf(saved));
+
+            List<String> ids = new ArrayList<>();
+            MappedBatch<String> batch = forRequest(par.batch("export", limit), request)
+                    .without(tenant)
+                    .parallelism(1)
+                    .map(ids, id -> trace.get() + "/" + tenant.orElse("-") + "/" + id);
+            ids.add("later");
+            assertEquals(Arrays.asList("incoming/-/later"), batch.runAll().valuesOrThrow());
+            assertThrows(IllegalStateException.class, batch::runAll);
+            assertEquals("A", request.get(tenant));
+        } finally {
+            worker.shutdownNow();
         }
     }
 
