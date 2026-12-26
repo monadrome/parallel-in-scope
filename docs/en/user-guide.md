@@ -98,8 +98,9 @@ call `par.batch(options)` for each run.
 **Only `runAll()` or `raceK(k)` starts work.** Until then, `map` holds the collection by
 reference without asking for its size or reading any elements. Changes made before the
 terminal call are visible. Even an empty batch checks that an inherited deadline has
-a parent. For nonempty input, the batch starts its budget and takes an
-[input snapshot](#nullability). If the snapshot contains work, the batch resolves scope
+a parent. For nonempty input, the batch timeout starts after the initial size check
+and includes taking the [input snapshot](#nullability). An inherited deadline keeps
+running during the size check. If the snapshot contains work, the batch resolves scope
 inputs once, captures TTL per task and connects cancellation before submission.
 
 Keep the chain on the thread that created it and use each returned stage. After `map`
