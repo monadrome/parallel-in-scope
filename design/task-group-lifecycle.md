@@ -335,6 +335,22 @@ after close, with no admission in progress, no retained incomplete futures, ever
 services shut down. Track exit independently by submission even after synchronous return.
 Neither `inFlight()` nor independent snapshot counters prove this conjunction.
 
+Only one thread can claim service shutdown. The claim MUST NOT satisfy a
+quiescence wait. Request shutdown of the timer and action pool outside the
+monitor, attempting both even if one throws. Publish success under the
+quiescence monitor only after both calls return normally. This confirms
+acceptance of shutdown. Waiting for worker termination would make a running
+deadline action wait for itself. A stalled service must leave bounded
+queries free to report false.
+
+If a shutdown call throws, quiescence stays unconfirmed. Keep shutdown
+one-shot, preserve the first failure and suppress a distinct second one.
+A failure on the closing or admitting thread reaches that caller through
+the [handoff rules](synchronous-scope-exit.md#decision-and-boundaries).
+In a completion listener, isolate even an `Error` and attempt an asynchronous
+diagnostic. Escaping the listener could prevent other listeners from
+delivering the admitted results.
+
 Keep the wait bounded. An execution can ignore interruption, and an
 [adopted source](task-group-adopted-futures.md#adopted-exit) can remain
 pending. An unbounded `awaitQuiescence()` overload or a blocking `close()`

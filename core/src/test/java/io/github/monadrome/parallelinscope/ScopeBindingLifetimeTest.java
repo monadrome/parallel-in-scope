@@ -342,13 +342,9 @@ class ScopeBindingLifetimeTest {
     /** Refuse the runtime's shutdown attempt and retain the real service for test cleanup. */
     private static AutoCloseable refuseShutdown(ParRuntime runtime, SecurityException failure)
             throws ReflectiveOperationException {
-        java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timeoutActionPool");
-        field.setAccessible(true);
-        ExecutorService services = (ExecutorService) field.get(runtime);
         ExecutorService refused = mock(ExecutorService.class);
         doThrow(failure).when(refused).shutdown();
-        field.set(runtime, refused);
-        return services::shutdownNow;
+        return PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", refused);
     }
 
     /** Reusing the same declaration can produce identical value maps with different owners. */

@@ -3,14 +3,21 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
 import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -99,6 +106,82 @@ class ParRuntimeAdmissionRaceTest {
             assertThat(runtime.awaitQuiescence(Duration.ofSeconds(5))).isTrue();
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void quiescenceWaitsForBothServiceShutdownCallsToReturn() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService closer = Executors.newSingleThreadExecutor();
+        ExecutorService actions = mock(ExecutorService.class);
+        doAnswer(invocation -> {
+                    entered.countDown();
+                    await(release);
+                    return null;
+                })
+                .when(actions)
+                .shutdown();
+        try (ParRuntime runtime = ParRuntime.builder().build();
+                AutoCloseable ignored = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions)) {
+            Future<?> shutdown = closer.submit(runtime::close);
+            try {
+                assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(runtime.closed()).isTrue();
+                assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+                runtime.close();
+            } finally {
+                release.countDown();
+            }
+            shutdown.get(5, TimeUnit.SECONDS);
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+            verify(actions).shutdown();
+        } finally {
+            release.countDown();
+            closer.shutdownNow();
+        }
+    }
+
+    @Test
+    void failedShutdownAttemptsBothServicesAndNeverPublishesQuiescence() throws Exception {
+        ScheduledExecutorService timer = mock(ScheduledExecutorService.class);
+        ExecutorService actions = mock(ExecutorService.class);
+        SecurityException first = new SecurityException("timer");
+        SecurityException second = new SecurityException("actions");
+        doThrow(first).when(timer).shutdown();
+        doThrow(second).when(actions).shutdown();
+        try (ParRuntime runtime = ParRuntime.builder().build();
+                AutoCloseable timerCleanup = PreparedStates.replaceRuntimeService(runtime, "timerService", timer);
+                AutoCloseable actionsCleanup =
+                        PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions)) {
+            assertThatThrownBy(runtime::close).isSameAs(first);
+            assertThat(first.getSuppressed()).containsExactly(second);
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+            verify(timer).shutdown();
+            verify(actions).shutdown();
+            verifyNoMoreInteractions(timer, actions);
+        }
+    }
+
+    @Test
+    void shutdownFailureInCompletionListenerCannotStopRemainingListeners() throws Exception {
+        ExecutorService actions = mock(ExecutorService.class);
+        doThrow(new AssertionError("actions")).when(actions).shutdown();
+        SettableFuture<Void> last = SettableFuture.create();
+        CountDownLatch notified = new CountDownLatch(1);
+        try (ParRuntime runtime = ParRuntime.builder().build();
+                AutoCloseable ignored = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions)) {
+            runtime.whileOpen(() -> {
+                runtime.trackAdmission(last, ExecutionExitTracker.empty());
+                return null;
+            });
+            last.addListener(notified::countDown, MoreExecutors.directExecutor());
+            runtime.close();
+            assertThat(last.set(null)).isTrue();
+            assertThat(notified.getCount()).isZero();
+            assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+            verify(actions).shutdown();
         }
     }
 
