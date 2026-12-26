@@ -177,8 +177,8 @@ final class CancellationToken {
      * Connects this token to submitted work under {@link JoinPolicy#FAIL_FAST} and arms its
      * deadline; see {@link #bind(List, ListenableFuture, ScheduledExecutorService, JoinPolicy)}.
      */
-    <T> ListenableFuture<?> bind(
-            List<? extends ListenableFuture<T>> futures,
+    ListenableFuture<?> bind(
+            List<? extends ListenableFuture<?>> futures,
             ListenableFuture<?> submitCanceller,
             ScheduledExecutorService timer) {
         return bind(futures, submitCanceller, timer, JoinPolicy.FAIL_FAST);
@@ -201,8 +201,7 @@ final class CancellationToken {
      * <p>The classification callback is registered on the futures after every listener the caller
      * registered before this call, so a caller's settle listeners observe a still-uncommitted token.
      *
-     * @param <T> the task result type
-     * @param futures the submitted task futures
+     * @param futures task futures whose result types may differ, as with a batch and its combine
      * @param submitCanceller the submission future to cancel with the tasks
      * @param timer fallback scheduler used to detect the deadline when this token's tree carries
      *     no domain scheduler of its own
@@ -211,8 +210,8 @@ final class CancellationToken {
      *     canceller are done, so callers tracking completion reuse it instead of building a
      *     second aggregate over the same futures
      */
-    <T> ListenableFuture<?> bind(
-            List<? extends ListenableFuture<T>> futures,
+    ListenableFuture<?> bind(
+            List<? extends ListenableFuture<?>> futures,
             ListenableFuture<?> submitCanceller,
             ScheduledExecutorService timer,
             JoinPolicy joinPolicy) {
@@ -249,8 +248,8 @@ final class CancellationToken {
      * Builds the join-policy business outcome over {@code futures} and connects its commit: {@code
      * COMPLETED} on success, and under fail-fast {@code FAIL_FAST} plus cancellation on failure.
      */
-    private <T> ListenableFuture<?> joinOutcome(
-            List<? extends ListenableFuture<T>> futures, ListenableFuture<?> allFutures, boolean failFast) {
+    private ListenableFuture<?> joinOutcome(
+            List<? extends ListenableFuture<?>> futures, ListenableFuture<?> allFutures, boolean failFast) {
         // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
         ListenableFuture<?> businessOutcome = failFast ? failFastOutcome(futures) : allSettled(futures);
         Futures.addCallback(
@@ -294,8 +293,8 @@ final class CancellationToken {
      * @param race the race over {@code futures}, created before this call and bound only once
      * @return the aggregate that completes when every candidate and the submission canceller are done
      */
-    <T> ListenableFuture<?> bindRace(
-            List<? extends ListenableFuture<T>> futures,
+    ListenableFuture<?> bindRace(
+            List<? extends ListenableFuture<?>> futures,
             ListenableFuture<?> submitCanceller,
             ScheduledExecutorService timer,
             QuorumRace race) {
@@ -333,8 +332,8 @@ final class CancellationToken {
      * @param losingTimerCascades whether a deadline action that lost the transition still cancels
      *     the bound work; read when such an action runs
      */
-    private <T> ListenableFuture<?> bindOutcome(
-            List<? extends ListenableFuture<T>> futures,
+    private ListenableFuture<?> bindOutcome(
+            List<? extends ListenableFuture<?>> futures,
             ListenableFuture<?> submitCanceller,
             ScheduledExecutorService timer,
             Function<ListenableFuture<?>, ListenableFuture<?>> connectOutcome,
