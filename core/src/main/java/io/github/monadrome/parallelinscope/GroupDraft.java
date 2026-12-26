@@ -111,7 +111,9 @@ final class GroupDraft {
         }
     }
 
-    void addMember(TaskKey<?> key, Par par, TaskOptions options, Callable<?> taskCode) {
+    private <T> Step addMember(
+            int expectedStage, TaskKey<T> key, Par par, TaskOptions options, Callable<? extends T> taskCode) {
+        checkCurrent(expectedStage);
         checkNotNull(key, "key cannot be null");
         checkNotNull(par, "par cannot be null");
         checkNotNull(options, "options cannot be null");
@@ -120,9 +122,12 @@ final class GroupDraft {
         checkPar(par);
         seenNames.add(key.name());
         members.add(new MemberDecl(key, par, options, taskCode));
+        return new Step(this, advance());
     }
 
-    void addAdopted(TaskKey<?> key, @Nullable Par producer, ListenableFuture<?> source) {
+    private <T> Step addAdopted(
+            int expectedStage, TaskKey<T> key, @Nullable Par producer, ListenableFuture<? extends T> source) {
+        checkCurrent(expectedStage);
         checkNotNull(key, "key cannot be null");
         checkNotNull(source, "source cannot be null");
         checkNameAvailable(key.name());
@@ -139,9 +144,16 @@ final class GroupDraft {
         seenNames.add(key.name());
         adoptedSources.add(source);
         members.add(new MemberDecl(key, producer, new AdoptedSource(key.name(), source)));
+        return new Step(this, advance());
     }
 
-    void setCombine(TaskKey<?> key, Par par, TaskOptions options, Combiner<?, ?> combiner) {
+    private <R> Combined<R> setCombine(
+            int expectedStage,
+            TaskKey<R> key,
+            Par par,
+            TaskOptions options,
+            Combiner<GroupValues, ? extends R> combiner) {
+        checkCurrent(expectedStage);
         checkNotNull(key, "key cannot be null");
         checkNotNull(par, "par cannot be null");
         checkNotNull(options, "options cannot be null");
@@ -150,6 +162,7 @@ final class GroupDraft {
         checkPar(par);
         seenNames.add(key.name());
         combine = new CombineDecl(key, par, options, combiner);
+        return new Combined<>(this, advance());
     }
 
     private void checkNameAvailable(String memberName) {
@@ -165,22 +178,16 @@ final class GroupDraft {
     }
 
     @SuppressWarnings("ReferenceEquality")
-    void checkThread() {
+    private void checkCurrent(int expectedStage) {
         checkState(
                 Thread.currentThread() == ownerThread, "a group draft may only be used on the thread that created it");
-    }
-
-    void checkStage(int expectedStage) {
         checkState(
                 stage == expectedStage,
                 "this declaration stage is no longer current: the group was already advanced or submitted");
     }
 
-    void advance() {
+    private int advance() {
         stage++;
-    }
-
-    int stage() {
         return stage;
     }
 
@@ -189,8 +196,7 @@ final class GroupDraft {
      * is consumed before freezing, so a failure here cannot be retried.
      */
     private <R> TaskGroup<R> submit(int expectedStage) {
-        checkThread();
-        checkStage(expectedStage);
+        checkCurrent(expectedStage);
         advance();
         TaskGroupDefinition definition = freeze();
         TaskGroup.RunBindings payloads = takePayloads();
@@ -259,14 +265,12 @@ final class GroupDraft {
 
         @Override
         public <T> Step par(TaskKey<T> key, Par par, TaskOptions options, Callable<? extends T> taskCode) {
-            checkCurrent();
-            draft.addMember(key, par, options, taskCode);
-            return next();
+            return draft.addMember(0, key, par, options, taskCode);
         }
 
         @Override
         public <T> Step adopt(TaskKey<T> key, ListenableFuture<? extends T> source) {
-            return adopted(key, null, source);
+            return draft.addAdopted(0, key, null, source);
         }
 
         @Override
@@ -279,7 +283,7 @@ final class GroupDraft {
 
         @Override
         public <T> Step adopt(TaskKey<T> key, Par producer, ListenableFuture<? extends T> source) {
-            return adopted(key, checkNotNull(producer, "producer cannot be null"), source);
+            return draft.addAdopted(0, key, checkNotNull(producer, "producer cannot be null"), source);
         }
 
         @Override
@@ -290,14 +294,8 @@ final class GroupDraft {
             throw new UnsupportedOperationException(SCHEDULED_ADOPTION_MESSAGE);
         }
 
-        private <T> Step adopted(TaskKey<T> key, @Nullable Par producer, ListenableFuture<? extends T> source) {
-            checkCurrent();
-            draft.addAdopted(key, producer, source);
-            return next();
-        }
-
         private ScopeSettings currentSettings() {
-            checkCurrent();
+            draft.checkCurrent(0);
             return draft.settings;
         }
 
@@ -350,16 +348,6 @@ final class GroupDraft {
         TaskGroup<Void> submitAll() {
             return draft.submit(0);
         }
-
-        private void checkCurrent() {
-            draft.checkThread();
-            draft.checkStage(0);
-        }
-
-        private Step next() {
-            draft.advance();
-            return new Step(draft, draft.stage());
-        }
     }
 
     /** Every later stage: more members, one optional terminal combine, or submission. */
@@ -379,15 +367,12 @@ final class GroupDraft {
 
         @Override
         public <T> Step par(TaskKey<T> key, Par par, TaskOptions options, Callable<? extends T> taskCode) {
-            draft.checkThread();
-            draft.checkStage(expectedStage);
-            draft.addMember(key, par, options, taskCode);
-            return next();
+            return draft.addMember(expectedStage, key, par, options, taskCode);
         }
 
         @Override
         public <T> Step adopt(TaskKey<T> key, ListenableFuture<? extends T> source) {
-            return adopted(key, null, source);
+            return draft.addAdopted(expectedStage, key, null, source);
         }
 
         @Override
@@ -400,7 +385,7 @@ final class GroupDraft {
 
         @Override
         public <T> Step adopt(TaskKey<T> key, Par producer, ListenableFuture<? extends T> source) {
-            return adopted(key, checkNotNull(producer, "producer cannot be null"), source);
+            return draft.addAdopted(expectedStage, key, checkNotNull(producer, "producer cannot be null"), source);
         }
 
         @Override
@@ -411,13 +396,6 @@ final class GroupDraft {
             throw new UnsupportedOperationException(SCHEDULED_ADOPTION_MESSAGE);
         }
 
-        private <T> Step adopted(TaskKey<T> key, @Nullable Par producer, ListenableFuture<? extends T> source) {
-            draft.checkThread();
-            draft.checkStage(expectedStage);
-            draft.addAdopted(key, producer, source);
-            return next();
-        }
-
         @Override
         public <R> Combined<R> combine(TaskKey<R> key, Par par, Combiner<GroupValues, ? extends R> combiner) {
             return combine(key, par, TaskOptions.inheritTimeout(), combiner);
@@ -426,10 +404,7 @@ final class GroupDraft {
         @Override
         public <R> Combined<R> combine(
                 TaskKey<R> key, Par par, TaskOptions options, Combiner<GroupValues, ? extends R> combiner) {
-            draft.checkThread();
-            draft.checkStage(expectedStage);
-            draft.setCombine(key, par, options, combiner);
-            return nextCombined();
+            return draft.setCombine(expectedStage, key, par, options, combiner);
         }
 
         @Override
@@ -450,16 +425,6 @@ final class GroupDraft {
 
         TaskGroup<Void> submitAll() {
             return draft.submit(expectedStage);
-        }
-
-        private Step next() {
-            draft.advance();
-            return new Step(draft, draft.stage());
-        }
-
-        private <R> Combined<R> nextCombined() {
-            draft.advance();
-            return new Combined<>(draft, draft.stage());
         }
     }
 
