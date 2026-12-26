@@ -13,6 +13,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -28,11 +29,14 @@ class C0159RejectedWindowRefillContractTest {
             }
         };
         AtomicInteger attempts = new AtomicInteger();
+        AtomicBoolean firstMapperCompleted = new AtomicBoolean();
+        AtomicBoolean mapperCompletedAtRejection = new AtomicBoolean();
         ThreadPoolExecutor executor =
                 new ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>()) {
                     @Override
                     public void execute(Runnable command) {
                         if (attempts.incrementAndGet() != 1) {
+                            mapperCompletedAtRejection.set(firstMapperCompleted.get());
                             throw rejection;
                         }
                         super.execute(command);
@@ -49,12 +53,15 @@ class C0159RejectedWindowRefillContractTest {
                         .parallelism(1)
                         .map(List.of(1, 2, 3), input -> {
                             entered.add(input);
-                            return input * 10;
+                            int value = input * 10;
+                            firstMapperCompleted.set(true);
+                            return value;
                         })
                         .runAll();
 
                 assertTrue(batch.executionExitConfirmed());
                 assertEquals(2, attempts.get());
+                assertTrue(mapperCompletedAtRejection.get());
                 assertEquals(List.of(1), new ArrayList<>(entered));
                 assertEquals(3, batch.results().size());
                 assertEquals(Integer.valueOf(10), batch.results().get(0).valueOrThrow());
