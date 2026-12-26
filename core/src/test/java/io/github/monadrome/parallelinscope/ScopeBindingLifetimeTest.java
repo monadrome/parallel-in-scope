@@ -234,7 +234,13 @@ class ScopeBindingLifetimeTest {
         java.util.Queue<Runnable> announcements = new java.util.concurrent.ConcurrentLinkedQueue<>();
         log.addHandler(handler);
         try (ParRuntime runtime = ParRuntime.builder()
-                .announcements(announcements::add)
+                .announcements(message -> {
+                    // Starting a diagnostic worker may itself run application thread-local code.
+                    // Observe revocation before even the enqueue operation has returned.
+                    probe.returned.countDown();
+                    probe.checked.orTimeout(3, TimeUnit.SECONDS).join();
+                    announcements.add(message);
+                })
                 .register(POOL, handoff)
                 .build()) {
             java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timeoutActionPool");
@@ -286,7 +292,6 @@ class ScopeBindingLifetimeTest {
                 // A held task makes a skipped wait observable even if the handoff itself was slow.
                 assertThat(System.nanoTime() - shutdown.get(2, TimeUnit.SECONDS))
                         .isGreaterThanOrEqualTo(grace.toNanos());
-                probe.returned.countDown();
                 assertThat(probe.checked.get(5, TimeUnit.SECONDS).get(TENANT)).isEqualTo("A");
                 // Holding the logging backend cannot hold a binding open or strand admission.
                 assertThat(announcements).hasSize(1);

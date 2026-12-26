@@ -243,13 +243,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
     /** An exceptional handoff has no caller left to finish or observe the group result. */
     void finishUndelivered(ParRuntime runtime) {
-        try {
-            if (!awaitCleanup(System.nanoTime())) {
-                runtime.warnIncompleteCleanup(groupName, executionExit);
-            }
-        } finally {
-            bindingLifetime.close();
-        }
+        runtime.finishUndelivered(groupName, bindingLifetime, executionExit, () -> awaitCleanup(System.nanoTime()));
     }
 
     /** Use one cleanup budget even when submission failed after an earlier member started. */
