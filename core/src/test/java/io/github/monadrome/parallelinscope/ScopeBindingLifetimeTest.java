@@ -26,6 +26,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -243,14 +244,8 @@ class ScopeBindingLifetimeTest {
                 })
                 .register(POOL, handoff)
                 .build()) {
-            java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timeoutActionPool");
-            field.setAccessible(true);
-            ExecutorService services = (ExecutorService) field.get(runtime);
-            try {
-                ExecutorService refused = mock(ExecutorService.class);
+            try (AutoCloseable ignored = refuseShutdown(runtime, failure)) {
                 CompletableFuture<Long> shutdown = new CompletableFuture<>();
-                doThrow(failure).when(refused).shutdown();
-                field.set(runtime, refused);
                 doAnswer(invocation -> {
                             pool.execute(invocation.getArgument(0));
                             await(probe.entered);
@@ -298,17 +293,69 @@ class ScopeBindingLifetimeTest {
                 announcements.remove().run();
                 verify(handler)
                         .publish(argThat(record -> record.getLevel() == Level.WARNING
-                                && record.getMessage().contains("shutdown")
+                                && record.getMessage().contains("failed handoff for 'shutdown'")
                                 && record.getMessage().contains("Unconfirmed executions")
                                 && record.getMessage().contains("=1")));
-            } finally {
-                services.shutdownNow();
             }
         } finally {
             log.removeHandler(handler);
             probe.returned.countDown();
             pool.shutdownNow();
         }
+    }
+
+    /** Inline execution finishes before the last admission attempts service shutdown. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Terminal.class,
+            names = {"BATCH", "GROUP"})
+    void failedShutdownDoesNotWarnWhenCleanupIsComplete(Terminal terminal) throws Exception {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        SecurityException failure = new SecurityException("shutdown");
+        java.util.Queue<Runnable> announcements = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                        .announcements(announcements::add)
+                        .register(POOL, direct)
+                        .build();
+                AutoCloseable ignored = refuseShutdown(runtime, failure)) {
+            Par par = runtime.par(POOL);
+            Supplier<String> task = () -> {
+                String value = TENANT.get();
+                runtime.close();
+                return value;
+            };
+            if (terminal == Terminal.GROUP) {
+                GroupStep step = runtime.group("shutdown", LIMIT)
+                        .revokeBindingsOnClose()
+                        .binding(TENANT, "A")
+                        .closeGrace(Duration.ZERO)
+                        .par(READ, par, task::get);
+                assertThatThrownBy(step::runAll).isSameAs(failure).hasNoSuppressedExceptions();
+            } else {
+                MappedBatch<String> step = par.batch("shutdown", LIMIT)
+                        .revokeBindingsOnClose()
+                        .binding(TENANT, "A")
+                        .closeGrace(Duration.ZERO)
+                        .map(Collections.singleton(1), i -> task.get());
+                assertThatThrownBy(step::runAll).isSameAs(failure).hasNoSuppressedExceptions();
+            }
+            assertThat(runtime.inFlight()).isZero();
+            assertThat(announcements).isEmpty();
+        } finally {
+            direct.shutdownNow();
+        }
+    }
+
+    /** Refuse the runtime's shutdown attempt and retain the real service for test cleanup. */
+    private static AutoCloseable refuseShutdown(ParRuntime runtime, SecurityException failure)
+            throws ReflectiveOperationException {
+        java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timeoutActionPool");
+        field.setAccessible(true);
+        ExecutorService services = (ExecutorService) field.get(runtime);
+        ExecutorService refused = mock(ExecutorService.class);
+        doThrow(failure).when(refused).shutdown();
+        field.set(runtime, refused);
+        return services::shutdownNow;
     }
 
     /** Reusing the same declaration can produce identical value maps with different owners. */
