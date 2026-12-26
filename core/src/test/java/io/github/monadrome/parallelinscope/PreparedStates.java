@@ -201,20 +201,22 @@ final class PreparedStates {
         throw new AssertionError("missing refill listener");
     }
 
-    /** Stop the next preparation after capturing one real, still unbound task and its grants. */
-    static AutoCloseable failSecondPreparation(
-            List<ExecutionPhaseHintFuture<?>> prepared, List<ActiveBindings> grants, Throwable failure) {
+    /** Capture real, still unbound tasks and their grants. Optionally stop at the second preparation. */
+    static AutoCloseable capturePreparations(
+            List<ExecutionPhaseHintFuture<?>> prepared,
+            List<ActiveBindings> grants,
+            @Nullable Throwable secondFailure) {
         return mockStatic(TaskSubmissions.class, call -> {
             if (!call.getMethod().getName().equals("prepare")) {
                 return call.callRealMethod();
             }
-            if (!prepared.isEmpty()) {
-                throw failure;
+            if (secondFailure != null && prepared.size() == 1) {
+                throw secondFailure;
             }
-            ExecutionPhaseHintFuture<?> first = (ExecutionPhaseHintFuture<?>) call.callRealMethod();
-            prepared.add(first);
+            ExecutionPhaseHintFuture<?> task = (ExecutionPhaseHintFuture<?>) call.callRealMethod();
+            prepared.add(task);
             grants.add(call.getArgument(1));
-            return first;
+            return task;
         });
     }
 

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
@@ -64,6 +65,45 @@ class TaskGroupStartupFailureTest {
     void tearDown() {
         runtime.close();
         executor.shutdownNow();
+    }
+
+    /** Both a late preparation failure and a failed bind own the complete, unsubmitted registry. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aPreparedTerminalAndItsGrantsCannotSurviveFailedStartup(boolean failDuringBind) throws Exception {
+        Par par = runtime.par(WORKER);
+        RefusingFuture request = new RefusingFuture();
+        ScopeLocal<String> key = ScopeLocal.named("tenant");
+        AssertionError registration = new AssertionError("registration refused");
+        List<ExecutionPhaseHintFuture<?>> prepared = new ArrayList<>();
+        List<ActiveBindings> grants = new ArrayList<>();
+        try (AutoCloseable ignored = PreparedStates.capturePreparations(prepared, grants, null);
+                AutoCloseable retention = mockStatic(CancellationToken.class, call -> {
+                    // The runtime builds its retention aggregate after the entire group has been prepared.
+                    if (!failDuringBind && call.getMethod().getName().equals("allSettled")) {
+                        throw registration;
+                    }
+                    return call.callRealMethod();
+                })) {
+            assertThatThrownBy(() -> runtime.group("prepared", TIMEOUT)
+                            .binding(key, "value")
+                            .revokeBindingsOnClose()
+                            .cancelOn(request)
+                            .par(TaskKey.<Integer>named("member"), par, () -> 1)
+                            .combine(TaskKey.named("terminal"), par, values -> 2)
+                            .runAll())
+                    .isSameAs(failDuringBind ? request.failure : registration);
+        }
+        assertThat(prepared)
+                .hasSize(2)
+                .allSatisfy(task -> assertThat(task.isCancelled()).isTrue());
+        assertThat(grants)
+                .hasSize(2)
+                .allSatisfy(inputs -> assertThatThrownBy(() -> inputs.find(key))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("closed"));
+        runtime.close();
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
     }
 
     @Test
