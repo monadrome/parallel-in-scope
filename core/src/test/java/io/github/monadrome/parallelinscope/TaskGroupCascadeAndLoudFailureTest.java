@@ -3,8 +3,11 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
+import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
@@ -12,12 +15,14 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 /**
  * Group failure loudness and the member-cancellation cascade: {@code orThrow()} rethrows the
@@ -222,6 +227,66 @@ class TaskGroupCascadeAndLoudFailureTest {
             release.countDown();
             global.close();
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void directCancellationReachesSiblingBeforeAConcurrentGroupCancellationPropagates() throws Exception {
+        ExecutorService canceller = Executors.newSingleThreadExecutor();
+        CountDownLatch committed = new CountDownLatch(1);
+        CountDownLatch propagate = new CountDownLatch(1);
+        SettableFuture<Integer> first = SettableFuture.create();
+        SettableFuture<Integer> sibling = SettableFuture.create();
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("worker"), canceller).build()) {
+            TaskGroup<Void> group = runtime.groupDraft("cascade", TIMEOUT)
+                    .adopt(TaskKey.named("first"), first)
+                    .adopt(TaskKey.named("sibling"), sibling)
+                    .submitAll();
+            Field field = TaskGroup.class.getDeclaredField("groupToken");
+            field.setAccessible(true);
+            CancellationToken groupToken = (CancellationToken) field.get(group);
+            AtomicBoolean callerPaused = new AtomicBoolean();
+            groupToken.addStateListener(state -> {
+                if (groupToken.cancelledByCaller()) {
+                    callerPaused.set(true);
+                    committed.countDown();
+                    try {
+                        SettleSignallingExecutor.await(propagate);
+                    } finally {
+                        callerPaused.set(false);
+                    }
+                }
+            });
+
+            // Preempt the direct canceller after attribution. Let the caller win the group
+            // transition but hold its propagation until the direct canceller has returned.
+            try (MockedStatic<TokenOutcomes> attribution = mockStatic(TokenOutcomes.class, call -> {
+                Object reason = call.callRealMethod();
+                if (reason instanceof CancellationReason
+                        && call.getArgument(0) == groupToken
+                        && "first".equals(call.getArgument(1))) {
+                    canceller.execute(group::cancel);
+                    SettleSignallingExecutor.await(committed);
+                }
+                return reason;
+            })) {
+                assertThat(first.cancel(true)).isTrue();
+            }
+
+            // The aggregate alone can cancel the sibling's future. Its pinned termination
+            // distinguishes whether the sibling's own token had committed when it settled.
+            assertThat(sibling.isCancelled()).isTrue();
+            assertThat(callerPaused).isTrue();
+            TerminationAssertions.assertCancelled(
+                    group.futureOf("sibling").termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
+            TerminationAssertions.assertScopeCancelled(
+                    group.convergenceFuture().get(2, TimeUnit.SECONDS).termination(),
+                    CancellationReason.Kind.CANCELLED_BY_MEMBER);
+        } finally {
+            propagate.countDown();
+            canceller.shutdown();
+            assertThat(canceller.awaitTermination(5, TimeUnit.SECONDS)).isTrue();
         }
     }
 
