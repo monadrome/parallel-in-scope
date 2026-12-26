@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.monadrome.parallelinscope.PreparedStates.Terminal;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -132,13 +134,42 @@ class ScopeLifecycleTest {
             assertThat(announcements).hasSize(1);
             announcements.remove().run();
             verify(handler)
-                    .publish(argThat(record -> record.getLevel() == Level.WARNING
+                    .publish(argThat(record -> Level.WARNING.equals(record.getLevel())
                             && record.getMessage().contains("Cleanup budget exhausted for 'scope'")));
         } finally {
             log.removeHandler(handler);
             release.countDown();
             caller.shutdownNow();
             pool.shutdownNow();
+        }
+    }
+
+    /** Empty scopes have no exit slot to release. They cannot spend a cleanup budget or need a warning. */
+    @Test
+    void emptyScopesAreAlreadyDrainedEvenAtZeroGrace() throws Exception {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        Queue<Runnable> messages = new ConcurrentLinkedQueue<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(POOL, direct)
+                .announcements(messages::add)
+                .build()) {
+            TaskBatchResult<Integer> batch = runtime.par(POOL)
+                    .batch("empty", Duration.ofSeconds(5))
+                    .closeGrace(Duration.ZERO)
+                    .map(Collections.<Integer>emptyList(), value -> value)
+                    .runAll();
+            assertThat(batch.executionExitConfirmed()).isTrue();
+            assertThat(batch.cleanupTimedOut()).isFalse();
+            assertThat(runtime.group("empty", Duration.ofSeconds(5))
+                            .closeGrace(Duration.ZERO)
+                            .runAll()
+                            .executionExitConfirmed())
+                    .isTrue();
+            assertThat(messages).isEmpty();
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(Duration.ZERO)).isTrue();
+        } finally {
+            direct.shutdownNow();
         }
     }
 

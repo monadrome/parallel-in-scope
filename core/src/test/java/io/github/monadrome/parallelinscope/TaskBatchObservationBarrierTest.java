@@ -245,7 +245,7 @@ class TaskBatchObservationBarrierTest {
             publication.set(null);
             messages.get(0).run();
             verify(handler)
-                    .publish(argThat(record -> record.getLevel() == Level.WARNING
+                    .publish(argThat(record -> Level.WARNING.equals(record.getLevel())
                             && record.getMessage().contains("exit confirmed=true, observations ready=false")
                             && (delivered || record.getMessage().contains("Unconfirmed executions {}"))));
         } finally {
