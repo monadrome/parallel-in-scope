@@ -90,10 +90,8 @@ class BatchRaceKTest {
         CountDownLatch slowStarted = new CountDownLatch(1);
         CountDownLatch slowInterrupted = new CountDownLatch(1);
 
-        BatchRaceResult<String> race = replicas.raceK(
-                2,
-                Arrays.asList("a", "b", "slow"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .map(Arrays.asList("a", "b", "slow"), replica -> {
                     if (replica.equals("slow")) {
                         slowStarted.countDown();
                         blockUntilInterrupted(slowInterrupted);
@@ -101,8 +99,8 @@ class BatchRaceKTest {
                     }
                     SettleSignallingExecutor.await(slowStarted);
                     return "reply-" + replica;
-                },
-                BatchOptions.timeout("read", TIMEOUT));
+                })
+                .raceK(2);
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactlyInAnyOrder(0, 1);
@@ -127,18 +125,16 @@ class BatchRaceKTest {
         Par replicas = runtime.par(ParId.of("pool"));
         IllegalStateException unavailable = new IllegalStateException("replica down");
 
-        BatchRaceResult<String> race = replicas.raceK(
-                2,
-                Arrays.asList("down", "b", "c"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .map(Arrays.asList("down", "b", "c"), replica -> {
                     if (replica.equals("down")) {
                         settling.markCurrentRun();
                         throw unavailable;
                     }
                     SettleSignallingExecutor.await(settling.markedRunReturned());
                     return "reply-" + replica;
-                },
-                BatchOptions.timeout("read", TIMEOUT));
+                })
+                .raceK(2);
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactlyInAnyOrder(1, 2);
@@ -162,10 +158,8 @@ class BatchRaceKTest {
         Par replicas = runtime.par(ParId.of("pool"));
         IllegalStateException unavailable = new IllegalStateException("replica down");
 
-        BatchRaceResult<String> race = replicas.raceK(
-                2,
-                Arrays.asList("b", "down", "c"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .map(Arrays.asList("b", "down", "c"), replica -> {
                     if (replica.equals("b")) {
                         afterFirstSuccess.markCurrentRun();
                         return "reply-b";
@@ -177,8 +171,8 @@ class BatchRaceKTest {
                     }
                     SettleSignallingExecutor.await(afterMiss.markedRunReturned());
                     return "reply-c";
-                },
-                BatchOptions.timeout("read", TIMEOUT));
+                })
+                .raceK(2);
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactly(0, 2);
@@ -193,10 +187,9 @@ class BatchRaceKTest {
         IllegalStateException second = new IllegalStateException("second down");
         AtomicInteger entered = new AtomicInteger();
 
-        BatchRaceResult<String> race = replicas.raceK(
-                3,
-                Arrays.asList("x", "y", "c", "d"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .parallelism(1)
+                .map(Arrays.asList("x", "y", "c", "d"), replica -> {
                     entered.incrementAndGet();
                     if (replica.equals("x")) {
                         throw first;
@@ -205,8 +198,8 @@ class BatchRaceKTest {
                         throw second;
                     }
                     return "reply-" + replica;
-                },
-                BatchOptions.timeout("read", TIMEOUT).parallelism(1));
+                })
+                .raceK(3);
 
         TerminationAssertions.assertScopeFailed(race.termination(), FailureCause.Kind.USER_CODE_FAILURE);
         assertThat(race.termination().failure()).isSameAs(second);
@@ -225,13 +218,11 @@ class BatchRaceKTest {
         Par replicas = par(1);
         IllegalStateException down = new IllegalStateException("only replica down");
 
-        BatchRaceResult<String> race = replicas.raceK(
-                1,
-                Collections.singletonList("only"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .<String, String>map(Collections.singletonList("only"), replica -> {
                     throw down;
-                },
-                BatchOptions.timeout("read", TIMEOUT));
+                })
+                .raceK(1);
 
         TerminationAssertions.assertScopeFailed(race.termination(), FailureCause.Kind.USER_CODE_FAILURE);
         assertThat(race.termination().failure()).isSameAs(down);
@@ -244,11 +235,11 @@ class BatchRaceKTest {
         Par replicas = par(1);
         Exception checked = new Exception("checked deciding miss");
 
-        BatchRaceResult<String> race = replicas.raceK(
-                1,
-                Collections.singletonList("only"),
-                replica -> BatchRaceKTest.<String, RuntimeException>sneakyThrow(checked),
-                BatchOptions.timeout("read", TIMEOUT));
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .map(
+                        Collections.singletonList("only"),
+                        replica -> BatchRaceKTest.<String, RuntimeException>sneakyThrow(checked))
+                .raceK(1);
 
         TerminationAssertions.assertScopeFailed(race.termination());
         assertThat(race.termination().failure()).isSameAs(checked);
@@ -266,10 +257,8 @@ class BatchRaceKTest {
         CountDownLatch interrupted = new CountDownLatch(2);
         IllegalStateException down = new IllegalStateException("down");
 
-        BatchRaceResult<String> race = replicas.raceK(
-                3,
-                Arrays.asList("x", "y", "c", "d"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .map(Arrays.asList("x", "y", "c", "d"), replica -> {
                     if (replica.equals("x") || replica.equals("y")) {
                         SettleSignallingExecutor.await(blockedStarted);
                         throw down;
@@ -277,8 +266,8 @@ class BatchRaceKTest {
                     blockedStarted.countDown();
                     blockUntilInterrupted(interrupted);
                     return "late";
-                },
-                BatchOptions.timeout("read", TIMEOUT));
+                })
+                .raceK(3);
 
         TerminationAssertions.assertScopeFailed(race.termination(), FailureCause.Kind.USER_CODE_FAILURE);
         assertThat(race.termination().failure()).isSameAs(down);
@@ -294,14 +283,12 @@ class BatchRaceKTest {
         for (int round = 0; round < 50; round++) {
             CyclicBarrier together = new CyclicBarrier(3);
 
-            BatchRaceResult<String> race = replicas.raceK(
-                    2,
-                    Arrays.asList(0, 1, 2),
-                    index -> {
+            BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                    .map(Arrays.asList(0, 1, 2), index -> {
                         await(together);
                         return "reply-" + index;
-                    },
-                    BatchOptions.timeout("read", TIMEOUT));
+                    })
+                    .raceK(2);
 
             TerminationAssertions.assertScopeSucceeded(race.termination());
             assertThat(race.winnerIndices()).hasSize(2).doesNotHaveDuplicates();
@@ -338,10 +325,9 @@ class BatchRaceKTest {
         AtomicInteger maximumActive = new AtomicInteger();
         CyclicBarrier firstWindow = new CyclicBarrier(2);
 
-        BatchRaceResult<Integer> race = replicas.raceK(
-                3,
-                Arrays.asList(1, 2, 3),
-                value -> {
+        BatchRaceResult<Integer> race = replicas.batch("read", TIMEOUT)
+                .parallelism(2)
+                .map(Arrays.asList(1, 2, 3), value -> {
                     int nowActive = active.incrementAndGet();
                     maximumActive.accumulateAndGet(nowActive, Math::max);
                     try {
@@ -353,8 +339,8 @@ class BatchRaceKTest {
                         active.decrementAndGet();
                         returnedBodies.incrementAndGet();
                     }
-                },
-                BatchOptions.timeout("read", TIMEOUT).parallelism(2));
+                })
+                .raceK(3);
 
         assertThat(handoffs).hasValue(3);
         assertThat(maximumOutstanding).hasValue(2);
@@ -380,8 +366,9 @@ class BatchRaceKTest {
     void kEqualToTheInputSizeCountsSuccessfulNulls() {
         Par replicas = par(2);
 
-        BatchRaceResult<String> race =
-                replicas.raceK(2, Arrays.asList("a", "b"), replica -> null, BatchOptions.timeout("read", TIMEOUT));
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .<String, String>map(Arrays.asList("a", "b"), replica -> null)
+                .raceK(2);
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactlyInAnyOrder(0, 1);
@@ -394,14 +381,13 @@ class BatchRaceKTest {
         Par replicas = par(1);
         AtomicInteger entered = new AtomicInteger();
 
-        BatchRaceResult<String> race = replicas.raceK(
-                1,
-                Arrays.asList("a", "b", "c"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .parallelism(1)
+                .map(Arrays.asList("a", "b", "c"), replica -> {
                     entered.incrementAndGet();
                     return replica;
-                },
-                BatchOptions.timeout("read", TIMEOUT).parallelism(1));
+                })
+                .raceK(1);
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactly(0);
@@ -427,25 +413,22 @@ class BatchRaceKTest {
         CountDownLatch innerStarted = new CountDownLatch(1);
         AtomicReference<TaskBatchResult<String>> nested = new AtomicReference<>();
 
-        BatchRaceResult<String> race = outer.raceK(
-                1,
-                Arrays.asList("fast", "nesting"),
-                replica -> {
+        BatchRaceResult<String> race = outer.batch("read", TIMEOUT)
+                .map(Arrays.asList("fast", "nesting"), replica -> {
                     if (replica.equals("fast")) {
                         SettleSignallingExecutor.await(innerStarted);
                         return "fast";
                     }
-                    nested.set(inner.map(
-                            Collections.singletonList("deep"),
-                            item -> {
+                    nested.set(inner.batchInheriting("nested")
+                            .map(Collections.singletonList("deep"), item -> {
                                 innerStarted.countDown();
                                 blockUntilInterrupted(new CountDownLatch(1));
                                 return item;
-                            },
-                            BatchOptions.inheritTimeout("nested")));
+                            })
+                            .runAll());
                     return "nesting";
-                },
-                BatchOptions.timeout("read", TIMEOUT));
+                })
+                .raceK(1);
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(race.winnerIndices()).containsExactly(0);
@@ -480,9 +463,10 @@ class BatchRaceKTest {
         CountDownLatch releaseUnrelated = new CountDownLatch(1);
         CountDownLatch loserStarted = new CountDownLatch(1);
         try {
-            Future<TaskBatchResult<String>> unrelatedCall = callerPool.submit(() -> unrelated.map(
-                    Collections.singletonList("unrelated"),
-                    item -> {
+            Future<TaskBatchResult<String>> unrelatedCall = callerPool.submit(() -> unrelated
+                    .batch("unrelated", TIMEOUT)
+                    .closeGrace(CLOSE_GRACE)
+                    .map(Collections.singletonList("unrelated"), item -> {
                         unrelatedStarted.countDown();
                         try {
                             if (!releaseUnrelated.await(20, TimeUnit.SECONDS)) {
@@ -494,29 +478,29 @@ class BatchRaceKTest {
                             Thread.currentThread().interrupt();
                             throw new AssertionError("won race interrupted unrelated scope", unexpected);
                         }
-                    },
-                    BatchOptions.timeout("unrelated", TIMEOUT).closeGrace(CLOSE_GRACE)));
+                    })
+                    .runAll());
             SettleSignallingExecutor.await(unrelatedStarted);
 
-            TaskBatchResult<BatchRaceResult<String>> enclosing = outer.map(
-                    Collections.singletonList("enclosing"),
-                    ignored -> replicas.raceK(
-                            1,
-                            Arrays.asList("fast", "slow"),
-                            replica -> {
-                                if (replica.equals("fast")) {
-                                    SettleSignallingExecutor.await(loserStarted);
-                                    return "winner";
-                                }
-                                loserStarted.countDown();
-                                blockUntilInterrupted(new CountDownLatch(1));
-                                return "late";
-                            },
-                            BatchOptions.inheritTimeout("read")
+            TaskBatchResult<BatchRaceResult<String>> enclosing = outer.batch("enclosing", TIMEOUT)
+                    .closeGrace(CLOSE_GRACE)
+                    .map(
+                            Collections.singletonList("enclosing"),
+                            ignored -> replicas.batchInheriting("read")
                                     .parallelism(2)
                                     .cancelOn(callerOwnedSignal)
-                                    .closeGrace(CLOSE_GRACE)),
-                    BatchOptions.timeout("enclosing", TIMEOUT).closeGrace(CLOSE_GRACE));
+                                    .closeGrace(CLOSE_GRACE)
+                                    .map(Arrays.asList("fast", "slow"), replica -> {
+                                        if (replica.equals("fast")) {
+                                            SettleSignallingExecutor.await(loserStarted);
+                                            return "winner";
+                                        }
+                                        loserStarted.countDown();
+                                        blockUntilInterrupted(new CountDownLatch(1));
+                                        return "late";
+                                    })
+                                    .raceK(1))
+                    .runAll();
 
             TerminationAssertions.assertScopeSucceeded(enclosing.termination());
             BatchRaceResult<String> race = enclosing.valuesOrThrow().get(0);
@@ -526,8 +510,9 @@ class BatchRaceKTest {
             assertThat(unrelatedCall.isDone()).isFalse();
             assertThat(unrelatedInterrupted.getCount()).isEqualTo(1);
 
-            TaskBatchResult<String> executorProbe = replicas.map(
-                    Collections.singletonList("probe"), Function.identity(), BatchOptions.timeout("probe", TIMEOUT));
+            TaskBatchResult<String> executorProbe = replicas.batch("probe", TIMEOUT)
+                    .map(Collections.singletonList("probe"), Function.identity())
+                    .runAll();
             TerminationAssertions.assertScopeSucceeded(executorProbe.termination());
             assertThat(executorProbe.valuesOrThrow()).containsExactly("probe");
 
@@ -583,19 +568,18 @@ class BatchRaceKTest {
         CountDownLatch runningLoserStarted = new CountDownLatch(1);
 
         BatchRaceResult<String> race = runtime.par(ParId.of("window"))
-                .raceK(
-                        1,
-                        Arrays.asList("fast", "running", "c", "d"),
-                        replica -> {
-                            if (replica.equals("running")) {
-                                runningLoserStarted.countDown();
-                                blockUntilInterrupted(new CountDownLatch(1));
-                                return replica;
-                            }
-                            SettleSignallingExecutor.await(runningLoserStarted);
-                            return replica;
-                        },
-                        BatchOptions.timeout("read", TIMEOUT).parallelism(2));
+                .batch("read", TIMEOUT)
+                .parallelism(2)
+                .map(Arrays.asList("fast", "running", "c", "d"), replica -> {
+                    if (replica.equals("running")) {
+                        runningLoserStarted.countDown();
+                        blockUntilInterrupted(new CountDownLatch(1));
+                        return replica;
+                    }
+                    SettleSignallingExecutor.await(runningLoserStarted);
+                    return replica;
+                })
+                .raceK(1);
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         assertThat(handoffs).hasValue(2);
@@ -623,25 +607,22 @@ class BatchRaceKTest {
         CountDownLatch nestedStarted = new CountDownLatch(1);
         AtomicReference<TaskBatchResult<String>> nested = new AtomicReference<>();
 
-        BatchRaceResult<String> race = outer.raceK(
-                1,
-                Arrays.asList("fast", "nesting"),
-                replica -> {
+        BatchRaceResult<String> race = outer.batch("read", TIMEOUT)
+                .map(Arrays.asList("fast", "nesting"), replica -> {
                     if (replica.equals("fast")) {
                         SettleSignallingExecutor.await(nestedStarted);
                         return "fast";
                     }
-                    nested.set(inline.map(
-                            Collections.singletonList("deep"),
-                            item -> {
+                    nested.set(inline.batchInheriting("nested")
+                            .map(Collections.singletonList("deep"), item -> {
                                 nestedStarted.countDown();
                                 blockUntilInterrupted(new CountDownLatch(1));
                                 return item;
-                            },
-                            BatchOptions.inheritTimeout("nested")));
+                            })
+                            .runAll());
                     return "nesting";
-                },
-                BatchOptions.timeout("read", TIMEOUT));
+                })
+                .raceK(1);
 
         TerminationAssertions.assertScopeSucceeded(race.termination());
         TaskBatchResult<String> nestedResult = Verify.verifyNotNull(nested.get());
@@ -654,16 +635,14 @@ class BatchRaceKTest {
     void aDeadlineBeforeTheKthSuccessCancelsTheRace() {
         Par replicas = par(2);
 
-        BatchRaceResult<String> race = replicas.raceK(
-                2,
-                Arrays.asList("a", "stuck"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", Duration.ofMillis(100))
+                .map(Arrays.asList("a", "stuck"), replica -> {
                     if (replica.equals("stuck")) {
                         blockUntilInterrupted(new CountDownLatch(1));
                     }
                     return replica;
-                },
-                BatchOptions.timeout("read", Duration.ofMillis(100)));
+                })
+                .raceK(2);
 
         TerminationAssertions.assertScopeCancelled(race.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
         assertThat(race.winnerIndices()).containsExactly(0);
@@ -679,10 +658,9 @@ class BatchRaceKTest {
         SettableFuture<Void> stop = SettableFuture.create();
         CountDownLatch stuckStarted = new CountDownLatch(1);
 
-        BatchRaceResult<String> race = replicas.raceK(
-                2,
-                Arrays.asList("stopper", "stuck"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .cancelOn(stop)
+                .map(Arrays.asList("stopper", "stuck"), replica -> {
                     if (replica.equals("stuck")) {
                         stuckStarted.countDown();
                         blockUntilInterrupted(new CountDownLatch(1));
@@ -692,8 +670,8 @@ class BatchRaceKTest {
                     stop.set(null);
                     blockUntilInterrupted(new CountDownLatch(1));
                     return replica;
-                },
-                BatchOptions.timeout("read", TIMEOUT).cancelOn(stop));
+                })
+                .raceK(2);
 
         TerminationAssertions.assertScopeCancelled(race.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
         assertThat(race.winnerIndices()).isEmpty();
@@ -705,14 +683,13 @@ class BatchRaceKTest {
         Par replicas = par(2);
         AtomicInteger entered = new AtomicInteger();
 
-        BatchRaceResult<String> race = replicas.raceK(
-                1,
-                Arrays.asList("a", "b"),
-                replica -> {
+        BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                .cancelOn(Futures.immediateVoidFuture())
+                .map(Arrays.asList("a", "b"), replica -> {
                     entered.incrementAndGet();
                     return replica;
-                },
-                BatchOptions.timeout("read", TIMEOUT).cancelOn(Futures.immediateVoidFuture()));
+                })
+                .raceK(1);
 
         TerminationAssertions.assertScopeCancelled(race.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
         assertThat(entered).hasValue(0);
@@ -735,22 +712,23 @@ class BatchRaceKTest {
         CountDownLatch nestedReturned = new CountDownLatch(1);
         AtomicReference<BatchRaceResult<String>> nested = new AtomicReference<>();
 
-        Future<TaskBatchResult<String>> outerCall = callerPool.submit(() -> outer.map(
-                Collections.singletonList("enclosing"),
-                ignored -> {
-                    nested.set(inner.raceK(
-                            2,
-                            Arrays.asList("a", "b"),
-                            replica -> {
+        Future<TaskBatchResult<String>> outerCall = callerPool.submit(() -> outer.batch("enclosing", TIMEOUT)
+                .cancelOn(parentStop)
+                .closeGrace(CLOSE_GRACE)
+                .map(Collections.singletonList("enclosing"), ignored -> {
+                    nested.set(inner.batchInheriting("read")
+                            .parallelism(2)
+                            .closeGrace(CLOSE_GRACE)
+                            .map(Arrays.asList("a", "b"), replica -> {
                                 candidatesStarted.countDown();
                                 blockUntilInterrupted(new CountDownLatch(1));
                                 return "late";
-                            },
-                            BatchOptions.inheritTimeout("read").parallelism(2).closeGrace(CLOSE_GRACE)));
+                            })
+                            .raceK(2));
                     nestedReturned.countDown();
                     return "outer-late";
-                },
-                BatchOptions.timeout("enclosing", TIMEOUT).cancelOn(parentStop).closeGrace(CLOSE_GRACE)));
+                })
+                .runAll());
 
         SettleSignallingExecutor.await(candidatesStarted);
         assertThat(parentStop.set(null)).isTrue();
@@ -773,7 +751,9 @@ class BatchRaceKTest {
                 .build();
 
         BatchRaceResult<String> race = runtime.par(ParId.of("rejecting"))
-                .raceK(1, Arrays.asList("a", "b"), replica -> replica, BatchOptions.timeout("read", TIMEOUT));
+                .batch("read", TIMEOUT)
+                .map(Arrays.asList("a", "b"), replica -> replica)
+                .raceK(1);
 
         TerminationAssertions.assertScopeFailed(race.termination(), FailureCause.Kind.SUBMISSION_REJECTED);
         assertThat(race.winnerIndices()).isEmpty();
@@ -786,10 +766,9 @@ class BatchRaceKTest {
         CountDownLatch loserStarted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
-            BatchRaceResult<String> race = replicas.raceK(
-                    1,
-                    Arrays.asList("fast", "stubborn"),
-                    replica -> {
+            BatchRaceResult<String> race = replicas.batch("read", TIMEOUT)
+                    .closeGrace(Duration.ZERO)
+                    .map(Arrays.asList("fast", "stubborn"), replica -> {
                         if (replica.equals("stubborn")) {
                             loserStarted.countDown();
                             awaitIgnoringInterrupts(release);
@@ -797,8 +776,8 @@ class BatchRaceKTest {
                         }
                         SettleSignallingExecutor.await(loserStarted);
                         return "fast";
-                    },
-                    BatchOptions.timeout("read", TIMEOUT).closeGrace(Duration.ZERO));
+                    })
+                    .raceK(1);
 
             TerminationAssertions.assertScopeSucceeded(race.termination());
             assertThat(race.winnerValuesOrThrow()).containsExactly("fast");
@@ -824,16 +803,15 @@ class BatchRaceKTest {
     void aNestedRaceOnTheSamePoolIsAnExecutorSelfLoop() {
         Par replicas = par(4);
 
-        List<Integer> values = replicas.map(
+        List<Integer> values = replicas.batch("outer", TIMEOUT)
+                .map(
                         Arrays.asList(1, 2),
-                        value -> replicas.raceK(
-                                        1,
-                                        Collections.singletonList(value),
-                                        item -> item + 1,
-                                        BatchOptions.inheritTimeout("inner"))
+                        value -> replicas.batchInheriting("inner")
+                                .map(Collections.singletonList(value), item -> item + 1)
+                                .raceK(1)
                                 .winnerValuesOrThrow()
-                                .get(0),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .get(0))
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(values).containsExactly(2, 3);
@@ -851,17 +829,23 @@ class BatchRaceKTest {
             return replica;
         };
 
-        assertThatThrownBy(() -> replicas.raceK(0, two, counting, options))
+        assertThatThrownBy(() -> replicas.batch(options).map(two, counting).raceK(0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> replicas.raceK(3, two, counting, options))
+        assertThatThrownBy(() -> replicas.batch(options).map(two, counting).raceK(3))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> replicas.raceK(1, Collections.emptyList(), counting, options))
+        assertThatThrownBy(() -> replicas.batch(options)
+                        .map(Collections.emptyList(), counting)
+                        .raceK(1))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> replicas.raceK(1, null, counting, options))
+        assertThatThrownBy(() -> replicas.batch(options).map(null, counting).raceK(1))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> replicas.raceK(1, two, counting, options.joinPolicy(JoinPolicy.AWAIT_ALL)))
+        assertThatThrownBy(() -> replicas.batch(options.joinPolicy(JoinPolicy.AWAIT_ALL))
+                        .map(two, counting)
+                        .raceK(1))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> replicas.raceK(1, Arrays.asList("a", null), counting, options))
+        assertThatThrownBy(() -> replicas.batch(options)
+                        .map(Arrays.asList("a", null), counting)
+                        .raceK(1))
                 .isInstanceOf(NullPointerException.class);
         assertThat(entered).hasValue(0);
     }
@@ -873,14 +857,12 @@ class BatchRaceKTest {
         AtomicInteger entered = new AtomicInteger();
         runtime.close();
 
-        assertThatThrownBy(() -> replicas.raceK(
-                        1,
-                        Collections.singletonList("a"),
-                        replica -> {
+        assertThatThrownBy(() -> replicas.batch("read", TIMEOUT)
+                        .map(Collections.singletonList("a"), replica -> {
                             entered.incrementAndGet();
                             return replica;
-                        },
-                        BatchOptions.timeout("read", TIMEOUT)))
+                        })
+                        .raceK(1))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(entered).hasValue(0);
     }

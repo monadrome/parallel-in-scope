@@ -60,17 +60,16 @@ class ParMapAndCombineTest {
         try {
             AtomicInteger combineRuns = new AtomicInteger();
             BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("io"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2, 3, 4),
-                            value -> value * 2,
-                            BatchOptions.timeout("prices", TIMEOUT).parallelism(2),
-                            runtime.par(ParId.of("cpu")),
-                            values -> {
-                                combineRuns.incrementAndGet();
-                                return Objects.requireNonNull(values).stream()
-                                        .mapToInt(Integer::intValue)
-                                        .sum();
-                            });
+                    .batch("prices", TIMEOUT)
+                    .parallelism(2)
+                    .map(Arrays.asList(1, 2, 3, 4), value -> value * 2)
+                    .combine(runtime.par(ParId.of("cpu")), values -> {
+                        combineRuns.incrementAndGet();
+                        return Objects.requireNonNull(values).stream()
+                                .mapToInt(Integer::intValue)
+                                .sum();
+                    })
+                    .runAll();
 
             assertThat(combineRuns).hasValue(1);
             assertThat(result.terminalValueOrThrow()).isEqualTo(20);
@@ -96,20 +95,18 @@ class ParMapAndCombineTest {
             IllegalStateException boom = new IllegalStateException("boom");
 
             BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("worker"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2, 3),
-                            value -> {
-                                if (value == 2) {
-                                    throw boom;
-                                }
-                                return value;
-                            },
-                            BatchOptions.timeout("batch", TIMEOUT),
-                            runtime.par(ParId.of("worker")),
-                            values -> {
-                                combineRuns.incrementAndGet();
-                                return 0;
-                            });
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList(1, 2, 3), value -> {
+                        if (value == 2) {
+                            throw boom;
+                        }
+                        return value;
+                    })
+                    .combine(runtime.par(ParId.of("worker")), values -> {
+                        combineRuns.incrementAndGet();
+                        return 0;
+                    })
+                    .runAll();
 
             assertThat(combineRuns).hasValue(0);
             TerminationAssertions.assertCancelled(
@@ -136,19 +133,17 @@ class ParMapAndCombineTest {
             AtomicInteger combineRuns = new AtomicInteger();
 
             BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("worker"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2),
-                            value -> {
-                                started.countDown();
-                                awaitCancellation();
-                                return value;
-                            },
-                            BatchOptions.timeout("batch", Duration.ofMillis(200)),
-                            runtime.par(ParId.of("worker")),
-                            values -> {
-                                combineRuns.incrementAndGet();
-                                return 0;
-                            });
+                    .batch("batch", Duration.ofMillis(200))
+                    .map(Arrays.asList(1, 2), value -> {
+                        started.countDown();
+                        awaitCancellation();
+                        return value;
+                    })
+                    .combine(runtime.par(ParId.of("worker")), values -> {
+                        combineRuns.incrementAndGet();
+                        return 0;
+                    })
+                    .runAll();
 
             assertThat(combineRuns).hasValue(0);
             TerminationAssertions.assertCancelled(
@@ -168,14 +163,12 @@ class ParMapAndCombineTest {
             Exception combineFailure = new Exception("combine boom");
 
             BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("worker"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2),
-                            value -> value,
-                            BatchOptions.timeout("batch", TIMEOUT),
-                            runtime.par(ParId.of("worker")),
-                            values -> {
-                                throw combineFailure;
-                            });
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList(1, 2), value -> value)
+                    .<Integer>combine(runtime.par(ParId.of("worker")), values -> {
+                        throw combineFailure;
+                    })
+                    .runAll();
 
             assertThat(result.batchResult().terminationKindCounts().get(TaskTermination.Kind.SUCCESS))
                     .isEqualTo(2);
@@ -199,14 +192,12 @@ class ParMapAndCombineTest {
             TimeoutException combineFailure = new TimeoutException("business timeout");
 
             BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("worker"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2),
-                            value -> value,
-                            BatchOptions.timeout("batch", TIMEOUT),
-                            runtime.par(ParId.of("worker")),
-                            values -> {
-                                throw combineFailure;
-                            });
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList(1, 2), value -> value)
+                    .<Integer>combine(runtime.par(ParId.of("worker")), values -> {
+                        throw combineFailure;
+                    })
+                    .runAll();
 
             TerminationAssertions.assertUserFailure(result.terminalResult().termination());
             assertThat(result.terminalResult().throwable()).isSameAs(combineFailure);
@@ -238,12 +229,12 @@ class ParMapAndCombineTest {
             });
 
             BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("io"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2),
-                            value -> value,
-                            BatchOptions.timeout("batch", TIMEOUT),
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList(1, 2), value -> value)
+                    .combine(
                             runtime.par(ParId.of("cpu")),
-                            values -> Objects.requireNonNull(values).size());
+                            values -> Objects.requireNonNull(values).size())
+                    .runAll();
 
             assertThat(result.batchResult().valuesOrThrow()).containsExactly(1, 2);
             TerminationAssertions.assertSubmissionFailure(
@@ -264,14 +255,15 @@ class ParMapAndCombineTest {
             LinkedHashSet<Integer> input = new LinkedHashSet<>(Arrays.asList(3, 1, 2));
             BatchOptions options = BatchOptions.timeout("ordered", TIMEOUT);
 
-            assertThat(par.map(input, value -> value * 10, options).valuesOrThrow())
+            assertThat(par.batch(options)
+                            .map(input, value -> value * 10)
+                            .runAll()
+                            .valuesOrThrow())
                     .containsExactly(30, 10, 20);
-            BatchCombinedResult<Integer, String> result = par.mapAndCombine(
-                    input,
-                    value -> value * 10,
-                    options,
-                    par,
-                    values -> Objects.requireNonNull(values).toString());
+            BatchCombinedResult<Integer, String> result = par.batch(options)
+                    .map(input, value -> value * 10)
+                    .combine(par, values -> Objects.requireNonNull(values).toString())
+                    .runAll();
 
             assertThat(result.batchResult().valuesOrThrow()).containsExactly(30, 10, 20);
             assertThat(result.terminalValueOrThrow()).isEqualTo("[30, 10, 20]");
@@ -299,15 +291,12 @@ class ParMapAndCombineTest {
             BatchOptions options = BatchOptions.timeout("prices", Duration.ofMillis(100))
                     .joinPolicy(policy)
                     .closeGrace(Duration.ZERO);
-            Future<BatchCombinedResult<Integer, Integer>> call = caller.submit(() -> par.mapAndCombine(
-                    List.of(7),
-                    price -> {
+            Future<BatchCombinedResult<Integer, Integer>> call = caller.submit(() -> par.batch(options)
+                    .map(List.of(7), price -> {
                         clock.advance(Duration.ofMillis(80));
                         return price;
-                    },
-                    options,
-                    par,
-                    prices -> {
+                    })
+                    .combine(par, prices -> {
                         remainingAtEntry.set(Checkpoints.remaining().orElseThrow());
                         try {
                             release.await(30, TimeUnit.SECONDS);
@@ -319,7 +308,8 @@ class ParMapAndCombineTest {
                             }
                         }
                         return 42;
-                    }));
+                    })
+                    .runAll());
 
             assertThat(remainingAtEntry.get(10, TimeUnit.SECONDS)).isEqualTo(Duration.ofMillis(20));
             clock.advance(Duration.ofMillis(19));
@@ -365,18 +355,16 @@ class ParMapAndCombineTest {
                 .build();
         try {
             Par par = runtime.par(ParId.of("worker"));
-            BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                    Arrays.asList(1, 2),
-                    value -> value,
-                    BatchOptions.timeout("combine-deadline", Duration.ofMillis(100)),
-                    par,
-                    values -> {
+            BatchCombinedResult<Integer, Integer> result = par.batch("combine-deadline", Duration.ofMillis(100))
+                    .map(Arrays.asList(1, 2), value -> value)
+                    .combine(par, values -> {
                         // Moves the shared clock past the deadline without running the timer: the
                         // manual scheduler fires only through clock.advance.
                         clock.advanceWithoutFiring(Duration.ofMillis(150));
                         Checkpoints.checkpoint();
                         return 0;
-                    });
+                    })
+                    .runAll();
 
             assertThat(result.batchResult().terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 2);
             TerminationAssertions.assertCancelled(
@@ -392,15 +380,13 @@ class ParMapAndCombineTest {
         runtime = ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
             BatchCombinedResult<String, String> result = runtime.par(ParId.of("worker"))
-                    .mapAndCombine(
-                            Arrays.asList("a", "b", "c"),
-                            value -> "b".equals(value) ? null : value,
-                            BatchOptions.timeout("batch", TIMEOUT),
-                            runtime.par(ParId.of("worker")),
-                            values -> {
-                                assertThat(Objects.requireNonNull(values)).containsExactly("a", null, "c");
-                                return "joined";
-                            });
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList("a", "b", "c"), value -> "b".equals(value) ? null : value)
+                    .combine(runtime.par(ParId.of("worker")), values -> {
+                        assertThat(Objects.requireNonNull(values)).containsExactly("a", null, "c");
+                        return "joined";
+                    })
+                    .runAll();
 
             assertThat(result.terminalValueOrThrow()).isEqualTo("joined");
             TerminationAssertions.assertSuccess(
@@ -423,12 +409,10 @@ class ParMapAndCombineTest {
         trace.set("trace-1");
         try {
             BatchCombinedResult<Integer, String> result = runtime.par(ParId.of("io"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2),
-                            value -> value,
-                            BatchOptions.timeout("batch", TIMEOUT),
-                            runtime.par(ParId.of("cpu")),
-                            values -> trace.get());
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList(1, 2), value -> value)
+                    .combine(runtime.par(ParId.of("cpu")), values -> trace.get())
+                    .runAll();
 
             assertThat(result.terminalValueOrThrow()).isEqualTo("trace-1");
         } finally {
@@ -450,14 +434,14 @@ class ParMapAndCombineTest {
             TaskGroupResult<Void> group = runtime.group("enclosing", Duration.ofSeconds(10))
                     .par(TaskKey.<Integer>named("nested"), runtime.par(ParId.of("outer")), () -> {
                         BatchCombinedResult<Integer, Integer> combined = runtime.par(ParId.of("inner"))
-                                .mapAndCombine(
-                                        Arrays.asList(1, 2),
-                                        value -> value,
-                                        BatchOptions.inheritTimeout("inner-batch"),
+                                .batchInheriting("inner-batch")
+                                .map(Arrays.asList(1, 2), value -> value)
+                                .combine(
                                         runtime.par(ParId.of("inner")),
                                         values -> Objects.requireNonNull(values).stream()
                                                 .mapToInt(Integer::intValue)
-                                                .sum());
+                                                .sum())
+                                .runAll();
                         // The nested batch reports its own tighter, ancestor-capped budget.
                         assertThat(combined.terminalValueOrThrow()).isEqualTo(3);
                         return 1;
@@ -501,15 +485,13 @@ class ParMapAndCombineTest {
 
             AtomicInteger combineRuns = new AtomicInteger();
             BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("io"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2),
-                            value -> value,
-                            BatchOptions.timeout("batch", TIMEOUT),
-                            runtime.par(ParId.of("cpu")),
-                            values -> {
-                                combineRuns.incrementAndGet();
-                                return 0;
-                            });
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList(1, 2), value -> value)
+                    .combine(runtime.par(ParId.of("cpu")), values -> {
+                        combineRuns.incrementAndGet();
+                        return 0;
+                    })
+                    .runAll();
 
             // The saturated CallerRuns pool would hand the combine to the converging thread; the
             // inline guard records SUBMISSION_REJECTED instead of running user code there.
@@ -539,21 +521,21 @@ class ParMapAndCombineTest {
         CountDownLatch release = new CountDownLatch(1);
         try {
             Thread caller = new Thread(
-                    () -> runtime.par(ParId.of("io"))
-                            .mapAndCombine(
-                                    Arrays.asList(1),
-                                    value -> {
-                                        started.countDown();
-                                        try {
-                                            release.await(30, TimeUnit.SECONDS);
-                                        } catch (InterruptedException e) {
-                                            Thread.currentThread().interrupt();
-                                        }
-                                        return value;
-                                    },
-                                    BatchOptions.timeout("batch", TIMEOUT),
-                                    runtime.par(ParId.of("cpu")),
-                                    values -> 1),
+                    () -> {
+                        BatchCombinedResult<?, ?> unused = runtime.par(ParId.of("io"))
+                                .batch("batch", TIMEOUT)
+                                .map(Arrays.asList(1), value -> {
+                                    started.countDown();
+                                    try {
+                                        release.await(30, TimeUnit.SECONDS);
+                                    } catch (InterruptedException e) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    return value;
+                                })
+                                .combine(runtime.par(ParId.of("cpu")), values -> 1)
+                                .runAll();
+                    },
                     "combine-tracked-caller");
             caller.setDaemon(true);
             caller.start();
@@ -591,12 +573,12 @@ class ParMapAndCombineTest {
                 .build();
         try {
             BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("io"))
-                    .mapAndCombine(
-                            Arrays.asList(1, 2),
-                            value -> value,
-                            BatchOptions.timeout("batch", TIMEOUT),
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList(1, 2), value -> value)
+                    .combine(
                             runtime.par(ParId.of("cpu")),
-                            values -> Objects.requireNonNull(values).size());
+                            values -> Objects.requireNonNull(values).size())
+                    .runAll();
             assertThat(result.terminalValueOrThrow()).isEqualTo(2);
             assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
             assertThat(runtime.executorDependencyReport().cyclicComponents()).isEmpty();
@@ -618,18 +600,19 @@ class ParMapAndCombineTest {
                 .build();
         try {
             List<Integer> totals = runtime.par(ParId.of("outer"))
+                    .batch("outer", TIMEOUT)
                     .map(
                             Arrays.asList(1),
                             ignored -> runtime.par(ParId.of("worker"))
-                                    .mapAndCombine(
-                                            Arrays.asList(1, 2),
-                                            value -> value,
-                                            BatchOptions.inheritTimeout("batch"),
+                                    .batchInheriting("batch")
+                                    .map(Arrays.asList(1, 2), value -> value)
+                                    .combine(
                                             runtime.par(ParId.of("worker")),
                                             values -> Objects.requireNonNull(values)
                                                     .size())
-                                    .terminalValueOrThrow(),
-                            BatchOptions.timeout("outer", TIMEOUT))
+                                    .runAll()
+                                    .terminalValueOrThrow())
+                    .runAll()
                     .valuesOrThrow();
             assertThat(totals).containsExactly(2);
             assertThat(runtime.executorDependencyReport().dependencies())
@@ -669,19 +652,30 @@ class ParMapAndCombineTest {
             Combiner<List<@Nullable Integer>, Integer> combine =
                     values -> Objects.requireNonNull(values).size();
 
-            assertThatThrownBy(() -> par.<Integer, Integer, Integer>mapAndCombine(
-                            java.util.Collections.emptyList(), v -> v, options, par, combine))
+            assertThatThrownBy(() -> par.batch(options)
+                            .<Integer, Integer>map(java.util.Collections.emptyList(), v -> v)
+                            .<Integer>combine(par, combine)
+                            .runAll())
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> par.<Integer, Integer, Integer>mapAndCombine(null, v -> v, options, par, combine))
+            assertThatThrownBy(() -> par.batch(options)
+                            .<Integer, Integer>map(null, v -> v)
+                            .<Integer>combine(par, combine)
+                            .runAll())
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> par.<Integer, Integer, Integer>mapAndCombine(
-                            Arrays.asList(1), v -> v, options, other.par(ParId.of("foreign")), combine))
+            assertThatThrownBy(() -> par.batch(options)
+                            .<Integer, Integer>map(Arrays.asList(1), v -> v)
+                            .<Integer>combine(other.par(ParId.of("foreign")), combine)
+                            .runAll())
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> par.<Integer, Integer, Integer>mapAndCombine(
-                            Arrays.asList(1), nullFunction(), options, par, combine))
+            assertThatThrownBy(() -> par.batch(options)
+                            .<Integer, Integer>map(Arrays.asList(1), nullFunction())
+                            .<Integer>combine(par, combine)
+                            .runAll())
                     .isInstanceOf(NullPointerException.class);
-            assertThatThrownBy(() -> par.<Integer, Integer, Integer>mapAndCombine(
-                            Arrays.asList(1), v -> v, options, par, nullCombiner()))
+            assertThatThrownBy(() -> par.batch(options)
+                            .<Integer, Integer>map(Arrays.asList(1), v -> v)
+                            .<Integer>combine(par, nullCombiner())
+                            .runAll())
                     .isInstanceOf(NullPointerException.class);
         } finally {
             other.close();
@@ -711,15 +705,13 @@ class ParMapAndCombineTest {
             AtomicReference<BatchCombinedResult<Integer, Integer>> outcome = new AtomicReference<>();
             Thread caller = new Thread(
                     () -> outcome.set(runtime.par(ParId.of("worker"))
-                            .mapAndCombine(
-                                    Arrays.asList(1, 2),
-                                    value -> value,
-                                    BatchOptions.timeout("batch", Duration.ofMinutes(1)),
-                                    runtime.par(ParId.of("combiner")),
-                                    values -> {
-                                        combineRuns.incrementAndGet();
-                                        return 0;
-                                    })),
+                            .batch("batch", Duration.ofMinutes(1))
+                            .map(Arrays.asList(1, 2), value -> value)
+                            .combine(runtime.par(ParId.of("combiner")), values -> {
+                                combineRuns.incrementAndGet();
+                                return 0;
+                            })
+                            .runAll()),
                     "combine-race-caller");
             caller.setDaemon(true);
             caller.start();
@@ -759,17 +751,16 @@ class ParMapAndCombineTest {
             for (int round = 0; round < 50; round++) {
                 AtomicInteger combineRuns = new AtomicInteger();
                 BatchCombinedResult<Integer, Integer> result = runtime.par(ParId.of("io"))
-                        .mapAndCombine(
-                                Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8),
-                                value -> value,
-                                BatchOptions.timeout("batch-" + round, TIMEOUT).parallelism(4),
-                                runtime.par(ParId.of("cpu")),
-                                values -> {
-                                    combineRuns.incrementAndGet();
-                                    return Objects.requireNonNull(values).stream()
-                                            .mapToInt(Integer::intValue)
-                                            .sum();
-                                });
+                        .batch("batch-" + round, TIMEOUT)
+                        .parallelism(4)
+                        .map(Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8), value -> value)
+                        .combine(runtime.par(ParId.of("cpu")), values -> {
+                            combineRuns.incrementAndGet();
+                            return Objects.requireNonNull(values).stream()
+                                    .mapToInt(Integer::intValue)
+                                    .sum();
+                        })
+                        .runAll();
                 assertThat(combineRuns).hasValue(1);
                 assertThat(result.terminalValueOrThrow()).isEqualTo(36);
             }

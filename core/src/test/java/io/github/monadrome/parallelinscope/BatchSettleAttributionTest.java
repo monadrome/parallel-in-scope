@@ -68,12 +68,11 @@ class BatchSettleAttributionTest {
         Par par = directPar();
         CancellationException own = new CancellationException("the execution's own");
 
-        TaskBatchResult<String> result = par.map(
-                Collections.singletonList("x"),
-                item -> {
+        TaskBatchResult<String> result = par.batch("own-cancellation", TIMEOUT)
+                .<String, String>map(Collections.singletonList("x"), item -> {
                     throw own;
-                },
-                BatchOptions.timeout("own-cancellation", TIMEOUT));
+                })
+                .runAll();
 
         TerminationAssertions.assertUserFailure(result.results().get(0).termination());
         assertThat(result.results().get(0).throwable()).isSameAs(own);
@@ -90,12 +89,11 @@ class BatchSettleAttributionTest {
         Par par = directPar();
         InterruptedException own = new InterruptedException("the execution's own");
 
-        TaskBatchResult<String> result = par.map(
-                Collections.singletonList("x"),
-                item -> {
+        TaskBatchResult<String> result = par.batch("own-interruption", TIMEOUT)
+                .<String, String>map(Collections.singletonList("x"), item -> {
                     throw SneakyThrow.<RuntimeException>sneak(own);
-                },
-                BatchOptions.timeout("own-interruption", TIMEOUT));
+                })
+                .runAll();
 
         TerminationAssertions.assertUserFailure(result.results().get(0).termination());
         assertThat(result.results().get(0).throwable()).isSameAs(own);
@@ -108,12 +106,11 @@ class BatchSettleAttributionTest {
     void theElementWhoseOwnCancellationTriggersTheCascadeStaysAUserFailure() {
         Par par = directPar();
 
-        TaskBatchResult<String> result = par.map(
-                Arrays.asList("a", "b", "c", "d"),
-                item -> {
+        TaskBatchResult<String> result = par.batch("own-cancellations", TIMEOUT)
+                .<String, String>map(Arrays.asList("a", "b", "c", "d"), item -> {
                     throw new CancellationException("the execution's own " + item);
-                },
-                BatchOptions.timeout("own-cancellations", TIMEOUT));
+                })
+                .runAll();
 
         List<ImmediateResult<String>> elements = result.results();
         TerminationAssertions.assertUserFailure(elements.get(0).termination());
@@ -131,14 +128,12 @@ class BatchSettleAttributionTest {
         Par par = directPar();
         CancellationException own = new CancellationException("the combine's own");
 
-        BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                Arrays.asList(1, 2),
-                item -> item,
-                BatchOptions.timeout("own-combine-cancellation", TIMEOUT),
-                par,
-                values -> {
+        BatchCombinedResult<Integer, Integer> result = par.batch("own-combine-cancellation", TIMEOUT)
+                .map(Arrays.asList(1, 2), item -> item)
+                .<Integer>combine(par, values -> {
                     throw own;
-                });
+                })
+                .runAll();
 
         assertThat(result.batchResult().results())
                 .extracting(result0 -> result0.termination().kind())
@@ -160,15 +155,14 @@ class BatchSettleAttributionTest {
     void theCombineIsFrozenAfterItSettlesEvenWithAZeroCloseGrace() throws Exception {
         Par par = pooledPar(2);
 
-        BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                Arrays.asList(1, 2),
-                item -> item,
-                BatchOptions.timeout("slow-combine", TIMEOUT).closeGrace(Duration.ZERO),
-                par,
-                values -> {
+        BatchCombinedResult<Integer, Integer> result = par.batch("slow-combine", TIMEOUT)
+                .closeGrace(Duration.ZERO)
+                .map(Arrays.asList(1, 2), item -> item)
+                .combine(par, values -> {
                     Thread.sleep(50);
                     return Objects.requireNonNull(values).size();
-                });
+                })
+                .runAll();
 
         TerminationAssertions.assertSuccess(result.terminalResult().termination());
         assertThat(result.terminalValueOrThrow()).isEqualTo(2);
@@ -179,12 +173,12 @@ class BatchSettleAttributionTest {
         Par par = pooledPar(4);
 
         for (int run = 0; run < 200; run++) {
-            TaskBatchResult<String> result = par.map(
-                    Collections.singletonList("x"),
-                    item -> {
+            TaskBatchResult<String> result = par.batch("own-cancellation", TIMEOUT)
+                    .closeGrace(Duration.ZERO)
+                    .<String, String>map(Collections.singletonList("x"), item -> {
                         throw new CancellationException("the execution's own");
-                    },
-                    BatchOptions.timeout("own-cancellation", TIMEOUT).closeGrace(Duration.ZERO));
+                    })
+                    .runAll();
 
             assertThat(result.results().get(0).termination())
                     .as("run %s", run)
@@ -225,12 +219,11 @@ class BatchSettleAttributionTest {
         Par par = pooledPar(4);
 
         for (int run = 0; run < 50; run++) {
-            TaskBatchResult<String> result = par.map(
-                    Arrays.asList("a", "b", "c", "d"),
-                    item -> {
+            TaskBatchResult<String> result = par.batch("own-cancellations", TIMEOUT)
+                    .<String, String>map(Arrays.asList("a", "b", "c", "d"), item -> {
                         throw new CancellationException("the execution's own");
-                    },
-                    BatchOptions.timeout("own-cancellations", TIMEOUT));
+                    })
+                    .runAll();
 
             assertThat(result.results())
                     .as("run %s", run)
@@ -299,18 +292,18 @@ class BatchSettleAttributionTest {
         CountDownLatch never = new CountDownLatch(1);
 
         TaskBatchResult<String> result = runtime.par(ParId.of("cancelling"))
-                .map(
-                        Arrays.asList("cancelled", "sibling"),
-                        item -> {
-                            try {
-                                never.await();
-                            } catch (InterruptedException observed) {
-                                Thread.currentThread().interrupt();
-                                throw new IllegalStateException(observed);
-                            }
-                            return item;
-                        },
-                        BatchOptions.timeout("executor-cancel", TIMEOUT).parallelism(2));
+                .batch("executor-cancel", TIMEOUT)
+                .parallelism(2)
+                .map(Arrays.asList("cancelled", "sibling"), item -> {
+                    try {
+                        never.await();
+                    } catch (InterruptedException observed) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(observed);
+                    }
+                    return item;
+                })
+                .runAll();
 
         TerminationAssertions.assertCancelled(
                 result.results().get(0).termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);

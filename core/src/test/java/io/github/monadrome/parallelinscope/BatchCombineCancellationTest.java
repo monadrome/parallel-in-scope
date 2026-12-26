@@ -74,16 +74,14 @@ class BatchCombineCancellationTest {
     @ParameterizedTest
     @EnumSource(JoinPolicy.class)
     void committedRequestCancellationPreventsHandoffEvenWithSuccessfulElements(JoinPolicy policy) {
-        BatchCombinedResult<Integer, Integer> result = io.mapAndCombine(
-                Collections.singletonList(5),
-                price -> {
+        BatchCombinedResult<Integer, Integer> result = io.batch(options(policy))
+                .map(Collections.singletonList(5), price -> {
                     holdCascadeUntilReturn(mapper);
                     disconnectDuring(mapper);
                     return price;
-                },
-                options(policy),
-                cpu,
-                values -> 42);
+                })
+                .combine(cpu, values -> 42)
+                .runAll();
         assertThat(result.batchResult().valuesOrThrow()).containsExactly(5);
         assertThat(terminal.handedOff().getCount()).isEqualTo(1);
         TerminationAssertions.assertCancelled(
@@ -95,21 +93,19 @@ class BatchCombineCancellationTest {
     void abortReturningPartialDataCannotTriggerCombine(JoinPolicy policy) {
         AtomicInteger closed = new AtomicInteger();
         AtomicInteger calls = new AtomicInteger();
-        BatchCombinedResult<String, String> result = io.mapAndCombine(
-                Collections.singletonList(1),
-                index -> {
+        BatchCombinedResult<String, String> result = io.batch(options(policy))
+                .map(Collections.singletonList(1), index -> {
                     try (Checkpoints.Registration registration = Checkpoints.onCancellation(closed::incrementAndGet)) {
                         holdCascadeUntilReturn(mapper);
                         disconnectDuring(mapper);
                         return "truncated";
                     }
-                },
-                options(policy),
-                cpu,
-                values -> {
+                })
+                .combine(cpu, values -> {
                     calls.incrementAndGet();
                     return "report";
-                });
+                })
+                .runAll();
         assertThat(closed).hasValue(1);
         assertThat(result.batchResult().results().get(0).termination().kind())
                 .isEqualTo(TaskTermination.Kind.CANCELLED);
@@ -122,18 +118,16 @@ class BatchCombineCancellationTest {
     @EnumSource(JoinPolicy.class)
     void recordedCombineFailureOutranksRequestCancellation(JoinPolicy policy) {
         IllegalStateException failure = new IllegalStateException("report failed");
-        BatchCombinedResult<Integer, String> result = io.mapAndCombine(
-                Collections.singletonList(5),
-                price -> {
+        BatchCombinedResult<Integer, String> result = io.batch(options(policy))
+                .map(Collections.singletonList(5), price -> {
                     holdCascadeUntilReturn(terminal);
                     return price;
-                },
-                options(policy),
-                cpu,
-                values -> {
+                })
+                .<String>combine(cpu, values -> {
                     disconnectDuring(terminal);
                     throw failure;
-                });
+                })
+                .runAll();
         assertThat(result.batchResult().valuesOrThrow()).containsExactly(5);
         assertThat(result.batchResult().termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
         assertThat(result.terminalResult().throwable()).isSameAs(failure);
@@ -165,12 +159,10 @@ class BatchCombineCancellationTest {
                 .recordStats()
                 .build()) {
             BatchCombinedResult<Integer, Integer> result = local.par(ParId.of("mapper"))
-                    .mapAndCombine(
-                            Collections.singletonList(5),
-                            price -> price,
-                            options(policy),
-                            local.par(ParId.of("report")),
-                            values -> 42);
+                    .batch(options(policy))
+                    .map(Collections.singletonList(5), price -> price)
+                    .combine(local.par(ParId.of("report")), values -> 42)
+                    .runAll();
             assertThat(disconnect.isDone()).isTrue();
             assertThat(result.terminalValueOrThrow()).isEqualTo(42);
             assertThat(result.termination().successful()).isTrue();
@@ -203,16 +195,16 @@ class BatchCombineCancellationTest {
 
     private WeakReference<byte[]> cancelDuringSecondMapper(Par par, CountDownLatch release) {
         byte[] first = new byte[1];
-        TaskBatchResult<Integer> result = par.map(
-                Arrays.asList(first, new byte[2]),
-                bytes -> {
+        TaskBatchResult<Integer> result = par.batch(
+                        options(JoinPolicy.AWAIT_ALL).closeGrace(Duration.ZERO))
+                .map(Arrays.asList(first, new byte[2]), bytes -> {
                     if (bytes.length == 2) {
                         disconnect.set(null);
                         Uninterruptibles.awaitUninterruptibly(release);
                     }
                     return bytes.length;
-                },
-                options(JoinPolicy.AWAIT_ALL).closeGrace(Duration.ZERO));
+                })
+                .runAll();
         assertThat(result.executionExitConfirmed()).isFalse();
         assertThat(result.results().get(0).successful()).isTrue();
         return new WeakReference<>(first);

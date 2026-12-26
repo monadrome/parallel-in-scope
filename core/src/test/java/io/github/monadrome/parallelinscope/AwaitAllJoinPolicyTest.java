@@ -82,17 +82,17 @@ class AwaitAllJoinPolicyTest {
         Par quotes = runtime.par(ParId.of("pool"));
         IllegalStateException pricingDown = new IllegalStateException("pricing down for sku-b");
 
-        TaskBatchResult<String> result = quotes.map(
-                Arrays.asList("sku-a", "sku-b", "sku-c", "sku-d"),
-                sku -> {
+        TaskBatchResult<String> result = quotes.batch("quotes", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(Arrays.asList("sku-a", "sku-b", "sku-c", "sku-d"), sku -> {
                     if (sku.equals("sku-b")) {
                         executor.markCurrentRun();
                         throw pricingDown;
                     }
                     SettleSignallingExecutor.await(executor.markedRunReturned());
                     return "quote-" + sku;
-                },
-                BatchOptions.timeout("quotes", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL));
+                })
+                .runAll();
 
         assertThat(result.results()).hasSize(4);
         assertThat(result.results().get(0).termination().value()).isEqualTo("quote-sku-a");
@@ -398,22 +398,21 @@ class AwaitAllJoinPolicyTest {
         IllegalStateException failure = new IllegalStateException("element 1");
         AtomicBoolean combineRan = new AtomicBoolean();
 
-        BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                Arrays.asList(0, 1, 2),
-                index -> {
+        BatchCombinedResult<Integer, Integer> result = par.batch("combined", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(Arrays.asList(0, 1, 2), index -> {
                     if (index == 1) {
                         executor.markCurrentRun();
                         throw failure;
                     }
                     SettleSignallingExecutor.await(executor.markedRunReturned());
                     return index;
-                },
-                BatchOptions.timeout("combined", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL),
-                par,
-                values -> {
+                })
+                .combine(par, values -> {
                     combineRan.set(true);
                     return values.size();
-                });
+                })
+                .runAll();
 
         assertThat(result.batchResult().results().get(0).termination().value()).isEqualTo(0);
         TerminationAssertions.assertUserFailure(
@@ -432,12 +431,13 @@ class AwaitAllJoinPolicyTest {
         runtime = ParRuntime.builder().register(ParId.of("pool"), pool).build();
         Par par = runtime.par(ParId.of("pool"));
 
-        BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                Arrays.asList(1, 2, 3),
-                index -> index,
-                BatchOptions.timeout("all-succeed", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL),
-                par,
-                values -> values.stream().mapToInt(Integer::intValue).sum());
+        BatchCombinedResult<Integer, Integer> result = par.batch("all-succeed", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(Arrays.asList(1, 2, 3), index -> index)
+                .combine(
+                        par,
+                        values -> values.stream().mapToInt(Integer::intValue).sum())
+                .runAll();
 
         assertThat(result.terminalValueOrThrow()).isEqualTo(6);
         TerminationAssertions.assertScopeSucceeded(result.termination());
@@ -449,15 +449,16 @@ class AwaitAllJoinPolicyTest {
         runtime = ParRuntime.builder().register(ParId.of("pool"), pool).build();
 
         TaskBatchResult<Integer> result = runtime.par(ParId.of("pool"))
-                .map(
-                        Arrays.asList(0, 1, 2),
-                        index -> {
-                            if (index == 0) {
-                                throw new IllegalStateException("element 0");
-                            }
-                            return index;
-                        },
-                        BatchOptions.timeout("window", TIMEOUT).parallelism(1).joinPolicy(JoinPolicy.AWAIT_ALL));
+                .batch("window", TIMEOUT)
+                .parallelism(1)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(Arrays.asList(0, 1, 2), index -> {
+                    if (index == 0) {
+                        throw new IllegalStateException("element 0");
+                    }
+                    return index;
+                })
+                .runAll();
 
         TerminationAssertions.assertUserFailure(result.results().get(0).termination());
         assertThat(result.results().get(1).termination().value()).isEqualTo(1);
@@ -478,19 +479,18 @@ class AwaitAllJoinPolicyTest {
         CountDownLatch secondStarted = new CountDownLatch(1);
         AtomicReference<TaskBatchResult<Integer>> outcome = new AtomicReference<>();
         Thread caller = new Thread(() -> outcome.set(runtime.par(ParId.of("pool"))
-                .map(
-                        Arrays.asList(0, 1),
-                        index -> {
-                            if (index == 0) {
-                                executor.markCurrentRun();
-                                throw failure;
-                            }
-                            secondStarted.countDown();
-                            blockUntilInterrupted();
-                            return index;
-                        },
-                        BatchOptions.timeout("deadline-after-failure", Duration.ofSeconds(5))
-                                .joinPolicy(JoinPolicy.AWAIT_ALL))));
+                .batch("deadline-after-failure", Duration.ofSeconds(5))
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(Arrays.asList(0, 1), index -> {
+                    if (index == 0) {
+                        executor.markCurrentRun();
+                        throw failure;
+                    }
+                    secondStarted.countDown();
+                    blockUntilInterrupted();
+                    return index;
+                })
+                .runAll()));
         caller.start();
 
         SettleSignallingExecutor.await(executor.markedRunReturned());
@@ -528,14 +528,13 @@ class AwaitAllJoinPolicyTest {
         };
         AGGREGATE_FUTURE.addHandler(capture);
         try {
-            BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                    Arrays.asList(0, 1, 2),
-                    index -> {
+            BatchCombinedResult<Integer, Integer> result = par.batch("many-failures", TIMEOUT)
+                    .joinPolicy(JoinPolicy.AWAIT_ALL)
+                    .<Integer, Integer>map(Arrays.asList(0, 1, 2), index -> {
                         throw new IllegalStateException("element " + index);
-                    },
-                    BatchOptions.timeout("many-failures", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL),
-                    par,
-                    values -> values.size());
+                    })
+                    .combine(par, values -> values.size())
+                    .runAll();
 
             assertThat(result.batchResult().terminationKindCounts())
                     .containsEntry(TaskTermination.Kind.FAILED, 3)
@@ -554,20 +553,19 @@ class AwaitAllJoinPolicyTest {
         CountDownLatch bothStarted = new CountDownLatch(2);
 
         TaskBatchResult<Integer> result = runtime.par(ParId.of("pool"))
-                .map(
-                        Arrays.asList(0, 1),
-                        index -> {
-                            bothStarted.countDown();
-                            if (index == 0) {
-                                SettleSignallingExecutor.await(bothStarted);
-                                stop.set(null);
-                            }
-                            blockUntilInterrupted();
-                            return index;
-                        },
-                        BatchOptions.timeout("cancel-on", TIMEOUT)
-                                .cancelOn(stop)
-                                .joinPolicy(JoinPolicy.AWAIT_ALL));
+                .batch("cancel-on", TIMEOUT)
+                .cancelOn(stop)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(Arrays.asList(0, 1), index -> {
+                    bothStarted.countDown();
+                    if (index == 0) {
+                        SettleSignallingExecutor.await(bothStarted);
+                        stop.set(null);
+                    }
+                    blockUntilInterrupted();
+                    return index;
+                })
+                .runAll();
 
         for (ImmediateResult<Integer> element : result.results()) {
             TerminationAssertions.assertCancelled(
@@ -589,24 +587,23 @@ class AwaitAllJoinPolicyTest {
         AtomicReference<TaskBatchResult<Integer>> innerResult = new AtomicReference<>();
 
         TaskBatchResult<Integer> outer = runtime.par(ParId.of("pool"))
-                .map(
-                        Arrays.asList(0, 1),
-                        index -> {
-                            if (index == 0) {
-                                innerResult.set(inner.map(
-                                        Arrays.asList(10),
-                                        value -> {
-                                            innerStarted.countDown();
-                                            blockUntilInterrupted();
-                                            return value;
-                                        },
-                                        BatchOptions.inheritTimeout("inner").joinPolicy(JoinPolicy.AWAIT_ALL)));
-                                return index;
-                            }
-                            SettleSignallingExecutor.await(innerStarted);
-                            throw new IllegalStateException("outer sibling");
-                        },
-                        BatchOptions.timeout("outer", TIMEOUT));
+                .batch("outer", TIMEOUT)
+                .map(Arrays.asList(0, 1), index -> {
+                    if (index == 0) {
+                        innerResult.set(inner.batchInheriting("inner")
+                                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                                .map(Arrays.asList(10), value -> {
+                                    innerStarted.countDown();
+                                    blockUntilInterrupted();
+                                    return value;
+                                })
+                                .runAll());
+                        return index;
+                    }
+                    SettleSignallingExecutor.await(innerStarted);
+                    throw new IllegalStateException("outer sibling");
+                })
+                .runAll();
 
         TerminationAssertions.assertScopeFailed(outer.termination());
         TaskBatchResult<Integer> child = verifyNotNull(innerResult.get());

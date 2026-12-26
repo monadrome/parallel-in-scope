@@ -55,17 +55,15 @@ class AggregateReadRuleTest {
     void combinedTerminalReadReportsTheElementFailureNotTheCombineCancellation() {
         IllegalStateException priceUnavailable = new IllegalStateException("price unavailable");
 
-        BatchCombinedResult<Integer, Integer> run = par.mapAndCombine(
-                Arrays.asList(1, 2, 3),
-                value -> {
+        BatchCombinedResult<Integer, Integer> run = par.batch("prices", TIMEOUT)
+                .map(Arrays.asList(1, 2, 3), value -> {
                     if (value == 2) {
                         throw priceUnavailable;
                     }
                     return value;
-                },
-                BatchOptions.timeout("prices", TIMEOUT),
-                par,
-                values -> 0);
+                })
+                .combine(par, values -> 0)
+                .runAll();
 
         TerminationAssertions.assertCancelled(
                 run.terminalResult().termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
@@ -77,10 +75,12 @@ class AggregateReadRuleTest {
     void combinedReadRethrowsAnUncheckedCombineFailureAsIs() {
         IllegalArgumentException combineFailure = new IllegalArgumentException("bad summary");
 
-        BatchCombinedResult<Integer, Integer> run = par.mapAndCombine(
-                Arrays.asList(1, 2), value -> value, BatchOptions.timeout("prices", TIMEOUT), par, values -> {
+        BatchCombinedResult<Integer, Integer> run = par.batch("prices", TIMEOUT)
+                .map(Arrays.asList(1, 2), value -> value)
+                .<Integer>combine(par, values -> {
                     throw combineFailure;
-                });
+                })
+                .runAll();
 
         assertThatThrownBy(run::terminalValueOrThrow).isSameAs(combineFailure);
     }
@@ -90,19 +90,20 @@ class AggregateReadRuleTest {
         IOException elementFailure = new IOException("element io");
         IOException combineFailure = new IOException("combine io");
 
-        TaskBatchResult<Integer> batch = par.map(
-                Arrays.asList(1, 2),
-                value -> {
+        TaskBatchResult<Integer> batch = par.batch("b", TIMEOUT)
+                .map(Arrays.asList(1, 2), value -> {
                     if (value == 1) {
                         return sneakyThrow(elementFailure);
                     }
                     return value;
-                },
-                BatchOptions.timeout("b", TIMEOUT));
-        BatchCombinedResult<Integer, Integer> combined = par.mapAndCombine(
-                Arrays.asList(1, 2), value -> value, BatchOptions.timeout("c", TIMEOUT), par, values -> {
+                })
+                .runAll();
+        BatchCombinedResult<Integer, Integer> combined = par.batch("c", TIMEOUT)
+                .map(Arrays.asList(1, 2), value -> value)
+                .<Integer>combine(par, values -> {
                     throw combineFailure;
-                });
+                })
+                .runAll();
         TaskGroupResult<?> group = runtime.group("g", TIMEOUT)
                 .par(TaskKey.<Integer>named("member"), par, () -> {
                     throw combineFailure;
@@ -127,16 +128,15 @@ class AggregateReadRuleTest {
         IllegalStateException first = new IllegalStateException("first");
         CountDownLatch neverReleased = new CountDownLatch(1);
 
-        TaskBatchResult<Integer> batch = par.map(
-                Arrays.asList(0, 1, 2),
-                value -> {
+        TaskBatchResult<Integer> batch = par.batch("prices", TIMEOUT)
+                .map(Arrays.asList(0, 1, 2), value -> {
                     if (value == 1) {
                         throw first;
                     }
                     Checkpoints.checkAwait(neverReleased);
                     return value;
-                },
-                BatchOptions.timeout("prices", TIMEOUT));
+                })
+                .runAll();
 
         assertThatThrownBy(batch::valuesOrThrow).isSameAs(first);
         assertThatThrownBy(batch::orThrow).isSameAs(first);
@@ -151,13 +151,12 @@ class AggregateReadRuleTest {
     void aDeadlineWithoutRecordedFailureThrowsCancellation() {
         CountDownLatch neverReleased = new CountDownLatch(1);
 
-        TaskBatchResult<Integer> batch = par.map(
-                Arrays.asList(1, 2),
-                value -> {
+        TaskBatchResult<Integer> batch = par.batch("slow", Duration.ofMillis(50))
+                .map(Arrays.asList(1, 2), value -> {
                     Checkpoints.checkAwait(neverReleased);
                     return value;
-                },
-                BatchOptions.timeout("slow", Duration.ofMillis(50)));
+                })
+                .runAll();
 
         assertThat(batch.failedTaskResult()).isEmpty();
         assertThatThrownBy(batch::valuesOrThrow).isInstanceOf(CancellationException.class);
@@ -166,16 +165,17 @@ class AggregateReadRuleTest {
 
     @Test
     void successfulReadsReturnTheResultAndValuesIncludingNull() {
-        TaskBatchResult<@Nullable Integer> batch = par.<Integer, @Nullable Integer>map(
-                Arrays.asList(1, 2), value -> value == 2 ? null : value, BatchOptions.timeout("ok", TIMEOUT));
-        BatchCombinedResult<Integer, Integer> combined = par.mapAndCombine(
-                Arrays.asList(1, 2),
-                value -> value,
-                BatchOptions.timeout("sum", TIMEOUT),
-                par,
-                values -> Objects.requireNonNull(values).stream()
-                        .mapToInt(Integer::intValue)
-                        .sum());
+        TaskBatchResult<@Nullable Integer> batch = par.batch("ok", TIMEOUT)
+                .<Integer, @Nullable Integer>map(Arrays.asList(1, 2), value -> value == 2 ? null : value)
+                .runAll();
+        BatchCombinedResult<Integer, Integer> combined = par.batch("sum", TIMEOUT)
+                .map(Arrays.asList(1, 2), value -> value)
+                .combine(
+                        par,
+                        values -> Objects.requireNonNull(values).stream()
+                                .mapToInt(Integer::intValue)
+                                .sum())
+                .runAll();
 
         assertThat(batch.orThrow()).isSameAs(batch);
         assertThat(batch.valuesOrThrow()).containsExactly(1, null);
@@ -186,11 +186,14 @@ class AggregateReadRuleTest {
 
     @Test
     void aNestedBatchReadNeedsNoCheckedExceptionHandlingInsideAnElement() {
-        List<List<@Nullable Integer>> pages = par.<List<Integer>, List<@Nullable Integer>>map(
+        List<List<@Nullable Integer>> pages = par.batch("pages", TIMEOUT)
+                .<List<Integer>, List<@Nullable Integer>>map(
                         Arrays.asList(Arrays.asList(1, 2), Arrays.asList(3)),
-                        page -> par.map(page, value -> value * 10, BatchOptions.timeout("page", TIMEOUT))
-                                .valuesOrThrow(),
-                        BatchOptions.timeout("pages", TIMEOUT))
+                        page -> par.batch("page", TIMEOUT)
+                                .map(page, value -> value * 10)
+                                .runAll()
+                                .valuesOrThrow())
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(pages).containsExactly(Arrays.asList(10, 20), Arrays.asList(30));
@@ -200,12 +203,11 @@ class AggregateReadRuleTest {
     void anErrorIsRethrownAsIsNotWrapped() {
         AssertionError broken = new AssertionError("broken invariant");
 
-        TaskBatchResult<Integer> batch = par.map(
-                Arrays.asList(1, 2),
-                value -> {
+        TaskBatchResult<Integer> batch = par.batch("errors", TIMEOUT)
+                .<Integer, Integer>map(Arrays.asList(1, 2), value -> {
                     throw broken;
-                },
-                BatchOptions.timeout("errors", TIMEOUT));
+                })
+                .runAll();
 
         assertThatThrownBy(batch::valuesOrThrow).isSameAs(broken);
     }
@@ -214,15 +216,13 @@ class AggregateReadRuleTest {
     void aCombineCancelledAfterSuccessfulElementsThrowsCancellation() {
         CountDownLatch neverReleased = new CountDownLatch(1);
 
-        BatchCombinedResult<Integer, Integer> run = par.mapAndCombine(
-                Arrays.asList(1, 2),
-                value -> value,
-                BatchOptions.timeout("slow-combine", Duration.ofMillis(100)),
-                par,
-                values -> {
+        BatchCombinedResult<Integer, Integer> run = par.batch("slow-combine", Duration.ofMillis(100))
+                .map(Arrays.asList(1, 2), value -> value)
+                .combine(par, values -> {
                     Checkpoints.checkAwait(neverReleased);
                     return 0;
-                });
+                })
+                .runAll();
 
         assertThat(run.batchResult().terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 2);
         TerminationAssertions.assertCancelled(
@@ -233,16 +233,15 @@ class AggregateReadRuleTest {
     @Test
     void requestCancellationInsideTheCombineKeepsTheSuccessfulElementCounts() {
         SettableFuture<Void> disconnect = SettableFuture.create();
-        BatchCombinedResult<Integer, Integer> run = par.mapAndCombine(
-                Arrays.asList(1, 2),
-                value -> value,
-                BatchOptions.timeout("request", TIMEOUT).cancelOn(disconnect),
-                par,
-                values -> {
+        BatchCombinedResult<Integer, Integer> run = par.batch("request", TIMEOUT)
+                .cancelOn(disconnect)
+                .map(Arrays.asList(1, 2), value -> value)
+                .combine(par, values -> {
                     disconnect.set(null);
                     Checkpoints.checkpoint();
                     return values.size();
-                });
+                })
+                .runAll();
 
         TaskBatchResult<Integer> batch = run.batchResult();
         TerminationAssertions.assertScopeCancelled(batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);

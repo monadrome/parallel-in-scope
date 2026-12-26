@@ -38,16 +38,14 @@ class BatchInputSnapshotTest {
             BatchOptions options = BatchOptions.timeout("snapshot", Duration.ofSeconds(5));
             TaskBatchResult<Integer> result;
             if (combined) {
-                BatchCombinedResult<Integer, Integer> execution = par.mapAndCombine(
-                        input,
-                        value -> value * 2,
-                        options,
-                        par,
-                        values -> verifyNotNull(values).size());
+                BatchCombinedResult<Integer, Integer> execution = par.batch(options)
+                        .map(input, value -> value * 2)
+                        .combine(par, values -> verifyNotNull(values).size())
+                        .runAll();
                 assertThat(execution.terminalValueOrThrow()).isEqualTo(3);
                 result = execution.batchResult();
             } else {
-                result = par.map(input, value -> value * 2, options);
+                result = par.batch(options).map(input, value -> value * 2).runAll();
             }
             assertThat(result.valuesOrThrow()).containsExactly(2, 4, 6);
             assertThat(input.indexedReads).isZero();
@@ -73,14 +71,14 @@ class BatchInputSnapshotTest {
             BatchOptions options = BatchOptions.timeout("null-input", Duration.ofSeconds(5));
             assertThatThrownBy(() -> {
                         if (combined) {
-                            par.mapAndCombine(
-                                    input,
-                                    value -> executions.incrementAndGet(),
-                                    options,
-                                    par,
-                                    values -> executions.incrementAndGet());
+                            par.batch(options)
+                                    .map(input, value -> executions.incrementAndGet())
+                                    .combine(par, values -> executions.incrementAndGet())
+                                    .runAll();
                         } else {
-                            par.map(input, value -> executions.incrementAndGet(), options);
+                            par.batch(options)
+                                    .map(input, value -> executions.incrementAndGet())
+                                    .runAll();
                         }
                     })
                     .isInstanceOf(NullPointerException.class);
@@ -106,10 +104,13 @@ class BatchInputSnapshotTest {
             BatchOptions options = BatchOptions.timeout("race-input", Duration.ofSeconds(5));
             Collection<Integer> shrinking = new ChangingInput(2, List.of(1));
 
-            assertThatThrownBy(
-                            () -> par.raceK(1, Arrays.asList(1, null), value -> executions.incrementAndGet(), options))
+            assertThatThrownBy(() -> par.batch(options)
+                            .map(Arrays.asList(1, null), value -> executions.incrementAndGet())
+                            .raceK(1))
                     .isInstanceOf(NullPointerException.class);
-            assertThatThrownBy(() -> par.raceK(2, shrinking, value -> executions.incrementAndGet(), options))
+            assertThatThrownBy(() -> par.batch(options)
+                            .map(shrinking, value -> executions.incrementAndGet())
+                            .raceK(2))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("k must be between 1 and 1");
 
@@ -149,15 +150,15 @@ class BatchInputSnapshotTest {
                     BatchOptions.timeout("empty", Duration.ofSeconds(5)).cancelOn(source);
             Collection<Integer> input = new ChangingInput(1, List.of());
             if (combined) {
-                assertThatThrownBy(() -> par.mapAndCombine(
-                                input,
-                                value -> calls.incrementAndGet(),
-                                options,
-                                par,
-                                values -> calls.incrementAndGet()))
+                assertThatThrownBy(() -> par.batch(options)
+                                .map(input, value -> calls.incrementAndGet())
+                                .combine(par, values -> calls.incrementAndGet())
+                                .runAll())
                         .isInstanceOf(IllegalArgumentException.class);
             } else {
-                TaskBatchResult<Integer> result = par.map(input, value -> calls.incrementAndGet(), options);
+                TaskBatchResult<Integer> result = par.batch(options)
+                        .map(input, value -> calls.incrementAndGet())
+                        .runAll();
                 assertThat(result.results()).isEmpty();
                 assertThat(result.termination().successful()).isTrue();
             }
@@ -180,20 +181,22 @@ class BatchInputSnapshotTest {
             Par par = runtime.par(ParId.of("worker"));
             BatchOptions options = BatchOptions.timeout("grow", Duration.ofSeconds(2));
             if (entry.equals("map")) {
-                assertThat(par.map(new ChangingInput(0, List.of(1)), i -> i, options)
+                assertThat(par.batch(options)
+                                .map(new ChangingInput(0, List.of(1)), i -> i)
+                                .runAll()
                                 .valuesOrThrow())
                         .containsExactly(1);
             } else if (entry.equals("combine")) {
-                assertThat(par.mapAndCombine(
-                                        new ChangingInput(0, List.of(2)),
-                                        i -> i,
-                                        options,
-                                        par,
-                                        values -> verifyNotNull(values).get(0))
+                assertThat(par.batch(options)
+                                .map(new ChangingInput(0, List.of(2)), i -> i)
+                                .combine(par, values -> verifyNotNull(values).get(0))
+                                .runAll()
                                 .terminalValueOrThrow())
                         .isEqualTo(2);
             } else {
-                assertThat(par.raceK(1, new ChangingInput(0, List.of(3), 1), i -> i, options)
+                assertThat(par.batch(options)
+                                .map(new ChangingInput(0, List.of(3), 1), i -> i)
+                                .raceK(1)
                                 .winnerValuesOrThrow())
                         .containsExactly(3);
             }
@@ -215,11 +218,12 @@ class BatchInputSnapshotTest {
             Par par = runtime.par(ParId.of("worker"));
             BatchOptions options =
                     BatchOptions.timeout("resize", Duration.ofSeconds(5)).parallelism(2);
-            List<MultiTaskContext> tasks = par.map(
+            List<MultiTaskContext> tasks = par.batch(options)
+                    .map(
                             new ChangingInput(estimate, List.of(1, 2, 3)),
                             value -> verifyNotNull(TaskExecutionContext.current())
-                                    .multiTaskContext(),
-                            options)
+                                    .multiTaskContext())
+                    .runAll()
                     .valuesOrThrow();
             assertThat(admissions).hasSize(1);
             MultiTaskContext admission = admissions.get(0);
