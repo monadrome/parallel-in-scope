@@ -104,7 +104,7 @@ public class B2_FunctionSignatureBloatTest {
                 })
                 .runAll();
 
-        // map 返回的结果已经冻结，这里演示用 Guava 读取结果。
+        // runAll() 返回的结果已经冻结，这里演示用 Guava 读取结果。
         Futures.allAsList(result.results().stream()
                         .map(io.github.monadrome.parallelinscope.ImmediateResult::asFuture)
                         .collect(java.util.stream.Collectors.toList()))

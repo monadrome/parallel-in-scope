@@ -163,41 +163,43 @@ class JavaPolicyTest(unittest.TestCase):
 
     def test_runtime_group_methods_cannot_delegate_to_batch_execution(self):
         result = self.inspect("""
-            class Par { void map() {} }
+            class Par { void batch() {} }
             class TaskBatch {}
+            class BatchDraft {}
+            interface MappedBatch {}
             class ParRuntime {
-                void submitPreparedGroup(Par par) { par.map(); }
-                Runnable group(Par par) { return () -> par.map(); }
+                void submitPreparedGroup(Par par) { par.batch(); }
+                Runnable group(Par par) { return () -> par.batch(); }
                 void groupInheriting() { class Local { TaskBatch lookup() { return null; } } }
-                TaskBatch groupDraft() { return null; }
-                void groupDraftInheriting() { new Object() { TaskBatch batch; }; }
+                MappedBatch groupDraft() { return null; }
+                void groupDraftInheriting() { new Object() { BatchDraft batch; }; }
             }
         """)
         self.assertEqual(result.returncode, 1, result.stderr)
-        for edge in ("submitPreparedGroup -> Par.map", "group -> Par.map",
-                     "groupInheriting -> TaskBatch", "groupDraft -> TaskBatch",
-                     "groupDraftInheriting -> TaskBatch"):
+        for edge in ("submitPreparedGroup -> Par.batch", "group -> Par.batch",
+                     "groupInheriting -> TaskBatch", "groupDraft -> MappedBatch",
+                     "groupDraftInheriting -> BatchDraft"):
             self.assertIn("ParRuntime." + edge, result.stderr)
 
     def test_bound_batch_references_keep_their_group_owner(self):
-        reference = "Runnable call = par::map;"
+        reference = "Runnable call = par::batch;"
         owners = (
             ("AdoptedSource", "connect", reference),
             ("ParRuntime", "group", reference),
-            ("ParRuntime", "groupInheriting", "class Local { Runnable call = par::map; }"),
-            ("ParRuntime", "groupInheriting", "class Local { Runnable lookup() { return par::map; } }"),
-            ("ParRuntime", "groupDraft", "Runnable outer = () -> { Runnable call = par::map; };"),
+            ("ParRuntime", "groupInheriting", "class Local { Runnable call = par::batch; }"),
+            ("ParRuntime", "groupInheriting", "class Local { Runnable lookup() { return par::batch; } }"),
+            ("ParRuntime", "groupDraft", "Runnable outer = () -> { Runnable call = par::batch; };"),
             ("ParRuntime", "groupDraftInheriting", reference),
             ("ParRuntime", "submitPreparedGroup", reference),
         )
         # Separate compilations keep swapped owner diagnostics from satisfying each other.
         for owner, method, body in owners:
             with self.subTest(owner=owner, method=method, body=body):
-                result = self.inspect("class Par { void map() {} }\n"
+                result = self.inspect("class Par { void batch() {} }\n"
                                       f"class {owner} {{ void {method}(Par par) {{ {body} }} }}")
                 self.assertEqual(result.returncode, 1, result.stderr)
                 source = f"{owner}.{method}" if owner == "ParRuntime" else owner
-                self.assertIn(f"{source} -> Par.map", result.stderr)
+                self.assertIn(f"{source} -> Par.batch", result.stderr)
 
     def test_runtime_shared_services_and_nested_names_stay_outside_group_methods(self):
         result = self.inspect("""
@@ -213,16 +215,17 @@ class JavaPolicyTest(unittest.TestCase):
     def test_execution_dependencies_allow_shared_kernel_and_unrelated_symbols(self):
         result = self.inspect("""
             class Par { String id() { return ""; } }
-            class Unrelated { static class TaskGroup {} }
+            class Unrelated { static class TaskGroup {} static class BatchDraft {} }
             class TaskSubmissions {
                 Unrelated.TaskGroup shadow;
+                Unrelated.BatchDraft draft;
                 int size(Object[] values) { return values.length; }
             }
             class TaskGroup {
                 TaskSubmissions kernel;
                 String use(Par par) { return par.id(); }
-                void map() {}
-                Runnable call() { return this::map; }
+                void batch() {}
+                Runnable call() { return this::batch; }
             }
             class TaskBatch { TaskSubmissions kernel; }
             class CancellationToken { QuorumRace race; }

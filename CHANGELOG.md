@@ -12,8 +12,7 @@
 - Use `selectInputs(TRACE)` to keep the trace from the scope that admits a task.
   The same declaration can serve different requests without keeping their values.
 - Share request configuration between a group and a batch through `ScopeStart<S>`.
-  The returned stage keeps its own declaration methods. Recompile consumers of the
-  earlier snapshot because the common fluent methods now live on the shared interface.
+  The returned stage keeps its own declaration methods.
 - Declare group inputs before the first member with `GroupStart.where` or `context`.
   Override one member or the final combine with `TaskOptions`. An adopted future
   keeps its original execution environment.
@@ -82,6 +81,12 @@
   An empty snapshot now follows the same rules as an initially empty collection.
 
 ### Breaking changes
+
+- Recompile clients built against 0.6.0 or earlier development snapshots that call
+  `GroupStart.closeGrace`, `GroupStart.cancelOn` or `GroupStart.joinPolicy`. These methods
+  moved to `ScopeStart<S>` and their erased return type changed from `GroupStart` to
+  `ScopeStart`. The source calls still work, but replacing the jar alone can cause
+  `NoSuchMethodError` even in clients that only use groups.
 
 - Removed `Par.map`, `Par.raceK` and `Par.mapAndCombine`. All three now share one
   batch declaration with an explicit synchronous start. Update calls and method
