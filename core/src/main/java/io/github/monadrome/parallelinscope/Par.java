@@ -103,51 +103,46 @@ public final class Par {
     }
 
     /** Admits and finishes a consumed {@link MappedBatch} synchronously. */
-    <T, R> TaskBatchResult<R> runBatch(
-            @Nullable Collection<T> elements,
-            Function<? super T, ? extends @Nullable R> function,
-            BatchOptions options) {
+    <T, R> TaskBatchResult<R> runBatch(BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
-        TaskBatchResult<R> result =
-                this.<T, R>submitBatch(elements, function, options).finishWithTiming(timing);
+        TaskBatchResult<R> result = this.<T, R>submitBatch(mapping.elements, mapping.function, mapping.options)
+                .finishWithTiming(timing);
         if (runtime.statistics != null) {
-            runtime.statistics.scope(options.name(), ParRuntimeStats.Kind.BATCH).record(result, timing);
+            runtime.statistics
+                    .scope(mapping.options.name(), ParRuntimeStats.Kind.BATCH)
+                    .record(result, timing);
         }
         return result;
     }
 
     /** Prepares the mappers and terminal together under a single budget. */
     <T, R, C> BatchCombinedResult<R, C> runCombinedBatch(
-            @Nullable Collection<T> elements,
-            Function<? super T, ? extends @Nullable R> function,
-            BatchOptions options,
-            Par combinePar,
-            Combiner<List<@Nullable R>, C> combiner) {
+            BatchDraft.Mapping<T, R> mapping, Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
         ScopeTiming timing = runtime.startTiming();
         BatchCombinedResult<R, C> result =
-                runtime.whileOpen(() -> combineWhileOpen(elements, function, options, combinePar, combiner, timing));
+                runtime.whileOpen(() -> combineWhileOpen(mapping, combinePar, combiner, timing));
         if (runtime.statistics != null) {
             runtime.statistics
-                    .scope(options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
+                    .scope(mapping.options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
                     .record(result, timing);
         }
         return result;
     }
 
     private <T, R, C> BatchCombinedResult<R, C> combineWhileOpen(
-            @Nullable Collection<T> elements,
-            Function<? super T, ? extends @Nullable R> function,
-            BatchOptions options,
+            BatchDraft.Mapping<T, R> mapping,
             Par combinePar,
             Combiner<List<@Nullable R>, C> combiner,
             @Nullable ScopeTiming timing) {
+        BatchOptions options = mapping.options;
+        Collection<T> elements = mapping.elements;
         MultiTaskContext parent =
                 MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
         if (elements == null || elements.isEmpty()) {
             throw emptyCombineInput();
         }
         MultiTaskContext unit = admitUnit(options.spec(), elements.size(), parent);
-        PreparedBatch<R> batch = prepareBatch(elements, function, unit, options, true);
+        PreparedBatch<R> batch = prepareBatch(elements, mapping.function, unit, options, true);
         if (batch == null) {
             throw emptyCombineInput();
         }
@@ -161,12 +156,9 @@ public final class Par {
     }
 
     /** The mapped stage checked the policy and positive quorum without reading the collection. */
-    <T, R> BatchRaceResult<R> runRace(
-            int k,
-            @Nullable Collection<T> elements,
-            Function<? super T, ? extends @Nullable R> function,
-            BatchOptions options) {
+    <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
+        Collection<T> elements = mapping.elements;
         if (elements == null || elements.isEmpty()) {
             throw new IllegalArgumentException("raceK requires at least one element");
         }
@@ -174,9 +166,12 @@ public final class Par {
         if (k > size) {
             throw new IllegalArgumentException("k must be between 1 and " + size + " for " + size + " elements: " + k);
         }
-        BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, elements, function, options, timing));
+        BatchRaceResult<R> result =
+                runtime.whileOpen(() -> raceWhileOpen(k, elements, mapping.function, mapping.options, timing));
         if (runtime.statistics != null) {
-            runtime.statistics.scope(options.name(), ParRuntimeStats.Kind.RACE).record(result, timing);
+            runtime.statistics
+                    .scope(mapping.options.name(), ParRuntimeStats.Kind.RACE)
+                    .record(result, timing);
         }
         return result;
     }
