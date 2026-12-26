@@ -71,14 +71,15 @@ class C0087ConnectedExecutorCyclesContractTest {
                 for (List<ParId> admission : admissions) {
                     Par caller = runtime.par(admission.get(0));
                     Par target = runtime.par(admission.get(1));
-                    caller.map(
-                                    List.of(1),
-                                    value -> {
-                                        target.map(List.of(value), item -> item, inner)
-                                                .orThrow();
-                                        return value;
-                                    },
-                                    outer)
+                    caller.batch(outer)
+                            .map(List.of(1), value -> {
+                                target.batch(inner)
+                                        .map(List.of(value), item -> item)
+                                        .runAll()
+                                        .orThrow();
+                                return value;
+                            })
+                            .runAll()
                             .orThrow();
                 }
 

@@ -38,13 +38,12 @@ class C0109DirectExecutorHandoffContractTest {
             try (ParRuntime runtime =
                     ParRuntime.builder().register(id, executor).defaultPar(id).build()) {
                 TaskBatchResult<Integer> batch = runtime.par(id)
-                        .map(
-                                List.of(7),
-                                value -> {
-                                    userWorkRan.set(true);
-                                    return value;
-                                },
-                                BatchOptions.timeout("rejected-map", BATCH_TIMEOUT));
+                        .batch(BatchOptions.timeout("rejected-map", BATCH_TIMEOUT))
+                        .map(List.of(7), value -> {
+                            userWorkRan.set(true);
+                            return value;
+                        })
+                        .runAll();
 
                 assertTrue(executor.rejectionObserved.get());
                 ImmediateResult<Integer> failed = batch.failedTaskResult().orElseThrow();

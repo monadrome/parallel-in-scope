@@ -65,13 +65,12 @@ class C0041OverlappingRefillContractTest extends WindowFixture {
                     }
                 }))
                 .defaultPar();
-        TaskBatchResult<Integer> result = get(caller.submit(() -> par.map(
-                List.of(1, 2, 3, 4),
-                i -> {
+        TaskBatchResult<Integer> result = get(caller.submit(() -> par.batch(options(1))
+                .map(List.of(1, 2, 3, 4), i -> {
                     entries.incrementAndGet(i - 1);
                     return i;
-                },
-                options(1))));
+                })
+                .runAll()));
         assertNotSame(initialSubmitter.get(), firstRunner.get());
         assertEquals(List.of(1, 2, 3, 4), result.valuesOrThrow());
         assertEquals(4, calls.get());

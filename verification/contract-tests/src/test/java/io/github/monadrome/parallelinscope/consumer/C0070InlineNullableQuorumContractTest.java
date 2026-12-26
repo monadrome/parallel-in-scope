@@ -20,14 +20,12 @@ class C0070InlineNullableQuorumContractTest extends InlineAdmissionFixture {
     void wc03InlineQuorumClosesAdmissionPartwayThroughInitialWindow() {
         withInlinePar((par, executor) -> {
             AtomicInteger entries = new AtomicInteger();
-            BatchRaceResult<String> race = par.raceK(
-                    2,
-                    INPUT,
-                    value -> {
+            BatchRaceResult<String> race = par.batch(options("wc03", 4))
+                    .map(INPUT, value -> {
                         entries.incrementAndGet();
                         return (String) null;
-                    },
-                    options("wc03", 4));
+                    })
+                    .raceK(2);
 
             assertEquals(2, executor.submissions.get());
             assertEquals(2, entries.get());

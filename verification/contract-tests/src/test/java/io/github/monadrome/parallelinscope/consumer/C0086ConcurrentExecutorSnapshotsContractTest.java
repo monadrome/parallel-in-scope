@@ -66,14 +66,15 @@ class C0086ConcurrentExecutorSnapshotsContractTest {
             nestedMap(b, a);
             nestedMap(d, d);
             CountDownLatch concurrentCallers = new CountDownLatch(2);
-            TaskBatchResult<String> concurrent = c.map(
-                    Arrays.asList(a, b),
-                    target -> {
+            TaskBatchResult<String> concurrent = c.batch(options("concurrent").parallelism(2))
+                    .map(Arrays.asList(a, b), target -> {
                         concurrentCallers.countDown();
                         await(concurrentCallers);
-                        return only(target.map(Collections.singletonList("inner"), value -> value, options("target")));
-                    },
-                    options("concurrent").parallelism(2));
+                        return only(target.batch(options("target"))
+                                .map(Collections.singletonList("inner"), value -> value)
+                                .runAll());
+                    })
+                    .runAll();
             assertThat(concurrent.valuesOrThrow()).containsExactly("inner", "inner");
 
             ExecutorDependencyReport report = runtime.executorDependencyReport();
@@ -120,10 +121,13 @@ class C0086ConcurrentExecutorSnapshotsContractTest {
     }
 
     private static void nestedMap(Par caller, Par selected) {
-        String value = only(caller.map(
-                Collections.singletonList("outer"),
-                ignored -> only(selected.map(Collections.singletonList("inner"), item -> item, options("inner"))),
-                options("outer")));
+        String value = only(caller.batch(options("outer"))
+                .map(
+                        Collections.singletonList("outer"),
+                        ignored -> only(selected.batch(options("inner"))
+                                .map(Collections.singletonList("inner"), item -> item)
+                                .runAll()))
+                .runAll());
         assertThat(value).isEqualTo("inner");
     }
 

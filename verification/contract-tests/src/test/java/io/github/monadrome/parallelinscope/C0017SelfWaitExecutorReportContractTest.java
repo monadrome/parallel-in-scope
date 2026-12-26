@@ -53,12 +53,15 @@ class C0017SelfWaitExecutorReportContractTest {
                 .build());
         Par par = runtime.par(io);
 
-        TaskBatchResult<Integer> outer = par.map(
-                Collections.singletonList(1),
-                value -> par.map(Collections.singletonList(2), nested -> nested, batchOptions("nested-self-wait"))
-                        .valuesOrThrow()
-                        .get(0),
-                batchOptions("outer-self-wait"));
+        TaskBatchResult<Integer> outer = par.batch(batchOptions("outer-self-wait"))
+                .map(
+                        Collections.singletonList(1),
+                        value -> par.batch(batchOptions("nested-self-wait"))
+                                .map(Collections.singletonList(2), nested -> nested)
+                                .runAll()
+                                .valuesOrThrow()
+                                .get(0))
+                .runAll();
         assertThat(outer.valuesOrThrow()).containsExactly(2);
 
         ImmutableList<ExecutorDependencyReport.Component> components =

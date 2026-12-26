@@ -48,13 +48,14 @@ class C0069AwaitAllCompletedSignalContractTest extends InlineAdmissionFixture {
                 }
 
                 AtomicInteger entries = new AtomicInteger();
-                TaskBatchResult<Integer> batch = par.map(
-                        INPUT,
-                        value -> {
+                TaskBatchResult<Integer> batch = par.batch(options("wc01", 3)
+                                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                                .cancelOn(signal))
+                        .map(INPUT, value -> {
                             entries.incrementAndGet();
                             return value;
-                        },
-                        options("wc01", 3).joinPolicy(JoinPolicy.AWAIT_ALL).cancelOn(signal));
+                        })
+                        .runAll();
 
                 assertEquals(0, executor.submissions.get(), mode);
                 assertEquals(0, entries.get(), mode);

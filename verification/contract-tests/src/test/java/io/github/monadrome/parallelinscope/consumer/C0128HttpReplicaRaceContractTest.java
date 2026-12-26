@@ -43,24 +43,22 @@ class C0128HttpReplicaRaceContractTest {
                 ParRuntime runtime = ParRuntime.builder().register(id, workers).build()) {
             listener.setSoTimeout(5000);
             BatchRaceResult<String> race = runtime.par(id)
-                    .raceK(
-                            1,
-                            Arrays.asList("slow", "fast"),
-                            candidate -> {
-                                if ("slow".equals(candidate)) {
-                                    try {
-                                        return readBody(listener);
-                                    } catch (IOException failure) {
-                                        throw new UncheckedIOException(failure);
-                                    }
-                                }
-                                awaitPendingRead();
-                                assertTrue(Checkpoints.remaining().get().compareTo(Duration.ofSeconds(5)) > 0);
-                                return "fast-response";
-                            },
-                            BatchOptions.timeout("http-race", Duration.ofSeconds(45))
-                                    .parallelism(2)
-                                    .closeGrace(Duration.ofSeconds(10)));
+                    .batch(BatchOptions.timeout("http-race", Duration.ofSeconds(45))
+                            .parallelism(2)
+                            .closeGrace(Duration.ofSeconds(10)))
+                    .map(Arrays.asList("slow", "fast"), candidate -> {
+                        if ("slow".equals(candidate)) {
+                            try {
+                                return readBody(listener);
+                            } catch (IOException failure) {
+                                throw new UncheckedIOException(failure);
+                            }
+                        }
+                        awaitPendingRead();
+                        assertTrue(Checkpoints.remaining().get().compareTo(Duration.ofSeconds(5)) > 0);
+                        return "fast-response";
+                    })
+                    .raceK(1);
 
             assertEquals(ScopeTermination.Kind.SUCCESS, race.termination().kind());
             assertEquals(Collections.singletonList(1), race.winnerIndices());

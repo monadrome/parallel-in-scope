@@ -34,13 +34,12 @@ class C0038RejectedWindowSuffixContractTest extends ExecutionContextFixture {
             try (ParRuntime rt = runtime(limited, direct)) {
                 List<Integer> inputs = List.of(0, 1, 2, 3);
                 var result = rt.defaultPar()
-                        .map(
-                                inputs,
-                                i -> {
-                                    entered.add(i);
-                                    return i;
-                                },
-                                options(1).joinPolicy(JoinPolicy.AWAIT_ALL));
+                        .batch(options(1).joinPolicy(JoinPolicy.AWAIT_ALL))
+                        .map(inputs, i -> {
+                            entered.add(i);
+                            return i;
+                        })
+                        .runAll();
                 assertThat(entered).containsExactlyElementsOf(inputs.subList(0, accepted));
                 assertThat(attempts.get()).isEqualTo(accepted + 1);
                 assertThat(result.executionExitConfirmed()).isTrue();

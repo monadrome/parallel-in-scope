@@ -48,17 +48,19 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
                         .register(wrapper, TtlExecutors.getTtlExecutorService(pool))
                         .build()) {
             Par par = runtime.par(id);
-            TaskBatchResult<Integer> result = par.map(
-                    inputs,
-                    value -> {
+            TaskBatchResult<Integer> result = par.batch(BatchOptions.timeout("outer", Duration.ofSeconds(30))
+                            .parallelism(inputs.size()))
+                    .map(inputs, value -> {
                         ready.countDown();
                         assertThat(Uninterruptibles.awaitUninterruptibly(ready, 10, TimeUnit.SECONDS))
                                 .isTrue();
-                        return par.map(List.of(value), item -> item, BatchOptions.inheritTimeout("inner"))
+                        return par.batch(BatchOptions.inheritTimeout("inner"))
+                                .map(List.of(value), item -> item)
+                                .runAll()
                                 .valuesOrThrow()
                                 .get(0);
-                    },
-                    BatchOptions.timeout("outer", Duration.ofSeconds(30)).parallelism(inputs.size()));
+                    })
+                    .runAll();
 
             assertThat(result.valuesOrThrow()).containsExactlyElementsOf(inputs);
             ExecutorDependencyReport report = runtime.executorDependencyReport();
@@ -99,17 +101,22 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
                         .build()) {
             // The inline task runs on A's worker, but its nested selection belongs to B.
             Function<Integer, Integer> selectHandoff = value -> runtime.par(c)
-                    .map(List.of(value), item -> item, BatchOptions.inheritTimeout("leaf"))
+                    .batch(BatchOptions.inheritTimeout("leaf"))
+                    .map(List.of(value), item -> item)
+                    .runAll()
                     .valuesOrThrow()
                     .get(0);
             TaskBatchResult<Integer> result = runtime.par(a)
+                    .batch(BatchOptions.timeout("outer", Duration.ofSeconds(30)))
                     .map(
                             List.of(1),
                             value -> runtime.par(b)
-                                    .map(List.of(value), selectHandoff, BatchOptions.inheritTimeout("middle"))
+                                    .batch(BatchOptions.inheritTimeout("middle"))
+                                    .map(List.of(value), selectHandoff)
+                                    .runAll()
                                     .valuesOrThrow()
-                                    .get(0),
-                            BatchOptions.timeout("outer", Duration.ofSeconds(30)));
+                                    .get(0))
+                    .runAll();
             assertThat(result.valuesOrThrow()).containsExactly(1);
             ExecutorDependencyReport report = runtime.executorDependencyReport();
             assertThat(report.dependencies())
@@ -121,13 +128,16 @@ class C0003ConcurrentFirstAdmissionsOnceContractTest {
 
             // Start a separate request so the opaque worker can pick up the return edge.
             TaskBatchResult<Integer> closing = runtime.par(c)
+                    .batch(BatchOptions.timeout("return", Duration.ofSeconds(30)))
                     .map(
                             List.of(2),
                             value -> runtime.par(a)
-                                    .map(List.of(value), item -> item, BatchOptions.inheritTimeout("opaque-target"))
+                                    .batch(BatchOptions.inheritTimeout("opaque-target"))
+                                    .map(List.of(value), item -> item)
+                                    .runAll()
                                     .valuesOrThrow()
-                                    .get(0),
-                            BatchOptions.timeout("return", Duration.ofSeconds(30)));
+                                    .get(0))
+                    .runAll();
             assertThat(closing.valuesOrThrow()).containsExactly(2);
             ExecutorDependencyReport cycle = runtime.executorDependencyReport();
             assertThat(cycle.dependencies())

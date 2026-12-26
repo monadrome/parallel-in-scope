@@ -42,31 +42,29 @@ class C0040QuorumRefillContractTest extends ExecutionContextFixture {
         context.set(new StringBuilder("race"));
         try (ParRuntime rt = runtime(gated, direct)) {
             var result = rt.defaultPar()
-                    .raceK(
-                            2,
-                            List.of(0, 1, 2, 3, 4, 5),
-                            i -> {
-                                String value = stamp(i);
-                                entered.add(value);
-                                if (i == 0 || i == 4) {
-                                    (i == 0 ? loserEntered : secondRefill).countDown();
-                                    try {
-                                        emergencyRelease.await(WAIT, SECONDS);
-                                    } catch (InterruptedException expected) {
-                                        interrupted.add(i);
-                                        Thread.currentThread().interrupt();
-                                    }
-                                } else if (i == 1) {
-                                    await(secondRefill, "first success admitted a successor");
-                                } else if (i == 2) {
-                                    await(loserEntered, "running loser entered");
-                                    throw miss;
-                                } else if (i == 3) {
-                                    return null;
-                                }
-                                return value;
-                            },
-                            options(3));
+                    .batch(options(3))
+                    .map(List.of(0, 1, 2, 3, 4, 5), i -> {
+                        String value = stamp(i);
+                        entered.add(value);
+                        if (i == 0 || i == 4) {
+                            (i == 0 ? loserEntered : secondRefill).countDown();
+                            try {
+                                emergencyRelease.await(WAIT, SECONDS);
+                            } catch (InterruptedException expected) {
+                                interrupted.add(i);
+                                Thread.currentThread().interrupt();
+                            }
+                        } else if (i == 1) {
+                            await(secondRefill, "first success admitted a successor");
+                        } else if (i == 2) {
+                            await(loserEntered, "running loser entered");
+                            throw miss;
+                        } else if (i == 3) {
+                            return null;
+                        }
+                        return value;
+                    })
+                    .raceK(2);
             returned.set(null);
             assertThat(result.termination().successful()).isTrue();
             assertThat(result.winnerIndices()).containsExactlyInAnyOrder(3, 1);

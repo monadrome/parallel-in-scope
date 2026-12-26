@@ -38,20 +38,18 @@ class C0105RejectedElementAndSkippedCombineTimingContractTest {
                 .build()) {
             rejecting.shutdown();
             BatchCombinedResult<Integer, Integer> result = runtime.par(elements)
-                    .mapAndCombine(
-                            List.of(1),
-                            value -> {
-                                callbacks.incrementAndGet();
-                                return value;
-                            },
-                            BatchOptions.timeout(name, Duration.ofSeconds(30))
-                                    .closeGrace(Duration.ofSeconds(10))
-                                    .joinPolicy(JoinPolicy.AWAIT_ALL),
-                            runtime.par(combine),
-                            values -> {
-                                callbacks.incrementAndGet();
-                                return values.get(0);
-                            });
+                    .batch(BatchOptions.timeout(name, Duration.ofSeconds(30))
+                            .closeGrace(Duration.ofSeconds(10))
+                            .joinPolicy(JoinPolicy.AWAIT_ALL))
+                    .map(List.of(1), value -> {
+                        callbacks.incrementAndGet();
+                        return value;
+                    })
+                    .combine(runtime.par(combine), values -> {
+                        callbacks.incrementAndGet();
+                        return values.get(0);
+                    })
+                    .runAll();
 
             assertEquals(0, callbacks.get());
             assertEquals(

@@ -25,9 +25,8 @@ class C0065MixedBatchFailureOrderContractTest extends RaceAndBatchFixture {
         withPar(par -> {
             CancellationException first = new CancellationException("from user function");
             IllegalStateException second = new IllegalStateException("second input");
-            TaskBatchResult<Integer> batch = par.map(
-                    Arrays.asList(0, 1, 2),
-                    x -> {
+            TaskBatchResult<Integer> batch = par.batch(options(2).joinPolicy(JoinPolicy.AWAIT_ALL))
+                    .<Integer, Integer>map(Arrays.asList(0, 1, 2), x -> {
                         if (x == 0) {
                             throw first;
                         }
@@ -35,8 +34,8 @@ class C0065MixedBatchFailureOrderContractTest extends RaceAndBatchFixture {
                             throw second;
                         }
                         return null;
-                    },
-                    options(2).joinPolicy(JoinPolicy.AWAIT_ALL));
+                    })
+                    .runAll();
 
             assertSame(first, assertThrows(CancellationException.class, batch::orThrow));
             assertSame(first, assertThrows(CancellationException.class, batch::valuesOrThrow));

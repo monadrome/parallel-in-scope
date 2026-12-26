@@ -31,10 +31,9 @@ class C0108DirectExecutorHandoffContractTest {
             try (ParRuntime runtime =
                     ParRuntime.builder().register(id, executor).defaultPar(id).build()) {
                 TaskBatchResult<String> batch = runtime.par(id)
-                        .map(
-                                List.of(3, 1, 2),
-                                value -> (executor.insideWrapper() ? "wrapped-" : "outside-") + value,
-                                BatchOptions.timeout("inline-map", BATCH_TIMEOUT));
+                        .batch(BatchOptions.timeout("inline-map", BATCH_TIMEOUT))
+                        .map(List.of(3, 1, 2), value -> (executor.insideWrapper() ? "wrapped-" : "outside-") + value)
+                        .runAll();
 
                 assertEquals(List.of("wrapped-3", "wrapped-1", "wrapped-2"), batch.valuesOrThrow());
             }

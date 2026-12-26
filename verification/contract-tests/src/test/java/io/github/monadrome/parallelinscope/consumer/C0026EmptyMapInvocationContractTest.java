@@ -28,8 +28,8 @@ class C0026EmptyMapInvocationContractTest {
             Function<Integer, Integer> mapper = ignored -> calls.incrementAndGet();
             BatchOptions options = BatchOptions.timeout("empty", Duration.ofSeconds(10));
 
-            par.map(null, mapper, options);
-            par.map(List.<Integer>of(), mapper, options);
+            par.batch(options).map(null, mapper).runAll();
+            par.batch(options).map(List.<Integer>of(), mapper).runAll();
 
             assertThat(calls.get()).isZero();
         } finally {

@@ -30,16 +30,15 @@ class C0068FailFastRefillHandoffsContractTest extends InlineHandoffFixture {
         CancellationException failure = new CancellationException("raised by mapper");
         try (ParRuntime rt = runtime(executor)) {
             TaskBatchResult<Integer> batch = rt.defaultPar()
-                    .map(
-                            INPUT,
-                            value -> {
-                                entries.add(value);
-                                if (value == 1) {
-                                    throw failure;
-                                }
-                                return value;
-                            },
-                            options("refill-failure", 1).joinPolicy(JoinPolicy.FAIL_FAST));
+                    .batch(options("refill-failure", 1).joinPolicy(JoinPolicy.FAIL_FAST))
+                    .map(INPUT, value -> {
+                        entries.add(value);
+                        if (value == 1) {
+                            throw failure;
+                        }
+                        return value;
+                    })
+                    .runAll();
 
             assertEquals(2, executor.handoffs.size());
             assertSame(caller, executor.handoffs.get(0));

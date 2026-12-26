@@ -20,7 +20,8 @@ class C0030InlineRefillProgressContractTest extends ExecutionContextFixture {
         List<Integer> indices = IntStream.range(0, 4096).boxed().collect(Collectors.toList());
         context.set(new StringBuilder("direct"));
         try (ParRuntime rt = runtime(direct, worker)) {
-            var result = rt.defaultPar().map(indices, this::stamp, options(1));
+            var result =
+                    rt.defaultPar().batch(options(1)).map(indices, this::stamp).runAll();
             assertThat(result.valuesOrThrow())
                     .containsExactlyElementsOf(
                             indices.stream().map(i -> "direct" + i).collect(Collectors.toList()));

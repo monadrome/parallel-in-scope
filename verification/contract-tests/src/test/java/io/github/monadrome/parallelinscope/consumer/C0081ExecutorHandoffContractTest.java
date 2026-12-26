@@ -87,13 +87,14 @@ class C0081ExecutorHandoffContractTest {
             assertTrue(bufferedStarted.await(5, TimeUnit.SECONDS));
 
             AtomicInteger acceptedBodies = new AtomicInteger();
-            Future<TaskBatchResult<Integer>> acceptedFuture = mapCaller.submit(() -> buffered.map(
-                    Arrays.asList(1),
-                    value -> {
-                        acceptedBodies.incrementAndGet();
-                        return value + 41;
-                    },
-                    BatchOptions.timeout("accepted", Duration.ofSeconds(5)).closeGrace(Duration.ofSeconds(1))));
+            Future<TaskBatchResult<Integer>> acceptedFuture =
+                    mapCaller.submit(() -> buffered.batch(BatchOptions.timeout("accepted", Duration.ofSeconds(5))
+                                    .closeGrace(Duration.ofSeconds(1)))
+                            .map(Arrays.asList(1), value -> {
+                                acceptedBodies.incrementAndGet();
+                                return value + 41;
+                            })
+                            .runAll());
 
             assertTrue(enqueued.await(4, TimeUnit.SECONDS));
             assertEquals(1, bufferedQueue.size());
@@ -118,15 +119,15 @@ class C0081ExecutorHandoffContractTest {
             assertTrue(rejectingStarted.await(5, TimeUnit.SECONDS));
 
             AtomicInteger rejectedBodies = new AtomicInteger();
-            TaskBatchResult<Integer> rejected = rejecting.map(
-                    Arrays.asList(1, 2, 3),
-                    value -> {
+            TaskBatchResult<Integer> rejected = rejecting
+                    .batch(BatchOptions.timeout("rejected", Duration.ofSeconds(5))
+                            .parallelism(3)
+                            .closeGrace(Duration.ofSeconds(1)))
+                    .map(Arrays.asList(1, 2, 3), value -> {
                         rejectedBodies.incrementAndGet();
                         return value;
-                    },
-                    BatchOptions.timeout("rejected", Duration.ofSeconds(5))
-                            .parallelism(3)
-                            .closeGrace(Duration.ofSeconds(1)));
+                    })
+                    .runAll();
 
             assertEquals(ScopeTermination.Kind.FAILED, rejected.termination().kind());
             assertNotNull(rejected.termination().failureCause());

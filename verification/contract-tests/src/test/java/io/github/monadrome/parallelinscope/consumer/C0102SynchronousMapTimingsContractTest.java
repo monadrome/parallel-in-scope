@@ -52,7 +52,9 @@ class C0102SynchronousMapTimingsContractTest {
             assertEquals(0.0, initial[2]);
             assertEquals(0.0, initial[3]);
 
-            TaskBatchResult<Integer> empty = par.map(Collections.<Integer>emptyList(), x -> x, options);
+            TaskBatchResult<Integer> empty = par.batch(options)
+                    .map(Collections.<Integer>emptyList(), x -> x)
+                    .runAll();
             assertTrue(empty.executionExitConfirmed());
             double[] first = timings(runtime);
             assertEquals(1.0, first[0]);
@@ -60,7 +62,9 @@ class C0102SynchronousMapTimingsContractTest {
             assertTrue(first[1] >= 0.0);
             assertTrue(first[3] >= 0.0);
 
-            TaskBatchResult<Integer> one = par.map(Collections.singletonList(7), x -> x + 1, options);
+            TaskBatchResult<Integer> one = par.batch(options)
+                    .map(Collections.singletonList(7), x -> x + 1)
+                    .runAll();
             assertTrue(one.executionExitConfirmed());
             double[] second = timings(runtime);
             assertEquals(2.0, second[0]);

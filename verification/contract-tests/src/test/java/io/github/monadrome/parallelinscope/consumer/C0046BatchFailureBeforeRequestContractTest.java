@@ -32,13 +32,13 @@ class C0046BatchFailureBeforeRequestContractTest extends WindowFixture {
                 new IllegalStateException("third"));
         List<Integer> entries = new CopyOnWriteArrayList<>();
         SettableFuture<Void> signal = SettableFuture.create();
-        Future<TaskBatchResult<Integer>> call = caller.submit(() -> par.<Integer, Integer>map(
-                List.of(0, 1, 2),
-                i -> {
-                    entries.add(i);
-                    throw failures.get(i);
-                },
-                options(3).cancelOn(signal)));
+        Future<TaskBatchResult<Integer>> call =
+                caller.submit(() -> par.batch(options(3).cancelOn(signal))
+                        .<Integer, Integer>map(List.of(0, 1, 2), i -> {
+                            entries.add(i);
+                            throw failures.get(i);
+                        })
+                        .runAll());
         Runnable firstHandoff = next(handoffs);
         next(handoffs).run();
         Runnable pending = next(handoffs);

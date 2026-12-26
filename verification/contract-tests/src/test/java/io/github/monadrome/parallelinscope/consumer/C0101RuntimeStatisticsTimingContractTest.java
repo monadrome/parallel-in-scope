@@ -34,9 +34,13 @@ class C0101RuntimeStatisticsTimingContractTest {
                 .build();
         try {
             TaskBatchResult<Integer> empty = runtime.defaultPar()
-                    .map(new ArrayList<Integer>(), value -> value, BatchOptions.timeout("timed", TIMEOUT));
+                    .batch(BatchOptions.timeout("timed", TIMEOUT))
+                    .map(new ArrayList<Integer>(), value -> value)
+                    .runAll();
             TaskBatchResult<Integer> result = runtime.defaultPar()
-                    .map(Arrays.asList(10, 20, 30), value -> value + 1, BatchOptions.timeout("timed", TIMEOUT));
+                    .batch(BatchOptions.timeout("timed", TIMEOUT))
+                    .map(Arrays.asList(10, 20, 30), value -> value + 1)
+                    .runAll();
 
             assertTrue(empty.executionExitConfirmed());
             assertTrue(result.executionExitConfirmed());

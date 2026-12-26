@@ -35,55 +35,51 @@ class C0032GroupAdmissionContextContractTest extends ExecutionContextFixture {
         try (ParRuntime rt = runtime(worker, producer)) {
             for (boolean inherit : List.of(false, true)) {
                 rt.par(INLINE)
-                        .map(
-                                List.of(1),
-                                ignored -> {
-                                    TaskKey<String> left = TaskKey.named("left");
-                                    TaskKey<String> right = TaskKey.named("right");
-                                    TaskKey<String> existing = TaskKey.named("source");
-                                    TaskKey<String> total = TaskKey.named("total");
-                                    SettableFuture<String> source = SettableFuture.create();
-                                    context.set(new StringBuilder("producer"));
-                                    producer.execute(() -> source.set(stamp(0)));
-                                    int before = submissions.get();
-                                    context.set(new StringBuilder("declared"));
-                                    GroupStart start =
-                                            inherit ? rt.groupInheriting("group") : rt.group("group", BUDGET);
-                                    GroupStep members = start.par(left, rt.defaultPar(), () -> stamp(1))
-                                            .par(right, rt.defaultPar(), () -> stamp(2))
-                                            .adopt(existing, rt.par(OTHER), source);
-                                    AtomicInteger calls = new AtomicInteger();
-                                    Combiner<GroupValues, String> finish = values -> {
-                                        calls.incrementAndGet();
-                                        return values.valueOf(left)
-                                                + values.valueOf(right)
-                                                + values.valueOf(existing)
-                                                + stamp(3);
-                                    };
-                                    CombinedGroupStep<String> draft = inherit
-                                            ? members.combineValues(total, rt.par(INLINE), finish)
-                                            : members.combine(total, rt.par(INLINE), finish);
-                                    context.set(new StringBuilder("run"));
-                                    TaskGroupResult<String> result = draft.runAll();
-                                    assertThat(result.terminalValueOrThrow()).isEqualTo("run1run2producer0run3");
-                                    assertThat(result.resultOf(total)
-                                                    .termination()
-                                                    .value())
-                                            .isEqualTo(result.terminalValueOrThrow());
-                                    assertThat(calls.get()).isEqualTo(1);
-                                    assertThat(submissions.get()).isEqualTo(before);
-                                    assertThat(context.get().toString()).isEqualTo("run");
-                                    assertThat(result.executionExitConfirmed()).isTrue();
-                                    assertThat(result.members()).containsOnlyKeys("left", "right", "source");
-                                    result.members().forEach((name, exit) -> {
-                                        assertThat(exit.taskName()).isEqualTo(name);
-                                        assertThat(exit.successful()).isTrue();
-                                    });
-                                    assertThat(result.terminal().taskName()).isEqualTo("total");
-                                    assertThat(result.terminal().successful()).isTrue();
-                                    return true;
-                                },
-                                options(1))
+                        .batch(options(1))
+                        .map(List.of(1), ignored -> {
+                            TaskKey<String> left = TaskKey.named("left");
+                            TaskKey<String> right = TaskKey.named("right");
+                            TaskKey<String> existing = TaskKey.named("source");
+                            TaskKey<String> total = TaskKey.named("total");
+                            SettableFuture<String> source = SettableFuture.create();
+                            context.set(new StringBuilder("producer"));
+                            producer.execute(() -> source.set(stamp(0)));
+                            int before = submissions.get();
+                            context.set(new StringBuilder("declared"));
+                            GroupStart start = inherit ? rt.groupInheriting("group") : rt.group("group", BUDGET);
+                            GroupStep members = start.par(left, rt.defaultPar(), () -> stamp(1))
+                                    .par(right, rt.defaultPar(), () -> stamp(2))
+                                    .adopt(existing, rt.par(OTHER), source);
+                            AtomicInteger calls = new AtomicInteger();
+                            Combiner<GroupValues, String> finish = values -> {
+                                calls.incrementAndGet();
+                                return values.valueOf(left)
+                                        + values.valueOf(right)
+                                        + values.valueOf(existing)
+                                        + stamp(3);
+                            };
+                            CombinedGroupStep<String> draft = inherit
+                                    ? members.combineValues(total, rt.par(INLINE), finish)
+                                    : members.combine(total, rt.par(INLINE), finish);
+                            context.set(new StringBuilder("run"));
+                            TaskGroupResult<String> result = draft.runAll();
+                            assertThat(result.terminalValueOrThrow()).isEqualTo("run1run2producer0run3");
+                            assertThat(result.resultOf(total).termination().value())
+                                    .isEqualTo(result.terminalValueOrThrow());
+                            assertThat(calls.get()).isEqualTo(1);
+                            assertThat(submissions.get()).isEqualTo(before);
+                            assertThat(context.get().toString()).isEqualTo("run");
+                            assertThat(result.executionExitConfirmed()).isTrue();
+                            assertThat(result.members()).containsOnlyKeys("left", "right", "source");
+                            result.members().forEach((name, exit) -> {
+                                assertThat(exit.taskName()).isEqualTo(name);
+                                assertThat(exit.successful()).isTrue();
+                            });
+                            assertThat(result.terminal().taskName()).isEqualTo("total");
+                            assertThat(result.terminal().successful()).isTrue();
+                            return true;
+                        })
+                        .runAll()
                         .orThrow();
             }
         }

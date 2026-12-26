@@ -18,8 +18,8 @@ class C0059QuorumLateDispatchContractTest extends StoppedBatchFixture {
     @Test
     void winningRacePreventsQueuedAndUnsubmittedLosers() throws Exception {
         exercise(2, par -> {
-            Future<BatchRaceResult<Integer>> call =
-                    submit(() -> par.raceK(1, INPUT, i -> mapValue(i, false), options(2)));
+            Future<BatchRaceResult<Integer>> call = submit(() ->
+                    par.batch(options(2)).map(INPUT, i -> mapValue(i, false)).raceK(1));
             Runnable queued = executor.takeAccepted();
             finish(dispatch(executor.takeAccepted()));
             BatchRaceResult<Integer> race = finish(call);

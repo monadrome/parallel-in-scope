@@ -11,7 +11,7 @@ class C0119RaceSnapshotGrowthContractTest extends BatchSnapshotFixture {
     @Test
     void snap11RaceChoosesFromLargerCopy() {
         var input = changing(List.of(1, 2), List.of(5, 4, 6));
-        var result = par.raceK(2, input, this::map, options);
+        var result = par.batch(options).map(input, this::map).raceK(2);
         assertThat(result.winnerValuesOrThrow())
                 .hasSize(2)
                 .doesNotHaveDuplicates()

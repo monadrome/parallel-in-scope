@@ -52,12 +52,10 @@ class C0050IndependentPreparedCopiesContractTest extends WindowFixture {
                     }
                     sameObservation(result.terminalResult(), result.terminal());
                 } else {
-                    BatchCombinedResult<String, String> result = par.mapAndCombine(
-                            List.of(1, 2),
-                            i -> readAndChange(carrier, "element" + i),
-                            options(1),
-                            par,
-                            v -> readAndChange(carrier, "terminal"));
+                    BatchCombinedResult<String, String> result = par.batch(options(1))
+                            .map(List.of(1, 2), i -> readAndChange(carrier, "element" + i))
+                            .combine(par, v -> readAndChange(carrier, "terminal"))
+                            .runAll();
                     assertEquals(
                             List.of("prepared", "prepared"),
                             result.batchResult().valuesOrThrow());

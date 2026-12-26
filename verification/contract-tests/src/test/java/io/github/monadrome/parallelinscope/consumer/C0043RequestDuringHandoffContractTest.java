@@ -27,8 +27,9 @@ class C0043RequestDuringHandoffContractTest extends WindowFixture {
                     command.run();
                 }))
                 .defaultPar();
-        TaskBatchResult<Integer> result = par.map(
-                List.of(0, 1, 2), i -> starts.incrementAndGet(), options(1).cancelOn(signal));
+        TaskBatchResult<Integer> result = par.batch(options(1).cancelOn(signal))
+                .map(List.of(0, 1, 2), i -> starts.incrementAndGet())
+                .runAll();
         assertEquals(1, attempts.get());
         assertEquals(0, starts.get());
         cancelled(result.termination(), CANCELLED_BY_CALLER);

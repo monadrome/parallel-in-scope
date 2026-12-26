@@ -38,13 +38,13 @@ class C0130MigratedRejectionDiagnosticsContractTest {
                             parent,
                             par,
                             TaskOptions.inheritTimeout(),
-                            () -> par.map(
-                                    Collections.singletonList(7),
-                                    value -> {
+                            () -> par.batch(BatchOptions.inheritTimeout("nested")
+                                            .closeGrace(Duration.ofSeconds(10)))
+                                    .map(Collections.singletonList(7), value -> {
                                         childEntries.incrementAndGet();
                                         return value + 1;
-                                    },
-                                    BatchOptions.inheritTimeout("nested").closeGrace(Duration.ofSeconds(10))))
+                                    })
+                                    .runAll())
                     .runAll();
 
             assertEquals(ScopeTermination.Kind.SUCCESS, group.termination().kind());

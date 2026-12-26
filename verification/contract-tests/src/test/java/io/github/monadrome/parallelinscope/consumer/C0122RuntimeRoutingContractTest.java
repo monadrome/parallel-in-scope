@@ -33,7 +33,9 @@ class C0122RuntimeRoutingContractTest extends RuntimeLookupFixture {
 
     private static Thread mappedWorker(Par entry) {
         BatchOptions options = BatchOptions.timeout("lookup", Duration.ofSeconds(10));
-        return entry.map(List.of(1), item -> Thread.currentThread(), options)
+        return entry.batch(options)
+                .map(List.of(1), item -> Thread.currentThread())
+                .runAll()
                 .valuesOrThrow()
                 .get(0);
     }

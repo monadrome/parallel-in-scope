@@ -70,7 +70,7 @@ abstract class BatchRejectionFixture {
         ParId id = ParId.of("release-check");
         try (ParRuntime runtime =
                 ParRuntime.builder().register(id, executor).defaultPar(id).build()) {
-            return runtime.defaultPar().map(INPUT, mapper, options);
+            return runtime.defaultPar().batch(options).map(INPUT, mapper).runAll();
         } finally {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS), "Test executor did not terminate");

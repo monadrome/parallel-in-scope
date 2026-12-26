@@ -44,14 +44,13 @@ class C0007SnapshotUnexitedSignalContractTest {
         CountDownLatch exit = new CountDownLatch(1);
         AtomicReference<TaskBatchResult<Integer>> resultRef = new AtomicReference<>();
         try {
-            Thread runner = new Thread(() -> resultRef.set(par.map(
-                    List.of(1),
-                    x -> {
+            Thread runner = new Thread(() -> resultRef.set(par.batch(BatchOptions.timeout("b", Duration.ofMillis(200)))
+                    .map(List.of(1), x -> {
                         entered.countDown();
                         ignoreInterruptionUntil(exit);
                         return x;
-                    },
-                    BatchOptions.timeout("b", Duration.ofMillis(200)))));
+                    })
+                    .runAll()));
             runner.start();
             assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
             runner.join(10_000);

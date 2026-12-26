@@ -46,19 +46,17 @@ class C0019NullableCombinedReadContractTest {
     void successfulBatchAndCombineRetainNullsOrderAndReaderInterrupt() throws Exception {
         AtomicInteger maps = new AtomicInteger();
         AtomicInteger combines = new AtomicInteger();
-        BatchCombinedResult<String, String> result = par.mapAndCombine(
-                List.of("a", "b", "c"),
-                s -> {
+        BatchCombinedResult<String, String> result = par.batch(options)
+                .map(List.of("a", "b", "c"), s -> {
                     maps.incrementAndGet();
                     return s.equals("b") ? s : null;
-                },
-                options,
-                par,
-                values -> {
+                })
+                .<String>combine(par, values -> {
                     combines.incrementAndGet();
                     assertThat(values).containsExactly(null, "b", null);
                     return null;
-                });
+                })
+                .runAll();
         TaskBatchResult<String> batch = result.batchResult();
         Thread.currentThread().interrupt();
         try {

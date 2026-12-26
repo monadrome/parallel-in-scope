@@ -47,27 +47,27 @@ class C0009PerScopePolicyContractTest {
 
             AtomicInteger nestedSecondRan = new AtomicInteger();
             AtomicReference<TaskBatchResult<String>> nestedRef = new AtomicReference<>();
-            TaskBatchResult<String> outerAwaitAll = par.map(
-                    List.of(0, 1),
-                    outerElement -> {
+            TaskBatchResult<String> outerAwaitAll = par.batch(
+                            BatchOptions.timeout("CONTRACT-TDD-018-outer", Duration.ofSeconds(30))
+                                    .joinPolicy(JoinPolicy.AWAIT_ALL))
+                    .map(List.of(0, 1), outerElement -> {
                         if (outerElement == 0) {
-                            nestedRef.set(par.map(
-                                    List.of("a", "b"),
-                                    innerElement -> {
+                            nestedRef.set(par.batch(
+                                            BatchOptions.timeout("CONTRACT-TDD-018-inner", Duration.ofSeconds(30))
+                                                    .parallelism(1))
+                                    .map(List.of("a", "b"), innerElement -> {
                                         if (innerElement.equals("a")) {
                                             throw new IllegalStateException("CONTRACT-TDD-018-inner");
                                         }
                                         nestedSecondRan.incrementAndGet();
                                         return "b-value";
-                                    },
-                                    BatchOptions.timeout("CONTRACT-TDD-018-inner", Duration.ofSeconds(30))
-                                            .parallelism(1)));
+                                    })
+                                    .runAll());
                             return "outer-0";
                         }
                         return "outer-1";
-                    },
-                    BatchOptions.timeout("CONTRACT-TDD-018-outer", Duration.ofSeconds(30))
-                            .joinPolicy(JoinPolicy.AWAIT_ALL));
+                    })
+                    .runAll();
 
             TaskBatchResult<String> nested = nestedRef.get();
             assertThat(nested).isNotNull();
@@ -83,25 +83,25 @@ class C0009PerScopePolicyContractTest {
             assertThat(outerAwaitAll.results().get(1).termination().kind()).isEqualTo(TaskTermination.Kind.SUCCESS);
 
             AtomicReference<TaskBatchResult<String>> nestedAwaitAllRef = new AtomicReference<>();
-            TaskBatchResult<String> outerFailFast = par.map(
-                    List.of(0, 1),
-                    outerElement -> {
+            TaskBatchResult<String> outerFailFast = par.batch(
+                            BatchOptions.timeout("CONTRACT-TDD-018-outer-failfast", Duration.ofSeconds(30)))
+                    .map(List.of(0, 1), outerElement -> {
                         if (outerElement == 0) {
-                            nestedAwaitAllRef.set(par.map(
-                                    List.of("a", "b"),
-                                    innerElement -> {
+                            nestedAwaitAllRef.set(par.batch(
+                                            BatchOptions.timeout("CONTRACT-TDD-018-inner-await", Duration.ofSeconds(30))
+                                                    .joinPolicy(JoinPolicy.AWAIT_ALL))
+                                    .map(List.of("a", "b"), innerElement -> {
                                         if (innerElement.equals("a")) {
                                             throw new IllegalStateException("CONTRACT-TDD-018-inner-await");
                                         }
                                         return "b-value";
-                                    },
-                                    BatchOptions.timeout("CONTRACT-TDD-018-inner-await", Duration.ofSeconds(30))
-                                            .joinPolicy(JoinPolicy.AWAIT_ALL)));
+                                    })
+                                    .runAll());
                             return "outer-0";
                         }
                         return "outer-1";
-                    },
-                    BatchOptions.timeout("CONTRACT-TDD-018-outer-failfast", Duration.ofSeconds(30)));
+                    })
+                    .runAll();
 
             TaskBatchResult<String> nestedAwaitAll = nestedAwaitAllRef.get();
             assertThat(nestedAwaitAll).isNotNull();

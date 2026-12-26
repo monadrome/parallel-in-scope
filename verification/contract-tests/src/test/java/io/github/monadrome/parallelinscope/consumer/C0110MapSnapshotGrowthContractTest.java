@@ -30,7 +30,7 @@ class C0110MapSnapshotGrowthContractTest extends BatchSnapshotFixture {
         Object a = new Object();
         Object b = new Object();
         var input = changing(List.of(a), List.of(), List.of(b, a, b));
-        var result = par.map(input, value -> value, options);
+        var result = par.batch(options).map(input, value -> value).runAll();
         assertThat(result.valuesOrThrow()).containsExactly(b, a, b);
     }
 }
@@ -111,7 +111,7 @@ abstract class BatchSnapshotFixture {
     }
 
     void assertEmptyMap(Collection<Integer> input) {
-        var result = par.map(input, this::map, options);
+        var result = par.batch(options).map(input, this::map).runAll();
         assertThat(result.termination().successful()).isTrue();
         assertThat(result.valuesOrThrow()).isEmpty();
         assertSkipped();

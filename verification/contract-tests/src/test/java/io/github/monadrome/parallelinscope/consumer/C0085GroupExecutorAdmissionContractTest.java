@@ -69,28 +69,30 @@ class C0085GroupExecutorAdmissionContractTest {
             TaskKey<String> combineKey = TaskKey.named("combine");
             AtomicBoolean combineRan = new AtomicBoolean();
 
-            Future<TaskBatchResult<TaskGroupResult<String>>> call = observation.submit(() -> callerPar.map(
-                    Collections.singletonList("outer"),
-                    ignored -> runtime.group("atomic", TIMEOUT)
-                            .joinPolicy(JoinPolicy.AWAIT_ALL)
-                            .par(failedKey, failedPar, () -> {
-                                membersStarted.countDown();
-                                await(releaseMembers);
-                                throw new IllegalStateException("boom");
-                            })
-                            .par(successfulKey, successfulPar, () -> {
-                                membersStarted.countDown();
-                                await(releaseMembers);
-                                return "ok";
-                            })
-                            .adopt(attributedKey, producerPar, Futures.immediateFuture("ready"))
-                            .adopt(unattributedKey, Futures.immediateFuture("plain"))
-                            .combine(combineKey, combinePar, values -> {
-                                combineRan.set(true);
-                                return "combined";
-                            })
-                            .runAll(),
-                    options("outer")));
+            Future<TaskBatchResult<TaskGroupResult<String>>> call = observation.submit(() -> callerPar
+                    .batch(options("outer"))
+                    .map(
+                            Collections.singletonList("outer"),
+                            ignored -> runtime.group("atomic", TIMEOUT)
+                                    .joinPolicy(JoinPolicy.AWAIT_ALL)
+                                    .par(failedKey, failedPar, () -> {
+                                        membersStarted.countDown();
+                                        await(releaseMembers);
+                                        throw new IllegalStateException("boom");
+                                    })
+                                    .par(successfulKey, successfulPar, () -> {
+                                        membersStarted.countDown();
+                                        await(releaseMembers);
+                                        return "ok";
+                                    })
+                                    .adopt(attributedKey, producerPar, Futures.immediateFuture("ready"))
+                                    .adopt(unattributedKey, Futures.immediateFuture("plain"))
+                                    .combine(combineKey, combinePar, values -> {
+                                        combineRan.set(true);
+                                        return "combined";
+                                    })
+                                    .runAll())
+                    .runAll());
 
             ExecutorDependencyReport during;
             try {

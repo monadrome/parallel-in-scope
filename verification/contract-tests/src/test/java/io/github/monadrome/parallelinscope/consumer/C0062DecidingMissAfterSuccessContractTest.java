@@ -28,18 +28,16 @@ class C0062DecidingMissAfterSuccessContractTest extends RaceAndBatchFixture {
             AtomicReference<Integer> firstPosition = new AtomicReference<>();
             RuntimeException firstMiss = new IllegalStateException("first miss");
             RuntimeException decidingMiss = new IllegalArgumentException("deciding miss");
-            BatchRaceResult<Integer> race = par.raceK(
-                    3,
-                    Arrays.asList(0, 1, 2, 3),
-                    pos -> {
+            BatchRaceResult<Integer> race = par.batch(options(1))
+                    .map(Arrays.asList(0, 1, 2, 3), pos -> {
                         int turn = invocation.getAndIncrement();
                         if (turn == 0) {
                             firstPosition.set(pos);
                             return pos;
                         }
                         throw turn == 1 ? firstMiss : decidingMiss;
-                    },
-                    options(1));
+                    })
+                    .raceK(3);
 
             assertEquals(ScopeTermination.Kind.FAILED, race.termination().kind());
             assertSame(decidingMiss, race.termination().failureCause().cause());

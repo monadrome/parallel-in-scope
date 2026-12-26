@@ -105,8 +105,8 @@ abstract class SingleRefusalFixture {
             BatchOptions options = BatchOptions.timeout("batch", Duration.ofHours(1))
                     .parallelism(1)
                     .joinPolicy(policy);
-            Future<TaskBatchResult<Integer>> call =
-                    caller.submit(() -> runtime.defaultPar().map(inputs, mapper, options));
+            Future<TaskBatchResult<Integer>> call = caller.submit(() ->
+                    runtime.defaultPar().batch(options).map(inputs, mapper).runAll());
             try {
                 return call.get(WAIT_SECONDS, TimeUnit.SECONDS);
             } finally {

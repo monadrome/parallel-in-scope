@@ -63,12 +63,15 @@ abstract class DependencyReportFixture {
     }
 
     static void admit(Par caller, Par target) {
-        List<Integer> values = caller.map(
+        List<Integer> values = caller.batch(OUTER)
+                .map(
                         ONE,
-                        value -> target.map(ONE, input -> input, INNER)
+                        value -> target.batch(INNER)
+                                .map(ONE, input -> input)
+                                .runAll()
                                 .valuesOrThrow()
-                                .get(0),
-                        OUTER)
+                                .get(0))
+                .runAll()
                 .valuesOrThrow();
         assertEquals(ONE, values);
     }
