@@ -22,11 +22,11 @@ import org.junit.jupiter.api.Test;
 class ScopeLocalOrderTest {
     private static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
     private static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
-    private static final ScopeLocal<String> CURRENCY = ScopeLocal.create();
+    private static final ScopeLocal<String> CURRENCY = ScopeLocal.named("currency");
 
     // 保存键即可。每次执行都从当前订单取链路号。
-    private static final TaskOptions AUDIT_INPUTS = TaskOptions.inheritTimeout().selectInputs(TRACE);
-    private static final TaskOptions STATS_INPUTS = TaskOptions.inheritTimeout().without(TENANT);
+    private static final TaskOptions AUDIT_INPUTS = TaskOptions.inheritTimeout().inheritOnly(TRACE);
+    private static final TaskOptions STATS_INPUTS = TaskOptions.inheritTimeout().inheritExcept(TENANT);
 
     private static final TaskKey<List<String>> PRICES = TaskKey.named("prices");
     private static final TaskKey<String> AUDIT = TaskKey.named("audit");
@@ -53,11 +53,11 @@ class ScopeLocalOrderTest {
                     .with(CURRENCY, "USD");
 
             TaskGroupResult<String> checkout = forRequest(runtime.group("checkout", Duration.ofSeconds(5)), request)
-                    .where(TRACE, "r42")
+                    .binding(TRACE, "r42")
                     .par(
                             PRICES,
                             order,
-                            TaskOptions.inheritTimeout().where(CURRENCY, "CNY"),
+                            TaskOptions.inheritTimeout().binding(CURRENCY, "CNY"),
                             () -> quote.batchInheriting("lines")
                                     .map(Arrays.asList(12, 30), ScopeLocalOrderTest::price)
                                     .runAll()
@@ -67,7 +67,7 @@ class ScopeLocalOrderTest {
                     .par(
                             ARCHIVE,
                             order,
-                            TaskOptions.inheritTimeout().context(request.without(TENANT)),
+                            TaskOptions.inheritTimeout().baseContext(request.without(TENANT)),
                             ScopeLocalOrderTest::visibleInputs)
                     .combine(
                             RECEIPT,
@@ -86,14 +86,14 @@ class ScopeLocalOrderTest {
             System.out.println("stats    " + stats);
             System.out.println("archive  " + archive);
             System.out.println("receipt  " + receipt);
-            System.out.println("caller   " + TENANT.orElse("-"));
+            System.out.println("caller   " + TENANT.find().orElse("-"));
 
             assertThat(prices).containsExactly("shop-A CNY 12", "shop-A CNY 30");
             assertThat(audit).isEqualTo("r42 currency=- tenant=-");
             assertThat(stats).isEqualTo("r42 currency=USD tenant=-");
             assertThat(archive).isEqualTo("incoming currency=USD tenant=-");
             assertThat(receipt).isEqualTo("shop-A USD r42 lines=2");
-            assertThat(TENANT.bound()).isFalse();
+            assertThat(TENANT.find()).isEmpty();
         } finally {
             orders.shutdownNow();
             quotes.shutdownNow();
@@ -101,11 +101,11 @@ class ScopeLocalOrderTest {
     }
 
     private static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
-        return start.context(request).closeGrace(Duration.ofMillis(50));
+        return start.baseContext(request).closeGrace(Duration.ofMillis(50));
     }
 
     private static String visibleInputs() {
-        return TRACE.get() + " currency=" + CURRENCY.orElse("-") + " tenant=" + TENANT.orElse("-");
+        return TRACE.get() + " currency=" + CURRENCY.find().orElse("-") + " tenant=" + TENANT.find().orElse("-");
     }
 
     private static String price(int amount) {

@@ -43,12 +43,14 @@ Check that the resolved 0.7.0 snapshot exposes `ScopeLocal` and the methods you 
 ```java
 static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
 static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
-static final TaskOptions AUDIT = TaskOptions.inheritTimeout().selectInputs(TRACE);
+static final TaskOptions AUDIT = TaskOptions.inheritTimeout().inheritOnly(TRACE);
 ```
 
-Use `where(TRACE, id)` on the group or batch before declaring work. Read `TRACE.get()` inside the task. A member using `AUDIT` sees only the group's trace at execution. The combine starts from the group independently. Batch elements and their combine share one set of inputs.
+Use `binding(TRACE, id)` on the group or batch before declaring work. Read `TRACE.get()` for a required trace or `TRACE.find().orElse("-")` for a missing trace. A member using `AUDIT` inherits only the group's trace. The combine starts from the group independently. Batch elements and their combine share one set of inputs.
 
-Use `without(TENANT)` only when inheriting **all other** inputs, including future keys, is appropriate. For callbacks that must see the registering task's trace, save `ScopeContext.current().select(TRACE)` there and read the saved snapshot explicitly. Scope inputs do not control TTL or rebind an adopted producer. See `docs/en/user-guide.md#scope-inputs`.
+Choose one source on a start, `BatchOptions` or `TaskOptions`. The last choice wins. Use `inheritAll()` (default), `inheritNone()`, `inheritOnly(TRACE)`, `inheritExcept(TENANT)` (includes future keys) or `baseContext(saved)`. None clears explicit bindings. To keep the registering task's trace in a callback, save `ScopeContext.current().select(TRACE)` there and read the snapshot explicitly.
+
+Bindings normally survive through task cleanup. A group or batch can opt into `revokeBindingsOnClose()` to block subsequent reads of its own bindings after bounded cleanup. Both `get()` and `find()` then throw `IllegalStateException`, even for descendants that inherited them. Earlier snapshots retain their values. Scope inputs do not control TTL or rebind an adopted producer. See `docs/en/user-guide.md#scope-inputs`.
 
 ## Keep individual outcomes <a id="outcomes"></a>
 

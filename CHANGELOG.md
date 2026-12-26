@@ -4,21 +4,16 @@
 
 ### Added
 
-- Identify unbound reads with `ScopeLocal.named("trace")` and use
-  `snapshot.orElse(TRACE, fallback)` to read an explicit snapshot with a default.
-- Omit a single input with `without(TENANT)` on group and batch starts, `TaskOptions`
-  and `BatchOptions`. This removes any override and hides the parent value while
-  preserving other inputs, including keys added to the parent later.
-- Use `selectInputs(TRACE)` to keep the trace from the scope that admits a task.
-  The same declaration can serve different requests without keeping their values.
-- Share request configuration between a group and a batch through `ScopeStart<S>`.
-  The returned stage keeps its own declaration methods.
-- Declare group inputs before the first member with `GroupStart.where` or `context`.
-  Override one member or the final combine with `TaskOptions`. An adopted future
-  keeps its original execution environment.
-- Bind typed application inputs with `where` and `context` on `BatchStart` or
-  `BatchOptions`. Read them through `ScopeLocal` or keep a
-  `ScopeContext` snapshot. Existing TTL propagation is unchanged.
+- Bind typed inputs to a batch or group with `binding(TRACE, id)` on `ScopeStart<S>`
+  before declaring work. Use `BatchOptions` for reusable batch settings and `TaskOptions`
+  for a group member or combine. Read the same `ScopeLocal.named("trace")` key with
+  `get()` or `find()`. An adopted producer keeps its original execution environment.
+  TTL propagation is unchanged.
+- By default bindings stay available through user cleanup. On a group or batch start
+  or `BatchOptions`, `revokeBindingsOnClose()` revokes that run's own bindings after
+  bounded cleanup, before the terminal call returns or throws. Both reads then throw
+  `IllegalStateException`, including in tasks that inherited the binding. Earlier
+  `ScopeContext.current()` snapshots remain readable. A new snapshot omits revoked keys.
 - The [standalone E2E project](e2e/README.en.md) checks HTTP responses and Prometheus
   counters for successful batches, mixed downstream outcomes and a winning race.
 - Enable cumulative scope and task outcomes with `ParRuntime.builder().recordStats()`.
@@ -81,6 +76,31 @@
   An empty snapshot now follows the same rules as an initially empty collection.
 
 ### Breaking changes
+
+- If you tried scope inputs in an earlier 0.7.0 development snapshot, update calls
+  and method references on starts and options, then recompile. Names make missing
+  inputs identifiable. `find()` lets a caller read an optional value once, avoiding
+  a separate presence check that could race with revocation.
+
+  | Earlier snapshot | Replacement |
+  |---|---|
+  | `ScopeLocal.create()` | `ScopeLocal.named("tenant")` with a nonblank diagnostic name. Share the key object. |
+  | `key.bound()`, `key.orElse(value)` | `key.find().isPresent()`, `key.find().orElse(value)` |
+  | `where(key, value)` | `binding(key, value)` |
+  | `selectInputs(TRACE)`, `selectInputs()` | `inheritOnly(TRACE)`, `inheritNone()` |
+  | `without(TENANT)` on a start or options | `inheritExcept(TENANT)` |
+  | `context(saved)` | `baseContext(saved)` |
+
+  Review chains before renaming. Only the last inheritance choice applies, including
+  `inheritAll()` (the default) and `baseContext`. Combine repeated exclusions into
+  `inheritExcept(A, B)` or compute a single allowlist. Filter saved data directly
+  with `baseContext(saved.without(TENANT))`. The snapshot API keeps `without`,
+  `select` and `orElse`.
+
+  Changing the source can no longer silently erase explicit inputs. The last
+  `binding` per key always wins, even when declared first. To migrate
+  `where(TENANT, value).without(TENANT)`, remove the explicit binding and use
+  `inheritExcept(TENANT)` alone. For a complete reset, start with fresh settings.
 
 - Recompile clients built against 0.6.0 or earlier development snapshots that call
   `GroupStart.closeGrace`, `GroupStart.cancelOn` or `GroupStart.joinPolicy`. These methods

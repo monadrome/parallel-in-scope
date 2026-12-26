@@ -99,6 +99,7 @@ final class TaskGroup<R> implements AutoCloseable {
     private final CancellationToken groupToken;
     private final ExecutionExitTracker executionExit;
     private final @Nullable Duration closeGrace;
+    private final BindingLifetime bindingLifetime;
 
     /** Convergence barrier: incremented exactly once per completed task (member or combine). */
     private final AtomicInteger completedTasks = new AtomicInteger();
@@ -127,7 +128,9 @@ final class TaskGroup<R> implements AutoCloseable {
             @Nullable MemberState terminal,
             ExecutionExitTracker executionExit,
             @Nullable Duration closeGrace,
-            JoinPolicy joinPolicy) {
+            JoinPolicy joinPolicy,
+            BindingLifetime bindingLifetime) {
+        this.bindingLifetime = bindingLifetime;
         this.groupName = groupName;
         this.joinPolicy = joinPolicy;
         this.startTimeNanos = startTimeNanos;
@@ -220,24 +223,28 @@ final class TaskGroup<R> implements AutoCloseable {
 
     /** Finishes this group and optionally measures its existing cleanup wait on the caller. */
     TaskGroupResult<R> finishWithTiming(@Nullable ScopeTiming timing) {
-        TaskGroupReport report;
         try {
-            report = com.google.common.base.Verify.verifyNotNull(Uninterruptibles.getUninterruptibly(completion));
-        } catch (ExecutionException impossible) {
-            throw new AssertionError("group completion cannot fail", impossible);
-        }
-        long start = System.nanoTime();
-        long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken);
-        ExecutionExitTracker.awaitSettledUninterruptibly(
-                executionExit.executionExit(), budget, start, "execution-exit signal");
-        for (MemberState member : membersAndTerminal) {
+            TaskGroupReport report;
+            try {
+                report = com.google.common.base.Verify.verifyNotNull(Uninterruptibles.getUninterruptibly(completion));
+            } catch (ExecutionException impossible) {
+                throw new AssertionError("group completion cannot fail", impossible);
+            }
+            long start = System.nanoTime();
+            long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken);
             ExecutionExitTracker.awaitSettledUninterruptibly(
-                    member.view.observationView(), budget, start, "member observation signal");
+                    executionExit.executionExit(), budget, start, "execution-exit signal");
+            for (MemberState member : membersAndTerminal) {
+                ExecutionExitTracker.awaitSettledUninterruptibly(
+                        member.view.observationView(), budget, start, "member observation signal");
+            }
+            if (timing != null) {
+                timing.cleanupFinished(start);
+            }
+            return ScopeTiming.frozen(timing, freezeResults(report));
+        } finally {
+            bindingLifetime.close();
         }
-        if (timing != null) {
-            timing.cleanupFinished(start);
-        }
-        return ScopeTiming.frozen(timing, freezeResults(report));
     }
 
     /** Assembles the caller's snapshot after cleanup, sampling only observations already published. */
@@ -431,6 +438,7 @@ final class TaskGroup<R> implements AutoCloseable {
                 },
                 executionExit,
                 ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken));
+        bindingLifetime.close();
     }
 
     /**
@@ -542,10 +550,12 @@ final class TaskGroup<R> implements AutoCloseable {
                         : structuralParent.cancellationToken().timeoutScheduler());
         ExecutionExitTracker executionExit =
                 ExecutionExitTracker.create(definition.members().size() + (definition.combineSlot() == null ? 0 : 1));
+        BindingLifetime bindingLifetime = definition.openBindings();
         PreparationContext preparation = new PreparationContext(
                 payloads,
                 structuralParent,
-                definition.resolveContext(),
+                definition.resolveContext(bindingLifetime),
+                bindingLifetime,
                 groupToken,
                 groupDeadline,
                 deadlineNow,
@@ -572,7 +582,8 @@ final class TaskGroup<R> implements AutoCloseable {
                     terminal,
                     executionExit,
                     definition.closeGrace(),
-                    definition.joinPolicy());
+                    definition.joinPolicy(),
+                    bindingLifetime);
             if (structuralParent != null) {
                 env.executorDependencies()
                         .record(structuralParent.executor(), group.membersAndTerminal.size(), group::targetAt);
@@ -593,7 +604,8 @@ final class TaskGroup<R> implements AutoCloseable {
     private static final class PreparationContext {
         private final RunBindings payloads;
         private final @Nullable MultiTaskContext structuralParent;
-        private final ScopeContext groupContext;
+        private final ActiveBindings groupContext;
+        private final BindingLifetime bindingLifetime;
         private final CancellationToken groupToken;
         private final long groupDeadline;
         private final long deadlineNow;
@@ -603,7 +615,8 @@ final class TaskGroup<R> implements AutoCloseable {
         private PreparationContext(
                 RunBindings payloads,
                 @Nullable MultiTaskContext structuralParent,
-                ScopeContext groupContext,
+                ActiveBindings groupContext,
+                BindingLifetime bindingLifetime,
                 CancellationToken groupToken,
                 long groupDeadline,
                 long deadlineNow,
@@ -612,6 +625,7 @@ final class TaskGroup<R> implements AutoCloseable {
             this.payloads = payloads;
             this.structuralParent = structuralParent;
             this.groupContext = groupContext;
+            this.bindingLifetime = bindingLifetime;
             this.groupToken = groupToken;
             this.groupDeadline = groupDeadline;
             this.deadlineNow = deadlineNow;
@@ -650,8 +664,8 @@ final class TaskGroup<R> implements AutoCloseable {
             Par runPar = slot.runPar();
             TaskExecutionContext taskContext = taskContext(unit);
             Callable<Object> taskCode = payloads.takeCallable(index);
-            ExecutionPhaseHintFuture<Object> future =
-                    TaskSubmissions.prepare(taskContext, slot.options.resolveContext(groupContext), taskCode);
+            ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(
+                    taskContext, slot.options.resolveContext(groupContext, bindingLifetime), taskCode);
             return MemberState.prepared(
                     slot.key, taskContext, future, runPar.executorRuntime().submissionExecutor());
         }
@@ -664,8 +678,8 @@ final class TaskGroup<R> implements AutoCloseable {
             TaskExecutionContext taskContext = taskContext(unit);
             Combiner<Object, Object> combiner = castCombiner(payloads.takeCombiner());
             Callable<Object> taskCode = () -> assembleTerminal(combiner, states);
-            ExecutionPhaseHintFuture<Object> future =
-                    TaskSubmissions.prepare(taskContext, combineSlot.options.resolveContext(groupContext), taskCode);
+            ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(
+                    taskContext, combineSlot.options.resolveContext(groupContext, bindingLifetime), taskCode);
             if (par.executorRuntime().threadPoolBacked()) {
                 future.forbidInlineExecution();
             }
@@ -811,11 +825,16 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     void submitPrepared() {
-        for (MemberState member : orderedMembers) {
-            member.submit();
-        }
-        if (terminal != null && memberStates.isEmpty()) {
-            submitTerminalOnce();
+        try {
+            for (MemberState member : orderedMembers) {
+                member.submit();
+            }
+            if (terminal != null && memberStates.isEmpty()) {
+                submitTerminalOnce();
+            }
+        } catch (Throwable failure) {
+            bindingLifetime.close();
+            throw failure;
         }
     }
 

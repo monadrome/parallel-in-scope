@@ -12,9 +12,13 @@ import java.time.Duration;
  *
  * <pre>{@code
  * static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext inputs) {
- *     return start.context(inputs).closeGrace(Duration.ofMillis(50));
+ *     return start.baseContext(inputs).closeGrace(Duration.ofMillis(50));
  * }
  * }</pre>
+ *
+ * <p>The last of {@code inheritAll}, {@code inheritNone}, {@code inheritOnly},
+ * {@code inheritExcept} and {@code baseContext} chooses the base. Each {@code binding} adds
+ * a local override independently. Inheritance keeps the original owner's access limits.
  *
  * <p>Each method updates and returns the same stage. Calls must come from the creating
  * thread and precede the first member, mapping or terminal call. An invalid argument leaves
@@ -25,58 +29,79 @@ import java.time.Duration;
 @CheckReturnValue
 public interface ScopeStart<S extends ScopeStart<S>> {
     /**
-     * Binds one application input, including for the terminal combine. Later bindings of
-     * the same key win. Other inputs follow the current selection or snapshot. Adopted work
-     * keeps its original environment.
+     * Declares a non-null value shared by reference. The last binding for a key wins.
+     * Explicit values override every base, regardless of call order.
      *
-     * @param <T> the value type
-     * @param key the identity shared with the reader
-     * @param value the input shared by reference
-     * @return this stage, for chaining
-     * @throws NullPointerException if key or value is null
+     * @return this stage
+     * @throws NullPointerException if the key or value is null
      * @throws IllegalStateException if stale or called on another thread
      */
     @CanIgnoreReturnValue
-    <T> S where(ScopeLocal<T> key, T value);
+    <T> S binding(ScopeLocal<T> key, T value);
 
     /**
-     * Removes one application input, including any value inherited at admission. Removing
-     * an override leaves the key unbound. A later {@link #selectInputs} cannot restore it,
-     * but {@link #where} or {@link #context} can supply a new binding.
+     * Uses all bindings from the immediate parent at admission (the default).
      *
-     * @param key the input to remove
-     * @return this stage, for chaining
-     * @throws NullPointerException if the key is null
+     * @return this stage
      * @throws IllegalStateException if stale or called on another thread
      */
     @CanIgnoreReturnValue
-    S without(ScopeLocal<?> key);
+    S inheritAll();
 
     /**
-     * Replaces earlier and inherited application inputs. Later {@link #where} calls apply
-     * on top. Deadlines, cancellation, TTL propagation and adopted work are unaffected.
+     * Ignores parent bindings and keeps all explicit bindings.
      *
-     * @param context the replacement snapshot
-     * @return this stage, for chaining
-     * @throws NullPointerException if context is null
+     * @return this stage
      * @throws IllegalStateException if stale or called on another thread
      */
     @CanIgnoreReturnValue
-    S context(ScopeContext context);
+    S inheritNone();
 
     /**
-     * Keeps only the listed application inputs, including earlier overrides. The enclosing
-     * task supplies inherited values at admission. Missing keys and duplicates are ignored.
-     * No keys means no inputs. Later {@link #where} calls can add new bindings. A second
-     * selection cannot restore an excluded input. The keys are copied immediately.
+     * Inherits only the listed keys from the immediate parent. No keys means inherit none.
+     * Keys are copied now. Duplicates and absent keys have no effect.
      *
-     * @param keys the inputs to keep, in any order
-     * @return this stage, for chaining
+     * @return this stage
      * @throws NullPointerException if the array or any key is null
      * @throws IllegalStateException if stale or called on another thread
      */
     @CanIgnoreReturnValue
-    S selectInputs(ScopeLocal<?>... keys);
+    S inheritOnly(ScopeLocal<?>... keys);
+
+    /**
+     * Inherits all keys except those listed. No keys means inherit all.
+     * Keys are copied now. Duplicates and absent keys have no effect.
+     *
+     * @return this stage
+     * @throws NullPointerException if the array or any key is null
+     * @throws IllegalStateException if stale or called on another thread
+     */
+    @CanIgnoreReturnValue
+    S inheritExcept(ScopeLocal<?>... keys);
+
+    /**
+     * Uses a detached snapshot in place of inheritance. The receiving scope owns these
+     * bindings. Its explicit bindings still take precedence.
+     *
+     * @return this stage
+     * @throws NullPointerException if the context is null
+     * @throws IllegalStateException if stale or called on another thread
+     */
+    @CanIgnoreReturnValue
+    S baseContext(ScopeContext context);
+
+    /**
+     * Revokes this scope's own bindings after bounded cleanup, before the terminal call
+     * returns or throws. This includes bindings declared on its tasks. Inherited grants
+     * retain their original lifetime. Cancellation alone leaves access intact.
+     * By default even a task that outlives cleanup can read its inputs through user exit.
+     * Closing never invalidates previously read objects or saved snapshots.
+     *
+     * @return this stage
+     * @throws IllegalStateException if stale or called on another thread
+     */
+    @CanIgnoreReturnValue
+    S revokeBindingsOnClose();
 
     /**
      * Sets the bounded wait for execution exit after results settle. Zero skips waiting.

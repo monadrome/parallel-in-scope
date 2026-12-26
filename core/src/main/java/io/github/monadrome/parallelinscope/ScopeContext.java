@@ -15,13 +15,9 @@ import org.jspecify.annotations.Nullable;
  * Values are shared by reference. Use immutable values or arrange thread-safe access.
  * Keep values alive until the last execution using them exits, even after cancellation.
  *
- * <p>Nested submissions inherit the enclosing task's bindings at admission. Group members and
- * the terminal combine each start from the group bindings. A batch shares one context across
- * its elements and optional combine. On each declaration, {@code where} overlays a key and
- * {@code context} replaces all bindings, including earlier overrides. {@code selectInputs}
- * narrows the inputs declared so far when the parent becomes known. {@code without} removes
- * both the override and the inherited value for a key. These operations leave
- * the caller, siblings, deadlines, cancellation and TransmittableThreadLocal propagation alone.
+ * <p>Capture with {@link #current()} and supply the result with {@link ScopeStart#baseContext}.
+ * Inheriting from a parent preserves its access limits. Capturing instead obtains the values
+ * while they are accessible. A later close cannot revoke a saved value.
  *
  * <p>A context carries no task or runtime control state. Keeping one retains its keys and
  * values. Projection limits the bindings carried, but cannot remove references inside a value.
@@ -43,13 +39,12 @@ public final class ScopeContext {
     }
 
     /**
-     * Returns the bindings active on this thread during task code, or an empty context outside
-     * a task. Returning from nested inline execution restores the enclosing task. External
+     * Returns a detached snapshot of all currently readable bindings, or an empty context outside
+     * a task. Revoked keys are omitted. Nested inline execution restores the enclosing task. External
      * futures and arbitrary executor submissions do not acquire a context from this API.
      */
     public static ScopeContext current() {
-        TaskExecutionContext task = TaskExecutionContext.current();
-        return task == null ? EMPTY : task.scopeContext();
+        return ActiveBindings.current().snapshot();
     }
 
     /**
@@ -170,7 +165,7 @@ public final class ScopeContext {
 
     /** Returns null only for an absent key. All inserted values are non-null. */
     @SuppressWarnings("unchecked") // Only with(key, value) introduces a new key/value pair.
-    private <T> @Nullable T find(ScopeLocal<T> key) {
+    <T> @Nullable T find(ScopeLocal<T> key) {
         return (T) values.get(checkNotNull(key, "key cannot be null"));
     }
 

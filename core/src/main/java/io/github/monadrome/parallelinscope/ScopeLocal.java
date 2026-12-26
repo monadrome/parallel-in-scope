@@ -1,71 +1,78 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Preconditions.checkArgument;
+
 import com.google.errorprone.annotations.Immutable;
 import java.util.NoSuchElementException;
-import org.jspecify.annotations.Nullable;
+import java.util.Optional;
 
 /**
- * A typed key for an application input shared by the tasks in a scope. Keep the same key for
- * declaration and lookup, typically in a {@code static final} field. Each key has its own identity.
+ * A typed key for a non-null application input. Declare a key once, typically in a
+ * {@code static final} field, and share it with readers. The key never stores request data.
+ * Bind it with {@link ScopeStart#binding}, {@link BatchOptions#binding} or {@link TaskOptions#binding}.
  *
- * <p>Bind a value with {@link ScopeStart#where}, {@link BatchOptions#where} or
- * {@link TaskOptions#where}. The key has no setter and holds no request data. Only a running
- * library task provides bindings. See {@link ScopeContext} for inheritance and lifetime.
+ * <p>By default a running task can read its inputs through its own cleanup. With
+ * {@link ScopeStart#revokeBindingsOnClose()}, each grant expires when its declaring scope
+ * closes, even if a descendant inherited it. An expired override never exposes an older value.
+ * See {@link ScopeContext#current()} for explicit snapshots.
  *
- * @param <T> the non-null value type
+ * @param <T> the value type
  */
 @Immutable
 public final class ScopeLocal<T> {
-    private final @Nullable String name;
+    private final String name;
 
-    private ScopeLocal(@Nullable String name) {
+    private ScopeLocal(String name) {
         this.name = name;
     }
 
-    /** Creates a fresh unbound key, independent of all other keys of the same type. */
-    public static <T> ScopeLocal<T> create() {
-        return new ScopeLocal<>(null);
-    }
-
     /**
-     * Creates a fresh key with a diagnostic name for missing reads. Use a stable, non-sensitive
-     * label such as {@code "tenant"}. Two keys with the same name are still independent.
+     * Creates a fresh identity key. Use a stable, non-sensitive diagnostic label.
+     * Two keys with the same name are independent.
      *
      * @param <T> the value type
      * @param name the diagnostic label
-     * @return a new identity key
+     * @return a new key
      * @throws NullPointerException if name is null
-     * @throws IllegalArgumentException if {@code name.trim().isEmpty()}
+     * @throws IllegalArgumentException if name is blank
      */
     public static <T> ScopeLocal<T> named(String name) {
-        return new ScopeLocal<>(Validation.requireName(name, "scope local name"));
+        Validation.requireName(name, "scope local name");
+        checkArgument(
+                name.codePoints().anyMatch(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c)),
+                "scope local name cannot be blank");
+        return new ScopeLocal<>(name);
     }
 
     NoSuchElementException unbound() {
-        String key = name == null ? "scope local" : "scope local '" + name + "'";
-        return new NoSuchElementException(key + " is unbound, bind it with where or use orElse");
+        return new NoSuchElementException("scope local '" + name + "' is unbound, use binding or find");
+    }
+
+    IllegalStateException revoked() {
+        return new IllegalStateException(
+                "scope local '" + name + "' is unavailable because its owning scope has closed");
     }
 
     /**
      * Reads this key in the current task.
      *
      * @throws NoSuchElementException if unbound, including outside any task
+     * @throws IllegalStateException if the owning scope has revoked this binding
      */
     public T get() {
-        return ScopeContext.current().get(this);
-    }
-
-    /** Whether this key has a value in the current task. */
-    public boolean bound() {
-        return ScopeContext.current().contains(this);
+        T value = ActiveBindings.current().find(this);
+        if (value == null) {
+            throw unbound();
+        }
+        return value;
     }
 
     /**
-     * Returns the bound value or the given fallback without establishing a binding.
+     * Reads once, returning an empty optional only for an unbound key.
      *
-     * @throws NullPointerException if the fallback is null, even when bound
+     * @throws IllegalStateException if the owning scope has revoked this binding
      */
-    public T orElse(T fallback) {
-        return ScopeContext.current().orElse(this, fallback);
+    public Optional<T> find() {
+        return Optional.ofNullable(ActiveBindings.current().find(this));
     }
 }

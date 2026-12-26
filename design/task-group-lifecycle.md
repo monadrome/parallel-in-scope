@@ -124,72 +124,91 @@ promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically.
 
 ### 4.8 Application inputs <a id="scope-inputs"></a>
 
-A `ScopeLocal<T>` is an identity key for a non-null input. Both `create()` and `named(label)`
-MUST create fresh keys. A nonblank label identifies a missing read in its exception. It MUST
-NOT participate in lookup or cause bound values to be rendered. A snapshot lookup, including
-`orElse(key, fallback)`, MUST never consult the active task. `ScopeContext` stores immutable
-bindings and shares the objects. A missing read throws `NoSuchElementException`. The fallback
-read does not bind. Null keys, values, projection arrays and fallbacks are rejected. Projection
-MUST select only existing bindings from the supplied context, ignore duplicates and absent keys,
-and drop references to excluded entries. It cannot sever references inside values.
+**Keys and reads.** `ScopeLocal.named(name)` MUST create a fresh identity key for a
+non-null value. Require a nonblank name for diagnostics. Equal names MUST NOT alias,
+and lookup errors MUST NOT render application values. Read once with `get()` for a
+required value or `find()` for an `Optional<T>`. Separate presence and value checks
+could straddle revocation.
 
-**A snapshot filters values now. A declaration filters inputs at admission.**
-On a start stage, `TaskOptions` or `BatchOptions`, apply each operation in declaration
-order to the inputs that would otherwise be visible at admission.
+| Current task's binding | `get()` | `find()` |
+|---|---|---|
+| Live | Value | `Optional.of(value)` |
+| Missing, including outside a task | `NoSuchElementException` | `Optional.empty()` |
+| Revoked | `IllegalStateException` | `IllegalStateException` |
 
-| Operation | Effect |
+Revoked reads MUST fail even when the caller supplies an optional fallback. Treating
+revocation as absence would silently switch a running task to its default or reveal a
+shadowed parent value.
+
+**Declarations.** A `ScopeStart`, `BatchOptions` or `TaskOptions` stores one choice
+of input source and independent explicit bindings. The last source choice wins.
+`binding(key, value)` replaces only that key's explicit value. Resolve the source
+first, then overlay every explicit binding, regardless of call order.
+
+| Source choice | Inputs before explicit bindings |
 |---|---|
-| `where(key, value)` | Bind or replace this key, including one previously removed. |
-| `without(key)` | Remove the key exactly as `ScopeContext.without(key)` would. An overridden parent value MUST NOT reappear. Other keys, even ones unknown at declaration, keep their previous inheritance rules. |
-| `selectInputs(keys)` | Keep only the listed inputs as with `ScopeContext.select(keys)`. No keys means no inputs. |
-| `context(snapshot)` | Replace all previous bindings and inheritance rules with the supplied snapshot. |
+| `inheritAll()` (default) | All immediate parent bindings |
+| `inheritNone()` | None |
+| `inheritOnly(keys...)` | Listed parent bindings only, none for no keys |
+| `inheritExcept(keys...)` | All other parent bindings, all for no keys |
+| `baseContext(snapshot)` | Only the supplied snapshot's entries |
 
-Validate keys and copy the selection array at declaration. Neither filtering operation can
-bring a key back. Each MUST drop excluded explicit values, leave other declarations intact
-and preserve the original options. For a parent with tenant A, trace T and currency USD,
-the following declarations give different results.
+Validate and copy key arrays at declaration. Ignore duplicates and absent keys.
+Reject null arrays, keys, values and snapshots. Replacing a choice or binding MUST
+release superseded references from the new declaration and preserve the original
+immutable options. A cumulative filter could silently erase a request's explicit
+tenant when a helper changes inheritance. With one choice, callers must combine
+key lists themselves. To filter a saved snapshot, use `select` or `without` on the
+snapshot before supplying it. The resolver MUST NOT invoke application code,
+including equality or hashing on values, before cancellation is bound.
 
-| Declarations in order | Visible inputs |
-|---|---|
-| `where(tenant, "B").without(tenant)` | Trace T and currency USD |
-| `without(tenant).selectInputs(tenant, trace)` | Trace T |
-| `selectInputs(trace).selectInputs(tenant, trace)` | Trace T |
-| `without(tenant).where(tenant, "B")` | Tenant B, trace T and currency USD |
-| `context(snapshot.select(trace))` | Snapshot trace only, even if the parent later overrides it |
+**Admission.** Resolve from the task enclosing admission, empty at the root, even
+when the timeout is explicit. Only the immediate parent's resolved bindings are
+eligible. Never search farther up the stack for an omitted, shadowed or revoked
+key. Inheriting a binding MUST preserve its original owner and revocation state.
+Taking a public snapshot during inheritance would lose both.
 
-A declaration stores explicit values and a set of exceptions to a default inheritance rule.
-Initially every key is inherited, so omissions are exceptions. Once a selection limits
-inheritance, only the remaining keys can come from the parent. This finite representation
-avoids capturing the parent early or keeping a chain of superseded values. Resolve surviving
-parent entries and explicit overrides into one immutable map. The resolver MUST NOT invoke
-application code, including equality or hashing on input values. A predicate supplied by a
-caller could run before cancellation is bound.
+- At batch `runAll` or `raceK`, the [draft](task-group-api-and-options.md#batch-declaration)
+  starts with the supplied `BatchOptions`. Resolve once for all mappers, race entrants
+  and the optional combine, independently of refill or completion threads.
+- At group `runAll`, resolve the group once. Each library member and combine applies
+  its own `TaskOptions` independently to the group bindings. The last finishing
+  member cannot supply the combine's inputs. Release group and slot declarations
+  from the consumed draft. Adopted producers keep their original environment.
 
-At batch `runAll` or `raceK`, resolve inputs once against the task enclosing admission,
-or empty at the root. Apply `BatchOptions` and then any
-[draft settings](task-group-api-and-options.md#batch-declaration) from left to right.
-`where` overwrites a key. `context` replaces everything
-declared or inherited so far. Mappers, race entrants and the optional terminal combine MUST
-use that same resolved context, independent of refill and completion threads.
+**Ownership.** Each invocation owns the bindings it introduces through `binding` or
+`baseContext`, including group member and combine declarations. Even rebinding the
+same object creates a new binding. Reusing options MUST NOT share revocation state
+across runs. By default a task may read these bindings throughout its user code,
+including cleanup after cancellation or synchronous return.
 
-At `runAll`, resolve the group's inputs once from the task enclosing admission. Apply the
-same left-to-right rules to each member's and combine's own options independently. A terminal
-combine MUST start from the group inputs even when a member with overrides triggers it.
-The consumed draft MUST release its group and slot input declarations. Adopted work MUST NOT
-be rebound. Its result can feed a combine with the group's bindings.
+`revokeBindingsOnClose()` on a group or batch opts that invocation into revoking
+all and only its own bindings together at [terminal close](synchronous-scope-exit.md#decision-and-boundaries).
+An inherited binding remains subject to its original owner's policy, even in a
+descendant that outlives the owner. A read overlapping revocation may observe either
+side. A later read MUST observe revocation. It MUST NOT uncover a previous binding.
+A standalone submission has no close policy of its own. Revocation limits future
+lookups. It cannot recall a reference already read or stop an execution. Applications
+still coordinate concurrent mutation and resource release.
 
-Only the user callable carries resolved inputs into execution. They MUST remain available
-through its own cleanup even after result cancellation. The current task stack restores the
-caller on inline return or failure. Outside task code the lookup is empty unless a surrounding
-task is still active. Never install a separate current-group thread local or put bindings
-on structural parent links. Those links can outlive a projected child and retain omitted data.
-Keep inputs with the releasable callable and clear the running reference on exit.
+**Snapshots.** `ScopeContext.current()` MUST return an immutable, detached, shallow
+snapshot of the live bindings at one instant during the call. Omit revoked bindings.
+A snapshot racing close MUST NOT mix entries from opposite sides of the same
+revocation or combine states that never coexisted. Outside a task it is empty.
+A snapshot captured before revocation stays readable afterward. It holds no owners,
+deadlines, tokens or runtime identity.
 
-This avoids requiring callers to install and restore mutable thread state. Unlike a TTL copier,
-these bindings never clone values. An application must coordinate concurrent mutation and keep
-resources alive for actual users. An explicit snapshot contains no deadline, token or runtime
-identity. Replacing it MUST NOT change structural parentage, cancellation, deadlines or TTL.
-External executors and callback registrations have no automatic scope-local propagation.
+`ScopeContext.empty()`, `with`, `without` and `select` build immutable snapshots.
+Projection ignores duplicates and missing keys and drops excluded entries without
+severing references inside values. Reject null keys, values, key arrays and fallbacks.
+`get`, `orElse` and `contains` consult only the snapshot. Missing `get` throws
+`NoSuchElementException`. A fallback creates no binding.
+
+Keep resolved bindings with the [releasable callable](extension-and-wrapping.md#scoped-task-snapshot).
+Using the current task stack restores the caller after inline execution. A separate
+thread local or a link from a structural parent could retain omitted inputs. Input
+choices MUST NOT change structural parentage, deadlines, cancellation or TTL.
+External executors and callback registrations do not acquire scope inputs automatically.
 
 ## 5. Structural parent, cancellation parent, and deadline ceiling must be decoupled <a id="decoupled-parents"></a>
 

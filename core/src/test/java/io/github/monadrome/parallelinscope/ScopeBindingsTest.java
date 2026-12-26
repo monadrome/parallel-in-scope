@@ -10,32 +10,51 @@ class ScopeBindingsTest {
     private static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
 
     @Test
-    void removingAnOverrideAlsoHidesTheParentAcrossSelections() {
+    void explicitBindingsSurviveSourceChangesAndTheLastBindingWins() {
         ScopeContext parent = ScopeContext.empty().with(TENANT, "parent").with(TRACE, "live");
-        ScopeBindings original = ScopeBindings.INHERIT.where(TENANT, "override");
-        ScopeBindings removed = original.without(TENANT);
-        assertThat(removed.resolve(parent).contains(TENANT)).isFalse();
-        assertThat(removed.resolve(parent).get(TRACE)).isEqualTo("live");
-        ScopeBindings selected = removed.selectInputs(TENANT, TRACE);
-        assertThat(selected.resolve(parent).contains(TENANT)).isFalse();
-        assertThat(selected.where(TENANT, "new")
-                        .selectInputs(TENANT)
-                        .resolve(parent)
-                        .get(TENANT))
-                .isEqualTo("new");
-        assertThat(original.resolve(parent).get(TENANT)).isEqualTo("override");
+        ScopeBindings original = ScopeBindings.INHERIT.binding(TENANT, "override");
+        ScopeBindings selected = original.inheritOnly(TRACE);
+        assertThat(resolve(selected, parent).get(TENANT)).isEqualTo("override");
+        assertThat(resolve(selected.inheritExcept(TENANT), parent).get(TENANT)).isEqualTo("override");
+        ScopeContext snapshot = ScopeContext.empty().with(TENANT, "other").with(TRACE, "saved");
+        ScopeBindings based = selected.baseContext(snapshot);
+        assertThat(resolve(based, parent).get(TENANT)).isEqualTo("override");
+        assertThat(resolve(based, parent).get(TRACE)).isEqualTo("saved");
+        ScopeBindings rebound = based.binding(TENANT, "new").inheritNone();
+        assertThat(resolve(rebound, parent).get(TENANT)).isEqualTo("new");
+        assertThat(resolve(rebound, parent).contains(TRACE)).isFalse();
+        assertThat(resolve(original, parent).get(TENANT)).isEqualTo("override");
+        assertThat(resolve(original, parent).get(TRACE)).isEqualTo("live");
         assertThat(parent.get(TENANT)).isEqualTo("parent");
     }
 
     @Test
-    void removingAfterSelectionCannotWidenInheritance() {
+    void onlyTheLastSourceSelectsInheritedValues() {
         ScopeContext parent = ScopeContext.empty().with(TENANT, "parent").with(TRACE, "live");
-        ScopeBindings selected = ScopeBindings.INHERIT.selectInputs(TENANT).without(TENANT);
-        ScopeContext resolved = selected.selectInputs(TENANT, TRACE).resolve(parent);
-        assertThat(resolved.contains(TENANT)).isFalse();
-        assertThat(resolved.contains(TRACE)).isFalse();
-        assertThat(ScopeBindings.replace(parent).without(TENANT).resolve(parent).contains(TENANT))
+        ScopeContext saved = ScopeContext.empty().with(TRACE, "saved");
+        ScopeBindings based = ScopeBindings.INHERIT.baseContext(saved);
+
+        ScopeBindings none = based.inheritNone();
+        assertThat(resolve(none, parent).contains(TENANT)).isFalse();
+        assertThat(resolve(none, parent).contains(TRACE)).isFalse();
+        ScopeBindings onlyTenant = none.inheritOnly(TENANT);
+        assertThat(resolve(onlyTenant, parent).get(TENANT)).isEqualTo("parent");
+        assertThat(resolve(onlyTenant, parent).contains(TRACE)).isFalse();
+        ScopeBindings onlyTrace = onlyTenant.inheritOnly(TRACE);
+        assertThat(resolve(onlyTrace, parent).get(TRACE)).isEqualTo("live");
+        assertThat(resolve(onlyTrace, parent).contains(TENANT)).isFalse();
+        ScopeBindings exceptTrace = onlyTrace.inheritExcept(TRACE);
+        assertThat(resolve(exceptTrace, parent).get(TENANT)).isEqualTo("parent");
+        assertThat(resolve(exceptTrace, parent).contains(TRACE)).isFalse();
+        assertThat(resolve(exceptTrace.inheritExcept(TENANT), parent).get(TRACE))
+                .isEqualTo("live");
+        assertThat(resolve(based.inheritAll(), parent).get(TRACE)).isEqualTo("live");
+        assertThat(resolve(none.inheritExcept(), parent).get(TENANT)).isEqualTo("parent");
+        assertThat(resolve(based.inheritOnly(), parent).contains(TRACE)).isFalse();
+        assertThat(resolve(based.baseContext(ScopeContext.empty()), parent).contains(TRACE))
                 .isFalse();
+        assertThat(resolve(based, parent).contains(TENANT)).isFalse();
+        assertThat(resolve(based, parent).get(TRACE)).isEqualTo("saved");
     }
 
     @Test
@@ -62,24 +81,36 @@ class ScopeBindingsTest {
         ScopeContext parent =
                 ScopeContext.empty().with(removed, value).with(kept, value).with(TRACE, "parent");
         ScopeContext snapshot = parent.without(removed).with(TRACE, "new").select(kept, TRACE);
-        ScopeBindings declaration = ScopeBindings.INHERIT
-                .where(removed, value)
-                .without(removed)
-                .where(TRACE, "new")
-                .selectInputs(removed, kept, TRACE);
-        ScopeContext resolved = declaration.resolve(parent);
+        ScopeLocal<?>[] keys = {removed, removed, ScopeLocal.named("unknown")};
+        ScopeBindings declaration = ScopeBindings.INHERIT.binding(TRACE, "new").inheritExcept(keys);
+        keys[0] = kept;
+        keys[1] = kept;
+        ScopeContext resolved = resolve(declaration, parent);
         assertThat(resolved.contains(removed)).isFalse();
         assertThat(resolved.get(kept)).isSameAs(snapshot.get(kept));
         assertThat(resolved.get(TRACE)).isEqualTo(snapshot.get(TRACE));
         assertThat(parent.with(kept, value)).isSameAs(parent);
+        assertThat(resolve(declaration.binding(kept, value), parent).get(kept)).isSameAs(value);
         Input replacement = new Input();
         assertThat(parent.with(kept, replacement).get(kept)).isSameAs(replacement);
     }
 
     @Test
     @SuppressWarnings("NullAway")
-    void removalValidatesEvenWhenNoInputsCanBeInherited() {
-        assertThatThrownBy(() -> ScopeBindings.INHERIT.selectInputs().without(null))
-                .isInstanceOf(NullPointerException.class);
+    void sourceSelectionValidatesEvenWhenNoInputsCanBeInherited() {
+        ScopeBindings none = ScopeBindings.INHERIT.inheritNone();
+        assertThatThrownBy(() -> none.inheritOnly((ScopeLocal<?>[]) null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> none.inheritOnly(TRACE, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> none.inheritExcept((ScopeLocal<?>[]) null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> none.inheritExcept(TRACE, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> none.baseContext(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> none.binding(null, "value")).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> none.binding(TENANT, null)).isInstanceOf(NullPointerException.class);
+    }
+
+    private static ScopeContext resolve(ScopeBindings declaration, ScopeContext parent) {
+        return declaration
+                .resolveContext(ActiveBindings.of(parent), BindingLifetime.DEFAULT)
+                .snapshot();
     }
 }

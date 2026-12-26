@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class ScopeContextTest {
-    private static final ScopeLocal<String> TENANT = ScopeLocal.create();
-    private static final ScopeLocal<String> TRACE = ScopeLocal.create();
+    private static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
+    private static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
     private static final TaskKey<String> PRICE = TaskKey.named("price");
     private static final TaskKey<String> SUMMARY = TaskKey.named("summary");
     private static final Duration LIMIT = Duration.ofSeconds(10);
@@ -30,7 +30,7 @@ class ScopeContextTest {
     @Test
     void keysHaveIdentityAndProjectionUsesOnlyItsInput() {
         ScopeContext order = ScopeContext.empty().with(TENANT, "shop").with(TRACE, "42");
-        ScopeContext audit = order.select(TRACE, TRACE, ScopeLocal.create());
+        ScopeContext audit = order.select(TRACE, TRACE, ScopeLocal.named("absent"));
         assertThat(audit.get(TRACE)).isEqualTo("42");
         assertThat(audit.contains(TENANT)).isFalse();
         assertThat(audit.select(TRACE, TENANT).contains(TENANT)).isFalse();
@@ -42,8 +42,8 @@ class ScopeContextTest {
         assertThat(order.get(TRACE)).isEqualTo("42");
         assertThatThrownBy(() -> audit.get(TENANT)).isInstanceOf(NoSuchElementException.class);
         assertThatThrownBy(TENANT::get).isInstanceOf(NoSuchElementException.class);
-        assertThat(TENANT.orElse("fallback")).isEqualTo("fallback");
-        assertThat(TENANT.bound()).isFalse();
+        assertThat(audit.orElse(TENANT, "fallback")).isEqualTo("fallback");
+        assertThat(TENANT.find()).isEmpty();
     }
 
     @Test
@@ -61,7 +61,8 @@ class ScopeContextTest {
         assertThatThrownBy(trace::get)
                 .isInstanceOf(NoSuchElementException.class)
                 .hasMessageContaining("trace");
-        assertThatThrownBy(() -> ScopeLocal.named(" ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ScopeLocal.named("")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ScopeLocal.named(" \t")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -75,31 +76,33 @@ class ScopeContextTest {
         assertThatThrownBy(() -> ctx.with(null, "v")).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.select(TENANT, null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.select((ScopeLocal<?>[]) null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> TaskOptions.inheritTimeout().selectInputs(TRACE, null))
+        assertThatThrownBy(() -> TaskOptions.inheritTimeout().inheritOnly(TRACE, null))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> BatchOptions.inheritTimeout("b").selectInputs((ScopeLocal<?>[]) null))
+        assertThatThrownBy(() -> BatchOptions.inheritTimeout("b").inheritOnly((ScopeLocal<?>[]) null))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.get(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.without(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.contains(null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> TENANT.orElse(null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> TaskOptions.inheritTimeout().context(null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> BatchOptions.inheritTimeout("b").where(TENANT, null))
+        assertThatThrownBy(() -> TaskOptions.inheritTimeout().binding(null, "value"))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> TaskOptions.inheritTimeout().baseContext(null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> BatchOptions.inheritTimeout("b").binding(TENANT, null))
                 .isInstanceOf(NullPointerException.class);
     }
 
     @Test
-    void selectInputsReadsEachGroupAndIgnoresLaterChangesToTheKeyArray() {
+    void inheritOnlyReadsEachGroupAndIgnoresLaterChangesToTheKeyArray() {
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
         ScopeLocal<?>[] keys = {TRACE, TRACE};
-        TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(keys);
+        TaskOptions audit = TaskOptions.inheritTimeout().inheritOnly(keys);
         Arrays.fill(keys, TENANT);
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
             Par par = runtime.par(POOL);
             for (String trace : Arrays.asList("first", "second")) {
                 TaskGroupResult<String> group = runtime.group("order", LIMIT)
-                        .where(TENANT, "shop")
-                        .where(TRACE, trace)
+                        .binding(TENANT, "shop")
+                        .binding(TRACE, trace)
                         .par(PRICE, par, audit, ScopeContextTest::read)
                         .combine(SUMMARY, par, audit, values -> read() + " " + values.valueOf(PRICE))
                         .runAll();
@@ -112,22 +115,22 @@ class ScopeContextTest {
     }
 
     @Test
-    void groupProjectionIsSharedByMemberAndCombineButNotAnExplicitEmptySnapshot() throws Exception {
+    void sourceSelectionKeepsExplicitGroupBindingsForMemberAndCombine() throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
             Par par = runtime.par(POOL);
             GroupStart start =
-                    runtime.group("audit", LIMIT).where(TENANT, "private").where(TRACE, "live");
-            pool.submit(() -> assertThatThrownBy(() -> start.selectInputs(TENANT))
+                    runtime.group("audit", LIMIT).binding(TENANT, "private").binding(TRACE, "live");
+            pool.submit(() -> assertThatThrownBy(() -> start.inheritOnly(TENANT))
                             .isInstanceOf(IllegalStateException.class))
                     .get(5, TimeUnit.SECONDS);
-            String receipt = start.selectInputs(TRACE)
+            String receipt = start.inheritOnly(TRACE)
                     .par(PRICE, par, () -> read() + " " + ScopeContext.empty().orElse(TRACE, "empty"))
                     .combine(SUMMARY, par, values -> values.valueOf(PRICE) + " " + read())
                     .runAll()
                     .terminalValueOrThrow();
-            assertThat(receipt).isEqualTo("-/live empty -/live");
-            assertThatThrownBy(() -> start.selectInputs(TENANT)).isInstanceOf(IllegalStateException.class);
+            assertThat(receipt).isEqualTo("private/live empty private/live");
+            assertThatThrownBy(() -> start.inheritOnly(TENANT)).isInstanceOf(IllegalStateException.class);
             assertThat(pool.submit(ScopeContextTest::read).get(5, TimeUnit.SECONDS))
                     .isEqualTo("-/-");
         } finally {
@@ -136,27 +139,26 @@ class ScopeContextTest {
     }
 
     @Test
-    void selectingAgainCannotBringAnExcludedParentInputBack() {
+    void theLastSourceChoiceCanRestoreParentKeysWhileKeepingExplicitBindings() {
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
-        BatchOptions policy =
-                BatchOptions.inheritTimeout("audit").where(TENANT, "discard").selectInputs(TRACE);
+        BatchOptions policy = BatchOptions.inheritTimeout("audit").inheritExcept(TENANT);
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
             Par par = runtime.par(POOL);
             ScopeContext request = ScopeContext.empty().with(TENANT, "original").with(TRACE, "live");
             TaskGroupResult<Void> group = runtime.group("order", LIMIT)
-                    .context(request)
-                    .selectInputs(TRACE)
-                    .where(TENANT, "shop")
+                    .inheritOnly(TRACE)
+                    .baseContext(request)
+                    .binding(TENANT, "shop")
                     .par(PRICE, par, () -> {
                         String audit = par.batch(policy)
-                                .selectInputs(TRACE, TENANT)
+                                .inheritAll()
                                 .map(Collections.singleton(1), ignored -> read())
                                 .combine(par, values -> read() + " " + values.get(0))
                                 .runAll()
                                 .terminalValueOrThrow();
                         String isolated = par.batch(policy)
-                                .selectInputs()
-                                .where(TENANT, "local")
+                                .inheritNone()
+                                .binding(TENANT, "local")
                                 .map(Collections.singleton(1), ignored -> read())
                                 .raceK(1)
                                 .winnerValuesOrThrow()
@@ -164,7 +166,7 @@ class ScopeContextTest {
                         return audit + " " + isolated + " " + read();
                     })
                     .runAll();
-            assertThat(group.valuesOrThrow().valueOf(PRICE)).isEqualTo("-/live -/live local/- shop/live");
+            assertThat(group.valuesOrThrow().valueOf(PRICE)).isEqualTo("shop/live shop/live local/- shop/live");
         } finally {
             direct.shutdownNow();
         }
@@ -180,30 +182,30 @@ class ScopeContextTest {
             TaskOptions defaults = TaskOptions.inheritTimeout();
             GroupStart start = runtime.group("orders", LIMIT);
             pool.submit(() -> {
-                        assertThatThrownBy(() -> start.where(TRACE, "foreign"))
+                        assertThatThrownBy(() -> start.binding(TRACE, "foreign"))
                                 .isInstanceOf(IllegalStateException.class);
-                        assertThatThrownBy(() -> start.context(ScopeContext.empty()))
+                        assertThatThrownBy(() -> start.baseContext(ScopeContext.empty()))
                                 .isInstanceOf(IllegalStateException.class);
                     })
                     .get(5, TimeUnit.SECONDS);
             TaskGroupResult<String> result = start.cancelOn(SettableFuture.create())
-                    .where(TRACE, "discard")
-                    .context(ScopeContext.empty().with(TENANT, "group"))
-                    .where(TRACE, "42")
-                    .par(PRICE, par, defaults.where(TENANT, "member"), ScopeContextTest::read)
+                    .binding(TRACE, "discard")
+                    .baseContext(ScopeContext.empty().with(TENANT, "group"))
+                    .binding(TRACE, "42")
+                    .par(PRICE, par, defaults.binding(TENANT, "member"), ScopeContextTest::read)
                     .par(sibling, par, defaults, ScopeContextTest::read)
                     .par(
                             audit,
                             par,
-                            defaults.where(TENANT, "old")
-                                    .context(ScopeContext.empty())
-                                    .where(TRACE, "audit"),
+                            defaults.binding(TENANT, "local")
+                                    .baseContext(ScopeContext.empty())
+                                    .binding(TRACE, "audit"),
                             ScopeContextTest::read)
-                    .combine(SUMMARY, par, defaults.where(TRACE, "combine"), values -> read())
+                    .combine(SUMMARY, par, defaults.binding(TRACE, "combine"), values -> read())
                     .runAll();
             assertThat(result.valuesOrThrow().valueOf(PRICE)).isEqualTo("member/42");
             assertThat(result.valuesOrThrow().valueOf(sibling)).isEqualTo("group/42");
-            assertThat(result.valuesOrThrow().valueOf(audit)).isEqualTo("-/audit");
+            assertThat(result.valuesOrThrow().valueOf(audit)).isEqualTo("local/audit");
             assertThat(result.terminalValueOrThrow()).isEqualTo("group/combine");
             assertThat(pool.submit(ScopeContextTest::read).get(5, TimeUnit.SECONDS))
                     .isEqualTo("-/-");
@@ -213,8 +215,8 @@ class ScopeContextTest {
                     .hasFieldOrPropertyWithValue("settings", ScopeSettings.DEFAULTS)
                     .hasFieldOrPropertyWithValue("members", Collections.emptyList())
                     .hasFieldOrPropertyWithValue("combine", null);
-            assertThatThrownBy(() -> start.where(TRACE, "late")).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> start.context(ScopeContext.empty())).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> start.binding(TRACE, "late")).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> start.baseContext(ScopeContext.empty())).isInstanceOf(IllegalStateException.class);
         } finally {
             pool.shutdownNow();
         }
@@ -227,36 +229,42 @@ class ScopeContextTest {
         ttl.set("legacy");
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
             Par par = runtime.par(POOL);
+            ScopeLocal<String> otherTenant = ScopeLocal.named("tenant");
             GroupStep child = runtime.groupInheriting("child")
-                    .where(TRACE, "child")
+                    .binding(TRACE, "child")
                     .par(PRICE, par, () -> {
                         ttl.set("inside");
                         return read();
                     });
-            BatchOptions batch = BatchOptions.timeout("batch", LIMIT).where(TENANT, "batch");
+            BatchOptions batch = BatchOptions.timeout("batch", LIMIT).binding(TENANT, "batch");
             TaskGroupResult<String> result = runtime.group("outer", LIMIT)
-                    .where(TENANT, "A")
-                    .where(TRACE, "parent")
+                    .binding(TENANT, "A")
+                    .binding(TRACE, "parent")
                     .par(PRICE, par, () -> {
-                        assertThat(TENANT.bound()).isTrue();
+                        assertThat(TENANT.find()).contains("A");
+                        assertThat(otherTenant.find()).isEmpty();
+                        assertThatThrownBy(otherTenant::get)
+                                .isInstanceOf(NoSuchElementException.class)
+                                .hasMessageContaining("tenant");
                         assertThat(child.runAll().valuesOrThrow().valueOf(PRICE))
                                 .isEqualTo("A/child");
                         assertThat(ttl.get()).isEqualTo("legacy");
-                        ScopeContext traceOnly = ScopeContext.current().select(TRACE);
+                        ScopeContext traceOnly =
+                                ScopeContext.current().select(TRACE).with(TRACE, "saved");
                         assertThat(traceOnly.select(TENANT).contains(TENANT)).isFalse();
                         assertThat(par.batch(batch)
                                         .map(Arrays.asList(1, 2), i -> read())
                                         .runAll()
                                         .valuesOrThrow())
                                 .containsExactly("batch/parent", "batch/parent");
-                        assertThat(par.batch(batch.context(traceOnly))
+                        assertThat(par.batch(batch.baseContext(traceOnly))
                                         .map(Collections.singletonList(1), i -> read())
                                         .runAll()
                                         .valuesOrThrow())
-                                .containsExactly("-/parent");
+                                .containsExactly("batch/saved");
                         TaskKey<String> failure = TaskKey.named("fail");
                         TaskGroupResult<Void> failed = runtime.group("inner", LIMIT)
-                                .context(ScopeContext.empty())
+                                .baseContext(ScopeContext.empty())
                                 .par(failure, par, () -> {
                                     throw new IllegalArgumentException(read() + ttl.get());
                                 })
@@ -283,8 +291,8 @@ class ScopeContextTest {
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
             Par par = runtime.par(POOL);
             BatchOptions options = BatchOptions.timeout("items", LIMIT)
-                    .context(ScopeContext.empty().with(TRACE, "42"))
-                    .where(TENANT, "A")
+                    .baseContext(ScopeContext.empty().with(TRACE, "42"))
+                    .binding(TENANT, "A")
                     .parallelism(1)
                     .closeGrace(LIMIT)
                     .cancelOn(SettableFuture.create())
@@ -296,8 +304,11 @@ class ScopeContextTest {
             ScopeContext context = java.util.Objects.requireNonNull(batch.terminalValueOrThrow());
             assertThat(context.get(TENANT)).isEqualTo("A");
             assertThat(context.get(TRACE)).isEqualTo("42");
-            assertThat(batch.batchResult().valuesOrThrow()).containsExactly(context, context);
-            assertThat(par.batch(options.where(TRACE, "race"))
+            assertThat(batch.batchResult().valuesOrThrow()).hasSize(2).allSatisfy(element -> {
+                assertThat(element.get(TENANT)).isSameAs(context.get(TENANT));
+                assertThat(element.get(TRACE)).isSameAs(context.get(TRACE));
+            });
+            assertThat(par.batch(options.binding(TRACE, "race"))
                             .map(Arrays.asList(1, 2), i -> read())
                             .raceK(1)
                             .winnerValuesOrThrow())
@@ -317,7 +328,7 @@ class ScopeContextTest {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
             String value = runtime.group("adopt", LIMIT)
-                    .where(TENANT, "group")
+                    .binding(TENANT, "group")
                     .adopt(PRICE, Futures.immediateFuture(read()))
                     .combine(SUMMARY, runtime.par(POOL), values -> values.valueOf(PRICE) + ":" + read())
                     .runAll()
@@ -347,7 +358,7 @@ class ScopeContextTest {
                                     atExit.set(read());
                                 }
                             },
-                            TaskOptions.timeout(LIMIT).where(TRACE, "slow"));
+                            TaskOptions.timeout(LIMIT).binding(TRACE, "slow"));
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(task.cancel(true)).isTrue();
             assertThat(task.isDone()).isTrue();
@@ -362,6 +373,6 @@ class ScopeContextTest {
     }
 
     private static String read() {
-        return TENANT.orElse("-") + "/" + TRACE.orElse("-");
+        return TENANT.find().orElse("-") + "/" + TRACE.find().orElse("-");
     }
 }

@@ -23,8 +23,8 @@ import org.junit.jupiter.api.Test;
 class BatchDraftTest {
     private static final ParId POOL = ParId.of("pool");
     private static final Duration LIMIT = Duration.ofSeconds(10);
-    private static final ScopeLocal<String> TRACE = ScopeLocal.create();
-    private static final ScopeLocal<String> CURRENCY = ScopeLocal.create();
+    private static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
+    private static final ScopeLocal<String> CURRENCY = ScopeLocal.named("currency");
 
     @Test
     void terminalReadsInputsDeadlineBindingsAndTtlFromTheEnclosingTask() {
@@ -35,7 +35,7 @@ class BatchDraftTest {
             List<Integer> ids = new ArrayList<>(Collections.singletonList(1));
             ttl.set("declared");
             MappedBatch<String> batch = par.batchInheriting("prices")
-                    .where(CURRENCY, "CNY")
+                    .binding(CURRENCY, "CNY")
                     .parallelism(1)
                     .map(ids, id -> id + "/" + TRACE.get() + "/" + CURRENCY.get() + "/" + ttl.get());
 
@@ -43,8 +43,8 @@ class BatchDraftTest {
             ttl.set("admitted");
             TaskKey<List<String>> prices = TaskKey.named("prices");
             TaskGroupResult<Void> result = runtime.group("checkout", LIMIT)
-                    .where(TRACE, "order")
-                    .where(CURRENCY, "USD")
+                    .binding(TRACE, "order")
+                    .binding(CURRENCY, "USD")
                     .par(prices, par, () -> {
                         List<String> values = batch.runAll().valuesOrThrow();
                         assertThat(CURRENCY.get()).isEqualTo("USD");
@@ -53,7 +53,7 @@ class BatchDraftTest {
                     .runAll();
             assertThat(result.valuesOrThrow().valueOf(prices))
                     .containsExactly("1/order/CNY/admitted", "2/order/CNY/admitted");
-            assertThat(TRACE.bound()).isFalse();
+            assertThat(TRACE.find()).isEmpty();
             assertThatThrownBy(batch::runAll).isInstanceOf(IllegalStateException.class);
         } finally {
             ttl.remove();
@@ -62,28 +62,29 @@ class BatchDraftTest {
     }
 
     @Test
-    void draftCanReplaceReusableBindingsAndCleanupGrace() throws Exception {
+    void draftCanSetABaseContextAndCleanupGraceWhileKeepingReusableBindings() throws Exception {
         ExecutorService worker = Executors.newSingleThreadExecutor();
         ExecutorService caller = Executors.newSingleThreadExecutor();
         BatchOptions defaults =
-                BatchOptions.timeout("read", LIMIT).where(CURRENCY, "USD").closeGrace(LIMIT);
+                BatchOptions.timeout("read", LIMIT).binding(CURRENCY, "USD").closeGrace(LIMIT);
         CompletableFuture<String> observed = new CompletableFuture<>();
         SettableFuture<Object> stop = SettableFuture.create();
         CountDownLatch release = new CountDownLatch(1);
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, worker).build()) {
             Future<TaskBatchResult<Integer>> run = caller.submit(() -> runtime.par(POOL)
                     .batch(defaults)
-                    .context(ScopeContext.empty().with(TRACE, "public"))
+                    .baseContext(ScopeContext.empty().with(TRACE, "public"))
                     .closeGrace(Duration.ZERO)
                     .cancelOn(stop)
                     .map(Collections.singleton(1), id -> {
-                        observed.complete(TRACE.orElse("-") + "/" + CURRENCY.orElse("-"));
+                        observed.complete(
+                                TRACE.find().orElse("-") + "/" + CURRENCY.find().orElse("-"));
                         Uninterruptibles.awaitUninterruptibly(release);
                         return id;
                     })
                     .runAll());
             try {
-                assertThat(observed.get(5, TimeUnit.SECONDS)).isEqualTo("public/-");
+                assertThat(observed.get(5, TimeUnit.SECONDS)).isEqualTo("public/USD");
                 stop.set(new Object());
                 assertThat(run.get(5, TimeUnit.SECONDS).executionExitConfirmed())
                         .isFalse();
@@ -106,7 +107,7 @@ class BatchDraftTest {
                     .get(5, TimeUnit.SECONDS);
             assertThatThrownBy(() -> start.parallelism(0)).isInstanceOf(IllegalArgumentException.class);
             MappedBatch<Integer> mapped = start.map(Arrays.asList(1, 2), i -> i);
-            assertThatThrownBy(() -> start.where(TRACE, "late")).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> start.binding(TRACE, "late")).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> start.map(Collections.singleton(3), i -> i))
                     .isInstanceOf(IllegalStateException.class);
             pool.submit(() -> assertThatThrownBy(mapped::runAll).isInstanceOf(IllegalStateException.class))
@@ -126,7 +127,7 @@ class BatchDraftTest {
             Par par = runtime.par(POOL);
             List<Integer> ids = new ArrayList<>();
             MappedBatch<String> mapped =
-                    par.batch("summary", LIMIT).where(TRACE, "A").map(ids, id -> TRACE.get() + id);
+                    par.batch("summary", LIMIT).binding(TRACE, "A").map(ids, id -> TRACE.get() + id);
             assertThatThrownBy(() -> mapped.combine(other.par(POOL), values -> values.get(0)))
                     .isInstanceOf(IllegalArgumentException.class);
             CombinedBatch<String, String> combined = mapped.combine(par, values -> TRACE.get() + values);
@@ -147,9 +148,9 @@ class BatchDraftTest {
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
             Par par = runtime.par(POOL);
-            BatchOptions options = BatchOptions.timeout("read", LIMIT).where(TRACE, "original");
+            BatchOptions options = BatchOptions.timeout("read", LIMIT).binding(TRACE, "original");
             MappedBatch<String> first =
-                    par.batch(options).where(TRACE, "race").map(Collections.singleton(1), id -> TRACE.get());
+                    par.batch(options).binding(TRACE, "race").map(Collections.singleton(1), id -> TRACE.get());
             assertThatThrownBy(() -> first.raceK(0)).isInstanceOf(IllegalArgumentException.class);
             assertThat(first.raceK(1).winnerValuesOrThrow()).containsExactly("race");
             assertThatThrownBy(first::runAll).isInstanceOf(IllegalStateException.class);

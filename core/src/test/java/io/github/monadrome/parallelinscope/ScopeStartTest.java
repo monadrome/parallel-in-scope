@@ -20,25 +20,28 @@ class ScopeStartTest {
     private static final ParId POOL = ParId.of("pool");
 
     private static <S extends ScopeStart<S>> S anonymous(S start) {
-        return start.without(USER);
+        return start.inheritExcept(USER);
     }
 
     @Test
-    void oneHelperRemovesTheUserFromBothDraftsBeforeTheRequestIsKnown() {
+    void bothDraftsCanExcludeAParentKeyBeforeTheRequestIsKnown() {
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
             Par par = runtime.par(POOL);
             TaskKey<String> audit = TaskKey.named("audit");
             TaskKey<List<String>> events = TaskKey.named("events");
-            GroupStep log = anonymous(runtime.groupInheriting("log").where(USER, "override"))
-                    .par(audit, par, () -> TRACE.get() + "/" + USER.orElse("-"));
+            GroupStep log = anonymous(runtime.groupInheriting("log"))
+                    .par(audit, par, () -> TRACE.get() + "/" + USER.find().orElse("-"));
             MappedBatch<String> export = anonymous(par.batchInheriting("export"))
                     .parallelism(1)
-                    .map(Collections.singleton("read"), action -> action + "/" + TRACE.get() + "/" + USER.orElse("-"));
+                    .map(
+                            Collections.singleton("read"),
+                            action -> action + "/" + TRACE.get() + "/"
+                                    + USER.find().orElse("-"));
 
             GroupValues values = runtime.group("request", LIMIT)
-                    .where(USER, "parent")
-                    .where(TRACE, "42")
+                    .binding(USER, "parent")
+                    .binding(TRACE, "42")
                     .par(audit, par, () -> log.runAll().valuesOrThrow().valueOf(audit))
                     .par(events, par, () -> export.runAll().valuesOrThrow())
                     .runAll()
@@ -52,38 +55,77 @@ class ScopeStartTest {
 
     @Test
     @SuppressWarnings("NullAway")
-    void withoutChecksTheOwnerAndLiveStageBeforeTheKey() throws Exception {
+    void scopeConfigurationChecksTheOwnerAndLiveStageBeforeItsArguments() throws Exception {
         ExecutorService worker = Executors.newSingleThreadExecutor();
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, worker).build()) {
             GroupStart group = runtime.group("log", LIMIT);
             BatchStart batch = runtime.par(POOL).batch("export", LIMIT);
             for (ScopeStart<?> start : Arrays.asList(group, batch)) {
-                worker.submit(() ->
-                                assertThatThrownBy(() -> start.without(null)).isInstanceOf(IllegalStateException.class))
-                        .get(5, TimeUnit.SECONDS);
-                assertThatThrownBy(() -> start.without(null)).isInstanceOf(NullPointerException.class);
-                assertThat(start.without(USER)).isSameAs(start);
+                worker.submit(() -> assertConfigurationUnavailable(start)).get(5, TimeUnit.SECONDS);
+                assertThatThrownBy(() -> start.inheritOnly(TRACE, null)).isInstanceOf(NullPointerException.class);
+                assertThatThrownBy(() -> start.inheritExcept((ScopeLocal<?>[]) null))
+                        .isInstanceOf(NullPointerException.class);
+                assertThatThrownBy(() -> start.binding(USER, null)).isInstanceOf(NullPointerException.class);
+                assertThatThrownBy(() -> start.baseContext(null)).isInstanceOf(NullPointerException.class);
+                assertThat(start.inheritExcept(USER)).isSameAs(start);
+                assertThat(start.revokeBindingsOnClose()).isSameAs(start);
             }
             group.runAll().orThrow();
             batch.map(Collections.singleton(1), i -> i).runAll().orThrow();
-            assertThatThrownBy(() -> group.without(null)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> batch.without(null)).isInstanceOf(IllegalStateException.class);
+            assertConfigurationUnavailable(group);
+            assertConfigurationUnavailable(batch);
         } finally {
             worker.shutdownNow();
         }
     }
 
+    @SuppressWarnings("NullAway")
+    private static void assertConfigurationUnavailable(ScopeStart<?> start) {
+        assertThatThrownBy(start::inheritAll).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(start::inheritNone).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> start.inheritOnly((ScopeLocal<?>[]) null)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> start.inheritExcept((ScopeLocal<?>[]) null)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> start.binding(null, "value")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> start.baseContext(null)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(start::revokeBindingsOnClose).isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     @SuppressWarnings("NullAway")
-    void withoutPreservesTheOriginalOptionsAndRejectsNullImmediately() {
-        ScopeContext parent = ScopeContext.empty().with(USER, "parent");
-        TaskOptions member = TaskOptions.timeout(LIMIT).where(USER, "member");
-        BatchOptions batch = BatchOptions.timeout("events", LIMIT).where(USER, "batch");
-        assertThatThrownBy(() -> member.without(null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> batch.without(null)).isInstanceOf(NullPointerException.class);
-        assertThat(member.without(USER).resolveContext(parent).contains(USER)).isFalse();
-        assertThat(batch.without(USER).resolveContext(parent).contains(USER)).isFalse();
-        assertThat(member.resolveContext(parent).get(USER)).isEqualTo("member");
-        assertThat(batch.resolveContext(parent).get(USER)).isEqualTo("batch");
+    void filteringPreservesExplicitBindingsAndTheOriginalOptions() {
+        ActiveBindings parent =
+                ActiveBindings.of(ScopeContext.empty().with(USER, "parent").with(TRACE, "live"));
+        TaskOptions member = TaskOptions.timeout(LIMIT).binding(USER, "member");
+        BatchOptions batch = BatchOptions.timeout("events", LIMIT).binding(USER, "batch");
+        assertThatThrownBy(() -> member.inheritExcept(TRACE, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> batch.inheritExcept(USER, null)).isInstanceOf(NullPointerException.class);
+        ScopeContext filteredMember = member.inheritExcept(USER, TRACE)
+                .resolveContext(parent, BindingLifetime.DEFAULT)
+                .snapshot();
+        ScopeContext filteredBatch = batch.inheritOnly()
+                .resolveContext(parent, BindingLifetime.DEFAULT)
+                .snapshot();
+        assertThat(filteredMember.get(USER)).isEqualTo("member");
+        assertThat(filteredMember.contains(TRACE)).isFalse();
+        assertThat(filteredBatch.get(USER)).isEqualTo("batch");
+        assertThat(filteredBatch.contains(TRACE)).isFalse();
+        ScopeContext restoredMember = member.inheritNone()
+                .inheritAll()
+                .resolveContext(parent, BindingLifetime.DEFAULT)
+                .snapshot();
+        ScopeContext restoredBatch = batch.inheritNone()
+                .inheritAll()
+                .resolveContext(parent, BindingLifetime.DEFAULT)
+                .snapshot();
+        assertThat(restoredMember.get(TRACE)).isEqualTo("live");
+        assertThat(restoredBatch.get(TRACE)).isEqualTo("live");
+        assertThat(member.resolveContext(parent, BindingLifetime.DEFAULT)
+                        .snapshot()
+                        .get(TRACE))
+                .isEqualTo("live");
+        assertThat(batch.resolveContext(parent, BindingLifetime.DEFAULT)
+                        .snapshot()
+                        .get(TRACE))
+                .isEqualTo("live");
     }
 }

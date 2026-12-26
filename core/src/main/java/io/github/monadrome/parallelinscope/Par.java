@@ -227,7 +227,8 @@ public final class Par {
             BatchOptions options,
             boolean withCombine) {
         MultiTaskContext unit = admission.forSnapshot(list.size());
-        ScopeContext inputs = options.resolveContext(ScopeContext.current());
+        BindingLifetime bindingLifetime = options.openBindings();
+        ActiveBindings inputs = options.resolveContext(ActiveBindings.current(), bindingLifetime);
         if (!withCombine) {
             runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         }
@@ -241,14 +242,15 @@ public final class Par {
                     inputs,
                     () -> function.apply(item)));
         }
-        return new PreparedBatch<>(unit, options, inputs, executionExit, tasks.build());
+        return new PreparedBatch<>(unit, options, inputs, bindingLifetime, executionExit, tasks.build());
     }
 
     /** A nonempty mapper window. Every view is ready for binding before any handoff. */
     private final class PreparedBatch<R> {
         private final MultiTaskContext unit;
         private final BatchOptions options;
-        private final ScopeContext inputs;
+        private final ActiveBindings inputs;
+        private final BindingLifetime bindingLifetime;
         private final ExecutionExitTracker executionExit;
         private final ImmutableList<ExecutionPhaseHintFuture<R>> tasks;
         private final SlidingWindowSubmitter<R> submitter;
@@ -258,12 +260,14 @@ public final class Par {
         PreparedBatch(
                 MultiTaskContext unit,
                 BatchOptions options,
-                ScopeContext inputs,
+                ActiveBindings inputs,
+                BindingLifetime bindingLifetime,
                 ExecutionExitTracker executionExit,
                 ImmutableList<ExecutionPhaseHintFuture<R>> tasks) {
             this.unit = unit;
             this.options = options;
             this.inputs = inputs;
+            this.bindingLifetime = bindingLifetime;
             this.executionExit = executionExit;
             this.tasks = tasks;
             submitter = new SlidingWindowSubmitter<>(
@@ -343,9 +347,15 @@ public final class Par {
          */
         private TaskBatch<R> submit(ListenableFuture<?> completion) {
             runtime.trackAdmission(completion, executionExit);
-            TaskBatch<R> batch = submitter.submitAll(tasks, views);
-            submitCanceller.setFuture(batch.submitCanceller());
-            return batch;
+            try {
+                TaskBatch<R> batch = submitter.submitAll(tasks, views, bindingLifetime);
+                submitCanceller.setFuture(batch.submitCanceller());
+                return batch;
+            } catch (Throwable failure) {
+                // A handoff can throw after an earlier mapper has entered user code.
+                bindingLifetime.close();
+                throw failure;
+            }
         }
     }
 
@@ -361,7 +371,7 @@ public final class Par {
         PreparedCombine(
                 ImmutableList<Task<R>> views,
                 TaskExecutionContext context,
-                ScopeContext inputs,
+                ActiveBindings inputs,
                 CancellationToken batchToken,
                 ExecutorRuntime target,
                 Combiner<List<@Nullable R>, C> combiner) {
@@ -468,8 +478,8 @@ public final class Par {
         runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         TaskExecutionContext taskContext =
                 new TaskExecutionContext(unit, 0, System.nanoTime(), executionExit.register(unit));
-        ExecutionPhaseHintFuture<T> future =
-                TaskSubmissions.prepare(taskContext, options.resolveContext(ScopeContext.current()), task);
+        ExecutionPhaseHintFuture<T> future = TaskSubmissions.prepare(
+                taskContext, options.resolveContext(ActiveBindings.current(), BindingLifetime.DEFAULT), task);
         Task<T> view = Task.of(unit.name(), unit.cancellationToken(), future);
         ListenableFuture<?> completion = unit.cancellationToken()
                 .bind(Collections.singletonList(future), NO_SUBMISSION, runtime.timeoutScheduler());

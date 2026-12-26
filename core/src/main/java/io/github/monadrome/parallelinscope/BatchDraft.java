@@ -81,23 +81,38 @@ abstract class BatchDraft<D> {
         }
 
         @Override
-        public <T> Start where(ScopeLocal<T> key, T value) {
-            return update(current().where(key, value));
+        public <T> Start binding(ScopeLocal<T> key, T value) {
+            return update(current().binding(key, value));
         }
 
         @Override
-        public Start without(ScopeLocal<?> key) {
-            return update(current().without(key));
+        public Start inheritAll() {
+            return update(current().inheritAll());
         }
 
         @Override
-        public Start context(ScopeContext context) {
-            return update(current().context(context));
+        public Start inheritNone() {
+            return update(current().inheritNone());
         }
 
         @Override
-        public Start selectInputs(ScopeLocal<?>... keys) {
-            return update(current().selectInputs(keys));
+        public Start inheritOnly(ScopeLocal<?>... keys) {
+            return update(current().inheritOnly(keys));
+        }
+
+        @Override
+        public Start inheritExcept(ScopeLocal<?>... keys) {
+            return update(current().inheritExcept(keys));
+        }
+
+        @Override
+        public Start baseContext(ScopeContext context) {
+            return update(current().baseContext(context));
+        }
+
+        @Override
+        public Start revokeBindingsOnClose() {
+            return update(current().revokeBindingsOnClose());
         }
 
         @Override

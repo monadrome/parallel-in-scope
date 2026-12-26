@@ -348,7 +348,7 @@ stage to keep chaining. Only the batch offers `parallelism`, and only the group 
 
 ```java
 static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
-    return start.context(request).closeGrace(Duration.ofMillis(50));
+    return start.baseContext(request).closeGrace(Duration.ofMillis(50));
 }
 ```
 
@@ -362,73 +362,85 @@ static final ScopeLocal<String> CURRENCY = ScopeLocal.named("currency");
 
 TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
     return par.batch("accounts", Duration.ofSeconds(3))
-            .where(TENANT, tenant)
+            .binding(TENANT, tenant)
             .parallelism(8)
             .map(ids, id -> TENANT.get() + "/" + id)
             .runAll();
 }
 ```
 
-For a group, bind inputs before the first member. Give audit only the trace and let the
-combine read the group's tenant. Declare `PRICE`, `AUDIT` and `RECEIPT` as `TaskKey<String>`
-and reuse the three input keys above.
+Use a nonblank name safe to show in exceptions. Two calls to `ScopeLocal.named("tenant")`
+create independent keys. For a missing key, including outside a task, `TENANT.get()`
+throws `NoSuchElementException` and `TENANT.find()` returns `Optional.empty()`.
+
+For a group, bind inputs before the first member. Here the audit inherits just the
+group's trace. The combine reads the group's tenant. Use a registered `par` with
+capacity for the [combine](#batch-combine).
 
 ```java
-TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(TRACE);
+TaskKey<String> price = TaskKey.named("price");
+TaskKey<String> audit = TaskKey.named("audit");
+TaskKey<String> receipt = TaskKey.named("receipt");
+TaskOptions traceOnly = TaskOptions.inheritTimeout().inheritOnly(TRACE);
 ScopeContext order = ScopeContext.empty()
         .with(TENANT, "shop-A").with(TRACE, "incoming").with(CURRENCY, "USD");
 
 TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.ofSeconds(3)), order)
-        .where(TRACE, "r42")
-        .par(PRICE, par, () -> TENANT.get() + "/price")
-        .par(AUDIT, par, audit, () -> TRACE.get() + "/" + TENANT.orElse("-"))
-        .combine(RECEIPT, par, values -> TENANT.get() + "/" + values.valueOf(AUDIT))
+        .binding(TRACE, "r42")
+        .par(price, par, TENANT::get)
+        .par(audit, par, traceOnly, () -> TRACE.get() + "/" + TENANT.find().orElse("-"))
+        .combine(receipt, par, values -> TENANT.get() + "/" + values.valueOf(audit))
         .runAll();
-// result.terminalValueOrThrow() returns "shop-A/r42/-"
+String label = result.terminalValueOrThrow();  // "shop-A/r42/-"
 ```
 
-A name helps identify a missing input. `ScopeLocal.named("trace")` creates a fresh key
-every time, so keep the original key. Use a stable label safe to display in an exception.
-`TRACE.orElse("-")` reads the running task. `order.orElse(TRACE, "-")` reads only the
-saved context. Neither fallback creates a binding.
-
-Add a statistics task that groups orders by currency and omits the tenant. Give it
-`TaskOptions.inheritTimeout().without(TENANT)`. If orders later carry a region, statistics
-inherits that too. Audit still sees only the trace.
+**Choose the source of inherited inputs.** On a group or batch start, `BatchOptions`
+or `TaskOptions`, the last source choice wins. Each member and the combine applies
+its own options to the group independently. Compare these options for the order above.
 
 | Member inputs | Trace | Tenant | Currency |
 |---|---|---|---|
-| Inherit by default | `r42` | `shop-A` | `USD` |
-| `selectInputs(TRACE)` | `r42` | absent | absent |
-| `without(TENANT)` | `r42` | absent | `USD` |
-| `context(order.select(TRACE))` | `incoming` | absent | absent |
-| `context(order.without(TENANT))` | `incoming` | absent | `USD` |
+| `inheritAll()` (default) | `r42` | `shop-A` | `USD` |
+| `inheritNone()` | absent | absent | absent |
+| `inheritOnly(TRACE)` | `r42` | absent | absent |
+| `inheritExcept(TENANT)` | `r42` | absent | `USD` |
+| `baseContext(order.without(TENANT))` | `incoming` | absent | `USD` |
 
-The first two filters read the group's inputs when it runs. The last two use the saved
-`order` snapshot, preserving the original trace. Calling `where(TENANT, "other").without(TENANT)`
-removes both the override and the inherited binding. A later `where` can bind the tenant
-again, and `context` replaces all inputs.
+`inheritExcept(TENANT)` also admits new keys the group may add later. The key lists
+are copied immediately. `inheritOnly(TRACE).inheritExcept(TENANT)` admits currency
+too. To filter a saved snapshot, apply `select` or `without` to the snapshot itself.
 
-`selectInputs` copies the key list immediately. Selecting twice can only narrow the set.
-An empty selection clears all inputs. Filtering applies only to scope locals. TTL values
-and references inside a value may still carry other data.
+**Explicit bindings always win.** The last `binding` for a key overrides the source
+in either order. Both `binding(TRACE, "r42").inheritNone()` and
+`inheritNone().binding(TRACE, "r42")` leave just the trace. Even `baseContext(order)`
+keeps explicit bindings.
 
-`runAll()` resolves the group's defaults. Each member and the combine applies its own
-`TaskOptions` independently. The last member to finish cannot change the combine's inputs.
-Adopting a future leaves its execution environment alone.
+A nested group or batch inherits from the task enclosing `runAll()` or `raceK(k)`,
+even with an explicit timeout. It cannot recover a key its parent omitted.
+An adopted future keeps its own environment. Input settings leave deadlines,
+cancellation and TTL propagation unchanged. An unrelated executor does not capture them.
 
-A nested submission inherits the current task's inputs when admitted, even with an explicit
-timeout. Apply declarations in order. `where` replaces one key. `context` replaces the whole
-set, including earlier overrides. Use `ScopeContext.empty()` to inherit no inputs.
+**When can a task still read the value?** By default, bindings remain available through
+user cleanup, even if the [scope returns before the task exits](#cleanup). To cut off
+later lookups, call `revokeBindingsOnClose()` before the first member or `map`, or set
+it on `BatchOptions`. Each run revokes its own bindings after bounded cleanup and
+before the terminal call returns or throws. Cancellation and result settlement alone
+leave them readable.
 
-`ScopeContext.current()` returns the active bindings, or an empty context outside a task.
-`TENANT.bound()` checks for a binding. `get()` throws `NoSuchElementException` when absent.
-`orElse("guest")` supplies a fallback without binding it. Null keys, values and fallbacks are invalid.
-Use `with`, `without` and `select` on a snapshot to derive another without changing the original.
+This includes bindings introduced by `binding` or `baseContext` on that run and its
+group members and combine. Inherited bindings keep their original owner. If that
+owner revokes a binding, `get()` and `find()` both throw `IllegalStateException`,
+even in a descendant. No previous value or fallback takes its place. A read racing
+close may see the value or throw. Rebinding even the same object creates a new binding.
 
-Values are shared by reference. Keep resources alive until executions exit, even after cancellation.
-Bindings do not change deadlines, cancellation or TTL. An unrelated executor does not capture them.
-Avoid caching options or contexts that hold request values.
+**Save values for later.** `ScopeContext.current()` takes a consistent, shallow snapshot
+of live inputs. It omits revoked bindings and is empty outside a task. Earlier snapshots
+stay readable after close. `order.get(TRACE)`, `order.orElse(TRACE, "-")` and
+`order.contains(TRACE)` read only the snapshot. `with`, `without` and `select` leave
+the original unchanged. Keys, values and snapshot fallbacks must be non-null.
+
+Revocation cannot recall references already read. Keep resources alive until all
+users exit. Avoid caching options or snapshots that hold request values.
 
 A `CompletableFuture` callback may run on the same thread under a different task.
 Suppose task A registers `thenApply` and task B completes the future. If B runs the callback
