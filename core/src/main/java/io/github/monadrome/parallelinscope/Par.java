@@ -303,9 +303,9 @@ public final class Par {
 
         /** Binds the full scope once, then hands only the mapper tasks to the window. */
         TaskBatch<R> start(@Nullable PreparedCombine<R, ?> terminal) {
-            List<? extends ListenableFuture<?>> bound = terminal == null
+            List<? extends Task<?>> bound = terminal == null
                     ? views
-                    : ImmutableList.<ListenableFuture<?>>builderWithExpectedSize(views.size() + 1)
+                    : ImmutableList.<Task<?>>builderWithExpectedSize(views.size() + 1)
                             .addAll(views)
                             .add(terminal.view)
                             .build();
@@ -313,13 +313,13 @@ public final class Par {
             if (terminal != null) {
                 terminal.listen(views);
             }
-            return submit(completion);
+            return submit(completion, bound);
         }
 
         /** Subscribe to every candidate's pinned outcome before admitting cancellation. */
         BatchRaceResult<R> race(int k, @Nullable ScopeTiming timing) {
             QuorumRace race = new QuorumRace(k, views);
-            return submit(bindAll(views, race)).finishRace(race, timing);
+            return submit(bindAll(views, race), views).finishRace(race, timing);
         }
 
         /**
@@ -345,16 +345,36 @@ public final class Par {
          * Submit this window once, after binding every view and attaching any terminal listener.
          * Track admission before handoff because the executor may run a mapper inline.
          */
-        private TaskBatch<R> submit(ListenableFuture<?> completion) {
+        private TaskBatch<R> submit(ListenableFuture<?> completion, List<? extends Task<?>> bound) {
             runtime.trackAdmission(completion, executionExit);
             try {
                 TaskBatch<R> batch = submitter.submitAll(tasks, views, bindingLifetime);
                 submitCanceller.setFuture(batch.submitCanceller());
                 return batch;
             } catch (Throwable failure) {
-                // A handoff can throw after an earlier mapper has entered user code.
-                bindingLifetime.close();
+                // An escaping callback may leave an earlier mapper running with no batch handle.
+                try {
+                    ParRuntime.cleanupAfterFailure(failure, unit.cancellationToken()::cancel);
+                    for (Task<?> task : bound) {
+                        ParRuntime.cleanupAfterFailure(failure, () -> task.cancel(true));
+                    }
+                    ParRuntime.cleanupAfterFailure(failure, () -> awaitCleanup(bound));
+                } finally {
+                    bindingLifetime.close();
+                }
                 throw failure;
+            }
+        }
+
+        private void awaitCleanup(List<? extends Task<?>> bound) {
+            long start = System.nanoTime();
+            long budget = ExecutionExitTracker.closeGraceBudgetNanos(
+                    options.closeGrace().orElse(null), unit.cancellationToken());
+            ExecutionExitTracker.awaitSettledUninterruptibly(
+                    executionExit.executionExit(), budget, start, "execution-exit signal");
+            for (Task<?> task : bound) {
+                ExecutionExitTracker.awaitSettledUninterruptibly(
+                        task.observationView(), budget, start, "batch observation signal");
             }
         }
     }
@@ -445,7 +465,7 @@ public final class Par {
             BatchOptions options) {
         com.google.common.base.Preconditions.checkNotNull(options, "options cannot be null");
         com.google.common.base.Preconditions.checkNotNull(function, "function cannot be null");
-        return runtime.whileOpen(() -> mapWhileOpen(elements, function, options));
+        return runtime.whileOpen(() -> mapWhileOpen(elements, function, options), TaskBatch::finishUndelivered);
     }
 
     /**

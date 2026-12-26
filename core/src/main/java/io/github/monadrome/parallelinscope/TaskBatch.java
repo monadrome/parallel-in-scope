@@ -125,6 +125,16 @@ final class TaskBatch<T> implements AutoCloseable {
         return finishWithTiming(null);
     }
 
+    /** Shutdown failed after settlement. Wait only for cleanup, with no result to assemble. */
+    void finishUndelivered() {
+        try {
+            long start = System.nanoTime();
+            awaitBarriers(ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token), start);
+        } finally {
+            bindingLifetime.close();
+        }
+    }
+
     /** Also measures the existing cleanup wait when requested by the public caller. */
     TaskBatchResult<T> finishWithTiming(@Nullable ScopeTiming timing) {
         try {
