@@ -8,7 +8,9 @@ import static org.mockito.Mockito.mockStatic;
 import com.google.common.util.concurrent.ForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
+import java.io.IOException;
 import java.time.Duration;
+import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -88,6 +90,43 @@ class BatchInputSnapshotTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void aCheckedFailureEscapingTheCollectionReleasesAdmission() {
+        IOException failure = new IOException("snapshot");
+        List<Integer> input = new AbstractList<Integer>() {
+            @Override
+            public Integer get(int index) {
+                return sneakyThrow(failure);
+            }
+
+            @Override
+            public int size() {
+                return 1;
+            }
+        };
+        ExecutorService executor = MoreExecutors.newDirectExecutorService();
+        List<MultiTaskContext> admissions = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                        .register(ParId.of("worker"), executor)
+                        .build();
+                MockedStatic<MultiTaskContext> ignored = captureAdmissions(admissions)) {
+            Par par = runtime.par(ParId.of("worker"));
+            BatchOptions options = BatchOptions.timeout("broken-input", Duration.ofSeconds(5));
+            assertThatThrownBy(
+                            () -> par.batch(options).map(input, value -> value).runAll())
+                    .isSameAs(failure);
+            assertThat(admissions).hasSize(1);
+            assertThat(admissions.get(0).cancellationToken().state()).isEqualTo(CancellationToken.State.CANCELLED);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> Integer sneakyThrow(Throwable failure) throws T {
+        throw (T) failure;
     }
 
     @Test

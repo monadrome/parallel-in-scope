@@ -199,7 +199,8 @@ public final class Par {
         ImmutableList<T> list;
         try {
             list = ImmutableList.copyOf(elements);
-        } catch (RuntimeException | Error failure) {
+        } catch (Throwable failure) {
+            // A collection implemented in another JVM language can also throw a checked exception.
             unit.cancellationToken().cancel();
             throw failure;
         }
