@@ -31,6 +31,7 @@ class C0158UserCancellationFailureContractTest {
         try (ParRuntime runtime = ParRuntime.builder().register(id, executor).build()) {
             try {
                 Par par = runtime.par(id);
+                int beforeSettlement = renderings.get();
                 TaskGroupResult<Void> group = runtime.group("independent", Duration.ofSeconds(30))
                         .joinPolicy(JoinPolicy.AWAIT_ALL)
                         .par(thrown, par, () -> {
@@ -51,6 +52,7 @@ class C0158UserCancellationFailureContractTest {
                 assertSame(original, group.termination().failure());
                 assertSame(original, assertThrows(CancellationException.class, group::orThrow));
 
+                assertEquals(beforeSettlement, renderings.get());
                 int beforeReads = renderings.get();
                 ExecutionException direct = assertThrows(ExecutionException.class, failed::valueOrThrow);
                 assertSame(original, direct.getCause());

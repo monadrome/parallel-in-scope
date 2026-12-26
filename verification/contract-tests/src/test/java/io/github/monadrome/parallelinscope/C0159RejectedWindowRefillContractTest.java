@@ -13,7 +13,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -27,12 +27,12 @@ class C0159RejectedWindowRefillContractTest {
                 throw new IllegalStateException("diagnostic rendering failed");
             }
         };
-        AtomicBoolean first = new AtomicBoolean(true);
+        AtomicInteger attempts = new AtomicInteger();
         ThreadPoolExecutor executor =
                 new ThreadPoolExecutor(1, 1, 0L, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>()) {
                     @Override
                     public void execute(Runnable command) {
-                        if (!first.compareAndSet(true, false)) {
+                        if (attempts.incrementAndGet() != 1) {
                             throw rejection;
                         }
                         super.execute(command);
@@ -54,6 +54,7 @@ class C0159RejectedWindowRefillContractTest {
                         .runAll();
 
                 assertTrue(batch.executionExitConfirmed());
+                assertEquals(2, attempts.get());
                 assertEquals(List.of(1), new ArrayList<>(entered));
                 assertEquals(3, batch.results().size());
                 assertEquals(Integer.valueOf(10), batch.results().get(0).valueOrThrow());
