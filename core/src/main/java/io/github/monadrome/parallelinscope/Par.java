@@ -102,6 +102,10 @@ public final class Par {
         return new BatchDraft.Start(this, checkNotNull(options, "options cannot be null"));
     }
 
+    private static @Nullable MultiTaskContext batchParent(BatchOptions options) {
+        return MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "use par.batch(name, timeout)");
+    }
+
     /** Admits and finishes a consumed {@link MappedBatch} synchronously. */
     <T, R> TaskBatchResult<R> runBatch(BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
@@ -136,8 +140,7 @@ public final class Par {
             @Nullable ScopeTiming timing) {
         BatchOptions options = mapping.options;
         Collection<T> elements = mapping.elements;
-        MultiTaskContext parent =
-                MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
+        MultiTaskContext parent = batchParent(options);
         if (elements == null || elements.isEmpty()) {
             throw emptyCombineInput();
         }
@@ -182,8 +185,7 @@ public final class Par {
             Function<? super T, ? extends @Nullable R> function,
             BatchOptions options,
             @Nullable ScopeTiming timing) {
-        MultiTaskContext parent =
-                MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
+        MultiTaskContext parent = batchParent(options);
         MultiTaskContext admission = admitUnit(options.spec(), elements.size(), parent);
         ImmutableList<T> list = snapshotInputs(elements, admission);
         if (k > list.size()) {
@@ -507,8 +509,7 @@ public final class Par {
             Function<? super T, ? extends @Nullable R> function,
             BatchOptions options) {
         int taskCount = elements == null ? 0 : elements.size();
-        MultiTaskContext parent =
-                MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
+        MultiTaskContext parent = batchParent(options);
         if (elements == null || elements.isEmpty()) return emptyBatchResult();
         MultiTaskContext unit = admitUnit(options.spec(), taskCount, parent);
         PreparedBatch<R> batch = prepareBatch(elements, function, unit, options, false);
