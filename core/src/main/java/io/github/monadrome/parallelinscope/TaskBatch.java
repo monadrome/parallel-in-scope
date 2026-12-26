@@ -130,6 +130,10 @@ final class TaskBatch<T> implements AutoCloseable {
         try {
             long start = System.nanoTime();
             awaitBarriers(ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token), start);
+            if (!observationsReady.isDone() || !executionExit.isDone()) {
+                ParRuntime.warnIncompleteCleanup(
+                        results.isEmpty() ? "" : results.get(0).taskName(), executionExit);
+            }
         } finally {
             bindingLifetime.close();
         }

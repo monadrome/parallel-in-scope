@@ -38,11 +38,17 @@ result settlement and internal group convergence MUST NOT revoke them. Revoking
 earlier could break cleanup while the caller is still waiting. Waiting for every
 execution to exit could leave lookups available indefinitely.
 
-If a handoff fails after a sibling starts, cancel the outstanding work, including
-any unsubmitted suffix, and give the running sibling its bounded cleanup window.
+An ordinary executor rejection remains a task outcome under the selected join
+policy. If an exception escapes the submission loop before it can deliver a run
+handle, cancel outstanding work. Signal each task independently in case a failing
+listener interrupted the cancellation cascade. Abandon adopted sources in the
+unsubmitted suffix before waiting. Otherwise even a completed source can hold
+an exit slot for the entire cleanup budget.
+
 If service shutdown fails after settlement but before the caller receives a run
-handle, the admission path owns that cleanup. Both paths preserve the first
-failure and suppress distinct cleanup failures. Neither path needs a frozen result.
+handle, the admission path owns cleanup. Both exceptional paths preserve the
+first failure, suppress distinct cleanup failures and warn on budget exhaustion.
+No result is available to communicate unfinished executions in these paths.
 
 In a group, `TaskGroup.finishWithTiming` ends cleanup timing before calling
 `freezeResults`. Assembly counts toward total elapsed time. A final observation can
