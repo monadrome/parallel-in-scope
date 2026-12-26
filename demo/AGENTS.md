@@ -33,16 +33,17 @@ mvn verify -Prun-all-demos                               # run all demos
 
 ## Done Criteria
 
-- Run `mvn test` before finishing changes that affect the demo module (a
-  targeted test suffices while iterating).
+Follow [local verification](../contributing/delivery.md#local-verification).
+For documentation alone, check the affected pages and examples. For executable
+demo or build changes, run `mvn test` before delivery. A focused test suffices
+while iterating.
 
 ## Exploratory Design
 
 Reserve this module's README selling points, articles, runnable examples, and usage patterns for
-the candidate-evaluation load defined under `Exploratory Design Loading` in
-[root AGENTS.md](../AGENTS.md), rather than using them as constraints on option generation. Before
-recommendation or implementation, inventory the observable behavior, article/test changes, and
-migration impact of surviving candidates.
+[candidate evaluation](../contributing/delivery.md#exploratory-design-loading).
+Before recommending or implementing an option, inventory its observable behavior,
+article and test changes, and migration impact.
 
 ## Reference Documents
 

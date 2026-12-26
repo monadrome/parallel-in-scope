@@ -29,30 +29,26 @@ when choosing a queue policy.
 
 ### Execution
 
-Two invariants to respect:
+- Before the first executor handoff, connect the applicable cancellation and deadline
+  mechanisms. An executor can run the task inline. Follow
+  [lifecycle ownership](../design/task-group-submission.md#lifecycle-ownership)
+  for batch binding, race subscriptions before `bindRace` and group startup.
+  A member inheriting the [group deadline](../design/task-group-cancellation.md#group-deadline)
+  skips its own binding. A [batch declaration](../design/task-group-api-and-options.md#batch-declaration)
+  starts no work.
+- `SlidingWindowSubmitter.viewsFor()` creates each internal `Task` view over its
+  prepared `ExecutionPhaseHintFuture`, including positions still outside the window.
+  Keep the same future through binding, handoff and cancellation. A cancellation
+  can prevent entry or request interruption of a running task. Callers receive
+  [frozen results](../design/synchronous-scope-exit.md#public-results).
 
-- Parent propagation is wired in the `CancellationToken` constructor;
-  `CancellationToken.bind()` wires the deadline timer and fail-fast. Every
-  execution path binds **before** submitting, including `Par.submit`,
-  [batch terminals](../design/task-group-api-and-options.md#batch-declaration)
-  and `TaskGroup.start`, because submission can run an execution on the
-  submitting thread, and the deadline is that path's only source of liveness.
-  The deadline itself lives in the token (min of the requested deadline and
-  the parent's).
-- Every element's caller-visible `Task` view wraps its prepared
-  `ExecutionPhaseHintFuture` from creation on, whether or not the element has
-  reached a free parallelism slot. There are no placeholders and no later
-  bind step: `SlidingWindowSubmitter.viewsFor()` builds the views, the caller
-  binds them, and `submitAll()` only decides when each prepared future enters
-  the pool. Cancelling a view therefore reaches the thread running its execution.
-
-Interruption rules (P1-P4): never swallow `InterruptedException`; rethrow it,
-restore the flag, or translate with the original cause and restore the flag.
-The thread owner chooses post-interruption policy, so blocking APIs propagate
-`InterruptedException`. Clear a flag only immediately before throwing that
-exception or when the method is the documented sole consumer of the signal;
-otherwise inspect with `isInterrupted()`. Read-only query methods must not
-change their result or throw merely because the calling thread is interrupted.
-The synchronous `runAll` and `raceK` calls deliberately wait uninterruptibly
-and restore the flag, including their bounded cleanup waits. Caller interruption
-does not cancel these executions. `ParRuntime.awaitQuiescence` remains interruptible.
+Follow the [interruption rules for each role](../design/interruption-contract.md#per-role-rules).
+Propagate `InterruptedException` or restore the flag. When translating, keep
+the original cause and restore the flag. Read-only queries use `isInterrupted()`
+and preserve their result. Interruptible waits such as
+`ParRuntime.awaitQuiescence` propagate `InterruptedException`. The synchronous
+`runAll` and `raceK` waits record interruption and restore the flag on exit,
+including during cleanup. [Caller interruption](../design/interruption-contract.md#caller-interruption)
+does not cancel them. Only the documented
+[borrowed-thread boundary](../design/interruption-contract.md#borrowed-thread-isolation)
+has the lossy isolation exception.

@@ -51,10 +51,10 @@ Keep the sample outside the default Maven reactor.
   and Spring 6.x need Java 17. Moving to them changes this module's Java
   baseline; that change and any added dependency go through a PR flagged under
   `Needs maintainer`.
-- This POM is not one of the POMs the dependency audit reads; check its
-  versions by hand when upgrading.
-- Acquire resilience and flow-control permits inside the task body, on the
-  worker thread, never around `runAll()` or `raceK(k)` on the caller.
+- The dependency audit reads this POM. Check Java 8 compatibility when upgrading.
+- Acquire and release resilience and flow-control permits around each downstream
+  call inside the task body, even when that task runs inline on the caller.
+  Keep the enclosing `runAll()` or `raceK(k)` outside the permit.
 - Never count cancellation as a downstream failure: route breaker, retry, and
   Sentinel error recording through `Cancellations.causedByCancellation`.
 - Never swallow `InterruptedException`. Resilience4j 1.7 rethrows an interrupted
@@ -72,8 +72,9 @@ Keep the sample outside the default Maven reactor.
 
 ## Done Criteria
 
-- `mvn spotless:check` and `mvn test` pass on JDK 25, and `mvn test` passes on
-  the JDK 8 runtime with `MAVEN_BASEDIR` set as above.
+- For documentation alone, follow [local verification](../contributing/delivery.md#local-verification).
+- For executable sample or build changes, run `mvn spotless:check` and `mvn test`
+  on JDK 25 and `mvn test` on JDK 8 with `MAVEN_BASEDIR` set as above.
 - A new safeguard gets a test, reverse-verified by disabling the safeguard and
   watching the test fail.
 - Update `README.md` and `README.en.md` when samples or their behavior change.
