@@ -7,6 +7,7 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.Iterables;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
@@ -248,12 +249,11 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     private boolean awaitObservations(long budget, long start) {
-        boolean complete = true;
-        for (MemberState member : membersAndTerminal) {
-            complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
-                    member.view.observationView(), budget, start, "member observation signal");
-        }
-        return complete;
+        return ScopeExit.awaitObservations(
+                Iterables.transform(membersAndTerminal, member -> member.view),
+                budget,
+                start,
+                "member observation signal");
     }
 
     /** Assembles the caller's snapshot after cleanup, sampling only observations already published. */
@@ -702,9 +702,7 @@ final class TaskGroup<R> implements AutoCloseable {
     /** Cancels every future created before a preparation failure, including a prepared terminal. */
     private static void cancelPrepared(
             Map<String, MemberState> states, @Nullable MemberState terminal, Throwable failure) {
-        for (MemberState state : states.values()) {
-            ParRuntime.cleanupAfterFailure(failure, () -> state.future.cancel(true));
-        }
+        ParRuntime.cancelPrepared(Iterables.transform(states.values(), member -> member.future), failure);
         if (terminal != null) {
             ParRuntime.cleanupAfterFailure(failure, () -> terminal.future.cancel(true));
         }

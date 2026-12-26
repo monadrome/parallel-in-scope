@@ -178,17 +178,23 @@ final class TaskBatch<T> implements AutoCloseable {
     private <C> BatchCombinedResult<T, C> freezeCombined(Task<C> terminal, boolean cleanupTimedOut) {
         TaskBatchResult<T> frozen = freezeResults(cleanupTimedOut);
         ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, terminationAtSettle(terminal));
-        TaskExitObservation<C> terminalObservation = null;
-        ListenableFuture<TaskExitObservation<C>> observation = terminal.observationView();
-        if (observation.isDone()) {
-            try {
-                terminalObservation = TaskExitObservation.withResult(
-                        Verify.verifyNotNull(Futures.getDone(observation)), terminalResult);
-            } catch (ExecutionException impossible) {
-                throw new AssertionError("terminal observation cannot fail", impossible);
-            }
+        return BatchCombinedResult.of(
+                frozen,
+                terminalResult,
+                published(terminal.observationView(), terminalResult, "terminal observation cannot fail"));
+    }
+
+    /** Keep any final timing already published at this position, with the result pinned at settlement. */
+    private static <V> @Nullable TaskExitObservation<V> published(
+            ListenableFuture<TaskExitObservation<V>> observation, ImmediateResult<V> result, String failureMessage) {
+        if (!observation.isDone()) {
+            return null;
         }
-        return BatchCombinedResult.of(frozen, terminalResult, terminalObservation);
+        try {
+            return TaskExitObservation.withResult(Verify.verifyNotNull(Futures.getDone(observation)), result);
+        } catch (ExecutionException impossible) {
+            throw new AssertionError(failureMessage, impossible);
+        }
     }
 
     /** A race uses its own scope termination after every element has settled. */
@@ -307,16 +313,7 @@ final class TaskBatch<T> implements AutoCloseable {
         for (TaskFuture<T> result : results) {
             ImmediateResult<T> immediate = ImmediateResult.fromTask(result, terminationAtSettle(result));
             frozen.add(immediate);
-            ListenableFuture<TaskExitObservation<T>> observation = result.completionFuture();
-            try {
-                observations.add(
-                        observation.isDone()
-                                ? TaskExitObservation.withResult(
-                                        Verify.verifyNotNull(Futures.getDone(observation)), immediate)
-                                : null);
-            } catch (ExecutionException impossible) {
-                throw new AssertionError("task observation cannot fail", impossible);
-            }
+            observations.add(published(result.completionFuture(), immediate, "task observation cannot fail"));
         }
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
         String batchName = batchName();

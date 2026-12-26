@@ -262,9 +262,7 @@ public final class Par {
             Iterable<? extends ListenableFuture<?>> prefix,
             Throwable failure) {
         ParRuntime.retireStartup(unit.cancellationToken(), failure);
-        for (ListenableFuture<?> task : prefix) {
-            ParRuntime.cleanupAfterFailure(failure, () -> task.cancel(true));
-        }
+        ParRuntime.cancelPrepared(prefix, failure);
         bindings.close();
     }
 
@@ -369,9 +367,7 @@ public final class Par {
                 // Token termination severs the parent link. An escaping callback
                 // may interrupt the cascade, leaving individual tasks or the submit signal pending.
                 ParRuntime.retireStartup(token, failure);
-                for (Task<?> task : bound) {
-                    ParRuntime.cleanupAfterFailure(failure, () -> task.cancel(true));
-                }
+                ParRuntime.cancelPrepared(bound, failure);
                 ParRuntime.cleanupAfterFailure(failure, () -> submitCanceller.cancel(true));
                 ParRuntime.cleanupAfterFailure(
                         failure,
@@ -382,18 +378,10 @@ public final class Par {
                                 token,
                                 options.closeGrace().orElse(null),
                                 bindingLifetime,
-                                (budget, start) -> awaitObservations(bound, budget, start)));
+                                (budget, start) ->
+                                        ScopeExit.awaitObservations(bound, budget, start, "batch observation signal")));
                 throw failure;
             }
-        }
-
-        private boolean awaitObservations(List<? extends Task<?>> bound, long budget, long start) {
-            boolean complete = true;
-            for (Task<?> task : bound) {
-                complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
-                        task.observationView(), budget, start, "batch observation signal");
-            }
-            return complete;
         }
     }
 
