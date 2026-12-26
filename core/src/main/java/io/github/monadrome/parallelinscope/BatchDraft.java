@@ -33,10 +33,16 @@ abstract class BatchDraft<D> {
 
     final D take() {
         D value = current();
-        declaration = null;
+        detach();
         return value;
     }
 
+    /** Called after current() has checked the owner and liveness, and validation succeeded. */
+    final void detach() {
+        declaration = null;
+    }
+
+    /** The new value must be derived from current() on the live stage's owner thread. */
     final void replace(D value) {
         declaration = value;
     }
@@ -49,58 +55,58 @@ abstract class BatchDraft<D> {
             this.par = par;
         }
 
+        private Start update(BatchOptions options) {
+            replace(options);
+            return this;
+        }
+
         @Override
         public Start parallelism(int limit) {
-            replace(current().parallelism(limit));
-            return this;
+            return update(current().parallelism(limit));
         }
 
         @Override
         public Start closeGrace(Duration grace) {
-            replace(current().closeGrace(grace));
-            return this;
+            return update(current().closeGrace(grace));
         }
 
         @Override
         public Start cancelOn(ListenableFuture<?> signal) {
-            replace(current().cancelOn(signal));
-            return this;
+            return update(current().cancelOn(signal));
         }
 
         @Override
         public Start joinPolicy(JoinPolicy policy) {
-            replace(current().joinPolicy(policy));
-            return this;
+            return update(current().joinPolicy(policy));
         }
 
         @Override
         public <T> Start where(ScopeLocal<T> key, T value) {
-            replace(current().where(key, value));
-            return this;
+            return update(current().where(key, value));
         }
 
         @Override
         public Start context(ScopeContext context) {
-            replace(current().context(context));
-            return this;
+            return update(current().context(context));
         }
 
         @Override
         public <T, R> MappedBatch<R> map(
                 @Nullable Collection<T> elements, Function<? super T, ? extends @Nullable R> function) {
-            current();
+            BatchOptions options = current();
             checkNotNull(function, "function cannot be null");
-            return new Mapped<>(new Mapping<>(par, take(), elements, function));
+            detach();
+            return new Mapped<>(new Mapping<>(par, options, elements, function));
         }
     }
 
-    private static final class Mapping<T, R> {
+    static final class Mapping<T, R> {
         final Par par;
         final BatchOptions options;
         final @Nullable Collection<T> elements;
         final Function<? super T, ? extends @Nullable R> function;
 
-        Mapping(
+        private Mapping(
                 Par par,
                 BatchOptions options,
                 @Nullable Collection<T> elements,
@@ -120,7 +126,7 @@ abstract class BatchDraft<D> {
         @Override
         public TaskBatchResult<R> runAll() {
             Mapping<T, R> mapping = take();
-            return mapping.par.runBatch(mapping.elements, mapping.function, mapping.options);
+            return mapping.par.runBatch(mapping);
         }
 
         @Override
@@ -132,9 +138,8 @@ abstract class BatchDraft<D> {
                     combinePar.runtime() == mapping.par.runtime(),
                     "combinePar '%s' belongs to a different ParRuntime",
                     combinePar.id());
-            take();
-            return new Combined<>(() -> mapping.par.runCombinedBatch(
-                    mapping.elements, mapping.function, mapping.options, combinePar, combiner));
+            detach();
+            return new Combined<>(() -> mapping.par.runCombinedBatch(mapping, combinePar, combiner));
         }
 
         @Override
@@ -144,8 +149,8 @@ abstract class BatchDraft<D> {
             checkArgument(
                     mapping.options.joinPolicy() != JoinPolicy.AWAIT_ALL,
                     "raceK decides on its own rule; remove joinPolicy(AWAIT_ALL)");
-            take();
-            return mapping.par.runRace(k, mapping.elements, mapping.function, mapping.options);
+            detach();
+            return mapping.par.runRace(k, mapping);
         }
     }
 
