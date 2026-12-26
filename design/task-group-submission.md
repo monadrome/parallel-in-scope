@@ -131,6 +131,21 @@ as suppressed to the start-up failure the caller sees. The [adoption cancellatio
 rule](task-group-adopted-futures.md#ownership-and-cancellation) still applies. Exceptions from
 the source's `cancel` call are logged because they can come from a listener running inline.
 
+A batch owns its token before it copies the inputs. On preparation failure,
+both scopes MUST terminate their token, cancel the prepared prefix and
+close their own bindings. A partial registry has no complete exit barrier
+to wait on. The group draft also abandons any unconnected adopted sources.
+
+A failure to
+register the request or bind the deadline MUST terminate that token, sever the
+request and parent links, release the timer and cancel every prepared task and
+the submission signal. This includes the deferred combine and any positions
+outside the window. A signal can retain a listener before throwing, and a
+cancelled token can still have pending work after a callback interrupted the
+cascade. Attempt each cleanup separately and suppress distinct failures on the
+original exception. Failing registration starts no mapper. The request source
+remains caller-owned.
+
 ### 7.3 Prepared single-task submission <a id="prepared-submission" data-invariant></a>
 
 Batch and Group share `TaskSubmissions.prepare` and `ExecutionPhaseHintFuture` for context,
@@ -263,7 +278,7 @@ shared path. A change to which tasks may proceed belongs with the scope that own
 | Decision | Batch | Group |
 |---|---|---|
 | What gets prepared? | `Par` validates the copied positions. `PreparedBatch` shares the same resolved inputs across mappers, including those waiting for a window slot. Each mapper captures only its own item. | `TaskGroup.prepare` builds the full named registry. [Adopted sources](task-group-adopted-futures.md#adopted-exit) supply their own execution and connect through mirrors. |
-| What binds before handoff? | `PreparedBatch.bindAll` links request cancellation and includes the submission signal. A [race](batch-race.md#race-decision) subscribes before `bindRace`. A combine installs its listener after binding. | `TaskGroup.bindTokens` binds the scope and [tighter member deadlines](task-group-cancellation.md#group-deadline) after registering completion observers. |
+| What binds before handoff? | `PreparedBatch.submit` links request cancellation and includes the submission signal. A [race](batch-race.md#race-decision) subscribes before `bindRace`. A combine installs its listener after binding. | `TaskGroup.bindTokens` binds the scope and [tighter member deadlines](task-group-cancellation.md#group-deadline) after registering completion observers. |
 | Who handles rejection? | The [window](sliding-window-refill.md) claims the affected suffix before settling it. | Each prepared member handles its own rejection. Applying the window rule here would fail independent siblings under `AWAIT_ALL`. |
 | What starts bounded cleanup? | `TaskBatch` waits for submission and [settle attribution](batch-settle-attribution.md#settle-attribution), plus the combine or race decision when present. | `TaskGroup` waits for the [convergence report](task-group-lifecycle.md#group-convergence), including the terminal task when declared. |
 

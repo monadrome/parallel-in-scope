@@ -562,21 +562,21 @@ final class TaskGroup<R> implements AutoCloseable {
         ExecutionExitTracker executionExit =
                 ExecutionExitTracker.create(definition.members().size() + (definition.combineSlot() == null ? 0 : 1));
         BindingLifetime bindingLifetime = definition.openBindings();
-        PreparationContext preparation = new PreparationContext(
-                payloads,
-                structuralParent,
-                definition.resolveContext(bindingLifetime),
-                bindingLifetime,
-                groupToken,
-                groupDeadline,
-                deadlineNow,
-                start,
-                executionExit);
         Map<String, MemberState> states = new LinkedHashMap<>();
         MemberState terminal = null;
         int memberIndex = 0;
         TaskGroup<Object> group;
         try {
+            PreparationContext preparation = new PreparationContext(
+                    payloads,
+                    structuralParent,
+                    definition.resolveContext(bindingLifetime),
+                    bindingLifetime,
+                    groupToken,
+                    groupDeadline,
+                    deadlineNow,
+                    start,
+                    executionExit);
             for (TaskGroupDefinition.Slot slot : definition.members()) {
                 states.put(slot.name, preparation.prepareMember(slot, memberIndex++));
             }
@@ -599,15 +599,17 @@ final class TaskGroup<R> implements AutoCloseable {
                 env.executorDependencies()
                         .record(structuralParent.executor(), group.membersAndTerminal.size(), group::targetAt);
             }
+            List<ListenableFuture<?>> retained = new ArrayList<>(group.members().values());
+            if (terminal != null) {
+                retained.add(terminal.future);
+            }
+            env.trackAdmission(retained, executionExit);
         } catch (Throwable failure) {
-            cancelPrepared(states, terminal);
+            ParRuntime.retireStartup(groupToken, failure);
+            cancelPrepared(states, terminal, failure);
+            bindingLifetime.close();
             throw failure;
         }
-        List<ListenableFuture<?>> retained = new ArrayList<>(group.members().values());
-        if (terminal != null) {
-            retained.add(terminal.future);
-        }
-        env.trackAdmission(retained, executionExit);
         return group;
     }
 
@@ -700,12 +702,13 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     /** Cancels every future created before a preparation failure, including a prepared terminal. */
-    private static void cancelPrepared(Map<String, MemberState> states, @Nullable MemberState terminal) {
+    private static void cancelPrepared(
+            Map<String, MemberState> states, @Nullable MemberState terminal, Throwable failure) {
         for (MemberState state : states.values()) {
-            state.future.cancel(true);
+            ParRuntime.cleanupAfterFailure(failure, () -> state.future.cancel(true));
         }
         if (terminal != null) {
-            terminal.future.cancel(true);
+            ParRuntime.cleanupAfterFailure(failure, () -> terminal.future.cancel(true));
         }
     }
 
@@ -777,6 +780,7 @@ final class TaskGroup<R> implements AutoCloseable {
                 cancellation.sever();
             }
             abandonStartup(failure);
+            bindingLifetime.close();
             throw failure;
         }
     }
@@ -798,8 +802,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
     /** Retire every prepared member, including any suffix that was never submitted. */
     private void abandonStartup(Throwable failure) {
-        ParRuntime.cleanupAfterFailure(failure, groupToken::cancel);
-        ParRuntime.cleanupAfterFailure(failure, groupToken::releaseDeadline);
+        ParRuntime.retireStartup(groupToken, failure);
         for (MemberState member : membersAndTerminal) {
             // One broken cancellation listener can interrupt the parent cascade. Signal the
             // task's abort hooks independently before falling back to future cancellation.

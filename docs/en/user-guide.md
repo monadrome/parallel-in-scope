@@ -311,6 +311,8 @@ TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
 
 **Any completion** of the signal requests cancellation of the whole scope, including the combine. If only disconnects should stop work, use a dedicated signal per request. Set `cancelOn` before `map` or the first group member.
 
+If registering the signal throws, the call releases its prepared work and rethrows the original exception. The library leaves the signal under your control.
+
 ### Read nested results inside an execution <a id="nested-reads"></a>
 
 ```java

@@ -301,6 +301,8 @@ TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
 
 信号以**任何方式完成**都会请求取消整个作用域，包括汇总。如果只希望断连触发取消，给每个请求单独建一个信号。批次要在 `map` 前设置 `cancelOn`，任务组要在首个成员前设置。
 
+如果注册信号时抛出异常，调用会清理已准备的工作并原样抛出该异常。信号仍由调用方管理。
+
 ### 在任务中读取嵌套批次的 `runAll()` 结果 <a id="nested-reads"></a><a id="map_1"></a><a id="在任务中读取嵌套-map-的结果"></a>
 
 ```java

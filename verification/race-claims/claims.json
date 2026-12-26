@@ -166,6 +166,22 @@
       "note": "The single drain holder reads nextIndex == size-1, so the loop condition passes. Cancellation wins settled and executes nextIndex.getAndSet(size). The holder's getAndIncrement() returns size and stores size+1. Without handoff's index >= size guard, tasks.get(size) is out of bounds. draining admits one claimant, normal claims stop at size, and only the winning cancellation performs getAndSet, so the phantom index is exactly size. The test cancels immediately before the real increment and records attempted reads even if the listener swallows an exception."
     },
     {
+      "id": "startup-detaches-child",
+      "protocol": "Scope startup recovery",
+      "claim": "A failed start releases the active parent's reference to the new child before propagating the failure.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
+      "mutations": [
+        {
+          "find": "        cleanupAfterFailure(failure, token::cancel);",
+          "replace": "        // Leave the failed token linked to its parent."
+        }
+      ],
+      "tests": "ParentChildResultRetentionTest#failedStartReleasesChildWhileParentRemainsActive+failedDeadlineBindReleasesChildAfterRequestRegistration+preparationFailureBeforeBindingReleasesChild",
+      "expect": "failure",
+      "note": "Keep a parent open through a refused combine, a throwing signal or a rejected deadline timer. Inspect the link before the parent releases its listeners."
+    },
+    {
       "id": "runtime-admission-vs-close",
       "protocol": "ParRuntime admission/close",
       "claim": "The entire startup (prepare, binds, submit) is one admission against close; a close racing startup cannot retire the deadline scheduler between the group bind and a tighter member bind.",
