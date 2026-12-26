@@ -5,6 +5,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import com.google.errorprone.annotations.Immutable;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A typed key for a non-null application input. Declare a key once, typically in a
@@ -44,8 +45,12 @@ public final class ScopeLocal<T> {
         return new ScopeLocal<>(name);
     }
 
-    NoSuchElementException unbound() {
-        return new NoSuchElementException("scope local '" + name + "' is unbound, use binding or find");
+    /** Both dynamic and snapshot lookups represent an absent key with null. */
+    T requireValue(@Nullable T value) {
+        if (value == null) {
+            throw new NoSuchElementException("scope local '" + name + "' is unbound, use binding or find");
+        }
+        return value;
     }
 
     IllegalStateException revoked() {
@@ -60,11 +65,7 @@ public final class ScopeLocal<T> {
      * @throws IllegalStateException if the owning scope has revoked this binding
      */
     public T get() {
-        T value = ActiveBindings.current().find(this);
-        if (value == null) {
-            throw unbound();
-        }
-        return value;
+        return requireValue(ActiveBindings.current().find(this));
     }
 
     /**

@@ -103,28 +103,25 @@ final class SlidingWindowSubmitter<V> {
     /** Transfers the run's binding lifetime to the returned batch, including partial submission. */
     TaskBatch<V> submitAll(
             List<? extends ExecutionPhaseHintFuture<V>> tasks, List<Task<V>> results, BindingLifetime bindingLifetime) {
-        if (tasks.isEmpty()) {
-            return TaskBatch.of(
-                    executionExit,
-                    Futures.immediateVoidFuture(),
-                    ImmutableList.of(),
-                    unit.cancellationToken(),
-                    closeGrace,
-                    bindingLifetime);
-        }
+        boolean empty = tasks.isEmpty();
+        ListenableFuture<?> signal = empty ? Futures.immediateVoidFuture() : submitWindow(tasks);
+        return TaskBatch.of(
+                executionExit,
+                signal,
+                empty ? ImmutableList.of() : results,
+                unit.cancellationToken(),
+                closeGrace,
+                bindingLifetime);
+    }
 
+    /** Start a nonempty window and expose cancellation before returning the submission signal. */
+    private ListenableFuture<?> submitWindow(List<? extends ExecutionPhaseHintFuture<V>> tasks) {
         RefillDriver driver = new RefillDriver(tasks);
         driver.drain();
 
         int remaining = tasks.size() - Math.min(tasks.size(), parallelism());
         if (remaining <= 0 || driver.initialHandoffFailure()) {
-            return TaskBatch.of(
-                    executionExit,
-                    Futures.immediateVoidFuture(),
-                    results,
-                    unit.cancellationToken(),
-                    closeGrace,
-                    bindingLifetime);
+            return Futures.immediateVoidFuture();
         }
 
         ListenableFuture<Integer> signal = driver.signal();
@@ -136,7 +133,7 @@ final class SlidingWindowSubmitter<V> {
                 },
                 directExecutor());
 
-        return TaskBatch.of(executionExit, signal, results, unit.cancellationToken(), closeGrace, bindingLifetime);
+        return signal;
     }
 
     /**

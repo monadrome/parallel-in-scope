@@ -58,6 +58,10 @@ final class ScopeBindings {
                 explicit);
     }
 
+    /**
+     * Inherited grants keep their owners. Snapshot imports and explicit bindings use this
+     * run's owner, even if the same key already pointed to the very same object.
+     */
     ActiveBindings resolveContext(ActiveBindings parent, BindingLifetime owner) {
         return source.resolve(parent, explicit, owner);
     }
