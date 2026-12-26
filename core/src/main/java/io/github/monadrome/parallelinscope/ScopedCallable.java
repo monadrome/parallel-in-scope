@@ -4,7 +4,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
-import java.util.Objects;
 import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 
@@ -22,16 +21,24 @@ import org.jspecify.annotations.Nullable;
  */
 final class ScopedCallable<V> implements Callable<V> {
 
-    private volatile @Nullable Callable<V> delegate;
+    private static final Ticker TICKER = Ticker.systemTicker();
 
-    private final Ticker ticker;
     private final TaskExecutionContext taskContext;
+
+    // A skipped future releases this wrapper but its observation retains the task context.
+    private ScopeContext inputs;
+    private volatile @Nullable Callable<V> delegate;
 
     /** Creates a task wrapper from the batch context owned by one ParRuntime execution. */
     ScopedCallable(TaskExecutionContext taskContext, Callable<V> delegate) {
-        this.taskContext = Objects.requireNonNull(taskContext, "taskContext cannot be null");
-        this.delegate = Objects.requireNonNull(delegate, "delegate cannot be null");
-        this.ticker = Ticker.systemTicker();
+        this(taskContext, ScopeContext.empty(), delegate);
+    }
+
+    /** Holds the resolved inputs with the user code until execution or cancellation before entry. */
+    ScopedCallable(TaskExecutionContext taskContext, ScopeContext inputs, Callable<V> delegate) {
+        this.taskContext = checkNotNull(taskContext, "taskContext cannot be null");
+        this.inputs = checkNotNull(inputs, "inputs cannot be null");
+        this.delegate = checkNotNull(delegate, "delegate cannot be null");
     }
 
     @Override
@@ -39,13 +46,13 @@ final class ScopedCallable<V> implements Callable<V> {
         TaskExecutionContext previousTask = TaskExecutionContext.install(taskContext);
 
         try {
-            taskContext.markStarted(ticker.read());
+            taskContext.markStarted(TICKER.read());
             Checkpoints.checkpoint();
-            return checkNotNull(delegate).call();
+            return taskContext.callWithInputs(inputs, checkNotNull(delegate));
         } finally {
             releaseDelegate();
             taskContext.closeCancellationHooks();
-            taskContext.markEnded(ticker.read());
+            taskContext.markEnded(TICKER.read());
             ExecutionRecord record = taskContext.executionRecord();
             if (record != null) {
                 record.exited();
@@ -55,17 +62,18 @@ final class ScopedCallable<V> implements Callable<V> {
     }
 
     /**
-     * Permanently releases the user task code reference; one-way and idempotent. Called from {@link
-     * #call()}'s finally, i.e. after the user task code's own finally has exited.
+     * Permanently releases the user code and its inputs after the user's own finally has exited.
+     * Also runs when the entry checkpoint prevents execution.
      */
     private void releaseDelegate() {
+        inputs = ScopeContext.empty();
         delegate = null;
     }
 
-    /** Package-private probe for tests: whether {@link #releaseDelegate()} has released the execution. */
+    /** Read the volatile delegate first to observe release of both the code and its inputs. */
     @VisibleForTesting
     boolean delegateReleased() {
-        return delegate == null;
+        return delegate == null && inputs == ScopeContext.empty();
     }
 
     /**
