@@ -43,7 +43,7 @@ factory type argument.
 
 ## 3. Stages and the submission boundary
 
-- `GroupStart` supports closeGrace, cancelOn, joinPolicy, where, context, selectInputs, the first par or adopt,
+- `GroupStart` supports closeGrace, cancelOn, joinPolicy, where, without, context, selectInputs, the first par or adopt,
   and an empty-group runAll. The [application inputs](task-group-lifecycle.md#scope-inputs)
   follow the same stage and thread checks as closeGrace.
 - `GroupStep` supports further par, adopt, combine, combineValues, and runAll.

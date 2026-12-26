@@ -40,6 +40,19 @@ public interface ScopeStart<S extends ScopeStart<S>> {
     <T> S where(ScopeLocal<T> key, T value);
 
     /**
+     * Removes one application input, including any value inherited at admission. Removing
+     * an override leaves the key unbound. A later {@link #selectInputs} cannot restore it,
+     * but {@link #where} or {@link #context} can supply a new binding.
+     *
+     * @param key the input to remove
+     * @return this stage, for chaining
+     * @throws NullPointerException if the key is null
+     * @throws IllegalStateException if stale or called on another thread
+     */
+    @CanIgnoreReturnValue
+    S without(ScopeLocal<?> key);
+
+    /**
      * Replaces earlier and inherited application inputs. Later {@link #where} calls apply
      * on top. Deadlines, cancellation, TTL propagation and adopted work are unaffected.
      *

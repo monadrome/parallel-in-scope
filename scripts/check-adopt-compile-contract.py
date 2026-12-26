@@ -106,6 +106,10 @@ def verify_stages(directory: Path, classpath: str) -> None:
         'String shop = inputs.get(tenant);',
         'ScopeLocal<Integer> count = ScopeLocal.named("count");',
         'Integer number = inputs.orElse(count, 1);',
+        'GroupStart requestGroup = forRequest(nested, inputs).without(tenant);',
+        'BatchStart requestBatch = forRequest(par.batch(batch), inputs).without(tenant).parallelism(2);',
+        'TaskOptions noTenant = member.without(tenant);',
+        'BatchOptions noTenantBatch = batch.without(tenant);',
         'GroupStart projectedGroup = initial.selectInputs(tenant);',
         'TaskOptions projectedTask = member.selectInputs(tenant);',
         'BatchOptions projectedBatch = batch.selectInputs(tenant);',
@@ -146,6 +150,11 @@ def verify_stages(directory: Path, classpath: str) -> None:
         'initial.combine(key, par, view -> "value");',
         'members.where(tenant, "late");',
         'members.context(inputs);',
+        'members.without(tenant);',
+        'end.without(tenant);',
+        'mapped.without(tenant);',
+        'combined.without(tenant);',
+        'initial.without("tenant");',
         'members.selectInputs(tenant);',
         'mapped.selectInputs(tenant);',
         'combined.selectInputs(tenant);',
@@ -178,6 +187,9 @@ def verify_stages(directory: Path, classpath: str) -> None:
     header = """import io.github.monadrome.parallelinscope.*;
 import com.google.common.util.concurrent.ListenableFuture;
 class StageProbe {
+  static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
+    return start.context(request).closeGrace(java.time.Duration.ofMillis(50));
+  }
   void use(ParRuntime runtime, Par par, TaskKey<String> key, ListenableFuture<String> source,
            java.time.Duration duration, GroupValues values) {"""
     source = directory / "StageProbe.java"

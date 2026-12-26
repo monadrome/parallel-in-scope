@@ -30,8 +30,8 @@ class TaskOptionsTest {
         // group chain (or the explicit name at Par.submit) and a single task has no fan-out to
         // limit, so those fields must not exist rather than be silently ignored.
         assertThat(names)
-                .isEqualTo(
-                        new TreeSet<>(Arrays.asList("inheritTimeout", "timeout", "where", "context", "selectInputs")));
+                .isEqualTo(new TreeSet<>(
+                        Arrays.asList("inheritTimeout", "timeout", "where", "without", "context", "selectInputs")));
     }
 
     @Test
