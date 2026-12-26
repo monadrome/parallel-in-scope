@@ -71,42 +71,40 @@ final class GroupDraft {
 
     /**
      * One declared plain member: an execution the library runs on {@code par}, or an adopted source whose
-     * optional {@code par} names the producer. The payload is cleared once the kernel takes it.
+     * optional {@code par} names the producer. The draft drops this declaration on submission.
      */
     private static final class MemberDecl {
         final @Nullable Par par;
         final TaskOptions options;
         final TaskKey<?> key;
 
-        @Nullable
-        Callable<?> taskCode;
-
-        @Nullable
-        AdoptedSource adopted;
+        final @Nullable Callable<?> taskCode;
+        final @Nullable AdoptedSource adopted;
 
         MemberDecl(TaskKey<?> key, Par par, TaskOptions options, Callable<?> taskCode) {
             this.key = key;
             this.par = par;
             this.options = options;
             this.taskCode = taskCode;
+            this.adopted = null;
         }
 
         MemberDecl(TaskKey<?> key, @Nullable Par producer, AdoptedSource adopted) {
             this.key = key;
             this.par = producer;
             this.options = TaskOptions.inheritTimeout();
+            this.taskCode = null;
             this.adopted = adopted;
         }
     }
 
-    /** The declared terminal combine; its execution is cleared on the same terms as a member's. */
+    /** The draft drops the terminal combine declaration together with its members. */
     private static final class CombineDecl {
         final Par par;
         final TaskOptions options;
         final TaskKey<?> key;
 
-        @Nullable
-        Combiner<?, ?> combiner;
+        final Combiner<?, ?> combiner;
 
         CombineDecl(TaskKey<?> key, Par par, TaskOptions options, Combiner<?, ?> combiner) {
             this.key = key;
@@ -236,8 +234,8 @@ final class GroupDraft {
     }
 
     /**
-     * Moves every execution out of the draft into the one-shot carrier the kernel consumes, clearing the
-     * draft's own references as it goes so a submitted draft retains no request closure.
+     * Copies each execution into the one-shot carrier and detaches the declarations, so a submitted
+     * draft retains neither the request closures nor the application inputs.
      */
     private TaskGroup.RunBindings takePayloads() {
         Callable<?>[] taskCodes = new Callable<?>[members.size()];
@@ -246,15 +244,10 @@ final class GroupDraft {
             MemberDecl member = members.get(index);
             taskCodes[index] = member.taskCode;
             adopted[index] = member.adopted;
-            member.taskCode = null;
-            member.adopted = null;
         }
         adoptedSources.clear();
         CombineDecl combineDecl = combine;
         Combiner<?, ?> combiner = combineDecl == null ? null : combineDecl.combiner;
-        if (combineDecl != null) {
-            combineDecl.combiner = null;
-        }
         // A stale stage may outlive the run. Neither group bindings nor task options belong to it.
         bindings = ScopeBindings.INHERIT;
         members.clear();
@@ -282,8 +275,7 @@ final class GroupDraft {
 
         @Override
         public <T> Step par(TaskKey<T> key, Par par, TaskOptions options, Callable<? extends T> taskCode) {
-            draft.checkThread();
-            draft.checkStage(0);
+            checkCurrent();
             draft.addMember(key, par, options, taskCode);
             return next();
         }
@@ -315,8 +307,7 @@ final class GroupDraft {
         }
 
         private <T> Step adopted(TaskKey<T> key, @Nullable Par producer, ListenableFuture<? extends T> source) {
-            draft.checkThread();
-            draft.checkStage(0);
+            checkCurrent();
             draft.addAdopted(key, producer, source);
             return next();
         }
@@ -324,8 +315,7 @@ final class GroupDraft {
         @Override
         @CanIgnoreReturnValue
         public <T> Start where(ScopeLocal<T> key, T value) {
-            draft.checkThread();
-            draft.checkStage(0);
+            checkCurrent();
             draft.bindings = draft.bindings.where(key, value);
             return this;
         }
@@ -333,8 +323,7 @@ final class GroupDraft {
         @Override
         @CanIgnoreReturnValue
         public Start context(ScopeContext context) {
-            draft.checkThread();
-            draft.checkStage(0);
+            checkCurrent();
             draft.bindings = ScopeBindings.replace(context);
             return this;
         }
@@ -342,8 +331,7 @@ final class GroupDraft {
         @Override
         @CanIgnoreReturnValue
         public Start closeGrace(Duration grace) {
-            draft.checkThread();
-            draft.checkStage(0);
+            checkCurrent();
             draft.setCloseGrace(grace);
             return this;
         }
@@ -351,8 +339,7 @@ final class GroupDraft {
         @Override
         @CanIgnoreReturnValue
         public Start cancelOn(ListenableFuture<?> signal) {
-            draft.checkThread();
-            draft.checkStage(0);
+            checkCurrent();
             draft.setCancellation(signal);
             return this;
         }
@@ -360,8 +347,7 @@ final class GroupDraft {
         @Override
         @CanIgnoreReturnValue
         public Start joinPolicy(JoinPolicy joinPolicy) {
-            draft.checkThread();
-            draft.checkStage(0);
+            checkCurrent();
             draft.setJoinPolicy(joinPolicy);
             return this;
         }
@@ -373,6 +359,11 @@ final class GroupDraft {
 
         TaskGroup<Void> submitAll() {
             return draft.submit(0);
+        }
+
+        private void checkCurrent() {
+            draft.checkThread();
+            draft.checkStage(0);
         }
 
         private Step next() {
