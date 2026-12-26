@@ -171,6 +171,26 @@ class BatchInputSnapshotTest {
         }
     }
 
+    @Test
+    void raceQuorumUsesTheCopiedPositionsWhenTheCollectionChanges() {
+        ExecutorService executor = MoreExecutors.newDirectExecutorService();
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
+            Par par = runtime.par(ParId.of("worker"));
+            BatchRaceResult<Integer> result = par.batch("grow", Duration.ofSeconds(2))
+                    .map(new ChangingInput(1, List.of(3, 4)), i -> i)
+                    .raceK(2);
+            assertThat(result.winnerValuesOrThrow()).containsExactlyInAnyOrder(3, 4);
+            assertThatThrownBy(() -> par.batch("shrink", Duration.ofSeconds(2))
+                            .map(new ChangingInput(1, List.of()), i -> i)
+                            .raceK(1))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("requires at least one element");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     /** The window must use the copied count even when an earlier size read saw no work. */
     @ParameterizedTest
     @ValueSource(strings = {"map", "combine", "race"})

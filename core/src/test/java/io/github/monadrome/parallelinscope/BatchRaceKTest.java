@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 /**
- * {@link Par#raceK}: the first {@code k} successful positions win, and the decision cancels the
+ * {@link MappedBatch#raceK}: the first {@code k} successful positions win, and the decision cancels the
  * rest without making the race itself a cancelled scope.
  *
  * <p>Invariants and the interleavings each test pins:
@@ -848,6 +848,27 @@ class BatchRaceKTest {
                         .raceK(1))
                 .isInstanceOf(NullPointerException.class);
         assertThat(entered).hasValue(0);
+    }
+
+    @Test
+    void aClosedRuntimeRejectsARaceWithoutReadingTheDeclaredInputs() {
+        Par replicas = par(1);
+        List<String> input = new java.util.AbstractList<>() {
+            @Override
+            public int size() {
+                throw new AssertionError("read before admission");
+            }
+
+            @Override
+            public String get(int index) {
+                throw new AssertionError("read before admission");
+            }
+        };
+        MappedBatch<String> mapped = replicas.batch("read", TIMEOUT).map(input, value -> value);
+        runtime.close();
+
+        assertThatThrownBy(() -> mapped.raceK(1)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(mapped::runAll).isInstanceOf(IllegalStateException.class);
     }
 
     /** A race on a closed runtime is rejected before any candidate runs. */
