@@ -46,7 +46,7 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code name} is blank
      */
     public static BatchOptions inheritTimeout(String name) {
-        return new BatchOptions(Validation.requireName(name, "name"), Integer.MAX_VALUE, null, ScopeSettings.DEFAULTS);
+        return defaults(name, null);
     }
 
     /**
@@ -62,9 +62,12 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code name} is blank, or if {@code timeout} is negative or zero
      */
     public static BatchOptions timeout(String name, Duration timeout) {
-        Duration budget = Validation.requirePositive(timeout, "timeout");
+        return defaults(name, Validation.requirePositive(timeout, "timeout"));
+    }
+
+    private static BatchOptions defaults(String name, @Nullable Duration timeout) {
         return new BatchOptions(
-                Validation.requireName(name, "name"), Integer.MAX_VALUE, budget, ScopeSettings.DEFAULTS);
+                Validation.requireName(name, "name"), Integer.MAX_VALUE, timeout, ScopeSettings.DEFAULTS);
     }
 
     /**
@@ -126,7 +129,7 @@ public final class BatchOptions {
 
     /**
      * Returns new options overriding one application input for all batch tasks, including a terminal combine.
-     * Other keys come from the enclosing task at admission unless replaced by {@link #context}.
+     * This can add an excluded key. The active selection or snapshot still applies to other keys.
      * A later binding of the same key wins. Values are shared by reference.
      *
      * @throws NullPointerException if the key or value is null
@@ -150,6 +153,8 @@ public final class BatchOptions {
      * Returns new options keeping only the listed inputs so far. Inherited bindings come
      * from the enclosing task at admission. See {@link ScopeStart#selectInputs} for ordering.
      *
+     * @param keys the inputs to keep, in any order
+     * @return a copy with the narrowed input declaration
      * @throws NullPointerException if the array or any key is null
      */
     public BatchOptions selectInputs(ScopeLocal<?>... keys) {

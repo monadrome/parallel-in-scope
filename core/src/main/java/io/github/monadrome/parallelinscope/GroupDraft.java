@@ -296,52 +296,50 @@ final class GroupDraft {
             return next();
         }
 
+        private ScopeSettings currentSettings() {
+            checkCurrent();
+            return draft.settings;
+        }
+
+        private Start update(ScopeSettings settings) {
+            draft.settings = settings;
+            return this;
+        }
+
         @Override
         @CanIgnoreReturnValue
         public <T> Start where(ScopeLocal<T> key, T value) {
-            checkCurrent();
-            draft.settings = draft.settings.where(key, value);
-            return this;
+            return update(currentSettings().where(key, value));
         }
 
         @Override
         @CanIgnoreReturnValue
         public Start context(ScopeContext context) {
-            checkCurrent();
-            draft.settings = draft.settings.context(context);
-            return this;
+            return update(currentSettings().context(context));
         }
 
         @Override
         @CanIgnoreReturnValue
         public Start selectInputs(ScopeLocal<?>... keys) {
-            checkCurrent();
-            draft.settings = draft.settings.selectInputs(keys);
-            return this;
+            return update(currentSettings().selectInputs(keys));
         }
 
         @Override
         @CanIgnoreReturnValue
         public Start closeGrace(Duration grace) {
-            checkCurrent();
-            draft.settings = draft.settings.closeGrace(grace);
-            return this;
+            return update(currentSettings().closeGrace(grace));
         }
 
         @Override
         @CanIgnoreReturnValue
         public Start cancelOn(ListenableFuture<?> signal) {
-            checkCurrent();
-            draft.settings = draft.settings.cancelOn(signal);
-            return this;
+            return update(currentSettings().cancelOn(signal));
         }
 
         @Override
         @CanIgnoreReturnValue
         public Start joinPolicy(JoinPolicy joinPolicy) {
-            checkCurrent();
-            draft.settings = draft.settings.joinPolicy(joinPolicy);
-            return this;
+            return update(currentSettings().joinPolicy(joinPolicy));
         }
 
         @Override

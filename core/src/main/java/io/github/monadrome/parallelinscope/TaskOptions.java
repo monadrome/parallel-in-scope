@@ -53,7 +53,7 @@ public final class TaskOptions {
 
     /**
      * Returns new options overriding one application input for this member or terminal combine only.
-     * Other keys come from the group at admission unless replaced by {@link #context}.
+     * This can add an excluded key. The active selection or snapshot still applies to other keys.
      * A later binding of the same key wins. Values are shared by reference.
      *
      * @throws NullPointerException if the key or value is null
@@ -77,6 +77,8 @@ public final class TaskOptions {
      * Returns new options keeping only the listed inputs so far. Inherited bindings come
      * from the group at admission. See {@link ScopeStart#selectInputs} for ordering.
      *
+     * @param keys the inputs to keep, in any order
+     * @return a copy with the narrowed input declaration
      * @throws NullPointerException if the array or any key is null
      */
     public TaskOptions selectInputs(ScopeLocal<?>... keys) {
