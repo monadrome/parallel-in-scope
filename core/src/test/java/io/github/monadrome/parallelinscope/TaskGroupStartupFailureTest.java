@@ -164,6 +164,50 @@ class TaskGroupStartupFailureTest {
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
     }
 
+    /** Two adopted sources can use the same dependency and rethrow the same error. */
+    @Test
+    void repeatedCleanupErrorsAreSuppressedOnlyOnceAcrossSources() throws Exception {
+        RefusingFuture signal = new RefusingFuture();
+        AssertionError shared = new AssertionError("unavailable");
+        AssertionError other = new AssertionError("unavailable");
+        SettableFuture<Integer> first = SettableFuture.create();
+        SettableFuture<Integer> second = SettableFuture.create();
+        assertThatThrownBy(() -> runtime.group("shared", TIMEOUT)
+                        .cancelOn(signal)
+                        .adopt(TaskKey.named("a"), refusingRegistration(first, shared, shared))
+                        .adopt(TaskKey.named("b"), refusingRegistration(second, other, shared))
+                        .runAll())
+                .isSameAs(signal.failure);
+        assertThat(signal.failure.getSuppressed()).containsExactly(shared, other);
+        runtime.close();
+        first.set(1);
+        assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+        second.set(2);
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    private static ListenableFuture<Integer> refusingRegistration(
+            SettableFuture<Integer> delegate, AssertionError initial, AssertionError retry) {
+        return new SimpleForwardingListenableFuture<Integer>(delegate) {
+            private boolean first = true;
+
+            @Override
+            public boolean cancel(boolean interrupt) {
+                return false;
+            }
+
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                super.addListener(listener, executor);
+                if (first) {
+                    first = false;
+                    throw initial;
+                }
+                throw retry;
+            }
+        };
+    }
+
     enum Registration {
         ACCEPT,
         REJECT_FIRST,

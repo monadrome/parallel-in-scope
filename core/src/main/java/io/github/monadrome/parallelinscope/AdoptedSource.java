@@ -127,11 +127,7 @@ final class AdoptedSource {
                 // Attach both failures to the original. A shared callback may throw startup
                 // again on the retry, which must never create a suppression cycle.
                 ParRuntime.suppressCleanupFailure(startup, failure);
-                try {
-                    releaseWhenSettled(record::exited);
-                } catch (Throwable retry) {
-                    ParRuntime.suppressCleanupFailure(startup, failure, retry);
-                }
+                ParRuntime.cleanupAfterFailure(startup, () -> releaseWhenSettled(record::exited));
             }
         }
     }
