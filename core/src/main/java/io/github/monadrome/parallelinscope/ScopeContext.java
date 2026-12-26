@@ -7,6 +7,7 @@ import com.google.errorprone.annotations.CheckReturnValue;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Immutable bindings of {@link ScopeLocal} keys to application inputs. Keys use identity.
@@ -96,13 +97,18 @@ public final class ScopeContext {
      * @throws NullPointerException if the key is null
      * @throws NoSuchElementException if the key is unbound
      */
-    @SuppressWarnings("unchecked") // Only with(key, value) introduces a new key/value pair.
     public <T> T get(ScopeLocal<T> key) {
-        Object value = values.get(checkNotNull(key, "key cannot be null"));
+        T value = find(key);
         if (value == null) {
             throw new NoSuchElementException("scope local is unbound, bind it with where or use orElse");
         }
-        return (T) value;
+        return value;
+    }
+
+    /** Returns null only for an absent key. All inserted values are non-null. */
+    @SuppressWarnings("unchecked") // Only with(key, value) introduces a new key/value pair.
+    <T> @Nullable T find(ScopeLocal<T> key) {
+        return (T) values.get(checkNotNull(key, "key cannot be null"));
     }
 
     /**
