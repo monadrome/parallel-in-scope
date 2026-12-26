@@ -1,7 +1,5 @@
 package io.github.monadrome.parallelinscope;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.errorprone.annotations.CheckReturnValue;
 import java.time.Duration;
@@ -27,26 +25,17 @@ public final class BatchOptions {
     private final String name;
     private final int parallelism;
     private final @Nullable Duration timeout;
-    private final @Nullable Duration closeGrace;
-    private final @Nullable ListenableFuture<?> cancellationSignal;
-    private final JoinPolicy joinPolicy;
-    private final ScopeBindings bindings;
+    private final ScopeSettings settings;
 
-    private BatchOptions(
-            String name,
-            int parallelism,
-            @Nullable Duration timeout,
-            @Nullable Duration closeGrace,
-            @Nullable ListenableFuture<?> cancellationSignal,
-            JoinPolicy joinPolicy,
-            ScopeBindings bindings) {
-        this.bindings = bindings;
-        this.name = Validation.requireName(name, "name");
+    private BatchOptions(String name, int parallelism, @Nullable Duration timeout, ScopeSettings settings) {
+        this.name = name;
         this.parallelism = parallelism;
         this.timeout = timeout;
-        this.closeGrace = closeGrace;
-        this.cancellationSignal = cancellationSignal;
-        this.joinPolicy = joinPolicy;
+        this.settings = settings;
+    }
+
+    private BatchOptions withSettings(ScopeSettings next) {
+        return new BatchOptions(name, parallelism, timeout, next);
     }
 
     /**
@@ -57,7 +46,7 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code name} is blank
      */
     public static BatchOptions inheritTimeout(String name) {
-        return new BatchOptions(name, Integer.MAX_VALUE, null, null, null, JoinPolicy.FAIL_FAST, ScopeBindings.INHERIT);
+        return new BatchOptions(Validation.requireName(name, "name"), Integer.MAX_VALUE, null, ScopeSettings.DEFAULTS);
     }
 
     /**
@@ -73,14 +62,9 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code name} is blank, or if {@code timeout} is negative or zero
      */
     public static BatchOptions timeout(String name, Duration timeout) {
+        Duration budget = Validation.requirePositive(timeout, "timeout");
         return new BatchOptions(
-                name,
-                Integer.MAX_VALUE,
-                Validation.requirePositive(timeout, "timeout"),
-                null,
-                null,
-                JoinPolicy.FAIL_FAST,
-                ScopeBindings.INHERIT);
+                Validation.requireName(name, "name"), Integer.MAX_VALUE, budget, ScopeSettings.DEFAULTS);
     }
 
     /**
@@ -89,14 +73,7 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code parallelism} is not positive
      */
     public BatchOptions parallelism(int parallelism) {
-        return new BatchOptions(
-                name,
-                Validation.requirePositive(parallelism, "parallelism"),
-                timeout,
-                closeGrace,
-                cancellationSignal,
-                joinPolicy,
-                bindings);
+        return new BatchOptions(name, Validation.requirePositive(parallelism, "parallelism"), timeout, settings);
     }
 
     /**
@@ -114,14 +91,7 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code closeGrace} is negative
      */
     public BatchOptions closeGrace(Duration closeGrace) {
-        return new BatchOptions(
-                name,
-                parallelism,
-                timeout,
-                Validation.requireNonNegative(closeGrace, "closeGrace"),
-                cancellationSignal,
-                joinPolicy,
-                bindings);
+        return withSettings(settings.closeGrace(closeGrace));
     }
 
     /**
@@ -136,14 +106,7 @@ public final class BatchOptions {
      * @throws NullPointerException if {@code signal} is null
      */
     public BatchOptions cancelOn(ListenableFuture<?> signal) {
-        return new BatchOptions(
-                name,
-                parallelism,
-                timeout,
-                closeGrace,
-                checkNotNull(signal, "signal cannot be null"),
-                joinPolicy,
-                bindings);
+        return withSettings(settings.cancelOn(signal));
     }
 
     /**
@@ -158,14 +121,7 @@ public final class BatchOptions {
      * @throws NullPointerException if {@code joinPolicy} is null
      */
     public BatchOptions joinPolicy(JoinPolicy joinPolicy) {
-        return new BatchOptions(
-                name,
-                parallelism,
-                timeout,
-                closeGrace,
-                cancellationSignal,
-                checkNotNull(joinPolicy, "joinPolicy cannot be null"),
-                bindings);
+        return withSettings(settings.joinPolicy(joinPolicy));
     }
 
     /**
@@ -176,8 +132,7 @@ public final class BatchOptions {
      * @throws NullPointerException if the key or value is null
      */
     public <T> BatchOptions where(ScopeLocal<T> key, T value) {
-        return new BatchOptions(
-                name, parallelism, timeout, closeGrace, cancellationSignal, joinPolicy, bindings.where(key, value));
+        return withSettings(settings.where(key, value));
     }
 
     /**
@@ -188,13 +143,12 @@ public final class BatchOptions {
      * @throws NullPointerException if the context is null
      */
     public BatchOptions context(ScopeContext context) {
-        return new BatchOptions(
-                name, parallelism, timeout, closeGrace, cancellationSignal, joinPolicy, ScopeBindings.replace(context));
+        return withSettings(settings.context(context));
     }
 
     /** Resolves the declaration against the enclosing task at admission. */
     ScopeContext resolveContext(ScopeContext parent) {
-        return bindings.resolve(parent);
+        return settings.resolveContext(parent);
     }
 
     /** The batch name; every element of the batch shares it. */
@@ -221,19 +175,16 @@ public final class BatchOptions {
      * is derived from the batch's remaining deadline.
      */
     public Optional<Duration> closeGrace() {
-        return Optional.ofNullable(closeGrace);
+        return Optional.ofNullable(settings.closeGrace);
     }
 
     /** The join policy; {@link JoinPolicy#FAIL_FAST} unless set. */
     public JoinPolicy joinPolicy() {
-        return joinPolicy;
+        return settings.joinPolicy;
     }
 
     CancellationToken.@Nullable RequestCancellationLink admitCancellation(CancellationToken token) {
-        if (cancellationSignal == null) {
-            return null;
-        }
-        return token.cancelOn(cancellationSignal);
+        return settings.admitCancellation(token);
     }
 
     /** Adapts these options to the kernel carrier of this batch. */

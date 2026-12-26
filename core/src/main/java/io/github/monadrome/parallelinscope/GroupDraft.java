@@ -47,10 +47,7 @@ final class GroupDraft {
     private final Set<ListenableFuture<?>> adoptedSources = Sets.newIdentityHashSet();
 
     private @Nullable CombineDecl combine;
-    private @Nullable Duration closeGrace;
-    private @Nullable ListenableFuture<?> cancellationSignal;
-    private JoinPolicy joinPolicy = JoinPolicy.FAIL_FAST;
-    private ScopeBindings bindings = ScopeBindings.INHERIT;
+    private ScopeSettings settings = ScopeSettings.DEFAULTS;
     private int stage;
 
     GroupDraft(ParRuntime owner, String name, @Nullable Duration timeout) {
@@ -112,18 +109,6 @@ final class GroupDraft {
             this.options = options;
             this.combiner = combiner;
         }
-    }
-
-    void setCloseGrace(Duration grace) {
-        this.closeGrace = Validation.requireNonNegative(grace, "closeGrace");
-    }
-
-    void setCancellation(ListenableFuture<?> signal) {
-        this.cancellationSignal = checkNotNull(signal, "signal cannot be null");
-    }
-
-    void setJoinPolicy(JoinPolicy policy) {
-        this.joinPolicy = checkNotNull(policy, "joinPolicy cannot be null");
     }
 
     void addMember(TaskKey<?> key, Par par, TaskOptions options, Callable<?> taskCode) {
@@ -229,8 +214,7 @@ final class GroupDraft {
         TaskGroupDefinition.Slot combineSlot = declaredCombine == null
                 ? null
                 : TaskGroupDefinition.Slot.combine(declaredCombine.key, declaredCombine.par, declaredCombine.options);
-        return new TaskGroupDefinition(
-                name, timeout, closeGrace, cancellationSignal, joinPolicy, bindings, memberSlots, combineSlot);
+        return new TaskGroupDefinition(name, timeout, settings, memberSlots, combineSlot);
     }
 
     /**
@@ -249,7 +233,7 @@ final class GroupDraft {
         CombineDecl combineDecl = combine;
         Combiner<?, ?> combiner = combineDecl == null ? null : combineDecl.combiner;
         // A stale stage may outlive the run. Neither group bindings nor task options belong to it.
-        bindings = ScopeBindings.INHERIT;
+        settings = ScopeSettings.DEFAULTS;
         members.clear();
         combine = null;
         return new TaskGroup.RunBindings(taskCodes, adopted, combiner);
@@ -316,7 +300,7 @@ final class GroupDraft {
         @CanIgnoreReturnValue
         public <T> Start where(ScopeLocal<T> key, T value) {
             checkCurrent();
-            draft.bindings = draft.bindings.where(key, value);
+            draft.settings = draft.settings.where(key, value);
             return this;
         }
 
@@ -324,7 +308,7 @@ final class GroupDraft {
         @CanIgnoreReturnValue
         public Start context(ScopeContext context) {
             checkCurrent();
-            draft.bindings = ScopeBindings.replace(context);
+            draft.settings = draft.settings.context(context);
             return this;
         }
 
@@ -332,7 +316,7 @@ final class GroupDraft {
         @CanIgnoreReturnValue
         public Start closeGrace(Duration grace) {
             checkCurrent();
-            draft.setCloseGrace(grace);
+            draft.settings = draft.settings.closeGrace(grace);
             return this;
         }
 
@@ -340,7 +324,7 @@ final class GroupDraft {
         @CanIgnoreReturnValue
         public Start cancelOn(ListenableFuture<?> signal) {
             checkCurrent();
-            draft.setCancellation(signal);
+            draft.settings = draft.settings.cancelOn(signal);
             return this;
         }
 
@@ -348,7 +332,7 @@ final class GroupDraft {
         @CanIgnoreReturnValue
         public Start joinPolicy(JoinPolicy joinPolicy) {
             checkCurrent();
-            draft.setJoinPolicy(joinPolicy);
+            draft.settings = draft.settings.joinPolicy(joinPolicy);
             return this;
         }
 

@@ -79,7 +79,8 @@ class ScopeContextTest {
                                 .isInstanceOf(IllegalStateException.class);
                     })
                     .get(5, TimeUnit.SECONDS);
-            TaskGroupResult<String> result = start.where(TRACE, "discard")
+            TaskGroupResult<String> result = start.cancelOn(SettableFuture.create())
+                    .where(TRACE, "discard")
                     .context(ScopeContext.empty().with(TENANT, "group"))
                     .where(TRACE, "42")
                     .par(PRICE, par, defaults.where(TENANT, "member"), ScopeContextTest::read)
@@ -102,7 +103,7 @@ class ScopeContextTest {
             // A saved stage must not keep group inputs or member and combine options alive.
             assertThat(start)
                     .extracting("draft")
-                    .hasFieldOrPropertyWithValue("bindings", ScopeBindings.INHERIT)
+                    .hasFieldOrPropertyWithValue("settings", ScopeSettings.DEFAULTS)
                     .hasFieldOrPropertyWithValue("members", Collections.emptyList())
                     .hasFieldOrPropertyWithValue("combine", null);
             assertThatThrownBy(() -> start.where(TRACE, "late")).isInstanceOf(IllegalStateException.class);

@@ -3,7 +3,6 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Verify.verifyNotNull;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.util.concurrent.ListenableFuture;
 import java.time.Duration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -25,28 +24,19 @@ final class TaskGroupDefinition {
 
     private final String name;
     private final @Nullable Duration timeout;
-    private final @Nullable Duration closeGrace;
-    private final @Nullable ListenableFuture<?> cancellationSignal;
-    private final JoinPolicy joinPolicy;
-    private final ScopeBindings bindings;
+    private final ScopeSettings settings;
     private final ImmutableList<Slot> members;
     private final @Nullable Slot combine;
 
     TaskGroupDefinition(
             String name,
             @Nullable Duration timeout,
-            @Nullable Duration closeGrace,
-            @Nullable ListenableFuture<?> cancellationSignal,
-            JoinPolicy joinPolicy,
-            ScopeBindings bindings,
+            ScopeSettings settings,
             List<Slot> members,
             @Nullable Slot combine) {
         this.name = name;
         this.timeout = timeout;
-        this.closeGrace = closeGrace;
-        this.cancellationSignal = cancellationSignal;
-        this.joinPolicy = joinPolicy;
-        this.bindings = bindings;
+        this.settings = settings;
         this.members = ImmutableList.copyOf(members);
         this.combine = combine;
     }
@@ -64,24 +54,21 @@ final class TaskGroupDefinition {
     /** The explicit close grace used by {@link TaskGroup#close()}; null means it is derived. */
     @Nullable
     Duration closeGrace() {
-        return closeGrace;
+        return settings.closeGrace;
     }
 
     /** When the group decides its outcome. */
     JoinPolicy joinPolicy() {
-        return joinPolicy;
+        return settings.joinPolicy;
     }
 
     CancellationToken.@Nullable RequestCancellationLink admitCancellation(CancellationToken token) {
-        if (cancellationSignal == null) {
-            return null;
-        }
-        return token.cancelOn(cancellationSignal);
+        return settings.admitCancellation(token);
     }
 
     /** Resolves the shared group inputs once on the admitting thread. */
     ScopeContext resolveContext() {
-        return bindings.resolve(ScopeContext.current());
+        return settings.resolveContext(ScopeContext.current());
     }
 
     /** The plain members in declaration order. */

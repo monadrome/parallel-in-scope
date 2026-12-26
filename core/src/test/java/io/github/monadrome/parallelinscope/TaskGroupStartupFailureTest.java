@@ -75,10 +75,7 @@ class TaskGroupStartupFailureTest {
         TaskGroupDefinition definition = new TaskGroupDefinition(
                 "prepare",
                 TIMEOUT,
-                Duration.ZERO,
-                null,
-                JoinPolicy.AWAIT_ALL,
-                ScopeBindings.INHERIT,
+                ScopeSettings.DEFAULTS.closeGrace(Duration.ZERO).joinPolicy(JoinPolicy.AWAIT_ALL),
                 Arrays.asList(
                         TaskGroupDefinition.Slot.adopted(TaskKey.named("first"), null),
                         new TaskGroupDefinition.Slot(TaskKey.named("second"), second, TaskOptions.inheritTimeout())),
@@ -263,10 +260,10 @@ class TaskGroupStartupFailureTest {
         TaskGroupDefinition definition = new TaskGroupDefinition(
                 "refused",
                 TIMEOUT,
-                Duration.ZERO,
-                signal,
-                JoinPolicy.AWAIT_ALL,
-                ScopeBindings.INHERIT,
+                ScopeSettings.DEFAULTS
+                        .closeGrace(Duration.ZERO)
+                        .cancelOn(signal)
+                        .joinPolicy(JoinPolicy.AWAIT_ALL),
                 Arrays.asList(
                         new TaskGroupDefinition.Slot(TaskKey.named("first"), par, TaskOptions.inheritTimeout()),
                         new TaskGroupDefinition.Slot(TaskKey.named("second"), par, TaskOptions.inheritTimeout())),
