@@ -232,13 +232,14 @@ class ScopeContextTest {
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
             GroupStart start = runtime.group("orders", LIMIT);
-            List<WeakReference<Object>> inputs = runWithDistinctInputs(start, runtime.par(POOL));
-            WeakReference<Object> control = new WeakReference<>(new Object());
+            List<WeakReference<Object>> probes = runWithDistinctInputs(start, runtime.par(POOL));
+            WeakReference<Object> control = probes.get(0);
+            List<WeakReference<Object>> inputs = probes.subList(1, probes.size());
             try {
                 Awaitility.await().atMost(LIMIT).untilAsserted(() -> {
                     System.gc();
-                    if (control.get() != null) {
-                        // Some VMs ignore explicit GC. Encourage a young collection with short-lived arrays.
+                    // A collection can clear the control while missing older inputs.
+                    if (probes.stream().anyMatch(probe -> probe.get() != null)) {
                         for (int i = 0; i < 32; i++) {
                             Reference.reachabilityFence(new byte[256 * 1024]);
                         }
@@ -257,6 +258,7 @@ class ScopeContextTest {
     // Keep the inputs and result off the stack while the caller holds the spent stage.
     private static List<WeakReference<Object>> runWithDistinctInputs(GroupStart start, Par par) throws Exception {
         ScopeLocal<Object> key = ScopeLocal.named("input");
+        Object control = new Object();
         Object group = new Object();
         Object member = new Object();
         Object combine = new Object();
@@ -272,7 +274,12 @@ class ScopeContextTest {
         assertThat(result.valuesOrThrow().valueOf(first)).isSameAs(group);
         assertThat(result.valuesOrThrow().valueOf(second)).isSameAs(member);
         assertThat(result.terminalValueOrThrow()).isSameAs(combine);
-        return Arrays.asList(new WeakReference<>(group), new WeakReference<>(member), new WeakReference<>(combine));
+        // The unbound control stays live through the same execution as the three inputs.
+        return Arrays.asList(
+                new WeakReference<>(control),
+                new WeakReference<>(group),
+                new WeakReference<>(member),
+                new WeakReference<>(combine));
     }
 
     @Test
