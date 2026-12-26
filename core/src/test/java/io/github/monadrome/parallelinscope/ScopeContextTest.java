@@ -72,6 +72,13 @@ class ScopeContextTest {
             TaskKey<String> sibling = TaskKey.named("sibling");
             TaskOptions defaults = TaskOptions.inheritTimeout();
             GroupStart start = runtime.group("orders", LIMIT);
+            pool.submit(() -> {
+                        assertThatThrownBy(() -> start.where(TRACE, "foreign"))
+                                .isInstanceOf(IllegalStateException.class);
+                        assertThatThrownBy(() -> start.context(ScopeContext.empty()))
+                                .isInstanceOf(IllegalStateException.class);
+                    })
+                    .get(5, TimeUnit.SECONDS);
             TaskGroupResult<String> result = start.where(TRACE, "discard")
                     .context(ScopeContext.empty().with(TENANT, "group"))
                     .where(TRACE, "42")
@@ -92,6 +99,12 @@ class ScopeContextTest {
             assertThat(result.terminalValueOrThrow()).isEqualTo("group/combine");
             assertThat(pool.submit(ScopeContextTest::read).get(5, TimeUnit.SECONDS))
                     .isEqualTo("-/-");
+            // A saved stage must not keep group inputs or member and combine options alive.
+            assertThat(start)
+                    .extracting("draft")
+                    .hasFieldOrPropertyWithValue("bindings", ScopeBindings.INHERIT)
+                    .hasFieldOrPropertyWithValue("members", Collections.emptyList())
+                    .hasFieldOrPropertyWithValue("combine", null);
             assertThatThrownBy(() -> start.where(TRACE, "late")).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> start.context(ScopeContext.empty())).isInstanceOf(IllegalStateException.class);
         } finally {
