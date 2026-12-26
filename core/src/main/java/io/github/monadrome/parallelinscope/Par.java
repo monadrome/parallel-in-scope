@@ -21,7 +21,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
-import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -144,11 +143,12 @@ public final class Par {
         if (elements == null || elements.isEmpty()) {
             throw emptyCombineInput();
         }
-        MultiTaskContext unit = admitUnit(options.spec(), elements.size(), parent);
-        PreparedBatch<R> batch = prepareBatch(elements, mapping.function, unit, options, true);
-        if (batch == null) {
+        MultiTaskContext admission = admitUnit(options.spec(), elements.size(), parent);
+        ImmutableList<T> list = snapshotInputs(elements, admission);
+        if (list.isEmpty()) {
             throw emptyCombineInput();
         }
+        PreparedBatch<R> batch = prepareBatch(list, mapping.function, admission, options, true);
         PreparedCombine<R, C> terminal = batch.prepareCombine(combinePar, combiner);
         return batch.start(terminal).finishCombined(terminal.view, timing);
     }
@@ -183,58 +183,32 @@ public final class Par {
         }
         MultiTaskContext admission = admitUnit(options.spec(), elements.size(), parent);
         ImmutableList<T> list = snapshotInputs(elements, admission);
+        if (list.isEmpty()) {
+            throw new IllegalArgumentException("raceK requires at least one element");
+        }
         // The admission size is only an estimate. The copied positions decide whether k is possible.
         if (k > list.size()) {
             admission.cancellationToken().cancel();
-            if (list.isEmpty()) {
-                throw new IllegalArgumentException("raceK requires at least one element");
-            }
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
-        MultiTaskContext unit = admission.forSnapshot(list.size());
-        ScopeContext inputs = options.resolveContext(ScopeContext.current());
-        runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
-        ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
-        List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
-                .mapToObj(index -> TaskSubmissions.<R>prepare(
-                        new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
-                        inputs,
-                        () -> function.apply(list.get(index))))
-                .collect(toImmutableList());
-        SlidingWindowSubmitter<R> submitter = new SlidingWindowSubmitter<>(
-                executorRuntime.submissionExecutor(),
-                unit,
-                executionExit,
-                options.closeGrace().orElse(null));
-        ImmutableList<Task<R>> views = submitter.viewsFor(tasks);
-        QuorumRace race = new QuorumRace(k, views);
-        SettableFuture<Object> submitCanceller = SettableFuture.create();
-        CancellationToken token = unit.cancellationToken();
-        CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
-        ListenableFuture<?> completion;
-        try {
-            completion = token.bindRace(views, submitCanceller, runtime.timeoutScheduler(), race);
-        } catch (RuntimeException | Error failure) {
-            if (cancellation != null) {
-                cancellation.sever();
-            }
-            throw failure;
-        }
-        runtime.trackAdmission(completion, executionExit);
-        TaskBatch<R> batch = submitter.submitAll(tasks, views);
-        submitCanceller.setFuture(batch.submitCanceller());
-        return batch.finishRace(race, timing);
+        return this.<T, R>prepareBatch(list, function, admission, options, false)
+                .race(k, timing);
     }
 
-    /** Copies input references while releasing the admitted token if snapshot validation fails. */
+    /** Releases the admitted token if copying fails or leaves no work to bind. */
     private static <T> ImmutableList<T> snapshotInputs(Collection<T> elements, MultiTaskContext unit) {
+        ImmutableList<T> list;
         try {
-            return ImmutableList.copyOf(elements);
+            list = ImmutableList.copyOf(elements);
         } catch (RuntimeException | Error failure) {
             unit.cancellationToken().cancel();
             throw failure;
         }
+        if (list.isEmpty()) {
+            unit.cancellationToken().cancel();
+        }
+        return list;
     }
 
     private MultiTaskContext admitUnit(UnitSpec spec, int taskCount, @Nullable MultiTaskContext parent) {
@@ -245,39 +219,29 @@ public final class Par {
                 .executor(this));
     }
 
-    /**
-     * Takes the snapshot inside admission, before installing request cancellation.
-     * An empty snapshot cancels the admitted token and returns {@code null}.
-     * Otherwise the prepared mapper window is ready to bind.
-     */
-    private <T, R> @Nullable PreparedBatch<R> prepareBatch(
-            Collection<T> elements,
+    /** Prepares every mapper and its view from the validated nonempty snapshot. */
+    private <T, R> PreparedBatch<R> prepareBatch(
+            ImmutableList<T> list,
             Function<? super T, ? extends @Nullable R> function,
             MultiTaskContext admission,
             BatchOptions options,
             boolean withCombine) {
-        ImmutableList<T> list = snapshotInputs(elements, admission);
-        if (list.isEmpty()) {
-            admission.cancellationToken().cancel();
-            return null;
-        }
         MultiTaskContext unit = admission.forSnapshot(list.size());
         ScopeContext inputs = options.resolveContext(ScopeContext.current());
         if (!withCombine) {
             runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         }
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + (withCombine ? 1 : 0));
-        ImmutableList<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
-                .mapToObj(index -> {
-                    // A mapper can outlive cleanup. Keep only its own input in the callable.
-                    T item = list.get(index);
-                    return TaskSubmissions.<R>prepare(
-                            new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
-                            inputs,
-                            () -> function.apply(item));
-                })
-                .collect(toImmutableList());
-        return new PreparedBatch<>(unit, options, inputs, executionExit, tasks);
+        ImmutableList.Builder<ExecutionPhaseHintFuture<R>> tasks = ImmutableList.builderWithExpectedSize(list.size());
+        for (int index = 0; index < list.size(); index++) {
+            // A mapper can outlive cleanup. Keep only its own input in the callable.
+            T item = list.get(index);
+            tasks.add(TaskSubmissions.prepare(
+                    new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
+                    inputs,
+                    () -> function.apply(item)));
+        }
+        return new PreparedBatch<>(unit, options, inputs, executionExit, tasks.build());
     }
 
     /** A nonempty mapper window. Every view is ready for binding before any handoff. */
@@ -289,6 +253,7 @@ public final class Par {
         private final ImmutableList<ExecutionPhaseHintFuture<R>> tasks;
         private final SlidingWindowSubmitter<R> submitter;
         private final ImmutableList<Task<R>> views;
+        private final SettableFuture<Object> submitCanceller = SettableFuture.create();
 
         PreparedBatch(
                 MultiTaskContext unit,
@@ -340,11 +305,40 @@ public final class Par {
                             .addAll(views)
                             .add(terminal.view)
                             .build();
-            SettableFuture<Object> submitCanceller = SettableFuture.create();
-            ListenableFuture<?> completion = bindAll(unit.cancellationToken(), options, bound, submitCanceller);
+            ListenableFuture<?> completion = bindAll(bound, null);
             if (terminal != null) {
                 terminal.listen(views);
             }
+            return submit(completion);
+        }
+
+        /** Subscribe to every candidate's pinned outcome before admitting cancellation. */
+        BatchRaceResult<R> race(int k, @Nullable ScopeTiming timing) {
+            QuorumRace race = new QuorumRace(k, views);
+            return submit(bindAll(views, race)).finishRace(race, timing);
+        }
+
+        /**
+         * Registers the request signal before binding the prepared views. A combine may have a
+         * different result type from the mappers. The token observes only their completion.
+         */
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private ListenableFuture<?> bindAll(List<? extends ListenableFuture<?>> bound, @Nullable QuorumRace race) {
+            CancellationToken token = unit.cancellationToken();
+            CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
+            try {
+                return race == null
+                        ? token.bind((List) bound, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy())
+                        : token.bindRace(views, submitCanceller, runtime.timeoutScheduler(), race);
+            } catch (RuntimeException | Error failure) {
+                if (cancellation != null) {
+                    cancellation.sever();
+                }
+                throw failure;
+            }
+        }
+
+        private TaskBatch<R> submit(ListenableFuture<?> completion) {
             runtime.trackAdmission(completion, executionExit);
             TaskBatch<R> batch = submitter.submitAll(tasks, views);
             submitCanceller.setFuture(batch.submitCanceller());
@@ -432,28 +426,6 @@ public final class Par {
         }
     }
 
-    /**
-     * Admits the declared cancellation source and binds every prepared view in one call. The bind's
-     * element type is an inference artifact — every entry is a {@code ListenableFuture<?>} — so the
-     * raw cast is confined here.
-     */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private ListenableFuture<?> bindAll(
-            CancellationToken token,
-            BatchOptions options,
-            List<? extends ListenableFuture<?>> futures,
-            ListenableFuture<?> submitCanceller) {
-        CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
-        try {
-            return token.bind((List) futures, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy());
-        } catch (RuntimeException | Error failure) {
-            if (cancellation != null) {
-                cancellation.sever();
-            }
-            throw failure;
-        }
-    }
-
     <T, R> TaskBatch<R> submitBatch(
             @Nullable Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
@@ -510,9 +482,11 @@ public final class Par {
         int taskCount = elements == null ? 0 : elements.size();
         MultiTaskContext parent = batchParent(options);
         if (elements == null || elements.isEmpty()) return emptyBatchResult();
-        MultiTaskContext unit = admitUnit(options.spec(), taskCount, parent);
-        PreparedBatch<R> batch = prepareBatch(elements, function, unit, options, false);
-        return batch == null ? emptyBatchResult() : batch.start(null);
+        MultiTaskContext admission = admitUnit(options.spec(), taskCount, parent);
+        ImmutableList<T> list = snapshotInputs(elements, admission);
+        if (list.isEmpty()) return emptyBatchResult();
+        return this.<T, R>prepareBatch(list, function, admission, options, false)
+                .start(null);
     }
 
     private static <T> TaskBatch<T> emptyBatchResult() {
