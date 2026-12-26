@@ -36,6 +36,20 @@ On 0.6.0 use `ioPar.map(ids, this::lookup, options)` or `ioPar.mapAndCombine(ids
 
 Read `docs/en/user-guide.md#submission-window` and `#batch-combine`. See `demo/src/test/java/demo/article/G6_BatchDbQueryTest.java` for database shards.
 
+## Bind typed request inputs <a id="scope-inputs"></a>
+
+Check that the resolved 0.7.0 snapshot exposes `ScopeLocal` and the methods you plan to call. Share the key object with readers. Two keys with the same label are independent.
+
+```java
+static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
+static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
+static final TaskOptions AUDIT = TaskOptions.inheritTimeout().selectInputs(TRACE);
+```
+
+Use `where(TRACE, id)` on the group or batch before declaring work. Read `TRACE.get()` inside the task. A member using `AUDIT` sees only the group's trace at execution. The combine starts from the group independently. Batch elements and their combine share one set of inputs.
+
+Use `without(TENANT)` only when inheriting **all other** inputs, including future keys, is appropriate. For callbacks that must see the registering task's trace, save `ScopeContext.current().select(TRACE)` there and read the saved snapshot explicitly. Scope inputs do not control TTL or rebind an adopted producer. See `docs/en/user-guide.md#scope-inputs`.
+
 ## Keep individual outcomes <a id="outcomes"></a>
 
 Default fail-fast cancels unfinished siblings on failure. If independent items must continue, set `.joinPolicy(JoinPolicy.AWAIT_ALL)` before `.map(...)` (on `BatchOptions` for 0.6.0) and inspect `results()` in input order. Deadlines and external cancellation still apply. Examine each result's `termination()`. A null successful return, failure and cancellation are distinct. Don't catch all failures and return null. Handle checked exceptions at the application boundary and preserve their causes.

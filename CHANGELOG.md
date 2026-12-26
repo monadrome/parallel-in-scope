@@ -6,12 +6,14 @@
 
 - Identify unbound reads with `ScopeLocal.named("trace")` and use
   `snapshot.orElse(TRACE, fallback)` to read an explicit snapshot with a default.
+- Omit a single input with `without(TENANT)` on group and batch starts, `TaskOptions`
+  and `BatchOptions`. This removes any override and hides the parent value while
+  preserving other inputs, including keys added to the parent later.
 - Use `selectInputs(TRACE)` to keep the trace from the scope that admits a task.
   The same declaration can serve different requests without keeping their values.
 - Share request configuration between a group and a batch through `ScopeStart<S>`.
   The returned stage keeps its own declaration methods. Recompile consumers of the
   earlier snapshot because the common fluent methods now live on the shared interface.
-
 - Declare group inputs before the first member with `GroupStart.where` or `context`.
   Override one member or the final combine with `TaskOptions`. An adopted future
   keeps its original execution environment.

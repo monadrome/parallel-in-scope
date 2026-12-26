@@ -345,6 +345,7 @@ static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
 ```java
 static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
 static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
+static final ScopeLocal<String> CURRENCY = ScopeLocal.named("currency");
 
 TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
     return par.batch("accounts", Duration.ofSeconds(3))
@@ -356,11 +357,12 @@ TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
 ```
 
 任务组在声明首个成员前绑定输入。下例让审计只拿链路号，汇合仍能读取组的租户。
-复用上面的两个输入键，`PRICE`、`AUDIT` 和 `RECEIPT` 都是 `TaskKey<String>`。
+复用上面的三个输入键，`PRICE`、`AUDIT` 和 `RECEIPT` 都是 `TaskKey<String>`。
 
 ```java
 TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(TRACE);
-ScopeContext order = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "incoming");
+ScopeContext order = ScopeContext.empty()
+        .with(TENANT, "shop-A").with(TRACE, "incoming").with(CURRENCY, "USD");
 
 TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.ofSeconds(3)), order)
         .where(TRACE, "r42")
@@ -376,15 +378,23 @@ TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.o
 `TRACE.orElse("-")` 读取当前任务，`order.orElse(TRACE, "-")` 只读保存的快照。
 两者都不会把兜底值写回去。
 
-同一个审计任务，取值时机不同，记录的链路号也不同。
+现在给订单加一个统计任务。审计只应拿到链路号，统计还要按币种汇总，但不需要租户。
+可以给统计传入 `TaskOptions.inheritTimeout().without(TENANT)`。如果以后订单再增加地区，
+统计会继承地区，审计依旧只看得到链路号。
 
-| 审计任务的声明 | 上例读到的链路号 | 适用场景 |
-|---|---|---|
-| `selectInputs(TRACE)` | `r42` | 多个订单复用同一份配置，运行时读取各自任务组的链路号 |
-| `context(order.select(TRACE))` | `incoming` | 保留传入快照时已有的值 |
+| 成员的输入声明 | 链路号 | 租户 | 币种 |
+|---|---|---|---|
+| 默认继承 | `r42` | `shop-A` | `USD` |
+| `selectInputs(TRACE)` | `r42` | 无 | 无 |
+| `without(TENANT)` | `r42` | 无 | `USD` |
+| `context(order.select(TRACE))` | `incoming` | 无 | 无 |
+| `context(order.without(TENANT))` | `incoming` | 无 | `USD` |
 
-`selectInputs` 当场复制键列表，筛选此前声明和继承的输入，包括已覆盖的值。连续筛选只会缩小范围。
-之后仍可用 `where` 添加新绑定，或用 `context` 整体替换。空参数会清空业务输入。
+前两种筛选在任务组运行时取值。后两种从保存的 `order` 快照取值，保留了原始链路号。
+`where(TENANT, "other").without(TENANT)` 会同时去掉覆盖值和继承值，读不到 `shop-A`。
+接下来可以用 `where` 重新绑定，或用 `context` 整体替换。
+
+`selectInputs` 当场复制键列表。连续筛选只会缩小范围，空参数清空业务输入。
 筛选只作用于作用域键。TTL 以及值内部引用的对象仍可能携带其他数据。
 
 `runAll()` 接纳任务组时确定组的默认输入。成员和汇合分别应用各自的 `TaskOptions`，
