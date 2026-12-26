@@ -4,6 +4,10 @@
 
 ### Added
 
+- Share request configuration between a group and a batch through `ScopeStart<S>`.
+  The returned stage keeps its own declaration methods. Recompile consumers of the
+  earlier snapshot because the common fluent methods now live on the shared interface.
+
 - Declare group inputs before the first member with `GroupStart.where` or `context`.
   Override one member or the final combine with `TaskOptions`. An adopted future
   keeps its original execution environment.

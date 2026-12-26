@@ -338,6 +338,17 @@ For `DrainingBlockingQueue` and `ResizableBlockingQueue`, see the separate [bloc
 
 ## Bind inputs to a scope <a id="scope-inputs"></a>
 
+A request helper can configure a group or a batch before you declare work. Use
+`ScopeStart<?>` if the helper only needs to update settings. Return the concrete start
+stage to keep chaining. Only the batch offers `parallelism`, and only the group offers
+`par` and `adopt`.
+
+```java
+static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
+    return start.context(request).closeGrace(Duration.ofMillis(50));
+}
+```
+
 In 0.7.0-SNAPSHOT, keep the same typed key at declaration and lookup. This batch shares
 one tenant across every window. Race candidates and the batch combiner see the same bindings.
 

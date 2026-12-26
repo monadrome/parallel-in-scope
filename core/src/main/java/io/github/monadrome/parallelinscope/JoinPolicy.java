@@ -2,7 +2,7 @@ package io.github.monadrome.parallelinscope;
 
 /**
  * When a batch or group decides its outcome, declared once per scope at admission through {@link
- * BatchOptions#joinPolicy(JoinPolicy)} or {@link GroupStart#joinPolicy(JoinPolicy)}.
+ * BatchOptions#joinPolicy(JoinPolicy)} or {@link ScopeStart#joinPolicy(JoinPolicy)}.
  *
  * <p>The policy changes only when the scope's outcome is decided. Once it is decided, everything
  * still running is cancelled and interrupted exactly as before. A deadline, a {@code cancelOn}
