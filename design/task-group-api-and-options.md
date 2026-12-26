@@ -149,6 +149,17 @@ and both must be declared before the first member. Application inputs are also s
 `GroupStart`. Both option types accept immutable `where` and `context` declarations.
 [Input resolution](task-group-lifecycle.md#scope-inputs) determines what each task sees.
 
+**Shared declaration settings.** Both start stages extend `ScopeStart<S>`. Its methods MUST
+return the same concrete start stage. A helper can bind a request or attach cancellation once
+and let the caller continue with the right operations. This interface MUST NOT expose submission,
+membership or the batch window. Members, mapped batches and immutable options never implement it.
+Making the whole scope generic over a result would let a helper choose an execution shape before
+the caller has declared any work. Keeping the common interface on the start stage avoids that.
+
+The two drafts use the same immutable `ScopeSettings` for their common settings. A group transfers
+the settings to its frozen definition and releases its draft reference, including the caller's
+cancellation signal. The settings own no tasks, timers, executors or running tokens.
+
 **Fields equal the consumption set.** The field set an option type exposes must equal the set
 its consumers read: member and combine identities come from declaration names, and a single
 task is one execution with no fan-out, so `TaskOptions` MUST NOT contain name, parallelism, or

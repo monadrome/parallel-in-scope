@@ -2,7 +2,6 @@ package io.github.monadrome.parallelinscope;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListenableScheduledFuture;
-import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import com.google.errorprone.annotations.CheckReturnValue;
 import com.google.errorprone.annotations.DoNotCall;
 import java.time.Duration;
@@ -37,31 +36,7 @@ import java.util.concurrent.Callable;
  * be named, not so it can be implemented elsewhere.
  */
 @CheckReturnValue
-public interface GroupStart {
-
-    /**
-     * Binds an application input for the group's executions, including its terminal combine.
-     * Other keys come from the enclosing task at submission unless replaced by {@link #context}.
-     * Later bindings of the same key win. Values are shared by reference.
-     *
-     * @return this stage, for chaining
-     * @throws NullPointerException if the key or value is null
-     * @throws IllegalStateException if called from another thread or after advancing this stage
-     */
-    @CanIgnoreReturnValue
-    <T> GroupStart where(ScopeLocal<T> key, T value);
-
-    /**
-     * Replaces inherited and earlier application bindings for the group. Later {@link #where}
-     * calls apply on top. Does not change TTL propagation, cancellation, deadlines or the
-     * execution of adopted futures.
-     *
-     * @return this stage, for chaining
-     * @throws NullPointerException if the context is null
-     * @throws IllegalStateException if called from another thread or after advancing this stage
-     */
-    @CanIgnoreReturnValue
-    GroupStart context(ScopeContext context);
+public interface GroupStart extends ScopeStart<GroupStart> {
 
     /**
      * Declares the first member using a reusable typed key. The key supplies the name and type;
@@ -188,61 +163,6 @@ public interface GroupStart {
     @DoNotCall(
             "scheduled sources are rejected; use a ListenableFuture reference only for a one-shot source; keep periodic work outside the group")
     <T> GroupStep adopt(TaskKey<T> key, Par producer, ListenableScheduledFuture<? extends T> source);
-
-    /**
-     * Sets the bounded cleanup wait that runAll performs after results settle. The wait ignores
-     * interruption and restores the flag; it does not extend task execution deadlines.
-     *
-     * <p>Callable only before the first member is declared. When never configured, the close budget
-     * is derived from the group's remaining execution deadline at close time. A group that ends at
-     * its deadline has no remaining budget: unless a grace was declared explicitly, its derived
-     * cleanup wait is zero and executions still unwinding are not awaited.
-     *
-     * @param grace the cleanup wait budget; zero skips waiting for execution exit
-     * @return this stage, for chaining
-     * @throws NullPointerException if {@code grace} is null
-     * @throws IllegalArgumentException if {@code grace} is negative
-     * @throws IllegalStateException if a member is already declared, or this stage is stale
-     */
-    @CanIgnoreReturnValue
-    GroupStart closeGrace(Duration grace);
-
-    /**
-     * Declares a caller-owned source whose completion in any way cancels this group. Like a deadline
-     * or fail-fast, the cancellation interrupts running executions; there is no non-interrupting variant.
-     * The library does not complete or cancel the source.
-     *
-     * <p>Callable only before the first member is declared. The source takes effect at admission,
-     * before any execution can start; an empty group returns successfully without registering.
-     * Interruption is cooperative and does not guarantee that arbitrary IO or user code stops.
-     *
-     * @return this stage, for chaining
-     * @throws NullPointerException if {@code signal} is null
-     * @throws IllegalStateException if a member is already declared, or this stage is stale
-     */
-    @CanIgnoreReturnValue
-    GroupStart cancelOn(ListenableFuture<?> signal);
-
-    /**
-     * Declares when this group decides its outcome; the default is {@link JoinPolicy#FAIL_FAST}.
-     *
-     * <p>Under {@link JoinPolicy#AWAIT_ALL} a failed member and a directly cancelled member end only
-     * themselves; every other member runs to completion and keeps its own result. A declared
-     * combine still runs only when every member succeeded; otherwise it is cancelled without
-     * running once the last member settles. The group deadline, a member deadline, {@link
-     * #cancelOn(ListenableFuture)}, and an enclosing scope's cancellation still cancel every
-     * unfinished member. The group termination is the first failure in declaration
-     * order, which {@link TaskGroupResult#orThrow()} throws.
-     *
-     * <p>Callable only before the first member is declared.
-     *
-     * @param joinPolicy the join policy
-     * @return this stage, for chaining
-     * @throws NullPointerException if {@code joinPolicy} is null
-     * @throws IllegalStateException if a member is already declared, or this stage is stale
-     */
-    @CanIgnoreReturnValue
-    GroupStart joinPolicy(JoinPolicy joinPolicy);
 
     /**
      * Executes an empty group: no members, no combine, immediately successful on an open runtime.

@@ -329,6 +329,16 @@ TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
 
 ## 给作用域绑定输入 <a id="scope-inputs"></a>
 
+声明任务之前，可以用同一个函数给任务组和批次配置请求参数。只修改设置时，参数用
+`ScopeStart<?>` 即可。要继续链式调用，就像下面这样返回原来的阶段类型。批次依然可以
+调用 `parallelism`，任务组依然可以调用 `par` 和 `adopt`。
+
+```java
+static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
+    return start.context(request).closeGrace(Duration.ofMillis(50));
+}
+```
+
 从 0.7.0-SNAPSHOT 起，用同一个键声明和读取输入。下例的所有窗口共享一个租户。
 竞速的候选任务和批次的汇总函数也能读取这些绑定。
 

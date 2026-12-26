@@ -1,6 +1,5 @@
 package io.github.monadrome.parallelinscope;
 
-import com.google.common.util.concurrent.ListenableFuture;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import com.google.errorprone.annotations.CheckReturnValue;
 import java.time.Duration;
@@ -22,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * or discarded. Implementations are supplied by the library.
  */
 @CheckReturnValue
-public interface BatchStart {
+public interface BatchStart extends ScopeStart<BatchStart> {
     /**
      * Limits submitted, unfinished elements, including queued work. See {@link BatchOptions#parallelism(int)}.
      *
@@ -30,49 +29,6 @@ public interface BatchStart {
      */
     @CanIgnoreReturnValue
     BatchStart parallelism(int limit);
-
-    /**
-     * Sets the bounded wait for cleanup after results settle. See {@link BatchOptions#closeGrace(Duration)}.
-     *
-     * @throws NullPointerException if grace is null
-     * @throws IllegalArgumentException if grace is negative
-     */
-    @CanIgnoreReturnValue
-    BatchStart closeGrace(Duration grace);
-
-    /**
-     * Cancels admitted work on any completion of the caller-owned signal. See {@link BatchOptions#cancelOn}.
-     *
-     * @throws NullPointerException if signal is null
-     */
-    @CanIgnoreReturnValue
-    BatchStart cancelOn(ListenableFuture<?> signal);
-
-    /**
-     * Sets the element failure policy. See {@link BatchOptions#joinPolicy(JoinPolicy)}.
-     *
-     * @throws NullPointerException if policy is null
-     */
-    @CanIgnoreReturnValue
-    BatchStart joinPolicy(JoinPolicy policy);
-
-    /**
-     * Overrides one application input. Other keys follow the enclosing task at admission
-     * unless replaced by {@link #context}. Later bindings of the same key win.
-     *
-     * @throws NullPointerException if key or value is null
-     */
-    @CanIgnoreReturnValue
-    <T> BatchStart where(ScopeLocal<T> key, T value);
-
-    /**
-     * Replaces all inherited and earlier application bindings. Later {@link #where} calls apply on top.
-     * Deadlines, cancellation and TTL propagation are unaffected.
-     *
-     * @throws NullPointerException if context is null
-     */
-    @CanIgnoreReturnValue
-    BatchStart context(ScopeContext context);
 
     /**
      * Declares the mapping and advances to the execution choices. Retains the collection by
