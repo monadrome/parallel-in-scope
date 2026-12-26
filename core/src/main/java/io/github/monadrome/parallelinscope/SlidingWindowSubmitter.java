@@ -6,7 +6,6 @@ import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
-import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -229,6 +228,14 @@ final class SlidingWindowSubmitter<V> {
         return unit.effectiveParallelism();
     }
 
+    /** A caller already waiting for the last handoff can observe a rejection safely. */
+    private static final class SubmissionSignal extends FailurePreservingFuture<Integer> {
+        @Override
+        protected String pendingToString() {
+            return "waiting for batch submission";
+        }
+    }
+
     /**
      * Event-driven sliding-window refill for one batch.
      *
@@ -248,7 +255,7 @@ final class SlidingWindowSubmitter<V> {
         private final AtomicBoolean draining = new AtomicBoolean();
         private final AtomicBoolean settled = new AtomicBoolean();
         private final AtomicInteger refillCount = new AtomicInteger();
-        private final SettableFuture<Integer> signal = SettableFuture.create();
+        private final SubmissionSignal signal = new SubmissionSignal();
         private final Runnable onCompletion = this::onComplete;
         private @Nullable Throwable initialFailure;
 

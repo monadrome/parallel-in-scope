@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.MoreExecutors;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.AbstractList;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -26,6 +27,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -1138,6 +1140,83 @@ class SlidingWindowSubmitterTest {
             logger.removeHandler(handler);
             workers.shutdownNow();
         }
+    }
+
+    @Test
+    void aRefillRejectionCannotReplaceTheBatchByThrowingDuringRendering() {
+        RejectedExecutionException rejection = unrenderableRejection();
+        AtomicInteger attempts = new AtomicInteger();
+        ExecutorService pool = handoffExecutor(command -> {
+            if (attempts.incrementAndGet() > 1) {
+                throw rejection;
+            }
+            command.run();
+        });
+        ParId id = ParId.of("worker");
+        try (ParRuntime runtime = ParRuntime.builder().register(id, pool).build()) {
+            TaskBatchResult<Integer> batch = runtime.par(id)
+                    .batch("refill", Duration.ofSeconds(5))
+                    .parallelism(1)
+                    .map(List.of(1, 2, 3), value -> value)
+                    .runAll();
+
+            assertThat(attempts).hasValue(2);
+            assertThat(batch.results().get(0).termination().value()).isEqualTo(1);
+            for (int i = 1; i < 3; i++) {
+                ImmediateResult<Integer> result = batch.results().get(i);
+                TerminationAssertions.assertSubmissionFailure(result.termination());
+                assertThat(result.throwable()).hasCauseReference(rejection);
+            }
+            assertThat(batch.executionExitConfirmed()).isTrue();
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void aWaitingSubmissionReadGetsTheOriginalRejectionWithoutRenderingIt() throws Exception {
+        RejectedExecutionException rejection = unrenderableRejection();
+        ArrayDeque<Runnable> queued = new ArrayDeque<>();
+        AtomicInteger attempts = new AtomicInteger();
+        SlidingWindowSubmitter<Integer> window = new SlidingWindowSubmitter<>(
+                command -> {
+                    if (attempts.incrementAndGet() > 1) {
+                        throw rejection;
+                    }
+                    queued.add(command);
+                },
+                context(2, 1));
+        TaskBatch<Integer> batch = submitAllWithViews(window, futures(() -> 1, () -> 2));
+        ListenableFuture<?> submission = batch.submitCanceller();
+        FutureTask<Object> read = new FutureTask<>(submission::get);
+        Thread waiter = new Thread(read);
+        waiter.setDaemon(true);
+        waiter.start();
+        try {
+            await().atMost(5, TimeUnit.SECONDS).until(() -> waiter.getState() == Thread.State.WAITING);
+            assertThat(submission.isDone()).isFalse();
+            queued.remove().run();
+            assertThatThrownBy(() -> read.get(5, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseInstanceOf(ExecutionException.class)
+                    .hasRootCause(rejection);
+            assertThatThrownBy(() -> submission.get(1, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasCauseReference(rejection);
+        } finally {
+            submission.cancel(true);
+            waiter.join(5000);
+        }
+        assertThat(waiter.isAlive()).isFalse();
+    }
+
+    private static RejectedExecutionException unrenderableRejection() {
+        return new RejectedExecutionException("quota") {
+            @Override
+            public String toString() {
+                throw new AssertionError("rendered rejection");
+            }
+        };
     }
 
     /** A checked failure can refuse to render while the driver is still settling its signal. */

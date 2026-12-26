@@ -20,9 +20,12 @@ wins.
    completion (a direct executor or a saturated `CallerRunsPolicy` running the next execution
    directly on the completing thread) lets the same thread keep claiming inside the gate
    holder's loop instead of recursing.
-4. The batch's terminal state is published by a `SettableFuture` (the `submitCanceller`): all
-   elements claimed is success, a handoff failure is a shared submission failure, and a
-   cancellation callback abandons the remaining unclaimed elements.
+4. The submission signal (`submitCanceller`) succeeds when all elements have been
+   claimed. A handoff failure is shared across the rejected suffix. A cancellation
+   callback abandons the remaining unclaimed elements. A caller waiting for
+   submission uses the same [failure-preserving read](batch-settle-attribution.md#settle-attribution)
+   as a task. This keeps the executor's original failure even when its
+   `toString()` throws during a diagnostic.
 5. Both handoff paths [claim the rejected suffix before settling it](task-group-submission.md#prepared-submission).
    An executor can attach a direct listener to the command and then reject it. The listener
    can throw after the future publishes its failure. The driver checks that publication,
