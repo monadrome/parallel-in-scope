@@ -459,20 +459,18 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    /** A dependency can rethrow the same exception during teardown. */
+    /** One admitting thread collects cleanup failures in first-seen order across all members. */
     @SuppressWarnings("ReferenceEquality")
     static void suppressCleanupFailure(Throwable failure, Throwable secondary) {
-        if (failure != secondary) {
-            failure.addSuppressed(secondary);
+        if (failure == secondary) {
+            return;
         }
-    }
-
-    /** A listener can retain the callback and throw the very same failure twice. */
-    @SuppressWarnings("ReferenceEquality")
-    static void suppressCleanupFailure(Throwable failure, Throwable previous, Throwable retry) {
-        if (retry != previous) {
-            suppressCleanupFailure(failure, retry);
+        for (Throwable recorded : failure.getSuppressed()) {
+            if (recorded == secondary) {
+                return;
+            }
         }
+        failure.addSuppressed(secondary);
     }
 
     /**
