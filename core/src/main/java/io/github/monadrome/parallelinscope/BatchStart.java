@@ -16,9 +16,10 @@ import org.jspecify.annotations.Nullable;
  * throw {@link IllegalStateException} on another thread or after advancing this stage. Invalid
  * declarations leave it usable.
  *
- * <p>Only the terminal operation admits work. It starts the timeout, resolves any enclosing task,
- * snapshots the input and captures the task contexts. A draft retains its inputs until consumed
- * or discarded. Implementations are supplied by the library.
+ * <p>Only the terminal operation admits work and resolves any enclosing task. For nonempty
+ * input, the batch timeout starts after the initial size check and includes copying the elements.
+ * An inherited deadline keeps running throughout. A draft retains its inputs until consumed or
+ * discarded. Implementations are supplied by the library.
  */
 @CheckReturnValue
 public interface BatchStart extends ScopeStart<BatchStart> {

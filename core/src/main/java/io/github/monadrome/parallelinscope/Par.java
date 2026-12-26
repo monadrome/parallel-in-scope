@@ -68,7 +68,8 @@ public final class Par {
     }
 
     /**
-     * Starts a single-use batch declaration. Its timeout starts at the terminal operation.
+     * Starts a single-use batch declaration. The terminal operation starts the batch timeout
+     * after the initial size check and before copying the elements.
      *
      * @throws NullPointerException if name or timeout is null
      * @throws IllegalArgumentException if name is blank or timeout is not positive

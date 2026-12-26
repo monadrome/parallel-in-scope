@@ -35,7 +35,7 @@ public final class ScopeLocal<T> {
      * @param name the diagnostic label
      * @return a new identity key
      * @throws NullPointerException if name is null
-     * @throws IllegalArgumentException if name is blank
+     * @throws IllegalArgumentException if {@code name.trim().isEmpty()}
      */
     public static <T> ScopeLocal<T> named(String name) {
         return new ScopeLocal<>(Validation.requireName(name, "scope local name"));

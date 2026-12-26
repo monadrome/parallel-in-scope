@@ -135,6 +135,7 @@ final class GroupDraft {
         return registerAdopted(expectedStage, key, checkNotNull(producer, "producer cannot be null"), source);
     }
 
+    /** Callers have checked the owner and stage. A null producer means no executor attribution. */
     private <T> Step registerAdopted(
             int expectedStage, TaskKey<T> key, @Nullable Par producer, ListenableFuture<? extends T> source) {
         checkNotNull(key, "key cannot be null");
