@@ -284,6 +284,12 @@ The default exit wait uses the remaining budget, usually zero at timeout. Set `c
 
 Close the runtime to stop admissions. Only the owner should shut down its pools. `inFlight()` can reach zero while tasks unwind, so wait for quiescence. Propagate `InterruptedException` or restore the flag. On timeout or interruption, keep ownership of cleanup.
 
+For every batch and group, `snapshot().activeAdmissions()` covers setup
+through the initial handoff, including work run inline. Once the caller
+starts waiting for results or cleanup, even a race or a combined batch
+has left admission. `inFlight()` adds admissions and undrained runs, so
+one run can count twice during startup.
+
 Quiescence also requires both internal services to accept shutdown. If a
 service stalls or refuses shutdown, treat a timed-out wait as incomplete
 cleanup. A failure during `close()` can reach the caller. A later service

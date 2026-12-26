@@ -216,7 +216,7 @@ class ScopeBindingLifetimeTest {
 
     /** Force service shutdown to fail between settlement and delivery of the handle to the caller. */
     @ParameterizedTest
-    @EnumSource(value = Terminal.class, names = "GROUP_COMBINE", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(Terminal.class)
     void admissionTeardownCannotSkipRevocation(Terminal terminal) throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         ExecutorService handoff = mock(ExecutorService.class);
@@ -250,7 +250,7 @@ class ScopeBindingLifetimeTest {
                         .when(handoff)
                         .execute(any());
                 Par par = runtime.par(POOL);
-                if (terminal == Terminal.GROUP) {
+                if (terminal == Terminal.GROUP || terminal == Terminal.GROUP_COMBINE) {
                     GroupStep step = runtime.group("shutdown", LIMIT)
                             .cancelOn(probe.signal)
                             .revokeBindingsOnClose()
@@ -258,7 +258,13 @@ class ScopeBindingLifetimeTest {
                             .binding(TENANT, "A")
                             .binding(TRACE, "B")
                             .par(READ, par, () -> probe.observe(false));
-                    assertThatThrownBy(step::runAll).isSameAs(failure);
+                    if (terminal == Terminal.GROUP_COMBINE) {
+                        assertThatThrownBy(() -> step.combine(TaskKey.named("combine"), par, values -> "unused")
+                                        .runAll())
+                                .isSameAs(failure);
+                    } else {
+                        assertThatThrownBy(step::runAll).isSameAs(failure);
+                    }
                 } else {
                     MappedBatch<String> step = par.batch("shutdown", LIMIT)
                             .cancelOn(probe.signal)

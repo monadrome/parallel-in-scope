@@ -214,6 +214,26 @@
       "note": "Inject an Error from the shutdown triggered by the last retained future and verify that its next direct listener runs."
     },
     {
+      "id": "admission-ends-before-waiting",
+      "protocol": "Scope admission",
+      "claim": "The initial handoff of a race or a combined batch releases the admission before waiting for the held worker.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+      "mutations": [
+        {
+          "find": ".whileOpen(() -> raceWhileOpen(k, mapping), ScopeExit::finishUndelivered)\n                .finish(timing);",
+          "replace": ".whileOpen(() -> raceWhileOpen(k, mapping).finish(timing));"
+        },
+        {
+          "find": ".whileOpen(\n                        () -> combineWhileOpen(mapping, combinePar, combiner), ScopeExit::finishUndelivered)\n                .finish(timing);",
+          "replace": ".whileOpen(() -> combineWhileOpen(mapping, combinePar, combiner).finish(timing));"
+        }
+      ],
+      "tests": "ScopeLifecycleTest#admissionEndsBeforeLogicalWaiting",
+      "expect": "failure",
+      "note": "Leave a worker inside user code and require the admission to drain while the run is still pending. Close the runtime and then release the worker to exercise the prepared combine."
+    },
+    {
       "id": "runtime-admission-vs-close",
       "protocol": "ParRuntime admission/close",
       "claim": "The entire startup (prepare, binds, submit) is one admission against close; a close racing startup cannot retire the deadline scheduler between the group bind and a tighter member bind.",

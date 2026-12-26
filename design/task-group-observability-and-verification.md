@@ -129,7 +129,7 @@ Counts alone keep the bulk success path. Only timed runtimes scan successful obs
 
 For each returned scope, measure elapsed caller time from the terminal call through result freezing
 and the included interval spent in the existing bounded cleanup phase. Stop at the frozen
-outer result, before any admission release that follows it or updates to counters. The cleanup interval
+outer result after admission release and before updating counters. The cleanup interval
 starts with the shared grace budget, includes execution exit and publication barriers
 (including the combine) and ends before freezing. A zero budget still incurs barrier checks.
 Use the monotonic system clock for both intervals. The caller-local measurement MUST NOT

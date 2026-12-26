@@ -49,6 +49,42 @@ class ScopeLifecycleTest {
         }
     }
 
+    /** Hold a worker after admission. The task and the run each have their own release condition. */
+    @ParameterizedTest
+    @EnumSource(Terminal.class)
+    void admissionEndsBeforeLogicalWaiting(Terminal terminal) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
+            Future<ScopeTermination> result = caller.submit(
+                    () -> terminal.run(runtime.par(POOL), SettableFuture.create(), Duration.ofSeconds(1), () -> {
+                        entered.countDown();
+                        Uninterruptibles.awaitUninterruptibly(release);
+                        return "ready";
+                    }));
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            // execute() may still be returning on the caller. Once released, admission stays at zero.
+            org.awaitility.Awaitility.await()
+                    .atMost(3, TimeUnit.SECONDS)
+                    .until(() -> runtime.snapshot().activeAdmissions() == 0);
+            assertThat(result.isDone()).isFalse();
+            assertThat(runtime.inFlight()).isOne();
+            assertThat(runtime.snapshot().undrainedBatches()).isOne();
+            assertThat(runtime.snapshot().unexitedExecutionSignals()).isOne();
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+            release.countDown();
+            assertThat(result.get(5, TimeUnit.SECONDS).successful()).isTrue();
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(5))).isTrue();
+        } finally {
+            release.countDown();
+            caller.shutdownNow();
+            pool.shutdownNow();
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(Terminal.class)
     void runtimeTracksTheExecutionPastSynchronousReturn(Terminal terminal) throws Exception {

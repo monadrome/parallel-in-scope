@@ -373,8 +373,9 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /**
-     * Returns the in-flight work this topology still tracks: admissions setting up an execution and
-     * undrained runs.
+     * Adds admissions still starting work and runs whose tracked futures have yet to settle.
+     * A run can contribute to both counts during startup. Use {@link #awaitQuiescence(Duration)}
+     * to confirm drain after closing.
      */
     public int inFlight() {
         return activeAdmissions.get() + activeBatches.get();
@@ -484,13 +485,6 @@ public final class ParRuntime implements AutoCloseable {
             }
         }
         failure.addSuppressed(secondary);
-    }
-
-    /** A discarded terminal result already consumed its cleanup budget and froze these counts. */
-    void warnIfUnfinished(TaskBatchResult<?> frozen) {
-        if (frozen.cleanupTimedOut()) {
-            warnIncompleteCleanup(frozen.batchName(), frozen.unexitedExecutions());
-        }
     }
 
     void warnIncompleteCleanup(String name, Map<String, Integer> pending) {

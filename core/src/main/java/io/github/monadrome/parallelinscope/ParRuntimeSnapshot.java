@@ -30,7 +30,11 @@ public final class ParRuntimeSnapshot {
         return closed;
     }
 
-    /** Admissions currently setting up a batch or group on their calling threads. */
+    /**
+     * Admissions currently setting up work, including the initial executor handoffs.
+     * A handoff can run a task inline. Subsequent waits for results and cleanup
+     * never extend this count.
+     */
     public int activeAdmissions() {
         return activeAdmissions;
     }

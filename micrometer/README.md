@@ -115,7 +115,7 @@ gauges. With the default binder, `recordStats()` exports 73 series and
 
 | Gauge | Current value |
 | --- | --- |
-| `pis.runtime.admissions.active` | Admissions setting up work |
+| `pis.runtime.admissions.active` | Admissions through initial handoff, excluding later waits for results and cleanup |
 | `pis.runtime.runs.undrained` | Runs with incomplete futures |
 | `pis.runtime.runs.exit.unconfirmed` | Runs with at least one pending direct execution exit |
 
