@@ -322,14 +322,13 @@ public final class Par {
          * Registers the request signal before binding the prepared views. A combine may have a
          * different result type from the mappers. The token observes only their completion.
          */
-        @SuppressWarnings({"unchecked", "rawtypes"})
         private ListenableFuture<?> bindAll(List<? extends ListenableFuture<?>> bound, @Nullable QuorumRace race) {
             CancellationToken token = unit.cancellationToken();
             CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
             try {
                 return race == null
-                        ? token.bind((List) bound, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy())
-                        : token.bindRace(views, submitCanceller, runtime.timeoutScheduler(), race);
+                        ? token.bind(bound, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy())
+                        : token.bindRace(bound, submitCanceller, runtime.timeoutScheduler(), race);
             } catch (RuntimeException | Error failure) {
                 if (cancellation != null) {
                     cancellation.sever();
