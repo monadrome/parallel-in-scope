@@ -12,8 +12,17 @@ class C0117RaceInitiallyShortContractTest extends BatchSnapshotFixture {
     @Test
     void snap09RaceRejectsInitiallyInsufficientInputDespiteGrowth() {
         var input = changing(List.of(1), List.of(2, 3));
-        assertThatThrownBy(() -> par.batch(options).map(input, this::map).raceK(2))
+        assertThatThrownBy(() -> par.batch(options).map(input, this::map).raceK(3))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(mappings.get()).isZero();
+        assertSkipped();
+    }
+
+    @Test
+    void snap12RaceAcceptsGrowthToQuorum() {
+        var input = changing(List.of(1), List.of(2, 3));
+        var result = par.batch(options).map(input, this::map).raceK(2);
+        assertThat(result.winnerValuesOrThrow()).containsExactlyInAnyOrder(2, 3);
+        assertThat(result.winnerIndices()).containsExactlyInAnyOrder(0, 1);
+        assertThat(mappings.get()).isEqualTo(2);
     }
 }
