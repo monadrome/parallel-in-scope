@@ -9,6 +9,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.Monitor;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import java.lang.reflect.Field;
@@ -106,6 +108,65 @@ class ParRuntimeAdmissionRaceTest {
             assertThat(runtime.awaitQuiescence(Duration.ofSeconds(5))).isTrue();
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    /** A busy monitor is not evidence that an already drained runtime has work left. */
+    @Test
+    void aZeroBudgetProbeReportsTheStateAndReleasesItForAnotherCaller() throws Exception {
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime = ParRuntime.builder().build()) {
+            runtime.close();
+            // No application callback runs inside this monitor. Hold it across the probe's first check.
+            Field field = ParRuntime.class.getDeclaredField("quiescenceMonitor");
+            field.setAccessible(true);
+            Monitor monitor = (Monitor) field.get(runtime);
+            Future<Boolean> probe;
+            monitor.enter();
+            try {
+                probe = caller.submit(() -> runtime.awaitQuiescence(Duration.ZERO));
+                org.awaitility.Awaitility.await()
+                        .atMost(5, TimeUnit.SECONDS)
+                        .until(() -> monitor.hasQueuedThreads() || probe.isDone());
+            } finally {
+                monitor.leave();
+            }
+            assertThat(probe.get(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(1))).isTrue();
+        } finally {
+            caller.shutdownNow();
+        }
+    }
+
+    /** The last executed task can publish drain on a different thread from the closing caller. */
+    @Test
+    void anotherCallerCanConfirmDrainAfterTheLastExecutionListenerReturns() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime = ParRuntime.builder().build()) {
+            ExecutionExitTracker tracker = ExecutionExitTracker.create(1);
+            ExecutionRecord slot = tracker.register(PreparedStates.singleTaskScope("last"));
+            runtime.whileOpen(() -> {
+                runtime.trackAdmission(Futures.immediateVoidFuture(), tracker);
+                return tracker;
+            });
+            assertThat(slot.claim()).isTrue();
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(Duration.ofMillis(1))).isFalse();
+            worker.submit(slot::exited).get(5, TimeUnit.SECONDS);
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(1))).isTrue();
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void timerCompletionMustDispatchTheDeadlineAction() throws Exception {
+        CountDownLatch ran = new CountDownLatch(1);
+        try (ParRuntime runtime = ParRuntime.builder().build()) {
+            runtime.timeoutScheduler()
+                    .schedule(ran::countDown, 0, TimeUnit.NANOSECONDS)
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(ran.await(3, TimeUnit.SECONDS)).isTrue();
         }
     }
 
