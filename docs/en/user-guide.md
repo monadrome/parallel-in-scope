@@ -97,9 +97,10 @@ call `par.batch(options)` for each run.
 
 **Only `runAll()` or `raceK(k)` starts work.** Until then, `map` holds the collection by
 reference without asking for its size or reading any elements. Changes made before the
-terminal call are visible. At that point the batch resolves its parent and deadline and
-takes an [input snapshot](#nullability). For a nonempty batch, it resolves scope inputs
-once, captures TTL for each task and connects cancellation before submitting work.
+terminal call are visible. Even an empty batch checks that an inherited deadline has
+a parent. For nonempty input, the batch starts its budget and takes an
+[input snapshot](#nullability). If the snapshot contains work, the batch resolves scope
+inputs once, captures TTL per task and connects cancellation before submission.
 
 Keep the chain on the thread that created it and use each returned stage. After `map`
 the start is stale, and after `combine` the mapped stage is stale. A valid terminal
@@ -220,14 +221,15 @@ When a valid `runAll()` consumes the draft, the group takes responsibility for c
 
 ### Nulls and failures <a id="nullability"></a>
 
-The terminal call takes a shallow snapshot of the collection. Copying counts against
+The terminal call takes a shallow snapshot of a nonempty collection. Copying counts against
 the timeout. If a concurrent collection changes during admission, the copied positions
 determine the batch size and cap the submission window. A null element throws
 `NullPointerException` before any work runs. A mapper **can succeed with null**.
 
-A null collection counts as empty. After validation, a plain `runAll()` on an empty
-snapshot succeeds without listening to `cancelOn`. A combined `runAll()` or `raceK(k)`
-rejects it with `IllegalArgumentException`. A race needs at least `k` positions.
+A null or initially empty collection skips the copy. The same empty-input rules apply
+if the collection becomes empty during copying. After validation, a plain `runAll()`
+returns an empty result without listening to `cancelOn`. A combined `runAll()` or
+`raceK(k)` throws `IllegalArgumentException`. A race needs at least `k` positions.
 
 JSpecify `@NullMarked` makes non-null the default in core and `@Nullable` marks
 exceptions for static tools. Neither enforces runtime checks.
