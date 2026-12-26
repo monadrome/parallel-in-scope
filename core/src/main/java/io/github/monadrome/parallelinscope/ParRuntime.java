@@ -39,7 +39,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -81,6 +81,7 @@ public final class ParRuntime implements AutoCloseable {
 
     private final Ticker ticker;
 
+    private final Announcements announcements;
     private final ScheduledExecutorService timerService;
     private final ExecutorService timeoutActionPool;
 
@@ -105,7 +106,7 @@ public final class ParRuntime implements AutoCloseable {
                 ? builder.timeoutScheduler
                 : new DispatchingScheduledExecutorService(timerService, timeoutActionPool);
         this.defaultId = builder.defaultId;
-        Announcements announcements =
+        this.announcements =
                 new Announcements(builder.announcements != null ? builder.announcements : timeoutActionPool);
         ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
         Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
@@ -292,7 +293,7 @@ public final class ParRuntime implements AutoCloseable {
                 () -> {
                     TaskGroup<?> group = TaskGroup.prepare(this, definition, payloads);
                     group.start(this, definition);
-                    group.submitPrepared();
+                    group.submitPrepared(this);
                     return group;
                 },
                 TaskGroup::finishUndelivered);
@@ -415,7 +416,7 @@ public final class ParRuntime implements AutoCloseable {
 
     /** Runs one synchronous batch setup while this topology remains open. */
     <T> T whileOpen(Supplier<T> action) {
-        return whileOpen(action, ignored -> {});
+        return whileOpen(action, (ignored, runtime) -> {});
     }
 
     /**
@@ -423,7 +424,7 @@ public final class ParRuntime implements AutoCloseable {
      * If shutdown throws, a caller waiting for a handle cannot finish it. Run its normal cleanup
      * here, including revocation, and retain the original shutdown failure.
      */
-    <T> T whileOpen(Supplier<T> action, Consumer<T> finishUndelivered) {
+    <T> T whileOpen(Supplier<T> action, BiConsumer<T, ParRuntime> finishUndelivered) {
         Objects.requireNonNull(action, "action cannot be null");
         enterAdmission();
         T result;
@@ -436,7 +437,7 @@ public final class ParRuntime implements AutoCloseable {
         try {
             leaveAdmission();
         } catch (Throwable failure) {
-            cleanupAfterFailure(failure, () -> finishUndelivered.accept(result));
+            cleanupAfterFailure(failure, () -> finishUndelivered.accept(result, this));
             throw failure;
         }
         return result;
@@ -465,12 +466,11 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    /** No result is available to report an incomplete cleanup when an admission throws. */
-    static void warnIncompleteCleanup(String name, ExecutionExitTracker tracker) {
-        LOGGER.warn(
-                "Cleanup budget exhausted after failed handoff for '{}'. Unconfirmed executions {}",
-                name,
-                tracker.unexitedExecutionSummary());
+    /** Freeze the diagnostic on the admitting thread. Only the delivery task calls the backend. */
+    void warnIncompleteCleanup(String name, ExecutionExitTracker tracker) {
+        Map<String, Integer> pending = tracker.unexitedExecutionSummary();
+        announcements.deliver(() -> LOGGER.warn(
+                "Cleanup budget exhausted after failed handoff for '{}'. Unconfirmed executions {}", name, pending));
     }
 
     private void enterAdmission() {

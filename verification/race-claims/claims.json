@@ -189,8 +189,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
       "mutations": [
         {
-          "find": "        ExecutionExitTracker.awaitSettledUninterruptibly(observationsReady, budget, start, \"batch observation signal\");\n",
-          "replace": "        // publication wait removed by the race-claim harness\n"
+          "find": "        boolean observed = ExecutionExitTracker.awaitSettledUninterruptibly(\n                observationsReady, budget, start, \"batch observation signal\");\n",
+          "replace": "        boolean observed = true; // publication wait removed by the race-claim harness\n"
         }
       ],
       "tests": "TaskBatchObservationBarrierTest",

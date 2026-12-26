@@ -49,6 +49,10 @@ If service shutdown fails after settlement but before the caller receives a run
 handle, the admission path owns cleanup. Both exceptional paths preserve the
 first failure, suppress distinct cleanup failures and warn on budget exhaustion.
 No result is available to communicate unfinished executions in these paths.
+Use the wait outcomes to decide whether to warn. A later exit cannot erase a
+timeout. Capture the outstanding execution counts before handing the message
+to the runtime's best-effort announcements executor. A logging handler must
+not delay revocation or the caller's return.
 
 In a group, `TaskGroup.finishWithTiming` ends cleanup timing before calling
 `freezeResults`. Assembly counts toward total elapsed time. A final observation can

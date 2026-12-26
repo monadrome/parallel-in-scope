@@ -242,10 +242,10 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     /** An exceptional handoff has no caller left to finish or observe the group result. */
-    void finishUndelivered() {
+    void finishUndelivered(ParRuntime runtime) {
         try {
             if (!awaitCleanup(System.nanoTime())) {
-                ParRuntime.warnIncompleteCleanup(groupName, executionExit);
+                runtime.warnIncompleteCleanup(groupName, executionExit);
             }
         } finally {
             bindingLifetime.close();
@@ -827,7 +827,7 @@ final class TaskGroup<R> implements AutoCloseable {
         return futures;
     }
 
-    void submitPrepared() {
+    void submitPrepared(ParRuntime runtime) {
         try {
             for (MemberState member : orderedMembers) {
                 member.submit();
@@ -837,7 +837,7 @@ final class TaskGroup<R> implements AutoCloseable {
             }
         } catch (Throwable failure) {
             abandonStartup(failure);
-            ParRuntime.cleanupAfterFailure(failure, this::finishUndelivered);
+            ParRuntime.cleanupAfterFailure(failure, () -> finishUndelivered(runtime));
             throw failure;
         }
     }
