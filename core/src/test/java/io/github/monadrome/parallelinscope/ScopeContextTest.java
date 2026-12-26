@@ -8,15 +8,19 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
+import java.lang.ref.Reference;
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 class ScopeContextTest {
@@ -221,6 +225,43 @@ class ScopeContextTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void aSavedGroupStartLetsAllThreeBindingValuesBeCollected() throws Exception {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
+            GroupStart start = runtime.group("orders", LIMIT);
+            List<WeakReference<Object>> inputs = runWithDistinctInputs(start, runtime.par(POOL));
+            Awaitility.await().atMost(LIMIT).untilAsserted(() -> {
+                System.gc();
+                assertThat(inputs).extracting(WeakReference::get).containsOnlyNulls();
+            });
+            Reference.reachabilityFence(start);
+        } finally {
+            direct.shutdownNow();
+        }
+    }
+
+    // Keep the inputs and result off the stack while the caller holds the spent stage.
+    private static List<WeakReference<Object>> runWithDistinctInputs(GroupStart start, Par par) throws Exception {
+        ScopeLocal<Object> key = ScopeLocal.named("input");
+        Object group = new Object();
+        Object member = new Object();
+        Object combine = new Object();
+        TaskKey<Object> first = TaskKey.named("first");
+        TaskKey<Object> second = TaskKey.named("second");
+        TaskKey<Object> summary = TaskKey.named("summary");
+        TaskOptions defaults = TaskOptions.inheritTimeout();
+        TaskGroupResult<Object> result = start.binding(key, group)
+                .par(first, par, defaults, key::get)
+                .par(second, par, defaults.binding(key, member), key::get)
+                .combine(summary, par, defaults.binding(key, combine), values -> key.get())
+                .runAll();
+        assertThat(result.valuesOrThrow().valueOf(first)).isSameAs(group);
+        assertThat(result.valuesOrThrow().valueOf(second)).isSameAs(member);
+        assertThat(result.terminalValueOrThrow()).isSameAs(combine);
+        return Arrays.asList(new WeakReference<>(group), new WeakReference<>(member), new WeakReference<>(combine));
     }
 
     @Test
