@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 
 /** 计价继承订单的租户，审计只拿链路号，汇合仍能读取组的租户。 */
 class ScopeLocalOrderTest {
-    private static final ScopeLocal<String> TENANT = ScopeLocal.create();
-    private static final ScopeLocal<String> TRACE = ScopeLocal.create();
+    private static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
+    private static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
     private static final ScopeLocal<String> CURRENCY = ScopeLocal.create();
 
     // 保存键即可。每次执行都从当前订单取链路号。

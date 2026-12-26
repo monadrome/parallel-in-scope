@@ -353,8 +353,8 @@ In 0.7.0-SNAPSHOT, keep the same typed key at declaration and lookup. This batch
 one tenant across every window. Race candidates and the batch combiner see the same bindings.
 
 ```java
-static final ScopeLocal<String> TENANT = ScopeLocal.create();
-static final ScopeLocal<String> TRACE = ScopeLocal.create();
+static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
+static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
 
 TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
     return par.batch("accounts", Duration.ofSeconds(3))
@@ -381,6 +381,11 @@ TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.o
         .runAll();
 // result.terminalValueOrThrow() returns "shop-A/r42/-"
 ```
+
+A name helps identify a missing input. `ScopeLocal.named("trace")` creates a fresh key
+every time, so keep the original key. Use a stable label safe to display in an exception.
+`TRACE.orElse("-")` reads the running task. `order.orElse(TRACE, "-")` reads only the
+saved context. Neither fallback creates a binding.
 
 Choose when to read a value. These two declarations produce different audit records.
 

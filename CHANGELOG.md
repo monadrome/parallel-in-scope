@@ -4,6 +4,8 @@
 
 ### Added
 
+- Identify unbound reads with `ScopeLocal.named("trace")` and use
+  `snapshot.orElse(TRACE, fallback)` to read an explicit snapshot with a default.
 - Use `selectInputs(TRACE)` to keep the trace from the scope that admits a task.
   The same declaration can serve different requests without keeping their values.
 - Share request configuration between a group and a batch through `ScopeStart<S>`.

@@ -1,9 +1,8 @@
 package io.github.monadrome.parallelinscope;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-
 import com.google.errorprone.annotations.Immutable;
 import java.util.NoSuchElementException;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A typed key for an application input shared by the tasks in a scope. Keep the same key for
@@ -17,11 +16,31 @@ import java.util.NoSuchElementException;
  */
 @Immutable
 public final class ScopeLocal<T> {
-    private ScopeLocal() {}
+    private final @Nullable String name;
+
+    private ScopeLocal(@Nullable String name) {
+        this.name = name;
+    }
 
     /** Creates a fresh unbound key, independent of all other keys of the same type. */
     public static <T> ScopeLocal<T> create() {
-        return new ScopeLocal<>();
+        return new ScopeLocal<>(null);
+    }
+
+    /**
+     * Creates a fresh key with a diagnostic name for missing reads. Use a stable, non-sensitive
+     * label such as {@code "tenant"}. Two keys with the same name are still independent.
+     *
+     * @throws NullPointerException if name is null
+     * @throws IllegalArgumentException if name is blank
+     */
+    public static <T> ScopeLocal<T> named(String name) {
+        return new ScopeLocal<>(Validation.requireName(name, "scope local name"));
+    }
+
+    NoSuchElementException unbound() {
+        String key = name == null ? "scope local" : "scope local '" + name + "'";
+        return new NoSuchElementException(key + " is unbound, bind it with where or use orElse");
     }
 
     /**
@@ -44,8 +63,6 @@ public final class ScopeLocal<T> {
      * @throws NullPointerException if the fallback is null, even when bound
      */
     public T orElse(T fallback) {
-        checkNotNull(fallback, "fallback cannot be null");
-        T value = ScopeContext.current().find(this);
-        return value != null ? value : fallback;
+        return ScopeContext.current().orElse(this, fallback);
     }
 }

@@ -47,9 +47,30 @@ class ScopeContextTest {
     }
 
     @Test
+    void missingReadsNameOnlyTheRequestedKeyAndPreserveIdentity() {
+        ScopeLocal<String> trace = ScopeLocal.named("trace");
+        ScopeLocal<String> other = ScopeLocal.named("trace");
+        ScopeContext saved = ScopeContext.empty().with(trace, "private-value");
+        assertThat(saved.orElse(trace, "missing")).isEqualTo("private-value");
+        assertThat(saved.orElse(other, "missing")).isEqualTo("missing");
+        assertThat(saved.contains(other)).isFalse();
+        assertThatThrownBy(() -> saved.get(other))
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessageContaining("trace")
+                .hasMessageNotContaining("private-value");
+        assertThatThrownBy(trace::get)
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessageContaining("trace");
+        assertThatThrownBy(() -> ScopeLocal.named(" ")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     @SuppressWarnings("NullAway")
     void rejectsNullAtDeclarationAndLookup() {
         ScopeContext ctx = ScopeContext.empty();
+        assertThatThrownBy(() -> ScopeLocal.named(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> ctx.with(TRACE, "bound").orElse(TRACE, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> ctx.orElse(null, "missing")).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.with(TENANT, null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.with(null, "v")).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.select(TENANT, null)).isInstanceOf(NullPointerException.class);
