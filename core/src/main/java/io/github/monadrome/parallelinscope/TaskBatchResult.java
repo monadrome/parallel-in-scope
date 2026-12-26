@@ -48,6 +48,7 @@ public final class TaskBatchResult<T> {
     private final List<@Nullable TaskExitObservation<T>> completions;
     private final ImmutableMap<String, Integer> unexitedExecutions;
     private final ScopeTermination termination;
+    private final boolean cleanupTimedOut;
 
     TaskBatchResult(
             String batchName,
@@ -59,7 +60,8 @@ public final class TaskBatchResult<T> {
                 results,
                 completions,
                 unexitedExecutions,
-                ScopeTermination.fromResults(batchName, ImmutableList.copyOf(results)));
+                ScopeTermination.fromResults(batchName, ImmutableList.copyOf(results)),
+                false);
     }
 
     TaskBatchResult(
@@ -67,12 +69,19 @@ public final class TaskBatchResult<T> {
             List<ImmediateResult<T>> results,
             List<@Nullable TaskExitObservation<T>> completions,
             Map<String, Integer> unexitedExecutions,
-            ScopeTermination scopeTermination) {
+            ScopeTermination scopeTermination,
+            boolean cleanupTimedOut) {
+        this.cleanupTimedOut = cleanupTimedOut;
         this.batchName = batchName;
         this.results = ImmutableList.copyOf(results);
         this.completions = Collections.unmodifiableList(new ArrayList<>(completions));
         this.unexitedExecutions = ImmutableMap.copyOf(unexitedExecutions);
         this.termination = Verify.verifyNotNull(scopeTermination, "scope termination is derived before freezing");
+    }
+
+    /** A timed-out wait stays timed out even if execution exits during result assembly. */
+    boolean cleanupTimedOut() {
+        return cleanupTimedOut;
     }
 
     /** Terminal values or failures in input order. */
