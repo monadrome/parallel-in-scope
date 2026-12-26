@@ -77,9 +77,9 @@ final class ScopeBindings {
 
     /** Resolve against the enclosing task, or against the group for a member or combine. */
     ScopeContext resolve(ScopeContext parent) {
-        if (this == INHERIT) {
-            return parent;
+        if (keys.isEmpty()) {
+            return inheritByDefault ? parent.overlay(explicit) : explicit;
         }
-        return parent.project(inheritedFrom(parent.keys())).overlay(explicit);
+        return parent.project(inheritedFrom(parent.keys()), explicit);
     }
 }

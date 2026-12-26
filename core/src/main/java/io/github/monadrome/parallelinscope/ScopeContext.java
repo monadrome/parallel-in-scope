@@ -5,7 +5,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.errorprone.annotations.CheckReturnValue;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -58,10 +57,17 @@ public final class ScopeContext {
      *
      * @throws NullPointerException if the key or value is null
      */
+    @SuppressWarnings("ReferenceEquality") // Only identity preserves the binding without invoking application code.
     public <T> ScopeContext with(ScopeLocal<T> key, T value) {
-        Map<ScopeLocal<?>, Object> next = new HashMap<>(values);
-        next.put(checkNotNull(key, "key cannot be null"), checkNotNull(value, "value cannot be null"));
-        return new ScopeContext(ImmutableMap.copyOf(next));
+        checkNotNull(key, "key cannot be null");
+        checkNotNull(value, "value cannot be null");
+        if (values.get(key) == value) {
+            return this;
+        }
+        if (values.isEmpty()) {
+            return new ScopeContext(ImmutableMap.of(key, value));
+        }
+        return new ScopeContext(copyExcept(key).put(key, value).buildOrThrow());
     }
 
     /**
@@ -73,9 +79,18 @@ public final class ScopeContext {
         if (!contains(key)) {
             return this;
         }
-        Map<ScopeLocal<?>, Object> next = new HashMap<>(values);
-        next.remove(key);
-        return next.isEmpty() ? EMPTY : new ScopeContext(ImmutableMap.copyOf(next));
+        return values.size() == 1 ? EMPTY : new ScopeContext(copyExcept(key).buildOrThrow());
+    }
+
+    /** Omit the old entry before adding a replacement so the builder never holds both values. */
+    private ImmutableMap.Builder<ScopeLocal<?>, Object> copyExcept(ScopeLocal<?> key) {
+        ImmutableMap.Builder<ScopeLocal<?>, Object> next = ImmutableMap.builderWithExpectedSize(values.size());
+        for (Map.Entry<ScopeLocal<?>, Object> entry : values.entrySet()) {
+            if (entry.getKey() != key) {
+                next.put(entry);
+            }
+        }
+        return next;
     }
 
     /**
@@ -95,20 +110,31 @@ public final class ScopeContext {
 
     /** A snapshot and a declaration use the same projection, at different times. */
     ScopeContext project(Set<ScopeLocal<?>> keys) {
-        if (keys.isEmpty() || values.isEmpty()) {
-            return EMPTY;
+        return project(keys, EMPTY);
+    }
+
+    /** Applies explicit declarations to a parent once, sharing an unchanged set of bindings. */
+    ScopeContext overlay(ScopeContext overrides) {
+        return overrides.values.isEmpty() ? this : project(keys(), overrides);
+    }
+
+    /** Copy only surviving parent entries and add the explicit values in the same map. */
+    ScopeContext project(Set<ScopeLocal<?>> keys, ScopeContext overrides) {
+        if (values.isEmpty() || keys.isEmpty()) {
+            return overrides;
         }
-        if (keys.containsAll(values.keySet())) {
+        if (overrides.values.isEmpty() && keys.containsAll(values.keySet())) {
             return this;
         }
         ImmutableMap.Builder<ScopeLocal<?>, Object> selected = ImmutableMap.builder();
         for (ScopeLocal<?> key : keys) {
             Object value = values.get(key);
-            if (value != null) {
+            if (value != null && !overrides.values.containsKey(key)) {
                 selected.put(key, value);
             }
         }
-        ImmutableMap<ScopeLocal<?>, Object> result = selected.buildOrThrow();
+        ImmutableMap<ScopeLocal<?>, Object> result =
+                selected.putAll(overrides.values).buildOrThrow();
         return result.isEmpty() ? EMPTY : new ScopeContext(result);
     }
 
@@ -155,18 +181,5 @@ public final class ScopeContext {
      */
     public boolean contains(ScopeLocal<?> key) {
         return values.containsKey(checkNotNull(key, "key cannot be null"));
-    }
-
-    /** Applies explicit declarations to a parent once, sharing an unchanged set of bindings. */
-    ScopeContext overlay(ScopeContext overrides) {
-        if (overrides.values.isEmpty()) {
-            return this;
-        }
-        if (values.isEmpty()) {
-            return overrides;
-        }
-        Map<ScopeLocal<?>, Object> merged = new HashMap<>(values);
-        merged.putAll(overrides.values);
-        return new ScopeContext(ImmutableMap.copyOf(merged));
     }
 }
