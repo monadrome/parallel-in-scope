@@ -124,7 +124,10 @@ promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically.
 
 ### 4.8 Application inputs <a id="scope-inputs"></a>
 
-A `ScopeLocal<T>` is an identity key for a non-null input. `ScopeContext` stores immutable
+A `ScopeLocal<T>` is an identity key for a non-null input. Both `create()` and `named(label)`
+MUST create fresh keys. A nonblank label identifies a missing read in its exception. It MUST
+NOT participate in lookup or cause bound values to be rendered. A snapshot lookup, including
+`orElse(key, fallback)`, MUST never consult the active task. `ScopeContext` stores immutable
 bindings and shares the objects. A missing read throws `NoSuchElementException`. The fallback
 read does not bind. Null keys, values, projection arrays and fallbacks are rejected. Projection
 MUST select only existing bindings from the supplied context, ignore duplicates and absent keys,

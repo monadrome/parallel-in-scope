@@ -343,8 +343,8 @@ static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
 竞速的候选任务和批次的汇总函数也能读取这些绑定。
 
 ```java
-static final ScopeLocal<String> TENANT = ScopeLocal.create();
-static final ScopeLocal<String> TRACE = ScopeLocal.create();
+static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
+static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
 
 TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
     return par.batch("accounts", Duration.ofSeconds(3))
@@ -370,6 +370,11 @@ TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.o
         .runAll();
 // result.terminalValueOrThrow() returns "shop-A/r42/-"
 ```
+
+读取未绑定的键时，异常会带上键名。请用固定且可以出现在异常中的名称。
+每次调用 `ScopeLocal.named("trace")` 都会创建独立的键，要保留最初的键对象。
+`TRACE.orElse("-")` 读取当前任务，`order.orElse(TRACE, "-")` 只读保存的快照。
+两者都不会把兜底值写回去。
 
 同一个审计任务，取值时机不同，记录的链路号也不同。
 

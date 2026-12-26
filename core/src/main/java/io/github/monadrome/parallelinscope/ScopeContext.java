@@ -114,14 +114,26 @@ public final class ScopeContext {
     public <T> T get(ScopeLocal<T> key) {
         T value = find(key);
         if (value == null) {
-            throw new NoSuchElementException("scope local is unbound, bind it with where or use orElse");
+            throw key.unbound();
         }
         return value;
     }
 
+    /**
+     * Reads from this snapshot alone, returning the fallback if the key is absent.
+     * The fallback does not establish a binding, even if the current task has one.
+     *
+     * @throws NullPointerException if the key or fallback is null, even when the key is bound
+     */
+    public <T> T orElse(ScopeLocal<T> key, T fallback) {
+        checkNotNull(fallback, "fallback cannot be null");
+        T value = find(key);
+        return value != null ? value : fallback;
+    }
+
     /** Returns null only for an absent key. All inserted values are non-null. */
     @SuppressWarnings("unchecked") // Only with(key, value) introduces a new key/value pair.
-    <T> @Nullable T find(ScopeLocal<T> key) {
+    private <T> @Nullable T find(ScopeLocal<T> key) {
         return (T) values.get(checkNotNull(key, "key cannot be null"));
     }
 
