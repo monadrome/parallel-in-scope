@@ -31,6 +31,9 @@ public final class ScopeLocal<T> {
      * Creates a fresh key with a diagnostic name for missing reads. Use a stable, non-sensitive
      * label such as {@code "tenant"}. Two keys with the same name are still independent.
      *
+     * @param <T> the value type
+     * @param name the diagnostic label
+     * @return a new identity key
      * @throws NullPointerException if name is null
      * @throws IllegalArgumentException if name is blank
      */

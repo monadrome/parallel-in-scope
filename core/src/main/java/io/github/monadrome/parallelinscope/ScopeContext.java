@@ -123,6 +123,10 @@ public final class ScopeContext {
      * Reads from this snapshot alone, returning the fallback if the key is absent.
      * The fallback does not establish a binding, even if the current task has one.
      *
+     * @param <T> the value type
+     * @param key the identity to look up
+     * @param fallback the value to use when the key is absent
+     * @return the saved binding or the fallback
      * @throws NullPointerException if the key or fallback is null, even when the key is bound
      */
     public <T> T orElse(ScopeLocal<T> key, T fallback) {

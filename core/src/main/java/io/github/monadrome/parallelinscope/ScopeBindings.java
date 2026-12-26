@@ -23,17 +23,29 @@ final class ScopeBindings {
         this.explicit = explicit;
     }
 
+    /**
+     * Replace all inherited and explicit inputs with the supplied snapshot.
+     *
+     * @throws NullPointerException if the context is null
+     */
     static ScopeBindings replace(ScopeContext context) {
         return new ScopeBindings(ImmutableSet.of(), checkNotNull(context, "context cannot be null"));
     }
 
+    /**
+     * Override the current value of one key, including a key excluded by a previous selection.
+     *
+     * @throws NullPointerException if the key or value is null
+     */
     <T> ScopeBindings where(ScopeLocal<T> key, T value) {
         return new ScopeBindings(inherited, explicit.with(key, value));
     }
 
     /**
-     * Project both halves of the declaration. A later selection can keep a new explicit
-     * binding, but it cannot bring a previously excluded parent binding back.
+     * Copy the keys immediately and project both halves of the declaration. A later selection
+     * can keep a new explicit binding but cannot restore an excluded parent binding.
+     *
+     * @throws NullPointerException if the key array or any key is null
      */
     ScopeBindings selectInputs(ScopeLocal<?>... keys) {
         ImmutableSet<ScopeLocal<?>> selected = ImmutableSet.copyOf(keys);

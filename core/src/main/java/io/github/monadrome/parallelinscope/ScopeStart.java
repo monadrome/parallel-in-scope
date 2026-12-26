@@ -26,9 +26,13 @@ import java.time.Duration;
 public interface ScopeStart<S extends ScopeStart<S>> {
     /**
      * Binds one application input, including for the terminal combine. Later bindings of
-     * the same key win. Other keys follow the enclosing task at admission unless replaced
-     * by {@link #context}. Adopted work keeps its original environment.
+     * the same key win. Other inputs follow the current selection or snapshot. Adopted work
+     * keeps its original environment.
      *
+     * @param <T> the value type
+     * @param key the identity shared with the reader
+     * @param value the input shared by reference
+     * @return this stage, for chaining
      * @throws NullPointerException if key or value is null
      * @throws IllegalStateException if stale or called on another thread
      */
@@ -39,6 +43,8 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * Replaces earlier and inherited application inputs. Later {@link #where} calls apply
      * on top. Deadlines, cancellation, TTL propagation and adopted work are unaffected.
      *
+     * @param context the replacement snapshot
+     * @return this stage, for chaining
      * @throws NullPointerException if context is null
      * @throws IllegalStateException if stale or called on another thread
      */
@@ -51,6 +57,8 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * No keys means no inputs. Later {@link #where} calls can add new bindings. A second
      * selection cannot restore an excluded input. The keys are copied immediately.
      *
+     * @param keys the inputs to keep, in any order
+     * @return this stage, for chaining
      * @throws NullPointerException if the array or any key is null
      * @throws IllegalStateException if stale or called on another thread
      */
@@ -62,6 +70,8 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * By default the wait uses the remaining execution budget, which can be zero at the
      * deadline. An explicit wait does not extend that deadline. Waiting preserves interruption.
      *
+     * @param grace the cleanup budget, which may be zero
+     * @return this stage, for chaining
      * @throws NullPointerException if grace is null
      * @throws IllegalArgumentException if grace is negative
      * @throws IllegalStateException if stale or called on another thread
@@ -74,6 +84,8 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * Nonempty work subscribes at admission before the first execution can start.
      * The library never completes or cancels the signal. Interruption is cooperative.
      *
+     * @param signal the caller-owned cancellation source
+     * @return this stage, for chaining
      * @throws NullPointerException if signal is null
      * @throws IllegalStateException if stale or called on another thread
      */
@@ -87,6 +99,8 @@ public interface ScopeStart<S extends ScopeStart<S>> {
      * request cancellation remain effective. A race has its own decision rule and rejects
      * {@code AWAIT_ALL}. See {@link JoinPolicy} for failure attribution and rejection rules.
      *
+     * @param policy the decision rule for this scope
+     * @return this stage, for chaining
      * @throws NullPointerException if policy is null
      * @throws IllegalStateException if stale or called on another thread
      */
