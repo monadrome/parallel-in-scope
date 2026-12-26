@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.google.common.base.Verify;
 import com.google.common.util.concurrent.SettableFuture;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -272,6 +273,31 @@ class BatchRaceFreezeOrderTest {
         second.set("reply");
         assertThat(race.isDone()).isTrue();
         assertThat(race.winnerIndices()).containsExactly(0, 1);
+    }
+
+    /** Check the deciding miss before a blocking freeze can hide a missing transition. */
+    @Test
+    void theFirstUnreachableMissClosesTheRaceBeforeFreezing() {
+        CancellationToken token = CancellationToken.create();
+        SettableFuture<String> deciding = SettableFuture.create();
+        SettableFuture<String> tolerated = SettableFuture.create();
+        SettableFuture<String> pending = SettableFuture.create();
+        SettableFuture<String> winner = SettableFuture.create();
+        TaskBatch<String> batch = PreparedStates.batchOver(token, List.of(deciding, tolerated, pending, winner));
+        QuorumRace race = PreparedStates.raceOver(token, batch, 3, timer);
+
+        winner.set("first");
+        tolerated.setException(new IllegalStateException("still reachable"));
+        assertThat(race.isDone()).isFalse();
+        assertThat(race.winnerIndices()).containsExactly(3);
+        assertThat(pending.isDone()).isFalse();
+
+        deciding.setException(new IllegalStateException("unreachable"));
+        assertThat(race.isDone()).isTrue();
+        assertThat(race.decidingMiss()).isZero();
+        assertThat(token.state()).isEqualTo(CancellationToken.State.FAIL_FAST);
+        assertThat(pending).isCancelled();
+        assertThat(batch.finishRace(race).winnerIndices()).containsExactly(3);
     }
 
     /** Returns once the thread has finished or parked; the pin it first waits on is already set. */
