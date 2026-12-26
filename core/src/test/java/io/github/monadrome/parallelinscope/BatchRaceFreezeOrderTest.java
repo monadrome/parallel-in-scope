@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 /**
- * The freeze of a {@link Par#raceK} batch waits for the race decision.
+ * The freeze of a {@link MappedBatch#raceK} batch waits for the race decision.
  *
  * <p>Interleaving: the settling thread publishes an element's settle pin, which releases the
  * freezing thread, and only then runs the race listener registered on that pin, which commits the

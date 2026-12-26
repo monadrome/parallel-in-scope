@@ -28,6 +28,9 @@ after `runAll` waits for the stragglers and selects by input order.
   meaning for it. A null element is rejected with `NullPointerException`, as in `runAll`.
   The [declaration rules](task-group-api-and-options.md#batch-declaration) distinguish
   errors that leave the mapped stage usable from those that require reading the inputs.
+  The runtime MUST accept the admission before the race inspects the collection. For a
+  nonempty input the initial size is an estimate. The copied positions determine whether
+  the quorum is possible, even when the size changes during the copy.
 - `parallelism` limits concurrent candidates. A race can collect winners across
   successive window refills, so `parallelism < k` is valid.
 

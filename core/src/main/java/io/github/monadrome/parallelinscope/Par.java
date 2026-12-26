@@ -161,16 +161,8 @@ public final class Par {
     /** The mapped stage checked the policy and positive quorum without reading the collection. */
     <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
-        Collection<T> elements = mapping.elements;
-        if (elements == null || elements.isEmpty()) {
-            throw new IllegalArgumentException("raceK requires at least one element");
-        }
-        int size = elements.size();
-        if (k > size) {
-            throw new IllegalArgumentException("k must be between 1 and " + size + " for " + size + " elements: " + k);
-        }
         BatchRaceResult<R> result =
-                runtime.whileOpen(() -> raceWhileOpen(k, elements, mapping.function, mapping.options, timing));
+                runtime.whileOpen(() -> raceWhileOpen(k, mapping.elements, mapping.function, mapping.options, timing));
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.RACE)
@@ -181,15 +173,22 @@ public final class Par {
 
     private <T, R> BatchRaceResult<R> raceWhileOpen(
             int k,
-            Collection<T> elements,
+            @Nullable Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
             BatchOptions options,
             @Nullable ScopeTiming timing) {
         MultiTaskContext parent = batchParent(options);
+        if (elements == null || elements.isEmpty()) {
+            throw new IllegalArgumentException("raceK requires at least one element");
+        }
         MultiTaskContext admission = admitUnit(options.spec(), elements.size(), parent);
         ImmutableList<T> list = snapshotInputs(elements, admission);
+        // The admission size is only an estimate. The copied positions decide whether k is possible.
         if (k > list.size()) {
             admission.cancellationToken().cancel();
+            if (list.isEmpty()) {
+                throw new IllegalArgumentException("raceK requires at least one element");
+            }
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
