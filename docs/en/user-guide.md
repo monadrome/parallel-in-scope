@@ -58,6 +58,13 @@ shows how failure, deadlines and the submission window interact.
 
 The examples below follow development. For overloads, defaults and exceptions, use the Javadoc for your installed version. The API links here open the development source.
 
+## Declare a batch before running it
+
+In 0.7.0-SNAPSHOT, `par.batch("prices", timeout).parallelism(8).map(ids, this::price).runAll()`
+runs a single-use declaration. The terminal call snapshots the inputs, resolves inherited
+application inputs, starts the timeout and submits work. Keep every stage on the declaring thread.
+Use `batchInheriting("prices")` to inherit the deadline of the task enclosing execution.
+
 ## Build the execution topology <a id="runtime-setup"></a>
 
 Build one [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java) at startup. Inject a `Par` for each downstream service. Two names on the same pool still compete for the same workers. [Choose a pool and rejection policy](reference/diagnostics.md#executor-registration) before setting per-request limits.

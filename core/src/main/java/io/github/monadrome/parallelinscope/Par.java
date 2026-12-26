@@ -9,6 +9,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.errorprone.annotations.CheckReturnValue;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -65,6 +66,40 @@ public final class Par {
      */
     ExecutorRuntime executorRuntime() {
         return executorRuntime;
+    }
+
+    /**
+     * Starts a single-use batch declaration. Its timeout starts at the terminal operation.
+     *
+     * @throws NullPointerException if name or timeout is null
+     * @throws IllegalArgumentException if name is blank or timeout is not positive
+     */
+    @CheckReturnValue
+    public BatchStart batch(String name, Duration timeout) {
+        return batch(BatchOptions.timeout(name, timeout));
+    }
+
+    /**
+     * Starts a single-use batch that inherits the deadline of the task enclosing execution.
+     * The draft itself can be created outside that task on the same thread.
+     *
+     * @throws NullPointerException if name is null
+     * @throws IllegalArgumentException if name is blank
+     */
+    @CheckReturnValue
+    public BatchStart batchInheriting(String name) {
+        return batch(BatchOptions.inheritTimeout(name));
+    }
+
+    /**
+     * Starts a fresh, thread-confined declaration from reusable immutable options.
+     * No work is admitted until the terminal operation.
+     *
+     * @throws NullPointerException if options is null
+     */
+    @CheckReturnValue
+    public BatchStart batch(BatchOptions options) {
+        return new BatchDraft.Start(this, checkNotNull(options, "options cannot be null"));
     }
 
     /**

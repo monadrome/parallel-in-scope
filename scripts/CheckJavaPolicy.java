@@ -19,7 +19,8 @@ import javax.tools.*;
 final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private static final String ROOT = "io.github.monadrome.parallelinscope";
     private static final Set<String> PREPARATION = Set.of("TaskSubmissions", "ScopedCallable", "ExecutionPhaseHintFuture");
-    private static final Set<String> BATCH = Set.of("TaskBatch", "SlidingWindowSubmitter", "QuorumRace",
+    private static final Set<String> BATCH = Set.of("BatchDraft", "BatchStart", "MappedBatch", "Par.batch", "Par.batchInheriting",
+            "TaskBatch", "SlidingWindowSubmitter", "QuorumRace",
             "Par.map", "Par.mapAndCombine", "Par.raceK", "Par.submitBatch");
     private static final Set<String> GROUP = Set.of("GroupDraft", "TaskGroupDefinition", "TaskGroup", "AdoptedSource",
             "GroupStart", "GroupStep", "CombinedGroupStep", "ParRuntime.group", "ParRuntime.groupInheriting", "ParRuntime.groupDraft",
@@ -281,7 +282,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                 || owner.equals("CombinedGroupStep") && !name.equals("runAll")) fail("invalid group stage " + name);
         for (var param : method.getParameters()) {
             String type = types.erasure(param.asType()).toString();
-            if (type.equals(ROOT + ".BatchOptions") && !(owner.equals("Par") && Set.of("map", "mapAndCombine", "raceK").contains(name))
+            if (type.equals(ROOT + ".BatchOptions") && !(owner.equals("Par") && Set.of("batch", "map", "mapAndCombine", "raceK").contains(name))
                     || type.equals(ROOT + ".TaskOptions") && !Set.of("par", "combine", "combineValues").contains(name)) {
                 fail("wrong option role on " + method);
             }
