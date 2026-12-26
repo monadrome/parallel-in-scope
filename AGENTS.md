@@ -32,12 +32,16 @@ Start from the current upstream and preserve others' work. Follow
   When deleting retired or replaced tracked files, record where behavior or conclusions live.
 - Launch required independent and adversarial reviewers, refactoring-review detectors and isolated
   test generators despite global defaults against delegation.
-- Allow patch/minor dependency and plugin upgrades in the three audited POMs under build checks.
+- Allow patch/minor dependency and plugin upgrades under build checks in `pom.xml`,
+  `demo/pom.xml` and `verification/maven-central-consumer/pom.xml`.
   Open a PR with `Needs maintainer` without asking for new dependencies/plugins, major
   upgrades, build JDK or Java 8 baseline changes, `.github/workflows/` or `mkdocs/requirements.txt`.
+- The delivery path authorizes opening the required PR and maintaining the description
+  of an [assigned PR](contributing/delivery.md#pr-ownership). Separate comments, review
+  replies and other external messages require explicit maintainer authorization.
 - Reserve for maintainers deletion of others' untracked or out-of-scope files, full release
-  builds, `mvn deploy`, merging any PR, releases, snapshots, merging into `main` and messages
-  outside the session. Never commit secrets, `.env`, keys or credentials.
+  builds, `mvn deploy`, merging any PR, releases, snapshots and merging into `main`.
+  Never commit secrets, `.env`, keys or credentials.
 
 ## Context Loading
 
@@ -107,16 +111,16 @@ Live contracts govern behavior. Proposals and analysis are advisory.
 |---|---|
 | Execution, cancellation, groups, context, extensions, diagnostics, boundaries or proposals | [Contracts by topic](design/AGENTS.md) |
 | Core architecture, token binding, prepared task views, interruption | `core/AGENTS.md` |
-| New capability/tradeoff or reopening rejected direction | `design/first-principles.md`, the [subject contract](design/AGENTS.md), `docs/zh/design/philosophy.md`, `docs/zh/design/idea-graveyard.md` |
+| New capability/tradeoff or reopening a rejected direction | Start with [first principles](design/first-principles.md) and the [subject contract](design/AGENTS.md). Evaluate candidates against `docs/zh/design/philosophy.md` and `docs/zh/design/idea-graveyard.md` in [evidence order](contributing/delivery.md#exploratory-design-loading). |
 | Testing strategy, concurrency fixtures or JUnit baseline | [Test design](verification/testing.md) |
-| Refactoring-review | `refactoring-review/AGENTS.md`; detectors read assigned lenses only |
-| Races or ordering claims | `verification/race-claims/README.md` and the concurrency route |
+| Refactoring-review | [Review roles](refactoring-review/AGENTS.md). Detectors follow the [reading order](refactoring-review/detector-brief.md) and use only their assigned lenses. |
+| Races, ordering claims or changes to registered tests and fixtures | [Race verification](verification/race-claims/README.md), [evidence checks](contributing/delivery.md#scope-gates) and the concurrency route |
 | Lincheck tests | `verification/lincheck.md` before changing `*LincheckTest` |
 | Executable production, mutation-relevant tests/helpers, build/PIT configuration or PIT investigation | Read `verification/pit.md` before selecting scope or reporting completion |
 | SpotBugs | Read `verification/spotbugs.md` before selecting or running the audit |
 | User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; quickstart lives in `docs/{en,zh}/user-guide.md#quickstart` |
 | Demo and integrations | Follow `demo/AGENTS.md` or `integrations/AGENTS.md`. The `integrations/` module sits outside the default Maven reactor. CI runs selected integration tests in `metrics-e2e`. |
-| Runtime metrics, `micrometer/` and `e2e/` | Read the [observability contract](design/task-group-observability%2Dand-verification.md) §§10.3–10.4 and follow [standalone setup and checks](contributing/commands.md#runtime-metrics). |
+| Runtime metrics, `micrometer/` and `e2e/` | Read [statistics](design/task-group-observability%2Dand-verification.md#runtime-statistics) and [timings](design/task-group-observability%2Dand-verification.md#duration-measurements). Follow [standalone setup and checks](contributing/commands.md#runtime-metrics). |
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
 | Planned release | [Release checks](contributing/operations.md#release-verification-questions) |
 | Site migration | [Migration deadline and comparison criteria](contributing/operations.md#site-migration) |

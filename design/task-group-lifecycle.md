@@ -122,7 +122,7 @@ or the future releases the callable.
 uses TTL to replay the snapshot and restore the worker's bindings. The framework does not
 promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically.
 
-### 4.8 Application inputs <a id="scope-inputs"></a>
+### 4.8 Application inputs <a id="scope-inputs" data-invariant></a>
 
 **Keys and reads.** `ScopeLocal.named(name)` MUST create a fresh identity key for a
 non-null value. Require a nonblank name for diagnostics. Equal names MUST NOT alias,

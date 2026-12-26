@@ -53,7 +53,7 @@ group-level completion Future and Guava callback forms were deleted together wit
 synchronous exit — synchronous return makes "observe terminality before consuming" a structural
 guarantee, so callback semantics are no longer needed.
 
-### 10.3 Runtime result statistics
+### 10.3 Runtime result statistics <a id="runtime-statistics"></a>
 
 `ParRuntime.Builder.recordStats(String... names)` opts each built runtime into independent
 cumulative counts. The builder MUST reject repeated configuration, nulls, blank names,
@@ -120,7 +120,7 @@ misses scopes that finish between scrapes. Unrestricted names would retain reque
 The fixed buckets and additive counts avoid all four problems without exposing a metrics
 backend in core.
 
-### 10.4 Optional duration measurements
+### 10.4 Optional duration measurements <a id="duration-measurements"></a>
 
 `recordTimings()` enables counts and durations. It MUST work alone or with a single
 `recordStats(...)` in either order. A repeated timing request and a call to

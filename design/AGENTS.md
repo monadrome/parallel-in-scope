@@ -22,6 +22,7 @@ local effects, exceptions and related decisions.
 | Decision | Owner |
 |---|---|
 | Can settlement, execution exit or observation publication happen first? | [Completion layers](task-termination-and-scope.md#completion-layers) |
+| Who owns a ScopeLocal binding, when is access revoked and what survives capture? | [Application inputs](task-group-lifecycle.md#scope-inputs) |
 | When does a batch declaration advance, start work or become unusable? | [Batch declaration](task-group-api-and-options.md#batch-declaration) |
 | Can this prepared task still enter user code or release its slot? | [Execution claim](task-termination-and-scope.md#execution-claim) |
 | Which failures must be recorded before settling a handoff? | [Prepared submission](task-group-submission.md#prepared-submission) |
@@ -52,7 +53,7 @@ local effects, exceptions and related decisions.
 |---|---|
 | [Typed group declarations](group-one-shot-api-refactor-codex.md) | One-shot drafts, member names and TaskKey reads |
 | [Options and results](task-group-api-and-options.md) | Batch declarations, group and batch boundaries, validation, queue admission and logging |
-| [Group lifecycle](task-group-lifecycle.md) | Parent selection, context capture, convergence and runtime shutdown |
+| [Group lifecycle](task-group-lifecycle.md) | Parent selection, ScopeLocal ownership, ScopeContext capture, convergence and runtime shutdown |
 | [Adopted futures](task-group-adopted-futures.md) | External ownership, cancellation and values |
 | [Group combine](task-group-terminal-combine.md) | All-success gate, execution thread and inline guard |
 | [Synchronous return](synchronous-scope-exit.md) | Cleanup, frozen results, aggregate reads and late failures |
@@ -91,7 +92,7 @@ local effects, exceptions and related decisions.
 |---|---|
 | [Executor dependencies](task-graph.md) | Binding, identity, admission edges, cycles and reports |
 | [Task identity](task-identity.md) | Unit and group-run IDs |
-| [Task group observability and verification](task-group-observability%2Dand-verification.md) | Read for group observation, executor waits, race invariants, runtime result statistics, Micrometer bindings (§10.3) or optional timings (§10.4) |
+| [Task group observability and verification](task-group-observability%2Dand-verification.md) | Group observation, executor waits, race invariants, [statistics and Micrometer](task-group-observability%2Dand-verification.md#runtime-statistics) and [optional timings](task-group-observability%2Dand-verification.md#duration-measurements) |
 
 ### Design and maintenance
 

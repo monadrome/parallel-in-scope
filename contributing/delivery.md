@@ -8,7 +8,8 @@ check [ownership](#pr-ownership).
 
 ## Checkout Isolation <a id="checkout-isolation"></a>
 
-Run `git fetch origin` at start and before every commit and push. Check ownership before
+Run `git fetch origin` at the start of a change and before each commit and push,
+even for consecutive commits. Check ownership before
 changing branches or integrating upstream. If behind, use `git merge --ff-only` without local
 commits or `git rebase --autostash` onto upstream with local commits. Preserve both sides.
 Stop and report conflicts unless [PR rebase](#pr-rebase) permits resolution. Before a
@@ -90,8 +91,15 @@ For the hidden job follow [hidden recovery](#hidden-contract-recovery).
 - For concurrency changes, state invariants and interleavings and test each affected race
   with shared fixtures. Add or update tests for cancellation, context propagation, executor
   binding and queue changes.
-- Run `python3 scripts/check-race-claims.py` for registered race or ordering claims,
-  including edits to the claims or their evidence in documentation alone.
+- Match changed code, tests and shared fixtures against the [race registry](../verification/race-claims/claims.json).
+  Include claims whose statement or evidence changed only in documentation. A class selector
+  covers the whole test class. For affected claims, run `python3 scripts/check-race-claims.py`
+  on the committed tree. Repeat `--id <claim>` for a known subset or run the full registry
+  if unsure. Check each selected ID, source head and registry hash in
+  `target/race-claims/results.json`.
+  For mutations, inspect the failure in the cited test before claiming
+  [proof](../verification/race-claims/README.md). The summary can include stale rows.
+  Static preflight and ordinary test runs do not run this harness.
 - For public API, documented contracts (including governance), new mechanisms and concurrency,
   decide [contract-derived verification](#contract-derived-verification) before the initial commit.
 - For Java code changes, format sources with `mvn spotless:apply` in the affected module and check formatting.
@@ -180,18 +188,18 @@ If a different reviewer family is unavailable, use an authorized fallback within
 scope without asking again. Each fallback reviewer needs a fresh read-only session and a
 model distinct from the author's and every other reviewer's.
 Preserve reviewer count, strength and coverage. Block failed, timed-out or unreadable reviews.
-Fix confirmed findings in follow-up commits and re-review.
+Fix confirmed findings in follow-up commits and re-review. At the review
+limit, follow [blocked delivery](#blocked-delivery) for any remaining blocker.
 
 ## Delivery Records <a id="delivery-records"></a>
 
 Retry external failures once and report any remaining blocker
-with its cause. A blocked gate cannot authorize direct delivery, PR readiness or merge.
-Include decisions made for maintainers in the delivery report.
+with its cause. Include decisions made for maintainers in the delivery report.
 
 Record significant decisions and review findings in the relevant commit messages and any
 PR description. Explain what changed in response, how it was verified and what remains
 unresolved. For findings after the last commit, use the delivery report and update the PR
-description if one exists.
+description if one exists and the update is authorized.
 
 For routine work, including code changes and issue-runner sessions, skip process metrics
 and review archives. Do not tally usage or interventions, run `scripts/process-metrics.py record`,
@@ -204,6 +212,15 @@ Collect detailed metrics or preserve review runs only for an explicitly requeste
 only if the request includes that step. Routine archives add commits and cleanup work while
 incomplete usage data makes cost comparisons unreliable. Keep the existing records available
 for historical analysis.
+
+### Blocked delivery <a id="blocked-delivery"></a>
+
+When a review reaches its round limit, stop and report the open findings. Record the
+affected revision, remaining risk, evidence and next action for each unresolved
+blocker. Keep the change out of direct delivery, PR readiness and merge until all
+required gates pass or have a valid skip. Where the delivery path permits a draft,
+report unresolved gates there. A draft does not override a stop on pushing,
+including [hidden regression failure](#hidden-contract-recovery).
 
 ## Contract-Derived Verification <a id="contract-derived-verification"></a>
 
@@ -236,10 +253,11 @@ not mechanical.
 
 Record `assurance: SKIPPED`, the changed scope, and the semantic reason no required condition
 holds in the initial commit message, or in the PR description when an existing PR carries the
-work. The independent reviewer confirms the skip against the complete diff. Record that confirmation
-in a review comment on the PR or, for direct delivery, in the delivery report. If the author or the
-reviewer cannot establish that no required condition holds, or a reviewer questions or rejects the skip, upgrade the change to **Run
-required**; an unreviewed or unrecorded skip does not satisfy the gate.
+work. The independent reviewer must explicitly confirm the skip against the complete
+diff. Record the reviewer, range and confirmation in the PR description's Verification
+section or, for direct delivery, in the delivery report. A PR comment is unnecessary.
+If the author or reviewer cannot establish eligibility, or a reviewer questions or
+rejects the skip, use **Run required**. An unreviewed or unrecorded skip cannot pass.
 
 A required run has no waiver. It runs after the initial commit, so its frozen scope is committed.
 A run that an external blocker keeps from finishing after a retry is reported blocked with its
@@ -257,10 +275,20 @@ and test assumptions are the blind spot this gate addresses.
 
 ## Who May Update a PR <a id="pr-ownership"></a>
 
-For an existing PR, agents check assignment before preparing changes. Recheck it before
-each push, PR refresh, review hand-off or requested CI watch. When updating the PR branch,
-run [PR rebase](#pr-rebase) before each of those four actions. Runner branches (`auto/issue-*`)
-follow [issue automation](../design/issue-automation.md#execution-and-gates).
+For an existing PR, verify assignment before preparing changes and before each
+operation below. During a branch update repeat both checks, comparing fetched tips
+with the recorded ones. A check alone never authorizes a write. Runner branches
+(`auto/issue-*`) follow [issue automation](../design/issue-automation.md#execution-and-gates).
+
+| Requested operation | Check and limit |
+| --- | --- |
+| Refresh a description | Match the PR, repository, branch and published SHA to the evidence. Reread the description and reconcile concurrent edits. Update only the authorized text. |
+| Hand off for review | Verify the intended base and head. Label unpublished commits explicitly. Sending a separate message requires authorization. |
+| Watch requested CI | Match the requested delivery to its pushed SHA. Follow [Remote CI](#remote-ci). |
+| Change the PR branch | Perform both checks below. Use [PR rebase](#pr-rebase) for local synchronization and [PR branch push](#pr-branch-push) for publication. |
+
+Description refresh, review hand-off and CI watch must never initiate a rebase
+or push. If the target has changed, stop that operation and report the mismatch.
 
 1. **Assignment.** This session must have opened the PR or received an explicit user request
    for this task on this specific PR. A mention, a plan to merge or a shared Git identity
@@ -299,10 +327,11 @@ would add a handoff without changing checks or independent review.
 
 ### PR rebase <a id="pr-rebase"></a>
 
-1. Before each [action requiring an ownership recheck](#pr-ownership) during a branch update,
-   run both checks. Integrate any remote commit missing locally,
-   then confirm the recorded SHA is an ancestor of the local head. Stop and report without
-   pushing if integration or the ancestor test fails.
+These steps prepare a local branch update. They never publish it.
+
+1. Run both [ownership checks](#pr-ownership). Integrate missing remote commits
+   and verify that the recorded remote PR tip is an ancestor of the local head
+   before rebasing. Stop and report if either operation fails.
 2. If the recorded development tip is not an ancestor of the local head, record the old base
    and head, then rebase onto that tip. Resolve conflicts only in the PR's own commits.
    Stop and report if that requires deciding another change's behavior.
@@ -316,13 +345,21 @@ would add a handoff without changing checks or independent review.
    and contract-derived assurance runs are not fresh after a rebase unless their own freshness
    rules say so. Any unpushed commit made after a conflict review, such as a fix for a failed check, returns to
    step 3, so the review covers the head that is pushed.
-5. Recheck ownership on the final head. Stop and report if the check fails or either fetched
-   tip has moved since step 1. Set `ref` to the PR's full branch ref (`refs/heads/<branch>`)
-   and `recorded_sha` to its remote head SHA from step 1. Push only that branch with
-   `git push --no-follow-tags --force-with-lease="$ref:$recorded_sha" origin "HEAD:$ref"`.
-   Refresh the PR description with verification results for the new head.
 
-Only branches that pass both [ownership checks](#pr-ownership) qualify for this force push.
+### PR branch push <a id="pr-branch-push"></a>
+
+Only a delivery that calls for a PR branch update may publish the prepared
+commits. After the applicable [review](#review) and [verification](#scope-gates),
+respect [blocked delivery](#blocked-delivery). Recheck both
+[ownership conditions](#pr-ownership) on the final head. Compare the newly
+fetched tips with those recorded before preparation. Stop on any mismatch
+or if the local head differs from the reviewed head.
+
+Set `ref` to the PR's full branch ref (`refs/heads/<branch>`) and `recorded_sha`
+to the remote PR tip recorded at the start of [preparation](#pr-rebase).
+Push only that branch with
+`git push --no-follow-tags --force-with-lease="$ref:$recorded_sha" origin "HEAD:$ref"`.
+Verify the published SHA, then follow the description refresh row above.
 
 ### Unattended issue runner
 
@@ -330,7 +367,7 @@ In `scripts/issue-agent.py` sessions commit locally only. The runner pushes `aut
 opens a PR into the current development line and merges only after its own gates.
 Read `design/issue-automation.md`. This overrides direct push.
 
-### Remote CI
+### Remote CI <a id="remote-ci"></a>
 
 For direct pushes and PRs, the required local preflight, reviews and delivery
 steps are sufficient. Waiting for every remote run adds time and cost after local verification.
@@ -340,8 +377,10 @@ report. Existing merge and release gates still apply.
 - If you are still working when roughly 20 minutes or more have elapsed since your push,
   prefer one status check for that exact commit. Use an available result from the PR if it
   covers that commit. Do not wait, set a timer or poll to reach this point.
-- Report local results separately from any remote status observed. Report known failures
-  and fix those caused by the change. Never watch, retry or fix a different delivery's checks.
+- Report local results separately from any remote status observed. A watch alone
+  authorizes observation only. During an assigned delivery, fix failures caused by
+  that change through the normal delivery path. Never watch, retry or fix a different
+  delivery's checks.
 - Only when the user requests a watch, run `python3 scripts/watch-delivery-ci.py <sha>`
-  through completion for the pushed commit. After a fix, watch the new tip. Retry an
-  external failure once and report any remaining blocker with its cause.
+  through completion for the pushed commit. Report any remaining blocker and its cause.
+  Watch a replacement tip only if the request also covers that delivery.
