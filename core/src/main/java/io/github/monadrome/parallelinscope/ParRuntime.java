@@ -39,6 +39,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -264,7 +265,7 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /**
-     * Admits and starts one frozen group run. Called by {@link GroupDraft#submit()} after the
+     * Admits and starts one frozen group run. Called by {@link GroupDraft} after the
      * declaration is complete and its executions have moved into {@code payloads}.
      *
      * <p>The whole startup — preparation, binds, and submission — is one admission against {@link
@@ -287,12 +288,14 @@ public final class ParRuntime implements AutoCloseable {
      * @throws IllegalStateException if this {@code ParRuntime} has begun shutdown
      */
     TaskGroup<?> submitPreparedGroup(TaskGroupDefinition definition, TaskGroup.RunBindings payloads) {
-        return whileOpen(() -> {
-            TaskGroup<?> group = TaskGroup.prepare(this, definition, payloads);
-            group.start(this, definition);
-            group.submitPrepared();
-            return group;
-        });
+        return whileOpen(
+                () -> {
+                    TaskGroup<?> group = TaskGroup.prepare(this, definition, payloads);
+                    group.start(this, definition);
+                    group.submitPrepared();
+                    return group;
+                },
+                TaskGroup::finishUndelivered);
     }
 
     /**
@@ -412,14 +415,53 @@ public final class ParRuntime implements AutoCloseable {
 
     /** Runs one synchronous batch setup while this topology remains open. */
     <T> T whileOpen(Supplier<T> action) {
+        return whileOpen(action, ignored -> {});
+    }
+
+    /**
+     * The last admission may shut down runtime services after every logical result has settled.
+     * If shutdown throws, a caller waiting for a handle cannot finish it. Run its normal cleanup
+     * here, including revocation, and retain the original shutdown failure.
+     */
+    <T> T whileOpen(Supplier<T> action, Consumer<T> finishUndelivered) {
         Objects.requireNonNull(action, "action cannot be null");
         enterAdmission();
+        T result;
         try {
-            return action.get();
-        } finally {
-            if (activeAdmissions.decrementAndGet() == 0) {
-                shutdownServicesWhenAdmissionsComplete();
-            }
+            result = action.get();
+        } catch (Throwable failure) {
+            cleanupAfterFailure(failure, this::leaveAdmission);
+            throw failure;
+        }
+        try {
+            leaveAdmission();
+        } catch (Throwable failure) {
+            cleanupAfterFailure(failure, () -> finishUndelivered.accept(result));
+            throw failure;
+        }
+        return result;
+    }
+
+    private void leaveAdmission() {
+        if (activeAdmissions.decrementAndGet() == 0) {
+            shutdownServicesWhenAdmissionsComplete();
+        }
+    }
+
+    /** Run all cleanup steps even when an earlier one failed. Preserve the first throwable. */
+    static void cleanupAfterFailure(Throwable failure, Runnable cleanup) {
+        try {
+            cleanup.run();
+        } catch (Throwable secondary) {
+            suppressCleanupFailure(failure, secondary);
+        }
+    }
+
+    /** A dependency can rethrow the same exception during teardown. */
+    @SuppressWarnings("ReferenceEquality")
+    static void suppressCleanupFailure(Throwable failure, Throwable secondary) {
+        if (failure != secondary) {
+            failure.addSuppressed(secondary);
         }
     }
 
@@ -428,9 +470,7 @@ public final class ParRuntime implements AutoCloseable {
             if (closed.get()) throw new IllegalStateException("ParRuntime is closed");
             activeAdmissions.incrementAndGet();
             if (!closed.get()) return;
-            if (activeAdmissions.decrementAndGet() == 0) {
-                shutdownServicesWhenAdmissionsComplete();
-            }
+            leaveAdmission();
         }
     }
 

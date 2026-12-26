@@ -231,19 +231,33 @@ final class TaskGroup<R> implements AutoCloseable {
                 throw new AssertionError("group completion cannot fail", impossible);
             }
             long start = System.nanoTime();
-            long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken);
-            ExecutionExitTracker.awaitSettledUninterruptibly(
-                    executionExit.executionExit(), budget, start, "execution-exit signal");
-            for (MemberState member : membersAndTerminal) {
-                ExecutionExitTracker.awaitSettledUninterruptibly(
-                        member.view.observationView(), budget, start, "member observation signal");
-            }
+            awaitCleanup(start);
             if (timing != null) {
                 timing.cleanupFinished(start);
             }
             return ScopeTiming.frozen(timing, freezeResults(report));
         } finally {
             bindingLifetime.close();
+        }
+    }
+
+    /** An exceptional handoff has no caller left to finish or observe the group result. */
+    void finishUndelivered() {
+        try {
+            awaitCleanup(System.nanoTime());
+        } finally {
+            bindingLifetime.close();
+        }
+    }
+
+    /** Use one cleanup budget even when submission failed after an earlier member started. */
+    private void awaitCleanup(long start) {
+        long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken);
+        ExecutionExitTracker.awaitSettledUninterruptibly(
+                executionExit.executionExit(), budget, start, "execution-exit signal");
+        for (MemberState member : membersAndTerminal) {
+            ExecutionExitTracker.awaitSettledUninterruptibly(
+                    member.view.observationView(), budget, start, "member observation signal");
         }
     }
 
@@ -785,34 +799,11 @@ final class TaskGroup<R> implements AutoCloseable {
         memberToken.bind(Collections.singletonList(member.future), NO_SUBMISSION, global.timeoutScheduler());
     }
 
-    /**
-     * Releases everything {@link #prepare} acquired after startup failed and before any submission,
-     * then returns; the caller rethrows {@code failure}. No execution runs. On return the group token
-     * is terminal and every prepared future is cancelled, so retention and execution-exit tracking
-     * drain and the runtime can quiesce. Each distinct cleanup error is suppressed on
-     * {@code failure}. Rethrowing the startup error itself leaves it unchanged.
-     *
-     * @param failure the startup failure the caller will rethrow
-     */
+    /** Retire every prepared member, including any suffix that was never submitted. */
     private void abandonStartup(Throwable failure) {
-        try {
-            groupToken.cancel();
-        } catch (Throwable cleanupFailure) {
-            suppressCleanupFailure(failure, cleanupFailure);
-        }
+        ParRuntime.cleanupAfterFailure(failure, groupToken::cancel);
         for (MemberState member : membersAndTerminal) {
-            try {
-                member.future.cancel(true);
-            } catch (Throwable cleanupFailure) {
-                suppressCleanupFailure(failure, cleanupFailure);
-            }
-        }
-    }
-
-    private static void suppressCleanupFailure(Throwable failure, Throwable cleanupFailure) {
-        // A failing dependency can rethrow the same exception during teardown.
-        if (cleanupFailure != failure) {
-            failure.addSuppressed(cleanupFailure);
+            ParRuntime.cleanupAfterFailure(failure, () -> member.future.cancel(true));
         }
     }
 
@@ -833,7 +824,8 @@ final class TaskGroup<R> implements AutoCloseable {
                 submitTerminalOnce();
             }
         } catch (Throwable failure) {
-            bindingLifetime.close();
+            abandonStartup(failure);
+            ParRuntime.cleanupAfterFailure(failure, this::finishUndelivered);
             throw failure;
         }
     }
@@ -1011,7 +1003,7 @@ final class TaskGroup<R> implements AutoCloseable {
                 try {
                     values.cancel(false);
                 } catch (Throwable listenerFailure) {
-                    suppressCleanupFailure(failure, listenerFailure);
+                    ParRuntime.suppressCleanupFailure(failure, listenerFailure);
                 }
             }
             logValuesFailure(failure);
@@ -1361,7 +1353,7 @@ final class TaskGroup<R> implements AutoCloseable {
                     try {
                         source.abandon();
                     } catch (Throwable cleanupFailure) {
-                        suppressCleanupFailure(failure, cleanupFailure);
+                        ParRuntime.suppressCleanupFailure(failure, cleanupFailure);
                     }
                 }
             }

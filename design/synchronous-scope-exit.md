@@ -38,6 +38,12 @@ result settlement and internal group convergence MUST NOT revoke them. Revoking
 earlier could break cleanup while the caller is still waiting. Waiting for every
 execution to exit could leave lookups available indefinitely.
 
+If a handoff fails after a sibling starts, cancel the outstanding work, including
+any unsubmitted suffix, and give the running sibling its bounded cleanup window.
+If service shutdown fails after settlement but before the caller receives a run
+handle, the admission path owns that cleanup. Both paths preserve the first
+failure and suppress distinct cleanup failures. Neither path needs a frozen result.
+
 In a group, `TaskGroup.finishWithTiming` ends cleanup timing before calling
 `freezeResults`. Assembly counts toward total elapsed time. A final observation can
 arrive while the result is being built, so each observation is sampled where it is
