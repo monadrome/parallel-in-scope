@@ -105,7 +105,8 @@ class ScopeLocalOrderTest {
     }
 
     private static String visibleInputs() {
-        return TRACE.get() + " currency=" + CURRENCY.find().orElse("-") + " tenant=" + TENANT.find().orElse("-");
+        return TRACE.get() + " currency=" + CURRENCY.find().orElse("-") + " tenant="
+                + TENANT.find().orElse("-");
     }
 
     private static String price(int amount) {
