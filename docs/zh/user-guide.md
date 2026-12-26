@@ -218,8 +218,8 @@ TaskGroupResult<Page> result = global
 批次大小和提交窗口上限由快照中的实际元素数决定。元素为 null 会在任何任务执行前抛出
 `NullPointerException`。映射函数**可以成功返回 null**。
 
-集合为 null 或初始为空时会跳过复制。复制期间集合变空也按空输入处理。
-其他校验通过时，普通批次的 `runAll()` 成功返回空结果，不监听 `cancelOn`。带汇总的 `runAll()` 和 `raceK(k)`
+集合为 null 或初始为空时会跳过复制。其他情况下，以复制得到的快照判断批次是否为空。
+当输入为空且其他校验通过时，普通批次的 `runAll()` 返回空结果，不监听 `cancelOn`。带汇总的 `runAll()` 和 `raceK(k)`
 会抛出 `IllegalArgumentException`。竞速要求快照中至少有 `k` 个候选项。
 
 核心包用 JSpecify `@NullMarked` 默认声明非空，`@Nullable` 标记例外。

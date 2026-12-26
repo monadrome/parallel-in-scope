@@ -226,10 +226,10 @@ the timeout. If a concurrent collection changes during admission, the copied pos
 determine the batch size and cap the submission window. A null element throws
 `NullPointerException` before any work runs. A mapper **can succeed with null**.
 
-A null or initially empty collection skips the copy. The same empty-input rules apply
-if the collection becomes empty during copying. After validation, a plain `runAll()`
-returns an empty result without listening to `cancelOn`. A combined `runAll()` or
-`raceK(k)` throws `IllegalArgumentException`. A race needs at least `k` positions.
+A null or initially empty collection skips the copy. Otherwise, the resulting snapshot
+determines whether the batch is empty. For empty input, a plain `runAll()` returns an
+empty result after validation without listening to `cancelOn`. A combined `runAll()`
+or `raceK(k)` throws `IllegalArgumentException`. A race needs at least `k` positions.
 
 JSpecify `@NullMarked` makes non-null the default in core and `@Nullable` marks
 exceptions for static tools. Neither enforces runtime checks.
