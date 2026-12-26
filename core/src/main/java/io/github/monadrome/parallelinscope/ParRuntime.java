@@ -515,12 +515,13 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     private void enterAdmission() {
-        while (true) {
-            if (closed.get()) throw new IllegalStateException("ParRuntime is closed");
+        if (!closed.get()) {
             activeAdmissions.incrementAndGet();
             if (!closed.get()) return;
+            // Close won between the two reads. The runtime cannot reopen after rollback.
             leaveAdmission();
         }
+        throw new IllegalStateException("ParRuntime is closed");
     }
 
     private void shutdownServicesWhenAdmissionsComplete() {
