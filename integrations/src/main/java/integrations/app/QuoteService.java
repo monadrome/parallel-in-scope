@@ -3,7 +3,6 @@ package integrations.app;
 import integrations.resilience4j.ResilientCall;
 import integrations.sentinel.SentinelGuard;
 import integrations.spring.ParallelInScopeConfiguration;
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParRuntime;
 import io.github.monadrome.parallelinscope.TaskBatchResult;
@@ -102,10 +101,10 @@ public final class QuoteService {
      * @return the frozen per-SKU results in input order
      */
     public TaskBatchResult<Quote> quoteAll(String caller, List<String> skus) {
-        return quotes.map(
-                skus,
-                sku -> quote(caller, sku),
-                BatchOptions.timeout("quotes", BATCH_TIMEOUT).parallelism(8));
+        return quotes.batch("quotes", BATCH_TIMEOUT)
+                .parallelism(8)
+                .map(skus, sku -> quote(caller, sku))
+                .runAll();
     }
 
     private long price(String sku) {

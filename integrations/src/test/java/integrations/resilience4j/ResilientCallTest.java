@@ -3,7 +3,6 @@ package integrations.resilience4j;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.google.common.util.concurrent.SettableFuture;
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.Checkpoints;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
@@ -85,11 +84,15 @@ class ResilientCallTest {
         Retry retry = Retry.of("open", ResilientCall.retryConfig().build());
         AtomicInteger downstreamCalls = new AtomicInteger();
 
-        TaskBatchResult<String> batch = par.map(
-                FOUR,
-                i -> ResilientCall.call(
-                        breaker, retry, () -> "live-" + i + downstreamCalls.incrementAndGet(), open -> "fallback-" + i),
-                BatchOptions.timeout("open", Duration.ofSeconds(5)));
+        TaskBatchResult<String> batch = par.batch("open", Duration.ofSeconds(5))
+                .map(
+                        FOUR,
+                        i -> ResilientCall.call(
+                                breaker,
+                                retry,
+                                () -> "live-" + i + downstreamCalls.incrementAndGet(),
+                                open -> "fallback-" + i))
+                .runAll();
 
         assertThat(batch.valuesOrThrow()).containsExactly("fallback-0", "fallback-1", "fallback-2", "fallback-3");
         assertThat(downstreamCalls).hasValue(0);
@@ -109,17 +112,19 @@ class ResilientCallTest {
         AtomicInteger attempts = new AtomicInteger();
         long start = System.nanoTime();
 
-        TaskBatchResult<String> batch = par.map(
-                Arrays.asList("only"),
-                id -> ResilientCall.call(
-                        breaker,
-                        retry,
-                        () -> {
-                            attempts.incrementAndGet();
-                            throw new IllegalStateException("downstream unavailable");
-                        },
-                        open -> "fallback"),
-                BatchOptions.timeout("slow-retry", Duration.ofMillis(200)).closeGrace(Duration.ofSeconds(2)));
+        TaskBatchResult<String> batch = par.batch("slow-retry", Duration.ofMillis(200))
+                .closeGrace(Duration.ofSeconds(2))
+                .map(
+                        Arrays.asList("only"),
+                        id -> ResilientCall.call(
+                                breaker,
+                                retry,
+                                () -> {
+                                    attempts.incrementAndGet();
+                                    throw new IllegalStateException("downstream unavailable");
+                                },
+                                open -> "fallback"))
+                .runAll();
 
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
         assertThat(batch.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
@@ -142,19 +147,20 @@ class ResilientCallTest {
         retry.getEventPublisher().onRetry(event -> requestDone.set(null));
         AtomicInteger attempts = new AtomicInteger();
 
-        TaskBatchResult<String> batch = par.map(
-                Arrays.asList("only"),
-                id -> ResilientCall.call(
-                        breaker,
-                        retry,
-                        () -> {
-                            attempts.incrementAndGet();
-                            throw new IllegalStateException("downstream unavailable");
-                        },
-                        open -> "fallback"),
-                BatchOptions.timeout("request-cancel", Duration.ofSeconds(5))
-                        .cancelOn(requestDone)
-                        .closeGrace(Duration.ofSeconds(2)));
+        TaskBatchResult<String> batch = par.batch("request-cancel", Duration.ofSeconds(5))
+                .cancelOn(requestDone)
+                .closeGrace(Duration.ofSeconds(2))
+                .map(
+                        Arrays.asList("only"),
+                        id -> ResilientCall.call(
+                                breaker,
+                                retry,
+                                () -> {
+                                    attempts.incrementAndGet();
+                                    throw new IllegalStateException("downstream unavailable");
+                                },
+                                open -> "fallback"))
+                .runAll();
 
         assertThat(batch.results().get(0).termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
         assertThat(batch.executionExitConfirmed()).isTrue();
@@ -199,24 +205,25 @@ class ResilientCallTest {
         Retry retry =
                 Retry.of("once", ResilientCall.retryConfig().maxAttempts(1).build());
         CountDownLatch siblingsBlocked = new CountDownLatch(3);
-        return par.map(
-                FOUR,
-                i -> ResilientCall.call(
-                        breaker,
-                        retry,
-                        () -> {
-                            if (i == 0) {
-                                Checkpoints.checkAwait(siblingsBlocked, Duration.ofSeconds(5));
-                                throw new IllegalStateException("downstream failed for element 0");
-                            }
-                            siblingsBlocked.countDown();
-                            Checkpoints.checkSleep(20_000, TimeUnit.MILLISECONDS);
-                            return "unreachable";
-                        },
-                        open -> "fallback"),
-                BatchOptions.timeout("fail-fast", Duration.ofSeconds(10))
-                        .parallelism(4)
-                        .closeGrace(Duration.ofSeconds(5)));
+        return par.batch("fail-fast", Duration.ofSeconds(10))
+                .parallelism(4)
+                .closeGrace(Duration.ofSeconds(5))
+                .map(
+                        FOUR,
+                        i -> ResilientCall.call(
+                                breaker,
+                                retry,
+                                () -> {
+                                    if (i == 0) {
+                                        Checkpoints.checkAwait(siblingsBlocked, Duration.ofSeconds(5));
+                                        throw new IllegalStateException("downstream failed for element 0");
+                                    }
+                                    siblingsBlocked.countDown();
+                                    Checkpoints.checkSleep(20_000, TimeUnit.MILLISECONDS);
+                                    return "unreachable";
+                                },
+                                open -> "fallback"))
+                .runAll();
     }
 
     private static CircuitBreakerConfig windowOfFour(CircuitBreakerConfig.Builder builder) {

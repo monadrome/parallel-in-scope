@@ -3,7 +3,6 @@ package e2e;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.monadrome.parallelinscope.BatchCombinedResult;
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.JoinPolicy;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -52,15 +51,15 @@ final class Storefront {
             }
             paths.add(product.price);
         }
-        BatchCombinedResult<Integer, String> result = io.mapAndCombine(
-                paths.build(),
-                readNumber::applyAsInt,
-                BatchOptions.timeout("cart", MetricsApplication.TIMEOUT)
-                        .parallelism(2)
-                        .joinPolicy(JoinPolicy.AWAIT_ALL),
-                io,
-                prices -> "prices=" + prices + " total="
-                        + prices.stream().mapToInt(Integer::intValue).sum());
+        BatchCombinedResult<Integer, String> result = io.batch("cart", MetricsApplication.TIMEOUT)
+                .parallelism(2)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(paths.build(), readNumber::applyAsInt)
+                .combine(
+                        io,
+                        prices -> "prices=" + prices + " total="
+                                + prices.stream().mapToInt(Integer::intValue).sum())
+                .runAll();
         return result.termination().successful()
                 ? new Response(200, result.terminalValueOrThrow())
                 : new Response(502, "cart unavailable");

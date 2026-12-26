@@ -29,8 +29,12 @@ class MultipleRuntimesTest {
             assertThrows(IllegalStateException.class, () -> new ParRuntimeMetrics(background).bindTo(registry));
             new ParRuntimeMetrics(background, "background").withReasons().bindTo(registry);
             BatchOptions options = BatchOptions.timeout("request-12345", Duration.ofSeconds(5));
-            foreground.par(io).map(Arrays.asList(1, 2), i -> i, options);
-            background.par(io).map(Arrays.asList(1, 2, 3), i -> i, options);
+            foreground.par(io).batch(options).map(Arrays.asList(1, 2), i -> i).runAll();
+            background
+                    .par(io)
+                    .batch(options)
+                    .map(Arrays.asList(1, 2, 3), i -> i)
+                    .runAll();
             String text = registry.scrape();
             assertEquals(73, series(text, "default"));
             assertEquals(239, series(text, "background"));

@@ -9,7 +9,6 @@ import com.alibaba.csp.sentinel.slots.block.RuleConstant;
 import com.alibaba.csp.sentinel.slots.block.flow.FlowRule;
 import com.alibaba.csp.sentinel.slots.block.flow.FlowRuleManager;
 import com.alibaba.csp.sentinel.slots.clusterbuilder.ClusterBuilderSlot;
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.Checkpoints;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
@@ -79,11 +78,10 @@ class SentinelGuardTest {
             }
             assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
 
-            TaskBatchResult<String> batch = par.map(
-                    SIX,
-                    i -> SentinelGuard.call("thread-limited", () -> "live", rejection -> "fallback"),
-                    BatchOptions.timeout("thread-limited", Duration.ofSeconds(5))
-                            .parallelism(6));
+            TaskBatchResult<String> batch = par.batch("thread-limited", Duration.ofSeconds(5))
+                    .parallelism(6)
+                    .map(SIX, i -> SentinelGuard.call("thread-limited", () -> "live", rejection -> "fallback"))
+                    .runAll();
 
             assertThat(batch.terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 6);
             assertThat(batch.valuesOrThrow()).containsOnly("fallback");
@@ -103,23 +101,24 @@ class SentinelGuardTest {
     void failFastSiblingsAreNotTracedAsExceptions() {
         CountDownLatch siblingsBlocked = new CountDownLatch(3);
 
-        TaskBatchResult<String> batch = par.map(
-                Arrays.asList(0, 1, 2, 3),
-                i -> SentinelGuard.call(
-                        "traced",
-                        () -> {
-                            if (i == 0) {
-                                Checkpoints.checkAwait(siblingsBlocked, Duration.ofSeconds(5));
-                                throw new IllegalStateException("downstream failed for element 0");
-                            }
-                            siblingsBlocked.countDown();
-                            Checkpoints.checkSleep(20_000, TimeUnit.MILLISECONDS);
-                            return "unreachable";
-                        },
-                        rejection -> "fallback"),
-                BatchOptions.timeout("traced", Duration.ofSeconds(10))
-                        .parallelism(4)
-                        .closeGrace(Duration.ofSeconds(5)));
+        TaskBatchResult<String> batch = par.batch("traced", Duration.ofSeconds(10))
+                .parallelism(4)
+                .closeGrace(Duration.ofSeconds(5))
+                .map(
+                        Arrays.asList(0, 1, 2, 3),
+                        i -> SentinelGuard.call(
+                                "traced",
+                                () -> {
+                                    if (i == 0) {
+                                        Checkpoints.checkAwait(siblingsBlocked, Duration.ofSeconds(5));
+                                        throw new IllegalStateException("downstream failed for element 0");
+                                    }
+                                    siblingsBlocked.countDown();
+                                    Checkpoints.checkSleep(20_000, TimeUnit.MILLISECONDS);
+                                    return "unreachable";
+                                },
+                                rejection -> "fallback"))
+                .runAll();
 
         assertThat(batch.terminationKindCounts())
                 .containsEntry(TaskTermination.Kind.FAILED, 1)
@@ -137,21 +136,23 @@ class SentinelGuardTest {
         rule.setCount(0);
         FlowRuleManager.loadRules(Collections.singletonList(rule));
 
-        List<String> withOrigin = par.map(
+        List<String> withOrigin = par.batch("with-origin", Duration.ofSeconds(5))
+                .map(
                         Arrays.asList("batch-job", "web"),
                         caller -> SentinelGuard.callWithOrigin(
                                 "orders-api",
                                 caller,
                                 "by-origin",
                                 () -> caller + ":live",
-                                rejection -> caller + ":blocked"),
-                        BatchOptions.timeout("with-origin", Duration.ofSeconds(5)))
+                                rejection -> caller + ":blocked"))
+                .runAll()
                 .valuesOrThrow();
-        List<String> withoutOrigin = par.map(
+        List<String> withoutOrigin = par.batch("without-origin", Duration.ofSeconds(5))
+                .map(
                         Arrays.asList("batch-job"),
                         caller -> SentinelGuard.call(
-                                "by-origin", () -> caller + ":live", rejection -> caller + ":blocked"),
-                        BatchOptions.timeout("without-origin", Duration.ofSeconds(5)))
+                                "by-origin", () -> caller + ":live", rejection -> caller + ":blocked"))
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(withOrigin).containsExactly("batch-job:blocked", "web:live");
@@ -166,11 +167,12 @@ class SentinelGuardTest {
         try {
             singleRuntime
                     .par(ParId.of("single"))
+                    .batch("pooled", Duration.ofSeconds(5))
                     .map(
                             Arrays.asList("a", "b"),
                             id -> SentinelGuard.callWithOrigin(
-                                    "orders-api", "web", "pooled", () -> id, rejection -> "fallback"),
-                            BatchOptions.timeout("pooled", Duration.ofSeconds(5)))
+                                    "orders-api", "web", "pooled", () -> id, rejection -> "fallback"))
+                    .runAll()
                     .orThrow();
 
             Context leftover = single.submit(ContextUtil::getContext).get(5, TimeUnit.SECONDS);

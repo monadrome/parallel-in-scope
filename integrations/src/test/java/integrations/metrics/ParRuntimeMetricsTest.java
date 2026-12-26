@@ -81,18 +81,19 @@ class ParRuntimeMetricsTest {
 
     @Test
     void compactBinderAggregatesCausesWithoutDoublingAnyOutcome() {
-        par.raceK(
-                1,
-                Arrays.asList(1, 2, 3),
-                i -> {
+        par.batch(OPTIONS)
+                .map(Arrays.asList(1, 2, 3), i -> {
                     if (i == 1) {
                         throw new IllegalArgumentException();
                     }
                     return i;
-                },
-                OPTIONS);
+                })
+                .raceK(1);
         worker.shutdown();
-        runtime.par(WORKER).map(Collections.singletonList(1), i -> i, OPTIONS);
+        runtime.par(WORKER)
+                .batch(OPTIONS)
+                .map(Collections.singletonList(1), i -> i)
+                .runAll();
         SimpleMeterRegistry compact = new SimpleMeterRegistry();
         try {
             new ParRuntimeMetrics(runtime).bindTo(compact);
@@ -133,7 +134,10 @@ class ParRuntimeMetricsTest {
                 .recordTimings()
                 .build()) {
             Par input = timed.par(INLINE);
-            input.mapAndCombine(Arrays.asList(1, 2), i -> i, OPTIONS, timed.par(WORKER), List::size);
+            input.batch(OPTIONS)
+                    .map(Arrays.asList(1, 2), i -> i)
+                    .combine(timed.par(WORKER), List::size)
+                    .runAll();
             new ParRuntimeMetrics(timed).bindTo(target);
             assertThat(target.getMeters()).hasSize(123);
             ParRuntimeStats.Timings times = timed.stats()
@@ -220,21 +224,20 @@ class ParRuntimeMetricsTest {
         CountDownLatch release = new CountDownLatch(1);
         try {
             BatchRaceResult<Integer> race = runtime.par(WORKER)
-                    .raceK(
-                            1,
-                            Arrays.asList(1, 2, 3),
-                            i -> {
-                                if (i == 3) {
-                                    assertThat(Uninterruptibles.awaitUninterruptibly(entered, 3, TimeUnit.SECONDS))
-                                            .isTrue();
-                                } else {
-                                    entered.countDown();
-                                    assertThat(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS))
-                                            .isTrue();
-                                }
-                                return i;
-                            },
-                            BatchOptions.timeout("read", TIMEOUT).closeGrace(Duration.ZERO));
+                    .batch("read", TIMEOUT)
+                    .closeGrace(Duration.ZERO)
+                    .map(Arrays.asList(1, 2, 3), i -> {
+                        if (i == 3) {
+                            assertThat(Uninterruptibles.awaitUninterruptibly(entered, 3, TimeUnit.SECONDS))
+                                    .isTrue();
+                        } else {
+                            entered.countDown();
+                            assertThat(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS))
+                                    .isTrue();
+                        }
+                        return i;
+                    })
+                    .raceK(1);
             assertThat(registry.get("pis.runtime.runs.exit.unconfirmed")
                             .tag("runtime", "default")
                             .gauge()
@@ -262,16 +265,14 @@ class ParRuntimeMetricsTest {
 
     @Test
     void quorumKeepsEarlierFailureAndCountsOnlyUnfinishedCandidatesAsCancelled() {
-        BatchRaceResult<Integer> race = par.raceK(
-                1,
-                Arrays.asList(1, 2, 3),
-                i -> {
+        BatchRaceResult<Integer> race = par.batch(OPTIONS)
+                .<Integer, Integer>map(Arrays.asList(1, 2, 3), i -> {
                     if (i == 1) {
                         throw new IllegalStateException();
                     }
                     return null;
-                },
-                OPTIONS);
+                })
+                .raceK(1);
         assertThat(race.termination().successful()).isTrue();
         assertThat(count("pis.scope.results", "kind", "race", "outcome", "success", "exit", "confirmed"))
                 .isEqualTo(1);
@@ -289,9 +290,13 @@ class ParRuntimeMetricsTest {
         int bound = registry.getMeters().size();
         IntStream.range(0, 100)
                 .parallel()
-                .forEach(i -> par.map(Arrays.asList(1, 2, 3), x -> x, BatchOptions.timeout("read", TIMEOUT)));
+                .forEach(i -> par.batch("read", TIMEOUT)
+                        .map(Arrays.asList(1, 2, 3), x -> x)
+                        .runAll());
         for (int i = 0; i < 10; i++) {
-            par.map(Collections.emptyList(), x -> x, BatchOptions.timeout("request-" + i, TIMEOUT));
+            par.batch("request-" + i, TIMEOUT)
+                    .map(Collections.emptyList(), x -> x)
+                    .runAll();
         }
         assertThat(count("pis.scope.results", "operation", "read")).isEqualTo(100);
         assertThat(count("pis.scope.results", "operation", "other")).isEqualTo(10);
@@ -305,15 +310,14 @@ class ParRuntimeMetricsTest {
 
     @Test
     void userCancellationExceptionCountsAsFailureAndAwaitAllKeepsSiblings() {
-        TaskBatchResult<Integer> batch = par.map(
-                Arrays.asList(1, 2, 3),
-                i -> {
+        TaskBatchResult<Integer> batch = par.batch(OPTIONS.joinPolicy(JoinPolicy.AWAIT_ALL))
+                .map(Arrays.asList(1, 2, 3), i -> {
                     if (i == 1) {
                         throw new CancellationException();
                     }
                     return i;
-                },
-                OPTIONS.joinPolicy(JoinPolicy.AWAIT_ALL));
+                })
+                .runAll();
         assertThat(batch.termination().successful()).isFalse();
         assertThat(count("pis.scope.results", "outcome", "failed", "reason", "user_code_failure"))
                 .isEqualTo(1);
@@ -325,16 +329,19 @@ class ParRuntimeMetricsTest {
     @Test
     void aSingleRejectedHandoffCanHaveMultipleLogicalFailures() {
         worker.shutdown();
-        runtime.par(WORKER).map(Arrays.asList(1, 2, 3), i -> i, OPTIONS);
+        runtime.par(WORKER).batch(OPTIONS).map(Arrays.asList(1, 2, 3), i -> i).runAll();
         assertThat(count("pis.scope.results", "reason", "submission_rejected")).isEqualTo(1);
         assertThat(count("pis.task.results", "reason", "submission_rejected")).isEqualTo(3);
     }
 
     @Test
     void failedReductionCountsOneCombinedScopeAndSeparateElementSuccesses() {
-        par.mapAndCombine(Arrays.asList(1, 2), i -> i, OPTIONS, runtime.par(WORKER), values -> {
-            throw new IllegalArgumentException();
-        });
+        par.batch(OPTIONS)
+                .map(Arrays.asList(1, 2), i -> i)
+                .combine(runtime.par(WORKER), values -> {
+                    throw new IllegalArgumentException();
+                })
+                .runAll();
         assertThat(count("pis.scope.results")).isEqualTo(1);
         assertThat(count("pis.scope.results", "kind", "combined_batch", "outcome", "failed"))
                 .isEqualTo(1);
@@ -396,12 +403,11 @@ class ParRuntimeMetricsTest {
     void closedRegistryCannotReplaceOriginalFailure() {
         registry.close();
         IllegalArgumentException original = new IllegalArgumentException();
-        TaskBatchResult<Integer> result = par.map(
-                Collections.singletonList(1),
-                i -> {
+        TaskBatchResult<Integer> result = par.batch(OPTIONS)
+                .<Integer, Integer>map(Collections.singletonList(1), i -> {
                     throw original;
-                },
-                OPTIONS);
+                })
+                .runAll();
         assertThatThrownBy(result::valuesOrThrow).isSameAs(original);
         assertThat(runtime.stats().failedScopes()).isEqualTo(1);
     }
@@ -416,7 +422,7 @@ class ParRuntimeMetricsTest {
             assertThatThrownBy(() -> new ParRuntimeMetrics(runtime, " ")).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> new ParRuntimeMetrics(runtime, "default").bindTo(registry))
                     .isInstanceOf(IllegalStateException.class);
-            par.map(Collections.singletonList(1), i -> i, OPTIONS);
+            par.batch(OPTIONS).map(Collections.singletonList(1), i -> i).runAll();
             new ParRuntimeMetrics(runtime).bindTo(other);
             assertThat(other.get("pis.scope.results").functionCounters().stream()
                             .mapToDouble(FunctionCounter::count)

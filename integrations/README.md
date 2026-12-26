@@ -3,7 +3,7 @@
 # 把并发调用接入 Java 服务
 
 [报价服务](src/main/java/integrations/app/QuoteService.java)并行查询价格与库存。
-可运行整个示例，也可直接查看适配代码。[第三方依赖](pom.xml)只在本示例中使用。
+可用 0.7.0 开发版 API 运行整个示例，也可直接查看适配代码。[第三方依赖](pom.xml)只在本示例中使用。
 
 | 需求 | 入口 |
 |---|---|
@@ -72,12 +72,13 @@ mvn exec:java                                        # integrations.app.QuoteApp
 ## 在任务体内装饰下游调用
 
 Resilience4j 和 Sentinel 的单次调用状态都绑定在调用线程上。许可要在任务体内、工作线程上、围绕一次下游调用获取。
-在调用方围绕 `Par.map` 获取的许可会把整个扇出算成一次调用，并在错误的线程上释放。
+在调用方围绕 `runAll()` 获取的许可会把整个扇出算成一次调用，并在错误的线程上释放。
 
 ```java
-TaskBatchResult<Long> prices = downstreamPar.map(skus,
-        sku -> ResilientCall.call(breaker, retry, () -> pricing.priceCents(sku), open -> UNAVAILABLE),
-        BatchOptions.timeout("prices", Duration.ofSeconds(2)).parallelism(8));
+TaskBatchResult<Long> prices = downstreamPar.batch("prices", Duration.ofSeconds(2))
+        .parallelism(8)
+        .map(skus, sku -> ResilientCall.call(breaker, retry, () -> pricing.priceCents(sku), open -> UNAVAILABLE))
+        .runAll();
 ```
 
 并发与超时仍由本库负责：`parallelism` 限制一次扇出，批次或任务组的截止时间限制整个调用。样例不使用
