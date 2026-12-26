@@ -127,15 +127,11 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** Shutdown failed after settlement. Wait only for cleanup, with no result to assemble. */
     void finishUndelivered(ParRuntime runtime) {
-        try {
-            long start = System.nanoTime();
-            if (!awaitBarriers(ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token), start)) {
-                runtime.warnIncompleteCleanup(
-                        results.isEmpty() ? "" : results.get(0).taskName(), executionExit);
-            }
-        } finally {
-            bindingLifetime.close();
-        }
+        runtime.finishUndelivered(
+                results.isEmpty() ? "" : results.get(0).taskName(), bindingLifetime, executionExit, () -> {
+                    long start = System.nanoTime();
+                    return awaitBarriers(ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token), start);
+                });
     }
 
     /** Also measures the existing cleanup wait when requested by the public caller. */

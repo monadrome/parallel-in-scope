@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -474,9 +475,21 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    /** Freeze the diagnostic on the admitting thread. Only the delivery task calls the backend. */
-    void warnIncompleteCleanup(String name, ExecutionExitTracker tracker) {
-        warnIncompleteCleanup(name, tracker.unexitedExecutionSummary());
+    /**
+     * Complete an exceptional handoff in order. Revoke before even submitting the warning:
+     * creating a delivery thread can run application code through InheritableThreadLocal.
+     */
+    void finishUndelivered(
+            String name, BindingLifetime lifetime, ExecutionExitTracker tracker, BooleanSupplier awaitCleanup) {
+        boolean complete;
+        try {
+            complete = awaitCleanup.getAsBoolean();
+        } finally {
+            lifetime.close();
+        }
+        if (!complete) {
+            warnIncompleteCleanup(name, tracker.unexitedExecutionSummary());
+        }
     }
 
     /** A discarded terminal result already consumed its cleanup budget and froze these counts. */

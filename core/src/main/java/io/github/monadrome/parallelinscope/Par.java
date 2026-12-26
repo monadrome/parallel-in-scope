@@ -356,20 +356,19 @@ public final class Par {
                 return batch;
             } catch (Throwable failure) {
                 // An escaping callback may leave an earlier mapper running with no batch handle.
-                try {
-                    ParRuntime.cleanupAfterFailure(failure, unit.cancellationToken()::cancel);
-                    for (Task<?> task : bound) {
-                        ParRuntime.cleanupAfterFailure(failure, () -> task.cancel(true));
-                    }
-                    ParRuntime.cleanupAfterFailure(failure, () -> awaitCleanup(bound));
-                } finally {
-                    bindingLifetime.close();
+                ParRuntime.cleanupAfterFailure(failure, unit.cancellationToken()::cancel);
+                for (Task<?> task : bound) {
+                    ParRuntime.cleanupAfterFailure(failure, () -> task.cancel(true));
                 }
+                ParRuntime.cleanupAfterFailure(
+                        failure,
+                        () -> runtime.finishUndelivered(
+                                unit.name(), bindingLifetime, executionExit, () -> awaitCleanup(bound)));
                 throw failure;
             }
         }
 
-        private void awaitCleanup(List<? extends Task<?>> bound) {
+        private boolean awaitCleanup(List<? extends Task<?>> bound) {
             long start = System.nanoTime();
             long budget = ExecutionExitTracker.closeGraceBudgetNanos(
                     options.closeGrace().orElse(null), unit.cancellationToken());
@@ -379,9 +378,7 @@ public final class Par {
                 complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
                         task.observationView(), budget, start, "batch observation signal");
             }
-            if (!complete) {
-                runtime.warnIncompleteCleanup(unit.name(), executionExit);
-            }
+            return complete;
         }
     }
 
