@@ -31,6 +31,13 @@ on what callers can infer from that data.
    was unavailable. The contract requires a warning when cleanup runs out of time.
    [Runtime tracking](task-group-lifecycle.md#runtime-quiescence) continues after return.
 
+For a group or batch with [binding revocation](task-group-lifecycle.md#scope-inputs)
+enabled, the terminal call MUST revoke its own bindings after bounded cleanup and
+before returning or throwing, including when exit remains unconfirmed. Cancellation,
+result settlement and internal group convergence MUST NOT revoke them. Revoking
+earlier could break cleanup while the caller is still waiting. Waiting for every
+execution to exit could leave lookups available indefinitely.
+
 In a group, `TaskGroup.finishWithTiming` ends cleanup timing before calling
 `freezeResults`. Assembly counts toward total elapsed time. A final observation can
 arrive while the result is being built, so each observation is sampled where it is

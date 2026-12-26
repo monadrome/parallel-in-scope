@@ -320,26 +320,44 @@ final class GroupDraft {
 
         @Override
         @CanIgnoreReturnValue
-        public <T> Start where(ScopeLocal<T> key, T value) {
-            return update(currentSettings().where(key, value));
+        public <T> Start binding(ScopeLocal<T> key, T value) {
+            return update(currentSettings().binding(key, value));
         }
 
         @Override
         @CanIgnoreReturnValue
-        public Start without(ScopeLocal<?> key) {
-            return update(currentSettings().without(key));
+        public Start inheritAll() {
+            return update(currentSettings().inheritAll());
         }
 
         @Override
         @CanIgnoreReturnValue
-        public Start context(ScopeContext context) {
-            return update(currentSettings().context(context));
+        public Start inheritNone() {
+            return update(currentSettings().inheritNone());
         }
 
         @Override
         @CanIgnoreReturnValue
-        public Start selectInputs(ScopeLocal<?>... keys) {
-            return update(currentSettings().selectInputs(keys));
+        public Start inheritOnly(ScopeLocal<?>... keys) {
+            return update(currentSettings().inheritOnly(keys));
+        }
+
+        @Override
+        @CanIgnoreReturnValue
+        public Start inheritExcept(ScopeLocal<?>... keys) {
+            return update(currentSettings().inheritExcept(keys));
+        }
+
+        @Override
+        @CanIgnoreReturnValue
+        public Start baseContext(ScopeContext context) {
+            return update(currentSettings().baseContext(context));
+        }
+
+        @Override
+        @CanIgnoreReturnValue
+        public Start revokeBindingsOnClose() {
+            return update(currentSettings().revokeBindingsOnClose());
         }
 
         @Override

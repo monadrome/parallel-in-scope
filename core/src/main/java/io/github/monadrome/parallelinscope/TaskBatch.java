@@ -42,6 +42,7 @@ final class TaskBatch<T> implements AutoCloseable {
     private final ExecutionExitTracker executionExit;
     private final @Nullable CancellationToken token;
     private final @Nullable Duration closeGrace;
+    private final BindingLifetime bindingLifetime;
     /** Publication barrier for synchronous exits, without an aggregated observation value. */
     private final ListenableFuture<?> observationsReady;
 
@@ -53,7 +54,9 @@ final class TaskBatch<T> implements AutoCloseable {
             List<? extends TaskFuture<T>> results,
             ExecutionExitTracker executionExit,
             @Nullable CancellationToken token,
-            @Nullable Duration closeGrace) {
+            @Nullable Duration closeGrace,
+            BindingLifetime bindingLifetime) {
+        this.bindingLifetime = bindingLifetime;
         this.submitCanceller = submitCanceller != null ? submitCanceller : Futures.immediateVoidFuture();
         this.results = ImmutableList.copyOf(results);
         this.executionExit = checkNotNull(executionExit, "executionExit cannot be null");
@@ -124,8 +127,12 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** Also measures the existing cleanup wait when requested by the public caller. */
     TaskBatchResult<T> finishWithTiming(@Nullable ScopeTiming timing) {
-        awaitElementsAndSubmission();
-        return ScopeTiming.frozen(timing, awaitBarriersAndFreeze(timing, null));
+        try {
+            awaitElementsAndSubmission();
+            return ScopeTiming.frozen(timing, awaitBarriersAndFreeze(timing, null));
+        } finally {
+            bindingLifetime.close();
+        }
     }
 
     /**
@@ -158,21 +165,25 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** Includes the terminal observation in the same cleanup interval. */
     <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {
-        awaitElementsAndSubmission();
-        awaitAttribution(terminal);
-        TaskBatchResult<T> frozen = awaitBarriersAndFreeze(timing, terminal);
-        ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, terminationAtSettle(terminal));
-        TaskExitObservation<C> terminalObservation = null;
-        ListenableFuture<TaskExitObservation<C>> observation = terminal.observationView();
-        if (observation.isDone()) {
-            try {
-                terminalObservation = TaskExitObservation.withResult(
-                        Verify.verifyNotNull(Futures.getDone(observation)), terminalResult);
-            } catch (ExecutionException impossible) {
-                throw new AssertionError("terminal observation cannot fail", impossible);
+        try {
+            awaitElementsAndSubmission();
+            awaitAttribution(terminal);
+            TaskBatchResult<T> frozen = awaitBarriersAndFreeze(timing, terminal);
+            ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, terminationAtSettle(terminal));
+            TaskExitObservation<C> terminalObservation = null;
+            ListenableFuture<TaskExitObservation<C>> observation = terminal.observationView();
+            if (observation.isDone()) {
+                try {
+                    terminalObservation = TaskExitObservation.withResult(
+                            Verify.verifyNotNull(Futures.getDone(observation)), terminalResult);
+                } catch (ExecutionException impossible) {
+                    throw new AssertionError("terminal observation cannot fail", impossible);
+                }
             }
+            return ScopeTiming.frozen(timing, BatchCombinedResult.of(frozen, terminalResult, terminalObservation));
+        } finally {
+            bindingLifetime.close();
         }
-        return ScopeTiming.frozen(timing, BatchCombinedResult.of(frozen, terminalResult, terminalObservation));
     }
 
     /**
@@ -186,17 +197,22 @@ final class TaskBatch<T> implements AutoCloseable {
     /** Measures cleanup after the race decision and all element attributions have settled. */
     @SuppressWarnings("EmptyCatch")
     BatchRaceResult<T> finishRace(QuorumRace race, @Nullable ScopeTiming timing) {
-        awaitElementsAndSubmission();
-        /* An element's settle pin wakes this thread before the race listener on that pin has run,
-         * so the token may still be RUNNING here. The race completes only after its deciding
-         * thread ran the token commit, and every element has settled, so this wait is short. */
         try {
-            Uninterruptibles.getUninterruptibly(race);
-        } catch (ExecutionException | CancellationException decided) {
+            awaitElementsAndSubmission();
+            /* An element's settle pin wakes this thread before the race listener on that pin has run,
+             * so the token may still be RUNNING here. The race completes only after its deciding
+             * thread ran the token commit, and every element has settled, so this wait is short. */
+            try {
+                Uninterruptibles.getUninterruptibly(race);
+            } catch (ExecutionException | CancellationException decided) {
+            }
+            TaskBatchResult<T> elements = awaitBarriersAndFreeze(timing, null);
+            return ScopeTiming.frozen(
+                    timing,
+                    new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices()));
+        } finally {
+            bindingLifetime.close();
         }
-        TaskBatchResult<T> elements = awaitBarriersAndFreeze(timing, null);
-        return ScopeTiming.frozen(
-                timing, new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices()));
     }
 
     /**
@@ -434,7 +450,13 @@ final class TaskBatch<T> implements AutoCloseable {
      * @return a new batch result
      */
     static <T> TaskBatch<T> of(List<? extends TaskFuture<T>> results) {
-        return new TaskBatch<>(Futures.immediateVoidFuture(), results, ExecutionExitTracker.empty(), null, null);
+        return new TaskBatch<>(
+                Futures.immediateVoidFuture(),
+                results,
+                ExecutionExitTracker.empty(),
+                null,
+                null,
+                BindingLifetime.DEFAULT);
     }
 
     /**
@@ -455,7 +477,18 @@ final class TaskBatch<T> implements AutoCloseable {
             List<? extends TaskFuture<T>> results,
             CancellationToken token,
             @Nullable Duration closeGrace) {
-        return new TaskBatch<>(submitCanceller, results, executionExit, token, closeGrace);
+        return of(executionExit, submitCanceller, results, token, closeGrace, BindingLifetime.DEFAULT);
+    }
+
+    /** Carries only the grant's close flag. The task bodies own the application values. */
+    static <T> TaskBatch<T> of(
+            ExecutionExitTracker executionExit,
+            ListenableFuture<?> submitCanceller,
+            List<? extends TaskFuture<T>> results,
+            CancellationToken token,
+            @Nullable Duration closeGrace,
+            BindingLifetime bindingLifetime) {
+        return new TaskBatch<>(submitCanceller, results, executionExit, token, closeGrace, bindingLifetime);
     }
 
     /**
@@ -494,6 +527,7 @@ final class TaskBatch<T> implements AutoCloseable {
                 },
                 executionExit,
                 ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token));
+        bindingLifetime.close();
     }
 
     /**

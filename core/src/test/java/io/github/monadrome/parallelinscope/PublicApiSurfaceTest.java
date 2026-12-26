@@ -83,6 +83,27 @@ class PublicApiSurfaceTest {
     }
 
     @Test
+    void scopeKeysAndDeclarationsExposeTheReviewedMethods() {
+        assertThat(Arrays.stream(ScopeLocal.class.getDeclaredMethods())
+                        .filter(method -> Modifier.isPublic(method.getModifiers()))
+                        .map(java.lang.reflect.Method::getName))
+                .containsExactlyInAnyOrder("named", "get", "find");
+        for (Class<?> type :
+                new Class<?>[] {ScopeStart.class, GroupStart.class, BatchStart.class, BatchOptions.class}) {
+            assertThat(Arrays.stream(type.getMethods()).map(java.lang.reflect.Method::getName))
+                    .contains(
+                            "binding",
+                            "inheritAll",
+                            "inheritNone",
+                            "inheritOnly",
+                            "inheritExcept",
+                            "baseContext",
+                            "revokeBindingsOnClose")
+                    .doesNotContain("where", "without", "context", "selectInputs");
+        }
+    }
+
+    @Test
     void executionSurfaceOnlyExposesTerminalResults() {
         assertThat(Arrays.stream(Par.class.getMethods()).map(java.lang.reflect.Method::getName))
                 .contains("batch", "batchInheriting")

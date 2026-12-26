@@ -66,9 +66,13 @@ final class TaskGroupDefinition {
         return settings.admitCancellation(token);
     }
 
+    BindingLifetime openBindings() {
+        return settings.openBindings();
+    }
+
     /** Resolves the shared group inputs once on the admitting thread. */
-    ScopeContext resolveContext() {
-        return settings.resolveContext(ScopeContext.current());
+    ActiveBindings resolveContext(BindingLifetime owner) {
+        return settings.resolveContext(ActiveBindings.current(), owner);
     }
 
     /** The plain members in declaration order. */

@@ -19,6 +19,10 @@ import org.jspecify.annotations.Nullable;
  * <p>The timeout is a forced explicit choice between {@link #inheritTimeout(String)} and {@link
  * #timeout(String, Duration)}; inheriting requires an enclosing scoped task at the terminal call. Every
  * wither returns a new instance.
+ *
+ * <p>The last of {@code inheritAll}, {@code inheritNone}, {@code inheritOnly},
+ * {@code inheritExcept} and {@code baseContext} chooses the base. Each {@code binding} adds
+ * a local override independently. Inheritance keeps the original owner's access limits.
  */
 @CheckReturnValue
 public final class BatchOptions {
@@ -128,55 +132,87 @@ public final class BatchOptions {
     }
 
     /**
-     * Returns new options overriding one application input for all batch tasks, including a terminal combine.
-     * This can add an excluded key. The active selection or snapshot still applies to other keys.
-     * A later binding of the same key wins. Values are shared by reference.
+     * Declares a non-null value shared by reference. The last binding for a key wins.
+     * Explicit values override every base, regardless of call order.
      *
+     * @return new options with this setting
      * @throws NullPointerException if the key or value is null
      */
-    public <T> BatchOptions where(ScopeLocal<T> key, T value) {
-        return withSettings(settings.where(key, value));
+    public <T> BatchOptions binding(ScopeLocal<T> key, T value) {
+        return withSettings(settings.binding(key, value));
     }
 
     /**
-     * Removes one application input for every batch task, including the terminal combine.
-     * An earlier override and the enclosing task's value are both excluded at admission.
-     * See {@link ScopeStart#without} for ordering.
+     * Uses all bindings from the immediate parent at admission (the default).
      *
-     * @param key the input to remove
-     * @return a copy with the narrowed input declaration
-     * @throws NullPointerException if the key is null
+     * @return new options with this setting
      */
-    public BatchOptions without(ScopeLocal<?> key) {
-        return withSettings(settings.without(key));
+    public BatchOptions inheritAll() {
+        return withSettings(settings.inheritAll());
     }
 
     /**
-     * Returns new options replacing inherited and earlier application bindings with
-     * {@code context} for all batch tasks, including a terminal combine. Later {@link #where} calls apply on top.
-     * Deadlines, cancellation and TTL propagation are unchanged.
+     * Ignores parent bindings and keeps all explicit bindings.
      *
-     * @throws NullPointerException if the context is null
+     * @return new options with this setting
      */
-    public BatchOptions context(ScopeContext context) {
-        return withSettings(settings.context(context));
+    public BatchOptions inheritNone() {
+        return withSettings(settings.inheritNone());
     }
 
     /**
-     * Returns new options keeping only the listed inputs so far. Inherited bindings come
-     * from the enclosing task at admission. See {@link ScopeStart#selectInputs} for ordering.
+     * Inherits only the listed keys from the immediate parent. No keys means inherit none.
+     * Keys are copied now. Duplicates and absent keys have no effect.
      *
-     * @param keys the inputs to keep, in any order
-     * @return a copy with the narrowed input declaration
+     * @return new options with this setting
      * @throws NullPointerException if the array or any key is null
      */
-    public BatchOptions selectInputs(ScopeLocal<?>... keys) {
-        return withSettings(settings.selectInputs(keys));
+    public BatchOptions inheritOnly(ScopeLocal<?>... keys) {
+        return withSettings(settings.inheritOnly(keys));
+    }
+
+    /**
+     * Inherits all keys except those listed. No keys means inherit all.
+     * Keys are copied now. Duplicates and absent keys have no effect.
+     *
+     * @return new options with this setting
+     * @throws NullPointerException if the array or any key is null
+     */
+    public BatchOptions inheritExcept(ScopeLocal<?>... keys) {
+        return withSettings(settings.inheritExcept(keys));
+    }
+
+    /**
+     * Uses a detached snapshot in place of inheritance. The receiving scope owns these
+     * bindings. Its explicit bindings still take precedence.
+     *
+     * @return new options with this setting
+     * @throws NullPointerException if the context is null
+     */
+    public BatchOptions baseContext(ScopeContext context) {
+        return withSettings(settings.baseContext(context));
+    }
+
+    /**
+     * Revokes this scope's own bindings after bounded cleanup, before the terminal call
+     * returns or throws. This includes bindings declared on its tasks. Inherited grants
+     * retain their original lifetime. Cancellation alone leaves access intact.
+     * By default even a task that outlives cleanup can read its inputs through user exit.
+     * Closing never invalidates previously read objects or saved snapshots.
+     *
+     * @return new options with this setting
+     */
+    public BatchOptions revokeBindingsOnClose() {
+        return withSettings(settings.revokeBindingsOnClose());
+    }
+
+    BindingLifetime openBindings() {
+        return settings.openBindings();
     }
 
     /** Resolves the declaration against the enclosing task at admission. */
-    ScopeContext resolveContext(ScopeContext parent) {
-        return settings.resolveContext(parent);
+    ActiveBindings resolveContext(ActiveBindings parent, BindingLifetime owner) {
+        return settings.resolveContext(parent, owner);
     }
 
     /** The batch name; every element of the batch shares it. */

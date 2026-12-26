@@ -337,7 +337,7 @@ TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
 
 ```java
 static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
-    return start.context(request).closeGrace(Duration.ofMillis(50));
+    return start.baseContext(request).closeGrace(Duration.ofMillis(50));
 }
 ```
 
@@ -351,68 +351,79 @@ static final ScopeLocal<String> CURRENCY = ScopeLocal.named("currency");
 
 TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
     return par.batch("accounts", Duration.ofSeconds(3))
-            .where(TENANT, tenant)
+            .binding(TENANT, tenant)
             .parallelism(8)
             .map(ids, id -> TENANT.get() + "/" + id)
             .runAll();
 }
 ```
 
-任务组在声明首个成员前绑定输入。下例让审计只拿链路号，汇合仍能读取组的租户。
-复用上面的三个输入键，`PRICE`、`AUDIT` 和 `RECEIPT` 都是 `TaskKey<String>`。
+键名不能为空或全是空白字符，要选可以出现在异常里的名字。两次调用 `ScopeLocal.named("tenant")`
+会得到两个独立的键。键未绑定时（包括在任务外），`TENANT.get()` 抛出 `NoSuchElementException`，
+`TENANT.find()` 返回 `Optional.empty()`。
+
+任务组在声明首个成员前绑定输入。下例让审计只继承组的链路号，汇合仍能读取组的租户。
+请选择已注册且有余量运行[汇合](#batch-combine)的 `par`。
 
 ```java
-TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(TRACE);
+TaskKey<String> price = TaskKey.named("price");
+TaskKey<String> audit = TaskKey.named("audit");
+TaskKey<String> receipt = TaskKey.named("receipt");
+TaskOptions traceOnly = TaskOptions.inheritTimeout().inheritOnly(TRACE);
 ScopeContext order = ScopeContext.empty()
         .with(TENANT, "shop-A").with(TRACE, "incoming").with(CURRENCY, "USD");
 
 TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.ofSeconds(3)), order)
-        .where(TRACE, "r42")
-        .par(PRICE, par, () -> TENANT.get() + "/price")
-        .par(AUDIT, par, audit, () -> TRACE.get() + "/" + TENANT.orElse("-"))
-        .combine(RECEIPT, par, values -> TENANT.get() + "/" + values.valueOf(AUDIT))
+        .binding(TRACE, "r42")
+        .par(price, par, TENANT::get)
+        .par(audit, par, traceOnly, () -> TRACE.get() + "/" + TENANT.find().orElse("-"))
+        .combine(receipt, par, values -> TENANT.get() + "/" + values.valueOf(audit))
         .runAll();
-// result.terminalValueOrThrow() returns "shop-A/r42/-"
+String label = result.terminalValueOrThrow();  // "shop-A/r42/-"
 ```
 
-读取未绑定的键时，异常会带上键名。请用固定且可以出现在异常中的名称。
-每次调用 `ScopeLocal.named("trace")` 都会创建独立的键，要保留最初的键对象。
-`TRACE.orElse("-")` 读取当前任务，`order.orElse(TRACE, "-")` 只读保存的快照。
-两者都不会把兜底值写回去。
-
-现在给订单加一个统计任务。审计只应拿到链路号，统计还要按币种汇总，但不需要租户。
-可以给统计传入 `TaskOptions.inheritTimeout().without(TENANT)`。如果以后订单再增加地区，
-统计会继承地区，审计依旧只看得到链路号。
+**选择继承来源。** 在任务组或批次的起始阶段、`BatchOptions` 和 `TaskOptions` 上，
+都以最后一次选择的来源为准。成员和汇合分别对组的输入应用各自的选项。
+上例中，给成员指定不同选项会得到以下结果。
 
 | 成员的输入声明 | 链路号 | 租户 | 币种 |
 |---|---|---|---|
-| 默认继承 | `r42` | `shop-A` | `USD` |
-| `selectInputs(TRACE)` | `r42` | 无 | 无 |
-| `without(TENANT)` | `r42` | 无 | `USD` |
-| `context(order.select(TRACE))` | `incoming` | 无 | 无 |
-| `context(order.without(TENANT))` | `incoming` | 无 | `USD` |
+| `inheritAll()`（默认） | `r42` | `shop-A` | `USD` |
+| `inheritNone()` | 无 | 无 | 无 |
+| `inheritOnly(TRACE)` | `r42` | 无 | 无 |
+| `inheritExcept(TENANT)` | `r42` | 无 | `USD` |
+| `baseContext(order.without(TENANT))` | `incoming` | 无 | `USD` |
 
-前两种筛选在任务组运行时取值。后两种从保存的 `order` 快照取值，保留了原始链路号。
-`where(TENANT, "other").without(TENANT)` 会同时去掉覆盖值和继承值，读不到 `shop-A`。
-接下来可以用 `where` 重新绑定，或用 `context` 整体替换。
+`inheritExcept(TENANT)` 也会继承将来新增的键。键列表在声明时就会复制。
+连续调用 `inheritOnly(TRACE).inheritExcept(TENANT)` 仍然能读到币种。
+要筛选保存的快照，请先在快照上调用 `select` 或 `without`。
 
-`selectInputs` 当场复制键列表。连续筛选只会缩小范围，空参数清空业务输入。
-筛选只作用于作用域键。TTL 以及值内部引用的对象仍可能携带其他数据。
+**显式绑定优先。** 同一个键以最后一次 `binding` 的值为准，与选择来源的先后顺序无关。
+`binding(TRACE, "r42").inheritNone()` 和 `inheritNone().binding(TRACE, "r42")`
+都会只留下链路号。即使再调用 `baseContext(order)`，显式绑定也会保留。
 
-`runAll()` 接纳任务组时确定组的默认输入。成员和汇合分别应用各自的 `TaskOptions`，
-最后完成的成员不会改变汇合的绑定。收养已有 future 不改变其运行环境。
+嵌套的任务组或批次在调用 `runAll()` 或 `raceK(k)` 时继承当前任务的输入，
+即使单独指定了超时，也不会越过当前任务去查找它已排除的键。
+收养已有 future 不改变其运行环境。输入设置不影响截止时间、取消或 TTL 传递，
+外部执行器不会自动捕获这些绑定。
 
-嵌套提交会在接纳时继承当前任务的输入，即使指定了独立超时。按声明顺序处理，
-`where` 覆盖单个键，`context` 替换此前所有绑定，包括刚刚设置的值。
-传入 `ScopeContext.empty()` 可以清空继承的业务输入。
+**任务能读到什么时候？** 默认情况下，即使[作用域先于任务返回](#cleanup)，
+任务在自己的清理代码里仍能读取绑定。若要在作用域关闭时停止后续读取，
+可在声明首个成员或调用 `map` 前调用 `revokeBindingsOnClose()`，也可以在 `BatchOptions` 上设置。
+每次运行都只撤销自己建立的绑定，时机是有界清理结束后、终结方法返回或抛出异常前。
+单是取消或结果确定不会触发撤销。
 
-`ScopeContext.current()` 返回当前任务的绑定，在任务外返回空环境。
-`TENANT.bound()` 检查是否有绑定。未绑定时 `get()` 抛出 `NoSuchElementException`，
-`orElse("guest")` 返回备用值且不建立绑定。键、值和备用值都不能为 null。
-快照的 `with`、`without` 和 `select` 会派生新环境，原有绑定保持不变。
+本次运行通过 `binding` 或 `baseContext` 建立的绑定都在撤销范围内，包括组成员和汇合各自声明的绑定。
+继承的绑定仍由原作用域控制。原作用域撤销绑定后，即使在后代任务中，`get()` 和 `find()`
+也都会抛出 `IllegalStateException`，既不会读到被覆盖的值，也不会使用备用值。
+读取与撤销并发时，可能读到值，也可能抛出异常。即使用同一个对象重新绑定，也会建立新的绑定。
 
-值按引用共享。任务即使被取消，也要等实际使用者退出后再释放资源。
-绑定不影响截止时间、取消或 TTL，外部执行器不会自动捕获它们。避免缓存持有请求值的选项和快照。
+**保存快照供以后使用。** `ScopeContext.current()` 为同一时刻仍有效的输入生成浅快照，
+略过已撤销的绑定，在任务外返回空快照。撤销前保存的快照在作用域关闭后仍可读取。
+`order.get(TRACE)`、`order.orElse(TRACE, "-")` 和 `order.contains(TRACE)` 只读这份快照。
+`with`、`without` 和 `select` 不改变原快照。键、值和快照的备用值都不能为 null。
+
+撤销无法收回已经读到的对象引用。等所有使用者退出后再释放资源，避免缓存持有请求值的选项或快照。
 
 即使全程在同一线程上，`CompletableFuture` 的回调也可能读到另一个任务的输入。
 假设 A 注册 `thenApply`，B 完成 future。如果回调在 B 内直接执行，`TRACE.get()` 读到 B 的链路号。

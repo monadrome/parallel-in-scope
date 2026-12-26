@@ -97,13 +97,20 @@ final class SlidingWindowSubmitter<V> {
      * @return TaskBatch containing individual task futures
      */
     TaskBatch<V> submitAll(List<? extends ExecutionPhaseHintFuture<V>> tasks, List<Task<V>> results) {
+        return submitAll(tasks, results, BindingLifetime.DEFAULT);
+    }
+
+    /** Transfers the run's binding lifetime to the returned batch, including partial submission. */
+    TaskBatch<V> submitAll(
+            List<? extends ExecutionPhaseHintFuture<V>> tasks, List<Task<V>> results, BindingLifetime bindingLifetime) {
         if (tasks.isEmpty()) {
             return TaskBatch.of(
                     executionExit,
                     Futures.immediateVoidFuture(),
                     ImmutableList.of(),
                     unit.cancellationToken(),
-                    closeGrace);
+                    closeGrace,
+                    bindingLifetime);
         }
 
         RefillDriver driver = new RefillDriver(tasks);
@@ -112,7 +119,12 @@ final class SlidingWindowSubmitter<V> {
         int remaining = tasks.size() - Math.min(tasks.size(), parallelism());
         if (remaining <= 0 || driver.initialHandoffFailure()) {
             return TaskBatch.of(
-                    executionExit, Futures.immediateVoidFuture(), results, unit.cancellationToken(), closeGrace);
+                    executionExit,
+                    Futures.immediateVoidFuture(),
+                    results,
+                    unit.cancellationToken(),
+                    closeGrace,
+                    bindingLifetime);
         }
 
         ListenableFuture<Integer> signal = driver.signal();
@@ -124,7 +136,7 @@ final class SlidingWindowSubmitter<V> {
                 },
                 directExecutor());
 
-        return TaskBatch.of(executionExit, signal, results, unit.cancellationToken(), closeGrace);
+        return TaskBatch.of(executionExit, signal, results, unit.cancellationToken(), closeGrace, bindingLifetime);
     }
 
     /**

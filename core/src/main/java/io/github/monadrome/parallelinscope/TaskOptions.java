@@ -18,6 +18,10 @@ import org.jspecify.annotations.Nullable;
  * declares that the enclosing scope's deadline is inherited, while {@link #timeout(Duration)} sets
  * an explicit one. No third state exists: omitting the choice does not compile, and the two
  * declarations cannot appear together.
+ *
+ * <p>The last of {@code inheritAll}, {@code inheritNone}, {@code inheritOnly},
+ * {@code inheritExcept} and {@code baseContext} chooses the base. Each {@code binding} adds
+ * a local override independently. Inheritance keeps the original owner's access limits.
  */
 @CheckReturnValue
 public final class TaskOptions {
@@ -52,55 +56,70 @@ public final class TaskOptions {
     }
 
     /**
-     * Returns new options overriding one application input for this member or terminal combine only.
-     * This can add an excluded key. The active selection or snapshot still applies to other keys.
-     * A later binding of the same key wins. Values are shared by reference.
+     * Declares a non-null value shared by reference. The last binding for a key wins.
+     * Explicit values override every base, regardless of call order.
      *
+     * @return new options with this setting
      * @throws NullPointerException if the key or value is null
      */
-    public <T> TaskOptions where(ScopeLocal<T> key, T value) {
-        return new TaskOptions(timeout, bindings.where(key, value));
+    public <T> TaskOptions binding(ScopeLocal<T> key, T value) {
+        return new TaskOptions(timeout, bindings.binding(key, value));
     }
 
     /**
-     * Removes one application input for this member or terminal combine only.
-     * An earlier override and the group's value are both excluded at admission.
-     * See {@link ScopeStart#without} for ordering.
+     * Uses all bindings from the immediate parent at admission (the default).
      *
-     * @param key the input to remove
-     * @return a copy with the narrowed input declaration
-     * @throws NullPointerException if the key is null
+     * @return new options with this setting
      */
-    public TaskOptions without(ScopeLocal<?> key) {
-        return new TaskOptions(timeout, bindings.without(key));
+    public TaskOptions inheritAll() {
+        return new TaskOptions(timeout, bindings.inheritAll());
     }
 
     /**
-     * Returns new options replacing inherited and earlier application bindings with
-     * {@code context} for this member or terminal combine only. Later {@link #where} calls apply on top.
-     * Deadlines, cancellation and TTL propagation are unchanged.
+     * Ignores parent bindings and keeps all explicit bindings.
      *
-     * @throws NullPointerException if the context is null
+     * @return new options with this setting
      */
-    public TaskOptions context(ScopeContext context) {
-        return new TaskOptions(timeout, ScopeBindings.replace(context));
+    public TaskOptions inheritNone() {
+        return new TaskOptions(timeout, bindings.inheritNone());
     }
 
     /**
-     * Returns new options keeping only the listed inputs so far. Inherited bindings come
-     * from the group at admission. See {@link ScopeStart#selectInputs} for ordering.
+     * Inherits only the listed keys from the immediate parent. No keys means inherit none.
+     * Keys are copied now. Duplicates and absent keys have no effect.
      *
-     * @param keys the inputs to keep, in any order
-     * @return a copy with the narrowed input declaration
+     * @return new options with this setting
      * @throws NullPointerException if the array or any key is null
      */
-    public TaskOptions selectInputs(ScopeLocal<?>... keys) {
-        return new TaskOptions(timeout, bindings.selectInputs(keys));
+    public TaskOptions inheritOnly(ScopeLocal<?>... keys) {
+        return new TaskOptions(timeout, bindings.inheritOnly(keys));
+    }
+
+    /**
+     * Inherits all keys except those listed. No keys means inherit all.
+     * Keys are copied now. Duplicates and absent keys have no effect.
+     *
+     * @return new options with this setting
+     * @throws NullPointerException if the array or any key is null
+     */
+    public TaskOptions inheritExcept(ScopeLocal<?>... keys) {
+        return new TaskOptions(timeout, bindings.inheritExcept(keys));
+    }
+
+    /**
+     * Uses a detached snapshot in place of inheritance. The receiving scope owns these
+     * bindings. Its explicit bindings still take precedence.
+     *
+     * @return new options with this setting
+     * @throws NullPointerException if the context is null
+     */
+    public TaskOptions baseContext(ScopeContext context) {
+        return new TaskOptions(timeout, bindings.baseContext(context));
     }
 
     /** Resolves the declaration against the group at admission. */
-    ScopeContext resolveContext(ScopeContext parent) {
-        return bindings.resolve(parent);
+    ActiveBindings resolveContext(ActiveBindings parent, BindingLifetime owner) {
+        return bindings.resolveContext(parent, owner);
     }
 
     /** The explicit execution timeout; empty means the enclosing scope's deadline is inherited. */

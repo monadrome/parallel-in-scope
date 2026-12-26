@@ -22,17 +22,17 @@ final class TaskSubmissions {
      * subsequent calls fail with {@link IllegalStateException}.
      */
     static <V> Callable<V> wrapScoped(TaskExecutionContext taskContext, Callable<V> callable) {
-        return wrapScoped(taskContext, ScopeContext.empty(), callable);
+        return wrapScoped(taskContext, ActiveBindings.EMPTY, callable);
     }
 
     private static <V> Callable<V> wrapScoped(
-            TaskExecutionContext taskContext, ScopeContext inputs, Callable<V> callable) {
+            TaskExecutionContext taskContext, ActiveBindings inputs, Callable<V> callable) {
         return new CapturedTask<>(new ScopedCallable<>(taskContext, inputs, callable));
     }
 
     /** Prepares a scoped task without application inputs. */
     static <V> ExecutionPhaseHintFuture<V> prepare(TaskExecutionContext taskContext, Callable<V> callable) {
-        return prepare(taskContext, ScopeContext.empty(), callable);
+        return prepare(taskContext, ActiveBindings.EMPTY, callable);
     }
 
     /**
@@ -47,7 +47,7 @@ final class TaskSubmissions {
      * @return the prepared future, still in {@code SUBMITTED} phase
      */
     static <V> ExecutionPhaseHintFuture<V> prepare(
-            TaskExecutionContext taskContext, ScopeContext inputs, Callable<V> callable) {
+            TaskExecutionContext taskContext, ActiveBindings inputs, Callable<V> callable) {
         ExecutionPhaseHintFuture<V> future = ExecutionPhaseHintFuture.create(
                 wrapScoped(taskContext, inputs, callable),
                 taskContext.executionRecord(),

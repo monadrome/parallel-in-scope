@@ -72,8 +72,8 @@ The declaration chain (`GroupStart`/`GroupStep`/`CombinedGroupStep`), the value 
 `Par.batch(name, timeout)`, `Par.batchInheriting(name)` and `Par.batch(options)` MUST each
 open a fresh `BatchStart`. The first two use the validation and defaults of
 `BatchOptions.timeout` and `BatchOptions.inheritTimeout`. The third starts with the supplied
-non-null `BatchOptions`. Only the initial stage offers `where`, `without`, `context`, `selectInputs`, `parallelism`,
-`cancelOn`, `closeGrace` and `joinPolicy`. Each updates the same draft in place by
+non-null `BatchOptions`. Only the initial stage offers `parallelism` and the
+[shared scope settings](#scope-options). Each updates the same draft in place by
 applying the corresponding options method in declaration order.
 
 | Stage | Operation | Result |
@@ -108,8 +108,8 @@ admission or any input access. No stage may keep the options, inputs, mapper or 
 declaration alive through the draft. Even a reentrant call from the collection sees a
 consumed stage. Admission failures MUST NOT restore the draft.
 
-- A closed runtime causes `IllegalStateException`. Inheritance requires a scoped
-  task enclosing the terminal call, even for an empty batch. Missing that task
+- A closed runtime causes `IllegalStateException`. Inheriting a deadline requires
+  a scoped task enclosing the terminal call, even for an empty batch. Missing that task
   causes `IllegalArgumentException`.
 - Null or empty input means empty success for plain `runAll`. A race or combined
   batch rejects it with `IllegalArgumentException`. A null element causes
@@ -137,17 +137,9 @@ type lets `parallelism` be written in a member position — a field "parsed but 
 the user believes a concurrency cap was set, and the runtime silently ignores it. Fields must
 be inexpressible at the type level, not warned against in documentation.
 
-`BatchOptions` is accepted only by `Par.batch`, and `TaskOptions` only by the group's
-`par(...)` and `combine(...)` declarations. The rule that decides each type's fields is "Fields
-equal the consumption set" below.
-
-Group-level configuration is no longer an option type: the group name and timeout (or the
-inherit choice) are carried by the `ParRuntime.group(name, timeout)`/
-`ParRuntime.groupInheriting(name)` entries; close grace and request cancellation are carried by
-`GroupStart.closeGrace(Duration)` and `GroupStart.cancelOn(ListenableFuture<?>)` respectively,
-and both must be declared before the first member. Application inputs are also set on
-`GroupStart`. Both option types accept immutable `where`, `without`, `context` and `selectInputs` declarations.
-[Input resolution](task-group-lifecycle.md#scope-inputs) determines what each task sees.
+The group name and timeout choice come from `ParRuntime.group(name, timeout)`
+or `ParRuntime.groupInheriting(name)`. Configure `closeGrace`, `cancelOn`, `joinPolicy`
+and application inputs before the first group member or batch mapping.
 
 **Shared declaration settings.** Both start stages extend `ScopeStart<S>`. Its methods MUST
 return the same concrete start stage. A helper can bind a request or attach cancellation once
@@ -155,6 +147,12 @@ and let the caller continue with the right operations. This interface MUST NOT e
 membership or the batch window. Members, mapped batches and immutable options never implement it.
 Making the whole scope generic over a result would let a helper choose an execution shape before
 the caller has declared any work. Keeping the common interface on the start stage avoids that.
+
+Both start stages and both immutable option types support `binding` and one
+[input source](task-group-lifecycle.md#scope-inputs) chosen with `inheritAll`,
+`inheritNone`, `inheritOnly`, `inheritExcept` or `baseContext`. Only `ScopeStart` and
+`BatchOptions` offer `revokeBindingsOnClose()`. A member or combine has no separate
+public close boundary, so its explicit bindings follow the group policy.
 
 The two drafts use the same immutable `ScopeSettings` for their common settings. A group transfers
 the settings to its frozen definition and releases its draft reference, including the caller's
@@ -166,8 +164,8 @@ task is one execution with no fan-out, so `TaskOptions` MUST NOT contain name, p
 listeners; a group is not a single task execution, so group-level configuration MUST NOT
 contain parallelism.
 
-**The call site fixes the option type.** A batch entry accepting options takes
-`BatchOptions`. The group's member and combine declarations accept `TaskOptions`.
+**The call site fixes the option type.** Only `Par.batch` accepts `BatchOptions`.
+A group's `par`, `combine` and `combineValues` accept `TaskOptions` for that task.
 The API MUST NOT introduce a common public options supertype, role enum or runtime
 discriminator. A shared parameter would let callers pass batch options to a group member.
 

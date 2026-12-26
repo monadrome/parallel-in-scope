@@ -71,7 +71,7 @@ class MavenCentralConsumerTest {
     }
 
     private static <S extends ScopeStart<S>> S forRequest(S start, ScopeContext request) {
-        return start.context(request).closeGrace(Duration.ofMillis(50));
+        return start.baseContext(request).closeGrace(Duration.ofMillis(50));
     }
 
     @Test
@@ -86,24 +86,56 @@ class MavenCentralConsumerTest {
         try (ParRuntime runtime = ParRuntime.builder().register(CONSUMER, worker).build()) {
             Par par = runtime.par(CONSUMER);
             GroupValues values = forRequest(runtime.group("request", limit), request)
-                    .where(trace, "active")
-                    .par(live, par, TaskOptions.inheritTimeout().without(tenant),
-                            () -> trace.get() + "/" + tenant.orElse("-"))
-                    .par(saved, par, TaskOptions.inheritTimeout().context(request.without(tenant)),
-                            () -> trace.get() + "/" + tenant.orElse("-"))
+                    .binding(trace, "active")
+                    .par(live, par, TaskOptions.inheritTimeout().inheritExcept(tenant),
+                            () -> trace.get() + "/" + tenant.find().orElse("-"))
+                    .par(saved, par, TaskOptions.inheritTimeout().baseContext(request.without(tenant)),
+                            () -> trace.get() + "/" + tenant.find().orElse("-"))
                     .runAll().valuesOrThrow();
             assertEquals("active/-", values.valueOf(live));
             assertEquals("incoming/-", values.valueOf(saved));
 
             List<String> ids = new ArrayList<>();
-            MappedBatch<String> batch = forRequest(par.batch("export", limit), request)
-                    .without(tenant)
+            MappedBatch<String> batch = forRequest(par.batch("export", limit), request.without(tenant))
                     .parallelism(1)
-                    .map(ids, id -> trace.get() + "/" + tenant.orElse("-") + "/" + id);
+                    .map(ids, id -> trace.get() + "/" + tenant.find().orElse("-") + "/" + id);
             ids.add("later");
             assertEquals(Arrays.asList("incoming/-/later"), batch.runAll().valuesOrThrow());
             assertThrows(IllegalStateException.class, batch::runAll);
             assertEquals("A", request.get(tenant));
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void explicitBindingsSurviveReplacingTheInheritedSource() {
+        ScopeLocal<String> tenant = ScopeLocal.named("tenant");
+        ScopeLocal<String> trace = ScopeLocal.named("trace");
+        ScopeContext request = ScopeContext.empty().with(tenant, "A").with(trace, "incoming");
+        TaskKey<String> inherited = TaskKey.named("inherited");
+        TaskKey<String> isolated = TaskKey.named("isolated");
+        Duration limit = Duration.ofSeconds(5);
+        TaskOptions isolatedInputs = TaskOptions.inheritTimeout()
+                .binding(trace, "task").baseContext(request).inheritNone();
+        BatchOptions batchInputs = BatchOptions.timeout("bindings", limit)
+                .binding(trace, "batch").baseContext(request).inheritNone();
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime = ParRuntime.builder().register(CONSUMER, worker).build()) {
+            Par par = runtime.par(CONSUMER);
+            GroupValues values = runtime.group("bindings", limit)
+                    .binding(trace, "superseded").binding(trace, "group")
+                    .baseContext(request).inheritNone()
+                    .par(inherited, par, () -> trace.get() + "/" + tenant.find().orElse("-"))
+                    .par(isolated, par, isolatedInputs, () -> trace.get() + "/" + tenant.find().orElse("-"))
+                    .runAll().valuesOrThrow();
+            assertEquals("group/-", values.valueOf(inherited));
+            assertEquals("task/-", values.valueOf(isolated));
+            assertEquals(Arrays.asList("batch/-"), par.batch(batchInputs)
+                    .inheritAll()
+                    .map(Arrays.asList(1), ignored -> trace.get() + "/" + tenant.find().orElse("-"))
+                    .runAll().valuesOrThrow());
+            assertEquals("incoming", request.get(trace));
         } finally {
             worker.shutdownNow();
         }

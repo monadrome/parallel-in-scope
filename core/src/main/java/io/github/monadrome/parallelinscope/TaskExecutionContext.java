@@ -19,7 +19,7 @@ final class TaskExecutionContext {
     private volatile long endTimeNanos;
 
     /** Only accessed by the execution thread, while installed as current. */
-    private ScopeContext scopeContext = ScopeContext.empty();
+    private ActiveBindings activeBindings = ActiveBindings.EMPTY;
 
     /** Created on first use by the execution's own thread; read by other threads only through hooks. */
     private @Nullable CancellationHooks cancellationHooks;
@@ -105,23 +105,23 @@ final class TaskExecutionContext {
     }
 
     /** The inputs visible while this execution runs its user code. */
-    ScopeContext scopeContext() {
-        return scopeContext;
+    ActiveBindings activeBindings() {
+        return activeBindings;
     }
 
     /**
      * Exposes inputs only while the installed task runs user code, including its cleanup.
      * Observations can retain this context after exit, so clear the bindings before publication.
      */
-    <V> V callWithInputs(ScopeContext inputs, Callable<V> action) throws Exception {
-        if (inputs == ScopeContext.empty()) {
+    <V> V callWithInputs(ActiveBindings inputs, Callable<V> action) throws Exception {
+        if (inputs == ActiveBindings.EMPTY) {
             return action.call();
         }
-        scopeContext = inputs;
+        activeBindings = inputs;
         try {
             return action.call();
         } finally {
-            scopeContext = ScopeContext.empty();
+            activeBindings = ActiveBindings.EMPTY;
         }
     }
 

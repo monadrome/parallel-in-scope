@@ -36,9 +36,9 @@ public class ScopeInputsBenchmark {
     private static final ScopeLocal<Integer> CURRENCY = ScopeLocal.named("currency");
     private static final TaskKey<Integer> AUDIT = TaskKey.named("audit");
     private static final TaskKey<Integer> STATS = TaskKey.named("stats");
-    private static final TaskOptions ONLY_TRACE = TaskOptions.inheritTimeout().selectInputs(TRACE);
+    private static final TaskOptions ONLY_TRACE = TaskOptions.inheritTimeout().inheritOnly(TRACE);
     private static final TaskOptions NO_TENANT =
-            TaskOptions.inheritTimeout().without(TENANT).where(TRACE, 4);
+            TaskOptions.inheritTimeout().inheritExcept(TENANT).binding(TRACE, 4);
 
     @Param({"3", "8", "32"})
     public int bindings;
@@ -50,7 +50,7 @@ public class ScopeInputsBenchmark {
         checkArgument(bindings >= 3, "expected at least three bindings, got %s", bindings);
         request = ScopeContext.empty().with(TRACE, 1).with(TENANT, 10).with(CURRENCY, 100);
         for (int i = 3; i < bindings; i++) {
-            request = request.with(ScopeLocal.create(), i);
+            request = request.with(ScopeLocal.named("input-" + i), i);
         }
     }
 
@@ -75,7 +75,7 @@ public class ScopeInputsBenchmark {
         Par par = runtime.worker();
         GroupValues values = par.runtime()
                 .group("order", TIMEOUT)
-                .context(request)
+                .baseContext(request)
                 .par(AUDIT, par, ONLY_TRACE, ScopeInputsBenchmark::readInputs)
                 .par(STATS, par, NO_TENANT, ScopeInputsBenchmark::readInputs)
                 .runAll()
@@ -85,6 +85,6 @@ public class ScopeInputsBenchmark {
     }
 
     private static int readInputs() {
-        return TRACE.get() + TENANT.orElse(0) + CURRENCY.orElse(0);
+        return TRACE.get() + TENANT.find().orElse(0) + CURRENCY.find().orElse(0);
     }
 }
