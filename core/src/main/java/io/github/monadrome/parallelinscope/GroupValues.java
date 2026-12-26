@@ -8,7 +8,6 @@ import com.google.common.collect.ImmutableMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -109,7 +108,7 @@ public final class GroupValues {
     }
 
     private int locate(String name) {
-        Objects.requireNonNull(name, "name cannot be null");
+        checkNotNull(name, "name cannot be null");
         int index = positions.isEmpty() ? names.indexOf(name) : positions.getOrDefault(name, -1);
         if (index < 0) {
             throw new IllegalArgumentException("no member named '" + name + "'");
