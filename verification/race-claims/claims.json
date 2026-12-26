@@ -237,8 +237,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
       "mutations": [
         {
-          "find": "        boolean observed = ExecutionExitTracker.awaitSettledUninterruptibly(\n                observationsReady, budget, start, \"batch observation signal\");\n",
-          "replace": "        boolean observed = true; // publication wait removed by the race-claim harness\n"
+          "find": "        return ExecutionExitTracker.awaitSettledUninterruptibly(\n                observationsReady, budget, start, \"batch observation signal\");",
+          "replace": "        return true; // publication wait removed by the race-claim harness"
         }
       ],
       "tests": "TaskBatchObservationBarrierTest",
@@ -284,8 +284,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
       "mutations": [
         {
-          "find": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {\n        try {\n            awaitElementsAndSubmission();",
-          "replace": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {\n        try {"
+          "find": "                    awaitElementsAndSubmission();\n                    awaitAttribution(terminal);",
+          "replace": "                    awaitAttribution(terminal);"
         }
       ],
       "tests": "TaskBatchObservationBarrierTest#combinedResultWaitsForSubmissionEvenWithZeroCleanupBudget",
@@ -676,7 +676,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
       "mutations": [
         {
-          "find": "            try {\n                Uninterruptibles.getUninterruptibly(race);\n            } catch (ExecutionException | CancellationException decided) {\n            }\n",
+          "find": "        try {\n            Uninterruptibles.getUninterruptibly(race);\n        } catch (ExecutionException | CancellationException decided) {\n            // The deciding miss or cancellation is read from the committed token.\n        }\n",
           "replace": ""
         }
       ],

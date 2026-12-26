@@ -40,7 +40,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -487,23 +486,6 @@ public final class ParRuntime implements AutoCloseable {
         failure.addSuppressed(secondary);
     }
 
-    /**
-     * Complete an exceptional handoff in order. Revoke before even submitting the warning:
-     * creating a delivery thread can run application code through InheritableThreadLocal.
-     */
-    void finishUndelivered(
-            String name, BindingLifetime lifetime, ExecutionExitTracker tracker, BooleanSupplier awaitCleanup) {
-        boolean complete;
-        try {
-            complete = awaitCleanup.getAsBoolean();
-        } finally {
-            lifetime.close();
-        }
-        if (!complete) {
-            warnIncompleteCleanup(name, tracker.unexitedExecutionSummary());
-        }
-    }
-
     /** A discarded terminal result already consumed its cleanup budget and froze these counts. */
     void warnIfUnfinished(TaskBatchResult<?> frozen) {
         if (frozen.cleanupTimedOut()) {
@@ -511,7 +493,7 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    private void warnIncompleteCleanup(String name, Map<String, Integer> pending) {
+    void warnIncompleteCleanup(String name, Map<String, Integer> pending) {
         announcements.deliver(() -> LOGGER.warn(
                 "Cleanup budget exhausted after failed handoff for '{}'. Unconfirmed executions {}", name, pending));
     }

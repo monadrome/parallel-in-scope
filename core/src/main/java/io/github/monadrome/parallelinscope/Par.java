@@ -379,18 +379,20 @@ public final class Par {
                 ParRuntime.cleanupAfterFailure(failure, () -> submitCanceller.cancel(true));
                 ParRuntime.cleanupAfterFailure(
                         failure,
-                        () -> runtime.finishUndelivered(
-                                unit.name(), bindingLifetime, executionExit, () -> awaitCleanup(bound)));
+                        () -> ScopeExit.finishUndelivered(
+                                runtime,
+                                unit.name(),
+                                executionExit,
+                                token,
+                                options.closeGrace().orElse(null),
+                                bindingLifetime,
+                                (budget, start) -> awaitObservations(bound, budget, start)));
                 throw failure;
             }
         }
 
-        private boolean awaitCleanup(List<? extends Task<?>> bound) {
-            long start = System.nanoTime();
-            long budget = ExecutionExitTracker.closeGraceBudgetNanos(
-                    options.closeGrace().orElse(null), unit.cancellationToken());
-            boolean complete = ExecutionExitTracker.awaitSettledUninterruptibly(
-                    executionExit.executionExit(), budget, start, "execution-exit signal");
+        private boolean awaitObservations(List<? extends Task<?>> bound, long budget, long start) {
+            boolean complete = true;
             for (Task<?> task : bound) {
                 complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
                         task.observationView(), budget, start, "batch observation signal");
