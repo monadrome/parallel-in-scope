@@ -21,8 +21,10 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -126,6 +128,8 @@ class ScopeBindingLifetimeTest {
         ExecutorService pending = mock(ExecutorService.class);
         AssertionError secondary = new AssertionError("cancellation callback");
         CountDownLatch aborted = new CountDownLatch(1);
+        CountDownLatch allowExit = new CountDownLatch(1);
+        ExecutorService caller = Executors.newSingleThreadExecutor();
         doAnswer(invocation -> {
                     ListenableFuture<?> command = invocation.getArgument(0);
                     command.addListener(
@@ -153,47 +157,64 @@ class ScopeBindingLifetimeTest {
                 })
                 .when(rejecting)
                 .execute(any());
+        ManualClock clock = new ManualClock();
         try (ParRuntime runtime = ParRuntime.builder()
+                .ticker(clock.ticker())
+                .timeoutScheduler(clock.scheduler())
                 .register(POOL, pool)
                 .register(other, rejecting)
                 .register(queued, pending)
                 .build()) {
-            GroupStart start = runtime.group("handoff", Duration.ofMinutes(1))
-                    .joinPolicy(JoinPolicy.AWAIT_ALL)
-                    .binding(TENANT, "cleanup")
-                    .revokeBindingsOnClose()
-                    .closeGrace(Duration.ofSeconds(30));
-            java.util.concurrent.Callable<String> reader = () -> {
-                try (Checkpoints.Registration ignored = Checkpoints.onCancellation(aborted::countDown)) {
-                    entered.countDown();
-                    await(aborted);
-                    cleanup.complete(TENANT.get());
-                    return "finished";
-                }
-            };
-            GroupStep plan = brokenCancel
-                    ? start.par(
-                                    TaskKey.named("queued"),
-                                    runtime.par(queued),
-                                    TaskOptions.timeout(LIMIT),
-                                    () -> "queued")
-                            .par(READ, runtime.par(POOL), reader)
-                    : start.par(READ, runtime.par(POOL), reader);
-            plan = plan.par(TaskKey.named("reject"), runtime.par(other), () -> "unused");
-            plan = brokenCancel
-                    ? plan.par(TaskKey.named("tail"), runtime.par(POOL), () -> "unsent")
-                    : plan.adopt(
-                            TaskKey.named("tail"),
-                            com.google.common.util.concurrent.Futures.immediateFuture("settled"));
-            assertThatThrownBy(plan::runAll).isSameAs(failure);
+            Future<?> outcome = caller.submit(() -> {
+                GroupStart start = runtime.group("handoff", Duration.ofMinutes(1))
+                        .joinPolicy(JoinPolicy.AWAIT_ALL)
+                        .binding(TENANT, "cleanup")
+                        .revokeBindingsOnClose()
+                        .closeGrace(Duration.ofSeconds(30));
+                java.util.concurrent.Callable<String> reader = () -> {
+                    try (Checkpoints.Registration ignored = Checkpoints.onCancellation(aborted::countDown)) {
+                        entered.countDown();
+                        await(aborted);
+                        await(allowExit);
+                        cleanup.complete(TENANT.get());
+                        return "finished";
+                    }
+                };
+                GroupStep plan = brokenCancel
+                        ? start.par(
+                                        TaskKey.named("queued"),
+                                        runtime.par(queued),
+                                        TaskOptions.timeout(LIMIT),
+                                        () -> "queued")
+                                .par(READ, runtime.par(POOL), reader)
+                        : start.par(READ, runtime.par(POOL), reader);
+                plan = plan.par(TaskKey.named("reject"), runtime.par(other), () -> "unused");
+                plan = brokenCancel
+                        ? plan.par(TaskKey.named("tail"), runtime.par(POOL), () -> "unsent")
+                        : plan.adopt(
+                                TaskKey.named("tail"),
+                                com.google.common.util.concurrent.Futures.immediateFuture("settled"));
+                return plan.runAll();
+            });
+            await(aborted);
+            try {
+                assertThatThrownBy(() -> outcome.get(100, TimeUnit.MILLISECONDS))
+                        .isInstanceOf(TimeoutException.class);
+            } finally {
+                allowExit.countDown();
+            }
+            assertThatThrownBy(() -> outcome.get(2, TimeUnit.SECONDS)).hasCauseReference(failure);
             if (brokenCancel) {
                 assertThat(failure.getSuppressed()).contains(secondary);
             }
             assertThat(cleanup).isCompletedWithValue("cleanup");
+            assertThat(clock.pendingHandles()).isZero();
             runtime.close();
             assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
         } finally {
             aborted.countDown();
+            allowExit.countDown();
+            caller.shutdownNow();
             pool.shutdownNow();
         }
     }

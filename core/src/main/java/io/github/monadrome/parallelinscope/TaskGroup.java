@@ -805,11 +805,13 @@ final class TaskGroup<R> implements AutoCloseable {
     /** Retire every prepared member, including any suffix that was never submitted. */
     private void abandonStartup(Throwable failure) {
         ParRuntime.cleanupAfterFailure(failure, groupToken::cancel);
+        ParRuntime.cleanupAfterFailure(failure, groupToken::releaseDeadline);
         for (MemberState member : membersAndTerminal) {
             // One broken cancellation listener can interrupt the parent cascade. Signal the
             // task's abort hooks independently before falling back to future cancellation.
             CancellationToken token = member.context.multiTaskContext().cancellationToken();
             ParRuntime.cleanupAfterFailure(failure, token::commitAncestorCancellation);
+            ParRuntime.cleanupAfterFailure(failure, token::releaseDeadline);
             ParRuntime.cleanupAfterFailure(failure, () -> member.future.cancel(true));
             AdoptedSource source = member.adopted;
             if (source != null) {
