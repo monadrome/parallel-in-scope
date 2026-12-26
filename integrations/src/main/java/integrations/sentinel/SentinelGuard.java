@@ -14,7 +14,7 @@ import java.util.function.Supplier;
  * Guards one downstream call inside a batch element or group member with a Sentinel resource.
  *
  * <p>Sentinel keeps its call stack in a plain {@link ThreadLocal}, so an entry must be acquired and
- * exited on the same thread, inside the execution. Acquiring it around {@code Par.map} on the caller
+ * exited on the same thread, inside the execution. Acquiring it around {@code MappedBatch.runAll} on the caller
  * would count one call for the whole fan-out and exit on the wrong thread. A blocked entry degrades
  * that element or member to the fallback value; it does not fail the batch or group. Business
  * failures are reported to Sentinel with {@link Tracer#traceEntry}, while failures caused by

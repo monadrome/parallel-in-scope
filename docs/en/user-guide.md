@@ -5,8 +5,8 @@ This guide follows development. For `0.6.0` see the [stable guide](https://githu
 | If you need to… | Start here |
 |---|---|
 | Run your first call | [Quickstart](#quickstart) |
-| Apply one operation to many inputs | [`map`](#batch) → [bound submissions](#submission-window) → [handle partial failures](#join-policy) |
-| Combine a batch into one result under the same deadline | [`mapAndCombine`](#batch-combine) |
+| Apply one operation to many inputs | [`batch` → `map` → `runAll`](#batch) → [bound submissions](#submission-window) → [handle partial failures](#join-policy) |
+| Combine a batch into one result under the same deadline | [`combine` → `runAll`](#batch-combine) |
 | Take the first *k* successful replies from replicas | [`raceK`](#race-k) |
 | Run operations with different return types | [`ParRuntime.group`](#task-group) or [adopt existing futures](#adopted-futures) |
 | Handle a timeout | [Read the outcome](#task-future-attribution) → [check exit](#cleanup) → [test it](testing/testing-your-code.md) |
@@ -15,18 +15,23 @@ This guide follows development. For `0.6.0` see the [stable guide](https://githu
 
 ## 5-Minute Quickstart <a id="quickstart"></a>
 
-Add the stable release to your Maven project's `<dependencies>` (Java 8+).
+This example uses **0.7.0-SNAPSHOT**. For the Maven Central release, use the
+[0.6.0 quickstart](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/quickstart.md).
+
+To try this checkout, run `mvn install -DskipTests -Dmaven.javadoc.skip=true` at the
+repository root with JDK 25 and Maven 3.9.x. Add the locally installed library to your
+Java 8+ application's `<dependencies>`.
 
 ```xml
 <dependency>
   <groupId>io.github.monadrome</groupId>
   <artifactId>parallel-in-scope</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0-SNAPSHOT</version>
 </dependency>
 ```
 
-Run this in `main`. The [complete program with imports](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/README.md#quick-example)
-also labels the output.
+Import `io.github.monadrome.parallelinscope.*`, `java.time.Duration`, `java.util.Arrays`
+and `java.util.concurrent.*`. Run this in `main`.
 
 ```java
 ExecutorService pool = Executors.newFixedThreadPool(4);
@@ -35,9 +40,11 @@ ParRuntime runtime = ParRuntime.builder()
     .defaultPar(ParId.of("io"))
     .build();
 try {
-    TaskBatchResult<Integer> result = runtime.defaultPar().map(
-        Arrays.asList(1, 2, 3, 4), n -> n * n,
-        BatchOptions.timeout("squares", Duration.ofSeconds(5)).parallelism(2));
+    TaskBatchResult<Integer> result = runtime.defaultPar()
+        .batch("squares", Duration.ofSeconds(5))
+        .parallelism(2)
+        .map(Arrays.asList(1, 2, 3, 4), n -> n * n)
+        .runAll();
     System.out.println(result.valuesOrThrow());
 } finally {
     runtime.close();
@@ -45,26 +52,18 @@ try {
 }
 ```
 
-Expect `[1, 4, 9, 16]`. Two items can be in flight at a time. `map` waits for the results,
+Expect `[1, 4, 9, 16]`. Two items can be in flight at a time. `runAll()` waits for the results,
 then `valuesOrThrow()` reads them in input order. The first failure cancels unfinished work.
 Handle checked exceptions in the mapper, for example by wrapping `IOException` in `UncheckedIOException`.
 
-Set an explicit timeout for a top-level batch. Inside a task, `BatchOptions.inheritTimeout("squares")`
+Set an explicit timeout for a top-level batch. Inside a task, `par.batchInheriting("squares")`
 can reuse the enclosing deadline. In an application, reuse the runtime and close it at shutdown.
 
 For different operations such as loading a user and an account together, use a
 [one-shot group](#task-group). The [interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)
 shows how failure, deadlines and the submission window interact.
 
-The examples below follow development. For overloads, defaults and exceptions, use the Javadoc for your installed version. The API links here open the development source.
-
-## Declare a batch before running it
-
-In 0.7.0-SNAPSHOT, `par.batch("prices", timeout).parallelism(8).map(ids, this::price).runAll()`
-runs a single-use declaration. The terminal call snapshots the inputs, resolves inherited
-application inputs, starts the timeout and submits work. Keep every stage on the declaring thread.
-Use `batchInheriting("prices")` to inherit the deadline of the task enclosing execution.
-After `map`, choose `runAll()`, `raceK(k)` or `combine(combinePar, combiner).runAll()`. The combine shares the batch deadline and cancellation. Racing rejects `AWAIT_ALL`.
+For overloads, defaults and exceptions, use the Javadoc for your installed version. The API links here open the development source.
 
 ## Build the execution topology <a id="runtime-setup"></a>
 
@@ -83,47 +82,79 @@ Par databasePar = global.par(ParId.of("database"));
 
 ## Execute a batch <a id="batch"></a>
 
-Use `valuesOrThrow()` when the caller needs every value. For a quote page that can show partial results, keep each outcome instead.
+Start a fresh batch on the `Par` bound to the mapping executor. Use `par.batch(name, timeout)`
+for an explicit budget or `par.batchInheriting(name)` to use the enclosing task's deadline.
+To reuse immutable [BatchOptions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchOptions.java),
+call `par.batch(options)` for each run.
+
+1. On `BatchStart` set `parallelism`, `joinPolicy`, `closeGrace`, `cancelOn` and
+   [scope inputs](#scope-inputs) (`context` or `where`) as needed, all before `map`.
+2. Call `map(inputs, function)` to declare the work and get a `MappedBatch<R>`.
+3. Choose `runAll()` for input-ordered results or [`raceK(k)`](#race-k) for the first *k*
+   successes. To [combine](#batch-combine) values after all elements succeed, call
+   `combine(combinePar, combiner)` on the mapped batch. The resulting `CombinedBatch<R, C>`
+   has one terminal call, `runAll()`.
+
+**Only `runAll()` or `raceK(k)` starts work.** Until then, `map` holds the collection by
+reference without asking for its size or reading any elements. Changes made before the
+terminal call are visible. The call starts the timeout, resolves the current parent and
+inherited inputs, takes an [input snapshot](#nullability), captures TTL and connects
+cancellation before submitting work.
+
+Keep the chain on the thread that created it and use each returned stage. After `map`
+the start is stale, and after `combine` the mapped stage is stale. A valid terminal
+call consumes the batch even if admission fails, for example if there is no deadline
+to inherit. Reusing a stale stage or calling from a different thread throws
+`IllegalStateException`. The declaration checks the mapper and combiner for null and
+requires the combine executor to belong to the same runtime.
 
 ### Limit submissions <a id="submission-window"></a>
 
-For 100 inputs, `parallelism(8)` keeps at most eight submissions outstanding, including queued work. Each completion opens another slot. Ten concurrent batches could submit 80 tasks. Use a shared limit to protect the service. See [BatchOptions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchOptions.java).
+For 100 inputs, `parallelism(8)` keeps at most eight submissions outstanding, including queued work. Each completion opens another slot. Ten concurrent batches could submit 80 tasks. Use a shared limit to protect the service.
 
 ### Let every element finish <a id="join-policy"></a>
 
 ```java
-TaskBatchResult<Quote> quotes = quotePar.map(
-        skus, this::quote,
-        BatchOptions.timeout("quotes", Duration.ofSeconds(5))
-                .parallelism(8)
-                .joinPolicy(JoinPolicy.AWAIT_ALL));
+TaskBatchResult<Quote> quotes = quotePar.batch("quotes", Duration.ofSeconds(5))
+        .parallelism(8)
+        .joinPolicy(JoinPolicy.AWAIT_ALL)
+        .map(skus, this::quote)
+        .runAll();
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-Read `quotes.results()` in input order. By default a failure cancels unfinished siblings. `AWAIT_ALL` keeps submitting after a mapper failure. A rejected handoff stops further submissions. Check each outcome before retrying because some items may already be cancelled. A deadline or external cancellation can still stop the batch. Returning a fallback from a broad `catch` would hide the failure as a success.
+Use `valuesOrThrow()` when you need every value. To display partial quotes, read `quotes.results()` in input order. By default a failure cancels unfinished siblings. `AWAIT_ALL` keeps submitting after a mapper failure. A rejected handoff stops further submissions. Check each outcome before retrying because some items may already be cancelled. A deadline or external cancellation can still stop the batch. Returning a fallback from a broad `catch` would hide the failure as a success.
 
 ### Take the first k successes <a id="race-k"></a>
 
 If any two replicas suffice, use a race. The second success triggers cancellation of unfinished work. A failed replica need not stop the others while two successes remain possible.
 
 ```java
-BatchRaceResult<Reply> race = replicaPar.raceK(
-        2, replicas, this::readReplica,
-        BatchOptions.timeout("read", Duration.ofMillis(200)));
-List<Reply> replies = race.winnerValuesOrThrow();   // exactly two, in acceptance order
+BatchRaceResult<Reply> race = replicaPar.batch("read", Duration.ofMillis(200))
+        .map(replicas, this::readReplica)
+        .raceK(2);
+List<Reply> replies = race.winnerValuesOrThrow();   // exactly two
 ```
 
-`winnerValuesOrThrow()` gives exactly two values on success, in acceptance order. `results()` follows input order and can include extra successes before cancellation takes effect. Even a successful null counts. Use [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java) to inspect winners and misses.
+Use `raceK(1)` for one reply. A race decides when to stop. `JoinPolicy.AWAIT_ALL` or `k < 1`
+causes `IllegalArgumentException` and leaves the mapped batch available for `runAll()`.
+If the input snapshot has fewer than `k` positions, admission throws the same exception
+and consumes the batch.
+
+`winnerValuesOrThrow()` returns the winners in acceptance order. `results()` follows input order and can include extra successes before cancellation takes effect. Even a successful null counts. Use [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java) to inspect winners and misses.
 
 ### Combine a batch into one result <a id="batch-combine"></a>
 
-Use [Par.mapAndCombine](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java) for a nonempty batch when the final computation must share its deadline. It runs only if every element succeeds.
+For a nonempty batch, declare the report with `combine` before `runAll()`.
+It receives values in input order only if every element succeeds. Mapping, queueing
+and the report share the same deadline.
 
 ```java
-BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(
-        ids, this::loadPrice,
-        BatchOptions.timeout("prices", Duration.ofSeconds(3)).parallelism(8),
-        cpuPar, this::buildReport);
+BatchCombinedResult<Price, Report> run = ioPar.batch("prices", Duration.ofSeconds(3))
+        .parallelism(8)
+        .map(ids, this::loadPrice)
+        .combine(cpuPar, this::buildReport)
+        .runAll();
 TaskBatchResult<Price> elements = run.batchResult();
 Report report = run.terminalValueOrThrow();
 ```
@@ -189,9 +220,17 @@ When a valid `runAll()` consumes the draft, the group takes responsibility for c
 
 ### Nulls and failures <a id="nullability"></a>
 
-For [Par.map](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java), null or empty input means no work after validation. Null elements are invalid. A mapper **can succeed with null**. JSpecify `@NullMarked` makes non-null the default in core and `@Nullable` marks exceptions for static tools. Neither enforces runtime checks.
+The terminal call takes a shallow snapshot of the collection. Copying counts against
+the timeout. If a concurrent collection changes during admission, the copied positions
+determine the batch size and cap the submission window. A null element throws
+`NullPointerException` before any work runs. A mapper **can succeed with null**.
 
-When a concurrent collection changes during admission, the copied elements determine how many tasks can run. Copying counts against the timeout. If the copy is empty, `map` succeeds without listening to `cancelOn`, and `mapAndCombine` and `raceK` reject the input. A race needs at least `k` candidates in the copy.
+A null collection counts as empty. After validation, a plain `runAll()` on an empty
+snapshot succeeds without listening to `cancelOn`. A combined `runAll()` or `raceK(k)`
+rejects it with `IllegalArgumentException`. A race needs at least `k` positions.
+
+JSpecify `@NullMarked` makes non-null the default in core and `@Nullable` marks
+exceptions for static tools. Neither enforces runtime checks.
 
 Use [ImmediateResult.fold](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ImmediateResult.java) to choose separate policies for success, failure and cancellation. An exception’s type alone can mislead you. A task can throw `CancellationException` as a business failure.
 
@@ -221,7 +260,7 @@ For ordinary batches and groups, failures take priority over cancellation. The f
 
 ## Interruption and cleanup <a id="cleanup"></a>
 
-`map` and `runAll` keep waiting if the caller is interrupted during the wait and restore the flag on return. Inline tasks on a direct executor or under `CallerRunsPolicy` restore their entry flag and can lose an interrupt received during execution. Use [a cancellation signal](#request-cancellation) to stop the scope. Blocking handoff, inline execution or slow cleanup can exceed the deadline.
+`runAll()` and `raceK(k)` keep waiting if the caller is interrupted during the wait and restore the flag on return. Inline tasks on a direct executor or under `CallerRunsPolicy` restore their entry flag and can lose an interrupt received during execution. Use [a cancellation signal](#request-cancellation) to stop the scope. Blocking handoff, inline execution or slow cleanup can exceed the deadline.
 
 **Can I release a connection after timeout?** Only when every user has exited. `executionExitConfirmed()` freezes what was known at return about direct executions, including their `finally` blocks. Nested work can outlive its parent. Check nested calls and adopted producers separately. For task-local resources, close inside the task.
 
@@ -261,22 +300,26 @@ Nested calls inherit cancellation and the earliest applicable deadline. A child 
 ```java
 SettableFuture<Void> disconnect = SettableFuture.create();
 onClientDisconnect(() -> disconnect.set(null));
-TaskBatchResult<Price> prices = par.map(
-        skus,
-        this::fetchPrice,
-        BatchOptions.timeout("prices", Duration.ofSeconds(3)).cancelOn(disconnect));
+TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
+        .cancelOn(disconnect)
+        .map(skus, this::fetchPrice)
+        .runAll();
 ```
 
-**Any completion** of the signal requests cancellation of the whole scope, including the combine. If only disconnects should stop work, use a dedicated signal per request. Set `cancelOn` before the first group member.
+**Any completion** of the signal requests cancellation of the whole scope, including the combine. If only disconnects should stop work, use a dedicated signal per request. Set `cancelOn` before `map` or the first group member.
 
 ### Read nested results inside an execution <a id="nested-reads"></a>
 
 ```java
-TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
-    List<Order> orders = dbPar.map(customer.orderIds(), this::loadOrder, BatchOptions.inheritTimeout("orders"))
-            .valuesOrThrow();
-    return Report.of(customer, orders);
-}, BatchOptions.timeout("reports", Duration.ofSeconds(5)));
+TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
+        .map(customers, customer -> {
+            List<Order> orders = dbPar.batchInheriting("orders")
+                    .map(customer.orderIds(), this::loadOrder)
+                    .runAll()
+                    .valuesOrThrow();
+            return Report.of(customer, orders);
+        })
+        .runAll();
 ```
 
 Let inner exceptions propagate. An inner cancellation can count as a failure while the outer scope is still active. For partial results, [handle individual outcomes](#task-future-attribution).
@@ -296,16 +339,18 @@ For `DrainingBlockingQueue` and `ResizableBlockingQueue`, see the separate [bloc
 ## Bind inputs to a scope <a id="scope-inputs"></a>
 
 In 0.7.0-SNAPSHOT, keep the same typed key at declaration and lookup. This batch shares
-one tenant across every window. `raceK` and the final step of `mapAndCombine` work the same way.
+one tenant across every window. Race candidates and the batch combiner see the same bindings.
 
 ```java
 static final ScopeLocal<String> TENANT = ScopeLocal.create();
 static final ScopeLocal<String> TRACE = ScopeLocal.create();
 
 TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
-    return par.map(ids, id -> TENANT.get() + "/" + id,
-            BatchOptions.timeout("accounts", Duration.ofSeconds(3))
-                    .where(TENANT, tenant).parallelism(8));
+    return par.batch("accounts", Duration.ofSeconds(3))
+            .where(TENANT, tenant)
+            .parallelism(8)
+            .map(ids, id -> TENANT.get() + "/" + id)
+            .runAll();
 }
 ```
 
@@ -403,8 +448,9 @@ public final class MdcBridge {
 ```java
 TaskBatchResult<Account> batch = MdcBridge.withFields(
         Collections.singletonMap("traceId", traceId),
-        () -> httpPar.map(accountIds, id -> MdcBridge.inExecution(() -> fetchAccount(id)),
-                BatchOptions.timeout("accounts", Duration.ofSeconds(3))));
+        () -> httpPar.batch("accounts", Duration.ofSeconds(3))
+                .map(accountIds, id -> MdcBridge.inExecution(() -> fetchAccount(id)))
+                .runAll());
 ```
 
 If a filter already sets the same TTL, only `inExecution` is needed. Library-managed

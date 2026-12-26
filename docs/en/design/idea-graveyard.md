@@ -29,19 +29,19 @@ Use a resilience library or retry inside the task. Preserve cancellation across 
 
 ### Independent deadlines for batch elements
 
-`Par.map` shares one batch deadline; it has no separate timeout per element. Group members and
+All mapped elements share one batch deadline. Group members and
 combines already accept `TaskOptions.timeout(Duration)`, capped by the group's effective deadline.
 A tighter member deadline cancels the group as TIMEOUT. Use a typed group for independently budgeted
-work and client timeouts for individual blocking operations; do not add per-element timers to map.
+work and client timeouts for individual blocking operations.
 
 ### An unbounded timeout factory (`unbounded()`)
 
-`map` and `runAll` wait uninterruptibly and expose no running handle. Without a
+`runAll()` and `raceK(k)` wait uninterruptibly and expose no running handle. Without a
 deadline a single uncooperative task can strand its caller. Requiring a timeout
 or inheritance catches a missing choice at compile time.
 
-Set a generous bound such as `BatchOptions.timeout("nightly-rebuild", Duration.ofHours(6))`.
-The scope removes its timer on settlement. Nested work can use `inheritTimeout(...)`.
+Set a generous bound such as `par.batch("nightly-rebuild", Duration.ofHours(6))`.
+The scope removes its timer on settlement. Nested batches can use `par.batchInheriting(name)`.
 Even `ChronoUnit.FOREVER.getDuration()` resolves to a finite deadline, but the
 default cleanup wait can then be impractically long. Use `closeGrace(Duration.ZERO)`
 to skip waiting for execution exit. Reopen only with a case where every finite
@@ -64,7 +64,7 @@ Compose the whole batch as one step at the application boundary.
 
 ### A library-defined throwing mapper
 
-`Par.map` takes JDK `Function`. Replacing it breaks binaries and callers passing
+`BatchStart.map` takes JDK `Function`. Replacing it breaks binaries and callers passing
 `Function` variables. A `ThrowingFunction` overload makes untyped lambdas ambiguous.
 The kernel already runs tasks as `Callable`, so neither change improves cancellation,
 deadlines or failure attribution. Wrap checked exceptions, return a domain result or

@@ -113,7 +113,7 @@ public class G3_CheckpointsCooperativeCancelTest {
         Thread.sleep(2000);
         long elapsed = System.currentTimeMillis() - start;
 
-        assertThat(elapsed).as("Par.map() 超时取消生效，耗时远小于 20 秒").isLessThan(5000);
+        assertThat(elapsed).as("批次超时取消生效，耗时远小于 20 秒").isLessThan(5000);
 
         boolean anyFailedOrCancelled = false;
         for (int i = 0;

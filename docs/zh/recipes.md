@@ -73,14 +73,16 @@ future.addListener(listener, ContextExecutors.registrationContextExecutor());
 
 ```java
 Context parent = Context.current();
-TaskBatchResult<String> batch = databasePar.map(ids, id -> {
-    Span span = tracer.spanBuilder("load").setParent(parent).startSpan();
-    try (Scope ignored = parent.with(span).makeCurrent()) {
-        return load(id);
-    } finally {
-        span.end();
-    }
-}, BatchOptions.timeout("load", Duration.ofSeconds(3)));
+TaskBatchResult<String> batch = databasePar.batch("load", Duration.ofSeconds(3))
+        .map(ids, id -> {
+            Span span = tracer.spanBuilder("load").setParent(parent).startSpan();
+            try (Scope ignored = parent.with(span).makeCurrent()) {
+                return load(id);
+            } finally {
+                span.end();
+            }
+        })
+        .runAll();
 ```
 
 OTel API 由应用提供。只设置父 span 会遗漏 baggage 和自定义键。关闭 `Scope` 恢复原上下文，
@@ -104,13 +106,15 @@ String fetch(String url) throws IOException {
     }
 }
 
-TaskBatchResult<String> executions = httpPar.map(urls, url -> {
-    try {
-        return fetch(url);
-    } catch (IOException failure) {
-        throw new UncheckedIOException(failure);
-    }
-}, BatchOptions.timeout("fetch", Duration.ofSeconds(5)));
+TaskBatchResult<String> executions = httpPar.batch("fetch", Duration.ofSeconds(5))
+        .map(urls, url -> {
+            try {
+                return fetch(url);
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        })
+        .runAll();
 ```
 
 读取超时只限制单次等待。即便触发快速失败、`cancelOn` 或竞速结束，读完整个响应或关闭资源仍可能超出清理预算。
@@ -120,15 +124,16 @@ TaskBatchResult<String> executions = httpPar.map(urls, url -> {
 
 ## 在编译期发现被丢弃的结果 <a id="discarded-results"></a>
 
-直接调用 `par.map(ids, this::load, options);` 可能漏掉返回结果里的失败。
+直接调用 `par.batch(options).map(ids, this::load).runAll();` 可能漏掉返回结果里的失败。
 如果应用已经启用 Error Prone，在现有的 `-Xplugin:ErrorProne` 参数内追加以下选项。
 
 ```text
 -Xep:CheckReturnValue:ERROR -XepOpt:CheckReturnValue:Packages=io.github.monadrome.parallelinscope
 ```
 
-这项检查对整个包生效，覆盖 `map`、`raceK` 和 `runAll`。如果批次只执行副作用且需要传播失败，
-可写成 `par.map(ids, this::load, options).orThrow();`。如果需要部分结果，请检查返回的快照。
+这项检查对整个包生效，覆盖 `map`、`raceK` 和 `runAll`。只调用到 `map`，批次不会执行。
+如果批次只执行副作用且需要传播失败，
+可写成 `par.batch(options).map(ids, this::load).runAll().orThrow();`。如果需要部分结果，请检查返回的快照。
 检查能发现直接丢弃结果的调用。赋值给变量之后，仍需自行处理结果。
 
 ## 诊断单个批次 <a id="batch-summary"></a>
@@ -173,7 +178,7 @@ ParRuntime runtime = ParRuntime.builder()
 new ParRuntimeMetrics(runtime).bindTo(registry);
 ```
 
-业务代码照常使用 `BatchOptions.timeout("accounts", timeout)` 并读取结果。
+业务代码照常使用 `par.batch("accounts", timeout)` 并读取结果。
 每个返回结果的公开作用域调用自动计数一次，取值抛异常也不会漏记。
 外层批次和每个内层任务组分别计数。竞速成功时也可能有候选失败。
 参见[报价示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md)和
@@ -224,8 +229,9 @@ double meanMillis = n == 0 ? Double.NaN : duration.totalNanos() / n / 1_000_000;
 需要单个任务的明细时，在调用线程读取[冻结的观测数据](reference/diagnostics.md#completion-snapshots)。任务名应限定在有限集合内。
 
 ```java
-TaskBatchResult<Account> batch = httpPar.map(accountIds, this::fetchAccount,
-        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+TaskBatchResult<Account> batch = httpPar.batch("accounts", Duration.ofSeconds(3))
+        .map(accountIds, this::fetchAccount)
+        .runAll();
 for (TaskExitObservation<Account> completion : batch.completions()) {
     if (completion == null) continue;         // 返回前未确认发布
     metrics.record(
@@ -281,7 +287,7 @@ account.addListener(() -> {
 }, executor);
 ```
 
-因为 `map`/`runAll` 是同步的，结果以已经冻结的 `ImmediateResult` 返回，没有运行中的库 future 可组合。
+因为 `runAll()` 和 `raceK(k)` 都是同步的，结果以已经冻结的 `ImmediateResult` 返回，没有运行中的库 future 可组合。
 其他库产出的 future 以[收养成员](user-guide.md#adopted-futures)加入组。
 
 ## 与 Resilience4j、Sentinel、Spring 协作 <a id="frameworks"></a>
@@ -289,7 +295,7 @@ account.addListener(() -> {
 独立的[集成样例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md)
 演示了这些库与批次、任务组的配合。以下三条规则适用于任何容错或流控库：
 
-- 在任务代码内围绕一次下游调用获取许可。在调用方围绕 `map` 获取的熔断许可或 Sentinel 入口会把整个扇出算成一次调用。
+- 在任务代码内围绕一次下游调用获取许可。在调用方围绕 `runAll()` 或 `raceK(k)` 获取的熔断许可或 Sentinel 入口会把整个扇出算成一次调用。
 - 不要把取消计为下游故障。fail-fast、截止时间和 `cancelOn` 会中断任务代码；记录这些失败的熔断器或降级规则会因为兄弟任务被取消而打开。
 - 时间和并发限制交给批次或任务组。时间限制器或线程池隔离会把调用移到作用域取消信号到不了的线程上。
 

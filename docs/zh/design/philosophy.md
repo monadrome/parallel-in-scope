@@ -24,19 +24,24 @@ date: 2026-06-27
 
 > **潜龙勿用。** 几次便宜的计算，一个循环就够了。决定并行之前，先想清楚谁在等、等多久、谁能让工作停下来。
 
-## 为什么从 `Par.map` 开始
+## 为什么从 `Par.batch` 开始 <a id="parmap"></a><a id="为什么从-parmap-开始"></a>
 
 假设要在 5 秒内抓取 100 个 URL，最多同时提交 10 个请求。`io` 是应用从 `ParRuntime` 取得、绑定到 I/O 池的 `Par`。
 
 ```java
-TaskBatchResult<String> replies = io.map(
-        urls, this::fetch,
-        BatchOptions.timeout("fetch", Duration.ofSeconds(5)).parallelism(10));
+TaskBatchResult<String> replies = io.batch("fetch", Duration.ofSeconds(5))
+        .parallelism(10)
+        .map(urls, this::fetch)
+        .runAll();
 ```
+
+`map` 先声明要做的事。想要每一项的结果，用 `runAll()`。想在全部成功后生成报表，
+就在 `runAll()` 前加一步 `combine`。只需要最先成功的几项，用 `raceK(k)`。
+这样，调用方在发出第一个请求前就能选好所需的结果。选定终结方法并调用时才开始计时、捕获上下文。
 
 Java 8 的 `CompletableFuture.allOf` 能等所有请求结束。`orTimeout` 到 Java 9 才有，
 给聚合结果加超时仍要自己取消底层请求。常见的 `invokeAll` 实现又会一次提交整批。
-这里把等待、取消和提交上限交给同一个作用域。默认遇到失败就取消其余任务，
+这里把等待、取消和提交上限交给同一个作用域。`runAll()` 默认遇到失败就取消其余任务，
 需要保留每项独立结果时选 `AWAIT_ALL`。两种策略都保留失败，也都受外层取消和截止时间约束。
 
 ## 在 `execute()` 前准备和绑定 <a id="_3"></a>
@@ -49,7 +54,7 @@ Java 8 的 `CompletableFuture.allOf` 能等所有请求结束。`orTimeout` 到 
 `bind()` 接好执行 future、提交循环、截止时间和失败处理后，滑动窗口才放行前 10 个。
 每完成一个，就有一个空位。窗口外的任务已经能被取消，却还没占用线程池队列。
 
-`map` 等所有结果确定，尝试有界清理，然后返回 `TaskBatchResult`。
+`runAll()` 等所有结果确定，尝试有界清理，然后返回 `TaskBatchResult`。
 其中的 `results()` 按输入顺序保存每项冻结的 `ImmediateResult`。
 `unexitedExecutions()` 提醒我们，结果已经取消的任务，代码仍可能在运行。
 

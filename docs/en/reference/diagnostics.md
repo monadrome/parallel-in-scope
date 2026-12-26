@@ -55,7 +55,7 @@ try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
 }
 ```
 
-A nested `map`, `mapAndCombine`, `raceK` or `runAll` records dependencies at admission.
+A nested `runAll()` or `raceK(k)` records dependencies at admission.
 Each edge goes from the caller's assigned executor to a selected executor, including
 combines and declared producers of adopted futures. Top-level calls and data flow
 from a member to its combine add no edges.

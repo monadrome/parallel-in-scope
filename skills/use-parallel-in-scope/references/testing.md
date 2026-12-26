@@ -4,6 +4,7 @@ Use the application's test framework and an isolated pool where scheduling matte
 
 | Change | Exercise | Observe |
 |---|---|---|
+| Batch declaration (0.7.0 development) | Add an input after `map` and before `runAll()` or `raceK(k)` on the declaring thread. Track submissions and try to run the draft again. | No work starts during declaration. The terminal call sees the updated inputs. Reuse fails. |
 | Batch order and limit | Block the first wave with latches. Count submissions at the executor and run tasks in reverse completion order. | The initial submission count stays within the window. Values follow input order. Worker count alone cannot detect an unbounded queue. |
 | Failure policy | Start a sibling before causing a known failure. Repeat with independent outputs. | Fail-fast requests cancellation. Under await-all the independent output remains available. Check original cause and distinguish a successful null. |
 | Race | Make one replica fail before two successes. Also make the target unreachable. | Winners follow acceptance order. The impossible case reports the deciding outcome. |

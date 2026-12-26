@@ -23,8 +23,10 @@ final class PriceService {
     }
 
     String price(String sku) throws ExecutionException {
-        ImmediateResult<String> result =
-                par.map(Collections.singletonList(sku), client::fetch, options).results().get(0);
+        ImmediateResult<String> result = par.batch(options)
+                .map(Collections.singletonList(sku), client::fetch)
+                .runAll()
+                .results().get(0);
         return result.successful() ? result.valueOrThrow() : UNKNOWN;
     }
 }

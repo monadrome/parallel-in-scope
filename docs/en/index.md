@@ -1,14 +1,15 @@
 # parallel-in-scope <a id="english-documentation"></a><a id="documentation-roles"></a>
 
-Start with the [five-minute example](user-guide.md#quickstart) for **0.6.0**.
-Use the [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md) for released APIs. The rest of this book follows **0.7.0-SNAPSHOT**.
+Start with the [five-minute example](user-guide.md#quickstart) for **0.7.0-SNAPSHOT**.
+For the released **0.6.0** API, use the [stable quickstart](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/quickstart.md)
+or [stable guide](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md).
 
 ## Choose a task <a id="user-documentation"></a><a id="api-details"></a><a id="api-and-contracts"></a>
 
 | I want to… | Read | Try |
 |---|---|---|
-| Limit fan-out to a service | [Batch window](user-guide.md#submission-window) | [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) |
-| Combine calls or take the fastest replies | [Task groups](user-guide.md#task-group) · [Races](user-guide.md#race-k) | [Runnable examples](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.en.md) |
+| Limit fan-out to a service | [Declare a batch](user-guide.md#batch) · [Limit submissions](user-guide.md#submission-window) | [Interactive demo](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) |
+| Combine calls or take the fastest replies | [Batch combine](user-guide.md#batch-combine) · [Task groups](user-guide.md#task-group) · [Races](user-guide.md#race-k) | [Runnable examples](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.en.md) |
 | Read results and handle failures | [Outcomes](user-guide.md#task-future-attribution) · [Nullability](user-guide.md#nullability) | [Test batch reports](testing/testing-your-code.md#batch-reports) |
 | Handle deadlines and stuck work | [Cancellation](reference/cooperative-cancellation.md) · [Diagnostics](reference/diagnostics.md) | [Failure simulator](https://monadrome.github.io/parallel-in-scope/failure-simulator.html) |
 | Wire a service | [Register pools](reference/diagnostics.md#executor-registration) · [Recipes](recipes.md) | [Spring, Sentinel and Resilience4j](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md) |

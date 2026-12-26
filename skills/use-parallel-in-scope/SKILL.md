@@ -15,6 +15,8 @@ Use the matching sources, Javadoc or `javap -classpath <jar> io.github.monadrome
 
 **Version check.** The original throwable of an unsuccessful `ImmediateResult` is exposed by `failure()` on 0.6.0 and `throwable()` in the 0.7.0 development line. Check the receiver type. `ScopeTermination.failure()` is a separate API. Snapshots can change under the same version string.
 
+In 0.6.0, `Par.map`, `Par.mapAndCombine` and `Par.raceK` execute immediately. On the 0.7.0 development line, `Par.batch(...).map(...)` only declares work. Choose `runAll()`, `combine(...).runAll()` or `raceK(k)` to execute it.
+
 ## Route by the outcome the caller needs
 
 Read the relevant row and linked section first. Follow another route only if it affects the task. The bundled notes work offline.

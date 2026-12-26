@@ -1,14 +1,15 @@
 # parallel-in-scope 文档 <a id="_4"></a>
 
-用 **0.6.0** 跑通[五分钟示例](user-guide.md#quickstart)。已发布的 API 见[稳定版指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md)。
-本书其余内容跟随 **0.7.0-SNAPSHOT**。
+用 **0.7.0-SNAPSHOT** 跑通[五分钟示例](user-guide.md#quickstart)。
+使用已发布的 **0.6.0** 请看[稳定版快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md)
+或[稳定版指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md)。
 
 ## 按需求阅读 <a id="api"></a><a id="api-细节"></a>
 
 | 我想做什么 | 阅读 | 动手试试 |
 |---|---|---|
-| 限制下游并发 | [批次窗口](user-guide.md#submission-window) | [交互演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) |
-| 合并多个调用或取最快的结果 | [任务组](user-guide.md#task-group) · [竞速](user-guide.md#race-k) | [可运行示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.md) · [场景索引](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/docs/zh-CN/articles/scenarios.md) |
+| 限制下游并发 | [声明批次](user-guide.md#batch) · [限制提交](user-guide.md#submission-window) | [交互演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html) |
+| 合并多个调用或取最快的结果 | [批次汇总](user-guide.md#batch-combine) · [任务组](user-guide.md#task-group) · [竞速](user-guide.md#race-k) | [可运行示例](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/README.md) · [场景索引](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/demo/docs/zh-CN/articles/scenarios.md) |
 | 读取结果和处理失败 | [任务结局](user-guide.md#task-future-attribution) · [空值](user-guide.md#nullability) | [验证批次报告](testing/testing-your-code.md#batch-reports) |
 | 处理超时和卡住的任务 | [协作式取消](reference/cooperative-cancellation.md) · [诊断](reference/diagnostics.md) | [故障模拟器](https://monadrome.github.io/parallel-in-scope/failure-simulator.html) |
 | 接入业务服务 | [注册线程池](reference/diagnostics.md#executor-registration) · [集成配方](recipes.md) | [Spring、Sentinel 和 Resilience4j](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.md) |

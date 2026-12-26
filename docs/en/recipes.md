@@ -82,14 +82,16 @@ Capture the whole context, including baggage and custom keys, and make it curren
 
 ```java
 Context parent = Context.current();
-TaskBatchResult<String> batch = databasePar.map(ids, id -> {
-    Span span = tracer.spanBuilder("load").setParent(parent).startSpan();
-    try (Scope ignored = parent.with(span).makeCurrent()) {
-        return load(id);
-    } finally {
-        span.end();
-    }
-}, BatchOptions.timeout("load", Duration.ofSeconds(3)));
+TaskBatchResult<String> batch = databasePar.batch("load", Duration.ofSeconds(3))
+        .map(ids, id -> {
+            Span span = tracer.spanBuilder("load").setParent(parent).startSpan();
+            try (Scope ignored = parent.with(span).makeCurrent()) {
+                return load(id);
+            } finally {
+                span.end();
+            }
+        })
+        .runAll();
 ```
 
 The application supplies the OTel API. Setting a parent span alone omits baggage and custom
@@ -115,13 +117,15 @@ String fetch(String url) throws IOException {
     }
 }
 
-TaskBatchResult<String> executions = httpPar.map(urls, url -> {
-    try {
-        return fetch(url);
-    } catch (IOException failure) {
-        throw new UncheckedIOException(failure);
-    }
-}, BatchOptions.timeout("fetch", Duration.ofSeconds(5)));
+TaskBatchResult<String> executions = httpPar.batch("fetch", Duration.ofSeconds(5))
+        .map(urls, url -> {
+            try {
+                return fetch(url);
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        })
+        .runAll();
 ```
 
 The read timeout bounds each wait. A full response or a blocking close may outlast the batch,
@@ -132,7 +136,7 @@ Run the [loopback HTTP test](https://github.com/monadrome/parallel-in-scope/blob
 
 ## Catch discarded results at compile time <a id="discarded-results"></a>
 
-A call such as `par.map(ids, this::load, options);` can return a failure that nobody
+A call such as `par.batch(options).map(ids, this::load).runAll();` can return a failure that nobody
 reads. In a consumer build that already runs Error Prone, append these options
 inside its existing `-Xplugin:ErrorProne` argument.
 
@@ -141,7 +145,8 @@ inside its existing `-Xplugin:ErrorProne` argument.
 ```
 
 This opt-in check applies to the whole package, including `map`, `raceK` and `runAll`.
-Use `par.map(ids, this::load, options).orThrow();` for a batch of side effects when
+Stopping at `map` leaves the batch unexecuted.
+Use `par.batch(options).map(ids, this::load).runAll().orThrow();` for a batch of side effects when
 any failure should propagate. For partial results, inspect the returned snapshot.
 The check can catch a discarded call. Assigning the result to a variable still
 leaves handling it up to you.
@@ -189,7 +194,7 @@ ParRuntime runtime = ParRuntime.builder()
 new ParRuntimeMetrics(runtime).bindTo(registry);
 ```
 
-Keep using `BatchOptions.timeout("accounts", timeout)` and read values normally.
+Keep using `par.batch("accounts", timeout)` and read values normally.
 Every public scope call returning a result contributes once, even if a later value read throws.
 The outer batch and each nested group count separately. A winning race can have failed candidates.
 See the [quote sample](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/integrations/README.en.md#count-returned-results-with-micrometer)
@@ -246,8 +251,9 @@ For individual tasks, inspect [frozen observations](reference/diagnostics.md#com
 on the caller. Keep task names bounded.
 
 ```java
-TaskBatchResult<Account> batch = httpPar.map(accountIds, this::fetchAccount,
-        BatchOptions.timeout("accounts", Duration.ofSeconds(3)));
+TaskBatchResult<Account> batch = httpPar.batch("accounts", Duration.ofSeconds(3))
+        .map(accountIds, this::fetchAccount)
+        .runAll();
 for (TaskExitObservation<Account> completion : batch.completions()) {
     if (completion == null) continue;         // not confirmed published before return
     metrics.record(
@@ -307,7 +313,7 @@ account.addListener(() -> {
 }, executor);
 ```
 
-Because `map` and `runAll` are synchronous, results come back as the already-frozen
+Because `runAll()` and `raceK(k)` are synchronous, results come back as the already-frozen
 `ImmediateResult`; there is no running library future to compose. Futures from other libraries enter a
 group as [adopted members](user-guide.md#adopted-futures).
 
@@ -318,7 +324,7 @@ show these libraries with batches and groups. Three rules carry over to any resi
 flow-control library:
 
 - Acquire the permit inside the task execution, around one downstream call. A circuit breaker or
-  Sentinel entry acquired around `map` on the caller counts the whole fan-out as one call.
+  Sentinel entry acquired around `runAll()` or `raceK(k)` on the caller counts the whole fan-out as one call.
 - Do not count cancellation as a downstream failure. Fail-fast, deadlines, and `cancelOn`
   interrupt executions; a breaker or degrade rule that records those failures opens because siblings
   were cancelled.

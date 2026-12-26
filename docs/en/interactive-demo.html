@@ -118,12 +118,12 @@ footer { color: var(--muted); font-size: 13px; text-align: center; padding: 20px
     <a href="failure-simulator.html">Failure simulator</a>
     <a href="user-guide/">User guide</a>
     <a href="user-guide/#quickstart">Quickstart</a>
-    <a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/CHANGELOG.md">Changelog</a>
   </nav>
 </header>
 <main>
 <h1>parallel-in-scope interactive demo</h1>
-<p class="lead">Explore parallel-in-scope 0.6.0 with synchronous batches and one-shot groups on
+<p class="lead">Explore parallel-in-scope 0.7.0-SNAPSHOT with one-shot batches and groups on
 borrowed executors, deadlines, fail-fast and await-all joins, request cancellation, frozen results,
 execution exit, executor dependency cycles, queue admission, and context propagation. Each section pairs a
 simulation with the Java you would write. The library is <code>io.github.monadrome:parallel-in-scope</code>;
@@ -139,10 +139,10 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
     <li><a href="#runtime"><span class="fid">F01</span>Composition root: <code>ParRuntime</code> and its <code>Par</code> entries</a></li>
     <li><a href="#wait-report"><span class="fid">F02</span><code>ParId</code> logical keys vs physical pools</a></li>
     <li><a href="#queue"><span class="fid">F03</span>Executor registration rules</a></li>
-    <li><a href="#batch"><span class="fid">F04</span>Batch: <code>Par.map</code></a></li>
+    <li><a href="#batch"><span class="fid">F04</span>Batch <code>Par.batch</code></a></li>
     <li><a href="#batch"><span class="fid">F05</span>Sliding-window parallelism</a></li>
     <li><a href="#batch"><span class="fid">F06</span>Join policy: <code>FAIL_FAST</code> vs <code>AWAIT_ALL</code></a></li>
-    <li><a href="#batch"><span class="fid">F07</span>Batch with terminal combine: <code>Par.mapAndCombine</code></a></li>
+    <li><a href="#batch"><span class="fid">F07</span>Batch with <code>combine</code></a></li>
     <li><a href="#group"><span class="fid">F08</span>One-shot heterogeneous task group</a></li>
     <li><a href="#group"><span class="fid">F09</span>Typed keys and keyed reads: <code>TaskKey</code>, <code>GroupValues</code></a></li>
     <li><a href="#group"><span class="fid">F10</span>Group terminal combine</a></li>
@@ -210,12 +210,14 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
 
 <!-- (a) Batch simulator -->
 <section class="card" id="batch" data-feature="F04 F05 F06 F07 F15 F16 F17 F18 F22" aria-labelledby="batch-h">
-  <h2 id="batch-h">2. Batch: <code>Par.map</code> and <code>Par.mapAndCombine</code></h2>
-  <div class="tags"><span class="tag">F04 map</span><span class="tag">F05 sliding window</span><span class="tag">F06 join policy</span><span class="tag">F07 mapAndCombine</span><span class="tag">F15 scope termination</span><span class="tag">F16 throw rule</span><span class="tag">F17 deadlines</span><span class="tag">F18 cancelOn</span><span class="tag">F22 execution exit</span></div>
-  <p><code>map</code> blocks the caller until every element has a frozen result and bounded cleanup is done. Every
-  element is prepared and bound to the deadline before submission starts; the sliding window
-  (<code>parallelism</code>) only decides when each prepared element enters the executor. The timeout is
-  mandatory: <code>BatchOptions.timeout(name, duration)</code> or <code>inheritTimeout(name)</code> inside a running task.</p>
+  <h2 id="batch-h">2. Map inputs and optionally combine the results</h2>
+  <div class="tags"><span class="tag">F04 batch</span><span class="tag">F05 sliding window</span><span class="tag">F06 join policy</span><span class="tag">F07 combine</span><span class="tag">F15 scope termination</span><span class="tag">F16 throw rule</span><span class="tag">F17 deadlines</span><span class="tag">F18 cancelOn</span><span class="tag">F22 execution exit</span></div>
+  <p>Start with <code>par.batch(name, duration)</code> or inherit a deadline with
+  <code>par.batchInheriting(name)</code>. Set options before <code>map</code>. On the creating
+  thread, declare the mapping and optional <code>combine</code>, then call <code>runAll()</code> once.
+  Only this last call starts the timer, snapshots the inputs, prepares all elements and binds
+  cancellation. It waits for frozen results and bounded cleanup. For the first <em>k</em> successes,
+  finish the mapped batch with <a href="user-guide/#race-k"><code>raceK(k)</code></a>.</p>
   <div class="controls" aria-label="Batch settings">
     <label>Elements <output id="b-n-out">8</output><input type="range" id="b-n" min="1" max="12" value="8"></label>
     <label><code>parallelism</code> <output id="b-par-out">3</output><input type="range" id="b-par" min="1" max="12" value="3"></label>
@@ -226,7 +228,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
     <label>Timeout <output id="b-timeout-out">3000 ms</output><input type="range" id="b-timeout" min="5" max="60" value="30"></label>
     <label><code>closeGrace</code><select id="b-grace"><option value="unset">unset (remaining deadline)</option><option value="zero">Duration.ZERO</option><option value="one">Duration.ofSeconds(1)</option></select></label>
     <label class="inline"><input type="checkbox" id="b-stuck"> element #0 blocks 2.5 s in a read that ignores interruption</label>
-    <label>Terminal combine<select id="b-combine"><option value="none">none (map)</option><option value="ok">mapAndCombine: combine succeeds</option><option value="throw">mapAndCombine: combine throws IOException</option></select></label>
+    <label>Terminal combine<select id="b-combine"><option value="none">none</option><option value="ok">combine succeeds</option><option value="throw">combine throws IOException</option></select></label>
   </div>
   <div class="controls">
     <div class="btns">
@@ -257,8 +259,9 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
   <details>
     <summary>Rules this simulation follows</summary>
     <ul class="facts">
-      <li><strong>Input.</strong> Order is kept; null or empty input returns an empty successful result; the input is
-      shallow-copied; a null element is rejected before any element runs; a mapper may return null. The mapper is a JDK
+      <li><strong>Input.</strong> The terminal call makes a shallow copy in input order. Plain
+      <code>runAll()</code> accepts null or empty input as an empty batch. Combining or racing requires
+      nonempty input. Null elements are rejected before any work runs. The mapper can return null. It is a JDK
       <code>Function</code>, so wrap checked exceptions (for example in <code>UncheckedIOException</code>). A null
       mapper is rejected before admission even for empty input, and a closed runtime throws
       <code>IllegalStateException</code>.</li>
@@ -277,8 +280,9 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
       interrupts running executions; a winning source records <code>CANCELLED_BY_CALLER</code>. The library never
       completes or cancels the source. A source that is already complete prevents every execution from starting. After
       a normal return the link is severed, and the source can be reused for later executions.</li>
-      <li><strong>Combine.</strong> <code>mapAndCombine</code> runs the combine once, on its own <code>Par</code>, only
-      after every element succeeded, under the same deadline and cancellation. Otherwise its
+      <li><strong>Combine.</strong> <code>combine</code> adds a final task on a <code>Par</code>
+      from the same runtime. On <code>runAll()</code> it runs once after every element succeeds,
+      under the same deadline and cancellation. If a failure or timeout prevents it from running, its
       <code>terminalResult()</code> records <code>ABORTED_BY_FAIL_FAST</code> or <code>DEADLINE_EXCEEDED</code>
       (<code>SUBMISSION_REJECTED</code> for a rejected handoff). Its input must be non-empty.</li>
       <li><strong>Throw rule</strong> (<code>valuesOrThrow()</code>, <code>orThrow()</code>,
@@ -296,7 +300,7 @@ one simulated tick is 100&nbsp;ms, and timings are chosen for readability.</div>
   </details>
   <p class="docs">Docs: <a href="user-guide/#batch">Execute a batch</a> · <a href="user-guide/#join-policy">Let every element finish</a> ·
   <a href="user-guide/#batch-combine">Combine a batch</a> · <a href="user-guide/#scope-termination">Scope termination</a> ·
-  <a href="user-guide/#request-cancellation">Cancel when a request completes</a> · <a href="user-guide/#interruption-and-cleanup">Interruption and cleanup</a></p>
+  <a href="user-guide/#request-cancellation">Cancel when a request completes</a> · <a href="user-guide/#cleanup">Interruption and cleanup</a></p>
 </section>
 
 <!-- (b) Group simulator -->
@@ -460,13 +464,13 @@ price.addListener(() -&gt; {
 <section class="card" id="nested" data-feature="F19 F17" aria-labelledby="nested-h">
   <h2 id="nested-h">5. Nested scopes: cancellation flows down, failures flow up</h2>
   <div class="tags"><span class="tag">F19 nested scopes</span><span class="tag">F17 minimum deadline</span></div>
-  <p>A <code>map</code>, <code>mapAndCombine</code>, or <code>runAll</code> called inside a running execution inherits
+  <p>A call to <code>runAll()</code> or <code>raceK(k)</code> inside a running task inherits
   cancellation and the minimum deadline through the execution context. Its result is already frozen when it returns,
   so reading it never blocks.</p>
   <div class="controls">
     <label>Scenario<select id="n-scenario">
       <option value="fail">inner order B2 fails</option>
-      <option value="partial">inner map uses AWAIT_ALL, B keeps partial results</option>
+      <option value="partial">inner batch uses AWAIT_ALL, B keeps partial results</option>
       <option value="ok">everything succeeds</option>
     </select></label>
     <div class="btns">
@@ -486,18 +490,18 @@ price.addListener(() -&gt; {
   </div>
   <h3>Minimum deadline</h3>
   <div class="controls">
-    <label>Inner options<select id="n-inner">
-      <option value="inherit">BatchOptions.inheritTimeout("orders")</option>
-      <option value="ten">BatchOptions.timeout("orders", Duration.ofSeconds(10))</option>
-      <option value="two">BatchOptions.timeout("orders", Duration.ofSeconds(2))</option>
+    <label>Inner batch<select id="n-inner">
+      <option value="inherit">dbPar.batchInheriting("orders")</option>
+      <option value="ten">dbPar.batch("orders", Duration.ofSeconds(10))</option>
+      <option value="two">dbPar.batch("orders", Duration.ofSeconds(2))</option>
     </select></label>
-    <label>Inner map starts at <output id="n-start-out">1200 ms</output><input type="range" id="n-start" min="0" max="4800" step="100" value="1200"></label>
+    <label>Inner runAll() starts at <output id="n-start-out">1200 ms</output><input type="range" id="n-start" min="0" max="4800" step="100" value="1200"></label>
   </div>
   <p id="n-deadline" aria-live="polite"></p>
-  <p class="note">Every deadline is capped by its parent's. Inheriting outside a library task fails
+  <p class="note">Every deadline is capped by its parent's. Trying to inherit outside a library task fails at the terminal call
   (<code>IllegalArgumentException</code> for a batch). Inside a task, <code>Checkpoints.remaining()</code> reports the budget
   left: empty outside a task, <code>Duration.ZERO</code> once spent.</p>
-  <p class="docs">Docs: <a href="user-guide/#cancellation-and-nested-batches">Cancellation and nested batches</a> ·
+  <p class="docs">Docs: <a href="user-guide/#nested">Cancellation and nested batches</a> ·
   <a href="user-guide/#nested-reads">Read nested results inside an execution</a></p>
 </section>
 
@@ -547,7 +551,7 @@ price.addListener(() -&gt; {
       <li>In a catch block call <code>Checkpoints.propagateCancellation(ex)</code>. For a plain
       <code>InterruptedException</code> inside a <code>Function</code>, restore the flag and rethrow it wrapped with its
       original cause.</li>
-      <li>The waits in <code>map</code>, <code>mapAndCombine</code>, and <code>runAll</code> ignore interruption, also
+      <li>The waits in <code>runAll()</code> and <code>raceK(k)</code> ignore interruption, also
       during bounded cleanup, and restore the flag on exit. Interrupting the caller does not cancel the work: wire an
       outside stop event into <code>cancelOn</code>. An already-interrupted caller runs normally, so check the flag first
       if it means stop. <code>ParRuntime.awaitQuiescence</code> stays interruptible.</li>
@@ -561,23 +565,27 @@ outerFuture.addListener(() -&gt; {
         stop.set(null);
     }
 }, MoreExecutors.directExecutor());
-par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop));</code></pre>
+par.batch("fetch", timeout)
+        .cancelOn(stop)
+        .map(ids, this::fetch)
+        .runAll()
+        .orThrow();</code></pre>
   </details>
   <p class="docs">Docs: <a href="reference/cooperative-cancellation/">Cooperative cancellation</a> ·
-  <a href="user-guide/#interruption-and-cleanup">Interruption and cleanup</a></p>
+  <a href="user-guide/#cleanup">Interruption and cleanup</a></p>
 </section>
 
 <!-- (g) Context propagation -->
 <section class="card" id="context" data-feature="F27" aria-labelledby="context-h">
   <h2 id="context-h">7. Context propagation: TTL capture and context executors</h2>
   <div class="tags"><span class="tag">F27 TTL and ContextExecutors</span></div>
-  <p>Alibaba <code>TransmittableThreadLocal</code> values are captured when tasks are prepared on the calling thread and
+  <p>Alibaba <code>TransmittableThreadLocal</code> values are captured during preparation in <code>runAll()</code> or <code>raceK(k)</code> and
   replayed on the worker, then the worker's own bindings are restored. A combine gets its own snapshot. An ordinary
   <code>ThreadLocal</code>, such as SLF4J's MDC, does not propagate.</p>
   <div class="controls">
     <div class="btns">
       <button type="button" id="x-switch">Switch the caller's tenant</button>
-      <button type="button" id="x-prepare" class="primary">Prepare the batch (capture)</button>
+      <button type="button" id="x-prepare" class="primary">Start runAll() (capture)</button>
       <button type="button" id="x-run">Run on a worker</button>
       <button type="button" id="x-reset">Reset</button>
     </div>
@@ -609,9 +617,9 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
 <section class="card" id="wait-report" data-feature="F25 F02" aria-labelledby="wait-h">
   <h2 id="wait-h">8. Executor dependencies in nested calls</h2>
   <div class="tags"><span class="tag">F25 executorDependencyReport</span><span class="tag">F02 ParId vs pool</span></div>
-  <p class="note">This section uses the development build <code>0.7.0-SNAPSHOT</code>. The <code>dependencies()</code> accessor is unavailable in 0.6.0.</p>
-  <p>A task on executor A that selects B in a nested <code>map</code>, <code>mapAndCombine</code>,
-  <code>raceK</code> or <code>runAll</code> adds the dependency A → B at admission.
+  <p class="note">The <code>dependencies()</code> accessor is unavailable in 0.6.0.</p>
+  <p>A task on executor A that selects B in a nested <code>runAll()</code> or <code>raceK(k)</code>
+  adds the dependency A → B at admission.
   The ids <code>io</code> and <code>http</code> below name one pool,
   so the report shows them as one executor.</p>
   <div class="controls">
@@ -619,7 +627,7 @@ par.map(ids, this::fetch, BatchOptions.timeout("fetch", timeout).cancelOn(stop))
       <option value="top">top-level caller (no pool)</option>
       <option value="io">io</option><option value="http">http</option><option value="db">db</option><option value="elastic">elastic</option>
     </select></label>
-    <label>and calls map onto<select id="w-to">
+    <label>and runs a batch on<select id="w-to">
       <option value="db">db</option><option value="io">io</option><option value="http">http</option><option value="elastic">elastic</option>
     </select></label>
     <div class="btns">
@@ -723,7 +731,7 @@ assertThat(runtime.executorDependencyReport().dependencies())
 <section class="card" id="changes" data-feature="F30" aria-labelledby="changes-h">
   <h2 id="changes-h">11. What changed in 0.6.0</h2>
   <ul class="facts">
-    <li>Take the first <code>k</code> successful replies with <a href="user-guide/#race-k"><code>Par.raceK</code></a>.
+    <li>Take the first <code>k</code> successful replies with <a href="https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/en/user-guide.md#race-k"><code>Par.raceK</code></a>.
     The result lists winners in acceptance order. Unfinished work is cancelled once the quorum wins.</li>
     <li>Blocking checkpoints now use the remaining deadline. For calls that ignore interruption,
     <a href="reference/cooperative-cancellation/#on-cancellation">register a cancellation hook</a> to abort the call.</li>
@@ -767,18 +775,18 @@ Budget production = Checkpoints::remaining;</code></pre>
   <p>Every core package is <code>@NullMarked</code> (JSpecify): parameters, returns, and type arguments are non-null
   unless marked <code>@Nullable</code>. NullAway enforces this at compile time, and downstream NullAway, Kotlin, and
   IntelliJ read the same annotations (<code>jspecify</code> is a compile-scope dependency).</p>
-<pre><code>public &lt;T, R&gt; TaskBatchResult&lt;R&gt; map(
+<pre><code>// BatchStart
+public &lt;T, R&gt; MappedBatch&lt;R&gt; map(
         @Nullable Collection&lt;T&gt; elements,
-        Function&lt;? super T, ? extends @Nullable R&gt; function,
-        BatchOptions options)
+        Function&lt;? super T, ? extends @Nullable R&gt; function)
 
 public List&lt;@Nullable T&gt; valuesOrThrow()
 
 @Nullable R apply(V values) throws Exception;   // Combiner&lt;V, R&gt;</code></pre>
   <ul class="facts">
-    <li>A null mapper or combine result is a legal success value.</li>
+    <li>Both the mapper and the combiner may return null on success.</li>
     <li>A null element is rejected before any element runs.</li>
-    <li>A null input collection gives an empty successful result.</li>
+    <li>A null input collection counts as empty. Only a plain batch accepts it.</li>
   </ul>
   <p class="docs">Docs: <a href="user-guide/#nullability">Nullability annotations</a></p>
 </section>
@@ -881,8 +889,10 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       "        .defaultPar(ParId.of(\"io\"))",
       "        .build();                                // topology is now immutable",
       "Par io = runtime.par(ParId.of(\"io\"));",
-      "TaskBatchResult<Account> batch = io.map(ids, this::fetchAccount,",
-      "        BatchOptions.timeout(\"accounts\", Duration.ofSeconds(3)).closeGrace(Duration.ofSeconds(1)));",
+      "TaskBatchResult<Account> batch = io.batch(\"accounts\", Duration.ofSeconds(3))",
+      "        .closeGrace(Duration.ofSeconds(1))",
+      "        .map(ids, this::fetchAccount)",
+      "        .runAll();",
       "runtime.close();                                 // reject new work",
       "try {",
       "    if (!runtime.awaitQuiescence(Duration.ofSeconds(30))) {",
@@ -908,17 +918,17 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       { lines: [6], title: "build()",
         text: "The topology is immutable from here on. runtime.par(ParId.of(\"db\")) would fail because \"db\" was never registered. Pass the runtime or its Par entries to the components that need them.",
         rt: "open", ex: "running", snap: [false, 0, 0, 0], inflight: "0" },
-      { lines: [7, 8, 9], title: "Work: map blocks while its elements run",
+      { lines: [7, 8, 9, 10, 11], title: "runAll() starts work and waits for the results",
         text: "During the batch the runtime counts an undrained batch and the executions that have not exited yet.",
         rt: "open", ex: "running", snap: [false, 0, 1, 3], inflight: "1" },
-      { lines: [8, 9], title: "map returned a frozen result",
-        text: null, rt: "open", ex: "running", snap: "afterMap", inflight: "0" },
-      { lines: [10], title: "close()",
-        text: "Idempotent. New work is rejected: a map call now throws IllegalStateException. Admitted work drains; the registered executors keep running.",
+      { lines: [11], title: "runAll() returned a frozen result",
+        text: null, rt: "open", ex: "running", snap: "afterRun", inflight: "0" },
+      { lines: [12], title: "close()",
+        text: "Calling close() again has no effect. New runAll() and raceK(k) calls throw IllegalStateException. Admitted work drains and the registered executors keep running.",
         rt: "closed", ex: "running", snap: "afterClose", inflight: "0" },
-      { lines: [11, 12, 13, 14, 15, 16], title: "awaitQuiescence(timeout)",
+      { lines: [13, 14, 15, 16, 17, 18], title: "awaitQuiescence(timeout)",
         text: null, rt: "closed", ex: "running", snap: "afterAwait", inflight: "0" },
-      { lines: [17, 18, 19, 20], title: "The application shuts its executors down",
+      { lines: [19, 20, 21, 22], title: "The application shuts its executors down",
         text: "Last, the owner stops its pools with shutdown(), shutdownNow(), or the container lifecycle.",
         rt: "closed", ex: "shut down by the application", snap: "afterAwait", inflight: "0" }
     ];
@@ -934,10 +944,10 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       $("rt-title").textContent = "Step " + (index + 1) + " of " + STEPS.length + ": " + s.title;
       var text = s.text;
       var snap = s.snap;
-      if (snap === "afterMap") {
+      if (snap === "afterRun") {
         snap = [false, 0, 0, isStuck ? 1 : 0];
         text = isStuck
-          ? "The deadline cancelled one element, which ignores interruption. map returned after closeGrace with executionExitConfirmed() false. inFlight() is already 0 although an execution is still inside user code: it is not an execution count."
+          ? "The deadline cancelled one element, which ignores interruption. runAll() returned after closeGrace with executionExitConfirmed() false. inFlight() is already 0 although an execution is still inside user code: it is not an execution count."
           : "Every execution exited inside the bounded cleanup, so executionExitConfirmed() is true.";
       } else if (snap === "afterClose") {
         snap = [true, 0, 0, isStuck ? 1 : 0];
@@ -1099,7 +1109,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
           && (!s.combine || (s.combine.exitAt !== null && s.combine.exitAt <= t));
         if (exited || t >= s.settledAt + s.budget) {
           s.returnedAt = t;
-          log(s, (c.combine === "none" ? "map" : "mapAndCombine") + " returns" + (exited ? "; every execution exited" : "; cleanup budget used up with executions still running"));
+          log(s, "runAll() returns" + (exited ? "; every execution exited" : "; cleanup budget used up with executions still running"));
           return;
         }
       }
@@ -1131,7 +1141,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
     function resultRows(s) {
       var c = s.c;
       if (s.returnedAt === null) {
-        return [["Caller", (c.combine === "none" ? "map(...)" : "mapAndCombine(...)") + " is still blocking the calling thread"]];
+        return [["Caller", "Waiting in runAll()"]];
       }
       var failure = firstFailure(s);
       var allOk = s.els.every(function (e) { return e.state === "success"; }) && (!s.combine || s.combine.state === "success");
@@ -1175,27 +1185,21 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       return rows;
     }
     function javaCode(c) {
-      var opts = ["BatchOptions.timeout(\"prices\", Duration.ofMillis(" + (c.timeout * TICK_MS) + "))"];
-      if (!c.parDefault) { opts.push(".parallelism(" + c.parValue + ")"); }
-      if (c.join === "AWAIT_ALL") { opts.push(".joinPolicy(JoinPolicy.AWAIT_ALL)"); }
-      opts.push(".cancelOn(disconnect)");
-      if (c.grace === "zero") { opts.push(".closeGrace(Duration.ZERO)"); }
-      if (c.grace === "one") { opts.push(".closeGrace(Duration.ofSeconds(1))"); }
-      var optionText = opts[0] + opts.slice(1).map(function (o) { return "\n                " + o; }).join("");
+      var declaration = c.combine === "none" ? "TaskBatchResult<Price> batch" : "BatchCombinedResult<Price, Report> run";
       var lines = ["SettableFuture<Void> disconnect = SettableFuture.create();",
-        "onClientDisconnect(() -> disconnect.set(null));", ""];
-      if (c.combine === "none") {
-        lines.push("TaskBatchResult<Price> batch = ioPar.map(");
-        lines.push("        skus, this::loadPrice,");
-        lines.push("        " + optionText + ");");
-        lines.push("List<Price> prices = batch.valuesOrThrow();");
-      } else {
-        lines.push("BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(");
-        lines.push("        skus, this::loadPrice,");
-        lines.push("        " + optionText + ",");
-        lines.push("        cpuPar, prices -> buildReport(prices));   // Combiner may throw checked exceptions");
-        lines.push("Report report = run.terminalValueOrThrow();");
+        "onClientDisconnect(() -> disconnect.set(null));", "",
+        declaration + " = ioPar.batch(\"prices\", Duration.ofMillis(" + (c.timeout * TICK_MS) + "))"];
+      if (!c.parDefault) { lines.push("        .parallelism(" + c.parValue + ")"); }
+      if (c.join === "AWAIT_ALL") { lines.push("        .joinPolicy(JoinPolicy.AWAIT_ALL)"); }
+      lines.push("        .cancelOn(disconnect)");
+      if (c.grace === "zero") { lines.push("        .closeGrace(Duration.ZERO)"); }
+      if (c.grace === "one") { lines.push("        .closeGrace(Duration.ofSeconds(1))"); }
+      lines.push("        .map(skus, this::loadPrice)");
+      if (c.combine !== "none") {
+        lines.push("        .combine(cpuPar, this::buildReport)   // Combiner may throw checked exceptions");
       }
+      lines.push("        .runAll();");
+      lines.push(c.combine === "none" ? "List<Price> prices = batch.valuesOrThrow();" : "Report report = run.terminalValueOrThrow();");
       lines.push("if (!" + (c.combine === "none" ? "batch" : "run") + ".executionExitConfirmed()) {");
       lines.push("    // keep shared resources owned: an execution may still be running");
       lines.push("}");
@@ -1588,50 +1592,57 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
     }
     var SCENARIOS = {
       fail: [
-        { text: "The outer map on cpuPar runs customers A, B, and C. Each element runs an inner map of three orders on dbPar with inheritTimeout(\"orders\"). A1 has already finished.", set: {} },
-        { text: "Order B2 throws UncheckedIOException. B's inner map is FAIL_FAST, so B1 and B3 end CANCELLED with ABORTED_BY_FAIL_FAST.",
+        { text: "The outer batch on cpuPar runs customers A, B, and C. Each element runs an inner batch of three orders on dbPar with batchInheriting(\"orders\"). A1 has already finished.", set: {} },
+        { text: "Order B2 throws UncheckedIOException. B's inner batch is FAIL_FAST, so B1 and B3 end CANCELLED with ABORTED_BY_FAIL_FAST.",
           set: { B2: ["failed", "USER_CODE_FAILURE"], B1: ["cancelled", "ABORTED_BY_FAIL_FAST"], B3: ["cancelled", "ABORTED_BY_FAIL_FAST"] } },
         { text: "Inside element B, valuesOrThrow() rethrows the same UncheckedIOException. No try/catch is needed: it is unchecked. Element B ends FAILED with that exception, unchanged.",
           set: { B: ["failed", "USER_CODE_FAILURE"] } },
-        { text: "The outer map is FAIL_FAST too: elements A and C end CANCELLED with ABORTED_BY_FAIL_FAST.",
+        { text: "The outer batch is FAIL_FAST too: elements A and C end CANCELLED with ABORTED_BY_FAIL_FAST.",
           set: { A: ["cancelled", "ABORTED_BY_FAIL_FAST"], C: ["cancelled", "ABORTED_BY_FAIL_FAST"] } },
         { text: "Their inner scopes inherit the cancellation: unfinished orders end CANCELLED with CANCELLED_BY_PARENT_SCOPE, reached at the next checkpoint or interruptible block. A1 stays SUCCESS.",
           set: { A2: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"], A3: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"], C1: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"], C2: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"], C3: ["cancelled", "CANCELLED_BY_PARENT_SCOPE"] } },
         { text: "The outer termination() is FAILED, failedTaskResult() is element B, and reports.valuesOrThrow() throws the UncheckedIOException. Do not wrap a CancellationException in a business exception: it would read as a user-code failure.", set: {} }
       ],
       partial: [
-        { text: "Same tree, but each inner map declares joinPolicy(JoinPolicy.AWAIT_ALL) and the element reads results() instead of valuesOrThrow().", set: {} },
+        { text: "Same tree, but each inner batch declares joinPolicy(JoinPolicy.AWAIT_ALL) and the element reads results() instead of valuesOrThrow().", set: {} },
         { text: "Order B2 fails. Under AWAIT_ALL, B1 and B3 keep running and succeed.",
           set: { B2: ["failed", "USER_CODE_FAILURE"], B1: ["success", ""], B3: ["success", ""] } },
-        { text: "Element B folds each inner result, keeps the two prices it has, and returns a partial report: B ends SUCCESS and the outer map is not cancelled.",
+        { text: "Element B folds each inner result, keeps the two prices it has, and returns a partial report: B ends SUCCESS and the outer batch is not cancelled.",
           set: { B: ["success", ""] } },
         { text: "The other orders and elements finish normally. The outer termination() is SUCCESS.",
           set: { A2: ["success", ""], A3: ["success", ""], C1: ["success", ""], C2: ["success", ""], C3: ["success", ""], A: ["success", ""], C: ["success", ""] } }
       ],
       ok: [
-        { text: "The outer map runs three customers; each runs an inner map of orders.", set: {} },
-        { text: "Every inner map returns a frozen result; valuesOrThrow() returns its orders without blocking.",
+        { text: "The outer batch runs three customers; each runs an inner batch of orders.", set: {} },
+        { text: "Every inner batch returns a frozen result; valuesOrThrow() returns its orders without blocking.",
           set: { A2: ["success", ""], A3: ["success", ""], B1: ["success", ""], B2: ["success", ""], B3: ["success", ""], C1: ["success", ""], C2: ["success", ""], C3: ["success", ""] } },
         { text: "Every element builds its report and the outer termination() is SUCCESS.",
           set: { A: ["success", ""], B: ["success", ""], C: ["success", ""] } }
       ]
     };
     var CODE = {
-      fail: "TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {\n"
-        + "    List<Order> orders = dbPar.map(customer.orderIds(), this::loadOrder,\n"
-        + "            BatchOptions.inheritTimeout(\"orders\"))\n"
-        + "            .valuesOrThrow();                // unchecked: no try/catch\n"
-        + "    return Report.of(customer, orders);\n"
-        + "}, BatchOptions.timeout(\"reports\", Duration.ofSeconds(5)));",
-      partial: "TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {\n"
-        + "    TaskBatchResult<Order> inner = dbPar.map(customer.orderIds(), this::loadOrder,\n"
-        + "            BatchOptions.inheritTimeout(\"orders\").joinPolicy(JoinPolicy.AWAIT_ALL));\n"
-        + "    List<Order> found = new ArrayList<>();\n"
-        + "    for (ImmediateResult<Order> order : inner.results()) {\n"
-        + "        order.fold(value -> found.add(value), failure -> false, reason -> false);\n"
-        + "    }\n"
-        + "    return Report.partial(customer, found);\n"
-        + "}, BatchOptions.timeout(\"reports\", Duration.ofSeconds(5)));"
+      fail: "TaskBatchResult<Report> reports = cpuPar.batch(\"reports\", Duration.ofSeconds(5))\n"
+        + "        .map(customers, customer -> {\n"
+        + "            List<Order> orders = dbPar.batchInheriting(\"orders\")\n"
+        + "                    .map(customer.orderIds(), this::loadOrder)\n"
+        + "                    .runAll()\n"
+        + "                    .valuesOrThrow();\n"
+        + "            return Report.of(customer, orders);\n"
+        + "        })\n"
+        + "        .runAll();",
+      partial: "TaskBatchResult<Report> reports = cpuPar.batch(\"reports\", Duration.ofSeconds(5))\n"
+        + "        .map(customers, customer -> {\n"
+        + "            TaskBatchResult<Order> inner = dbPar.batchInheriting(\"orders\")\n"
+        + "                    .joinPolicy(JoinPolicy.AWAIT_ALL)\n"
+        + "                    .map(customer.orderIds(), this::loadOrder)\n"
+        + "                    .runAll();\n"
+        + "            List<Order> found = new ArrayList<>();\n"
+        + "            for (ImmediateResult<Order> order : inner.results()) {\n"
+        + "                order.fold(value -> found.add(value), failure -> false, reason -> false);\n"
+        + "            }\n"
+        + "            return Report.partial(customer, found);\n"
+        + "        })\n"
+        + "        .runAll();"
     };
     CODE.ok = CODE.fail;
     var step = 0;
@@ -1670,8 +1681,8 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       var choice = $("n-inner").value;
       var own = choice === "inherit" ? null : choice === "ten" ? 10000 : 2000;
       var effective = own === null ? remaining : Math.min(own, remaining);
-      $("n-deadline").textContent = "Outer timeout 5000 ms; the inner map starts at " + start + " ms, so the outer scope has "
-        + remaining + " ms left. " + (own === null ? "inheritTimeout uses that remaining budget" : "Its own " + own + " ms timeout is capped by it")
+      $("n-deadline").textContent = "Outer timeout 5000 ms; the inner batch starts at " + start + " ms, so the outer scope has "
+        + remaining + " ms left. " + (own === null ? "batchInheriting uses that remaining budget" : "Its own " + own + " ms timeout is capped by it")
         + ": the inner deadline is " + effective + " ms from its start" + (own !== null && own < remaining ? " (its own timeout is tighter)." : ".");
     }
     $("n-prev").addEventListener("click", function () { if (step > 0) { step--; render(); } });
@@ -1697,7 +1708,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
     var s, player;
     function create() {
       return { t: 0, timeout: +$("c-timeout").value, body: $("c-body").value, cancel: null, exitAt: null, returnedAt: null,
-        settledAt: null, callerInterrupted: false, result: null, log: ["t=0 ms  map(...) submits one element; the caller blocks"] };
+        settledAt: null, callerInterrupted: false, result: null, log: ["t=0 ms  runAll() submits one element and the caller waits"] };
     }
     function log(msg) { s.log.push("t=" + fmt(s.t) + "  " + msg); }
     function cancel(reason, why) {
@@ -1730,7 +1741,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       if (s.settledAt !== null) {
         if (s.exitAt <= s.t || s.t >= s.settledAt + GRACE) {
           s.returnedAt = s.t;
-          log("map returns" + (s.exitAt <= s.t ? "; executionExitConfirmed() = true" : " after closeGrace; executionExitConfirmed() = false")
+          log("runAll() returns" + (s.exitAt <= s.t ? "; executionExitConfirmed() = true" : " after closeGrace; executionExitConfirmed() = false")
             + (s.callerInterrupted ? "; the caller's interrupt flag is still set" : ""));
           return;
         }
@@ -1744,13 +1755,14 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       fillTable($("c-state"), [
         ["Element result", s.result ? frag(pill(s.result.split(" ")[0]), s.cancel ? " " + s.cancel : "") : "not settled"],
         ["Execution", running ? "running user code" : "exited at " + fmt(s.exitAt)],
-        ["Caller", s.returnedAt === null ? "waiting in map (interruption ignored)" : "returned at " + fmt(s.returnedAt)],
-        ["Caller interrupt flag", s.callerInterrupted ? "set: map does not cancel; the flag is restored on exit" : "clear"],
+        ["Caller", s.returnedAt === null ? "waiting in runAll() (interruption ignored)" : "returned at " + fmt(s.returnedAt)],
+        ["Caller interrupt flag", s.callerInterrupted ? "runAll() keeps waiting and restores the flag on exit" : "clear"],
         ["`executionExitConfirmed()`", s.returnedAt === null ? "n/a" : String(s.exitAt <= s.returnedAt)]
       ]);
       writeLog($("c-log"), s.log);
-      $("c-code").textContent = "par.map(items, item -> {\n" + BODIES[s.body].code.replace(/^/gm, "    ")
-        + "\n}, BatchOptions.timeout(\"score\", Duration.ofSeconds(" + (s.timeout / 10) + "))\n        .cancelOn(stop)\n        .closeGrace(Duration.ofSeconds(1)));";
+      $("c-code").textContent = "par.batch(\"score\", Duration.ofSeconds(" + (s.timeout / 10) + "))"
+        + "\n        .cancelOn(stop)\n        .closeGrace(Duration.ofSeconds(1))\n        .map(items, item -> {\n"
+        + BODIES[s.body].code.replace(/^/gm, "            ") + "\n        })\n        .runAll()\n        .orThrow();";
     }
     function reset() { if (player) { player.stop(); } s = create(); render(); }
     player = Player(function () { tick(); render(); }, $("c-play"), function () { return s.returnedAt !== null; });
@@ -1764,7 +1776,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
     $("c-interrupt").addEventListener("click", function () {
       if (s.returnedAt !== null) { log("the caller already returned"); render(); return; }
       s.callerInterrupted = true;
-      log("caller thread interrupted: map keeps waiting and nothing is cancelled (wire stop events into cancelOn)");
+      log("caller interrupted, runAll() keeps waiting (wire stop events into cancelOn)");
       render();
     });
     $("c-body").addEventListener("change", reset);
@@ -1859,7 +1871,7 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       return path;
     }
     function record(from, to) {
-      var label = (from === "top" ? "top-level caller" : "task on " + from) + " calls map onto " + to;
+      var label = (from === "top" ? "top-level caller" : "task on " + from) + " runs a batch on " + to;
       if (from === "top") { lines.push(label + ": no waiting pool, nothing recorded"); return; }
       var a = BY_ID[from], b = BY_ID[to];
       if (hasEdge(a, b)) { lines.push(label + ": wait " + setName(a) + " → " + setName(b) + " already recorded"); return; }
@@ -1958,8 +1970,8 @@ public List&lt;@Nullable T&gt; valuesOrThrow()
       var queueType = handoff ? "SynchronousQueue<>()" : "ArrayBlockingQueue<>(" + CAPACITY + ")";
       $("q-code").textContent = "ThreadPoolExecutor pool = new ThreadPoolExecutor(\n        2, " + max + ", 60L, TimeUnit.SECONDS,\n        new " + queueType + ",\n        new ThreadPoolExecutor." + handler + "());\n"
         + "ParRuntime runtime = ParRuntime.builder()\n        .register(ParId.of(\"cpu\"), pool)\n        .build();\n"
-        + "TaskBatchResult<Score> scores = runtime.par(ParId.of(\"cpu\")).map(\n        records, this::score,\n        BatchOptions.timeout(\"score\", Duration.ofSeconds(5))"
-        + (awaitAll ? "\n                .joinPolicy(JoinPolicy.AWAIT_ALL)" : "") + ");";
+        + "TaskBatchResult<Score> scores = runtime.par(ParId.of(\"cpu\"))\n        .batch(\"score\", Duration.ofSeconds(5))"
+        + (awaitAll ? "\n        .joinPolicy(JoinPolicy.AWAIT_ALL)" : "") + "\n        .map(records, this::score)\n        .runAll();";
       if (handler === "DiscardPolicy" || handler === "DiscardOldestPolicy") {
         $("q-summary").textContent = "ParRuntime.Builder.build() throws IllegalArgumentException: " + handler
           + " would drop a task without running it or throwing, so its future would never complete. Nothing is submitted.";

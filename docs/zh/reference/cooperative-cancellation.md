@@ -1,6 +1,6 @@
 # 协作式取消（Cooperative Cancellation） <a id="_1"></a>
 
-取消结果落定时，任务代码可能仍在运行。`Par.map` 等所有结果确定，尝试有界清理后冻结结果。
+取消结果落定时，任务代码可能仍在运行。批次的 `runAll()` 等所有结果确定，尝试有界清理后冻结结果。
 用 `unexitedExecutions()` 查看尚未确认退出的直接任务。
 
 ## `Par` 如何取消任务 <a id="_2"></a><a id="_3"></a>
@@ -58,18 +58,21 @@ for (int i = 0; i < items.size(); i++) {
 ## 在 catch 块中保留取消
 
 ```java
-global.par(ParId.of("myExecutor")).map(items, item -> {
-    try {
-        return riskyOperation(item);
-    } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("interrupted while loading item", e);
-    } catch (IOException e) {
-        Checkpoints.propagateCancellation(e);
-        log.error("failed", e);
-        return defaultValue;
-    }
-}, options);
+global.par(ParId.of("myExecutor")).batch(options)
+        .map(items, item -> {
+            try {
+                return riskyOperation(item);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted while loading item", e);
+            } catch (IOException e) {
+                Checkpoints.propagateCancellation(e);
+                log.error("failed", e);
+                return defaultValue;
+            }
+        })
+        .runAll()
+        .orThrow();
 ```
 
 本例只降级可恢复的 I/O 失败，取消异常直接越过 catch。`propagateCancellation` 重新抛出取消异常
@@ -149,21 +152,21 @@ scope 未取消时被中断的 `Checkpoints` 阻塞适配器抛出同一类型�
 | `CANCELLED_BY_PARENT_SCOPE` | 外层作用域因其他原因取消嵌套工作 |
 | `CANCELLED_BY_CALLER` | 调用方取消了作用域，例如 [`cancelOn` 来源](../user-guide.md#request-cancellation)以任意方式完成并率先触发取消。成员被直接取消时自身也报告此原因 |
 | `CANCELLED_BY_MEMBER` | 组按声明顺序指明第一个被直接取消的成员，例如接管了已取消 future 的成员 |
-| `QUORUM_REACHED` | `Par.raceK` 已凑够 k 个成功，未完成的候选被取消，竞速仍然成功 |
+| `QUORUM_REACHED` | `raceK(k)` 已凑够 k 个成功，未完成的候选被取消，竞速仍然成功 |
 
-请求取消、超时和父作用域取消以先提交的为准。`map` 和任务组优先报告已记录的失败。
+请求取消、超时和父作用域取消以先提交的为准。普通批次和任务组优先报告已记录的失败。
 [竞速](../user-guide.md#race-k)有自己的判定规则。
 单项归因读 [`ImmediateResult.termination()`](../user-guide.md#task-future-attribution)。
-中断等待 `map` 或 `runAll` 的调用线程不会取消执行，等待结束恢复中断标志。
+中断等待 `runAll()` 或 `raceK(k)` 的调用线程不会取消执行，等待结束恢复中断标志。
 `asFuture().cancel(...)` 始终返回 false。
 
-## 嵌套 `map` 中的取消传播 <a id="_7"></a>
+## 嵌套调用 `runAll()` 时的取消传播 <a id="_7"></a><a id="map"></a><a id="嵌套-map-中的取消传播"></a>
 
 ```text
-外层 Par.map(["A", "B", "C"])
-  ├── A → 内层 Par.map([1, 2, 3])
+外层批次 ["A", "B", "C"]
+  ├── A → 内层批次 [1, 2, 3]
   ├── B → 抛出异常
-  └── C → 内层 Par.map([4, 5, 6])
+  └── C → 内层批次 [4, 5, 6]
 ```
 
 默认 `FAIL_FAST` 下，若 B 先失败，外层批次报告 B 的失败。还在运行的 A、C 记为

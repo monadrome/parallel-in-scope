@@ -11,14 +11,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 基础示例：演示 Par.map() 的基本用法
+ * 批次声明和执行的基础示例
  *
  * <p>这个示例展示了如何使用 parallel-in-scope 进行并行数据处理：
  *
  * <ul>
  *   <li>创建并配置 Par 实例
  *   <li>使用 BatchOptions 设置并行度
- *   <li>使用 Par.map() 并行处理集合
+ *   <li>使用 batch、map 和 runAll 并行处理集合
  *   <li>获取和处理结果
  * </ul>
  */
@@ -26,7 +26,7 @@ public class BasicParDemo {
 
     public static void main(String[] args) throws Exception {
         System.out.println("=== BasicParDemo ===");
-        System.out.println("演示 Par.map() 基本用法\n");
+        System.out.println("演示如何声明和执行批次\n");
 
         // 1. 创建线程池
         ExecutorService pool = Executors.newFixedThreadPool(4);
