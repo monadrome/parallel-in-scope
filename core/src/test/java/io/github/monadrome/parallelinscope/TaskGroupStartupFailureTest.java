@@ -29,6 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Failed admission preserves the startup failure, runs no tasks and drains all prepared work. */
@@ -163,9 +164,15 @@ class TaskGroupStartupFailureTest {
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
     }
 
+    enum Registration {
+        ACCEPT,
+        REJECT_FIRST,
+        RETAIN_THEN_THROW
+    }
+
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void failedStartupTracksPendingSourcesAndContinuesAfterListenerFailure(boolean listenerFails) throws Exception {
+    @EnumSource(Registration.class)
+    void failedStartupTracksPendingSourcesAndContinuesAfterListenerFailure(Registration registration) throws Exception {
         RefusingFuture signal = new RefusingFuture();
         AssertionError cleanup = new AssertionError("listener registration failed");
         SettableFuture<Integer> pending = SettableFuture.create();
@@ -177,10 +184,16 @@ class TaskGroupStartupFailureTest {
                 return false;
             }
 
+            private boolean first = true;
+
             @Override
             public void addListener(Runnable listener, Executor executor) {
+                if (first && registration == Registration.REJECT_FIRST) {
+                    first = false;
+                    throw cleanup;
+                }
                 super.addListener(listener, executor);
-                if (listenerFails) {
+                if (registration == Registration.RETAIN_THEN_THROW) {
                     throw cleanup;
                 }
             }
@@ -193,7 +206,7 @@ class TaskGroupStartupFailureTest {
                         .adopt(TaskKey.named("next"), next)
                         .runAll())
                 .isSameAs(signal.failure);
-        if (listenerFails) {
+        if (registration != Registration.ACCEPT) {
             assertThat(signal.failure.getSuppressed()).containsExactly(cleanup);
         } else {
             assertThat(signal.failure.getSuppressed()).isEmpty();

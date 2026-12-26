@@ -119,7 +119,14 @@ final class AdoptedSource {
         // The mirror propagates cancellation once, including when startup already cancelled it.
         mirror.cancel(true);
         if (record != null) {
-            releaseWhenSettled(record::exited);
+            try {
+                releaseWhenSettled(record::exited);
+            } catch (Throwable failure) {
+                // As in connect(), give a still-pending source one exit-only retry. Either
+                // registration may have retained the callback. Only one can release the slot.
+                ParRuntime.cleanupAfterFailure(failure, () -> releaseWhenSettled(record::exited));
+                throw failure;
+            }
         }
     }
 
