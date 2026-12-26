@@ -221,17 +221,33 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
         {
-          "find": ".whileOpen(() -> raceWhileOpen(k, mapping), ScopeExit::finishUndelivered)\n                .finish(timing);",
-          "replace": ".whileOpen(() -> raceWhileOpen(k, mapping).finish(timing));"
+          "find": ".whileOpen(() -> raceWhileOpen(k, mapping), ScopeExit::finishUndelivered)\n                .finish(runtime, timing);",
+          "replace": ".whileOpen(() -> raceWhileOpen(k, mapping).finish(runtime, timing));"
         },
         {
-          "find": ".whileOpen(\n                        () -> combineWhileOpen(mapping, combinePar, combiner), ScopeExit::finishUndelivered)\n                .finish(timing);",
-          "replace": ".whileOpen(() -> combineWhileOpen(mapping, combinePar, combiner).finish(timing));"
+          "find": ".whileOpen(\n                        () -> combineWhileOpen(mapping, combinePar, combiner), ScopeExit::finishUndelivered)\n                .finish(runtime, timing);",
+          "replace": ".whileOpen(() -> combineWhileOpen(mapping, combinePar, combiner).finish(runtime, timing));"
         }
       ],
       "tests": "ScopeLifecycleTest#admissionEndsBeforeLogicalWaiting",
       "expect": "failure",
       "note": "Leave a worker inside user code and require the admission to drain while the run is still pending. Close the runtime and then release the worker to exercise the prepared combine."
+    },
+    {
+      "id": "revoke-before-cleanup-warning",
+      "protocol": "Synchronous exit",
+      "claim": "The terminal caller revokes owned inputs before even scheduling a cleanup warning. A missing observation can exhaust cleanup after execution exit.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeExit.java",
+      "mutations": [
+        {
+          "find": "            bindings.close();\n            if (cleanup != null && cleanup.timedOut() && runtime != null) {\n                runtime.warnCleanupTimeout(name, cleanup.exited, cleanup.published);\n            }",
+          "replace": "            if (cleanup != null && cleanup.timedOut() && runtime != null) {\n                runtime.warnCleanupTimeout(name, cleanup.exited, cleanup.published);\n            }\n            bindings.close();"
+        }
+      ],
+      "tests": "TaskBatchObservationBarrierTest#missingTerminalPublicationWarnsAfterRevocation",
+      "expect": "failure",
+      "note": "An announcements executor records the lifetime at enqueue while publication of the terminal snapshot is gated."
     },
     {
       "id": "runtime-admission-vs-close",

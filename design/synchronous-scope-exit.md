@@ -28,7 +28,11 @@ on what callers can infer from that data.
    per task. Include only available final observations. Never invent times, backfill
    missing entries or poll after return. `executionExitConfirmed()` reflects whether
    `unexitedExecutions()` is empty at the exit check. It can be true even if a snapshot
-   was unavailable. The contract requires a warning when cleanup runs out of time.
+   was unavailable. When either cleanup wait runs out of time, the terminal
+   MUST request one best-effort warning after binding revocation. Record
+   the scope name and both wait outcomes. A final snapshot may show that
+   execution exited in the meantime. Rechecking the task or treating an
+   empty map as proof of timely cleanup would lose that distinction.
    [Runtime tracking](task-group-lifecycle.md#runtime-quiescence) continues after return.
 
 For a group or batch with [binding revocation](task-group-lifecycle.md#scope-inputs)
@@ -49,10 +53,12 @@ If service shutdown fails after settlement but before the caller receives a run
 handle, the admission path owns cleanup. Both exceptional paths preserve the
 first failure, suppress distinct cleanup failures and warn on budget exhaustion.
 No result is available to communicate unfinished executions in these paths.
-Use the wait outcomes to decide whether to warn. A later exit cannot erase a
-timeout. Capture the outstanding execution counts before handing the message
-to the runtime's best-effort announcements executor. A logging handler must
-not delay revocation or the caller's return.
+In these paths capture outstanding execution counts for the warning. For
+both normal and exceptional return, use the
+[announcements executor](task-group-api-and-options.md#logging) only after
+revocation. Even scheduling a diagnostic can invoke application code when
+a new thread inherits thread locals. Never wait for a handler or retry via
+the caller if delivery fails.
 
 `ScopeExit` owns this sequence on the submitting thread. The coordinator
 provides the logical wait, the observations to check and the function that

@@ -110,7 +110,8 @@ public final class Par {
     <T, R> TaskBatchResult<R> runBatch(BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
         TaskBatchResult<R> result = this.<T, R>submitBatch(mapping.elements, mapping.function, mapping.options)
-                .finishWithTiming(timing);
+                .exit()
+                .finish(runtime, timing);
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.BATCH)
@@ -125,7 +126,7 @@ public final class Par {
         ScopeTiming timing = runtime.startTiming();
         BatchCombinedResult<R, C> result = runtime.whileOpen(
                         () -> combineWhileOpen(mapping, combinePar, combiner), ScopeExit::finishUndelivered)
-                .finish(timing);
+                .finish(runtime, timing);
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
@@ -167,7 +168,7 @@ public final class Par {
     <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
         BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, mapping), ScopeExit::finishUndelivered)
-                .finish(timing);
+                .finish(runtime, timing);
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.RACE)

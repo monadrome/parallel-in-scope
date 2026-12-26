@@ -218,15 +218,11 @@ final class TaskGroup<R> implements AutoCloseable {
      * @return the frozen result
      */
     TaskGroupResult<R> finish() {
-        return finishWithTiming(null);
+        return exit().finish(null);
     }
 
     /** Finishes the group on the submitting thread after the admission has been released. */
-    TaskGroupResult<R> finishWithTiming(@Nullable ScopeTiming timing) {
-        return exit().finish(timing);
-    }
-
-    private ScopeExit<TaskGroupReport, TaskGroupResult<R>> exit() {
+    ScopeExit<TaskGroupReport, TaskGroupResult<R>> exit() {
         return new ScopeExit<>(
                 groupName,
                 groupToken,
