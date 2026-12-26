@@ -335,6 +335,19 @@ Values are shared by reference. Keep resources alive until executions exit, even
 Bindings do not change deadlines, cancellation or TTL. An unrelated executor does not capture them.
 Avoid caching options or contexts that hold request values.
 
+A `CompletableFuture` callback may run on the same thread under a different task.
+Suppose task A registers `thenApply` and task B completes the future. If B runs the callback
+inline, `TRACE.get()` reads B's trace. If the future was already complete, A may run it
+immediately and see A's trace. To use A's trace in both cases, save just that binding
+when A calls `tag`. Reading the snapshot leaves the active task unchanged.
+
+```java
+CompletableFuture<String> tag(CompletableFuture<String> source) {
+    ScopeContext registered = ScopeContext.current().select(TRACE);
+    return source.thenApply(value -> registered.get(TRACE) + "/" + value);
+}
+```
+
 ## Integration recipes
 
 ### MDC (SLF4J) <a id="mdc"></a>

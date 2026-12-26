@@ -26,6 +26,11 @@
 
 ### Changed
 
+- `TaskOptions` now holds application inputs by reference. Its methods still return
+  immutable options, but bound values can be mutable. The Error Prone `@Immutable`
+  annotation was removed. Downstream classes annotated with `@Immutable` that store
+  `TaskOptions` may need to change to pass that check.
+
 - Contributor documentation now groups contracts and trade-offs by
   [topic](design/AGENTS.md). The standalone ADR files have been retired.
   Use the [old record lookup](design/decision-log.md#former-records) to

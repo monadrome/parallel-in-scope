@@ -328,6 +328,18 @@ TaskGroupResult<String> result = runtime.group("checkout", Duration.ofSeconds(3)
 值按引用共享。任务即使被取消，也要等实际使用者退出后再释放资源。
 绑定不影响截止时间、取消或 TTL，外部执行器不会自动捕获它们。避免缓存持有请求值的选项和快照。
 
+即使全程在同一线程上，`CompletableFuture` 的回调也可能读到另一个任务的输入。
+假设 A 注册 `thenApply`，B 完成 future。如果回调在 B 内直接执行，`TRACE.get()` 读到 B 的链路号。
+如果注册时 future 已经完成，回调可能立即在 A 内执行，读到 A 的链路号。
+要让两种情况都读到 A 的链路号，可以在 A 调用 `tag` 时只保存这一项。读取快照不会改变当前任务的绑定。
+
+```java
+CompletableFuture<String> tag(CompletableFuture<String> source) {
+    ScopeContext registered = ScopeContext.current().select(TRACE);
+    return source.thenApply(value -> registered.get(TRACE) + "/" + value);
+}
+```
+
 ## Java 应用集成 <a id="integration-recipes"></a>
 
 ### 与 MDC（SLF4J）协作 <a id="mdc"></a>
