@@ -5,12 +5,27 @@
 Ten workers were waiting for their own children, all queued behind
 those same workers. No thread appeared as `BLOCKED`.
 
-## The central API: `Par.map`
+## Declaring a batch with `Par.batch` <a id="the-central-api-parmap"></a>
 
 Before parallelizing a loop, decide who waits, for how long, and who stops the work.
-`Par.map` puts those decisions in one scope. By default the first failure cancels
-unfinished siblings. `AWAIT_ALL` lets them finish independently. Both policies preserve
-failures and respect deadlines and parent cancellation.
+Here the caller gives 100 requests five seconds and allows up to ten at a time
+on the I/O pool. The example uses [the development API](../user-guide.md#batch).
+
+```java
+TaskBatchResult<String> replies = io.batch("fetch", Duration.ofSeconds(5))
+        .parallelism(10)
+        .map(urls, this::fetch)
+        .runAll();
+```
+
+`map` declares the work. A single terminal call starts the clock, captures context and
+waits for the outcome. The same declaration can end in `runAll()`, add a final report with
+`combine` before `runAll()`, or ask for the first *k* successes with `raceK(k)`.
+This lets the caller choose the result before any request leaves the process.
+
+By default the first failure in `runAll()` cancels unfinished siblings. `AWAIT_ALL`
+lets them finish independently. Both policies preserve failures and respect deadlines
+and parent cancellation.
 
 ## Prepare, bind, then submit
 

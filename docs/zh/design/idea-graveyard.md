@@ -14,10 +14,10 @@
 - `IGNORE`、`COLLECT` 或 `PARTIAL` 状态重复了单项 `TaskTermination`，也会削弱 `orThrow()`。
 - 开放策略或用户谓词需要暴露或复制内部取消状态机，并在收敛线程上跑用户代码。
   自定义取消条件可用 `AWAIT_ALL` 配合 `cancelOn(signal)`，归因为 `CANCELLED_BY_CALLER`。
-- 前 k 个成功需要单独返回赢家，见 [`Par.raceK`](../user-guide.md#race-k)。
+- 前 k 个成功需要单独返回赢家，见 [`raceK(k)`](../user-guide.md#race-k)。
 - 成员可选标记与 `GroupValues` 中合法的成功值 null 冲突。降级前用 `Checkpoints.checkpoint()`
   检查取消，避免宽泛的 `catch` 吞掉中断或取消。返回降级值算成功，业务自行统计。
-- 运行时默认策略会悄悄改变已有 `map` 调用的含义，所以每个作用域单独选择。
+- 运行时默认策略会悄悄改变已有批次的行为，所以每个作用域单独选择。
 
 ### 重试（Retry）
 
@@ -28,11 +28,13 @@
 
 ### 批次元素的独立 deadline
 
-`map` 的元素共享批次预算，逐项计时会增加定时器。单次 I/O 可另设客户端超时。
+映射的所有元素共享批次预算，逐项计时会增加定时器。单次 I/O 可另设客户端超时。
 
 ```java
-httpPar.map(urls, url -> httpClient.fetch(url, Duration.ofSeconds(2)),
-        BatchOptions.timeout("fetch", Duration.ofSeconds(5)));
+httpPar.batch("fetch", Duration.ofSeconds(5))
+        .map(urls, url -> httpClient.fetch(url, Duration.ofSeconds(2)))
+        .runAll()
+        .orThrow();
 ```
 
 需要给成员或汇合单独分配预算时，用任务组的 `TaskOptions.timeout(Duration)`。
@@ -40,12 +42,12 @@ httpPar.map(urls, url -> httpClient.fetch(url, Duration.ofSeconds(2)),
 
 ### 无 deadline 工厂（`unbounded()`）
 
-`map` 和 `runAll` 的同步等待不会因调用方中断而取消，调用方也拿不到运行句柄。
+`runAll()` 和 `raceK(k)` 的同步等待不会因调用方中断而取消，调用方也拿不到运行句柄。
 顶层若没有截止时间，一个不响应中断的任务可能让调用线程一直等下去。
 限定为显式超时或继承预算能让漏写预算在编译期暴露，`unbounded()` 会削弱这层保护。
 
-长任务可以设宽松的运维上界，例如 `BatchOptions.timeout("nightly-rebuild", Duration.ofHours(6))`。
-每个作用域的定时器在结果确定后移除。嵌套调用用 `inheritTimeout(...)`。
+长任务可以设宽松的运维上界，例如 `par.batch("nightly-rebuild", Duration.ofHours(6))`。
+每个作用域的定时器在结果确定后移除。嵌套批次用 `par.batchInheriting(name)`。
 `ChronoUnit.FOREVER.getDuration()` 也会解析为有限时间，默认清理等待却可能长得近乎无限。
 取消后无需等待执行退出时设 `closeGrace(Duration.ZERO)`。
 
@@ -61,14 +63,14 @@ httpPar.map(urls, url -> httpClient.fetch(url, Duration.ofSeconds(2)),
 
 ### 任务编排 / 链式组合（thenApply, thenCompose, exceptionally...）
 
-`map` 和任务组管理并发、上下文、取消和结果。全成功后的一次汇合可用 `combine`。
+批次和任务组管理并发、上下文、取消和结果。全成功后的一次汇合可用 `combine`。
 再引入 Future 链和通用依赖图会重复 Guava `Futures.transform`、`CompletableFuture`
 或 [cffu](https://github.com/foldright/cffu) 的编排、变换和恢复能力。需要这些能力时，
 在应用边界把整个批次作为一个步骤。
 
 ### 内置受检异常映射接口（ThrowingFunction）
 
-`Par.map` 接收 JDK `Function`，其 `apply` 不能声明受检异常。
+`BatchStart.map` 接收 JDK `Function`，其 `apply` 不能声明受检异常。
 内核已经把任务包装成 `Callable`，更改签名不会改善取消、截止时间或失败归因。
 替换 `Function` 会破坏二进制兼容和持有 `Function` 变量的调用点，
 新增同名重载又会让隐式类型的 lambda 产生二义性。
@@ -86,7 +88,7 @@ Guava `ListenableFuture.addListener` 要求显式指定执行器，`thenApplyAsy
 
 ### Streaming / Reactive 输入（Flux, Stream, Iterator）
 
-`map` 接收有限的 `Collection`。准备阶段按输入数限制窗口、创建全部执行 future 并绑定取消，
+`map` 接收有限的 `Collection`。调用 `runAll()` 或 `raceK(k)` 时，库按输入快照的大小限制窗口、创建全部执行 future 并绑定取消，
 提交和最终统计都依赖这份有序快照。惰性输入和响应式背压另有自己的需求和取消协议。
 有限流先用 `stream.collect(Collectors.toList())` 收集，持续输入交给 Reactor 等流式框架。
 
@@ -99,8 +101,11 @@ Guava `ListenableFuture.addListener` 要求显式指定执行器，`thenApplyAsy
 独立采样，在每个批次开始前传入新上限。
 
 ```java
-BatchOptions options = BatchOptions.timeout("fetch", Duration.ofSeconds(30))
-        .parallelism(adaptiveLimiter.currentLimit());
+httpPar.batch("fetch", Duration.ofSeconds(30))
+        .parallelism(adaptiveLimiter.currentLimit())
+        .map(urls, this::fetch)
+        .runAll()
+        .orThrow();
 ```
 
 ### 任务优先级（Intra-Batch Priority）
@@ -129,7 +134,7 @@ BatchOptions options = BatchOptions.timeout("fetch", Duration.ofSeconds(30))
 
 ### 任务进度上报（Progress Reporting）
 
-`map` 和 `runAll` 返回时只提供冻结的终态，进度流需要另一个线程旁观。
+`runAll()` 和 `raceK(k)` 返回时只提供冻结的终态，进度流需要另一个线程旁观。
 进度上报需要区分最新快照、事件流和活性证据，
 还要规定观察者线程、订阅、回放、缓冲与合并、背压以及重试次数的含义。
 

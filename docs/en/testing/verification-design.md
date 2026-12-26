@@ -36,7 +36,7 @@ separate when you read a trace.
 
 There is no universal ordering between result settlement and execution exit. In
 particular, cancellation can settle a result while the body is still running.
-`Par.map` attempts bounded cleanup. Its frozen `unexitedExecutions()` count tells you how
+A batch’s `runAll()` attempts bounded cleanup. Its frozen `unexitedExecutions()` count tells you how
 many direct executions still lacked confirmed exit at that point. The count cannot tell
 you whether a remote write committed. A retryable operation still needs an application
 strategy for duplicate effects.

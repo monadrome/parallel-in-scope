@@ -5,8 +5,8 @@
 | 需求 | 从这里开始 |
 |---|---|
 | 跑通第一次调用 | [快速上手](#quickstart) |
-| 对多个输入执行同一操作 | [`map`](#batch) → [限制提交](#submission-window) → [处理部分失败](#join-policy) |
-| 在同一截止时间内将整批结果汇总为一个值 | [`mapAndCombine`](#batch-combine) |
+| 对多个输入执行同一操作 | [`batch` → `map` → `runAll`](#batch) → [限制提交](#submission-window) → [处理部分失败](#join-policy) |
+| 在同一截止时间内将整批结果汇总为一个值 | [`combine` → `runAll`](#batch-combine) |
 | 从多个副本中取得最先成功的 *k* 个响应 | [`raceK`](#race-k) |
 | 执行返回类型不同的操作 | [`ParRuntime.group`](#task-group)或[收养已有的 future](#adopted-futures) |
 | 处理超时 | [读取结果](#task-future-attribution) → [确认退出](#cleanup) → [编写测试](testing/testing-your-code.md) |
@@ -15,18 +15,23 @@
 
 ## 5 分钟快速上手 <a id="quickstart"></a>
 
-在 Java 8 及以上的 Maven 项目中，将稳定版依赖放入 `<dependencies>`。
+本例使用 **0.7.0-SNAPSHOT**。如果从 Maven Central 安装了稳定版，请看
+[0.6.0 快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md)。
+
+试用当前源码时，先用 JDK 25 和 Maven 3.9.x 在仓库根目录执行
+`mvn install -DskipTests -Dmaven.javadoc.skip=true`，再把本地安装的库加入
+Java 8 及以上应用的 `<dependencies>`。
 
 ```xml
 <dependency>
   <groupId>io.github.monadrome</groupId>
   <artifactId>parallel-in-scope</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0-SNAPSHOT</version>
 </dependency>
 ```
 
-在 `main` 中运行以下代码。[含 import 的完整程序](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/README.zh-CN.md#快速示例)
-还会在输出前加上成功标记。
+导入 `io.github.monadrome.parallelinscope.*`、`java.time.Duration`、`java.util.Arrays`
+和 `java.util.concurrent.*`，在 `main` 中运行以下代码。
 
 ```java
 ExecutorService pool = Executors.newFixedThreadPool(4);
@@ -35,9 +40,11 @@ ParRuntime runtime = ParRuntime.builder()
     .defaultPar(ParId.of("io"))
     .build();
 try {
-    TaskBatchResult<Integer> result = runtime.defaultPar().map(
-        Arrays.asList(1, 2, 3, 4), n -> n * n,
-        BatchOptions.timeout("squares", Duration.ofSeconds(5)).parallelism(2));
+    TaskBatchResult<Integer> result = runtime.defaultPar()
+        .batch("squares", Duration.ofSeconds(5))
+        .parallelism(2)
+        .map(Arrays.asList(1, 2, 3, 4), n -> n * n)
+        .runAll();
     System.out.println(result.valuesOrThrow());
 } finally {
     runtime.close();
@@ -45,24 +52,17 @@ try {
 }
 ```
 
-预期输出为 `[1, 4, 9, 16]`。最多同时有两个在途任务。`map` 等待结果确定，
+预期输出为 `[1, 4, 9, 16]`。最多同时有两个在途任务。`runAll()` 等待结果确定，
 `valuesOrThrow()` 按输入顺序读出值。首个失败会取消其余未完成任务。
 在映射函数里处理受检异常，例如将 `IOException` 包装为 `UncheckedIOException`。
 
-顶层批次必须指定超时。嵌套调用可以用 `BatchOptions.inheritTimeout("squares")` 继承外层截止时间。
+顶层批次必须指定超时。嵌套调用可以用 `par.batchInheriting("squares")` 继承外层截止时间。
 在应用中复用运行时，停机时再关闭。
 
 要同时加载用户和账户等不同数据，见[一次性任务组](#task-group)。
 [交互演示](https://monadrome.github.io/parallel-in-scope/interactive-demo.html)（英文）可观察失败、超时和滑动窗口如何相互影响。
 
-以下示例面向开发版。重载、默认值和异常以所用版本的 Javadoc 为准。下文的 API 链接指向开发版源码。
-
-## 先声明再运行批次
-
-从 0.7.0-SNAPSHOT 起，`par.batch("prices", timeout).parallelism(8).map(ids, this::price).runAll()`
-在终结调用时才复制输入、解析继承的上下文、启动计时并提交任务。整个声明链在同一线程上使用一次。
-`batchInheriting("prices")` 继承执行时所在任务的截止时间。
-在 `map` 后选择 `runAll()`、`raceK(k)` 或 `combine(combinePar, combiner).runAll()`。汇合共享批次截止时间和取消信号。竞速不能使用 `AWAIT_ALL`。
+重载、默认值和异常以所用版本的 Javadoc 为准。下文的 API 链接指向开发版源码。
 
 ## 用 `ParRuntime` 绑定执行器 <a id="build-the-execution-topology"></a>
 
@@ -79,49 +79,77 @@ Par httpPar = global.par(ParId.of("http"));
 Par databasePar = global.par(ParId.of("database"));
 ```
 
-## 用 `map` 执行批次 <a id="batch"></a>
+## 用 `Par.batch` 声明批次 <a id="batch"></a><a id="map"></a><a id="用-map-执行批次"></a>
 
-如果缺一个结果就无法继续，用 `valuesOrThrow()`。报价页可以展示部分结果，因此要保留每一项的状态。
+在负责映射的 `Par` 上声明批次。用 `par.batch(name, timeout)` 指定超时，
+或用 `par.batchInheriting(name)` 继承外层任务的截止时间。
+要复用不可变的 [BatchOptions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchOptions.java)，
+每次执行都用 `par.batch(options)` 新建批次。
+
+1. 在 `BatchStart` 上按需设置 `parallelism`、`joinPolicy`、`closeGrace`、`cancelOn`，
+   用 `context` 或 `where` 绑定[作用域输入](#scope-inputs)。这些设置都要在 `map` 之前完成。
+2. 调用 `map(inputs, function)` 声明映射，得到 `MappedBatch<R>`。
+3. 用 `runAll()` 取按输入排列的结果，或用 [`raceK(k)`](#race-k) 取最先成功的 *k* 项。
+   要在全部成功后[汇总](#batch-combine)，就在映射后调用 `combine(combinePar, combiner)`。
+   返回的 `CombinedBatch<R, C>` 只能用 `runAll()` 执行。
+
+**只有 `runAll()` 和 `raceK(k)` 才启动执行。** 此前 `map` 只保存集合引用，
+不读取大小，也不遍历元素。执行前对集合的修改会反映在结果中。调用这两个终结方法时，
+批次才开始计时，确定当前父任务和继承的输入，复制[输入快照](#nullability)，
+并在提交任务前捕获 TTL、建立取消关联。
+
+整条调用链只能在创建它的线程上使用一次。请接着使用每一步返回的对象。
+调用 `map` 后起始阶段失效，调用 `combine` 后映射阶段失效。
+有效的终结调用会消耗整条声明，即使准入失败（例如没有外层截止时间可继承）也无法重用。
+跨线程调用或使用已失效的阶段会抛出 `IllegalStateException`。
+声明时就会检查映射函数和汇总函数是否为 null，以及汇总用的 `Par` 是否来自同一运行时。
 
 ### `parallelism` 与滑动窗口 <a id="submission-window"></a><a id="submission-window#_1"></a>
 
-100 个输入设置 `parallelism(8)`，最多有八项已提交但尚未完成，排队也占名额。完成一项才补一项。十个并发批次可能同时提交 80 项，保护下游还需共享限额。参见 [BatchOptions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchOptions.java)。
+100 个输入设置 `parallelism(8)`，最多有八项已提交但尚未完成，排队也占名额。完成一项才补一项。十个并发批次可能同时提交 80 项，保护下游还需共享限额。
 
 ### 用 `AWAIT_ALL` 等待每个元素 <a id="join-policy"></a>
 
 ```java
-TaskBatchResult<Quote> quotes = quotePar.map(
-        skus, this::quote,
-        BatchOptions.timeout("quotes", Duration.ofSeconds(5))
-                .parallelism(8)
-                .joinPolicy(JoinPolicy.AWAIT_ALL));
+TaskBatchResult<Quote> quotes = quotePar.batch("quotes", Duration.ofSeconds(5))
+        .parallelism(8)
+        .joinPolicy(JoinPolicy.AWAIT_ALL)
+        .map(skus, this::quote)
+        .runAll();
 Map<TaskTermination.Kind, Integer> counts = quotes.terminationKindCounts();
 ```
 
-按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。映射函数失败后，`AWAIT_ALL` 会继续提交。若线程池拒绝提交，批次会停止提交。部分任务可能已被取消，重试前请逐项检查结果。截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
+如果缺一个结果就无法继续，用 `valuesOrThrow()`。报价页可以展示部分结果，因此按输入顺序读取 `quotes.results()`。默认情况下，失败会取消其余未完成项。映射函数失败后，`AWAIT_ALL` 会继续提交。若线程池拒绝提交，批次会停止提交。部分任务可能已被取消，重试前请逐项检查结果。截止时间和外部取消仍然有效。如果捕获所有异常并返回兜底值，失败就会被记成成功。
 
 ### 取前 k 个成功 <a id="race-k"></a>
 
 任意两个副本成功即可时，用竞速。第二个成功结果会触发取消其余未完成的任务。只要还可能凑齐两个成功结果，单个副本失败也能继续。
 
 ```java
-BatchRaceResult<Reply> race = replicaPar.raceK(
-        2, replicas, this::readReplica,
-        BatchOptions.timeout("read", Duration.ofMillis(200)));
-List<Reply> replies = race.winnerValuesOrThrow();   // 恰好两个，按被接受的顺序
+BatchRaceResult<Reply> race = replicaPar.batch("read", Duration.ofMillis(200))
+        .map(replicas, this::readReplica)
+        .raceK(2);
+List<Reply> replies = race.winnerValuesOrThrow();   // 恰好两个
 ```
 
-成功时 `winnerValuesOrThrow()` 按接纳顺序恰好返回两个值。`results()` 按输入排序，可能包含取消生效前额外完成的成功项。成功返回 null 也算一次。参见 [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java)。
+只需一个响应时用 `raceK(1)`。竞速自行决定何时结束。
+指定了 `JoinPolicy.AWAIT_ALL` 或 `k < 1` 时，`raceK(k)` 抛出 `IllegalArgumentException`，
+仍可在该映射阶段调用 `runAll()`。若执行时复制到的候选项少于 `k` 个，
+准入会抛出同一异常，此时批次已被消耗。
 
-### 用 `mapAndCombine` 汇总批次 <a id="batch-combine"></a>
+成功时 `winnerValuesOrThrow()` 按接纳顺序返回胜出的值。`results()` 按输入排序，可能包含取消生效前额外完成的成功项。成功返回 null 也算一次。参见 [BatchRaceResult](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchRaceResult.java)。
 
-非空批次需要在同一截止时间内完成汇总时，用 [Par.mapAndCombine](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java)。只有每一项都成功才会执行汇总。
+### 用 `combine` 汇总批次 <a id="batch-combine"></a><a id="mapandcombine"></a><a id="用-mapandcombine-汇总批次"></a>
+
+对非空批次，在 `runAll()` 前用 `combine` 声明汇总。只有每一项都成功，汇总函数才会收到
+按输入顺序排列的值。映射、排队和生成报表共用同一个截止时间。
 
 ```java
-BatchCombinedResult<Price, Report> run = ioPar.mapAndCombine(
-        ids, this::loadPrice,
-        BatchOptions.timeout("prices", Duration.ofSeconds(3)).parallelism(8),
-        cpuPar, this::buildReport);
+BatchCombinedResult<Price, Report> run = ioPar.batch("prices", Duration.ofSeconds(3))
+        .parallelism(8)
+        .map(ids, this::loadPrice)
+        .combine(cpuPar, this::buildReport)
+        .runAll();
 TaskBatchResult<Price> elements = run.batchResult();
 Report report = run.terminalValueOrThrow();
 ```
@@ -185,9 +213,16 @@ TaskGroupResult<Page> result = global
 
 ### 区分 null 和失败 <a id="nullability"></a>
 
-[Par.map](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/Par.java) 校验通过后，输入集合为 null 或空集合都无需执行。元素不能为 null，但映射函数**可以成功返回 null**。核心包用 JSpecify `@NullMarked` 默认声明非空，`@Nullable` 标记例外。注解供静态工具使用，不增加运行时检查。
+终结调用会浅复制输入集合，复制耗时计入超时预算。若并发集合在准入时发生变化，
+批次大小和提交窗口上限由快照中的实际元素数决定。元素为 null 会在任何任务执行前抛出
+`NullPointerException`。映射函数**可以成功返回 null**。
 
-如果并发集合在批次接收输入时发生变化，实际复制到的元素数量决定可并行执行的任务数上限。复制耗时计入超时预算。若快照为空，`map` 成功返回空结果，不会监听 `cancelOn`，而 `mapAndCombine` 和 `raceK` 会拒绝该输入。`raceK` 还要求快照中至少有 `k` 个候选项。
+输入集合为 null 视同空集合。快照为空且其他校验通过时，普通批次的 `runAll()`
+成功返回空结果，不监听 `cancelOn`。带汇总的 `runAll()` 和 `raceK(k)`
+会抛出 `IllegalArgumentException`。竞速要求快照中至少有 `k` 个候选项。
+
+核心包用 JSpecify `@NullMarked` 默认声明非空，`@Nullable` 标记例外。
+注解供静态工具使用，不增加运行时检查。
 
 用 [ImmediateResult.fold](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ImmediateResult.java) 分别处理成功、失败和取消。仅看异常类型可能误判，例如任务主动抛出的 `CancellationException` 可能是业务失败。
 
@@ -216,7 +251,7 @@ Quote quote = quotes.results().get(i).fold(
 
 ## 中断与清理 <a id="cleanup"></a>
 
-`map` 和 `runAll` 等待期间即使调用线程被中断也会继续等待，返回时恢复中断标志。直接执行器或 `CallerRunsPolicy` 内联执行任务时会恢复进入任务前的标志，可能丢失执行期间收到的中断。要停止作用域，请用[取消信号](#request-cancellation)。阻塞提交、内联执行或缓慢清理都可能超过截止时间。
+`runAll()` 和 `raceK(k)` 等待期间即使调用线程被中断也会继续等待，返回时恢复中断标志。直接执行器或 `CallerRunsPolicy` 内联执行任务时会恢复进入任务前的标志，可能丢失执行期间收到的中断。要停止作用域，请用[取消信号](#request-cancellation)。阻塞提交、内联执行或缓慢清理都可能超过截止时间。
 
 **超时后可以释放连接吗？** 要等所有使用者都退出。`executionExitConfirmed()` 只记录返回时已知的直接执行退出情况，包括 `finally`。嵌套任务可能比父任务活得更久，嵌套调用和收养的生产者要单独确认。任务私有资源在任务内关闭。
 
@@ -256,22 +291,26 @@ if (global.awaitQuiescence(Duration.ofSeconds(30))) {
 ```java
 SettableFuture<Void> disconnect = SettableFuture.create();
 onClientDisconnect(() -> disconnect.set(null));
-TaskBatchResult<Price> prices = par.map(
-        skus,
-        this::fetchPrice,
-        BatchOptions.timeout("prices", Duration.ofSeconds(3)).cancelOn(disconnect));
+TaskBatchResult<Price> prices = par.batch("prices", Duration.ofSeconds(3))
+        .cancelOn(disconnect)
+        .map(skus, this::fetchPrice)
+        .runAll();
 ```
 
-信号以**任何方式完成**都会请求取消整个作用域，包括汇总。如果只希望断连触发取消，给每个请求单独建一个信号。任务组要在首个成员前设置 `cancelOn`。
+信号以**任何方式完成**都会请求取消整个作用域，包括汇总。如果只希望断连触发取消，给每个请求单独建一个信号。批次要在 `map` 前设置 `cancelOn`，任务组要在首个成员前设置。
 
-### 在任务中读取嵌套 `map` 的结果 <a id="nested-reads"></a>
+### 在任务中读取嵌套批次的 `runAll()` 结果 <a id="nested-reads"></a><a id="map_1"></a><a id="在任务中读取嵌套-map-的结果"></a>
 
 ```java
-TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
-    List<Order> orders = dbPar.map(customer.orderIds(), this::loadOrder, BatchOptions.inheritTimeout("orders"))
-            .valuesOrThrow();
-    return Report.of(customer, orders);
-}, BatchOptions.timeout("reports", Duration.ofSeconds(5)));
+TaskBatchResult<Report> reports = cpuPar.batch("reports", Duration.ofSeconds(5))
+        .map(customers, customer -> {
+            List<Order> orders = dbPar.batchInheriting("orders")
+                    .map(customer.orderIds(), this::loadOrder)
+                    .runAll()
+                    .valuesOrThrow();
+            return Report.of(customer, orders);
+        })
+        .runAll();
 ```
 
 让内层异常自然传播。外层仍在运行时，内层取消在外层可能算作失败。若允许部分成功，请[逐项处理结果](#task-future-attribution)。
@@ -291,16 +330,18 @@ TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
 ## 给作用域绑定输入 <a id="scope-inputs"></a>
 
 从 0.7.0-SNAPSHOT 起，用同一个键声明和读取输入。下例的所有窗口共享一个租户。
-`raceK` 和 `mapAndCombine` 的汇合也能读取批次绑定。
+竞速的候选任务和批次的汇总函数也能读取这些绑定。
 
 ```java
 static final ScopeLocal<String> TENANT = ScopeLocal.create();
 static final ScopeLocal<String> TRACE = ScopeLocal.create();
 
 TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
-    return par.map(ids, id -> TENANT.get() + "/" + id,
-            BatchOptions.timeout("accounts", Duration.ofSeconds(3))
-                    .where(TENANT, tenant).parallelism(8));
+    return par.batch("accounts", Duration.ofSeconds(3))
+            .where(TENANT, tenant)
+            .parallelism(8)
+            .map(ids, id -> TENANT.get() + "/" + id)
+            .runAll();
 }
 ```
 
@@ -393,8 +434,9 @@ public final class MdcBridge {
 ```java
 TaskBatchResult<Account> batch = MdcBridge.withFields(
         Collections.singletonMap("traceId", traceId),
-        () -> httpPar.map(accountIds, id -> MdcBridge.inExecution(() -> fetchAccount(id)),
-                BatchOptions.timeout("accounts", Duration.ofSeconds(3))));
+        () -> httpPar.batch("accounts", Duration.ofSeconds(3))
+                .map(accountIds, id -> MdcBridge.inExecution(() -> fetchAccount(id)))
+                .runAll());
 ```
 
 如果过滤器已设置相同 TTL，执行时只用 `inExecution` 即可。库管理的任务无需 TTL agent。

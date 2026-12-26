@@ -98,8 +98,8 @@
 <header>
   <h1>parallel-in-scope 架构与数据链路</h1>
   <p class="lead">
-    本页用图说明一次 <code>Par.map</code> / <code>Par.mapAndCombine</code> / 组 <code>runAll()</code>
-    调用内部经过哪些链路：拓扑、执行、取消、中断边界、调度、检测和上下文。
+    本页以 <code>0.7.0-SNAPSHOT</code> 为例，说明批次和任务组调用 <code>runAll()</code>
+    或批次调用 <code>raceK(k)</code> 时，库如何调度任务、传递取消和上下文、记录执行器依赖。
     API 用法请读 <a href="parallel-in-scope-user-guide.html">可视化使用指南</a> 和
     <a href="../user-guide/">用户指南</a>；设计取舍见 <a href="../design/philosophy/">设计哲学</a>。
   </p>
@@ -197,7 +197,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
     <defs>
       <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0,0 L10,5 L0,10 z"/></marker>
     </defs>
-    <g data-step="0"><rect class="api" x="10" y="20" width="128" height="64" rx="8"/><text class="title" x="74" y="46" text-anchor="middle">1 准入</text><text class="small" x="74" y="66" text-anchor="middle">校验参数和 runtime</text></g>
+    <g data-step="0"><rect class="api" x="10" y="20" width="128" height="64" rx="8"/><text class="title" x="74" y="46" text-anchor="middle">1 准入</text><text class="small" x="74" y="66" text-anchor="middle">检查运行时和输入</text></g>
     <g data-step="1"><rect class="int" x="160" y="20" width="128" height="64" rx="8"/><text class="title" x="224" y="46" text-anchor="middle">2 准备并绑定</text><text class="small" x="224" y="66" text-anchor="middle">全部单元，先于提交</text></g>
     <g data-step="2"><rect class="int" x="310" y="20" width="128" height="64" rx="8"/><text class="title" x="374" y="46" text-anchor="middle">3 滑动窗口提交</text><text class="small" x="374" y="66" text-anchor="middle">parallelism 个在途</text></g>
     <g data-step="3"><rect class="app" x="460" y="20" width="128" height="64" rx="8"/><text class="title" x="524" y="46" text-anchor="middle">4 执行器</text><text class="small" x="524" y="66" text-anchor="middle">队列 / 线程 / 拒绝策略</text></g>
@@ -221,9 +221,10 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
   </svg>
   <div class="step-text" id="exec-text" aria-live="polite"></div>
   <ol id="exec-list">
-    <li><strong>准入</strong>：校验名字、超时、<code>parallelism</code> 等参数；runtime 已关闭时抛出
-      <code>IllegalStateException</code>；null 元素在任何任务运行前被拒绝；超时总是显式给出
-      （<code>BatchOptions.timeout(String, Duration)</code> 或 <code>inheritTimeout(String)</code>）。</li>
+    <li><strong>准入</strong>　批次在声明时通过 <code>par.batch(name, timeout)</code> 或
+      <code>par.batchInheriting(name)</code> 选择超时，在 <code>map</code> 前设置并发上限。
+      调用 <code>runAll()</code> 或 <code>raceK(k)</code> 才开始计时、读取当前上下文并复制输入。
+      运行时已关闭会抛出 <code>IllegalStateException</code>，null 元素在任何任务运行前被拒绝。</li>
     <li><strong>准备并绑定</strong>：每个元素、成员和 combine 都先准备好（捕获 TTL 快照，见第 7 节），
       作用域的取消状态（<span class="internal">内部实现：CancellationToken</span>）在构造时接上父作用域，
       期限取自身与父作用域的较小值；<code>cancelOn</code> 在准备之后、绑定之前注册；
@@ -293,7 +294,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
     <text x="640" y="120" text-anchor="middle">先到者胜：只有一个来源</text>
     <text x="640" y="140" text-anchor="middle">提交成功，后到者不改状态</text>
     <text x="640" y="180" text-anchor="middle">向下传给子作用域</text>
-    <text x="640" y="200" text-anchor="middle">（嵌套 map / runAll）</text>
+    <text x="640" y="200" text-anchor="middle">（嵌套批次或任务组）</text>
     <text x="640" y="240" text-anchor="middle">归因在任务落定时读取</text>
     <text x="640" y="260" text-anchor="middle">之后不再改变</text>
 
@@ -311,8 +312,8 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
     <path class="edge" d="M495,373 L518,373" marker-end="url(#arr3)"/>
   </svg>
   <p>
-    取消是语义，中断是机制。每个作用域（批量、组、<code>mapAndCombine</code> 的 combine）
-    有自己的取消状态，挂在父作用域下面，形成一棵树。五种来源都只是向这个状态提交一个原因，
+    取消是语义，中断是机制。批次、任务组和批次的汇总任务都
+    有自己的取消状态，挂在父作用域下面，形成一棵树。图中的五种来源都向这个状态提交一个原因，
     第一个提交的胜出，原因映射到公开的 <code>CancellationReason.Kind</code>。
     调用线程被中断和 <code>runtime.close()</code> 都<strong>不是</strong>取消来源；
     业务代码自己抛出的 <code>TimeoutException</code> 或 <code>CancellationException</code>
@@ -339,7 +340,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
     <text class="title" x="10" y="30">调用线程</text>
     <line class="lane" x1="120" y1="52" x2="750" y2="52"/>
     <rect class="api" x="130" y="34" width="440" height="36" rx="6"/>
-    <text x="350" y="57" text-anchor="middle">map / runAll：不响应中断地等待结果和清理</text>
+    <text x="350" y="57" text-anchor="middle">runAll() / raceK(k) 等待结果和清理，忽略中断</text>
     <path class="edge-warn" d="M300,10 L300,32" marker-end="url(#arr4w)"/>
     <text class="small" x="306" y="20">外部中断：被忽略，不取消执行</text>
     <rect class="app" x="590" y="34" width="160" height="36" rx="6"/>
@@ -371,7 +372,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
     <text class="small" x="450" y="275" text-anchor="middle">内部实现：ExecutionPhaseHintFuture 的取消中断投递握手</text>
   </svg>
   <ul>
-    <li><strong>调用线程</strong>：<code>Par.map</code>、<code>Par.mapAndCombine</code> 和 <code>runAll()</code>
+    <li><strong>调用线程</strong>：<code>runAll()</code> 和 <code>raceK(k)</code>
       不声明 <code>InterruptedException</code>，等待期间（包括有界清理）忽略中断，返回时恢复标志。
       中断调用线程不会取消执行；要让外部事件取消执行，把它接到 <code>cancelOn</code>。
       已带中断标志进入的调用照常运行，若该中断意味着"停止"，调用前自己检查。
@@ -476,7 +477,7 @@ Par io = runtime.par(ParId.of("io"));</code></pre>
     <path class="edge" d="M430,170 L468,185" marker-end="url(#arr6)"/>
   </svg>
   <p>
-    池 A 上的任务嵌套调用 map、mapAndCombine、raceK 或 runAll() 选用池 B，准入时就记录 A → B。
+    池 A 上的任务嵌套调用 <code>runAll()</code> 或 <code>raceK(k)</code> 选用池 B，准入时就记录 A → B。
     顶层调用、组成员关系和汇总的数据流不会产生边。执行器是否能排队不影响记录。
   </p>
   <p>

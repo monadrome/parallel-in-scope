@@ -42,7 +42,7 @@ try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
 }
 ```
 
-嵌套调用 `map`、`mapAndCombine`、`raceK` 或 `runAll` 时，运行时在准入时记录依赖。
+嵌套调用 `runAll()` 或 `raceK(k)` 时，运行时在准入时记录依赖。
 每条边从调用任务绑定的执行器指向选定的执行器，包括汇总任务和收养的 future 声明的生产方。
 顶层调用、成员向汇总任务传递数据都不产生边。
 

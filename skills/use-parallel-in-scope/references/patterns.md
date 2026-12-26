@@ -16,34 +16,45 @@ The application owns `pool`. Do not close an injected pool or runtime at the end
 
 ## Map a collection <a id="batch"></a>
 
-Use `map` when a collection needs one operation per element. It blocks the calling thread. Choose a positive top-level timeout and size the window against the downstream budget. For example, given an existing `Par` and an unchecked lookup function:
+Use a batch for one operation per element. Choose a positive top-level timeout and size the window against the downstream budget. This 0.7.0 development example assumes an existing `Par` and an unchecked lookup function.
 
 ```java
-TaskBatchResult<Account> result = ioPar.map(ids, this::lookup,
-        BatchOptions.timeout("accounts", Duration.ofSeconds(3)).parallelism(8));
+TaskBatchResult<Account> result = ioPar.batch("accounts", Duration.ofSeconds(3))
+        .parallelism(8)
+        .map(ids, this::lookup)
+        .runAll();
 List<Account> accounts = result.valuesOrThrow();
 ```
 
-The window bounds running plus queued submissions for this batch. Ten concurrent requests can each open their own window. Keep a separate service-wide capacity limit if needed. Values follow input order. Use `mapAndCombine` for a batch followed by a scoped reduction if the resolved version supports the required overload.
+Build and execute each draft once on the same thread. The terminal call snapshots the inputs, inherits context, starts timing, submits work and blocks the caller. Reuse immutable options with `ioPar.batch(options)`.
+
+For a reduction under the same deadline, insert `.combine(combinePar, this::summarize)` before `.runAll()`. The reduction runs only if all elements succeed. Read the summary through `terminalValueOrThrow()` on the returned `BatchCombinedResult`.
+
+The window bounds running plus queued submissions for this batch. Ten concurrent requests can each open their own window. Keep a separate service-wide capacity limit if needed. Values follow input order.
+
+On 0.6.0 use `ioPar.map(ids, this::lookup, options)` or `ioPar.mapAndCombine(ids, this::lookup, options, combinePar, this::summarize)` directly.
 
 Read `docs/en/user-guide.md#submission-window` and `#batch-combine`. See `demo/src/test/java/demo/article/G6_BatchDbQueryTest.java` for database shards.
 
 ## Keep individual outcomes <a id="outcomes"></a>
 
-Default fail-fast cancels unfinished siblings on failure. If independent items must continue, use `.joinPolicy(JoinPolicy.AWAIT_ALL)` on the batch options and inspect `results()` in input order. Deadlines and external cancellation still apply. Examine each result's `termination()`. A null successful return, failure and cancellation are distinct. Don't catch all failures and return null. Handle checked exceptions at the application boundary and preserve their causes.
+Default fail-fast cancels unfinished siblings on failure. If independent items must continue, set `.joinPolicy(JoinPolicy.AWAIT_ALL)` before `.map(...)` (on `BatchOptions` for 0.6.0) and inspect `results()` in input order. Deadlines and external cancellation still apply. Examine each result's `termination()`. A null successful return, failure and cancellation are distinct. Don't catch all failures and return null. Handle checked exceptions at the application boundary and preserve their causes.
 
 Use `valuesOrThrow()` for an all-success value contract. For metrics read `terminationKindCounts()` even when execution snapshots are missing.
 See `docs/en/user-guide.md#join-policy`, `#task-future-attribution` and `docs/en/user-guide.md#nullability` (0.6.0 uses `docs/en/reference/nullability-annotations.md`).
 
 ## Accept interchangeable replies <a id="race"></a>
 
-Choose `raceK` for equivalent candidates such as read replicas. A race for one success differs from accepting the first completion, which might fail.
+Choose `raceK` for equivalent candidates such as read replicas. A race for one success differs from accepting the first completion, which might fail. On the 0.7.0 development line, `raceK(k)` executes the mapped batch.
 
 ```java
-BatchRaceResult<Reply> replies = ioPar.raceK(
-        2, replicas, this::read, BatchOptions.timeout("replicas", Duration.ofMillis(300)));
+BatchRaceResult<Reply> replies = ioPar.batch("replicas", Duration.ofMillis(300))
+        .map(replicas, this::read)
+        .raceK(2);
 List<Reply> accepted = replies.winnerValuesOrThrow();
 ```
+
+On 0.6.0 use `ioPar.raceK(2, replicas, this::read, options)` directly.
 
 Winners follow acceptance order. Validate k against the number of inputs. A race decides when k successes arrive or become impossible, unless cancellation wins first. Do not add `AWAIT_ALL`. A losing request may still execute. Avoid duplicate writes unless the business operation makes them safe. Two successes alone do not establish agreement between their values.
 

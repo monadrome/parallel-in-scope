@@ -139,7 +139,7 @@ public class G5_BatchHttpCallsTest {
         Thread.sleep(3000);
 
         assertThat(completedCount.get())
-                .as("Par.map() fail-fast: not all tasks completed")
+                .as("Batch fail-fast: not all tasks completed")
                 .isLessThan(services.size());
 
         String report = result.reportString();

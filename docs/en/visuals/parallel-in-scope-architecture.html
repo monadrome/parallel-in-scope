@@ -414,7 +414,7 @@
       <div class="note">
         <div class="kicker">02 / Public API</div>
         <h3>Batches, races &amp; groups</h3>
-        <p>Use <code>map</code> for a collection, <code>raceK</code> for the first k successes or <code>runAll</code> for typed tasks.</p>
+        <p>Call <code>runAll()</code> on a batch or group. On a mapped batch, use <code>raceK(k)</code> for the first k successes.</p>
       </div>
       <div class="note">
         <div class="kicker">03 / Scope</div>
@@ -452,9 +452,9 @@
       <figure class="drawing">
         <label class="zoom"><input type="checkbox"> Enlarge diagram</label>
         <div class="scroll" role="region" aria-label="Batch diagram" tabindex="0">
-          <svg class="chart" viewBox="0 0 560 570" role="img" aria-label="Par.map squares [1, 2, 3, 4] with two slots. Input 2 finishes first, making room for 3. Input 1 finishes next, making room for 4. The squares return in input order as [1, 4, 9, 16].">
+          <svg class="chart" viewBox="0 0 560 570" role="img" aria-label="A batch squares [1, 2, 3, 4] with two slots. Input 2 finishes first, making room for 3. Input 1 finishes next, making room for 4. The squares return in input order as [1, 4, 9, 16].">
             <rect class="box entry" x="100" y="24" width="360" height="82"/>
-            <text class="label inverted" x="280" y="58">Par.map</text>
+            <text class="label inverted" x="280" y="58">map(…) → runAll()</text>
             <text class="inverted" x="280" y="86">[1, 2, 3, 4]</text>
             <path class="path" d="M280 106v23H177v44"/>
             <path class="path" d="M280 129H383v44"/>
@@ -480,7 +480,7 @@
       <div class="note">
         <div class="kicker">01 / Inputs</div>
         <h3>One mapper</h3>
-        <p><code>Par.map</code> snapshots the inputs. Each position gets its own task and shares the batch deadline.</p>
+        <p>Declare inputs with <code>map</code>. <code>runAll()</code> snapshots them. All tasks share one deadline.</p>
       </div>
       <div class="note">
         <div class="kicker">02 / Preparation</div>
@@ -510,8 +510,8 @@
     </div>
     <aside>
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#signal"/></svg>
-      <p><b>One more step.</b> Use <code>mapAndCombine</code> to run a final computation under the same deadline if every element succeeds.</p>
-      <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/user-guide.md#submission-window">Batch guide <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#link"/></svg></a>
+      <p><b>One more step.</b> Add <code>combine</code> before <code>runAll()</code> to run a final computation under the same deadline if every element succeeds.</p>
+      <a href="https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/user-guide.md#batch">Batch guide <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#link"/></svg></a>
     </aside>
   </section>
 
@@ -525,7 +525,7 @@
         <div class="scroll" role="region" aria-label="Race diagram" tabindex="0">
           <svg class="chart" viewBox="0 0 560 570" role="img" aria-label="Replica B succeeds first, then A. Two accepted successes win the race. Quorum triggers cancellation of C. Winner indices are 1 and 0.">
             <rect class="box entry" x="100" y="24" width="360" height="82"/>
-            <text class="label inverted" x="280" y="58">Par.raceK</text>
+            <text class="label inverted" x="280" y="58">map(…) → raceK(k)</text>
             <text class="inverted" x="280" y="86">k = 2</text>
             <path class="path" d="M280 106v58"/>
             <path class="path" d="M280 133H109v31"/>

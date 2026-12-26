@@ -109,6 +109,6 @@ public class A3_LeanVsFatExceptionTest {
         long elapsed = System.currentTimeMillis() - start;
 
         assertThat(elapsed).isLessThan(10000);
-        System.out.println("Par.map 100 tasks with 200ms timeout: " + elapsed + " ms");
+        System.out.println("Batch of 100 tasks with 200ms timeout: " + elapsed + " ms");
     }
 }

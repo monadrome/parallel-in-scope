@@ -160,7 +160,7 @@ details p {margin:8px 0}
   <section class="panel chart">
     <div class="row"><h2>Execution timeline</h2><button class="primary" id="play">▶ Replay</button></div>
     <div class="legend"><span><i class="running"></i>Running</span><span><i class="queued"></i>Queued</span>
-      <span><i class="cleanup"></i>After cancellation</span><span><i class="back"></i>Map returns</span><span><i class="limit"></i>Deadline</span></div>
+      <span><i class="cleanup"></i>After cancellation</span><span><i class="back"></i>runAll() returns</span><span><i class="limit"></i>Deadline</span></div>
     <div class="plot">
       <div class="axis"><span>Service</span><div id="scale" class="scale"></div><span>State</span></div>
       <div id="lanes"></div><div class="guides" id="guides"></div>
@@ -177,7 +177,7 @@ details p {margin:8px 0}
     <div id="content"></div>
   </section>
   <details><summary>How this simulation works</summary>
-    <p>This deterministic browser model illustrates one possible schedule for Par.map. It runs no Java. All six inputs are ready at 0 ms. Parallelism limits outstanding submissions, including work in the executor’s FIFO queue. A free worker takes the oldest submission.</p>
+    <p>This deterministic browser model illustrates one possible schedule for a batch in 0.7.0-SNAPSHOT. It runs no Java. All six inputs are ready at 0 ms. Parallelism limits outstanding submissions, including work in the executor’s FIFO queue. A free worker takes the oldest submission.</p>
     <p>Service times in input order are 120, 260, 510, 300, 150 and 180 ms. Rejection happens at handoff. A deadline wins a tie with a completion. Otherwise simultaneous completions settle in input order before refill. Observation publication is immediate on exit.</p>
     <p>The colored dots mark results. Stripes show code still executing after its result was cancelled. The black line marks the caller’s return after bounded cleanup. Later exits cannot update the frozen result. Real schedules and exit observations vary.</p>
   </details>
@@ -262,7 +262,7 @@ function simulate(c) {
   for (const t of tasks.filter(t => t.exit > t.end)) {
     events.push({at:t.exit,message:t.name+' exited after cancellation.'});
   }
-  events.push({at:returned,message:'Map returned. '+(late.length ? 'Exit unconfirmed for '+late.map(t=>t.name).join(', ')+'.' : 'All exits confirmed.')});
+  events.push({at:returned,message:'runAll() returned. '+(late.length ? 'Exit unconfirmed for '+late.map(t=>t.name).join(', ')+'.' : 'All exits confirmed.')});
   events.sort((a,b) => a.at-b.at);
   return {tasks,events,finish,returned,late};
 }
@@ -303,7 +303,7 @@ function explanation(at) {
     return '<strong>'+(waiting ? 'Waiting for execution exit' : 'Batch in progress')+'</strong>'+
       events.filter(e=>e.at <= at).at(-1).message;
   }
-  const title = cause+' · Map returned at '+ms(returned);
+  const title = cause+' · runAll() returned at '+ms(returned);
   const status = late.length ? 'Still running at return — '+late.map(t => t.name+' (exits at '+ms(t.exit)+')').join(', ')+
     '. The frozen result reports unconfirmed exit.' :
     'All execution exits were confirmed at return.';
@@ -312,12 +312,12 @@ function explanation(at) {
 function javaSetup() {
   return `// Supply a Par registered with a ${config.workers}-worker pool.
 // The mapper and executor determine failures and cooperation.
-TaskBatchResult<Response> batch = par.map(
-    services, this::callService,
-    BatchOptions.timeout("services", Duration.ofMillis(${config.deadline}))
+TaskBatchResult<Response> batch = par.batch("services", Duration.ofMillis(${config.deadline}))
         .parallelism(${config.parallel})
         .joinPolicy(JoinPolicy.${config.join})
-        .closeGrace(Duration.ofMillis(${config.grace})));
+        .closeGrace(Duration.ofMillis(${config.grace}))
+        .map(services, this::callService)
+        .runAll();
 
 boolean exited = batch.executionExitConfirmed();`;
 }
@@ -331,7 +331,7 @@ function renderDetail(at) {
     content.innerHTML = trace.events.filter(e => e.at <= at).reverse().map(e =>
       '<div class="event"><time>'+ms(e.at)+'</time><span>'+e.message+'</span></div>').join('');
   } else if (at < trace.returned) {
-    content.textContent = 'The frozen result becomes available when map returns.';
+    content.textContent = 'The frozen result becomes available when runAll() returns.';
   } else {
     content.innerHTML = '<code>executionExitConfirmed() = '+!trace.late.length+'</code>'+
       trace.tasks.map(t => '<div class="event"><time>'+ms(t.end)+'</time><span>'+t.name+' · '+t.kind+

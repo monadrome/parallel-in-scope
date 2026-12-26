@@ -22,30 +22,34 @@ Parallel in Scope 还能跨线程传播 TransmittableThreadLocal 的值，报告
 
 ## 查询 100 个账户，并发上限为 8
 
-在 `runtime` 上注册默认线程池后，把账户 ID 列表和查询方法传给 `map`。
-下面的 100 个查询共用 3 秒的超时预算。
+本例使用 [**0.7.0-SNAPSHOT** 开发版](docs/zh/user-guide.md#quickstart)。
+使用 **0.6.0** 稳定版请看[可运行示例](#快速示例)。
+
+在 `runtime` 上注册默认线程池后，让 100 个账户查询共享 3 秒的超时预算。
 
 ```java
-TaskBatchResult<Account> batch = runtime.defaultPar().map(
-        accountIds, this::fetchAccount,
-        BatchOptions.timeout("accounts", Duration.ofSeconds(3)).parallelism(8));
+TaskBatchResult<Account> batch = runtime.defaultPar()
+        .batch("accounts", Duration.ofSeconds(3))
+        .parallelism(8)
+        .map(accountIds, this::fetchAccount)
+        .runAll();
 
 List<Account> accounts = batch.valuesOrThrow();
 ```
 
 - **限制提交数量。** 已提交但尚未完成的查询最多有 8 个，排队中的也算。
   每完成一个就能再提交一个。不限制并发度时，整批任务都可能一次性提交到线程池。
-- **按输入顺序返回。** `map` 会阻塞等待结果。即使最后一个查询最先完成，
+- **按输入顺序返回。** `map` 声明查询，`runAll()` 启动批次并等待结果。即使最后一个查询最先完成，
   整批成功时 `valuesOrThrow()` 仍按传入 ID 的顺序返回账户。
 - **失败时取消。** 默认情况下，一旦有查询失败，库就会取消其余未完成的查询，包括尚未提交的查询。
-  如果希望某个查询失败后其他查询继续执行，请使用
-  [`JoinPolicy.AWAIT_ALL`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#join-policy)，再通过 `batch.results()` 查看每项结果。
+  如果希望某个查询失败后其他查询继续执行，请在 `map` 前设置
+  [`.joinPolicy(JoinPolicy.AWAIT_ALL)`](docs/zh/user-guide.md#join-policy)，再通过 `batch.results()` 查看每项结果。
 
 ## 安装
 
 <a id="环境要求"></a>
 
-Java 8 及以上。Maven 和 Gradle 会自动引入 Guava 和 Alibaba TransmittableThreadLocal（TTL）。
+稳定版 **0.6.0** 需要 Java 8 及以上版本。Maven 和 Gradle 会自动引入 Guava 和 Alibaba TransmittableThreadLocal（TTL）。
 如果应用尚未配置兼容的日志实现，请参阅 [SLF4J 2.x 日志配置](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/reference/diagnostics.md#library-logging)。
 
 **Maven** · 将以下依赖加入 `<dependencies>`。
@@ -66,8 +70,9 @@ implementation("io.github.monadrome:parallel-in-scope:0.6.0")
 
 ## 快速示例
 
-下面的 Java 8 程序计算四个数的平方，同时最多有两个任务在执行或排队。
+下面的程序使用 Maven Central 上的 **0.6.0** 稳定版，计算四个数的平方，同时最多有两个任务在执行或排队。
 将代码保存到项目中的 `QuickStart.java`，运行 `main` 即可。
+[开发版快速上手](docs/zh/user-guide.md#quickstart)展示了如何用 `runAll()` 完成同样的计算。
 
 <details>
 <summary>展开完整程序，包含 import 和线程池配置</summary>
@@ -129,15 +134,15 @@ public final class QuickStart {
 
 ## 文档
 
-| 需求 | 用法 |
+| 需求 | 开发版用法（0.7.0-SNAPSHOT） |
 | --- | --- |
-| 对集合中的每个元素执行相同的操作 | [`map`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#batch) |
-| 在同一截止时间内将整批结果汇总为一个值 | [`mapAndCombine`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#batch-combine) |
-| 从多个副本中取得最先成功的 *k* 个响应 | [`raceK`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#race-k) |
-| 同时查询用户和账户，再合并结果 | [`ParRuntime.group`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#task-group) |
-| 注册线程池并指定默认线程池 | [`ParRuntime`](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md#build-the-execution-topology) |
+| 对集合中的每个元素执行相同的操作 | [`batch(...).map(...).runAll()`](docs/zh/user-guide.md#batch) |
+| 在同一截止时间内将整批结果汇总为一个值 | [`map(...).combine(...).runAll()`](docs/zh/user-guide.md#batch-combine) |
+| 从多个副本中取得最先成功的 *k* 个响应 | [`map(...).raceK(k)`](docs/zh/user-guide.md#race-k) |
+| 同时查询用户和账户，再合并结果 | [`ParRuntime.group`](docs/zh/user-guide.md#task-group) |
+| 注册线程池并指定默认线程池 | [`ParRuntime`](docs/zh/user-guide.md#build-the-execution-topology) |
 
-[5 分钟快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md) · [使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md) ·
+**0.6.0** · [5 分钟快速上手](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/quickstart.md) · [使用指南](https://github.com/monadrome/parallel-in-scope/blob/v0.6.0/docs/zh/user-guide.md) ·
 [可运行示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/demo) · [Resilience4j、Sentinel 和 Spring 集成示例](https://github.com/monadrome/parallel-in-scope/tree/v0.6.0/integrations)
 
 [参与贡献](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)

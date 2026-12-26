@@ -1,6 +1,6 @@
 # Cooperative Cancellation <a id="why-cooperative-cancellation"></a>
 
-Cancellation settles a result before the code necessarily stops. `Par.map` waits for
+Cancellation settles a result before the code necessarily stops. A batch’s `runAll()` waits for
 all results and attempts bounded cleanup. Check `unexitedExecutions()` for direct
 executions whose exit was still unconfirmed when the result froze.
 
@@ -62,18 +62,21 @@ left, the explicit `TimeoutException` is an application failure.
 ## Do not swallow cancellation
 
 ```java
-global.par(ParId.of("myExecutor")).map(items, item -> {
-    try {
-        return riskyOperation(item);
-    } catch (InterruptedException ex) {
-        Thread.currentThread().interrupt();
-        throw new IllegalStateException("interrupted while loading item", ex);
-    } catch (IOException ex) {
-        Checkpoints.propagateCancellation(ex);
-        log.error("failed", ex);
-        return defaultValue;
-    }
-}, options);
+global.par(ParId.of("myExecutor")).batch(options)
+        .map(items, item -> {
+            try {
+                return riskyOperation(item);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted while loading item", ex);
+            } catch (IOException ex) {
+                Checkpoints.propagateCancellation(ex);
+                log.error("failed", ex);
+                return defaultValue;
+            }
+        })
+        .runAll()
+        .orThrow();
 ```
 
 This example degrades recoverable I/O failures only; cancellation exceptions escape the catch clauses.
@@ -166,21 +169,21 @@ termination is a user-code failure: an interrupt alone does not say who sent it.
 | `CANCELLED_BY_PARENT_SCOPE` | An enclosing scope cancelled nested work for another reason. |
 | `CANCELLED_BY_CALLER` | The caller cancelled the scope, for example when a [`cancelOn` source](../user-guide.md#request-cancellation) completed in any way and won cancellation. A member reports this for direct cancellation. |
 | `CANCELLED_BY_MEMBER` | The group names the first directly cancelled member in declaration order, for example one that adopted an already-cancelled future. |
-| `QUORUM_REACHED` | `Par.raceK` accepted `k` successes. The race succeeds and unfinished candidates are cancelled. |
+| `QUORUM_REACHED` | `raceK(k)` accepted `k` successes. The race succeeds and unfinished candidates are cancelled. |
 
 Among request, deadline and parent cancellations, the first to commit wins. A recorded failure
-takes priority in `map` and groups. [Races](../user-guide.md#race-k) have their own rules.
+takes priority in ordinary batches and groups. [Races](../user-guide.md#race-k) have their own rules.
 Read [`ImmediateResult.termination()`](../user-guide.md#task-future-attribution) for each task.
-Interrupting a caller waiting in `map` or `runAll` leaves the work running. The wait restores
+Interrupting a caller waiting in `runAll()` or `raceK(k)` leaves the work running. The wait restores
 the flag on exit. `asFuture().cancel(...)` always returns false.
 
 ## Nested scope cancellation propagation
 
 ```text
-Outer Par.map(["A", "B", "C"])
-  ├── A → inner Par.map([1, 2, 3])
+Outer batch ["A", "B", "C"]
+  ├── A → inner batch [1, 2, 3]
   ├── B → throws
-  └── C → inner Par.map([4, 5, 6])
+  └── C → inner batch [4, 5, 6]
 ```
 
 If B fails first under `FAIL_FAST`, the outer batch reports B's failure. Still-running
