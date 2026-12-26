@@ -54,8 +54,14 @@ timeout. Capture the outstanding execution counts before handing the message
 to the runtime's best-effort announcements executor. A logging handler must
 not delay revocation or the caller's return.
 
-In a group, `TaskGroup.finishWithTiming` ends cleanup timing before calling
-`freezeResults`. Assembly counts toward total elapsed time. A final observation can
+`ScopeExit` owns this sequence on the submitting thread. The coordinator
+provides the logical wait, the observations to check and the function that
+freezes the result. A failed handoff uses the same bounded cleanup and
+binding revocation without waiting for an unavailable decision or building
+a result. Keep internal cancellation on `close()` and interruptible exit
+queries separate. Neither has the synchronous caller's wait semantics.
+
+Cleanup timing ends before freezing. Assembly counts toward total elapsed time. A final observation can
 arrive while the result is being built, so each observation is sampled where it is
 used. The unfinished execution count is a separate snapshot.
 

@@ -92,7 +92,7 @@ admission point of the [executor dependency graph](task-graph.md#admission-point
   work, so it cannot interrupt a loser ahead of the child tokens; ordinary batches keep the
   losing deadline's cascade.
 - **Scope termination.** The all-success derivation of an ordinary batch would read the
-  cancelled losers as a cancelled scope. `TaskBatch.finishRace` waits for the race to complete,
+  cancelled losers as a cancelled scope. `TaskBatch.awaitRace` waits for the race to complete,
   then derives the race's termination from the committed token state and the race's deciding
   miss. The wait is needed because an element's settle pin can release the freezing thread
   before the race listener on that pin has run; once every element has settled, the race is

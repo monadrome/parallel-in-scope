@@ -127,101 +127,97 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** Shutdown failed after settlement. Wait only for cleanup, with no result to assemble. */
     void finishUndelivered(ParRuntime runtime) {
-        runtime.finishUndelivered(
-                results.isEmpty() ? "" : results.get(0).taskName(), bindingLifetime, executionExit, () -> {
-                    long start = System.nanoTime();
-                    return awaitBarriers(ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token), start);
-                });
+        exit().finishUndelivered(runtime);
     }
 
-    /** Also measures the existing cleanup wait when requested by the public caller. */
     TaskBatchResult<T> finishWithTiming(@Nullable ScopeTiming timing) {
-        try {
-            awaitElementsAndSubmission();
-            return ScopeTiming.frozen(timing, awaitBarriersAndFreeze(timing, null));
-        } finally {
-            bindingLifetime.close();
-        }
+        return exit().finish(timing);
     }
 
-    /**
-     * Waits out the execution-exit and observation barriers within one close-grace budget that
-     * starts now, including any terminal observation, then freezes the element results.
-     */
-    private TaskBatchResult<T> awaitBarriersAndFreeze(@Nullable ScopeTiming timing, @Nullable Task<?> terminal) {
-        long start = System.nanoTime();
-        long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token);
-        boolean complete = awaitBarriers(budget, start);
-        if (terminal != null) {
-            complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
-                    terminal.observationView(), budget, start, "terminal observation signal");
-        }
-        if (timing != null) {
-            timing.cleanupFinished(start);
-        }
-        return freezeResults(!complete);
+    private String batchName() {
+        return results.isEmpty() ? "" : results.get(0).taskName();
     }
 
-    /**
-     * The {@link #finish()} of a batch carrying a terminal combine: additionally waits out the
-     * combine's future and observation before freezing, and returns the combine's own result and
-     * observation next to the element batch. The combine's execution slot is part of the shared tracker,
-     * so the execution-exit barrier already covers it.
-     */
+    private <D, R> ScopeExit<D, R> onExit(
+            Supplier<D> outcome, ScopeExit.Observations observations, ScopeExit.Freeze<D, R> freeze) {
+        return new ScopeExit<>(
+                batchName(), token, closeGrace, executionExit, bindingLifetime, outcome, observations, freeze);
+    }
+
+    private ScopeExit<TaskBatch<T>, TaskBatchResult<T>> exit() {
+        return onExit(this::awaitElementsAndSubmission, this::awaitObservations, TaskBatch::freezeResults);
+    }
+
+    /** The combine has a slot in the same tracker and its own final observation. */
     <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal) {
         return finishCombined(terminal, null);
     }
 
-    /** Includes the terminal observation in the same cleanup interval. */
     <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {
-        try {
-            awaitElementsAndSubmission();
-            awaitAttribution(terminal);
-            TaskBatchResult<T> frozen = awaitBarriersAndFreeze(timing, terminal);
-            ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, terminationAtSettle(terminal));
-            TaskExitObservation<C> terminalObservation = null;
-            ListenableFuture<TaskExitObservation<C>> observation = terminal.observationView();
-            if (observation.isDone()) {
-                try {
-                    terminalObservation = TaskExitObservation.withResult(
-                            Verify.verifyNotNull(Futures.getDone(observation)), terminalResult);
-                } catch (ExecutionException impossible) {
-                    throw new AssertionError("terminal observation cannot fail", impossible);
-                }
-            }
-            return ScopeTiming.frozen(timing, BatchCombinedResult.of(frozen, terminalResult, terminalObservation));
-        } finally {
-            bindingLifetime.close();
-        }
+        return combinedExit(terminal).finish(timing);
     }
 
-    /**
-     * The {@link #finish()} of a {@link MappedBatch#raceK} batch: the same waits, then the race's own scope
-     * termination instead of the all-success rule.
-     */
+    private <C> ScopeExit<Task<C>, BatchCombinedResult<T, C>> combinedExit(Task<C> terminal) {
+        return onExit(
+                () -> {
+                    awaitElementsAndSubmission();
+                    awaitAttribution(terminal);
+                    return terminal;
+                },
+                (budget, start) -> {
+                    boolean complete = awaitObservations(budget, start);
+                    complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
+                            terminal.observationView(), budget, start, "terminal observation signal");
+                    return complete;
+                },
+                this::freezeCombined);
+    }
+
+    private <C> BatchCombinedResult<T, C> freezeCombined(Task<C> terminal, boolean cleanupTimedOut) {
+        TaskBatchResult<T> frozen = freezeResults(cleanupTimedOut);
+        ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, terminationAtSettle(terminal));
+        TaskExitObservation<C> terminalObservation = null;
+        ListenableFuture<TaskExitObservation<C>> observation = terminal.observationView();
+        if (observation.isDone()) {
+            try {
+                terminalObservation = TaskExitObservation.withResult(
+                        Verify.verifyNotNull(Futures.getDone(observation)), terminalResult);
+            } catch (ExecutionException impossible) {
+                throw new AssertionError("terminal observation cannot fail", impossible);
+            }
+        }
+        return BatchCombinedResult.of(frozen, terminalResult, terminalObservation);
+    }
+
+    /** A race uses its own scope termination after every element has settled. */
     BatchRaceResult<T> finishRace(QuorumRace race) {
         return finishRace(race, null);
     }
 
-    /** Measures cleanup after the race decision and all element attributions have settled. */
-    @SuppressWarnings("EmptyCatch")
     BatchRaceResult<T> finishRace(QuorumRace race, @Nullable ScopeTiming timing) {
+        return raceExit(race).finish(timing);
+    }
+
+    private ScopeExit<QuorumRace, BatchRaceResult<T>> raceExit(QuorumRace race) {
+        return onExit(() -> awaitRace(race), this::awaitObservations, this::freezeRace);
+    }
+
+    private QuorumRace awaitRace(QuorumRace race) {
+        awaitElementsAndSubmission();
+        /* An element's settle pin wakes this thread before the race listener on that pin has run,
+         * so the token may still be RUNNING here. The race completes only after its deciding
+         * thread ran the token commit, and every element has settled, so this wait is short. */
         try {
-            awaitElementsAndSubmission();
-            /* An element's settle pin wakes this thread before the race listener on that pin has run,
-             * so the token may still be RUNNING here. The race completes only after its deciding
-             * thread ran the token commit, and every element has settled, so this wait is short. */
-            try {
-                Uninterruptibles.getUninterruptibly(race);
-            } catch (ExecutionException | CancellationException decided) {
-            }
-            TaskBatchResult<T> elements = awaitBarriersAndFreeze(timing, null);
-            return ScopeTiming.frozen(
-                    timing,
-                    new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices()));
-        } finally {
-            bindingLifetime.close();
+            Uninterruptibles.getUninterruptibly(race);
+        } catch (ExecutionException | CancellationException decided) {
+            // The deciding miss or cancellation is read from the committed token.
         }
+        return race;
+    }
+
+    private BatchRaceResult<T> freezeRace(QuorumRace race, boolean cleanupTimedOut) {
+        TaskBatchResult<T> elements = freezeResults(cleanupTimedOut);
+        return new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices());
     }
 
     /**
@@ -254,7 +250,7 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     /** Waits out every element's settle attribution and the submission loop, uninterruptibly. */
-    private void awaitElementsAndSubmission() {
+    private TaskBatch<T> awaitElementsAndSubmission() {
         for (TaskFuture<T> result : results) {
             awaitAttribution(result);
         }
@@ -262,15 +258,12 @@ final class TaskBatch<T> implements AutoCloseable {
             Uninterruptibles.getUninterruptibly(submitCanceller);
         } catch (ExecutionException | CancellationException settled) {
         }
+        return this;
     }
 
-    /** Waits out the execution-exit and element-observation barriers within the cleanup budget. */
-    private boolean awaitBarriers(long budget, long start) {
-        boolean exited = ExecutionExitTracker.awaitSettledUninterruptibly(
-                executionExit.executionExit(), budget, start, "execution-exit signal");
-        boolean observed = ExecutionExitTracker.awaitSettledUninterruptibly(
+    private boolean awaitObservations(long budget, long start) {
+        return ExecutionExitTracker.awaitSettledUninterruptibly(
                 observationsReady, budget, start, "batch observation signal");
-        return exited && observed;
     }
 
     /**
@@ -327,7 +320,7 @@ final class TaskBatch<T> implements AutoCloseable {
             }
         }
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
-        String batchName = results.isEmpty() ? "" : results.get(0).taskName();
+        String batchName = batchName();
         return new TaskBatchResult<>(
                 batchName,
                 frozen,

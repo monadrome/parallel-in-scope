@@ -282,7 +282,7 @@ shared path. A change to which tasks may proceed belongs with the scope that own
 | Who handles rejection? | The [window](sliding-window-refill.md) claims the affected suffix before settling it. | Each prepared member handles its own rejection. Applying the window rule here would fail independent siblings under `AWAIT_ALL`. |
 | What starts bounded cleanup? | `TaskBatch` waits for submission and [settle attribution](batch-settle-attribution.md#settle-attribution), plus the combine or race decision when present. | `TaskGroup` waits for the [convergence report](task-group-lifecycle.md#group-convergence), including the terminal task when declared. |
 
-Both finish paths use `ExecutionExitTracker` for the [shared cleanup budget](synchronous-scope-exit.md#decision-and-boundaries).
+Both coordinators give `ScopeExit` their execution tracker for the [shared cleanup budget](synchronous-scope-exit.md#decision-and-boundaries).
 The batch waits for aggregate element observations and any terminal observation.
 The group waits for each member and terminal observation. Moving the start of that budget
 into generic future completion would charge the wait for logical outcomes against cleanup.

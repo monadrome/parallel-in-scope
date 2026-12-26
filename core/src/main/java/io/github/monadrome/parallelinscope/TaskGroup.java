@@ -221,36 +221,38 @@ final class TaskGroup<R> implements AutoCloseable {
         return finishWithTiming(null);
     }
 
-    /** Finishes this group and optionally measures its existing cleanup wait on the caller. */
+    /** Finishes the group on the submitting thread after the admission has been released. */
     TaskGroupResult<R> finishWithTiming(@Nullable ScopeTiming timing) {
+        return exit().finish(timing);
+    }
+
+    private ScopeExit<TaskGroupReport, TaskGroupResult<R>> exit() {
+        return new ScopeExit<>(
+                groupName,
+                groupToken,
+                closeGrace,
+                executionExit,
+                bindingLifetime,
+                this::awaitConvergence,
+                this::awaitObservations,
+                (report, timedOut) -> freezeResults(report));
+    }
+
+    private TaskGroupReport awaitConvergence() {
         try {
-            TaskGroupReport report;
-            try {
-                report = com.google.common.base.Verify.verifyNotNull(Uninterruptibles.getUninterruptibly(completion));
-            } catch (ExecutionException impossible) {
-                throw new AssertionError("group completion cannot fail", impossible);
-            }
-            long start = System.nanoTime();
-            awaitCleanup(start);
-            if (timing != null) {
-                timing.cleanupFinished(start);
-            }
-            return ScopeTiming.frozen(timing, freezeResults(report));
-        } finally {
-            bindingLifetime.close();
+            return com.google.common.base.Verify.verifyNotNull(Uninterruptibles.getUninterruptibly(completion));
+        } catch (ExecutionException impossible) {
+            throw new AssertionError("group completion cannot fail", impossible);
         }
     }
 
     /** An exceptional handoff has no caller left to finish or observe the group result. */
     void finishUndelivered(ParRuntime runtime) {
-        runtime.finishUndelivered(groupName, bindingLifetime, executionExit, () -> awaitCleanup(System.nanoTime()));
+        exit().finishUndelivered(runtime);
     }
 
-    /** Use one cleanup budget even when submission failed after an earlier member started. */
-    private boolean awaitCleanup(long start) {
-        long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken);
-        boolean complete = ExecutionExitTracker.awaitSettledUninterruptibly(
-                executionExit.executionExit(), budget, start, "execution-exit signal");
+    private boolean awaitObservations(long budget, long start) {
+        boolean complete = true;
         for (MemberState member : membersAndTerminal) {
             complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
                     member.view.observationView(), budget, start, "member observation signal");
