@@ -5,13 +5,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +58,41 @@ class BatchDraftTest {
         } finally {
             ttl.remove();
             direct.shutdownNow();
+        }
+    }
+
+    @Test
+    void draftCanReplaceReusableBindingsAndCleanupGrace() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        BatchOptions defaults =
+                BatchOptions.timeout("read", LIMIT).where(CURRENCY, "USD").closeGrace(LIMIT);
+        CompletableFuture<String> observed = new CompletableFuture<>();
+        SettableFuture<Object> stop = SettableFuture.create();
+        CountDownLatch release = new CountDownLatch(1);
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, worker).build()) {
+            Future<TaskBatchResult<Integer>> run = caller.submit(() -> runtime.par(POOL)
+                    .batch(defaults)
+                    .context(ScopeContext.empty().with(TRACE, "public"))
+                    .closeGrace(Duration.ZERO)
+                    .cancelOn(stop)
+                    .map(Collections.singleton(1), id -> {
+                        observed.complete(TRACE.orElse("-") + "/" + CURRENCY.orElse("-"));
+                        Uninterruptibles.awaitUninterruptibly(release);
+                        return id;
+                    })
+                    .runAll());
+            try {
+                assertThat(observed.get(5, TimeUnit.SECONDS)).isEqualTo("public/-");
+                stop.set(new Object());
+                assertThat(run.get(5, TimeUnit.SECONDS).executionExitConfirmed())
+                        .isFalse();
+            } finally {
+                release.countDown();
+            }
+        } finally {
+            caller.shutdownNow();
+            worker.shutdownNow();
         }
     }
 
