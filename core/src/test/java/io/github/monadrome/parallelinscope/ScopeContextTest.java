@@ -112,6 +112,30 @@ class ScopeContextTest {
     }
 
     @Test
+    void groupProjectionIsSharedByMemberAndCombineButNotAnExplicitEmptySnapshot() throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
+            Par par = runtime.par(POOL);
+            GroupStart start =
+                    runtime.group("audit", LIMIT).where(TENANT, "private").where(TRACE, "live");
+            pool.submit(() -> assertThatThrownBy(() -> start.selectInputs(TENANT))
+                            .isInstanceOf(IllegalStateException.class))
+                    .get(5, TimeUnit.SECONDS);
+            String receipt = start.selectInputs(TRACE)
+                    .par(PRICE, par, () -> read() + " " + ScopeContext.empty().orElse(TRACE, "empty"))
+                    .combine(SUMMARY, par, values -> values.valueOf(PRICE) + " " + read())
+                    .runAll()
+                    .terminalValueOrThrow();
+            assertThat(receipt).isEqualTo("-/live empty -/live");
+            assertThatThrownBy(() -> start.selectInputs(TENANT)).isInstanceOf(IllegalStateException.class);
+            assertThat(pool.submit(ScopeContextTest::read).get(5, TimeUnit.SECONDS))
+                    .isEqualTo("-/-");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void selectingAgainCannotBringAnExcludedParentInputBack() {
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
         BatchOptions policy =

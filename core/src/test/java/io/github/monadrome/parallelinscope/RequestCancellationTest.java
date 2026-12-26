@@ -378,6 +378,20 @@ class RequestCancellationTest {
     }
 
     @Test
+    void aGroupCanDetachAnAdmittedSignalBeforeBindingItsToken() {
+        SettableFuture<Void> pending = SettableFuture.create();
+        CancellationToken token = CancellationToken.create();
+        TaskGroupDefinition definition = new TaskGroupDefinition(
+                "audit", TIMEOUT, ScopeSettings.DEFAULTS.cancelOn(pending), Collections.emptyList(), null);
+
+        CancellationToken.RequestCancellationLink link = definition.admitCancellation(token);
+        assertThat(link).isNotNull();
+        link.sever();
+        assertThat(pending.set(null)).isTrue();
+        assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
+    }
+
+    @Test
     void aCheckedRegistrationFailureSeversTheListenerEvenWhenItWasAlreadyRegistered() {
         CancellationToken token = CancellationToken.create();
         SettableFuture<Void> pending = SettableFuture.create();
