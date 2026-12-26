@@ -464,6 +464,13 @@ public final class ParRuntime implements AutoCloseable {
         cleanupAfterFailure(failure, token::releaseDeadline);
     }
 
+    /** Cancel a prepared prefix in order, preserving independent failures on the startup error. */
+    static void cancelPrepared(Iterable<? extends ListenableFuture<?>> tasks, Throwable failure) {
+        for (ListenableFuture<?> task : tasks) {
+            cleanupAfterFailure(failure, () -> task.cancel(true));
+        }
+    }
+
     /** Run all cleanup steps even when an earlier one failed. Preserve the first throwable. */
     static void cleanupAfterFailure(Throwable failure, Runnable cleanup) {
         try {

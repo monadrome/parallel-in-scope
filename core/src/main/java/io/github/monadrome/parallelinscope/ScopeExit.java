@@ -14,7 +14,11 @@ import org.jspecify.annotations.Nullable;
 final class ScopeExit<D, R> {
     @FunctionalInterface
     interface Observations {
-        /** Check all required observations against the same budget as execution exit. */
+        /**
+         * Wait uninterruptibly for every required observation and restore any interrupt.
+         * Return true if all were published, or false if one exhausted the budget
+         * shared with execution exit. Never restart the clock for a later observation.
+         */
         boolean await(long budgetNanos, long startNanos);
     }
 
@@ -57,7 +61,12 @@ final class ScopeExit<D, R> {
         return finish(null, timing);
     }
 
-    /** Logical waiting is outside cleanup. Assembly contributes only to the total caller time. */
+    /**
+     * Wait for the decision, then allow one cleanup budget before freezing the result.
+     * Both waits restore interrupts without cancelling work. Assembly contributes
+     * only to the total caller time. Revoke bindings on every exit, including
+     * failure, before requesting a best-effort warning for a cleanup timeout.
+     */
     R finish(@Nullable ParRuntime runtime, @Nullable ScopeTiming timing) {
         Cleanup cleanup = null;
         try {
@@ -96,6 +105,16 @@ final class ScopeExit<D, R> {
         if (cleanup.timedOut()) {
             runtime.warnIncompleteCleanup(name, executions.unexitedExecutionSummary());
         }
+    }
+
+    /** Visit every signal even after timeout. The whole sequence shares the caller's original budget. */
+    static boolean awaitObservations(Iterable<? extends Task<?>> tasks, long budget, long start, String signalName) {
+        boolean complete = true;
+        for (Task<?> task : tasks) {
+            complete &=
+                    ExecutionExitTracker.awaitSettledUninterruptibly(task.observationView(), budget, start, signalName);
+        }
+        return complete;
     }
 
     private static Cleanup awaitCleanup(
