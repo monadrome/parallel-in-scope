@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope.consumer;
 
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -20,18 +21,21 @@ class C0150BindingDraftOwnershipContractTest extends BindingContractFixture {
         GroupStart group = runtime.group("draft", LIMIT).binding(a, x);
         BatchStart batch = child.batch("draft", LIMIT).binding(a, y);
         children.submit(() -> {
-                    assertThrows(RuntimeException.class, () -> group.binding(a, z));
-                    assertThrows(RuntimeException.class, batch::inheritNone);
+                    assertInstanceOf(
+                            IllegalStateException.class,
+                            assertThrows(RuntimeException.class, () -> group.binding(a, z)));
+                    assertInstanceOf(
+                            IllegalStateException.class, assertThrows(RuntimeException.class, batch::inheritNone));
                 })
                 .get(10, TimeUnit.SECONDS);
         TaskKey<Object> key = TaskKey.named("read");
         GroupStep planned = group.par(key, parent, a::get);
         MappedBatch<Object> mapped = batch.map(List.of(1), i -> a.get());
-        assertThrows(RuntimeException.class, group::inheritNone);
-        assertThrows(RuntimeException.class, () -> batch.binding(a, z));
+        assertInstanceOf(IllegalStateException.class, assertThrows(RuntimeException.class, group::inheritNone));
+        assertInstanceOf(IllegalStateException.class, assertThrows(RuntimeException.class, () -> batch.binding(a, z)));
         assertSame(x, planned.runAll().valuesOrThrow().valueOf(key));
         assertSame(y, mapped.runAll().valuesOrThrow().get(0));
-        assertThrows(RuntimeException.class, planned::runAll);
-        assertThrows(RuntimeException.class, () -> mapped.raceK(1));
+        assertInstanceOf(IllegalStateException.class, assertThrows(RuntimeException.class, planned::runAll));
+        assertInstanceOf(IllegalStateException.class, assertThrows(RuntimeException.class, () -> mapped.raceK(1)));
     }
 }
