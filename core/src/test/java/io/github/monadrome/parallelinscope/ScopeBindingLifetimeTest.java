@@ -224,6 +224,23 @@ class ScopeBindingLifetimeTest {
     }
 
     @Test
+    void aSnapshotCannotIncludeAnEarlierOwnerAndOmitOneThatClosedLater() {
+        BindingLifetime earlier = new BindingLifetime();
+        BindingLifetime later = org.mockito.Mockito.mock(BindingLifetime.class);
+        // The second owner closes after the first, in the middle of a capture.
+        org.mockito.Mockito.when(later.closed()).thenAnswer(call -> {
+            earlier.close();
+            return true;
+        });
+        ActiveBindings inherited =
+                ScopeBindings.INHERIT.binding(TENANT, "A").resolveContext(ActiveBindings.EMPTY, earlier);
+        ActiveBindings child = ScopeBindings.INHERIT.binding(TRACE, "B").resolveContext(inherited, later);
+        ScopeContext captured = child.snapshot();
+        assertThat(captured.contains(TRACE)).isFalse();
+        assertThat(captured.contains(TENANT)).isFalse();
+    }
+
+    @Test
     void aNewGrantNeverInheritsTheOldObjectsLifetime() {
         BindingLifetime parent = new BindingLifetime();
         BindingLifetime child = new BindingLifetime();

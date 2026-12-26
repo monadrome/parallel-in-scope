@@ -62,6 +62,7 @@ class ScopeContextTest {
                 .isInstanceOf(NoSuchElementException.class)
                 .hasMessageContaining("trace");
         assertThatThrownBy(() -> ScopeLocal.named("")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ScopeLocal.named("\u2003\u00a0")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ScopeLocal.named(" \t")).isInstanceOf(IllegalArgumentException.class);
     }
 
