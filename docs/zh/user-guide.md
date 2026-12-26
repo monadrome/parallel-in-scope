@@ -57,6 +57,12 @@ try {
 
 以下示例面向开发版。重载、默认值和异常以所用版本的 Javadoc 为准。下文的 API 链接指向开发版源码。
 
+## 先声明再运行批次
+
+从 0.7.0-SNAPSHOT 起，`par.batch("prices", timeout).parallelism(8).map(ids, this::price).runAll()`
+在终结调用时才复制输入、解析继承的上下文、启动计时并提交任务。整个声明链在同一线程上使用一次。
+`batchInheriting("prices")` 继承执行时所在任务的截止时间。
+
 ## 用 `ParRuntime` 绑定执行器 <a id="build-the-execution-topology"></a>
 
 启动时创建一个 [ParRuntime](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java)，按下游服务注入 `Par`。同一线程池即使注册两个名字，仍然共用工作线程。先[选择线程池和拒绝策略](reference/diagnostics.md#executor-registration)，再设置单次请求的并发上限。
