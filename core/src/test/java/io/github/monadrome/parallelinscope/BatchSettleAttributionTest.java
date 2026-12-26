@@ -399,6 +399,25 @@ class BatchSettleAttributionTest {
     }
 
     @Test
+    void aLiveReadKeepsTheAggregateCauseWhenOnlyTheTokenRecordedCancellation() {
+        CancellationToken token = new CancellationToken();
+        SettableFuture<String> delegate = SettableFuture.create();
+        Task<String> view = Task.of("batch", token, delegate);
+        TaskBatch<String> batch = TaskBatch.of(Collections.singletonList(view));
+
+        // The checkpoint observes the deadline before cancellation reaches its future.
+        token.timeoutCancel();
+        CancellationException checkpoint = new CancellationException("deadline");
+        assertThat(delegate.setException(checkpoint)).isTrue();
+
+        TerminationAssertions.assertCancelled(view.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
+        assertThat(view.failure()).isNull();
+        assertThatThrownBy(batch::valuesOrThrow)
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseReference(checkpoint);
+    }
+
+    @Test
     void aDerivedViewPublishesItsSettledTerminationImmediately() throws Exception {
         CancellationToken token = new CancellationToken();
         Task<String> derived = Task.of("base", token, Futures.immediateFuture("value"))

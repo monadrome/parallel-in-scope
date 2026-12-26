@@ -32,6 +32,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -337,6 +338,9 @@ class SlidingWindowSubmitterTest {
             TaskBatch<Integer> batch = submitAllWithViews(executor, futures(() -> 1, () -> 2, () -> 3, () -> 4));
 
             assertThat(handedOff).hasSize(2);
+            assertThatThrownBy(() -> batch.submitCanceller().get(0, TimeUnit.NANOSECONDS))
+                    .isInstanceOf(TimeoutException.class)
+                    .hasMessageContaining("waiting for batch submission");
             for (int ran = 0; ran < handedOff.size(); ran++) {
                 assertThat(handedOff.size() - ran).isLessThanOrEqualTo(2);
                 handedOff.get(ran).run();

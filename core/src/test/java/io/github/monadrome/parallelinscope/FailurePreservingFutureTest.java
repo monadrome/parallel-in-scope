@@ -17,6 +17,30 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class FailurePreservingFutureTest {
     @Test
+    void onlyTheWinningCompletionPublishesItsValue() throws Exception {
+        FailurePreservingFuture<Integer> future = new FailurePreservingFuture<Integer>() {
+            @Override
+            protected String pendingToString() {
+                return "pending";
+            }
+        };
+        ListenableFuture<TaskExitObservation<Integer>> observation = TaskObservation.unattributed(
+                        "value", CancellationToken.create(), future)
+                .view();
+
+        assertThat(future.isDone()).isFalse();
+        assertThat(future.isCancelled()).isFalse();
+        assertThat(observation.isDone()).isFalse();
+        assertThat(future.set(17)).isTrue();
+        assertThat(future.set(42)).isFalse();
+        assertThat(future.setException(new IllegalStateException())).isFalse();
+        assertThat(future.isDone()).isTrue();
+        assertThat(observation.isDone()).isTrue();
+        assertThat(future.get(1, TimeUnit.SECONDS)).isEqualTo(17);
+        assertThat(verifyNotNull(observation.get(1, TimeUnit.SECONDS)).result()).isEqualTo(17);
+    }
+
+    @Test
     void aReturnedThrowableIsStillAValue() throws Exception {
         IllegalArgumentException value = new IllegalArgumentException();
         ExecutionPhaseHintFuture<Throwable> task = ExecutionPhaseHintFuture.create(() -> value);

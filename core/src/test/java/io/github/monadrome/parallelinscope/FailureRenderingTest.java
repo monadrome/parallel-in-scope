@@ -70,6 +70,18 @@ class FailureRenderingTest {
     }
 
     @Test
+    void timeoutDiagnosticStillIdentifiesThePendingTaskAndPhase() {
+        ExecutionPhaseHintFuture<Integer> task =
+                ExecutionPhaseHintFuture.create(() -> 42, PreparedStates.trackedSlot("pricing"));
+
+        assertThatThrownBy(() -> task.get(0, TimeUnit.NANOSECONDS))
+                .isInstanceOf(TimeoutException.class)
+                .hasMessageContaining("pricing")
+                .hasMessageContaining("phase=SUBMITTED");
+        assertThat(task.cancel(false)).isTrue();
+    }
+
+    @Test
     void settlingWhileFormattingATimeoutDoesNotRenderTheCause() {
         FailurePreservingFuture<Integer> future = new FailurePreservingFuture<Integer>() {
             @Override
@@ -80,6 +92,8 @@ class FailureRenderingTest {
             }
         };
         assertThatThrownBy(() -> future.get(0, TimeUnit.NANOSECONDS)).isInstanceOf(TimeoutException.class);
+        // Formatting the timeout itself must have reached the gate before this diagnostic read.
+        assertThat(future.isDone()).isTrue();
         assertThat(future.toString())
                 .contains("status=FAILURE", failure.getClass().getName())
                 .doesNotContain("pending");
