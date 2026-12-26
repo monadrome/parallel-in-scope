@@ -98,9 +98,8 @@ public class G3_CheckpointsCooperativeCancelTest {
         List<Integer> input = Arrays.asList(1, 2, 3, 4);
         long start = System.currentTimeMillis();
 
-        TaskBatchResult<String> result = par.map(
-                input,
-                x -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(input, x -> {
                     try {
                         Thread.sleep(5000);
                     } catch (InterruptedException e) {
@@ -108,8 +107,8 @@ public class G3_CheckpointsCooperativeCancelTest {
                         throw new RuntimeException("Task interrupted", e);
                     }
                     return "result-" + x;
-                },
-                opts);
+                })
+                .runAll();
 
         Thread.sleep(2000);
         long elapsed = System.currentTimeMillis() - start;
@@ -164,9 +163,8 @@ public class G3_CheckpointsCooperativeCancelTest {
         List<Integer> input = Arrays.asList(1, 2, 3, 4);
         long start = System.currentTimeMillis();
 
-        TaskBatchResult<Integer> result = par.map(
-                input,
-                x -> {
+        TaskBatchResult<Integer> result = par.batch(opts)
+                .map(input, x -> {
                     int iterations = 0;
                     long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
                     while (System.nanoTime() < end) {
@@ -176,8 +174,8 @@ public class G3_CheckpointsCooperativeCancelTest {
                         }
                     }
                     return iterations;
-                },
-                opts);
+                })
+                .runAll();
 
         Thread.sleep(2000);
         long elapsed = System.currentTimeMillis() - start;

@@ -98,12 +98,11 @@ public class B2_FunctionSignatureBloatTest {
         List<String> urls = Arrays.asList(
                 "http://api.example.com/users", "http://api.example.com/orders", "http://api.example.com/products");
 
-        TaskBatchResult<String> result = par.map(
-                urls,
-                url -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(urls, url -> {
                     return "fetched-" + url;
-                },
-                opts);
+                })
+                .runAll();
 
         // map 返回的结果已经冻结，这里演示用 Guava 读取结果。
         Futures.allAsList(result.results().stream()
@@ -124,13 +123,12 @@ public class B2_FunctionSignatureBloatTest {
 
         List<Integer> orderIds = Arrays.asList(101, 102, 103, 104);
 
-        TaskBatchResult<String> result = par.map(
-                orderIds,
-                orderId -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(orderIds, orderId -> {
                     processedCount.incrementAndGet();
                     return "order-" + orderId + "-processed";
-                },
-                opts);
+                })
+                .runAll();
 
         try {
             Thread.sleep(2000);

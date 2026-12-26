@@ -113,9 +113,8 @@ class D2_LateBindRaceConditionTest {
 
             long startTime = System.currentTimeMillis();
 
-            TaskBatchResult<String> result = par.map(
-                    items,
-                    taskId -> {
+            TaskBatchResult<String> result = par.batch(options)
+                    .map(items, taskId -> {
                         try {
                             Thread.sleep(TASK_SLEEP_MS);
                         } catch (InterruptedException e) {
@@ -123,8 +122,8 @@ class D2_LateBindRaceConditionTest {
                             throw new RuntimeException(e);
                         }
                         return "task-" + taskId;
-                    },
-                    options);
+                    })
+                    .runAll();
 
             for (int i = 0;
                     i

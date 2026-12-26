@@ -53,14 +53,13 @@ public class BasicParDemo {
 
             // 6. 执行并行处理
             System.out.println("\n开始并行处理...");
-            TaskBatchResult<Integer> result = par.map(
-                    numbers,
-                    n -> {
+            TaskBatchResult<Integer> result = par.batch(options)
+                    .map(numbers, n -> {
                         String threadName = Thread.currentThread().getName();
                         System.out.println("  [" + threadName + "] 处理: " + n);
                         return n * n;
-                    },
-                    options);
+                    })
+                    .runAll();
 
             // 7. 获取结果
             System.out.println("\n处理完成!");

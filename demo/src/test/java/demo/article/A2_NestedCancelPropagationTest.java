@@ -86,16 +86,14 @@ class A2_NestedCancelPropagationTest {
 
             List<Integer> items = Arrays.asList(1, 2);
 
-            TaskBatchResult<String> result = par.map(
-                    items,
-                    outerItem -> {
+            TaskBatchResult<String> result = par.batch(outerOptions)
+                    .map(items, outerItem -> {
                         BatchOptions innerOptions =
                                 BatchOptions.inheritTimeout("inner").parallelism(3);
 
                         List<Integer> innerItems = Arrays.asList(10, 20, 30);
-                        TaskBatchResult<Integer> innerResult = par.map(
-                                innerItems,
-                                innerItem -> {
+                        TaskBatchResult<Integer> innerResult = par.batch(innerOptions)
+                                .map(innerItems, innerItem -> {
                                     innerStarted.countDown();
                                     try {
                                         Thread.sleep(5000);
@@ -105,8 +103,8 @@ class A2_NestedCancelPropagationTest {
                                         Thread.currentThread().interrupt();
                                         throw new RuntimeException("inner task interrupted", e);
                                     }
-                                },
-                                innerOptions);
+                                })
+                                .runAll();
 
                         for (int i = 0;
                                 i
@@ -127,8 +125,8 @@ class A2_NestedCancelPropagationTest {
                         }
 
                         return "done-" + outerItem;
-                    },
-                    outerOptions);
+                    })
+                    .runAll();
 
             innerStarted.await(3, TimeUnit.SECONDS);
             Thread.sleep(2000);

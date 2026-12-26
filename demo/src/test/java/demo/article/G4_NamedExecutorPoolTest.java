@@ -92,21 +92,19 @@ class G4_NamedExecutorPoolTest {
 
             BatchOptions ioOpts = BatchOptions.timeout("fetch-data", java.time.Duration.ofMillis(5000))
                     .parallelism(4);
-            TaskBatchResult<String> ioResult = par.map(
-                    items,
-                    item -> {
+            TaskBatchResult<String> ioResult = par.batch(ioOpts)
+                    .map(items, item -> {
                         return "io:" + Thread.currentThread().getName() + ":" + item;
-                    },
-                    ioOpts);
+                    })
+                    .runAll();
 
             BatchOptions cpuOpts = BatchOptions.timeout("compute", java.time.Duration.ofMillis(5000))
                     .parallelism(4);
-            TaskBatchResult<String> cpuResult = cpuPar.map(
-                    items,
-                    item -> {
+            TaskBatchResult<String> cpuResult = cpuPar.batch(cpuOpts)
+                    .map(items, item -> {
                         return "cpu:" + Thread.currentThread().getName() + ":" + item;
-                    },
-                    cpuOpts);
+                    })
+                    .runAll();
 
             for (int i = 0;
                     i
@@ -142,7 +140,10 @@ class G4_NamedExecutorPoolTest {
             assertThat(cpuResult.reportString()).contains("SUCCESS:5");
 
             try {
-                config.par(ParId.of("nonexistent-pool")).map(items, item -> item, ioOpts);
+                config.par(ParId.of("nonexistent-pool"))
+                        .batch(ioOpts)
+                        .map(items, item -> item)
+                        .runAll();
                 assertThat(false).as("应抛出 IllegalArgumentException").isTrue();
             } catch (IllegalArgumentException e) {
                 assertThat(e.getMessage()).contains("nonexistent-pool");

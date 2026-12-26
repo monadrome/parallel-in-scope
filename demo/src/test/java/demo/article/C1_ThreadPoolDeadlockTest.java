@@ -60,19 +60,17 @@ class C1_ThreadPoolDeadlockTest {
                     .parallelism(2);
 
             List<Integer> items = Arrays.asList(1, 2, 3, 4);
-            TaskBatchResult<String> result = par.map(
-                    items,
-                    item -> {
+            TaskBatchResult<String> result = par.batch(outerOpts)
+                    .map(items, item -> {
                         BatchOptions innerOpts = BatchOptions.timeout("inner-task", java.time.Duration.ofMillis(5_000))
                                 .parallelism(2);
 
                         List<String> subItems = Arrays.asList("a", "b");
-                        TaskBatchResult<String> innerResult = innerPar.map(
-                                subItems,
-                                sub -> {
+                        TaskBatchResult<String> innerResult = innerPar.batch(innerOpts)
+                                .map(subItems, sub -> {
                                     return item + "-" + sub;
-                                },
-                                innerOpts);
+                                })
+                                .runAll();
 
                         StringBuilder sb = new StringBuilder();
                         for (int i = 0;
@@ -94,8 +92,8 @@ class C1_ThreadPoolDeadlockTest {
                             }
                         }
                         return "outer-" + item + "[" + sb.toString() + "]";
-                    },
-                    outerOpts);
+                    })
+                    .runAll();
 
             assertThatCode(() -> {
                         for (int i = 0;

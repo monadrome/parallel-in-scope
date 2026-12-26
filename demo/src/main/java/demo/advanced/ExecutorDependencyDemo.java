@@ -1,7 +1,6 @@
 package demo.advanced;
 
 import com.google.common.util.concurrent.MoreExecutors;
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.ExecutorDependencyReport;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
@@ -39,13 +38,13 @@ public final class ExecutorDependencyDemo {
         try (ParRuntime runtime = ParRuntime.builder().register(A, executor).build()) {
             Par par = runtime.par(A);
             // 单线程池里，父任务占着唯一的线程。子批次先超时，父任务仍能返回它的结果。
-            TaskBatchResult<Integer> child = par.map(
+            TaskBatchResult<Integer> child = par.batch("parent", Duration.ofSeconds(30))
+                    .map(
                             Collections.singletonList(1),
-                            value -> par.map(
-                                    Collections.singletonList(value),
-                                    item -> item + 1,
-                                    BatchOptions.timeout("child", childTimeout)),
-                            BatchOptions.timeout("parent", Duration.ofSeconds(30)))
+                            value -> par.batch("child", childTimeout)
+                                    .map(Collections.singletonList(value), item -> item + 1)
+                                    .runAll())
+                    .runAll()
                     .valuesOrThrow()
                     .get(0);
             return new Observation(child, runtime.executorDependencyReport());

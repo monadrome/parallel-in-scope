@@ -76,13 +76,12 @@ public class A1_CancelTrueInvalidTest {
 
         List<Integer> input = Arrays.asList(1, 2, 3);
         long start = System.currentTimeMillis();
-        TaskBatchResult<Integer> result = par.map(
-                input,
-                x -> {
+        TaskBatchResult<Integer> result = par.batch(opts)
+                .map(input, x -> {
                     Checkpoints.checkSleep(5000, TimeUnit.MILLISECONDS);
                     return x;
-                },
-                opts);
+                })
+                .runAll();
 
         Thread.sleep(2000);
         long elapsed = System.currentTimeMillis() - start;

@@ -73,17 +73,16 @@ public class E2_SubmitterPoolOffloadingTest {
 
             List<Integer> input = Arrays.asList(1, 2, 3);
 
-            TaskBatchResult<Integer> result = par.map(
-                    input,
-                    x -> {
+            TaskBatchResult<Integer> result = par.batch(opts)
+                    .map(input, x -> {
                         try {
                             Thread.sleep(100);
                         } catch (InterruptedException e) {
                             Thread.currentThread().interrupt();
                         }
                         return x * 2;
-                    },
-                    opts);
+                    })
+                    .runAll();
 
             List<Integer> results = new ArrayList<>();
             for (Future<Integer> f : result.results().stream()

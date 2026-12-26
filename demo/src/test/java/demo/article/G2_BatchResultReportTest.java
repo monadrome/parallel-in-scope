@@ -48,7 +48,9 @@ class G2_BatchResultReportTest {
     @Timeout(value = 10, unit = TimeUnit.SECONDS)
     void report_allSuccessfulTasksHasExactCountAndNoException() throws Exception {
         List<Integer> items = Arrays.asList(1, 2, 3, 4, 5, 6);
-        TaskBatchResult<Integer> result = par.map(items, value -> value * 2, options("all-success", 3));
+        TaskBatchResult<Integer> result = par.batch(options("all-success", 3))
+                .map(items, value -> value * 2)
+                .runAll();
 
         awaitTerminalStates(result);
         assertThat(totalStateCount(result)).isEqualTo(items.size());
@@ -64,9 +66,8 @@ class G2_BatchResultReportTest {
         CountDownLatch blockSibling = new CountDownLatch(1);
         RuntimeException rootFailure = new RuntimeException("root failure");
 
-        TaskBatchResult<Integer> result = par.map(
-                Arrays.asList(0, 1, 2, 3, 4, 5),
-                value -> {
+        TaskBatchResult<Integer> result = par.batch(options("fail-fast-report", 2))
+                .map(Arrays.asList(0, 1, 2, 3, 4, 5), value -> {
                     if (value == 0) {
                         awaitStartedSibling(siblingStarted);
                         throw rootFailure;
@@ -80,8 +81,8 @@ class G2_BatchResultReportTest {
                         }
                     }
                     return value * 2;
-                },
-                options("fail-fast-report", 2));
+                })
+                .runAll();
 
         awaitTerminalStates(result);
         String reportString = result.reportString();

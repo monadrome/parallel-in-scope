@@ -68,7 +68,8 @@ public class H1_NullEmptyInputTest {
         BatchOptions opts = BatchOptions.timeout("null-demo", java.time.Duration.ofMillis(5000));
 
         List<String> nullList = null;
-        TaskBatchResult<String> result = par.map(nullList, item -> item.toUpperCase(), opts);
+        TaskBatchResult<String> result =
+                par.batch(opts).map(nullList, item -> item.toUpperCase()).runAll();
 
         assertThat(result.results().stream()
                         .map(io.github.monadrome.parallelinscope.ImmediateResult::asFuture)
@@ -82,7 +83,8 @@ public class H1_NullEmptyInputTest {
         BatchOptions opts = BatchOptions.timeout("empty-demo", java.time.Duration.ofMillis(5000));
 
         List<String> emptyList = Collections.emptyList();
-        TaskBatchResult<String> result = par.map(emptyList, item -> item.toUpperCase(), opts);
+        TaskBatchResult<String> result =
+                par.batch(opts).map(emptyList, item -> item.toUpperCase()).runAll();
 
         assertThat(result.results().stream()
                         .map(io.github.monadrome.parallelinscope.ImmediateResult::asFuture)
@@ -96,7 +98,8 @@ public class H1_NullEmptyInputTest {
         BatchOptions opts = BatchOptions.timeout("normal-demo", java.time.Duration.ofMillis(5000));
 
         List<String> input = Arrays.asList("hello", "world", "java");
-        TaskBatchResult<String> result = par.map(input, item -> item.toUpperCase(), opts);
+        TaskBatchResult<String> result =
+                par.batch(opts).map(input, item -> item.toUpperCase()).runAll();
 
         assertThat(result.results().stream()
                         .map(io.github.monadrome.parallelinscope.ImmediateResult::asFuture)

@@ -82,9 +82,8 @@ class E1_QueueFloodingTest {
             BatchOptions options = BatchOptions.timeout("queue-flood-test", java.time.Duration.ofSeconds(5))
                     .parallelism(parallelism);
 
-            TaskBatchResult<Void> result = par.map(
-                    input,
-                    item -> {
+            TaskBatchResult<Void> result = par.batch(options)
+                    .<Integer, Void>map(input, item -> {
                         int cur = concurrency.incrementAndGet();
                         maxConcurrency.updateAndGet(prev -> Math.max(prev, cur));
                         try {
@@ -93,8 +92,8 @@ class E1_QueueFloodingTest {
                             concurrency.decrementAndGet();
                         }
                         return null;
-                    },
-                    options);
+                    })
+                    .runAll();
 
             assertThat(result.valuesOrThrow()).hasSize(TASK_COUNT);
             assertThat(maxConcurrency.get())

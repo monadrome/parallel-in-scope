@@ -64,9 +64,8 @@ public class BatchBestPracticesTest {
 
         AtomicInteger completedCount = new AtomicInteger(0);
 
-        TaskBatchResult<String> result = par.map(
-                services,
-                svc -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(services, svc -> {
                     if ("payment".equals(svc)) {
                         throw new RuntimeException("payment service unavailable");
                     }
@@ -78,8 +77,8 @@ public class BatchBestPracticesTest {
                     }
                     completedCount.incrementAndGet();
                     return svc + ":ok";
-                },
-                opts);
+                })
+                .runAll();
 
         Thread.sleep(3500);
 
@@ -118,17 +117,16 @@ public class BatchBestPracticesTest {
 
         long start = System.currentTimeMillis();
 
-        TaskBatchResult<List<Long>> result = par.map(
-                shards,
-                shard -> {
+        TaskBatchResult<List<Long>> result = par.batch(opts)
+                .map(shards, shard -> {
                     try {
                         Thread.sleep(50);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
                     return shard;
-                },
-                opts);
+                })
+                .runAll();
 
         List<Long> queriedIds = new ArrayList<>();
         for (int i = 0;
@@ -166,9 +164,8 @@ public class BatchBestPracticesTest {
 
         AtomicInteger completedCount = new AtomicInteger(0);
 
-        TaskBatchResult<String> result = par.map(
-                tasks,
-                task -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(tasks, task -> {
                     if (task.startsWith("http")) {
                         throw new RuntimeException("HTTP 503 Service Unavailable");
                     }
@@ -180,8 +177,8 @@ public class BatchBestPracticesTest {
                     }
                     completedCount.incrementAndGet();
                     return task + ":ok";
-                },
-                opts);
+                })
+                .runAll();
 
         Thread.sleep(3000);
 

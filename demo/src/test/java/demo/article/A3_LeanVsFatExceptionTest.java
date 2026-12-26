@@ -89,17 +89,16 @@ public class A3_LeanVsFatExceptionTest {
         List<Integer> items = IntStream.rangeClosed(1, 100).boxed().collect(Collectors.toList());
 
         long start = System.currentTimeMillis();
-        TaskBatchResult<String> result = par.map(
-                items,
-                id -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(items, id -> {
                     try {
                         Thread.sleep(5000);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
                     return "done-" + id;
-                },
-                opts);
+                })
+                .runAll();
 
         try {
             Thread.sleep(3000);

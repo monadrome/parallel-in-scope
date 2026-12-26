@@ -51,9 +51,8 @@ public class CancellationDemo {
 
             // 2. 执行并行处理
             long startTime = System.currentTimeMillis();
-            TaskBatchResult<Integer> result = par.map(
-                    numbers,
-                    n -> {
+            TaskBatchResult<Integer> result = par.batch(options)
+                    .map(numbers, n -> {
                         String threadName = Thread.currentThread().getName();
 
                         System.out.println("  [" + threadName + "] 处理: " + n);
@@ -61,8 +60,8 @@ public class CancellationDemo {
                         // 使用 Checkpoints.checkSleep() — 当超时触发取消时，这里会抛出 LeanCancellationException
                         Checkpoints.checkSleep(1500, TimeUnit.MILLISECONDS);
                         return n * n;
-                    },
-                    options);
+                    })
+                    .runAll();
 
             // map 同步返回时所有元素已终态（成功、失败或被取消）：直接读冻结的分布，无需再等待
             System.out.println("结果分布: " + result.terminationKindCounts());

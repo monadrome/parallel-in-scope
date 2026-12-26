@@ -86,16 +86,15 @@ public class G1_CompletionFutureMonitoringTest {
         BatchOptions opts = BatchOptions.timeout("monitor-demo", java.time.Duration.ofMillis(5000))
                 .parallelism(5);
 
-        TaskBatchResult<String> result = par.map(
-                input,
-                x -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(input, x -> {
                     long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50);
                     while (System.nanoTime() < deadline) {
                         /* busy wait */
                     }
                     return "result-" + x;
-                },
-                opts);
+                })
+                .runAll();
 
         // map 已同步返回；观测是冻结数据，监控 executor 的生命周期归应用。
         List<TaskExitObservation<String>> completions = result.completions();
@@ -150,9 +149,8 @@ public class G1_CompletionFutureMonitoringTest {
         BatchOptions opts = BatchOptions.timeout("fail-demo", java.time.Duration.ofMillis(5000))
                 .parallelism(1);
 
-        TaskBatchResult<String> result = par.map(
-                input,
-                x -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(input, x -> {
                     long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(50);
                     while (System.nanoTime() < deadline) {
                         /* busy wait */
@@ -161,8 +159,8 @@ public class G1_CompletionFutureMonitoringTest {
                         throw new RuntimeException("item " + x + " failed");
                     }
                     return "result-" + x;
-                },
-                opts);
+                })
+                .runAll();
 
         List<TaskExitObservation<String>> completions = result.completions();
         assertThat(completions).hasSize(2);

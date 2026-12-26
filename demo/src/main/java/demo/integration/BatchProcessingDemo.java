@@ -52,13 +52,12 @@ public class BatchProcessingDemo {
             System.out.println("开始批量处理...");
             long startTime = System.currentTimeMillis();
 
-            TaskBatchResult<Integer> result = par.map(
-                    largeDataset,
-                    n -> {
+            TaskBatchResult<Integer> result = par.batch(options)
+                    .map(largeDataset, n -> {
                         // 模拟复杂计算
                         return expensiveComputation(n);
-                    },
-                    options);
+                    })
+                    .runAll();
 
             long endTime = System.currentTimeMillis();
 
