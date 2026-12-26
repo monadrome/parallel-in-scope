@@ -39,6 +39,44 @@ class ScopeBindingsTest {
     }
 
     @Test
+    void snapshotsAndDeclarationsShareValuesWithoutCallingApplicationCode() {
+        ScopeLocal<Object> removed = ScopeLocal.named("input");
+        ScopeLocal<Object> kept = ScopeLocal.named("input");
+        class Input {
+            @Override
+            public boolean equals(Object other) {
+                throw new AssertionError("compared a value");
+            }
+
+            @Override
+            public int hashCode() {
+                throw new AssertionError("hashed a value");
+            }
+
+            @Override
+            public String toString() {
+                throw new AssertionError("rendered a value");
+            }
+        }
+        Input value = new Input();
+        ScopeContext parent =
+                ScopeContext.empty().with(removed, value).with(kept, value).with(TRACE, "parent");
+        ScopeContext snapshot = parent.without(removed).with(TRACE, "new").select(kept, TRACE);
+        ScopeBindings declaration = ScopeBindings.INHERIT
+                .where(removed, value)
+                .without(removed)
+                .where(TRACE, "new")
+                .selectInputs(removed, kept, TRACE);
+        ScopeContext resolved = declaration.resolve(parent);
+        assertThat(resolved.contains(removed)).isFalse();
+        assertThat(resolved.get(kept)).isSameAs(snapshot.get(kept));
+        assertThat(resolved.get(TRACE)).isEqualTo(snapshot.get(TRACE));
+        assertThat(parent.with(kept, value)).isSameAs(parent);
+        Input replacement = new Input();
+        assertThat(parent.with(kept, replacement).get(kept)).isSameAs(replacement);
+    }
+
+    @Test
     @SuppressWarnings("NullAway")
     void removalValidatesEvenWhenNoInputsCanBeInherited() {
         assertThatThrownBy(() -> ScopeBindings.INHERIT.selectInputs().without(null))
