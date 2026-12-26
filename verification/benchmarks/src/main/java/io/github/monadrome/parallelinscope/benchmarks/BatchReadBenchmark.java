@@ -57,19 +57,22 @@ public class BatchReadBenchmark {
         try {
             ImmutableList<Integer> input = IntStream.range(0, size).boxed().collect(toImmutableList());
             BatchOptions options = BatchOptions.timeout("read", TIMEOUT);
-            batch = runtime.par(id).map(input, Function.identity(), options).orThrow();
+            batch = runtime.par(id)
+                    .batch(options)
+                    .map(input, Function.identity())
+                    .runAll()
+                    .orThrow();
             verify(batch.executionExitConfirmed() && !batch.completions().contains(null), "missing final observation");
             IllegalArgumentException failure = new IllegalArgumentException("last element");
             failed = runtime.par(id)
-                    .map(
-                            input,
-                            value -> {
-                                if (value == size - 1) {
-                                    throw failure;
-                                }
-                                return value;
-                            },
-                            options.joinPolicy(JoinPolicy.AWAIT_ALL));
+                    .batch(options.joinPolicy(JoinPolicy.AWAIT_ALL))
+                    .map(input, value -> {
+                        if (value == size - 1) {
+                            throw failure;
+                        }
+                        return value;
+                    })
+                    .runAll();
             verify(failed.termination().failure() == failure, "missing final failure");
         } finally {
             BenchmarkRuntime.drain(runtime, executor);

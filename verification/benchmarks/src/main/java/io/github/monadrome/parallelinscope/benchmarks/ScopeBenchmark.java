@@ -93,20 +93,28 @@ public class ScopeBenchmark {
     @Benchmark
     public TaskBatchResult<Integer> map(BenchmarkRuntime trial, Batch batch) {
         return trial.worker()
-                .map(batch.input, Function.identity(), batch.options)
+                .batch(batch.options)
+                .map(batch.input, Function.identity())
+                .runAll()
                 .orThrow();
     }
 
     @Benchmark
     public Integer mapAndCombine(BenchmarkRuntime trial, Batch batch) {
         Par par = trial.worker();
-        return par.mapAndCombine(batch.input, Function.identity(), batch.options, par, List::size)
+        return par.batch(batch.options)
+                .map(batch.input, Function.identity())
+                .combine(par, List::size)
+                .runAll()
                 .terminalValueOrThrow();
     }
 
     @Benchmark
     public BatchRaceResult<Integer> raceK(BenchmarkRuntime trial, Race race) {
-        BatchRaceResult<Integer> result = trial.worker().raceK(race.winners, CANDIDATES, Function.identity(), OPTIONS);
+        BatchRaceResult<Integer> result = trial.worker()
+                .batch(OPTIONS)
+                .map(CANDIDATES, Function.identity())
+                .raceK(race.winners);
         verify(result.termination().successful() && result.winnerIndices().size() == race.winners, "quorum missed");
         return result;
     }

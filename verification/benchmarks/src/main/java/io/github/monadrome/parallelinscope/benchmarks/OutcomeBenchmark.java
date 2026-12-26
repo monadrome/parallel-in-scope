@@ -74,7 +74,10 @@ public class OutcomeBenchmark {
 
     @Benchmark
     public TaskBatchResult<Integer> failedBatch(BenchmarkRuntime trial, Policy policy) {
-        TaskBatchResult<Integer> batch = trial.worker().map(INPUT, OutcomeBenchmark::failFirst, policy.options);
+        TaskBatchResult<Integer> batch = trial.worker()
+                .batch(policy.options)
+                .map(INPUT, OutcomeBenchmark::failFirst)
+                .runAll();
         verify(batch.termination().failure() == FAILURE, "missing element failure");
         // A one-element window keeps every sibling pending until the first failure.
         verify(batch.results().get(1).successful() == (policy.policy == JoinPolicy.AWAIT_ALL), "wrong sibling outcome");
@@ -101,10 +104,12 @@ public class OutcomeBenchmark {
     @Benchmark
     public BatchCombinedResult<Integer, Integer> failedCombine(BenchmarkRuntime trial) {
         Par par = trial.worker();
-        BatchCombinedResult<Integer, Integer> combined =
-                par.mapAndCombine(INPUT, Function.identity(), OPTIONS, par, values -> {
+        BatchCombinedResult<Integer, Integer> combined = par.batch(OPTIONS)
+                .map(INPUT, Function.identity())
+                .<Integer>combine(par, values -> {
                     throw FAILURE;
-                });
+                })
+                .runAll();
         verify(
                 combined.batchResult().termination().successful()
                         && combined.terminalResult().throwable() == FAILURE,
@@ -114,21 +119,28 @@ public class OutcomeBenchmark {
 
     @Benchmark
     public BatchRaceResult<Integer> unreachableQuorum(BenchmarkRuntime trial) {
-        BatchRaceResult<Integer> race = trial.worker().raceK(INPUT.size(), INPUT, OutcomeBenchmark::failFirst, OPTIONS);
+        BatchRaceResult<Integer> race = trial.worker()
+                .batch(OPTIONS)
+                .map(INPUT, OutcomeBenchmark::failFirst)
+                .raceK(INPUT.size());
         verify(race.termination().failure() == FAILURE, "expected an impossible quorum");
         return race;
     }
 
     @Benchmark
     public List<Integer> quorumAfterMiss(BenchmarkRuntime trial) {
-        BatchRaceResult<Integer> race = trial.worker().raceK(2, INPUT, OutcomeBenchmark::failFirst, OPTIONS);
+        BatchRaceResult<Integer> race = trial.worker()
+                .batch(OPTIONS)
+                .map(INPUT, OutcomeBenchmark::failFirst)
+                .raceK(2);
         verify(race.results().get(0).throwable() == FAILURE, "missing first failure");
         return race.winnerValuesOrThrow();
     }
 
     @Benchmark
     public TaskBatchResult<Integer> cancelledAtAdmission(BenchmarkRuntime trial) {
-        TaskBatchResult<Integer> batch = trial.worker().map(INPUT, Function.identity(), CANCELLED);
+        TaskBatchResult<Integer> batch =
+                trial.worker().batch(CANCELLED).map(INPUT, Function.identity()).runAll();
         verify(
                 batch.termination().cancellationReason().kind() == CancellationReason.Kind.CANCELLED_BY_CALLER,
                 "missing admission cancellation");
