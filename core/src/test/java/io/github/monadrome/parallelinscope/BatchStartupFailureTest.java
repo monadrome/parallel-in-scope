@@ -42,7 +42,7 @@ class BatchStartupFailureTest {
         AtomicBoolean started = new AtomicBoolean();
         AssertionError failure = new AssertionError("second preparation");
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build();
-                AutoCloseable ignored = PreparedStates.failSecondPreparation(prepared, grants, failure)) {
+                AutoCloseable ignored = PreparedStates.capturePreparations(prepared, grants, failure)) {
             assertThatThrownBy(() -> runtime.par(POOL)
                             .batch("partial", LIMIT)
                             .binding(KEY, "one")
@@ -110,7 +110,7 @@ class BatchStartupFailureTest {
                 assertThat(messages).hasSize(1);
                 messages.get(0).run();
                 verify(handler)
-                        .publish(argThat(record -> record.getLevel() == Level.WARNING
+                        .publish(argThat(record -> Level.WARNING.equals(record.getLevel())
                                 && record.getMessage().contains("failed handoff for 'assembly'")
                                 && record.getMessage().contains("exit confirmed=false, observations ready=false")
                                 && record.getMessage().contains("assembly=1")));
