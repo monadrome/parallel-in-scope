@@ -78,6 +78,7 @@ class TaskGroupStartupFailureTest {
                 Duration.ZERO,
                 null,
                 JoinPolicy.AWAIT_ALL,
+                ScopeBindings.INHERIT,
                 Arrays.asList(
                         TaskGroupDefinition.Slot.adopted(TaskKey.named("first"), null),
                         new TaskGroupDefinition.Slot(TaskKey.named("second"), second, TaskOptions.inheritTimeout())),
@@ -265,6 +266,7 @@ class TaskGroupStartupFailureTest {
                 Duration.ZERO,
                 signal,
                 JoinPolicy.AWAIT_ALL,
+                ScopeBindings.INHERIT,
                 Arrays.asList(
                         new TaskGroupDefinition.Slot(TaskKey.named("first"), par, TaskOptions.inheritTimeout()),
                         new TaskGroupDefinition.Slot(TaskKey.named("second"), par, TaskOptions.inheritTimeout())),

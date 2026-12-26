@@ -543,7 +543,14 @@ final class TaskGroup<R> implements AutoCloseable {
         ExecutionExitTracker executionExit =
                 ExecutionExitTracker.create(definition.members().size() + (definition.combineSlot() == null ? 0 : 1));
         PreparationContext preparation = new PreparationContext(
-                payloads, structuralParent, groupToken, groupDeadline, deadlineNow, start, executionExit);
+                payloads,
+                structuralParent,
+                definition.resolveContext(),
+                groupToken,
+                groupDeadline,
+                deadlineNow,
+                start,
+                executionExit);
         Map<String, MemberState> states = new LinkedHashMap<>();
         MemberState terminal = null;
         int memberIndex = 0;
@@ -586,6 +593,7 @@ final class TaskGroup<R> implements AutoCloseable {
     private static final class PreparationContext {
         private final RunBindings payloads;
         private final @Nullable MultiTaskContext structuralParent;
+        private final ScopeContext groupContext;
         private final CancellationToken groupToken;
         private final long groupDeadline;
         private final long deadlineNow;
@@ -595,6 +603,7 @@ final class TaskGroup<R> implements AutoCloseable {
         private PreparationContext(
                 RunBindings payloads,
                 @Nullable MultiTaskContext structuralParent,
+                ScopeContext groupContext,
                 CancellationToken groupToken,
                 long groupDeadline,
                 long deadlineNow,
@@ -602,6 +611,7 @@ final class TaskGroup<R> implements AutoCloseable {
                 ExecutionExitTracker executionExit) {
             this.payloads = payloads;
             this.structuralParent = structuralParent;
+            this.groupContext = groupContext;
             this.groupToken = groupToken;
             this.groupDeadline = groupDeadline;
             this.deadlineNow = deadlineNow;
@@ -640,7 +650,8 @@ final class TaskGroup<R> implements AutoCloseable {
             Par runPar = slot.runPar();
             TaskExecutionContext taskContext = taskContext(unit);
             Callable<Object> taskCode = payloads.takeCallable(index);
-            ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(taskContext, taskCode);
+            ExecutionPhaseHintFuture<Object> future =
+                    TaskSubmissions.prepare(taskContext, slot.options.resolveContext(groupContext), taskCode);
             return MemberState.prepared(
                     slot.key, taskContext, future, runPar.executorRuntime().submissionExecutor());
         }
@@ -653,7 +664,8 @@ final class TaskGroup<R> implements AutoCloseable {
             TaskExecutionContext taskContext = taskContext(unit);
             Combiner<Object, Object> combiner = castCombiner(payloads.takeCombiner());
             Callable<Object> taskCode = () -> assembleTerminal(combiner, states);
-            ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(taskContext, taskCode);
+            ExecutionPhaseHintFuture<Object> future =
+                    TaskSubmissions.prepare(taskContext, combineSlot.options.resolveContext(groupContext), taskCode);
             if (par.executorRuntime().threadPoolBacked()) {
                 future.forbidInlineExecution();
             }

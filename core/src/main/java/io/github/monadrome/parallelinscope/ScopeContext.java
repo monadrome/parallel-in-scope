@@ -13,7 +13,8 @@ import java.util.NoSuchElementException;
  * Values are shared by reference. Use immutable values or arrange thread-safe access.
  * Keep values alive until the last execution using them exits, even after cancellation.
  *
- * <p>Nested submissions inherit the enclosing task's bindings at admission. A batch shares one context across
+ * <p>Nested submissions inherit the enclosing task's bindings at admission. Group members and
+ * the terminal combine each start from the group bindings. A batch shares one context across
  * its elements and optional combine. On each declaration, {@code where} overlays a key and
  * {@code context} replaces all bindings, including earlier overrides. Neither changes the
  * caller, siblings, deadlines, cancellation or TransmittableThreadLocal propagation.

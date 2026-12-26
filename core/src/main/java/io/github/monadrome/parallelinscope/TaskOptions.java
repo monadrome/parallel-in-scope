@@ -1,13 +1,12 @@
 package io.github.monadrome.parallelinscope;
 
 import com.google.errorprone.annotations.CheckReturnValue;
-import com.google.errorprone.annotations.Immutable;
 import java.time.Duration;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Immutable execution policy for exactly one task — a task-group
+ * Shallowly immutable execution policy for exactly one task — a task-group
  * member, or a terminal combine.
  *
  * <p>A task's name comes from its {@link GroupStart#par} or
@@ -21,13 +20,15 @@ import org.jspecify.annotations.Nullable;
  * declarations cannot appear together.
  */
 @CheckReturnValue
-@Immutable
 public final class TaskOptions {
-    private static final TaskOptions INHERITED = new TaskOptions(null);
+    private static final TaskOptions INHERITED = new TaskOptions(null, ScopeBindings.INHERIT);
 
     private final @Nullable Duration timeout;
 
-    private TaskOptions(@Nullable Duration timeout) {
+    private final ScopeBindings bindings;
+
+    private TaskOptions(@Nullable Duration timeout, ScopeBindings bindings) {
+        this.bindings = bindings;
         this.timeout = timeout;
     }
 
@@ -47,7 +48,34 @@ public final class TaskOptions {
      * @throws IllegalArgumentException if {@code timeout} is negative or zero
      */
     public static TaskOptions timeout(Duration timeout) {
-        return new TaskOptions(Validation.requirePositive(timeout, "timeout"));
+        return new TaskOptions(Validation.requirePositive(timeout, "timeout"), ScopeBindings.INHERIT);
+    }
+
+    /**
+     * Returns new options overriding one application input for this member or terminal combine only.
+     * Other keys come from the group at admission unless replaced by {@link #context}.
+     * A later binding of the same key wins. Values are shared by reference.
+     *
+     * @throws NullPointerException if the key or value is null
+     */
+    public <T> TaskOptions where(ScopeLocal<T> key, T value) {
+        return new TaskOptions(timeout, bindings.where(key, value));
+    }
+
+    /**
+     * Returns new options replacing inherited and earlier application bindings with
+     * {@code context} for this member or terminal combine only. Later {@link #where} calls apply on top.
+     * Deadlines, cancellation and TTL propagation are unchanged.
+     *
+     * @throws NullPointerException if the context is null
+     */
+    public TaskOptions context(ScopeContext context) {
+        return new TaskOptions(timeout, ScopeBindings.replace(context));
+    }
+
+    /** Resolves the declaration against the group at admission. */
+    ScopeContext resolveContext(ScopeContext parent) {
+        return bindings.resolve(parent);
     }
 
     /** The explicit execution timeout; empty means the enclosing scope's deadline is inherited. */

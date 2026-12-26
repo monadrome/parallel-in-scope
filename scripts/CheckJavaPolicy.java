@@ -275,9 +275,9 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         }
         if (name.equals("rejectEnqueue") || name.equals("runOnCallerThread")) fail("executor owns admission");
         if (Set.of("TaskKey", "ScopeLocal").contains(owner) && Set.of("equals", "hashCode").contains(name)) fail("keys require object identity");
-        if (owner.equals("TaskOptions") && !Set.of("timeout", "inheritTimeout").contains(name)) fail("unexpected task option");
+        if (owner.equals("TaskOptions") && !Set.of("timeout", "inheritTimeout", "where", "context").contains(name)) fail("unexpected task option");
         if (owner.equals("GroupStart") && Set.of("parallelism", "combine", "combineValues").contains(name)
-                || owner.equals("GroupStep") && Set.of("parallelism", "closeGrace", "cancelOn").contains(name)
+                || owner.equals("GroupStep") && Set.of("parallelism", "closeGrace", "cancelOn", "where", "context").contains(name)
                 || owner.equals("CombinedGroupStep") && !name.equals("runAll")) fail("invalid group stage " + name);
         for (var param : method.getParameters()) {
             String type = types.erasure(param.asType()).toString();

@@ -42,7 +42,7 @@ at submission the structural part freezes into the package-private `TaskGroupDef
 execution), and execution transfers into the internal `RunBindings`. A draft is single-use,
 bound to its creating thread, and cannot be submitted after its owner closes. The outer context
 and deadline attribution are resolved on the submitting thread during the submission's
-preparation phase. Members add no public Context.
+preparation phase. The public application inputs expose no member runtime state.
 
 `TaskGroup` is itself the group-level run state; no `TaskGroupContext` or `CurrentTaskGroupTl`
 MUST be added.
@@ -69,7 +69,7 @@ future still reference it; it belongs to no physical thread.
 Each frozen member needs an internal state record linking the member's identity, its
 `TaskExecutionContext`, its package-private futures, and — once the member goes terminal — its
 `TaskTermination` and failure. Keep it a private/package-visible inner class of `TaskGroup`, to
-avoid adding a public Context.
+keep the execution lifecycle private.
 
 Member data must survive from full registration through the lifetime of the Group result.
 For a library task cancelled before execution, keep the result and
@@ -134,6 +134,12 @@ Resolve a batch once at admission against the enclosing task's inputs, or empty 
 Apply options from left to right. `where` overwrites a key. `context` replaces everything
 declared or inherited so far. Mappers, race entrants and the optional terminal combine MUST
 use that same resolved context, independent of refill and completion threads.
+
+At `runAll`, resolve the group's inputs once from the task enclosing admission. Apply the
+same left-to-right rules to each member's and combine's own options independently. A terminal
+combine MUST start from the group inputs even when a member with overrides triggers it.
+The consumed draft MUST release its group and slot input declarations. Adopted work MUST NOT
+be rebound. Its result can feed a combine with the group's bindings.
 
 Only the user callable carries resolved inputs into execution. They MUST remain available
 through its own cleanup even after result cancellation. The current task stack restores the

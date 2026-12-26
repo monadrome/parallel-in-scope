@@ -28,6 +28,7 @@ final class TaskGroupDefinition {
     private final @Nullable Duration closeGrace;
     private final @Nullable ListenableFuture<?> cancellationSignal;
     private final JoinPolicy joinPolicy;
+    private final ScopeBindings bindings;
     private final ImmutableList<Slot> members;
     private final @Nullable Slot combine;
 
@@ -37,6 +38,7 @@ final class TaskGroupDefinition {
             @Nullable Duration closeGrace,
             @Nullable ListenableFuture<?> cancellationSignal,
             JoinPolicy joinPolicy,
+            ScopeBindings bindings,
             List<Slot> members,
             @Nullable Slot combine) {
         this.name = name;
@@ -44,6 +46,7 @@ final class TaskGroupDefinition {
         this.closeGrace = closeGrace;
         this.cancellationSignal = cancellationSignal;
         this.joinPolicy = joinPolicy;
+        this.bindings = bindings;
         this.members = ImmutableList.copyOf(members);
         this.combine = combine;
     }
@@ -74,6 +77,11 @@ final class TaskGroupDefinition {
             return null;
         }
         return token.cancelOn(cancellationSignal);
+    }
+
+    /** Resolves the shared group inputs once on the admitting thread. */
+    ScopeContext resolveContext() {
+        return bindings.resolve(ScopeContext.current());
     }
 
     /** The plain members in declaration order. */

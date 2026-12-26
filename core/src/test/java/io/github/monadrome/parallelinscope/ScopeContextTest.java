@@ -3,18 +3,27 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.alibaba.ttl.TransmittableThreadLocal;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.NoSuchElementException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 class ScopeContextTest {
     private static final ScopeLocal<String> TENANT = ScopeLocal.create();
     private static final ScopeLocal<String> TRACE = ScopeLocal.create();
+    private static final TaskKey<String> PRICE = TaskKey.named("price");
+    private static final TaskKey<String> SUMMARY = TaskKey.named("summary");
     private static final Duration LIMIT = Duration.ofSeconds(10);
     private static final ParId POOL = ParId.of("pool");
 
@@ -49,8 +58,98 @@ class ScopeContextTest {
         assertThatThrownBy(() -> ctx.without(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.contains(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> TENANT.orElse(null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> TaskOptions.inheritTimeout().context(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> BatchOptions.inheritTimeout("b").where(TENANT, null))
                 .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void siblingsAndCombineStartFromGroupInputsEvenOnOneWorker() throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
+            Par par = runtime.par(POOL);
+            TaskKey<String> audit = TaskKey.named("audit");
+            TaskKey<String> sibling = TaskKey.named("sibling");
+            TaskOptions defaults = TaskOptions.inheritTimeout();
+            GroupStart start = runtime.group("orders", LIMIT);
+            TaskGroupResult<String> result = start.where(TRACE, "discard")
+                    .context(ScopeContext.empty().with(TENANT, "group"))
+                    .where(TRACE, "42")
+                    .par(PRICE, par, defaults.where(TENANT, "member"), ScopeContextTest::read)
+                    .par(sibling, par, defaults, ScopeContextTest::read)
+                    .par(
+                            audit,
+                            par,
+                            defaults.where(TENANT, "old")
+                                    .context(ScopeContext.empty())
+                                    .where(TRACE, "audit"),
+                            ScopeContextTest::read)
+                    .combine(SUMMARY, par, defaults.where(TRACE, "combine"), values -> read())
+                    .runAll();
+            assertThat(result.valuesOrThrow().valueOf(PRICE)).isEqualTo("member/42");
+            assertThat(result.valuesOrThrow().valueOf(sibling)).isEqualTo("group/42");
+            assertThat(result.valuesOrThrow().valueOf(audit)).isEqualTo("-/audit");
+            assertThat(result.terminalValueOrThrow()).isEqualTo("group/combine");
+            assertThat(pool.submit(ScopeContextTest::read).get(5, TimeUnit.SECONDS))
+                    .isEqualTo("-/-");
+            assertThatThrownBy(() -> start.where(TRACE, "late")).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> start.context(ScopeContext.empty())).isInstanceOf(IllegalStateException.class);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void admissionUsesCurrentParentAndRestoresItAfterAnInlineFailure() {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        TransmittableThreadLocal<String> ttl = new TransmittableThreadLocal<>();
+        ttl.set("legacy");
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
+            Par par = runtime.par(POOL);
+            GroupStep child = runtime.groupInheriting("child")
+                    .where(TRACE, "child")
+                    .par(PRICE, par, () -> {
+                        ttl.set("inside");
+                        return read();
+                    });
+            BatchOptions batch = BatchOptions.timeout("batch", LIMIT).where(TENANT, "batch");
+            TaskGroupResult<String> result = runtime.group("outer", LIMIT)
+                    .where(TENANT, "A")
+                    .where(TRACE, "parent")
+                    .par(PRICE, par, () -> {
+                        assertThat(TENANT.bound()).isTrue();
+                        assertThat(child.runAll().valuesOrThrow().valueOf(PRICE))
+                                .isEqualTo("A/child");
+                        assertThat(ttl.get()).isEqualTo("legacy");
+                        ScopeContext traceOnly = ScopeContext.current().select(TRACE);
+                        assertThat(traceOnly.select(TENANT).contains(TENANT)).isFalse();
+                        assertThat(par.map(Arrays.asList(1, 2), i -> read(), batch)
+                                        .valuesOrThrow())
+                                .containsExactly("batch/parent", "batch/parent");
+                        assertThat(par.map(Collections.singletonList(1), i -> read(), batch.context(traceOnly))
+                                        .valuesOrThrow())
+                                .containsExactly("-/parent");
+                        TaskKey<String> failure = TaskKey.named("fail");
+                        TaskGroupResult<Void> failed = runtime.group("inner", LIMIT)
+                                .context(ScopeContext.empty())
+                                .par(failure, par, () -> {
+                                    throw new IllegalArgumentException(read() + ttl.get());
+                                })
+                                .runAll();
+                        assertThatThrownBy(failed::valuesOrThrow)
+                                .isInstanceOf(IllegalArgumentException.class)
+                                .hasMessage("-/-legacy");
+                        return read();
+                    })
+                    .combine(SUMMARY, par, values -> read())
+                    .runAll();
+            assertThat(result.valuesOrThrow().valueOf(PRICE)).isEqualTo("A/parent");
+            assertThat(result.terminalValueOrThrow()).isEqualTo("A/parent");
+            assertThat(read()).isEqualTo("-/-");
+        } finally {
+            ttl.remove();
+            direct.shutdownNow();
+        }
     }
 
     @Test
@@ -78,6 +177,55 @@ class ScopeContextTest {
                             .valuesOrThrow())
                     .containsExactly("A/42");
         } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void adoptedResultDoesNotReplaceTheGroupEnvironment() {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
+            String value = runtime.group("adopt", LIMIT)
+                    .where(TENANT, "group")
+                    .adopt(PRICE, Futures.immediateFuture(read()))
+                    .combine(SUMMARY, runtime.par(POOL), values -> values.valueOf(PRICE) + ":" + read())
+                    .runAll()
+                    .terminalValueOrThrow();
+            assertThat(value).isEqualTo("-/-:group/-");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancelledTaskRetainsItsOwnBindingsThroughActualExit() throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<String> atExit = new AtomicReference<>();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
+            TaskFuture<String> task = runtime.par(POOL)
+                    .submit(
+                            "slow",
+                            () -> {
+                                try {
+                                    entered.countDown();
+                                    Uninterruptibles.awaitUninterruptibly(release);
+                                    return read();
+                                } finally {
+                                    atExit.set(read());
+                                }
+                            },
+                            TaskOptions.timeout(LIMIT).where(TRACE, "slow"));
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(task.cancel(true)).isTrue();
+            assertThat(task.isDone()).isTrue();
+            release.countDown();
+            assertThat(pool.submit(ScopeContextTest::read).get(5, TimeUnit.SECONDS))
+                    .isEqualTo("-/-");
+            assertThat(atExit).hasValue("-/slow");
+        } finally {
+            release.countDown();
             pool.shutdownNow();
         }
     }

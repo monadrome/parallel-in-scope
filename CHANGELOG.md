@@ -4,6 +4,9 @@
 
 ### Added
 
+- Declare group inputs before the first member with `GroupStart.where` or `context`.
+  Override one member or the final combine with `TaskOptions`. An adopted future
+  keeps its original execution environment.
 - Bind typed application inputs with `BatchOptions.where` and `context` in
   `map`, `raceK` and `mapAndCombine`. Read them through `ScopeLocal` or keep a
   `ScopeContext` snapshot. Existing TTL propagation is unchanged.
