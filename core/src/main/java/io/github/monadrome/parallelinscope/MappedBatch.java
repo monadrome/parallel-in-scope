@@ -30,9 +30,10 @@ public interface MappedBatch<R> {
     TaskBatchResult<R> runAll();
 
     /**
-     * Declares a single terminal task, advancing this stage without starting work. The combiner
-     * receives all successful values in input order, including any nulls. See {@link Combiner}
-     * for executor handoff and failure behavior.
+     * Declares a single terminal task, advancing this stage without starting work. If the
+     * arguments are rejected, this stage remains usable. The combiner receives all successful
+     * values in input order, including any nulls. See {@link Combiner} for executor handoff
+     * and failure behavior.
      *
      * @throws NullPointerException if combinePar or combiner is null
      * @throws IllegalArgumentException if combinePar belongs to another runtime

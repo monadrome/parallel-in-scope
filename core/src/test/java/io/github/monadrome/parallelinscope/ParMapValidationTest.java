@@ -48,7 +48,7 @@ class ParMapValidationTest {
                             .map(input, value -> value)
                             .runAll())
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("no enclosing deadline to inherit; call timeout(Duration)");
+                    .hasMessage("no enclosing deadline to inherit; use par.batch(name, timeout)");
         } finally {
             executor.shutdownNow();
         }
