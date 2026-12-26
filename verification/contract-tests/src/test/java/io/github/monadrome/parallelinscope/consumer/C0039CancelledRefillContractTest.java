@@ -28,13 +28,12 @@ class C0039CancelledRefillContractTest extends ExecutionContextFixture {
         List<Integer> entered = new CopyOnWriteArrayList<>();
         try (ParRuntime rt = runtime(intercept(pending::add), direct)) {
             Future<TaskBatchResult<Integer>> scope = caller.submit(() -> rt.defaultPar()
-                    .map(
-                            List.of(0, 1, 2),
-                            i -> {
-                                entered.add(i);
-                                return i;
-                            },
-                            options(1).cancelOn(cancel)));
+                    .batch(options(1).cancelOn(cancel))
+                    .map(List.of(0, 1, 2), i -> {
+                        entered.add(i);
+                        return i;
+                    })
+                    .runAll());
             Runnable first = pending.poll(WAIT, SECONDS);
             assertThat(first).isNotNull();
             first.run();

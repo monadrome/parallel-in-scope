@@ -60,16 +60,14 @@ class C0136LiveBudgetCombineTimeoutContractTest {
                     .parallelism(2)
                     .closeGrace(Duration.ofSeconds(3));
             BatchCombinedResult<String, Integer> result = runtime.par(mapping)
-                    .<Integer, String, Integer>mapAndCombine(
-                            List.of(3, 2, 1),
-                            input -> input == 2 ? null : "v" + input,
-                            options,
-                            runtime.par(combining),
-                            values -> {
-                                calls.incrementAndGet();
-                                received.set(new ArrayList<>(values));
-                                throw failure;
-                            });
+                    .batch(options)
+                    .<Integer, String>map(List.of(3, 2, 1), input -> input == 2 ? null : "v" + input)
+                    .<Integer>combine(runtime.par(combining), values -> {
+                        calls.incrementAndGet();
+                        received.set(new ArrayList<>(values));
+                        throw failure;
+                    })
+                    .runAll();
             assertEquals(1, submissions.get());
             assertEquals(1, calls.get());
             assertEquals(expected, received.get());

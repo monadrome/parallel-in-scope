@@ -46,20 +46,32 @@ class C0060InvalidRaceAdmissionContractTest extends RaceAndBatchFixture {
             List<Integer> one = Collections.singletonList(1);
             Function<Integer, Integer> count = x -> calls.incrementAndGet();
             try {
-                assertThrows(IllegalArgumentException.class, () -> par.raceK(0, one, count, opts));
-                assertThrows(IllegalArgumentException.class, () -> par.raceK(2, one, count, opts));
-                assertThrows(IllegalArgumentException.class, () -> par.raceK(1, null, count, opts));
                 assertThrows(
                         IllegalArgumentException.class,
-                        () -> par.raceK(1, Collections.<Integer>emptyList(), count, opts));
+                        () -> par.batch(opts).map(one, count).raceK(0));
                 assertThrows(
                         IllegalArgumentException.class,
-                        () -> par.raceK(1, one, count, opts.joinPolicy(JoinPolicy.AWAIT_ALL)));
+                        () -> par.batch(opts).map(one, count).raceK(2));
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> par.batch(opts).map(null, count).raceK(1));
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> par.batch(opts)
+                                .map(Collections.<Integer>emptyList(), count)
+                                .raceK(1));
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> par.batch(opts.joinPolicy(JoinPolicy.AWAIT_ALL))
+                                .map(one, count)
+                                .raceK(1));
                 assertEquals(0, subscriptions.get());
                 assertEquals(0, calls.get());
                 assertThrows(
                         NullPointerException.class,
-                        () -> par.raceK(1, Collections.singletonList((Integer) null), count, options(1)));
+                        () -> par.batch(options(1))
+                                .map(Collections.singletonList((Integer) null), count)
+                                .raceK(1));
             } finally {
                 signal.cancel(false);
             }

@@ -34,8 +34,8 @@ class C0042RejectedExitCauseContractTest extends WindowFixture {
                         handoffs.add(command);
                     }))
                     .defaultPar();
-            Future<TaskBatchResult<Integer>> call =
-                    caller.submit(() -> par.map(List.of(0, 1, 2, 3), i -> i, options(1)));
+            Future<TaskBatchResult<Integer>> call = caller.submit(
+                    () -> par.batch(options(1)).map(List.of(0, 1, 2, 3), i -> i).runAll());
             if (rejectAt == 1) {
                 next(handoffs).run();
             }

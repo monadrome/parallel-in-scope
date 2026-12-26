@@ -151,7 +151,8 @@ abstract class StoppedBatchFixture {
     }
 
     Future<TaskBatchResult<Integer>> map(Par par, BatchOptions options, boolean hold) {
-        return submit(() -> par.map(INPUT, i -> mapValue(i, hold), options));
+        return submit(
+                () -> par.batch(options).map(INPUT, i -> mapValue(i, hold)).runAll());
     }
 
     int mapValue(int index, boolean hold) {

@@ -52,17 +52,16 @@ class C0099RuntimeStatisticsFreezeContractTest {
                 retained = runtime.stats();
                 IllegalArgumentException failure = new IllegalArgumentException("mapper");
 
-                TaskBatchResult<Integer> failed = par.map(
-                        Arrays.asList(1, 2, 3),
-                        value -> {
+                TaskBatchResult<Integer> failed = par.batch(BatchOptions.timeout("batch", Duration.ofSeconds(10))
+                                .parallelism(1)
+                                .joinPolicy(JoinPolicy.AWAIT_ALL))
+                        .map(Arrays.asList(1, 2, 3), value -> {
                             if (value == 2) {
                                 throw failure;
                             }
                             return value * 10;
-                        },
-                        BatchOptions.timeout("batch", Duration.ofSeconds(10))
-                                .parallelism(1)
-                                .joinPolicy(JoinPolicy.AWAIT_ALL));
+                        })
+                        .runAll();
 
                 assertEquals(1L, retained.completedScopes());
                 assertEquals(1L, retained.failedScopes());
@@ -94,10 +93,10 @@ class C0099RuntimeStatisticsFreezeContractTest {
                                 .tasks()
                                 .failed(FailureCause.Kind.USER_CODE_FAILURE));
 
-                TaskBatchResult<Integer> empty = par.map(
-                        Collections.<Integer>emptyList(),
-                        value -> value,
-                        BatchOptions.timeout("empty", Duration.ofSeconds(10)).parallelism(1));
+                TaskBatchResult<Integer> empty = par.batch(BatchOptions.timeout("empty", Duration.ofSeconds(10))
+                                .parallelism(1))
+                        .map(Collections.<Integer>emptyList(), value -> value)
+                        .runAll();
                 assertEquals(2L, retained.completedScopes());
                 assertEquals(Collections.emptyList(), empty.valuesOrThrow());
                 assertEquals(
@@ -131,11 +130,10 @@ class C0099RuntimeStatisticsFreezeContractTest {
                                 .tasks()
                                 .successful());
 
-                assertNotNull(par.raceK(
-                        1,
-                        Collections.singletonList(4),
-                        value -> value + 1,
-                        BatchOptions.timeout("race", Duration.ofSeconds(10)).parallelism(1)));
+                assertNotNull(par.batch(BatchOptions.timeout("race", Duration.ofSeconds(10))
+                                .parallelism(1))
+                        .map(Collections.singletonList(4), value -> value + 1)
+                        .raceK(1));
                 assertEquals(4L, retained.completedScopes());
                 assertEquals(
                         1L,
@@ -143,14 +141,14 @@ class C0099RuntimeStatisticsFreezeContractTest {
                                 .tasks()
                                 .successful());
 
-                TaskBatchResult<Integer> outer = par.map(
-                        Collections.singletonList(4),
-                        value -> {
-                            TaskBatchResult<Integer> inner = par.map(
-                                    Collections.singletonList(value),
-                                    nested -> nested + 1,
-                                    BatchOptions.timeout("inner", Duration.ofSeconds(10))
-                                            .parallelism(1));
+                TaskBatchResult<Integer> outer = par.batch(BatchOptions.timeout("outer", Duration.ofSeconds(10))
+                                .parallelism(1))
+                        .map(Collections.singletonList(4), value -> {
+                            TaskBatchResult<Integer> inner = par.batch(
+                                            BatchOptions.timeout("inner", Duration.ofSeconds(10))
+                                                    .parallelism(1))
+                                    .map(Collections.singletonList(value), nested -> nested + 1)
+                                    .runAll();
                             assertEquals(5L, retained.completedScopes());
                             assertEquals(
                                     1L,
@@ -168,8 +166,8 @@ class C0099RuntimeStatisticsFreezeContractTest {
                                             .unconfirmed()
                                             .successful());
                             return inner.valuesOrThrow().get(0);
-                        },
-                        BatchOptions.timeout("outer", Duration.ofSeconds(10)).parallelism(1));
+                        })
+                        .runAll();
                 assertEquals(6L, retained.completedScopes());
                 assertEquals(Collections.singletonList(5), outer.valuesOrThrow());
                 assertEquals(

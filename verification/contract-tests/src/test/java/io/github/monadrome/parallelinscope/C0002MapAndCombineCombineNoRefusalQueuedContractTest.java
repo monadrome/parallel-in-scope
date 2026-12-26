@@ -59,11 +59,13 @@ class C0002MapAndCombineCombineNoRefusalQueuedContractTest {
 
             Thread submitter = new Thread(() -> {
                 try {
-                    resultRef.set(batchPar.mapAndCombine(
-                            elements, el -> el, options, combinePar, (Combiner<List<Integer>, Integer>) values -> {
+                    resultRef.set(batchPar.batch(options)
+                            .map(elements, el -> el)
+                            .combine(combinePar, (Combiner<List<Integer>, Integer>) values -> {
                                 combineRan.incrementAndGet();
                                 return values.size();
-                            }));
+                            })
+                            .runAll());
                 } catch (Throwable t) {
                     errorRef.set(t);
                 }

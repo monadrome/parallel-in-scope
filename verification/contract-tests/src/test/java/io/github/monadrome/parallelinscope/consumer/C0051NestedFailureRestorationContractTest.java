@@ -37,16 +37,15 @@ class C0051NestedFailureRestorationContractTest extends WindowFixture {
         RuntimeException innerFailure = new IllegalStateException("nested failure");
         RuntimeException marker = new IllegalStateException("outer failure");
         try {
-            TaskBatchResult<Integer> outer = par.map(
-                    List.of(1),
-                    i -> {
+            TaskBatchResult<Integer> outer = par.batch(options(1))
+                    .<Integer, Integer>map(List.of(1), i -> {
                         assertNull(binding.get());
                         assertEquals("worker ordinary", ordinary.get());
                         Duration outerBefore = Checkpoints.remaining().orElseThrow();
                         binding.set("outer");
-                        TaskBatchResult<Integer> capped = inline.map(
-                                List.of(1),
-                                j -> {
+                        TaskBatchResult<Integer> capped = inline.batch(
+                                        BatchOptions.timeout("capped", Duration.ofHours(4)))
+                                .map(List.of(1), j -> {
                                     assertEquals("outer", binding.get());
                                     assertTrue(Checkpoints.remaining()
                                                     .orElseThrow()
@@ -54,20 +53,20 @@ class C0051NestedFailureRestorationContractTest extends WindowFixture {
                                             <= 0);
                                     binding.set("capped");
                                     return j;
-                                },
-                                BatchOptions.timeout("capped", Duration.ofHours(4)));
+                                })
+                                .runAll();
                         assertEquals(List.of(1), capped.valuesOrThrow());
                         assertEquals("outer", binding.get());
                         AtomicReference<Duration> small = new AtomicReference<>();
-                        TaskBatchResult<Integer> failed = inline.<Integer, Integer>map(
-                                List.of(1),
-                                j -> {
+                        TaskBatchResult<Integer> failed = inline.batch(
+                                        BatchOptions.timeout("short", Duration.ofSeconds(20)))
+                                .<Integer, Integer>map(List.of(1), j -> {
                                     assertEquals("outer", binding.get());
                                     small.set(Checkpoints.remaining().orElseThrow());
                                     binding.set("failed inner");
                                     throw innerFailure;
-                                },
-                                BatchOptions.timeout("short", Duration.ofSeconds(20)));
+                                })
+                                .runAll();
                         assertSame(
                                 innerFailure,
                                 failed.results().get(0).failureCause().cause());
@@ -75,8 +74,8 @@ class C0051NestedFailureRestorationContractTest extends WindowFixture {
                         assertTrue(small.get().compareTo(Duration.ofSeconds(20)) <= 0);
                         assertTrue(Checkpoints.remaining().orElseThrow().compareTo(small.get()) > 0);
                         throw marker;
-                    },
-                    options(1));
+                    })
+                    .runAll();
             assertSame(marker, outer.results().get(0).failureCause().cause());
             assertTrue(outer.executionExitConfirmed());
             sameObservation(outer.results().get(0), outer.completions().get(0));

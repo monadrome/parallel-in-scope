@@ -47,15 +47,14 @@ class C0021UserCancellationFailureOrderContractTest {
     @Test
     void userCancellationExceptionIsTheFirstOfTwoFailures() {
         CancellationException first = new CancellationException("user");
-        TaskBatchResult<Integer> batch = par.map(
-                List.of(0, 1),
-                i -> {
+        TaskBatchResult<Integer> batch = par.batch(options.joinPolicy(JoinPolicy.AWAIT_ALL))
+                .<Integer, Integer>map(List.of(0, 1), i -> {
                     if (i == 0) {
                         throw first;
                     }
                     throw new IllegalStateException("later");
-                },
-                options.joinPolicy(JoinPolicy.AWAIT_ALL));
+                })
+                .runAll();
         assertThat(batch.results().get(0).failureCause().kind()).isEqualTo(FailureCause.Kind.USER_CODE_FAILURE);
         assertThat(batch.failedTaskResult().orElseThrow())
                 .isSameAs(batch.results().get(0));

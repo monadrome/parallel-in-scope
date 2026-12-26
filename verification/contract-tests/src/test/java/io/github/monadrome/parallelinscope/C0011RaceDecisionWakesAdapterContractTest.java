@@ -55,26 +55,25 @@ class C0011RaceDecisionWakesAdapterContractTest {
         AtomicBoolean cancellationTriggered = new AtomicBoolean();
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         ExecutorService caller = Executors.newSingleThreadExecutor();
-        Future<BatchRaceResult<String>> call = caller.submit(() -> par.raceK(
-                1,
-                Arrays.asList(0, 1),
-                index -> {
-                    if (index == 0) {
-                        try {
-                            Checkpoints.checkAwait(blocker, Duration.ofSeconds(20));
-                            return "loser";
-                        } catch (RuntimeException exception) {
-                            thrown.set(exception);
-                            throw exception;
-                        }
-                    }
-                    await(adapterEntered);
-                    awaitWaiting(adapterThread);
-                    cancellationTriggeredNanos.set(System.nanoTime());
-                    cancellationTriggered.set(true);
-                    return "winner";
-                },
-                options("race-adapter", Duration.ofSeconds(30))));
+        Future<BatchRaceResult<String>> call =
+                caller.submit(() -> par.batch(options("race-adapter", Duration.ofSeconds(30)))
+                        .map(Arrays.asList(0, 1), index -> {
+                            if (index == 0) {
+                                try {
+                                    Checkpoints.checkAwait(blocker, Duration.ofSeconds(20));
+                                    return "loser";
+                                } catch (RuntimeException exception) {
+                                    thrown.set(exception);
+                                    throw exception;
+                                }
+                            }
+                            await(adapterEntered);
+                            awaitWaiting(adapterThread);
+                            cancellationTriggeredNanos.set(System.nanoTime());
+                            cancellationTriggered.set(true);
+                            return "winner";
+                        })
+                        .raceK(1));
         BatchRaceResult<String> result;
         try {
             await(adapterEntered);

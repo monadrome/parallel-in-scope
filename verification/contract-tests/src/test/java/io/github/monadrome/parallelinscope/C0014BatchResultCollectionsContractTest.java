@@ -47,8 +47,9 @@ class C0014BatchResultCollectionsContractTest {
     @DisplayName("CONTRACT-TDD-001 C-001 batch result collections are immutable and ordered")
     void batchResultCollections() throws Exception {
         Par par = newRuntime(executor(2), ParId.of("batch")).defaultPar();
-        TaskBatchResult<Integer> result =
-                par.map(Arrays.asList(3, 1, 2), value -> value * 10, batchOptions("batch-values"));
+        TaskBatchResult<Integer> result = par.batch(batchOptions("batch-values"))
+                .map(Arrays.asList(3, 1, 2), value -> value * 10)
+                .runAll();
 
         assertImmutableList(result.results(), new ArrayList<ImmediateResult<Integer>>(result.results()));
         assertThat(result.results()).hasSize(3);

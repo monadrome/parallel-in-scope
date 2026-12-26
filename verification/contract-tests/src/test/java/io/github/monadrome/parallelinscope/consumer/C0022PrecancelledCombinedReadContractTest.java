@@ -48,12 +48,10 @@ class C0022PrecancelledCombinedReadContractTest {
     @Test
     void precancelledElementsSelectFirstCancellationAndSkipCombine() {
         AtomicInteger calls = new AtomicInteger();
-        BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                List.of(0, 1),
-                i -> calls.incrementAndGet(),
-                options.cancelOn(Futures.immediateFuture(true)),
-                par,
-                values -> calls.incrementAndGet());
+        BatchCombinedResult<Integer, Integer> result = par.batch(options.cancelOn(Futures.immediateFuture(true)))
+                .map(List.of(0, 1), i -> calls.incrementAndGet())
+                .combine(par, values -> calls.incrementAndGet())
+                .runAll();
         TaskBatchResult<Integer> batch = result.batchResult();
         Throwable first = batch.results().get(0).throwable();
         assertThat(first).isInstanceOf(CancellationException.class);

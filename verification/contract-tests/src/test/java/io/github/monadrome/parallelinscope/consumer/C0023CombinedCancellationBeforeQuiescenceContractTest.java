@@ -59,12 +59,10 @@ class C0023CombinedCancellationBeforeQuiescenceContractTest {
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger combines = new AtomicInteger();
         try {
-            BatchCombinedResult<String, String> result = par.mapAndCombine(
-                    List.of("one", "two"),
-                    s -> s.equals("one") ? null : s,
-                    options.cancelOn(signal).closeGrace(Duration.ZERO),
-                    async,
-                    values -> {
+            BatchCombinedResult<String, String> result = par.batch(
+                            options.cancelOn(signal).closeGrace(Duration.ZERO))
+                    .map(List.of("one", "two"), s -> s.equals("one") ? null : s)
+                    .<String>combine(async, values -> {
                         combines.incrementAndGet();
                         signal.set(null);
                         try {
@@ -73,7 +71,8 @@ class C0023CombinedCancellationBeforeQuiescenceContractTest {
                         } finally {
                             holdUntilReleased(release);
                         }
-                    });
+                    })
+                    .runAll();
             TaskBatchResult<String> batch = result.batchResult();
             assertThat(batch.termination().kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
             assertThat(batch.termination().cancellationReason().kind())

@@ -28,12 +28,10 @@ class C0036FrozenBatchExitContractTest extends ExecutionContextFixture {
             BatchCombinedResult<Integer, Integer> result;
             try {
                 result = rt.defaultPar()
-                        .mapAndCombine(
-                                List.of(0),
-                                i -> held.run(),
-                                options(1).closeGrace(Duration.ZERO).cancelOn(held.signal),
-                                rt.par(INLINE),
-                                values -> terminals.incrementAndGet());
+                        .batch(options(1).closeGrace(Duration.ZERO).cancelOn(held.signal))
+                        .map(List.of(0), i -> held.run())
+                        .combine(rt.par(INLINE), values -> terminals.incrementAndGet())
+                        .runAll();
                 cancellation.get(WAIT, SECONDS);
                 cancelled(result.batchResult().results().get(0), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
                 cancelled(result.terminalResult(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);

@@ -11,7 +11,10 @@ class C0115CombineEmptySnapshotContractTest extends BatchSnapshotFixture {
     @Test
     void snap07CombineRejectsEmptyCopy() {
         var input = changing(List.of(1, 2), List.<Integer>of());
-        assertThatThrownBy(() -> par.mapAndCombine(input, this::map, options, par, this::combine))
+        assertThatThrownBy(() -> par.batch(options)
+                        .map(input, this::map)
+                        .combine(par, this::combine)
+                        .runAll())
                 .isInstanceOf(IllegalArgumentException.class);
         assertSkipped();
     }

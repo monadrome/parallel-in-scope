@@ -37,7 +37,8 @@ class C0048FrozenInterruptedExitContractTest extends WindowFixture {
             BatchOptions request = options(1).cancelOn(signal).closeGrace(Duration.ZERO);
             Future<Runnable> call = caller.submit(() -> {
                 if (position.equals("element")) {
-                    TaskBatchResult<Integer> r = par.map(List.of(1), i -> held.run(), request);
+                    TaskBatchResult<Integer> r =
+                            par.batch(request).map(List.of(1), i -> held.run()).runAll();
                     return () -> {
                         cancelled(r.termination(), CANCELLED_BY_CALLER);
                         cancelled(r.results().get(0), CANCELLED_BY_PARENT_SCOPE);
@@ -46,8 +47,10 @@ class C0048FrozenInterruptedExitContractTest extends WindowFixture {
                     };
                 }
                 if (position.equals("batch terminal")) {
-                    BatchCombinedResult<Integer, Integer> r =
-                            inline.mapAndCombine(List.of(1), i -> i, request, par, values -> held.run());
+                    BatchCombinedResult<Integer, Integer> r = inline.batch(request)
+                            .map(List.of(1), i -> i)
+                            .combine(par, values -> held.run())
+                            .runAll();
                     return () -> {
                         cancelled(r.termination(), CANCELLED_BY_CALLER);
                         cancelled(r.terminalResult(), CANCELLED_BY_PARENT_SCOPE);

@@ -29,10 +29,8 @@ class C0063QuorumCancellationHooksContractTest extends RaceAndBatchFixture {
             AtomicInteger disarmed = new AtomicInteger();
             SettableFuture<Void> source = SettableFuture.create();
             try {
-                BatchRaceResult<Integer> race = par.raceK(
-                        1,
-                        Arrays.asList(0, 1),
-                        pos -> {
+                BatchRaceResult<Integer> race = par.batch(options(2).cancelOn(source))
+                        .map(Arrays.asList(0, 1), pos -> {
                             try {
                                 if (pos == 1) {
                                     if (!registered.await(5, TimeUnit.SECONDS)) {
@@ -63,8 +61,8 @@ class C0063QuorumCancellationHooksContractTest extends RaceAndBatchFixture {
                                 Thread.currentThread().interrupt();
                                 return pos;
                             }
-                        },
-                        options(2).cancelOn(source));
+                        })
+                        .raceK(1);
 
                 assertEquals(Collections.singletonList(1), race.winnerValuesOrThrow());
                 assertEquals(

@@ -33,33 +33,36 @@ class C0035BatchTerminalFailureContractTest extends ExecutionContextFixture {
             throw refusal;
         }))) {
             Par par = rt.defaultPar();
-            var failed = par.mapAndCombine(List.of(1), i -> i, options(1), par, values -> {
-                entries.incrementAndGet();
-                try {
-                    throw checked;
-                } finally {
-                    cleanup.add(stamp(1));
-                }
-            });
+            var failed = par.batch(options(1))
+                    .map(List.of(1), i -> i)
+                    .combine(par, values -> {
+                        entries.incrementAndGet();
+                        try {
+                            throw checked;
+                        } finally {
+                            cleanup.add(stamp(1));
+                        }
+                    })
+                    .runAll();
             userFailure(failed.terminalResult(), failed.terminal(), checked);
             assertThat(cleanup).containsExactly("admission1");
             assertThat(worker.submit(() -> context.get() == null).get(WAIT, SECONDS))
                     .isTrue();
-            var refused = par.mapAndCombine(
-                    List.of(1), i -> i, options(1), rt.par(OTHER), values -> entries.incrementAndGet());
+            var refused = par.batch(options(1))
+                    .map(List.of(1), i -> i)
+                    .combine(rt.par(OTHER), values -> entries.incrementAndGet())
+                    .runAll();
             rejected(refused.terminalResult(), refusal);
             neverStarted(refused.terminal());
-            var skipped = par.mapAndCombine(
-                    List.of(1, 2),
-                    i -> {
+            var skipped = par.batch(options(1).joinPolicy(JoinPolicy.AWAIT_ALL))
+                    .map(List.of(1, 2), i -> {
                         if (i == 1) {
                             throw element;
                         }
                         return i;
-                    },
-                    options(1).joinPolicy(JoinPolicy.AWAIT_ALL),
-                    par,
-                    values -> entries.incrementAndGet());
+                    })
+                    .combine(par, values -> entries.incrementAndGet())
+                    .runAll();
             userFailure(
                     skipped.batchResult().results().get(0),
                     skipped.batchResult().completions().get(0),

@@ -54,28 +54,28 @@ class C0012FailFastClosesAbortOnSiblingThreadContractTest {
         AtomicReference<Thread> closingThread = new AtomicReference<>();
         AtomicReference<Thread> failingThread = new AtomicReference<>();
         ExecutorService caller = Executors.newSingleThreadExecutor();
-        Future<TaskBatchResult<Object>> call = caller.submit(() -> par.map(
-                asList(0, 1),
-                index -> {
-                    if (index == 0) {
-                        try (Checkpoints.Registration ignored = Checkpoints.onCancellation(() -> {
-                            closes.incrementAndGet();
-                            closingThread.set(Thread.currentThread());
-                            blocked.countDown();
-                            closed.countDown();
-                        })) {
-                            registered.countDown();
-                            Uninterruptibles.awaitUninterruptibly(blocked);
-                            return null;
-                        } finally {
-                            blocked.countDown();
-                        }
-                    }
-                    failingThread.set(Thread.currentThread());
-                    await(registered);
-                    throw new IllegalStateException("failure");
-                },
-                options("abort-fail-fast", Duration.ofSeconds(30))));
+        Future<TaskBatchResult<Object>> call =
+                caller.submit(() -> par.batch(options("abort-fail-fast", Duration.ofSeconds(30)))
+                        .map(asList(0, 1), index -> {
+                            if (index == 0) {
+                                try (Checkpoints.Registration ignored = Checkpoints.onCancellation(() -> {
+                                    closes.incrementAndGet();
+                                    closingThread.set(Thread.currentThread());
+                                    blocked.countDown();
+                                    closed.countDown();
+                                })) {
+                                    registered.countDown();
+                                    Uninterruptibles.awaitUninterruptibly(blocked);
+                                    return null;
+                                } finally {
+                                    blocked.countDown();
+                                }
+                            }
+                            failingThread.set(Thread.currentThread());
+                            await(registered);
+                            throw new IllegalStateException("failure");
+                        })
+                        .runAll());
         TaskBatchResult<Object> result;
         try {
             await(registered);

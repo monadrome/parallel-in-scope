@@ -46,8 +46,9 @@ class C0015SuccessfulRaceCollectionsContractTest {
     @DisplayName("CONTRACT-TDD-003 C-003 successful race collections and nullable winners")
     void successfulRaceCollections() throws Exception {
         Par par = newRuntime(executor(3), ParId.of("race")).defaultPar();
-        BatchRaceResult<Integer> result =
-                par.raceK(2, Arrays.asList(1, 2, 3), value -> null, batchOptions("nullable-race"));
+        BatchRaceResult<Integer> result = par.batch(batchOptions("nullable-race"))
+                .<Integer, Integer>map(Arrays.asList(1, 2, 3), value -> null)
+                .raceK(2);
 
         assertImmutableList(result.results(), new ArrayList<ImmediateResult<Integer>>(result.results()));
         assertThat(result.results()).hasSize(3);

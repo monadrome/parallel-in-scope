@@ -11,7 +11,8 @@ class C0111MapSnapshotSingletonContractTest extends BatchSnapshotFixture {
     @Test
     void snap02MapShrinksToOneTask() {
         var input = changing(List.of(1, 2, 3), List.of(7));
-        assertThat(par.map(input, this::map, options).valuesOrThrow()).containsExactly(7);
+        assertThat(par.batch(options).map(input, this::map).runAll().valuesOrThrow())
+                .containsExactly(7);
         assertThat(mappings.get()).isOne();
     }
 }

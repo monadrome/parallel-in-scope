@@ -57,20 +57,22 @@ class C0103SynchronousScopeTotalsContractTest {
             assertThrows(IllegalStateException.class, stage::runAll);
             assertEquals(1L, stats.completedScopes());
 
-            TaskBatchResult<Integer> batch = par.map(Collections.singletonList(7), value -> value + 1, options("map"));
+            TaskBatchResult<Integer> batch = par.batch(options("map"))
+                    .map(Collections.singletonList(7), value -> value + 1)
+                    .runAll();
             assertScope(stats.scope("map", ParRuntimeStats.Kind.BATCH), ParRuntimeStats.SizeBucket.ONE);
             assertEquals(2L, stats.completedScopes());
 
-            assertNotNull(par.raceK(1, Collections.singletonList(7), value -> value + 1, options("race")));
+            assertNotNull(par.batch(options("race"))
+                    .map(Collections.singletonList(7), value -> value + 1)
+                    .raceK(1));
             assertScope(stats.scope("race", ParRuntimeStats.Kind.RACE), ParRuntimeStats.SizeBucket.ONE);
             assertEquals(3L, stats.completedScopes());
 
-            BatchCombinedResult<Integer, Integer> combined = par.mapAndCombine(
-                    Collections.singletonList(7),
-                    value -> value + 1,
-                    options("combined"),
-                    par,
-                    values -> values.get(0) * 2);
+            BatchCombinedResult<Integer, Integer> combined = par.batch(options("combined"))
+                    .map(Collections.singletonList(7), value -> value + 1)
+                    .combine(par, values -> values.get(0) * 2)
+                    .runAll();
             ParRuntimeStats.Counts combinedCounts = stats.scope("combined", ParRuntimeStats.Kind.COMBINED_BATCH);
             assertScope(combinedCounts, ParRuntimeStats.SizeBucket.TWO_TO_FOUR);
             assertEquals(1L, combinedCounts.tasks().successful());
@@ -79,7 +81,9 @@ class C0103SynchronousScopeTotalsContractTest {
 
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> par.raceK(-1, Collections.singletonList(7), value -> value, options("invalid")));
+                    () -> par.batch(options("invalid"))
+                            .map(Collections.singletonList(7), value -> value)
+                            .raceK(-1));
             ParRuntimeStats.Counts invalid = stats.scope("invalid", ParRuntimeStats.Kind.RACE);
             assertEquals(0L, invalid.confirmed().total() + invalid.unconfirmed().total());
             assertEquals(0L, invalid.timings().scopeDuration().count());

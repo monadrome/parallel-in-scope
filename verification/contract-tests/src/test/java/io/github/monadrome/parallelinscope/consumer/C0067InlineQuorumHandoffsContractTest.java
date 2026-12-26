@@ -27,14 +27,12 @@ class C0067InlineQuorumHandoffsContractTest extends InlineHandoffFixture {
         List<Integer> entries = new CopyOnWriteArrayList<>();
         try (ParRuntime rt = runtime(executor)) {
             BatchRaceResult<Integer> race = rt.defaultPar()
-                    .raceK(
-                            1,
-                            INPUT,
-                            value -> {
-                                entries.add(value);
-                                return value;
-                            },
-                            options("held-candidate", 3));
+                    .batch(options("held-candidate", 3))
+                    .map(INPUT, value -> {
+                        entries.add(value);
+                        return value;
+                    })
+                    .raceK(1);
 
             assertEquals(Arrays.asList(caller, caller), executor.handoffs);
             assertEquals(ScopeTermination.Kind.SUCCESS, race.termination().kind());

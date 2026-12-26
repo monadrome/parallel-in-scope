@@ -45,14 +45,16 @@ class C0018CombinedBatchUnexitedExecutionsContractTest {
     @DisplayName("CONTRACT-TDD-009 C-009 combined batch exposes immutable unexited executions")
     void combinedBatchUnexitedExecutions() {
         Par par = newRuntime(executor(2), ParId.of("combined")).defaultPar();
-        BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                Arrays.asList(1, 2, 3), value -> value + 1, batchOptions("combined-values"), par, values -> {
+        BatchCombinedResult<Integer, Integer> result = par.batch(batchOptions("combined-values"))
+                .map(Arrays.asList(1, 2, 3), value -> value + 1)
+                .combine(par, values -> {
                     int sum = 0;
                     for (Integer value : values) {
                         sum += value;
                     }
                     return sum;
-                });
+                })
+                .runAll();
 
         assertThat(result.terminalValueOrThrow()).isEqualTo(9);
         assertImmutableMap(

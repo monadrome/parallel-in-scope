@@ -11,7 +11,10 @@ class C0114CombineSnapshotGrowthContractTest extends BatchSnapshotFixture {
     @Test
     void snap06CombineUsesLargerCopyAfterTransientZero() {
         var input = changing(List.of(1), List.of(), List.of(4, 2, 4));
-        var result = par.mapAndCombine(input, this::map, options, par, this::combine);
+        var result = par.batch(options)
+                .map(input, this::map)
+                .combine(par, this::combine)
+                .runAll();
         assertThat(result.terminalValueOrThrow()).containsExactly(4, 2, 4);
         assertThat(mappings.get()).isEqualTo(3);
         assertThat(combinations.get()).isOne();

@@ -54,24 +54,22 @@ class C0004OffThreadBlockingHandlerContractTest {
                     built.countDown();
                     assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
                     Par par = runtime.par(id);
-                    TaskBatchResult<Integer> result = par.map(
-                            List.of(1),
-                            value -> {
+                    TaskBatchResult<Integer> result = par.batch(BatchOptions.timeout("outer", Duration.ofSeconds(30)))
+                            .map(List.of(1), value -> {
                                 // The outer worker admits the nested wait that creates the cycle.
                                 admitting.set(Thread.currentThread());
-                                return par.map(
-                                                List.of(value),
-                                                item -> {
-                                                    assertThat(runtime.executorDependencyReport()
-                                                                    .dependencies())
-                                                            .hasSize(1);
-                                                    return item;
-                                                },
-                                                BatchOptions.inheritTimeout("inner"))
+                                return par.batch(BatchOptions.inheritTimeout("inner"))
+                                        .map(List.of(value), item -> {
+                                            assertThat(runtime.executorDependencyReport()
+                                                            .dependencies())
+                                                    .hasSize(1);
+                                            return item;
+                                        })
+                                        .runAll()
                                         .valuesOrThrow()
                                         .get(0);
-                            },
-                            BatchOptions.timeout("outer", Duration.ofSeconds(30)));
+                            })
+                            .runAll();
 
                     ExecutorDependencyReport report = runtime.executorDependencyReport();
                     assertThat(report.dependencies()).singleElement().satisfies(edge -> {

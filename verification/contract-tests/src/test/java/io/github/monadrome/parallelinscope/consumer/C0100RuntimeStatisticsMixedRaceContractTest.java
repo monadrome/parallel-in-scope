@@ -67,50 +67,49 @@ class C0100RuntimeStatisticsMixedRaceContractTest {
                     AtomicInteger nextRole = new AtomicInteger();
                     AtomicInteger failureIndex = new AtomicInteger(-1);
                     IllegalArgumentException intendedFailure = new IllegalArgumentException("prior failure");
-                    Future<BatchRaceResult<Integer>> raceFuture = raceCaller.submit(() -> par.raceK(
-                            1,
-                            Arrays.asList(0, 1, 2, 3),
-                            value -> {
-                                int role = nextRole.getAndIncrement();
-                                if (role == 0) {
-                                    failureIndex.set(value);
-                                    try {
-                                        if (!blockersStarted.await(10, TimeUnit.SECONDS)) {
-                                            throw new IllegalStateException("blockers did not start");
-                                        }
-                                    } catch (InterruptedException e) {
-                                        Thread.currentThread().interrupt();
-                                        throw new IllegalStateException(e);
-                                    }
-                                    throw intendedFailure;
-                                }
-                                if (role == 1 || role == 2) {
-                                    blockersStarted.countDown();
-                                    boolean interrupted = false;
-                                    try {
-                                        while (true) {
+                    Future<BatchRaceResult<Integer>> raceFuture =
+                            raceCaller.submit(() -> par.batch(BatchOptions.timeout("race", Duration.ofSeconds(15))
+                                            .parallelism(3)
+                                            .closeGrace(Duration.ofMillis(250)))
+                                    .map(Arrays.asList(0, 1, 2, 3), value -> {
+                                        int role = nextRole.getAndIncrement();
+                                        if (role == 0) {
+                                            failureIndex.set(value);
                                             try {
-                                                if (!releaseBlockers.await(30, TimeUnit.SECONDS)) {
-                                                    throw new IllegalStateException("blocker was not released");
+                                                if (!blockersStarted.await(10, TimeUnit.SECONDS)) {
+                                                    throw new IllegalStateException("blockers did not start");
                                                 }
-                                                break;
                                             } catch (InterruptedException e) {
-                                                interrupted = true;
+                                                Thread.currentThread().interrupt();
+                                                throw new IllegalStateException(e);
+                                            }
+                                            throw intendedFailure;
+                                        }
+                                        if (role == 1 || role == 2) {
+                                            blockersStarted.countDown();
+                                            boolean interrupted = false;
+                                            try {
+                                                while (true) {
+                                                    try {
+                                                        if (!releaseBlockers.await(30, TimeUnit.SECONDS)) {
+                                                            throw new IllegalStateException("blocker was not released");
+                                                        }
+                                                        break;
+                                                    } catch (InterruptedException e) {
+                                                        interrupted = true;
+                                                    }
+                                                }
+                                                return value;
+                                            } finally {
+                                                blockersExited.countDown();
+                                                if (interrupted) {
+                                                    Thread.currentThread().interrupt();
+                                                }
                                             }
                                         }
-                                        return value;
-                                    } finally {
-                                        blockersExited.countDown();
-                                        if (interrupted) {
-                                            Thread.currentThread().interrupt();
-                                        }
-                                    }
-                                }
-                                return 99;
-                            },
-                            BatchOptions.timeout("race", Duration.ofSeconds(15))
-                                    .parallelism(3)
-                                    .closeGrace(Duration.ofMillis(250))));
+                                        return 99;
+                                    })
+                                    .raceK(1));
                     // Allow caller startup before the operation deadline and close grace.
                     BatchRaceResult<Integer> race = raceFuture.get(30, TimeUnit.SECONDS);
                     assertEquals(0L, blockersStarted.getCount());
@@ -161,9 +160,9 @@ class C0100RuntimeStatisticsMixedRaceContractTest {
                                     if (!startCallers.await(10, TimeUnit.SECONDS)) {
                                         throw new IllegalStateException("callers did not start");
                                     }
-                                    return par.map(
-                                            Collections.singletonList(1),
-                                            value -> {
+                                    return par.batch(BatchOptions.timeout("concurrent", Duration.ofSeconds(10))
+                                                    .parallelism(1))
+                                            .map(Collections.singletonList(1), value -> {
                                                 mappersEntered.countDown();
                                                 try {
                                                     if (!releaseMappers.await(10, TimeUnit.SECONDS)) {
@@ -174,9 +173,8 @@ class C0100RuntimeStatisticsMixedRaceContractTest {
                                                     throw new IllegalStateException(e);
                                                 }
                                                 return value + 1;
-                                            },
-                                            BatchOptions.timeout("concurrent", Duration.ofSeconds(10))
-                                                    .parallelism(1));
+                                            })
+                                            .runAll();
                                 }));
                             }
                             assertTrue(callersReady.await(10, TimeUnit.SECONDS));

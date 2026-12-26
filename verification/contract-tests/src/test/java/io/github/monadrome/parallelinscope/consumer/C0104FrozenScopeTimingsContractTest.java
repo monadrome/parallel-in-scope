@@ -77,14 +77,12 @@ class C0104FrozenScopeTimingsContractTest {
                     timedPositions(skippedGroup.members().values()));
 
             long batchEntry = System.nanoTime();
-            BatchCombinedResult<Integer, Integer> skippedBatch = par.mapAndCombine(
-                    Collections.singletonList(1),
-                    (Integer value) -> {
+            BatchCombinedResult<Integer, Integer> skippedBatch = par.batch(options("batch-skip"))
+                    .<Integer, Integer>map(Collections.singletonList(1), (Integer value) -> {
                         throw new IllegalStateException("input failed");
-                    },
-                    options("batch-skip"),
-                    par,
-                    (java.util.List<Integer> values) -> 42);
+                    })
+                    .combine(par, (java.util.List<Integer> values) -> 42)
+                    .runAll();
             long batchElapsed = System.nanoTime() - batchEntry;
             ParRuntimeStats.Counts batchCounts = stats.scope("batch-skip", ParRuntimeStats.Kind.COMBINED_BATCH);
             assertSkippedCombine(batchCounts, skippedBatch.terminal(), batchElapsed);

@@ -45,13 +45,12 @@ class C0066CompletedSignalHandoffsContractTest extends InlineHandoffFixture {
             List<Integer> entries = new CopyOnWriteArrayList<>();
             try (ParRuntime rt = runtime(executor)) {
                 TaskBatchResult<Integer> result = rt.defaultPar()
-                        .map(
-                                INPUT,
-                                value -> {
-                                    entries.add(value);
-                                    return value;
-                                },
-                                options("completed-signal", 2).cancelOn(signal));
+                        .batch(options("completed-signal", 2).cancelOn(signal))
+                        .map(INPUT, value -> {
+                            entries.add(value);
+                            return value;
+                        })
+                        .runAll();
 
                 assertEquals(
                         ScopeTermination.Kind.CANCELLED, result.termination().kind());

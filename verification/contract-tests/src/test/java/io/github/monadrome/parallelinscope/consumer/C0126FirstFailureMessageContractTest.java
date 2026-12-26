@@ -30,12 +30,11 @@ class C0126FirstFailureMessageContractTest {
             RuntimeException first = new RuntimeException("first marker\nsecond marker\r\nthird marker");
             RuntimeException second = new RuntimeException("different failure marker");
             TaskBatchResult<Integer> result = runtime.defaultPar()
-                    .map(
-                            List.of(1, 2),
-                            item -> {
-                                throw item == 1 ? first : second;
-                            },
-                            options("failure-order").joinPolicy(JoinPolicy.AWAIT_ALL));
+                    .batch(options("failure-order").joinPolicy(JoinPolicy.AWAIT_ALL))
+                    .<Integer, Integer>map(List.of(1, 2), item -> {
+                        throw item == 1 ? first : second;
+                    })
+                    .runAll();
 
             assertFailure(result.results().get(0), first);
             assertFailure(result.results().get(1), second);

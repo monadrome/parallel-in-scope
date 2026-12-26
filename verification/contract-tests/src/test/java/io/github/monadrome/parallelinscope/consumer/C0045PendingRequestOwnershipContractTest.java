@@ -32,7 +32,9 @@ class C0045PendingRequestOwnershipContractTest extends WindowFixture {
                 super.addListener(listener, executor);
             }
         };
-        assertTrue(par.map(List.<Integer>of(), i -> i, options(1).cancelOn(observed))
+        assertTrue(par.batch(options(1).cancelOn(observed))
+                .map(List.<Integer>of(), i -> i)
+                .runAll()
                 .termination()
                 .successful());
         assertTrue(runtime.group("empty", BUDGET)
@@ -41,7 +43,9 @@ class C0045PendingRequestOwnershipContractTest extends WindowFixture {
                 .termination()
                 .successful());
         assertEquals(0, registrations.get());
-        assertTrue(par.map(List.of(1), i -> i, options(1).cancelOn(observed))
+        assertTrue(par.batch(options(1).cancelOn(observed))
+                .map(List.of(1), i -> i)
+                .runAll()
                 .termination()
                 .successful());
         assertTrue(runtime.group("ordinary", BUDGET)

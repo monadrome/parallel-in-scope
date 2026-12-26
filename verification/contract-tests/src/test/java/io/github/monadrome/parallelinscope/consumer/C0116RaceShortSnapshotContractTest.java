@@ -11,7 +11,8 @@ class C0116RaceShortSnapshotContractTest extends BatchSnapshotFixture {
     @Test
     void snap08RaceRejectsCopyBelowK() {
         var input = changing(List.of(1, 2), List.of(3));
-        assertThatThrownBy(() -> par.raceK(2, input, this::map, options)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> par.batch(options).map(input, this::map).raceK(2))
+                .isInstanceOf(IllegalArgumentException.class);
         assertSkipped();
     }
 }

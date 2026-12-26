@@ -33,12 +33,10 @@ class C0044PrecompletedCombineRequestContractTest extends WindowFixture {
             } else {
                 signal.cancel(false);
             }
-            BatchCombinedResult<Integer, Integer> batch = par.mapAndCombine(
-                    List.of(1),
-                    i -> entered.incrementAndGet(),
-                    options(1).cancelOn(signal),
-                    par,
-                    values -> entered.incrementAndGet());
+            BatchCombinedResult<Integer, Integer> batch = par.batch(options(1).cancelOn(signal))
+                    .map(List.of(1), i -> entered.incrementAndGet())
+                    .combine(par, values -> entered.incrementAndGet())
+                    .runAll();
             cancelled(batch.termination(), CANCELLED_BY_CALLER);
             cancelled(batch.batchResult().results().get(0), CANCELLED_BY_PARENT_SCOPE);
             cancelled(batch.terminalResult(), CANCELLED_BY_PARENT_SCOPE);

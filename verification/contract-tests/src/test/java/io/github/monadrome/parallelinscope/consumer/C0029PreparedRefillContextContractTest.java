@@ -56,13 +56,12 @@ class C0029PreparedRefillContextContractTest extends ExecutionContextFixture {
             Future<TaskBatchResult<String>> outcome = caller.submit(() -> {
                 context.set(original);
                 return rt.defaultPar()
-                        .map(
-                                List.of(0, 1, 2, 3),
-                                i -> {
-                                    entered.add(i);
-                                    return stamp(i);
-                                },
-                                options(2));
+                        .batch(options(2))
+                        .map(List.of(0, 1, 2, 3), i -> {
+                            entered.add(i);
+                            return stamp(i);
+                        })
+                        .runAll();
             });
             Runnable first = pending.poll(WAIT, SECONDS);
             Runnable second = pending.poll(WAIT, SECONDS);

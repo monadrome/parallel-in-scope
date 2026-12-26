@@ -58,33 +58,40 @@ class C0084NestedExecutorAliasesContractTest {
             Par handoffPar = runtime.par(handoffId);
             Par opaquePar = runtime.par(opaqueId);
 
-            assertThat(C0084NestedExecutorAliasesContractTest.<String>only(
-                            directPar.map(Collections.singletonList("top"), value -> value, options("top"))))
+            assertThat(C0084NestedExecutorAliasesContractTest.<String>only(directPar
+                            .batch(options("top"))
+                            .map(Collections.singletonList("top"), value -> value)
+                            .runAll()))
                     .isEqualTo("top");
             assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
 
             AtomicBoolean combineRan = new AtomicBoolean();
-            TaskBatchResult<List<Object>> result = callerPar.map(
-                    Collections.singletonList("outer"),
-                    ignored -> {
-                        String first = only(directPar.map(
-                                Collections.singletonList("direct-1"), value -> value, options("direct-1")));
-                        String second = only(directPar.map(
-                                Collections.singletonList("direct-2"), value -> value, options("direct-2")));
-                        Object combined = handoffPar.mapAndCombine(
-                                Collections.singletonList("handoff"),
-                                value -> value,
-                                options("handoff"),
-                                directPar,
-                                values -> {
+            TaskBatchResult<List<Object>> result = callerPar
+                    .batch(options("outer"))
+                    .map(Collections.singletonList("outer"), ignored -> {
+                        String first = only(directPar
+                                .batch(options("direct-1"))
+                                .map(Collections.singletonList("direct-1"), value -> value)
+                                .runAll());
+                        String second = only(directPar
+                                .batch(options("direct-2"))
+                                .map(Collections.singletonList("direct-2"), value -> value)
+                                .runAll());
+                        Object combined = handoffPar
+                                .batch(options("handoff"))
+                                .map(Collections.singletonList("handoff"), value -> value)
+                                .combine(directPar, values -> {
                                     combineRan.set(true);
                                     return values.get(0) + "-combined";
-                                });
-                        Object raced = opaquePar.raceK(
-                                1, Collections.singletonList("opaque"), value -> value, options("opaque"));
+                                })
+                                .runAll();
+                        Object raced = opaquePar
+                                .batch(options("opaque"))
+                                .map(Collections.singletonList("opaque"), value -> value)
+                                .raceK(1);
                         return Arrays.asList(first, second, combined, raced);
-                    },
-                    options("outer"));
+                    })
+                    .runAll();
 
             List<Object> values = result.valuesOrThrow().get(0);
             assertThat(values.get(0)).isEqualTo("direct-1");

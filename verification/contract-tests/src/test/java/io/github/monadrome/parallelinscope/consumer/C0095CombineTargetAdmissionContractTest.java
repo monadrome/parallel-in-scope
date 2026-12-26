@@ -26,25 +26,22 @@ class C0095CombineTargetAdmissionContractTest extends DependencyReportFixture {
         AtomicBoolean combined = new AtomicBoolean();
 
         runtime.par(caller)
-                .map(
-                        ONE,
-                        value -> {
-                            runtime.par(mapper)
-                                    .<Integer, Integer, Integer>mapAndCombine(
-                                            ONE,
-                                            ignored -> {
-                                                duringMapper.set(runtime.executorDependencyReport());
-                                                throw new IllegalStateException("element failed");
-                                            },
-                                            INNER,
-                                            runtime.par(combiner),
-                                            values -> {
-                                                combined.set(true);
-                                                return values.get(0);
-                                            });
-                            return value;
-                        },
-                        OUTER)
+                .batch(OUTER)
+                .map(ONE, value -> {
+                    runtime.par(mapper)
+                            .batch(INNER)
+                            .<Integer, Integer>map(ONE, ignored -> {
+                                duringMapper.set(runtime.executorDependencyReport());
+                                throw new IllegalStateException("element failed");
+                            })
+                            .<Integer>combine(runtime.par(combiner), values -> {
+                                combined.set(true);
+                                return values.get(0);
+                            })
+                            .runAll();
+                    return value;
+                })
+                .runAll()
                 .orThrow();
 
         assertNotNull(duringMapper.get());

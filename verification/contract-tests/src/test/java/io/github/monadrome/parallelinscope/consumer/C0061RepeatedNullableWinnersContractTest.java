@@ -26,7 +26,9 @@ class C0061RepeatedNullableWinnersContractTest extends RaceAndBatchFixture {
     void rc02RepeatedInputsAndNullSuccessesCountAsDistinctImmutableWinners() {
         withPar(par -> {
             List<String> inputs = Arrays.asList("same", "different", "same");
-            BatchRaceResult<String> race = par.raceK(3, inputs, x -> x.equals("same") ? null : x, options(1));
+            BatchRaceResult<String> race = par.batch(options(1))
+                    .map(inputs, x -> x.equals("same") ? null : x)
+                    .raceK(3);
 
             assertEquals(ScopeTermination.Kind.SUCCESS, race.termination().kind());
             ImmutableList<Integer> indices = race.winnerIndices();

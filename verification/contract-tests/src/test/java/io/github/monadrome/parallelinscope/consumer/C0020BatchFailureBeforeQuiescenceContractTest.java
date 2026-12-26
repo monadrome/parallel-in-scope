@@ -57,9 +57,9 @@ class C0020BatchFailureBeforeQuiescenceContractTest {
         AssertionError boom = new AssertionError("failure");
         AtomicInteger combines = new AtomicInteger();
         try {
-            BatchCombinedResult<Integer, Integer> result = async.mapAndCombine(
-                    List.of(0, 1),
-                    i -> {
+            BatchCombinedResult<Integer, Integer> result = async.batch(
+                            options.parallelism(2).closeGrace(Duration.ZERO))
+                    .map(List.of(0, 1), i -> {
                         if (i == 0) {
                             started.countDown();
                             holdUntilReleased(release);
@@ -67,10 +67,9 @@ class C0020BatchFailureBeforeQuiescenceContractTest {
                         }
                         Checkpoints.checkAwait(started);
                         throw boom;
-                    },
-                    options.parallelism(2).closeGrace(Duration.ZERO),
-                    par,
-                    values -> combines.incrementAndGet());
+                    })
+                    .combine(par, values -> combines.incrementAndGet())
+                    .runAll();
             TaskBatchResult<Integer> batch = result.batchResult();
             assertThat(batch.results().get(0).termination().kind()).isEqualTo(CANCELLED);
             assertThat(batch.failedTaskResult().orElseThrow())

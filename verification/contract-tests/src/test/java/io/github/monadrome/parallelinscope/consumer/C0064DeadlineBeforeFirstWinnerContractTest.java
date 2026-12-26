@@ -30,11 +30,9 @@ class C0064DeadlineBeforeFirstWinnerContractTest extends RaceAndBatchFixture {
                         .parallelism(1)
                         .joinPolicy(JoinPolicy.FAIL_FAST)
                         .closeGrace(Duration.ofSeconds(2));
-                BatchRaceResult<Boolean> race = par.raceK(
-                        1,
-                        Collections.singletonList(0),
-                        x -> Checkpoints.checkAwait(closed, 8, TimeUnit.SECONDS),
-                        opts);
+                BatchRaceResult<Boolean> race = par.batch(opts)
+                        .map(Collections.singletonList(0), x -> Checkpoints.checkAwait(closed, 8, TimeUnit.SECONDS))
+                        .raceK(1);
                 assertEquals(ScopeTermination.Kind.CANCELLED, race.termination().kind());
                 assertEquals(
                         CancellationReason.Kind.DEADLINE_EXCEEDED,

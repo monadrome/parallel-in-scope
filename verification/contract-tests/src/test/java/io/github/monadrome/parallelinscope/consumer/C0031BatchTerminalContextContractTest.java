@@ -25,21 +25,19 @@ class C0031BatchTerminalContextContractTest extends ExecutionContextFixture {
         List<String> stamps = new CopyOnWriteArrayList<>();
         try (ParRuntime rt = runtime(worker, direct)) {
             BatchCombinedResult<String, String> result = rt.defaultPar()
-                    .mapAndCombine(
-                            List.of(0, 1, 2),
-                            i -> {
-                                String value = stamp(i);
-                                stamps.add(value);
-                                return i == 1 ? null : value;
-                            },
-                            options(1),
-                            rt.par(INLINE),
-                            values -> {
-                                calls.incrementAndGet();
-                                assertThat(values).containsExactly("batch0", null, "batch2");
-                                assertThat(stamp(3)).isEqualTo("batch3");
-                                return null;
-                            });
+                    .batch(options(1))
+                    .map(List.of(0, 1, 2), i -> {
+                        String value = stamp(i);
+                        stamps.add(value);
+                        return i == 1 ? null : value;
+                    })
+                    .<String>combine(rt.par(INLINE), values -> {
+                        calls.incrementAndGet();
+                        assertThat(values).containsExactly("batch0", null, "batch2");
+                        assertThat(stamp(3)).isEqualTo("batch3");
+                        return null;
+                    })
+                    .runAll();
             assertThat(result.terminalValueOrThrow()).isNull();
             assertThat(calls.get()).isEqualTo(1);
             assertThat(stamps).containsExactly("batch0", "batch1", "batch2");

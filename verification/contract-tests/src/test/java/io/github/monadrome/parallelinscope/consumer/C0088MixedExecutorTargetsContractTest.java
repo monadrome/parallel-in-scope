@@ -59,14 +59,14 @@ class C0088MixedExecutorTargetsContractTest {
                 assertEquals(
                         List.of(List.of(1)),
                         runtime.par(source)
+                                .batch(BatchOptions.timeout("seed-" + source.value(), timeout))
                                 .map(
                                         List.of(1),
-                                        value -> target.map(
-                                                        List.of(value),
-                                                        item -> item,
-                                                        BatchOptions.inheritTimeout("seed-target"))
-                                                .valuesOrThrow(),
-                                        BatchOptions.timeout("seed-" + source.value(), timeout))
+                                        value -> target.batch(BatchOptions.inheritTimeout("seed-target"))
+                                                .map(List.of(value), item -> item)
+                                                .runAll()
+                                                .valuesOrThrow())
+                                .runAll()
                                 .valuesOrThrow());
             }
             before = runtime.executorDependencyReport();
@@ -79,6 +79,7 @@ class C0088MixedExecutorTargetsContractTest {
             assertEquals(
                     List.of(3),
                     runtime.par(callerAlias)
+                            .batch(BatchOptions.timeout("expand-caller", timeout))
                             .map(
                                     List.of(1),
                                     ignored -> runtime.groupInheriting("expand")
@@ -88,8 +89,8 @@ class C0088MixedExecutorTargetsContractTest {
                                             .runAll()
                                             .orThrow()
                                             .results()
-                                            .size(),
-                                    BatchOptions.timeout("expand-caller", timeout))
+                                            .size())
+                            .runAll()
                             .valuesOrThrow());
             after = runtime.executorDependencyReport();
         } finally {

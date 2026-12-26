@@ -30,14 +30,15 @@ class C0049NestedRequestPriorityContractTest extends WindowFixture {
             SettableFuture<Void> parentRequest = SettableFuture.create();
             SettableFuture<Void> childRequest = SettableFuture.create();
             AtomicReference<TaskBatchResult<Integer>> child = new AtomicReference<>();
-            Future<TaskBatchResult<Integer>> call = caller.submit(() -> outer.map(
-                    List.of(1),
-                    i -> {
-                        child.set(inner.map(
-                                List.of(i), j -> held.run(), options(1).cancelOn(childRequest)));
-                        return i;
-                    },
-                    options(1).cancelOn(parentRequest)));
+            Future<TaskBatchResult<Integer>> call =
+                    caller.submit(() -> outer.batch(options(1).cancelOn(parentRequest))
+                            .map(List.of(1), i -> {
+                                child.set(inner.batch(options(1).cancelOn(childRequest))
+                                        .map(List.of(i), j -> held.run())
+                                        .runAll());
+                                return i;
+                            })
+                            .runAll());
             try {
                 await(held.entered, "nested execution entered");
                 SettableFuture<Void> first = parentFirst ? parentRequest : childRequest;

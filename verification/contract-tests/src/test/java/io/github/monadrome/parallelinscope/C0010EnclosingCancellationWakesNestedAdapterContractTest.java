@@ -57,32 +57,32 @@ class C0010EnclosingCancellationWakesNestedAdapterContractTest {
         AtomicReference<TaskBatchResult<Object>> nestedResult = new AtomicReference<>();
         AtomicReference<Throwable> nestedThrown = new AtomicReference<>();
         ExecutorService caller = Executors.newSingleThreadExecutor();
-        Future<TaskBatchResult<Object>> call = caller.submit(() -> par.map(
-                Arrays.asList(0, 1),
-                index -> {
-                    if (index == 0) {
-                        TaskBatchResult<Object> nested = par.map(
-                                singleton(1),
-                                ignored -> {
-                                    try {
-                                        Checkpoints.checkAwait(blocker, Duration.ofSeconds(20));
-                                        return null;
-                                    } catch (RuntimeException exception) {
-                                        nestedThrown.set(exception);
-                                        throw exception;
-                                    }
-                                },
-                                BatchOptions.inheritTimeout("nested").closeGrace(Duration.ofSeconds(5)));
-                        nestedResult.set(nested);
-                        return null;
-                    }
-                    await(adapterEntered);
-                    awaitWaiting(adapterThread);
-                    cancellationTriggeredNanos.set(System.nanoTime());
-                    cancellationTriggered.set(true);
-                    throw new IllegalStateException("outer failure");
-                },
-                options("outer-failure", Duration.ofSeconds(30))));
+        Future<TaskBatchResult<Object>> call =
+                caller.submit(() -> par.batch(options("outer-failure", Duration.ofSeconds(30)))
+                        .map(Arrays.asList(0, 1), index -> {
+                            if (index == 0) {
+                                TaskBatchResult<Object> nested = par.batch(BatchOptions.inheritTimeout("nested")
+                                                .closeGrace(Duration.ofSeconds(5)))
+                                        .map(singleton(1), ignored -> {
+                                            try {
+                                                Checkpoints.checkAwait(blocker, Duration.ofSeconds(20));
+                                                return null;
+                                            } catch (RuntimeException exception) {
+                                                nestedThrown.set(exception);
+                                                throw exception;
+                                            }
+                                        })
+                                        .runAll();
+                                nestedResult.set(nested);
+                                return null;
+                            }
+                            await(adapterEntered);
+                            awaitWaiting(adapterThread);
+                            cancellationTriggeredNanos.set(System.nanoTime());
+                            cancellationTriggered.set(true);
+                            throw new IllegalStateException("outer failure");
+                        })
+                        .runAll());
         TaskBatchResult<Object> outer;
         try {
             await(adapterEntered);

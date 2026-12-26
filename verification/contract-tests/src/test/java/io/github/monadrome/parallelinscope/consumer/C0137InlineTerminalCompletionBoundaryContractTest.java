@@ -109,18 +109,16 @@ class C0137InlineTerminalCompletionBoundaryContractTest {
                     .joinPolicy(policy)
                     .cancelOn(signal);
             List<String> expected = Arrays.asList("left", null);
-            BatchCombinedResult<String, String> result = par.mapAndCombine(
-                    List.of(1, 2),
-                    i -> {
+            BatchCombinedResult<String, String> result = par.batch(options)
+                    .map(List.of(1, 2), i -> {
                         mapped.incrementAndGet();
                         return i == 1 ? "left" : null;
-                    },
-                    options,
-                    runtime.par(endId),
-                    values -> {
+                    })
+                    .combine(runtime.par(endId), values -> {
                         entries.incrementAndGet();
                         return expected.equals(values) ? "ordered" : "wrong input";
-                    });
+                    })
+                    .runAll();
             assertEquals(2, readyAtHandoff.get());
             assertEquals(1, handoffs.get());
             assertEquals(1, entries.get());
@@ -138,15 +136,13 @@ class C0137InlineTerminalCompletionBoundaryContractTest {
                 assertEquals("ordered", result.terminal().result());
             }
 
-            BatchCombinedResult<Integer, Integer> next = par.mapAndCombine(
-                    List.of(1, 2),
-                    i -> {
+            BatchCombinedResult<Integer, Integer> next = par.batch(options)
+                    .map(List.of(1, 2), i -> {
                         mapped.incrementAndGet();
                         return i;
-                    },
-                    options,
-                    runtime.par(endId),
-                    values -> entries.incrementAndGet());
+                    })
+                    .combine(runtime.par(endId), values -> entries.incrementAndGet())
+                    .runAll();
             assertEquals(2, mapped.get());
             assertEquals(1, handoffs.get());
             assertEquals(1, entries.get());

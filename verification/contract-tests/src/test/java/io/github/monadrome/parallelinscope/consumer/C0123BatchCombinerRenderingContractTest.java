@@ -31,10 +31,12 @@ class C0123BatchCombinerRenderingContractTest {
         withRuntime(runtime -> {
             ExplodingRenderingFailure failure = new ExplodingRenderingFailure();
             Par par = runtime.defaultPar();
-            BatchCombinedResult<Integer, Integer> result =
-                    par.mapAndCombine(List.of(1), item -> item, options("batch-combine"), par, values -> {
+            BatchCombinedResult<Integer, Integer> result = par.batch(options("batch-combine"))
+                    .map(List.of(1), item -> item)
+                    .<Integer>combine(par, values -> {
                         throw failure;
-                    });
+                    })
+                    .runAll();
 
             assertEquals(List.of(1), result.batchResult().valuesOrThrow());
             assertFailure(result.terminalResult(), failure);

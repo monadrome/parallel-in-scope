@@ -77,11 +77,10 @@ class C0098RuntimeStatisticsConfigurationContractTest {
                 assertEquals(first.stats().operations(), second.stats().operations());
 
                 assertNotNull(first.defaultPar()
-                        .map(
-                                Collections.singletonList(1),
-                                value -> value,
-                                BatchOptions.timeout("Case", Duration.ofSeconds(10))
-                                        .parallelism(1)));
+                        .batch(BatchOptions.timeout("Case", Duration.ofSeconds(10))
+                                .parallelism(1))
+                        .map(Collections.singletonList(1), value -> value)
+                        .runAll());
                 assertEquals(
                         1L,
                         first.stats()
@@ -95,11 +94,10 @@ class C0098RuntimeStatisticsConfigurationContractTest {
                                 .confirmed()
                                 .successful());
                 assertNotNull(first.defaultPar()
-                        .map(
-                                Collections.singletonList(2),
-                                value -> value,
-                                BatchOptions.timeout("case", Duration.ofSeconds(10))
-                                        .parallelism(1)));
+                        .batch(BatchOptions.timeout("case", Duration.ofSeconds(10))
+                                .parallelism(1))
+                        .map(Collections.singletonList(2), value -> value)
+                        .runAll());
                 assertEquals(
                         1L,
                         first.stats()
@@ -195,11 +193,10 @@ class C0098RuntimeStatisticsConfigurationContractTest {
                 assertEquals(0L, second.stats().completedScopes());
 
                 assertNotNull(second.defaultPar()
-                        .map(
-                                Collections.singletonList(5),
-                                value -> value,
-                                BatchOptions.timeout("Case", Duration.ofSeconds(10))
-                                        .parallelism(1)));
+                        .batch(BatchOptions.timeout("Case", Duration.ofSeconds(10))
+                                .parallelism(1))
+                        .map(Collections.singletonList(5), value -> value)
+                        .runAll());
                 assertEquals(1L, second.stats().completedScopes());
                 assertEquals(
                         1L,
@@ -217,11 +214,10 @@ class C0098RuntimeStatisticsConfigurationContractTest {
                     .build()) {
                 assertEquals(ImmutableSet.of("other"), unnamed.stats().operations());
                 assertNotNull(unnamed.defaultPar()
-                        .map(
-                                Collections.singletonList(1),
-                                value -> value,
-                                BatchOptions.timeout("anything", Duration.ofSeconds(10))
-                                        .parallelism(1)));
+                        .batch(BatchOptions.timeout("anything", Duration.ofSeconds(10))
+                                .parallelism(1))
+                        .map(Collections.singletonList(1), value -> value)
+                        .runAll());
                 assertEquals(
                         1L,
                         unnamed.stats()

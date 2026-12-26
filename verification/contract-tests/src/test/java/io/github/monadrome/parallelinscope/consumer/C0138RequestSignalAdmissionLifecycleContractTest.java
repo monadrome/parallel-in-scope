@@ -123,15 +123,16 @@ class C0138RequestSignalAdmissionLifecycleContractTest {
                     .parallelism(1)
                     .joinPolicy(policy)
                     .cancelOn(signal);
-            BatchCombinedResult<Integer, Integer> prior =
-                    par.mapAndCombine(List.of(3), i -> i, options, end, values -> values.get(0));
+            BatchCombinedResult<Integer, Integer> prior = par.batch(options)
+                    .map(List.of(3), i -> i)
+                    .combine(end, values -> values.get(0))
+                    .runAll();
             assertEquals(Integer.valueOf(3), prior.terminalValueOrThrow());
             assertFalse(signal.isDone());
             assertEquals(1, handoffs.get());
 
-            BatchCombinedResult<Integer, Integer> active = par.mapAndCombine(
-                    List.of(4),
-                    i -> {
+            BatchCombinedResult<Integer, Integer> active = par.batch(options)
+                    .map(List.of(4), i -> {
                         mappings.incrementAndGet();
                         if (inTerminal) {
                             return i;
@@ -141,10 +142,8 @@ class C0138RequestSignalAdmissionLifecycleContractTest {
                             finish.run();
                             return aborted.get() ? -1 : i;
                         }
-                    },
-                    options,
-                    end,
-                    values -> {
+                    })
+                    .combine(end, values -> {
                         entries.incrementAndGet();
                         if (inTerminal) {
                             try (Checkpoints.Registration registration =
@@ -154,7 +153,8 @@ class C0138RequestSignalAdmissionLifecycleContractTest {
                             }
                         }
                         return values.get(0);
-                    });
+                    })
+                    .runAll();
             assertTrue(completedByTest.get());
             assertTrue(aborted.get());
             assertEquals(mode == Completion.CANCEL, signal.isCancelled());
@@ -171,15 +171,13 @@ class C0138RequestSignalAdmissionLifecycleContractTest {
                 assertThrows(CancellationException.class, active.batchResult()::valuesOrThrow);
             }
 
-            BatchCombinedResult<Integer, Integer> next = par.mapAndCombine(
-                    List.of(5),
-                    i -> {
+            BatchCombinedResult<Integer, Integer> next = par.batch(options)
+                    .map(List.of(5), i -> {
                         mappings.incrementAndGet();
                         return i;
-                    },
-                    options,
-                    end,
-                    values -> entries.incrementAndGet());
+                    })
+                    .combine(end, values -> entries.incrementAndGet())
+                    .runAll();
             checkScope(next);
             checkCancelled(
                     next.batchResult().results().get(0),

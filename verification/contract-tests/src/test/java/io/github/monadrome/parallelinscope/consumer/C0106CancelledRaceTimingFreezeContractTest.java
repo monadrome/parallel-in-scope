@@ -35,18 +35,15 @@ class C0106CancelledRaceTimingFreezeContractTest {
                 ParRuntime.builder().recordTimings().register(id, worker).build()) {
             try {
                 Future<BatchRaceResult<Integer>> pending = caller.submit(() -> runtime.par(id)
-                        .raceK(
-                                1,
-                                List.of(1),
-                                value -> {
-                                    entered.countDown();
-                                    leftThroughGate.set(
-                                            Uninterruptibles.awaitUninterruptibly(release, 45, TimeUnit.SECONDS));
-                                    return value;
-                                },
-                                BatchOptions.timeout("held-candidate", Duration.ofSeconds(30))
-                                        .closeGrace(Duration.ZERO)
-                                        .cancelOn(cancel)));
+                        .batch(BatchOptions.timeout("held-candidate", Duration.ofSeconds(30))
+                                .closeGrace(Duration.ZERO)
+                                .cancelOn(cancel))
+                        .map(List.of(1), value -> {
+                            entered.countDown();
+                            leftThroughGate.set(Uninterruptibles.awaitUninterruptibly(release, 45, TimeUnit.SECONDS));
+                            return value;
+                        })
+                        .raceK(1));
                 assertTrue(entered.await(10, TimeUnit.SECONDS));
                 assertTrue(cancel.set(null));
                 BatchRaceResult<Integer> result = pending.get(10, TimeUnit.SECONDS);

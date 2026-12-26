@@ -46,23 +46,20 @@ class C0135RecordedMapperFailurePrecedenceContractTest {
                     .cancelOn(signal)
                     .closeGrace(Duration.ofSeconds(3));
             BatchCombinedResult<Integer, Integer> result = runtime.par(id)
-                    .mapAndCombine(
-                            List.of(0, 1),
-                            index -> {
-                                if (failedIndex.compareAndSet(-1, index)) {
-                                    throw failure;
-                                }
-                                completedByMapper.set(
-                                        signal.setException(new IllegalArgumentException("caller signal")));
-                                Checkpoints.checkpoint();
-                                return index;
-                            },
-                            options,
-                            runtime.par(id),
-                            values -> {
-                                combines.incrementAndGet();
-                                return values.size();
-                            });
+                    .batch(options)
+                    .map(List.of(0, 1), index -> {
+                        if (failedIndex.compareAndSet(-1, index)) {
+                            throw failure;
+                        }
+                        completedByMapper.set(signal.setException(new IllegalArgumentException("caller signal")));
+                        Checkpoints.checkpoint();
+                        return index;
+                    })
+                    .combine(runtime.par(id), values -> {
+                        combines.incrementAndGet();
+                        return values.size();
+                    })
+                    .runAll();
             assertTrue(completedByMapper.get());
             assertTrue(signal.isDone());
             assertEquals(0, combines.get());
