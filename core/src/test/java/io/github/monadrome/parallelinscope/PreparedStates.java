@@ -134,8 +134,9 @@ final class PreparedStates {
         };
     }
 
+    /** Model a non-Java callback that can throw a checked exception through an unchecked signature. */
     @SuppressWarnings("unchecked")
-    private static <E extends Throwable> void throwUnchecked(Throwable failure) throws E {
+    static <E extends Throwable> void throwUnchecked(Throwable failure) throws E {
         throw (E) failure;
     }
 

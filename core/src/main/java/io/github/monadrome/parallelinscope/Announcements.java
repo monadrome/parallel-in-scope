@@ -31,6 +31,18 @@ final class Announcements {
     /** Hands {@code message} to the delivery executor; never throws, whatever the message or executor does. */
     void deliver(Runnable message) {
         try {
+            submit(message);
+        } catch (Throwable deliveryFailure) {
+            // A custom caller thread can even refuse to restore its interrupt.
+            return;
+        }
+    }
+
+    /** Creating the executor's worker can run application thread-local callbacks on this caller. */
+    private void submit(Runnable message) {
+        Thread caller = Thread.currentThread();
+        boolean interrupted = caller.isInterrupted();
+        try {
             delivery.execute(() -> {
                 try {
                     message.run();
@@ -39,7 +51,13 @@ final class Announcements {
                 }
             });
         } catch (Throwable deliveryNotStarted) {
-            return;
+            // A thread factory implemented in another JVM language can throw a checked exception.
+            interrupted |= deliveryNotStarted instanceof InterruptedException;
+            throw deliveryNotStarted;
+        } finally {
+            if (interrupted && !caller.isInterrupted()) {
+                caller.interrupt();
+            }
         }
     }
 }

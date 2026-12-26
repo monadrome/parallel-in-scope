@@ -3,9 +3,13 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Diagnostic delivery is best effort: no failure in starting or running a delivery reaches the caller. */
 class AnnouncementsTest {
@@ -17,6 +21,46 @@ class AnnouncementsTest {
         new Announcements(Runnable::run).deliver(runs::incrementAndGet);
 
         assertThat(runs).hasValue(1);
+    }
+
+    /** Thread construction can run application code synchronously on the interrupted caller. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void startingADiagnosticWorkerPreservesTheCallersInterrupt(boolean fail) {
+        AtomicBoolean consumed = new AtomicBoolean();
+        InheritableThreadLocal<String> local = new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String parent) {
+                consumed.set(Thread.interrupted());
+                if (fail) {
+                    throw new SecurityException("cannot create worker");
+                }
+                return parent;
+            }
+        };
+        Announcements delivery =
+                new Announcements(command -> Executors.defaultThreadFactory().newThread(command));
+        local.set("inherited");
+        try {
+            Thread.currentThread().interrupt();
+            delivery.deliver(() -> {});
+            boolean restored = Thread.interrupted();
+            assertThat(consumed).isTrue();
+            assertThat(restored).isTrue();
+        } finally {
+            Thread.interrupted();
+            local.remove();
+        }
+    }
+
+    @Test
+    void anInterruptedSubmissionRestoresTheFlagWithoutThrowing() {
+        try {
+            new Announcements(command -> PreparedStates.throwUnchecked(new InterruptedException())).deliver(() -> {});
+            assertThat(Thread.interrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test
