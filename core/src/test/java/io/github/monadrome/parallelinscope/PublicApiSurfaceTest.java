@@ -25,6 +25,7 @@ class PublicApiSurfaceTest {
             BASE_PACKAGE + ".CancellationReason",
             BASE_PACKAGE + ".CancellationReason$Kind",
             BASE_PACKAGE + ".Checkpoints",
+            BASE_PACKAGE + ".CombinedBatch",
             BASE_PACKAGE + ".CombinedGroupStep",
             BASE_PACKAGE + ".Combiner",
             BASE_PACKAGE + ".ContextExecutors",

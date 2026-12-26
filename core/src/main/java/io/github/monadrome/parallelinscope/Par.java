@@ -208,6 +208,13 @@ public final class Par {
         return result;
     }
 
+    void checkCombinePar(Par combinePar) {
+        if (combinePar.runtime() != runtime) {
+            throw new IllegalArgumentException(
+                    "combinePar '" + combinePar.id() + "' belongs to a different ParRuntime");
+        }
+    }
+
     private <T, R, C> BatchCombinedResult<R, C> mapAndCombineWhileOpen(
             @Nullable Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
@@ -215,10 +222,7 @@ public final class Par {
             Par combinePar,
             Combiner<List<@Nullable R>, C> combiner,
             @Nullable ScopeTiming timing) {
-        if (combinePar.runtime() != runtime) {
-            throw new IllegalArgumentException(
-                    "combinePar '" + combinePar.id() + "' belongs to a different ParRuntime");
-        }
+        checkCombinePar(combinePar);
         MultiTaskContext parent =
                 MultiTaskContext.requireDeadlineSource(options.timeout().orElse(null), "call timeout(Duration)");
         if (elements == null || elements.isEmpty()) {

@@ -107,7 +107,7 @@ batch_classes() {
       printf '%s' "$package.CancellationToken*,$package.Deadlines*,$package.LeanCancellationException*,$package.TokenOutcomes*,$package.ExecutionRecord*,$package.ExecutionExitTracker*,$package.ExecutionPhaseHintFuture*,$package.FailurePreservingFuture*,$package.TaskFuture,$package.TaskExitObservation*,$package.ExecutionState*,$package.CheckpointCancellation*"
       ;;
     C)
-      printf '%s' "$package.TaskGroup*,$package.GroupDraft*,$package.GroupStart*,$package.GroupStep*,$package.GroupValues*,$package.CombinedGroupStep*,$package.Combiner*,$package.BatchDraft*,$package.BatchStart*,$package.MappedBatch*,$package.TaskBatch*,$package.BatchCombinedResult*,$package.BatchRaceResult*,$package.QuorumRace*,$package.MultiTaskContext*,$package.Checkpoints*,$package.CancellationHooks*,$package.Announcements*,$package.AdoptedSource*"
+      printf '%s' "$package.TaskGroup*,$package.GroupDraft*,$package.GroupStart*,$package.GroupStep*,$package.GroupValues*,$package.CombinedGroupStep*,$package.Combiner*,$package.BatchDraft*,$package.BatchStart*,$package.MappedBatch*,$package.CombinedBatch*,$package.TaskBatch*,$package.BatchCombinedResult*,$package.BatchRaceResult*,$package.QuorumRace*,$package.MultiTaskContext*,$package.Checkpoints*,$package.CancellationHooks*,$package.Announcements*,$package.AdoptedSource*"
       ;;
     D)
       printf '%s' "$package.Par,$package.Par\$*,$package.ParRuntime*,$package.ScopeTiming,$package.SlidingWindowSubmitter*,$package.TaskSubmissions*,$package.SubmissionException*"
