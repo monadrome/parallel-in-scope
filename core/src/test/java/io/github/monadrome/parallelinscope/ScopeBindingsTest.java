@@ -3,7 +3,13 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.lang.ref.Reference;
+import java.lang.ref.WeakReference;
+import java.time.Duration;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ScopeBindingsTest {
     private static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
@@ -26,6 +32,43 @@ class ScopeBindingsTest {
         assertThat(resolve(original, parent).get(TENANT)).isEqualTo("override");
         assertThat(resolve(original, parent).get(TRACE)).isEqualTo("live");
         assertThat(parent.get(TENANT)).isEqualTo("parent");
+    }
+
+    @ParameterizedTest(name = "snapshot first = {0}")
+    @ValueSource(booleans = {true, false})
+    void reusableOptionsReleaseShadowedSnapshotValues(boolean snapshotFirst) {
+        OverriddenSnapshot saved = new OverriddenSnapshot(snapshotFirst);
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> {
+            System.gc();
+            return saved.shadowed.get() == null;
+        });
+        ScopeContext resolved = saved.options
+                .resolveContext(ActiveBindings.EMPTY, BindingLifetime.DEFAULT)
+                .snapshot();
+        assertThat(resolved.get(saved.key)).isSameAs(saved.replacement);
+        assertThat(resolved.get(saved.other)).isSameAs(saved.kept);
+        Reference.reachabilityFence(saved.options);
+    }
+
+    // Keep the original context and value off the stack while checking collection.
+    private static final class OverriddenSnapshot {
+        final ScopeLocal<Object> key = ScopeLocal.named("request");
+        final ScopeLocal<Object> other = ScopeLocal.named("request");
+        final Object replacement = new Object();
+        final Object kept = new Object();
+        final WeakReference<Object> shadowed;
+        final TaskOptions options;
+
+        OverriddenSnapshot(boolean snapshotFirst) {
+            Object request = new Object();
+            shadowed = new WeakReference<>(request);
+            ScopeContext snapshot = ScopeContext.empty().with(key, request).with(other, kept);
+            TaskOptions defaults = TaskOptions.inheritTimeout();
+            options = snapshotFirst
+                    ? defaults.baseContext(snapshot).binding(key, replacement)
+                    : defaults.binding(key, replacement).baseContext(snapshot);
+            assertThat(snapshot.get(key)).isSameAs(request);
+        }
     }
 
     @Test
@@ -93,6 +136,15 @@ class ScopeBindingsTest {
         assertThat(resolve(declaration.binding(kept, value), parent).get(kept)).isSameAs(value);
         Input replacement = new Input();
         assertThat(parent.with(kept, replacement).get(kept)).isSameAs(replacement);
+
+        ScopeBindings saved = ScopeBindings.INHERIT.baseContext(parent);
+        ScopeContext overridden = resolve(saved.binding(removed, replacement), ScopeContext.empty());
+        assertThat(overridden.get(removed)).isSameAs(replacement);
+        assertThat(overridden.get(kept)).isSameAs(value);
+        assertThat(resolve(saved, ScopeContext.empty()).get(removed)).isSameAs(value);
+        ScopeBindings explicitFirst =
+                ScopeBindings.INHERIT.binding(removed, replacement).baseContext(parent);
+        assertThat(resolve(explicitFirst, ScopeContext.empty()).get(removed)).isSameAs(replacement);
     }
 
     @Test
