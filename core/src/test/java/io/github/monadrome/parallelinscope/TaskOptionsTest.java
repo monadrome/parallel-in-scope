@@ -29,7 +29,7 @@ class TaskOptionsTest {
         // No name, no parallelism, no listener: identity comes from the name declared to the
         // group chain (or the explicit name at Par.submit) and a single task has no fan-out to
         // limit, so those fields must not exist rather than be silently ignored.
-        assertThat(names).isEqualTo(new TreeSet<>(Arrays.asList("inheritTimeout", "timeout")));
+        assertThat(names).isEqualTo(new TreeSet<>(Arrays.asList("inheritTimeout", "timeout", "where", "context")));
     }
 
     @Test

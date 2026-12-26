@@ -22,7 +22,7 @@ import java.util.concurrent.Callable;
  * the submission and cannot be retried, extended, or reused.
  *
  * <p>This stage carries the whole-group settings that must precede the first member: the group's
- * identity, {@link #closeGrace(Duration)}, {@link #cancelOn(ListenableFuture)}, and {@link
+ * identity, application inputs, {@link #closeGrace(Duration)}, {@link #cancelOn(ListenableFuture)}, and {@link
  * #joinPolicy(JoinPolicy)}. Declaring a member moves the chain to {@link GroupStep}, which never
  * exposes these settings again, so a late {@code closeGrace}, {@code cancelOn}, or {@code
  * joinPolicy} does not compile.
@@ -38,6 +38,30 @@ import java.util.concurrent.Callable;
  */
 @CheckReturnValue
 public interface GroupStart {
+
+    /**
+     * Binds an application input for the group's executions, including its terminal combine.
+     * Other keys come from the enclosing task at submission unless replaced by {@link #context}.
+     * Later bindings of the same key win. Values are shared by reference.
+     *
+     * @return this stage, for chaining
+     * @throws NullPointerException if the key or value is null
+     * @throws IllegalStateException if called from another thread or after advancing this stage
+     */
+    @CanIgnoreReturnValue
+    <T> GroupStart where(ScopeLocal<T> key, T value);
+
+    /**
+     * Replaces inherited and earlier application bindings for the group. Later {@link #where}
+     * calls apply on top. Does not change TTL propagation, cancellation, deadlines or the
+     * execution of adopted futures.
+     *
+     * @return this stage, for chaining
+     * @throws NullPointerException if the context is null
+     * @throws IllegalStateException if called from another thread or after advancing this stage
+     */
+    @CanIgnoreReturnValue
+    GroupStart context(ScopeContext context);
 
     /**
      * Declares the first member using a reusable typed key. The key supplies the name and type;

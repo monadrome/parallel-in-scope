@@ -88,7 +88,9 @@ Group-level configuration is no longer an option type: the group name and timeou
 inherit choice) are carried by the `ParRuntime.group(name, timeout)`/
 `ParRuntime.groupInheriting(name)` entries; close grace and request cancellation are carried by
 `GroupStart.closeGrace(Duration)` and `GroupStart.cancelOn(ListenableFuture<?>)` respectively,
-and both must be declared before the first `par`.
+and both must be declared before the first member. Application inputs are also set on
+`GroupStart`. Both option types accept immutable `where` and `context` declarations.
+[Input resolution](task-group-lifecycle.md#scope-inputs) determines what each task sees.
 
 **Fields equal the consumption set.** The field set an option type exposes must equal the set
 its consumers read: member and combine identities come from declaration names, and a single

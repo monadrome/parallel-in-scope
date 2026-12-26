@@ -50,6 +50,7 @@ final class GroupDraft {
     private @Nullable Duration closeGrace;
     private @Nullable ListenableFuture<?> cancellationSignal;
     private JoinPolicy joinPolicy = JoinPolicy.FAIL_FAST;
+    private ScopeBindings bindings = ScopeBindings.INHERIT;
     private int stage;
 
     GroupDraft(ParRuntime owner, String name, @Nullable Duration timeout) {
@@ -231,7 +232,7 @@ final class GroupDraft {
                 ? null
                 : TaskGroupDefinition.Slot.combine(declaredCombine.key, declaredCombine.par, declaredCombine.options);
         return new TaskGroupDefinition(
-                name, timeout, closeGrace, cancellationSignal, joinPolicy, memberSlots, combineSlot);
+                name, timeout, closeGrace, cancellationSignal, joinPolicy, bindings, memberSlots, combineSlot);
     }
 
     /**
@@ -254,6 +255,10 @@ final class GroupDraft {
         if (combineDecl != null) {
             combineDecl.combiner = null;
         }
+        // A stale stage may outlive the run. Neither group bindings nor task options belong to it.
+        bindings = ScopeBindings.INHERIT;
+        members.clear();
+        combine = null;
         return new TaskGroup.RunBindings(taskCodes, adopted, combiner);
     }
 
@@ -314,6 +319,24 @@ final class GroupDraft {
             draft.checkStage(0);
             draft.addAdopted(key, producer, source);
             return next();
+        }
+
+        @Override
+        @CanIgnoreReturnValue
+        public <T> Start where(ScopeLocal<T> key, T value) {
+            draft.checkThread();
+            draft.checkStage(0);
+            draft.bindings = draft.bindings.where(key, value);
+            return this;
+        }
+
+        @Override
+        @CanIgnoreReturnValue
+        public Start context(ScopeContext context) {
+            draft.checkThread();
+            draft.checkStage(0);
+            draft.bindings = ScopeBindings.replace(context);
+            return this;
         }
 
         @Override

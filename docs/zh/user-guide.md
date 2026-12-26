@@ -297,6 +297,25 @@ TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
 }
 ```
 
+任务组在声明首个成员前绑定输入。下例让审计只拿链路号，汇合仍能读取组的租户。
+复用上面的两个输入键，`PRICE`、`AUDIT` 和 `RECEIPT` 都是 `TaskKey<String>`。
+
+```java
+ScopeContext order = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "r42");
+TaskOptions audit = TaskOptions.inheritTimeout().context(order.select(TRACE));
+
+TaskGroupResult<String> result = runtime.group("checkout", Duration.ofSeconds(3))
+        .context(order)
+        .par(PRICE, par, () -> TENANT.get() + "/price")
+        .par(AUDIT, par, audit, () -> TRACE.get() + "/" + TENANT.orElse("-"))
+        .combine(RECEIPT, par, values -> TENANT.get() + "/" + values.valueOf(AUDIT))
+        .runAll();
+// result.terminalValueOrThrow() returns "shop-A/r42/-"
+```
+
+`runAll()` 接纳任务组时确定组的默认输入。成员和汇合分别应用各自的 `TaskOptions`，
+最后完成的成员不会改变汇合的绑定。收养已有 future 不改变其运行环境。
+
 嵌套提交会在接纳时继承当前任务的输入，即使指定了独立超时。按声明顺序处理，
 `where` 覆盖单个键，`context` 替换此前所有绑定，包括刚刚设置的值。
 传入 `ScopeContext.empty()` 可以清空继承的业务输入。

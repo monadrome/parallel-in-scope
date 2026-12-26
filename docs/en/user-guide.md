@@ -301,6 +301,27 @@ TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
 }
 ```
 
+For a group, bind inputs before the first member. Give audit only the trace and let the
+combine read the group's tenant. Declare `PRICE`, `AUDIT` and `RECEIPT` as `TaskKey<String>`
+and reuse the two keys above.
+
+```java
+ScopeContext order = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "r42");
+TaskOptions audit = TaskOptions.inheritTimeout().context(order.select(TRACE));
+
+TaskGroupResult<String> result = runtime.group("checkout", Duration.ofSeconds(3))
+        .context(order)
+        .par(PRICE, par, () -> TENANT.get() + "/price")
+        .par(AUDIT, par, audit, () -> TRACE.get() + "/" + TENANT.orElse("-"))
+        .combine(RECEIPT, par, values -> TENANT.get() + "/" + values.valueOf(AUDIT))
+        .runAll();
+// result.terminalValueOrThrow() returns "shop-A/r42/-"
+```
+
+`runAll()` resolves the group's defaults. Each member and the combine applies its own
+`TaskOptions` independently. The last member to finish cannot change the combine's inputs.
+Adopting a future leaves its execution environment alone.
+
 A nested submission inherits the current task's inputs when admitted, even with an explicit
 timeout. Apply declarations in order. `where` replaces one key. `context` replaces the whole
 set, including earlier overrides. Use `ScopeContext.empty()` to inherit no inputs.

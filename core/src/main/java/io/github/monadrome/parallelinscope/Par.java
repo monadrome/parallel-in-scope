@@ -584,7 +584,8 @@ public final class Par {
         runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         TaskExecutionContext taskContext =
                 new TaskExecutionContext(unit, 0, System.nanoTime(), executionExit.register(unit));
-        ExecutionPhaseHintFuture<T> future = TaskSubmissions.prepare(taskContext, task);
+        ExecutionPhaseHintFuture<T> future =
+                TaskSubmissions.prepare(taskContext, options.resolveContext(ScopeContext.current()), task);
         Task<T> view = Task.of(unit.name(), unit.cancellationToken(), future);
         ListenableFuture<?> completion = unit.cancellationToken()
                 .bind(Collections.singletonList(future), NO_SUBMISSION, runtime.timeoutScheduler());
