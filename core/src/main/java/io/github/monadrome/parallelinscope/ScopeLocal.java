@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * <p>By default a running task can read its inputs through its own cleanup. With
  * {@link ScopeStart#revokeBindingsOnClose()}, each grant expires when its declaring scope
  * closes, even if a descendant inherited it. An expired override never exposes an older value.
- * See {@link ScopeContext#current()} for explicit snapshots.
+ * See {@link ScopeContext#capture()} for explicit snapshots.
  *
  * @param <T> the value type
  */

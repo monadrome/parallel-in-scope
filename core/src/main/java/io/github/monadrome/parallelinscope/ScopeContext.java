@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  * Values are shared by reference. Use immutable values or arrange thread-safe access.
  * Keep values alive until the last execution using them exits, even after cancellation.
  *
- * <p>Capture with {@link #current()} and supply the result with {@link ScopeStart#baseContext}.
+ * <p>Capture with {@link #capture()} and supply the result with {@link ScopeStart#baseContext}.
  * Inheriting from a parent preserves its access limits. Capturing instead obtains the values
  * while they are accessible. A later close cannot revoke a saved value.
  *
@@ -39,11 +39,14 @@ public final class ScopeContext {
     }
 
     /**
-     * Returns a detached snapshot of all currently readable bindings, or an empty context outside
-     * a task. Revoked keys are omitted. Nested inline execution restores the enclosing task. External
-     * futures and arbitrary executor submissions do not acquire a context from this API.
+     * Captures the bindings readable at one instant during this call. The snapshot omits revoked
+     * bindings and is empty outside a task. Later revocation leaves the snapshot readable.
+     * Values are shared by reference.
+     *
+     * <p>Nested inline execution restores the enclosing task. External futures and arbitrary
+     * executor submissions do not acquire a context from this API.
      */
-    public static ScopeContext current() {
+    public static ScopeContext capture() {
         return ActiveBindings.current().snapshot();
     }
 

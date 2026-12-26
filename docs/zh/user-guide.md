@@ -418,7 +418,7 @@ String label = result.terminalValueOrThrow();  // "shop-A/r42/-"
 也都会抛出 `IllegalStateException`，既不会读到被覆盖的值，也不会使用备用值。
 读取与撤销并发时，可能读到值，也可能抛出异常。即使用同一个对象重新绑定，也会建立新的绑定。
 
-**保存快照供以后使用。** `ScopeContext.current()` 为同一时刻仍有效的输入生成浅快照，
+**保存快照供以后使用。** `ScopeContext.capture()` 为同一时刻仍有效的输入生成浅快照，
 略过已撤销的绑定，在任务外返回空快照。撤销前保存的快照在作用域关闭后仍可读取。
 `order.get(TRACE)`、`order.orElse(TRACE, "-")` 和 `order.contains(TRACE)` 只读这份快照。
 `with`、`without` 和 `select` 不改变原快照。键、值和快照的备用值都不能为 null。
@@ -432,7 +432,7 @@ String label = result.terminalValueOrThrow();  // "shop-A/r42/-"
 
 ```java
 CompletableFuture<String> tag(CompletableFuture<String> source) {
-    ScopeContext registered = ScopeContext.current().select(TRACE);
+    ScopeContext registered = ScopeContext.capture().select(TRACE);
     return source.thenApply(value -> registered.get(TRACE) + "/" + value);
 }
 ```

@@ -380,7 +380,7 @@ class ScopeBindingLifetimeTest {
 
         String observe(boolean cancel) {
             try {
-                ScopeContext before = ScopeContext.current();
+                ScopeContext before = ScopeContext.capture();
                 entered.countDown();
                 if (cancel) {
                     signal.set(null);
@@ -388,7 +388,7 @@ class ScopeBindingLifetimeTest {
                 await(returned);
                 assertRevoked(TENANT);
                 assertRevoked(TRACE);
-                ScopeContext after = ScopeContext.current();
+                ScopeContext after = ScopeContext.capture();
                 assertThat(after.contains(TENANT)).isFalse();
                 assertThatThrownBy(() -> after.get(TRACE)).isInstanceOf(NoSuchElementException.class);
                 checked.complete(before);
@@ -464,7 +464,7 @@ class ScopeBindingLifetimeTest {
                                                     assertRevoked(TENANT);
                                                     assertThat(TRACE.get()).isEqualTo("trace");
                                                     assertThat(REGION.find()).contains("Tokyo");
-                                                    observed.complete(ScopeContext.current());
+                                                    observed.complete(ScopeContext.capture());
                                                 } catch (Throwable failure) {
                                                     observed.completeExceptionally(failure);
                                                     throw failure;
