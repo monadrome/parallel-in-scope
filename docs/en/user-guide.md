@@ -87,8 +87,8 @@ for an explicit budget or `par.batchInheriting(name)` to use the enclosing task'
 To reuse immutable [BatchOptions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchOptions.java),
 call `par.batch(options)` for each run.
 
-1. On `BatchStart` set `parallelism`, `joinPolicy`, `closeGrace`, `cancelOn` and
-   [scope inputs](#scope-inputs) (`context`, `where`, `selectInputs`) as needed, all before `map`.
+1. Before `map`, configure `parallelism`, `joinPolicy`, `closeGrace`, `cancelOn` and
+   [scope inputs](#scope-inputs) on `BatchStart` as needed.
 2. Call `map(inputs, function)` to declare the work and get a `MappedBatch<R>`.
 3. Choose `runAll()` for input-ordered results or [`raceK(k)`](#race-k) for the first *k*
    successes. To [combine](#batch-combine) values after all elements succeed, call
@@ -97,9 +97,9 @@ call `par.batch(options)` for each run.
 
 **Only `runAll()` or `raceK(k)` starts work.** Until then, `map` holds the collection by
 reference without asking for its size or reading any elements. Changes made before the
-terminal call are visible. The call starts the timeout, resolves the current parent and
-inherited inputs, takes an [input snapshot](#nullability), captures TTL and connects
-cancellation before submitting work.
+terminal call are visible. At that point the batch resolves its parent and deadline and
+takes an [input snapshot](#nullability). For a nonempty batch, it resolves scope inputs
+once, captures TTL for each task and connects cancellation before submitting work.
 
 Keep the chain on the thread that created it and use each returned stage. After `map`
 the start is stale, and after `combine` the mapped stage is stale. A valid terminal

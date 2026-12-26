@@ -86,8 +86,8 @@ Par databasePar = global.par(ParId.of("database"));
 要复用不可变的 [BatchOptions](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/core/src/main/java/io/github/monadrome/parallelinscope/BatchOptions.java)，
 每次执行都用 `par.batch(options)` 新建批次。
 
-1. 在 `BatchStart` 上按需设置 `parallelism`、`joinPolicy`、`closeGrace`、`cancelOn`，
-   用 `context`、`where` 或 `selectInputs` 声明[作用域输入](#scope-inputs)。这些设置都要在 `map` 之前完成。
+1. 调用 `map` 之前，在 `BatchStart` 上按需设置 `parallelism`、`joinPolicy`、`closeGrace`、
+   `cancelOn` 和[作用域输入](#scope-inputs)。
 2. 调用 `map(inputs, function)` 声明映射，得到 `MappedBatch<R>`。
 3. 用 `runAll()` 取按输入排列的结果，或用 [`raceK(k)`](#race-k) 取最先成功的 *k* 项。
    要在全部成功后[汇总](#batch-combine)，就在映射后调用 `combine(combinePar, combiner)`。
@@ -95,8 +95,8 @@ Par databasePar = global.par(ParId.of("database"));
 
 **只有 `runAll()` 和 `raceK(k)` 才启动执行。** 此前 `map` 只保存集合引用，
 不读取大小，也不遍历元素。执行前对集合的修改会反映在结果中。调用这两个终结方法时，
-批次才开始计时，确定当前父任务和继承的输入，复制[输入快照](#nullability)，
-并在提交任务前捕获 TTL、建立取消关联。
+批次才确定父任务与截止时间，复制[输入快照](#nullability)。对于非空批次，框架会在提交前
+统一解析一次作用域输入，为每个任务分别捕获 TTL，并建立取消关联。
 
 整条调用链只能在创建它的线程上使用一次。请接着使用每一步返回的对象。
 调用 `map` 后起始阶段失效，调用 `combine` 后映射阶段失效。
