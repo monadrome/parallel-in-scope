@@ -450,6 +450,12 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
+    /** Terminate a failed admission and retire its timer even if the cancellation cascade threw. */
+    static void retireStartup(CancellationToken token, Throwable failure) {
+        cleanupAfterFailure(failure, token::cancel);
+        cleanupAfterFailure(failure, token::releaseDeadline);
+    }
+
     /** Run all cleanup steps even when an earlier one failed. Preserve the first throwable. */
     static void cleanupAfterFailure(Throwable failure, Runnable cleanup) {
         try {

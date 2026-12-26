@@ -1,9 +1,13 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
+import io.github.monadrome.parallelinscope.PreparedStates.Terminal;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.time.Duration;
@@ -13,11 +17,15 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Reference-retention contract between a running parent scope and its completed child scopes: the
@@ -227,14 +235,108 @@ class ParentChildResultRetentionTest {
         }
     }
 
-    private static int parentCancellationListeners(CancellationToken token) throws Exception {
+    /** A rejected registration leaves the parent active. Inspect its one child link before it drains. */
+    @ParameterizedTest
+    @EnumSource(Terminal.class)
+    void failedStartReleasesChildWhileParentRemainsActive(Terminal terminal) throws Exception {
+        Exception failure = new Exception("refused");
+        verifyFailedChild(
+                ParRuntime.builder(),
+                par -> assertThatThrownBy(() -> terminal.run(
+                                par,
+                                PreparedStates.failingSignal(SettableFuture.create(), failure),
+                                Duration.ZERO,
+                                () -> "unexpected"))
+                        .isSameAs(failure));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Terminal.class)
+    void failedDeadlineBindReleasesChildAfterRequestRegistration(Terminal terminal) throws Exception {
+        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+        timer.shutdown();
+        SettableFuture<Void> signal = SettableFuture.create();
+        verifyFailedChild(
+                ParRuntime.builder().timeoutScheduler(timer),
+                par -> assertThatThrownBy(() -> terminal.run(par, signal, Duration.ZERO, () -> "unexpected"))
+                        .isInstanceOf(RejectedExecutionException.class));
+        assertThat(signal.set(null)).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Terminal.class,
+            names = {"BATCH_COMBINE", "GROUP_COMBINE"})
+    void preparationFailureBeforeBindingReleasesChild(Terminal terminal) throws Exception {
+        verifyFailedChild(ParRuntime.builder(), par -> {
+            Par combine = org.mockito.Mockito.spy(par);
+            IllegalStateException failure = new IllegalStateException("combine unavailable");
+            org.mockito.Mockito.doThrow(failure).when(combine).executorRuntime();
+            assertThatThrownBy(() -> {
+                        if (terminal == Terminal.BATCH_COMBINE) {
+                            par.batchInheriting("child")
+                                    .map(Collections.singleton(1), i -> i)
+                                    .combine(combine, values -> 2)
+                                    .runAll();
+                        } else {
+                            par.runtime()
+                                    .groupInheriting("child")
+                                    .par(TaskKey.<Integer>named("member"), par, () -> 1)
+                                    .combine(TaskKey.named("result"), combine, values -> 2)
+                                    .runAll();
+                        }
+                    })
+                    .isSameAs(failure);
+        });
+    }
+
+    private static void verifyFailedChild(ParRuntime.Builder builder, java.util.function.Consumer<Par> attempt)
+            throws Exception {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        ParId id = ParId.of("worker");
+        TaskExecutionContext parent = PreparedStates.singleTaskContext("parent");
+        CancellationToken token = parent.multiTaskContext().cancellationToken();
+        TaskExecutionContext previous = TaskExecutionContext.install(parent);
+        try (ParRuntime runtime = builder.register(id, direct).build()) {
+            attempt.accept(runtime.par(id));
+            verifyReleasedOnlyChild(token);
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+        } finally {
+            TaskExecutionContext.restore(previous);
+            token.cancel();
+            direct.shutdownNow();
+        }
+    }
+
+    private static void verifyReleasedOnlyChild(CancellationToken token) throws Exception {
+        assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
+        assertThat(parentCancellationListeners(token)).isOne();
+        Object node = verifyNotNull(firstListener(token));
+        Field task = node.getClass().getDeclaredField("task");
+        task.setAccessible(true);
+        Object listener = task.get(node);
+        // Guava keeps the callback node. Only the link's child reference must have gone away.
+        Field capture = java.util.Arrays.stream(listener.getClass().getDeclaredFields())
+                .filter(field -> field.getType().getSimpleName().equals("ParentCancellationLink"))
+                .findFirst()
+                .orElseThrow();
+        capture.setAccessible(true);
+        assertThat(linkedChild(capture.get(listener))).isNull();
+    }
+
+    private static @Nullable Object firstListener(CancellationToken token) throws Exception {
         Field futureField = CancellationToken.class.getDeclaredField("futureToken");
         futureField.setAccessible(true);
         Object future = futureField.get(token);
         Field listenersField = Class.forName("com.google.common.util.concurrent.AbstractFutureState")
                 .getDeclaredField("listenersField");
         listenersField.setAccessible(true);
-        Object listener = listenersField.get(future);
+        return listenersField.get(future);
+    }
+
+    private static int parentCancellationListeners(CancellationToken token) throws Exception {
+        Object listener = firstListener(token);
         if (listener == null) {
             return 0;
         }
@@ -256,6 +358,10 @@ class ParentChildResultRetentionTest {
         if (link == null) {
             return null;
         }
+        return linkedChild(link);
+    }
+
+    private static @Nullable CancellationToken linkedChild(Object link) throws Exception {
         Field childField = link.getClass().getDeclaredField("child");
         childField.setAccessible(true);
         return (CancellationToken) childField.get(link);

@@ -151,7 +151,13 @@ public final class Par {
             throw emptyCombineInput();
         }
         PreparedBatch<R> batch = prepareBatch(list, mapping.function, admission, options, true);
-        PreparedCombine<R, C> terminal = batch.prepareCombine(combinePar, combiner);
+        PreparedCombine<R, C> terminal;
+        try {
+            terminal = batch.prepareCombine(combinePar, combiner);
+        } catch (Throwable failure) {
+            discardPrepared(admission, batch.bindingLifetime, batch.tasks, failure);
+            throw failure;
+        }
         return batch.start(terminal).finishCombined(terminal.view, timing);
     }
 
@@ -231,21 +237,39 @@ public final class Par {
             boolean withCombine) {
         MultiTaskContext unit = admission.forSnapshot(list.size());
         BindingLifetime bindingLifetime = options.openBindings();
-        ActiveBindings inputs = options.resolveContext(ActiveBindings.current(), bindingLifetime);
-        if (!withCombine) {
-            runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
-        }
-        ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + (withCombine ? 1 : 0));
         ImmutableList.Builder<ExecutionPhaseHintFuture<R>> tasks = ImmutableList.builderWithExpectedSize(list.size());
-        for (int index = 0; index < list.size(); index++) {
-            // A mapper can outlive cleanup. Keep only its own input in the callable.
-            T item = list.get(index);
-            tasks.add(TaskSubmissions.prepare(
-                    new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
-                    inputs,
-                    () -> function.apply(item)));
+        try {
+            ActiveBindings inputs = options.resolveContext(ActiveBindings.current(), bindingLifetime);
+            if (!withCombine) {
+                runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
+            }
+            ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size() + (withCombine ? 1 : 0));
+            for (int index = 0; index < list.size(); index++) {
+                // A mapper can outlive cleanup. Keep only its own input in the callable.
+                T item = list.get(index);
+                tasks.add(TaskSubmissions.prepare(
+                        new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
+                        inputs,
+                        () -> function.apply(item)));
+            }
+            return new PreparedBatch<>(unit, options, inputs, bindingLifetime, executionExit, tasks.build());
+        } catch (Throwable failure) {
+            discardPrepared(unit, bindingLifetime, tasks.build(), failure);
+            throw failure;
         }
-        return new PreparedBatch<>(unit, options, inputs, bindingLifetime, executionExit, tasks.build());
+    }
+
+    /** Preparation can stop before all slots exist. Release the prefix without awaiting missing slots. */
+    private static void discardPrepared(
+            MultiTaskContext unit,
+            BindingLifetime bindings,
+            Iterable<? extends ListenableFuture<?>> prefix,
+            Throwable failure) {
+        ParRuntime.retireStartup(unit.cancellationToken(), failure);
+        for (ListenableFuture<?> task : prefix) {
+            ParRuntime.cleanupAfterFailure(failure, () -> task.cancel(true));
+        }
+        bindings.close();
     }
 
     /** A nonempty mapper window. Every view is ready for binding before any handoff. */
@@ -312,54 +336,47 @@ public final class Par {
                             .addAll(views)
                             .add(terminal.view)
                             .build();
-            ListenableFuture<?> completion = bindAll(bound, null);
-            if (terminal != null) {
-                terminal.listen(views);
-            }
-            return submit(completion, bound);
+            return submit(bound, terminal, null);
         }
 
         /** Subscribe to every candidate's pinned outcome before admitting cancellation. */
         BatchRaceResult<R> race(int k, @Nullable ScopeTiming timing) {
             QuorumRace race = new QuorumRace(k, views);
-            return submit(bindAll(views, race), views).finishRace(race, timing);
+            return submit(views, null, race).finishRace(race, timing);
         }
 
         /**
-         * Registers the request signal before binding the prepared views. A combine may have a
-         * different result type from the mappers. The token observes only their completion.
+         * Own the whole window from request registration until the caller receives the run.
+         * A source can retain a listener and then throw, even before the first bind.
          */
-        private ListenableFuture<?> bindAll(List<? extends ListenableFuture<?>> bound, @Nullable QuorumRace race) {
+        private TaskBatch<R> submit(
+                List<? extends Task<?>> bound, @Nullable PreparedCombine<R, ?> terminal, @Nullable QuorumRace race) {
             CancellationToken token = unit.cancellationToken();
-            CancellationToken.RequestCancellationLink cancellation = options.admitCancellation(token);
+            CancellationToken.RequestCancellationLink cancellation = null;
             try {
-                return race == null
+                cancellation = options.admitCancellation(token);
+                ListenableFuture<?> completion = race == null
                         ? token.bind(bound, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy())
                         : token.bindRace(bound, submitCanceller, runtime.timeoutScheduler(), race);
-            } catch (RuntimeException | Error failure) {
-                if (cancellation != null) {
-                    cancellation.sever();
+                if (terminal != null) {
+                    terminal.listen(views);
                 }
-                throw failure;
-            }
-        }
-
-        /**
-         * Submit this window once, after binding every view and attaching any terminal listener.
-         * Track admission before handoff because the executor may run a mapper inline.
-         */
-        private TaskBatch<R> submit(ListenableFuture<?> completion, List<? extends Task<?>> bound) {
-            runtime.trackAdmission(completion, executionExit);
-            try {
+                // An inline mapper can close the runtime during the first handoff.
+                runtime.trackAdmission(completion, executionExit);
                 TaskBatch<R> batch = submitter.submitAll(tasks, views, bindingLifetime);
                 submitCanceller.setFuture(batch.submitCanceller());
                 return batch;
             } catch (Throwable failure) {
-                // An escaping callback may leave an earlier mapper running with no batch handle.
-                ParRuntime.cleanupAfterFailure(failure, unit.cancellationToken()::cancel);
+                if (cancellation != null) {
+                    cancellation.sever();
+                }
+                // Token termination severs the parent link. An escaping callback
+                // may interrupt the cascade, leaving individual tasks or the submit signal pending.
+                ParRuntime.retireStartup(token, failure);
                 for (Task<?> task : bound) {
                     ParRuntime.cleanupAfterFailure(failure, () -> task.cancel(true));
                 }
+                ParRuntime.cleanupAfterFailure(failure, () -> submitCanceller.cancel(true));
                 ParRuntime.cleanupAfterFailure(
                         failure,
                         () -> runtime.finishUndelivered(

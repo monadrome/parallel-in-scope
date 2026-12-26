@@ -57,6 +57,10 @@
 
 ### Fixed
 
+- A failed `cancelOn` registration or deadline bind releases the batch token
+  from its parent even when no mapper could start. The caller still receives
+  the original exception.
+
 - Release the batch cancellation token even when copying inputs throws a checked
   exception. The original failure still reaches the caller.
 
