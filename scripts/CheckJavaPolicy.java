@@ -274,7 +274,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
                     && !(owner.equals("ImmediateResult") && name.equals("asFuture"))) fail("result exposes a live future");
         }
         if (name.equals("rejectEnqueue") || name.equals("runOnCallerThread")) fail("executor owns admission");
-        if (owner.equals("TaskKey") && Set.of("equals", "hashCode").contains(name)) fail("keys require object identity");
+        if (Set.of("TaskKey", "ScopeLocal").contains(owner) && Set.of("equals", "hashCode").contains(name)) fail("keys require object identity");
         if (owner.equals("TaskOptions") && !Set.of("timeout", "inheritTimeout").contains(name)) fail("unexpected task option");
         if (owner.equals("GroupStart") && Set.of("parallelism", "combine", "combineValues").contains(name)
                 || owner.equals("GroupStep") && Set.of("parallelism", "closeGrace", "cancelOn").contains(name)

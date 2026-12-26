@@ -11,7 +11,7 @@ This guide follows development. For `0.6.0` see the [stable guide](https://githu
 | Run operations with different return types | [`ParRuntime.group`](#task-group) or [adopt existing futures](#adopted-futures) |
 | Handle a timeout | [Read the outcome](#task-future-attribution) → [check exit](#cleanup) → [test it](testing/testing-your-code.md) |
 | Manage a service’s thread pools | [Register pools with `ParRuntime`](#runtime-setup) → [shut down safely](#shutdown) |
-| Integrate with other libraries | [MDC](#mdc) · [Integration recipes](recipes.md) |
+| Integrate with other libraries | [Scope inputs](#scope-inputs) · [MDC](#mdc) · [Integration recipes](recipes.md) |
 
 ## 5-Minute Quickstart <a id="quickstart"></a>
 
@@ -284,6 +284,35 @@ Cancelled entries may still occupy queue space. The owner of a physical `ThreadP
 ## General-purpose queues
 
 For `DrainingBlockingQueue` and `ResizableBlockingQueue`, see the separate [blocking-queues](https://github.com/monadrome/blocking-queues) dependency.
+
+## Bind inputs to a scope <a id="scope-inputs"></a>
+
+In 0.7.0-SNAPSHOT, keep the same typed key at declaration and lookup. This batch shares
+one tenant across every window. `raceK` and the final step of `mapAndCombine` work the same way.
+
+```java
+static final ScopeLocal<String> TENANT = ScopeLocal.create();
+static final ScopeLocal<String> TRACE = ScopeLocal.create();
+
+TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
+    return par.map(ids, id -> TENANT.get() + "/" + id,
+            BatchOptions.timeout("accounts", Duration.ofSeconds(3))
+                    .where(TENANT, tenant).parallelism(8));
+}
+```
+
+A nested submission inherits the current task's inputs when admitted, even with an explicit
+timeout. Apply declarations in order. `where` replaces one key. `context` replaces the whole
+set, including earlier overrides. Use `ScopeContext.empty()` to inherit no inputs.
+
+`ScopeContext.current()` returns the active bindings, or an empty context outside a task.
+`TENANT.bound()` checks for a binding. `get()` throws `NoSuchElementException` when absent.
+`orElse("guest")` supplies a fallback without binding it. Null keys, values and fallbacks are invalid.
+Use `with`, `without` and `select` on a snapshot to derive another without changing the original.
+
+Values are shared by reference. Keep resources alive until executions exit, even after cancellation.
+Bindings do not change deadlines, cancellation or TTL. An unrelated executor does not capture them.
+Avoid caching options or contexts that hold request values.
 
 ## Integration recipes
 

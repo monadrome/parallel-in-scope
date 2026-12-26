@@ -30,6 +30,7 @@ public final class BatchOptions {
     private final @Nullable Duration closeGrace;
     private final @Nullable ListenableFuture<?> cancellationSignal;
     private final JoinPolicy joinPolicy;
+    private final ScopeBindings bindings;
 
     private BatchOptions(
             String name,
@@ -37,7 +38,9 @@ public final class BatchOptions {
             @Nullable Duration timeout,
             @Nullable Duration closeGrace,
             @Nullable ListenableFuture<?> cancellationSignal,
-            JoinPolicy joinPolicy) {
+            JoinPolicy joinPolicy,
+            ScopeBindings bindings) {
+        this.bindings = bindings;
         this.name = Validation.requireName(name, "name");
         this.parallelism = parallelism;
         this.timeout = timeout;
@@ -54,7 +57,7 @@ public final class BatchOptions {
      * @throws IllegalArgumentException if {@code name} is blank
      */
     public static BatchOptions inheritTimeout(String name) {
-        return new BatchOptions(name, Integer.MAX_VALUE, null, null, null, JoinPolicy.FAIL_FAST);
+        return new BatchOptions(name, Integer.MAX_VALUE, null, null, null, JoinPolicy.FAIL_FAST, ScopeBindings.INHERIT);
     }
 
     /**
@@ -76,7 +79,8 @@ public final class BatchOptions {
                 Validation.requirePositive(timeout, "timeout"),
                 null,
                 null,
-                JoinPolicy.FAIL_FAST);
+                JoinPolicy.FAIL_FAST,
+                ScopeBindings.INHERIT);
     }
 
     /**
@@ -91,7 +95,8 @@ public final class BatchOptions {
                 timeout,
                 closeGrace,
                 cancellationSignal,
-                joinPolicy);
+                joinPolicy,
+                bindings);
     }
 
     /**
@@ -115,7 +120,8 @@ public final class BatchOptions {
                 timeout,
                 Validation.requireNonNegative(closeGrace, "closeGrace"),
                 cancellationSignal,
-                joinPolicy);
+                joinPolicy,
+                bindings);
     }
 
     /**
@@ -131,7 +137,13 @@ public final class BatchOptions {
      */
     public BatchOptions cancelOn(ListenableFuture<?> signal) {
         return new BatchOptions(
-                name, parallelism, timeout, closeGrace, checkNotNull(signal, "signal cannot be null"), joinPolicy);
+                name,
+                parallelism,
+                timeout,
+                closeGrace,
+                checkNotNull(signal, "signal cannot be null"),
+                joinPolicy,
+                bindings);
     }
 
     /**
@@ -152,7 +164,37 @@ public final class BatchOptions {
                 timeout,
                 closeGrace,
                 cancellationSignal,
-                checkNotNull(joinPolicy, "joinPolicy cannot be null"));
+                checkNotNull(joinPolicy, "joinPolicy cannot be null"),
+                bindings);
+    }
+
+    /**
+     * Returns new options overriding one application input for all batch tasks, including a terminal combine.
+     * Other keys come from the enclosing task at admission unless replaced by {@link #context}.
+     * A later binding of the same key wins. Values are shared by reference.
+     *
+     * @throws NullPointerException if the key or value is null
+     */
+    public <T> BatchOptions where(ScopeLocal<T> key, T value) {
+        return new BatchOptions(
+                name, parallelism, timeout, closeGrace, cancellationSignal, joinPolicy, bindings.where(key, value));
+    }
+
+    /**
+     * Returns new options replacing inherited and earlier application bindings with
+     * {@code context} for all batch tasks, including a terminal combine. Later {@link #where} calls apply on top.
+     * Deadlines, cancellation and TTL propagation are unchanged.
+     *
+     * @throws NullPointerException if the context is null
+     */
+    public BatchOptions context(ScopeContext context) {
+        return new BatchOptions(
+                name, parallelism, timeout, closeGrace, cancellationSignal, joinPolicy, ScopeBindings.replace(context));
+    }
+
+    /** Resolves the declaration against the enclosing task at admission. */
+    ScopeContext resolveContext(ScopeContext parent) {
+        return bindings.resolve(parent);
     }
 
     /** The batch name; every element of the batch shares it. */

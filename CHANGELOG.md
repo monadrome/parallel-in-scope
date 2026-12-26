@@ -4,6 +4,9 @@
 
 ### Added
 
+- Bind typed application inputs with `BatchOptions.where` and `context` in
+  `map`, `raceK` and `mapAndCombine`. Read them through `ScopeLocal` or keep a
+  `ScopeContext` snapshot. Existing TTL propagation is unchanged.
 - The [standalone E2E project](e2e/README.en.md) checks HTTP responses and Prometheus
   counters for successful batches, mixed downstream outcomes and a winning race.
 - Enable cumulative scope and task outcomes with `ParRuntime.builder().recordStats()`.

@@ -122,6 +122,32 @@ or the future releases the callable.
 uses TTL to replay the snapshot and restore the worker's bindings. The framework does not
 promise to propagate ordinary `ThreadLocal`s or to configure MDC automatically.
 
+### 4.8 Application inputs <a id="scope-inputs"></a>
+
+A `ScopeLocal<T>` is an identity key for a non-null input. `ScopeContext` stores immutable
+bindings and shares the objects. A missing read throws `NoSuchElementException`. The fallback
+read does not bind. Null keys, values, projection arrays and fallbacks are rejected. Projection
+MUST select only existing bindings from the supplied context, ignore duplicates and absent keys,
+and drop references to excluded entries. It cannot sever references inside values.
+
+Resolve a batch once at admission against the enclosing task's inputs, or empty at the root.
+Apply options from left to right. `where` overwrites a key. `context` replaces everything
+declared or inherited so far. Mappers, race entrants and the optional terminal combine MUST
+use that same resolved context, independent of refill and completion threads.
+
+Only the user callable carries resolved inputs into execution. They MUST remain available
+through its own cleanup even after result cancellation. The current task stack restores the
+caller on inline return or failure. Outside task code the lookup is empty unless a surrounding
+task is still active. Never install a separate current-group thread local or put bindings
+on structural parent links. Those links can outlive a projected child and retain omitted data.
+Keep inputs with the releasable callable and clear the running reference on exit.
+
+This avoids requiring callers to install and restore mutable thread state. Unlike a TTL copier,
+these bindings never clone values. An application must coordinate concurrent mutation and keep
+resources alive for actual users. An explicit snapshot contains no deadline, token or runtime
+identity. Replacing it MUST NOT change structural parentage, cancellation, deadlines or TTL.
+External executors and callback registrations have no automatic scope-local propagation.
+
 ## 5. Structural parent, cancellation parent, and deadline ceiling must be decoupled <a id="decoupled-parents"></a>
 
 Resolution derives three things from an enclosing `MultiTaskContext`: the nested structural

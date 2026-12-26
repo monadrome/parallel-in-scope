@@ -1,6 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
 import java.util.Objects;
+import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 
 /** Per-task state for one task of a multi-task unit — a batch element or a task-group member. */
@@ -16,6 +17,9 @@ final class TaskExecutionContext {
     private @Nullable Long handoffTimeNanos;
     private volatile long startTimeNanos;
     private volatile long endTimeNanos;
+
+    /** Only accessed by the execution thread, while installed as current. */
+    private ScopeContext scopeContext = ScopeContext.empty();
 
     /** Created on first use by the execution's own thread; read by other threads only through hooks. */
     private @Nullable CancellationHooks cancellationHooks;
@@ -98,6 +102,29 @@ final class TaskExecutionContext {
     /** Returns the task currently executing on this thread, or null outside a scoped task. */
     static @Nullable TaskExecutionContext current() {
         return CURRENT.get();
+    }
+
+    /** The inputs visible while this execution runs its user code. */
+    ScopeContext scopeContext() {
+        return scopeContext;
+    }
+
+    /**
+     * Keep bindings with the releasable callable, away from retained observations and the
+     * structural parent chain. The current task stack already isolates nested inline calls.
+     */
+    <V> Callable<V> bind(ScopeContext inputs, Callable<V> action) {
+        if (inputs == ScopeContext.empty()) {
+            return action;
+        }
+        return () -> {
+            scopeContext = inputs;
+            try {
+                return action.call();
+            } finally {
+                scopeContext = ScopeContext.empty();
+            }
+        };
     }
 
     /** Installs this task as current and returns the task it replaced. */

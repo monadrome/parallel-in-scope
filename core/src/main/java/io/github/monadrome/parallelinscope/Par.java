@@ -284,11 +284,13 @@ public final class Par {
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
         MultiTaskContext unit = admission.forSnapshot(list.size());
+        ScopeContext inputs = options.resolveContext(ScopeContext.current());
         runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         ExecutionExitTracker executionExit = ExecutionExitTracker.create(list.size());
         List<ExecutionPhaseHintFuture<R>> tasks = IntStream.range(0, list.size())
                 .mapToObj(index -> TaskSubmissions.<R>prepare(
                         new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
+                        inputs,
                         () -> function.apply(list.get(index))))
                 .collect(toImmutableList());
         SlidingWindowSubmitter<R> submitter = new SlidingWindowSubmitter<>(
@@ -351,6 +353,7 @@ public final class Par {
             return null;
         }
         MultiTaskContext unit = admission.forSnapshot(list.size());
+        ScopeContext inputs = options.resolveContext(ScopeContext.current());
         if (!withCombine) {
             runtime.executorDependencies().record(unit.parentExecutor(), unit.executor());
         }
@@ -361,16 +364,18 @@ public final class Par {
                     T item = list.get(index);
                     return TaskSubmissions.<R>prepare(
                             new TaskExecutionContext(unit, index, System.nanoTime(), executionExit.register(unit)),
+                            inputs,
                             () -> function.apply(item));
                 })
                 .collect(toImmutableList());
-        return new PreparedBatch<>(unit, options, executionExit, tasks);
+        return new PreparedBatch<>(unit, options, inputs, executionExit, tasks);
     }
 
     /** A nonempty mapper window. Every view is ready for binding before any handoff. */
     private final class PreparedBatch<R> {
         private final MultiTaskContext unit;
         private final BatchOptions options;
+        private final ScopeContext inputs;
         private final ExecutionExitTracker executionExit;
         private final ImmutableList<ExecutionPhaseHintFuture<R>> tasks;
         private final SlidingWindowSubmitter<R> submitter;
@@ -379,10 +384,12 @@ public final class Par {
         PreparedBatch(
                 MultiTaskContext unit,
                 BatchOptions options,
+                ScopeContext inputs,
                 ExecutionExitTracker executionExit,
                 ImmutableList<ExecutionPhaseHintFuture<R>> tasks) {
             this.unit = unit;
             this.options = options;
+            this.inputs = inputs;
             this.executionExit = executionExit;
             this.tasks = tasks;
             submitter = new SlidingWindowSubmitter<>(
@@ -413,7 +420,7 @@ public final class Par {
             runtime.executorDependencies().record(unit.parentExecutor(), unit.executor(), terminalUnit.executor());
             TaskExecutionContext context =
                     new TaskExecutionContext(terminalUnit, 0, System.nanoTime(), executionExit.register(terminalUnit));
-            return new PreparedCombine<>(views, context, batchToken, combinePar.executorRuntime(), combiner);
+            return new PreparedCombine<>(views, context, inputs, batchToken, combinePar.executorRuntime(), combiner);
         }
 
         /** Binds the full scope once, then hands only the mapper tasks to the window. */
@@ -448,13 +455,14 @@ public final class Par {
         PreparedCombine(
                 ImmutableList<Task<R>> views,
                 TaskExecutionContext context,
+                ScopeContext inputs,
                 CancellationToken batchToken,
                 ExecutorRuntime target,
                 Combiner<List<@Nullable R>, C> combiner) {
             this.batchToken = batchToken;
             executor = target.submissionExecutor();
             outcomes = views.stream().map(Task::terminationFuture).collect(toImmutableList());
-            future = TaskSubmissions.prepare(context, () -> combiner.apply(settledValues()));
+            future = TaskSubmissions.prepare(context, inputs, () -> combiner.apply(settledValues()));
             if (target.threadPoolBacked()) {
                 future.forbidInlineExecution();
             }
