@@ -4,6 +4,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -26,7 +27,11 @@ import org.jspecify.annotations.Nullable;
  * types and unchecked casts can defeat this guarantee and are the caller's responsibility.
  */
 public final class GroupValues {
+    // Small groups avoid building and retaining a table for a handful of reads.
+    private static final int INDEX_THRESHOLD = 32;
+
     private final ImmutableList<String> names;
+    private final ImmutableMap<String, Integer> positions;
 
     private final ImmutableList<TaskKey<?>> keys;
 
@@ -34,9 +39,21 @@ public final class GroupValues {
 
     private GroupValues(ImmutableList<String> names, ImmutableList<TaskKey<?>> keys, List<@Nullable Object> values) {
         this.names = names;
+        this.positions = indexNames(names);
 
         this.keys = keys;
         this.values = Collections.unmodifiableList(new ArrayList<>(values));
+    }
+
+    private static ImmutableMap<String, Integer> indexNames(ImmutableList<String> names) {
+        if (names.size() < INDEX_THRESHOLD) {
+            return ImmutableMap.of();
+        }
+        ImmutableMap.Builder<String, Integer> index = ImmutableMap.builderWithExpectedSize(names.size());
+        for (int i = 0; i < names.size(); i++) {
+            index.put(names.get(i), i);
+        }
+        return index.buildOrThrow();
     }
 
     /** Builds a snapshot from declaration-ordered member keys and settled values. */
@@ -79,8 +96,8 @@ public final class GroupValues {
      */
     public <T> @Nullable T valueOf(TaskKey<T> key) {
         checkNotNull(key, "key cannot be null");
-        int index = keys.indexOf(key);
-        checkArgument(index >= 0, "no member declared with task key '%s'", key);
+        int index = positions.isEmpty() ? keys.indexOf(key) : positions.getOrDefault(key.name(), -1);
+        checkArgument(index >= 0 && keys.get(index) == key, "no member declared with task key '%s'", key);
         return cast(values.get(index));
     }
 
@@ -93,7 +110,7 @@ public final class GroupValues {
 
     private int locate(String name) {
         Objects.requireNonNull(name, "name cannot be null");
-        int index = names.indexOf(name);
+        int index = positions.isEmpty() ? names.indexOf(name) : positions.getOrDefault(name, -1);
         if (index < 0) {
             throw new IllegalArgumentException("no member named '" + name + "'");
         }

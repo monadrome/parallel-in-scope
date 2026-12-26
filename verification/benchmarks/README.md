@@ -75,8 +75,11 @@ or result reads (P0021 and P0027). Recheck the current implementation first.
 - Before publishing preparation or sliding-window numbers, measure TTL capture,
   preparation retention, simultaneous timeouts, blocked logging and cancellation-dispatch latency.
   The window bounds neither total requests nor memory.
-- Before indexing `GroupValues`, compare [lookup times](README.md)
-  with construction cost and retained memory, including for small groups.
+- Compare `GroupValues` lookup times with snapshot construction cost and retained memory.
+  Groups with 32 or more members build one name-to-position map for both lookup methods.
+  Typed reads also check key identity. Smaller groups scan the lists to avoid the table.
+  Run `GroupLookupBenchmark.valueBy.*` with `-p members=2,31,32,128` to cover both paths.
+  Include group execution and a full pass over the values when judging the trade-off.
   `TaskGroupResult` already uses its member map for named reads.
 - Successful batches and groups derive counts from their size. Measure repeated
   `terminationKindCounts` calls on mixed outcomes before caching them.
