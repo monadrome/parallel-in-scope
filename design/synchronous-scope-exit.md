@@ -53,8 +53,10 @@ If service shutdown fails after settlement but before the caller receives a run
 handle, the admission path owns cleanup. Both exceptional paths preserve the
 first failure, suppress distinct cleanup failures and warn on budget exhaustion.
 No result is available to communicate unfinished executions in these paths.
-In these paths capture outstanding execution counts for the warning. For
-both normal and exceptional return, use the
+For an undelivered run, include the outstanding execution counts alongside
+both wait outcomes in the warning. Counts are sampled after cleanup and
+can be empty even when the execution wait timed out. For both normal and
+exceptional return, use the
 [announcements executor](task-group-api-and-options.md#logging) only after
 revocation. Even scheduling a diagnostic can invoke application code when
 a new thread inherits thread locals. Never wait for a handler or retry via

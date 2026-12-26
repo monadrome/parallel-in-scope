@@ -103,7 +103,8 @@ final class ScopeExit<D, R> {
             bindings.close();
         }
         if (cleanup.timedOut()) {
-            runtime.warnIncompleteCleanup(name, executions.unexitedExecutionSummary());
+            runtime.warnIncompleteCleanup(
+                    name, cleanup.exited, cleanup.published, executions.unexitedExecutionSummary());
         }
     }
 

@@ -293,6 +293,7 @@ class ScopeBindingLifetimeTest {
                 verify(handler)
                         .publish(argThat(record -> record.getLevel() == Level.WARNING
                                 && record.getMessage().contains("failed handoff for 'shutdown'")
+                                && record.getMessage().contains("exit confirmed=false, observations ready=false")
                                 && record.getMessage().contains("Unconfirmed executions")
                                 && record.getMessage().contains("=1")));
             }
