@@ -146,6 +146,16 @@ public final class BatchOptions {
         return withSettings(settings.context(context));
     }
 
+    /**
+     * Returns new options keeping only the listed inputs so far. Inherited bindings come
+     * from the enclosing task at admission. See {@link ScopeStart#selectInputs} for ordering.
+     *
+     * @throws NullPointerException if the array or any key is null
+     */
+    public BatchOptions selectInputs(ScopeLocal<?>... keys) {
+        return withSettings(settings.selectInputs(keys));
+    }
+
     /** Resolves the declaration against the enclosing task at admission. */
     ScopeContext resolveContext(ScopeContext parent) {
         return settings.resolveContext(parent);

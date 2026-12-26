@@ -277,15 +277,15 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
         }
         if (name.equals("rejectEnqueue") || name.equals("runOnCallerThread")) fail("executor owns admission");
         if (Set.of("TaskKey", "ScopeLocal").contains(owner) && Set.of("equals", "hashCode").contains(name)) fail("keys require object identity");
-        if (owner.equals("TaskOptions") && !Set.of("timeout", "inheritTimeout", "where", "context").contains(name)) fail("unexpected task option");
-        if (owner.equals("ScopeStart") && !Set.of("closeGrace", "cancelOn", "joinPolicy", "where", "context").contains(name)) {
+        if (owner.equals("TaskOptions") && !Set.of("timeout", "inheritTimeout", "where", "context", "selectInputs").contains(name)) fail("unexpected task option");
+        if (owner.equals("ScopeStart") && !Set.of("closeGrace", "cancelOn", "joinPolicy", "where", "context", "selectInputs").contains(name)) {
             fail("unexpected shared scope setting " + name);
         }
         if (owner.equals("BatchStart") && !Set.of("parallelism", "map").contains(name)
                 || owner.equals("MappedBatch") && !Set.of("combine", "raceK", "runAll").contains(name)
                 || owner.equals("CombinedBatch") && !name.equals("runAll")) fail("invalid batch stage " + name);
         if (owner.equals("GroupStart") && Set.of("parallelism", "combine", "combineValues").contains(name)
-                || owner.equals("GroupStep") && Set.of("parallelism", "closeGrace", "cancelOn", "where", "context").contains(name)
+                || owner.equals("GroupStep") && Set.of("parallelism", "closeGrace", "cancelOn", "where", "context", "selectInputs").contains(name)
                 || owner.equals("CombinedGroupStep") && !name.equals("runAll")) fail("invalid group stage " + name);
         for (var param : method.getParameters()) {
             String type = types.erasure(param.asType()).toString();

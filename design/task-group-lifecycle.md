@@ -130,6 +130,25 @@ read does not bind. Null keys, values, projection arrays and fallbacks are rejec
 MUST select only existing bindings from the supplied context, ignore duplicates and absent keys,
 and drop references to excluded entries. It cannot sever references inside values.
 
+**A snapshot selects values now. A declaration selects keys for admission.**
+On a start stage, `TaskOptions` or `BatchOptions`, `selectInputs(keys)` MUST be equivalent to
+projecting the inputs declared so far with `ScopeContext.select(keys)` once the parent is
+known. Copy and validate the keys at declaration. Do not retain the caller's array, a parent
+snapshot or discarded bindings. Repeated selections intersect the inherited keys. Each also
+filters earlier explicit values. A later `where` may add a key, and `context` replaces both
+parts. An empty selection keeps no inputs. Example for a parent with `tenant` and `trace`:
+
+| Declarations in order | Visible inputs |
+|---|---|
+| `where(tenant, "A").selectInputs(trace)` | Parent trace only |
+| `selectInputs(trace).selectInputs(tenant, trace)` | Parent trace only |
+| `selectInputs(trace).where(tenant, "B")` | Parent trace and tenant B |
+| `context(snapshot.select(trace))` | Snapshot trace only, even if the parent later overrides it |
+
+Keep one optional set of inherited keys and one immutable set of explicit bindings. Resolving
+an arbitrary user function here could run application code before cancellation is bound. A
+chain of functions could also retain discarded request values. Key selection needs neither.
+
 At batch `runAll` or `raceK`, resolve inputs once against the task enclosing admission,
 or empty at the root. Apply `BatchOptions` and then any
 [draft settings](task-group-api-and-options.md#batch-declaration) from left to right.

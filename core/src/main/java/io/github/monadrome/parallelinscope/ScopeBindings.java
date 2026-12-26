@@ -2,38 +2,49 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
-/** Immutable declaration. Only admission supplies the parent for inherited bindings. */
+import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Sets;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * A declaration keeps the keys to read from the future parent and the values already known.
+ * It never captures the caller or chains back through discarded overrides.
+ */
 final class ScopeBindings {
-    static final ScopeBindings INHERIT = new ScopeBindings(true, ScopeContext.empty());
+    static final ScopeBindings INHERIT = new ScopeBindings(null, ScopeContext.empty());
 
-    private final boolean inherit;
-    private final ScopeContext bindings;
+    /** Null inherits all keys. The empty set inherits none. */
+    private final @Nullable ImmutableSet<ScopeLocal<?>> inherited;
 
-    private ScopeBindings(boolean inherit, ScopeContext bindings) {
-        this.inherit = inherit;
-        this.bindings = bindings;
+    private final ScopeContext explicit;
+
+    private ScopeBindings(@Nullable ImmutableSet<ScopeLocal<?>> inherited, ScopeContext explicit) {
+        this.inherited = inherited;
+        this.explicit = explicit;
     }
 
-    /**
-     * Discards any earlier declarations and bypasses parent lookup on resolution.
-     *
-     * @throws NullPointerException if the context is null
-     */
     static ScopeBindings replace(ScopeContext context) {
-        return new ScopeBindings(false, checkNotNull(context, "context cannot be null"));
+        return new ScopeBindings(ImmutableSet.of(), checkNotNull(context, "context cannot be null"));
+    }
+
+    <T> ScopeBindings where(ScopeLocal<T> key, T value) {
+        return new ScopeBindings(inherited, explicit.with(key, value));
     }
 
     /**
-     * A later declaration of the same key wins, whether or not there is a parent.
-     *
-     * @throws NullPointerException if the key or value is null
+     * Project both halves of the declaration. A later selection can keep a new explicit
+     * binding, but it cannot bring a previously excluded parent binding back.
      */
-    <T> ScopeBindings where(ScopeLocal<T> key, T value) {
-        return new ScopeBindings(inherit, bindings.with(key, value));
+    ScopeBindings selectInputs(ScopeLocal<?>... keys) {
+        ImmutableSet<ScopeLocal<?>> selected = ImmutableSet.copyOf(keys);
+        ImmutableSet<ScopeLocal<?>> remaining =
+                inherited == null ? selected : ImmutableSet.copyOf(Sets.intersection(inherited, selected));
+        return new ScopeBindings(remaining, explicit.project(selected));
     }
 
-    /** Resolves against the enclosing task, or against the group for a member or combine. */
+    /** Resolve against the enclosing task, or against the group for a member or combine. */
     ScopeContext resolve(ScopeContext parent) {
-        return inherit ? parent.overlay(bindings) : bindings;
+        ScopeContext base = inherited == null ? parent : parent.project(inherited);
+        return base.overlay(explicit);
     }
 }

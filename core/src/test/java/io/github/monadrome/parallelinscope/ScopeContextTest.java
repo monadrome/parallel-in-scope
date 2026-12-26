@@ -54,6 +54,10 @@ class ScopeContextTest {
         assertThatThrownBy(() -> ctx.with(null, "v")).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.select(TENANT, null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.select((ScopeLocal<?>[]) null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> TaskOptions.inheritTimeout().selectInputs(TRACE, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> BatchOptions.inheritTimeout("b").selectInputs((ScopeLocal<?>[]) null))
+                .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.get(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.without(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ctx.contains(null)).isInstanceOf(NullPointerException.class);
@@ -61,6 +65,64 @@ class ScopeContextTest {
         assertThatThrownBy(() -> TaskOptions.inheritTimeout().context(null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> BatchOptions.inheritTimeout("b").where(TENANT, null))
                 .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void selectInputsReadsEachAdmittedGroupAndKeepsNoSelectionArray() {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        ScopeLocal<?>[] keys = {TRACE, TRACE};
+        TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(keys);
+        Arrays.fill(keys, TENANT);
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
+            Par par = runtime.par(POOL);
+            for (String trace : Arrays.asList("first", "second")) {
+                TaskGroupResult<String> group = runtime.group("order", LIMIT)
+                        .where(TENANT, "shop")
+                        .where(TRACE, trace)
+                        .par(PRICE, par, audit, ScopeContextTest::read)
+                        .combine(SUMMARY, par, audit, values -> read() + " " + values.valueOf(PRICE))
+                        .runAll();
+                assertThat(group.terminalValueOrThrow()).isEqualTo("-/" + trace + " -/" + trace);
+            }
+            assertThat(read()).isEqualTo("-/-");
+        } finally {
+            direct.shutdownNow();
+        }
+    }
+
+    @Test
+    void selectingAgainCannotBringAnExcludedParentInputBack() {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        BatchOptions policy =
+                BatchOptions.inheritTimeout("audit").where(TENANT, "discard").selectInputs(TRACE);
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
+            Par par = runtime.par(POOL);
+            ScopeContext request = ScopeContext.empty().with(TENANT, "original").with(TRACE, "live");
+            TaskGroupResult<Void> group = runtime.group("order", LIMIT)
+                    .context(request)
+                    .selectInputs(TRACE)
+                    .where(TENANT, "shop")
+                    .par(PRICE, par, () -> {
+                        String audit = par.batch(policy)
+                                .selectInputs(TRACE, TENANT)
+                                .map(Collections.singleton(1), ignored -> read())
+                                .combine(par, values -> read() + " " + values.get(0))
+                                .runAll()
+                                .terminalValueOrThrow();
+                        String isolated = par.batch(policy)
+                                .selectInputs()
+                                .where(TENANT, "local")
+                                .map(Collections.singleton(1), ignored -> read())
+                                .raceK(1)
+                                .winnerValuesOrThrow()
+                                .get(0);
+                        return audit + " " + isolated + " " + read();
+                    })
+                    .runAll();
+            assertThat(group.valuesOrThrow().valueOf(PRICE)).isEqualTo("-/live -/live local/- shop/live");
+        } finally {
+            direct.shutdownNow();
+        }
     }
 
     @Test

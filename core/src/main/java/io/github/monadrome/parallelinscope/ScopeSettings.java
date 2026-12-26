@@ -53,6 +53,10 @@ final class ScopeSettings {
         return withBindings(ScopeBindings.replace(context));
     }
 
+    ScopeSettings selectInputs(ScopeLocal<?>... keys) {
+        return withBindings(bindings.selectInputs(keys));
+    }
+
     private ScopeSettings withBindings(ScopeBindings next) {
         return new ScopeSettings(closeGrace, cancellationSignal, joinPolicy, next);
     }

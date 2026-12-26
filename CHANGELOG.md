@@ -4,6 +4,8 @@
 
 ### Added
 
+- Use `selectInputs(TRACE)` to keep the trace from the scope that admits a task.
+  The same declaration can serve different requests without keeping their values.
 - Share request configuration between a group and a batch through `ScopeStart<S>`.
   The returned stage keeps its own declaration methods. Recompile consumers of the
   earlier snapshot because the common fluent methods now live on the shared interface.
