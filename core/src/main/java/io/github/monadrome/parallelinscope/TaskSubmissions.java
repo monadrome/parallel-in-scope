@@ -22,13 +22,17 @@ final class TaskSubmissions {
      * subsequent calls fail with {@link IllegalStateException}.
      */
     static <V> Callable<V> wrapScoped(TaskExecutionContext taskContext, Callable<V> callable) {
-        return new CapturedTask<>(new ScopedCallable<>(taskContext, callable));
+        return wrapScoped(taskContext, ScopeContext.empty(), callable);
     }
 
-    /** Installs resolved application inputs only around code that passes the entry checkpoint. */
-    static <V> ExecutionPhaseHintFuture<V> prepare(
+    private static <V> Callable<V> wrapScoped(
             TaskExecutionContext taskContext, ScopeContext inputs, Callable<V> callable) {
-        return prepare(taskContext, taskContext.bind(inputs, callable));
+        return new CapturedTask<>(new ScopedCallable<>(taskContext, inputs, callable));
+    }
+
+    /** Prepares a scoped task without application inputs. */
+    static <V> ExecutionPhaseHintFuture<V> prepare(TaskExecutionContext taskContext, Callable<V> callable) {
+        return prepare(taskContext, ScopeContext.empty(), callable);
     }
 
     /**
@@ -38,12 +42,16 @@ final class TaskSubmissions {
      * future.
      *
      * @param taskContext per-task execution context carrying the batch and task index
+     * @param inputs resolved application inputs visible only after the entry checkpoint
      * @param callable user task
      * @return the prepared future, still in {@code SUBMITTED} phase
      */
-    static <V> ExecutionPhaseHintFuture<V> prepare(TaskExecutionContext taskContext, Callable<V> callable) {
+    static <V> ExecutionPhaseHintFuture<V> prepare(
+            TaskExecutionContext taskContext, ScopeContext inputs, Callable<V> callable) {
         ExecutionPhaseHintFuture<V> future = ExecutionPhaseHintFuture.create(
-                wrapScoped(taskContext, callable), taskContext.executionRecord(), taskContext::cancellationAbortRan);
+                wrapScoped(taskContext, inputs, callable),
+                taskContext.executionRecord(),
+                taskContext::cancellationAbortRan);
         future.observation(TaskObservation.forTask(taskContext, future));
         return future;
     }

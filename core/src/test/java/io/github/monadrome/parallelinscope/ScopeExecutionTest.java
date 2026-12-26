@@ -2,6 +2,7 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.util.concurrent.MoreExecutors;
 import java.time.Duration;
@@ -9,7 +10,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 class ScopeExecutionTest {
@@ -53,6 +57,54 @@ class ScopeExecutionTest {
             assertThat(REQUEST.bound()).isFalse();
         } finally {
             direct.shutdownNow();
+        }
+    }
+
+    @Test
+    void cancellationAtTheEntryCheckpointReleasesTheCapturedInputs() {
+        TaskExecutionContext context = PreparedStates.singleTaskContext("cancelled");
+        ScopedCallable<String> task =
+                new ScopedCallable<>(context, ScopeContext.empty().with(REQUEST, "child"), REQUEST::get);
+        context.multiTaskContext().cancellationToken().cancel();
+
+        assertThatThrownBy(task::call).isInstanceOf(LeanCancellationException.class);
+        assertThat(task.delegateReleased()).isTrue();
+        assertThat(context.scopeContext().contains(REQUEST)).isFalse();
+    }
+
+    @Test
+    void aQueuedCancellationReleasesInputsWithoutInstallingThemOnTheWorker() throws Exception {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+        try {
+            TaskExecutionContext context = PreparedStates.singleTaskContext("queued");
+            AtomicBoolean entered = new AtomicBoolean();
+            ExecutionPhaseHintFuture<String> task =
+                    TaskSubmissions.prepare(context, ScopeContext.empty().with(REQUEST, "queued"), () -> {
+                        entered.set(true);
+                        return REQUEST.get();
+                    });
+
+            // The only worker queues and cancels the command before it can dequeue it.
+            Thread worker = pool.submit(() -> {
+                        task.submitPrepared(pool);
+                        assertThat(pool.getQueue()).contains(task);
+                        assertThat(context.scopeContext().contains(REQUEST)).isFalse();
+                        assertThat(task.cancel(true)).isTrue();
+                        assertThat(task.callableReleased()).isTrue();
+                        return Thread.currentThread();
+                    })
+                    .get(5, TimeUnit.SECONDS);
+
+            Thread reused = pool.submit(() -> {
+                        assertThat(REQUEST.bound()).isFalse();
+                        return Thread.currentThread();
+                    })
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(reused).isSameAs(worker);
+            assertThat(entered).isFalse();
+            assertThat(context.scopeContext().contains(REQUEST)).isFalse();
+        } finally {
+            pool.shutdownNow();
         }
     }
 }

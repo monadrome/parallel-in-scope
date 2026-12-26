@@ -399,6 +399,14 @@ task and restores the worker's bindings even when user code throws. An empty sna
 work to do because it hides bindings present only on the worker. Sharing one snapshot across a
 batch would also bypass per-task copies of mutable values.
 
+[Application inputs](task-group-lifecycle.md#scope-inputs) follow the lifetime of the
+user callable. `ScopedCallable` keeps the resolved snapshot with the delegate while queued.
+A cancellation before entry releases the wrapper. After the entry checkpoint,
+`TaskExecutionContext.callWithInputs` exposes the snapshot through the user's own cleanup
+and clears it before exit publication. This avoids a second wrapper per bound task and
+keeps the inputs off observations retained after completion. TTL hooks run outside this
+interval, including on a direct executor.
+
 TTL 2.14.5's `TtlCallable` allocates a mutable attachment table for each wrapper. Only the future
 reaches the executor, and the library uses no attachments on the private callable. The smaller
 wrapper keeps TTL's `TtlWrapper` and `TtlEnhanced` markers and delegates replay and restoration to

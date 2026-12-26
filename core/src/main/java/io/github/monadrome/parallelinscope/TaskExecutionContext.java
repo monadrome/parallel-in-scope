@@ -110,21 +110,19 @@ final class TaskExecutionContext {
     }
 
     /**
-     * Keep bindings with the releasable callable, away from retained observations and the
-     * structural parent chain. The current task stack already isolates nested inline calls.
+     * Exposes inputs only while the installed task runs user code, including its cleanup.
+     * Observations can retain this context after exit, so clear the bindings before publication.
      */
-    <V> Callable<V> bind(ScopeContext inputs, Callable<V> action) {
+    <V> V callWithInputs(ScopeContext inputs, Callable<V> action) throws Exception {
         if (inputs == ScopeContext.empty()) {
-            return action;
+            return action.call();
         }
-        return () -> {
-            scopeContext = inputs;
-            try {
-                return action.call();
-            } finally {
-                scopeContext = ScopeContext.empty();
-            }
-        };
+        scopeContext = inputs;
+        try {
+            return action.call();
+        } finally {
+            scopeContext = ScopeContext.empty();
+        }
     }
 
     /** Installs this task as current and returns the task it replaced. */
