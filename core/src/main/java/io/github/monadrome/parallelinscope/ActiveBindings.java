@@ -42,32 +42,25 @@ final class ActiveBindings {
     }
 
     /**
-     * Exports only readable values. Each owner can close once. If one closed during the
-     * scan, repeat until every included grant was open at the end of the first pass.
-     * This gives one instant for the whole snapshot, even across several ancestors.
+     * Closure is monotonic. At the start of the first scan that adds no expired keys,
+     * every excluded key was already closed and each included one was still open.
+     * Each retry removes at least one key, so closure cannot starve a capture.
      */
     ScopeContext snapshot() {
         if (owners.isEmpty()) {
             return values;
         }
         Set<ScopeLocal<?>> expired = new HashSet<>();
+        int previous;
         do {
+            previous = expired.size();
             for (Map.Entry<ScopeLocal<?>, BindingLifetime> entry : owners.entrySet()) {
                 if (entry.getValue().closed()) {
                     expired.add(entry.getKey());
                 }
             }
-        } while (anotherClosed(expired));
+        } while (expired.size() != previous);
         return expired.isEmpty() ? values : values.project(Sets.difference(values.keys(), expired));
-    }
-
-    private boolean anotherClosed(Set<ScopeLocal<?>> expired) {
-        for (Map.Entry<ScopeLocal<?>, BindingLifetime> entry : owners.entrySet()) {
-            if (!expired.contains(entry.getKey()) && entry.getValue().closed()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     Set<ScopeLocal<?>> keys() {
