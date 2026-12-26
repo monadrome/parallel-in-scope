@@ -89,7 +89,7 @@ class ScopeContextTest {
     }
 
     @Test
-    void selectInputsReadsEachAdmittedGroupAndKeepsNoSelectionArray() {
+    void selectInputsReadsEachGroupAndIgnoresLaterChangesToTheKeyArray() {
         ExecutorService direct = MoreExecutors.newDirectExecutorService();
         ScopeLocal<?>[] keys = {TRACE, TRACE};
         TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(keys);
