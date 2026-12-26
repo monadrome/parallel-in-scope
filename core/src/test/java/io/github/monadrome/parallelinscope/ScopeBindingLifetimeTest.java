@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -221,8 +222,8 @@ class ScopeBindingLifetimeTest {
 
     /** Force service shutdown to fail between settlement and delivery of the handle to the caller. */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void admissionTeardownCannotSkipRevocation(boolean group) throws Exception {
+    @EnumSource(value = Terminal.class, names = "GROUP_COMBINE", mode = EnumSource.Mode.EXCLUDE)
+    void admissionTeardownCannotSkipRevocation(Terminal terminal) throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         ExecutorService handoff = mock(ExecutorService.class);
         Probe probe = new Probe();
@@ -242,24 +243,20 @@ class ScopeBindingLifetimeTest {
             try {
                 ExecutorService refused = mock(ExecutorService.class);
                 CompletableFuture<Long> shutdown = new CompletableFuture<>();
-                doAnswer(call -> {
-                            shutdown.complete(System.nanoTime());
-                            throw failure;
-                        })
-                        .when(refused)
-                        .shutdown();
+                doThrow(failure).when(refused).shutdown();
                 field.set(runtime, refused);
                 doAnswer(invocation -> {
                             pool.execute(invocation.getArgument(0));
                             await(probe.entered);
                             runtime.close();
+                            shutdown.complete(System.nanoTime());
                             probe.signal.set(null);
                             return null;
                         })
                         .when(handoff)
                         .execute(any());
                 Par par = runtime.par(POOL);
-                if (group) {
+                if (terminal == Terminal.GROUP) {
                     GroupStep step = runtime.group("shutdown", LIMIT)
                             .cancelOn(probe.signal)
                             .revokeBindingsOnClose()
@@ -276,7 +273,15 @@ class ScopeBindingLifetimeTest {
                             .binding(TENANT, "A")
                             .binding(TRACE, "B")
                             .map(Collections.singleton(1), i -> probe.observe(false));
-                    assertThatThrownBy(step::runAll).isSameAs(failure);
+                    if (terminal == Terminal.BATCH_COMBINE) {
+                        assertThatThrownBy(() ->
+                                        step.combine(par, values -> "unused").runAll())
+                                .isSameAs(failure);
+                    } else if (terminal == Terminal.RACE) {
+                        assertThatThrownBy(() -> step.raceK(1)).isSameAs(failure);
+                    } else {
+                        assertThatThrownBy(step::runAll).isSameAs(failure);
+                    }
                 }
                 // A held task makes a skipped wait observable even if the handoff itself was slow.
                 assertThat(System.nanoTime() - shutdown.get(2, TimeUnit.SECONDS))
@@ -289,7 +294,8 @@ class ScopeBindingLifetimeTest {
                 verify(handler)
                         .publish(argThat(record -> record.getLevel() == Level.WARNING
                                 && record.getMessage().contains("shutdown")
-                                && record.getMessage().contains("Unconfirmed executions")));
+                                && record.getMessage().contains("Unconfirmed executions")
+                                && record.getMessage().contains("=1")));
             } finally {
                 services.shutdownNow();
             }

@@ -468,7 +468,17 @@ public final class ParRuntime implements AutoCloseable {
 
     /** Freeze the diagnostic on the admitting thread. Only the delivery task calls the backend. */
     void warnIncompleteCleanup(String name, ExecutionExitTracker tracker) {
-        Map<String, Integer> pending = tracker.unexitedExecutionSummary();
+        warnIncompleteCleanup(name, tracker.unexitedExecutionSummary());
+    }
+
+    /** A discarded terminal result already consumed its cleanup budget and froze these counts. */
+    void warnIfUnfinished(String name, Map<String, Integer> pending) {
+        if (!pending.isEmpty()) {
+            warnIncompleteCleanup(name, pending);
+        }
+    }
+
+    private void warnIncompleteCleanup(String name, Map<String, Integer> pending) {
         announcements.deliver(() -> LOGGER.warn(
                 "Cleanup budget exhausted after failed handoff for '{}'. Unconfirmed executions {}", name, pending));
     }

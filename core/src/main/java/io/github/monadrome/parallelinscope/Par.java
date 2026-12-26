@@ -123,8 +123,9 @@ public final class Par {
     <T, R, C> BatchCombinedResult<R, C> runCombinedBatch(
             BatchDraft.Mapping<T, R> mapping, Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
         ScopeTiming timing = runtime.startTiming();
-        BatchCombinedResult<R, C> result =
-                runtime.whileOpen(() -> combineWhileOpen(mapping, combinePar, combiner, timing));
+        BatchCombinedResult<R, C> result = runtime.whileOpen(
+                () -> combineWhileOpen(mapping, combinePar, combiner, timing),
+                (frozen, owner) -> owner.warnIfUnfinished(mapping.options.name(), frozen.unexitedExecutions()));
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
@@ -162,7 +163,9 @@ public final class Par {
     /** The mapped stage checked the policy and positive quorum without reading the collection. */
     <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
-        BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, mapping, timing));
+        BatchRaceResult<R> result = runtime.whileOpen(
+                () -> raceWhileOpen(k, mapping, timing),
+                (frozen, owner) -> owner.warnIfUnfinished(mapping.options.name(), frozen.unexitedExecutions()));
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.RACE)
