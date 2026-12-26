@@ -60,6 +60,7 @@ final class CancellationToken {
     private final @Nullable ParentCancellationLink parentCancellationLink;
     private volatile @Nullable RequestCancellationLink requestCancellationLink;
     private volatile boolean cancelledByCaller;
+    private volatile @Nullable ScheduledFuture<?> boundDeadline;
     private final Ticker ticker;
     private final @Nullable ScheduledExecutorService timeoutScheduler;
 
@@ -357,11 +358,25 @@ final class CancellationToken {
             long deadlineDelay = Deadlines.remaining(deadlineNanos, ticker.read());
             ScheduledFuture<?> timeoutHandle = scheduleDeadline(deadlineTimer, timer, timeoutAction, deadlineDelay);
             if (timeoutHandle != null) {
-                futureToken.addListener(() -> timeoutHandle.cancel(false), directExecutor());
+                boundDeadline = timeoutHandle;
+                futureToken.addListener(this::releaseDeadline, directExecutor());
             }
         }
         futureToken.setFuture(connectOutcome.apply(allFutures));
         return allFutures;
+    }
+
+    /**
+     * A throwing child can interrupt completion before the deadline listener runs. Failed
+     * admission also calls this after cancellation. The handle is published before listener
+     * registration and cancel(false) is idempotent if completion races that fallback.
+     */
+    void releaseDeadline() {
+        ScheduledFuture<?> handle = boundDeadline;
+        if (handle != null) {
+            boundDeadline = null;
+            handle.cancel(false);
+        }
     }
 
     /**
