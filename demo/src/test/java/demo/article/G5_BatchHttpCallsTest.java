@@ -120,9 +120,8 @@ public class G5_BatchHttpCallsTest {
 
         AtomicInteger completedCount = new AtomicInteger(0);
 
-        TaskBatchResult<String> result = par.map(
-                services,
-                svc -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(services, svc -> {
                     try {
                         if ("payment".equals(svc)) {
                             throw new RuntimeException("payment service unavailable");
@@ -134,8 +133,8 @@ public class G5_BatchHttpCallsTest {
                         Thread.currentThread().interrupt();
                         return svc + ":interrupted";
                     }
-                },
-                opts);
+                })
+                .runAll();
 
         Thread.sleep(3000);
 

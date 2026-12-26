@@ -110,9 +110,8 @@ class F1_CpuTaskQueuingTest {
             BatchOptions options = BatchOptions.timeout("cpu-compute", java.time.Duration.ofMillis(30000))
                     .parallelism(parallelism);
 
-            TaskBatchResult<Long> result = par.map(
-                    input,
-                    i -> {
+            TaskBatchResult<Long> result = par.batch(options)
+                    .map(input, i -> {
                         int cur = concurrency.incrementAndGet();
                         maxConcurrency.updateAndGet(prev -> Math.max(prev, cur));
                         try {
@@ -120,8 +119,8 @@ class F1_CpuTaskQueuingTest {
                         } finally {
                             concurrency.decrementAndGet();
                         }
-                    },
-                    options);
+                    })
+                    .runAll();
 
             for (int i = 0;
                     i

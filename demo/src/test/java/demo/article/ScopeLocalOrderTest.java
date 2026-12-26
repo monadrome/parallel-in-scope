@@ -2,7 +2,6 @@ package demo.article;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -51,10 +50,9 @@ class ScopeLocalOrderTest {
                             PRICES,
                             order,
                             TaskOptions.inheritTimeout().where(CURRENCY, "CNY"),
-                            () -> quote.map(
-                                            Arrays.asList(12, 30),
-                                            ScopeLocalOrderTest::price,
-                                            BatchOptions.inheritTimeout("lines"))
+                            () -> quote.batchInheriting("lines")
+                                    .map(Arrays.asList(12, 30), ScopeLocalOrderTest::price)
+                                    .runAll()
                                     .valuesOrThrow())
                     .par(AUDIT, order, auditOnly, () -> TRACE.get() + " tenant=" + TENANT.orElse("-"))
                     .combine(

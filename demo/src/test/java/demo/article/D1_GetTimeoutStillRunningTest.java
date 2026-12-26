@@ -97,9 +97,8 @@ public class D1_GetTimeoutStillRunningTest {
                 .parallelism(2);
 
         List<Integer> input = Arrays.asList(1, 2);
-        TaskBatchResult<Integer> result = par.map(
-                input,
-                x -> {
+        TaskBatchResult<Integer> result = par.batch(opts)
+                .map(input, x -> {
                     try {
                         Thread.sleep(3000);
                     } catch (InterruptedException e) {
@@ -111,8 +110,8 @@ public class D1_GetTimeoutStillRunningTest {
                     if (x == 1) task1Completed.set(true);
                     else task2Completed.set(true);
                     return x;
-                },
-                opts);
+                })
+                .runAll();
 
         Thread.sleep(2000);
 

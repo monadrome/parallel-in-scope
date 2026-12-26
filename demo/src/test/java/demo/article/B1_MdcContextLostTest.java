@@ -73,12 +73,11 @@ public class B1_MdcContextLostTest {
 
         List<Integer> orderIds = Arrays.asList(101, 102, 103, 104, 105);
 
-        TaskBatchResult<String> result = par.map(
-                orderIds,
-                orderId -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(orderIds, orderId -> {
                     return "order-" + orderId + "-processed";
-                },
-                opts);
+                })
+                .runAll();
 
         for (com.google.common.util.concurrent.ListenableFuture<String> f : result.results().stream()
                 .map(io.github.monadrome.parallelinscope.ImmediateResult::asFuture)
@@ -117,13 +116,12 @@ public class B1_MdcContextLostTest {
         List<Integer> orderIds = Arrays.asList(1, 2, 3, 4, 5);
 
         CopyOnWriteArrayList<String> taskNames = new CopyOnWriteArrayList<>();
-        TaskBatchResult<String> result = par.map(
-                orderIds,
-                orderId -> {
+        TaskBatchResult<String> result = par.batch(opts)
+                .map(orderIds, orderId -> {
                     taskNames.add("order-" + orderId);
                     return "order-" + orderId + "-processed";
-                },
-                opts);
+                })
+                .runAll();
 
         for (com.google.common.util.concurrent.ListenableFuture<String> f : result.results().stream()
                 .map(io.github.monadrome.parallelinscope.ImmediateResult::asFuture)

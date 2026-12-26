@@ -104,12 +104,11 @@ class G6_BatchDbQueryTest {
 
         long start = System.currentTimeMillis();
 
-        TaskBatchResult<List<User>> result = par.map(
-                shards,
-                shard -> {
+        TaskBatchResult<List<User>> result = par.batch(options)
+                .map(shards, shard -> {
                     return simulateDbQuery(shard);
-                },
-                options);
+                })
+                .runAll();
 
         List<User> allUsers = new ArrayList<>();
         for (int i = 0;
@@ -156,9 +155,8 @@ class G6_BatchDbQueryTest {
         BatchOptions options = BatchOptions.timeout("db-batch-query", java.time.Duration.ofMillis(30000))
                 .parallelism(parallelism);
 
-        TaskBatchResult<List<User>> result = par.map(
-                shards,
-                shard -> {
+        TaskBatchResult<List<User>> result = par.batch(options)
+                .map(shards, shard -> {
                     int cur = concurrency.incrementAndGet();
                     maxConcurrency.updateAndGet(prev -> Math.max(prev, cur));
                     try {
@@ -166,8 +164,8 @@ class G6_BatchDbQueryTest {
                     } finally {
                         concurrency.decrementAndGet();
                     }
-                },
-                options);
+                })
+                .runAll();
 
         for (int i = 0;
                 i

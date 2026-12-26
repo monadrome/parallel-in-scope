@@ -45,13 +45,15 @@ class QuickStartTest {
 
         // ---- 步骤 2：最小示例 ----
         BatchOptions minimalOpts = BatchOptions.timeout("square", java.time.Duration.ofMillis(5000));
-        TaskBatchResult<Integer> result1 = par.map(numbers, n -> n * n, minimalOpts);
+        TaskBatchResult<Integer> result1 =
+                par.batch(minimalOpts).map(numbers, n -> n * n).runAll();
 
         assertThat(result1.valuesOrThrow()).containsExactly(1, 4, 9);
 
         // ---- 步骤 3：设置超时 ----
         BatchOptions timeoutOpts = BatchOptions.timeout("square", java.time.Duration.ofMillis(500));
-        TaskBatchResult<Integer> result2 = par.map(numbers, n -> n * n, timeoutOpts);
+        TaskBatchResult<Integer> result2 =
+                par.batch(timeoutOpts).map(numbers, n -> n * n).runAll();
 
         for (Integer value : result2.valuesOrThrow()) {
             assertThat(value).isPositive();
@@ -61,7 +63,8 @@ class QuickStartTest {
         BatchOptions limitedOpts = BatchOptions.timeout("process", java.time.Duration.ofMillis(5000))
                 .parallelism(2);
         List<Integer> bigList = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8);
-        TaskBatchResult<Integer> result3 = par.map(bigList, n -> n * 2, limitedOpts);
+        TaskBatchResult<Integer> result3 =
+                par.batch(limitedOpts).map(bigList, n -> n * 2).runAll();
 
         List<Integer> expected = Arrays.asList(2, 4, 6, 8, 10, 12, 14, 16);
         assertThat(result3.valuesOrThrow()).containsExactlyElementsOf(expected);
