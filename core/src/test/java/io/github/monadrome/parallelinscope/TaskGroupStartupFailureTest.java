@@ -167,7 +167,9 @@ class TaskGroupStartupFailureTest {
     enum Registration {
         ACCEPT,
         REJECT_FIRST,
-        RETAIN_THEN_THROW
+        RETAIN_THEN_THROW,
+        RETRY_RETHROWS_STARTUP,
+        RETRY_THROWS_DISTINCT
     }
 
     @ParameterizedTest
@@ -175,6 +177,7 @@ class TaskGroupStartupFailureTest {
     void failedStartupTracksPendingSourcesAndContinuesAfterListenerFailure(Registration registration) throws Exception {
         RefusingFuture signal = new RefusingFuture();
         AssertionError cleanup = new AssertionError("listener registration failed");
+        AssertionError retry = new AssertionError("exit listener failed");
         SettableFuture<Integer> pending = SettableFuture.create();
         List<Boolean> interrupts = new ArrayList<>();
         ListenableFuture<Integer> source = new SimpleForwardingListenableFuture<Integer>(pending) {
@@ -188,11 +191,17 @@ class TaskGroupStartupFailureTest {
 
             @Override
             public void addListener(Runnable listener, Executor executor) {
-                if (first && registration == Registration.REJECT_FIRST) {
+                if (first && registration != Registration.ACCEPT && registration != Registration.RETAIN_THEN_THROW) {
                     first = false;
                     throw cleanup;
                 }
                 super.addListener(listener, executor);
+                if (registration == Registration.RETRY_RETHROWS_STARTUP) {
+                    throw signal.failure;
+                }
+                if (registration == Registration.RETRY_THROWS_DISTINCT) {
+                    throw retry;
+                }
                 if (registration == Registration.RETAIN_THEN_THROW) {
                     throw cleanup;
                 }
@@ -206,7 +215,10 @@ class TaskGroupStartupFailureTest {
                         .adopt(TaskKey.named("next"), next)
                         .runAll())
                 .isSameAs(signal.failure);
-        if (registration != Registration.ACCEPT) {
+        assertThat(cleanup.getSuppressed()).isEmpty();
+        if (registration == Registration.RETRY_THROWS_DISTINCT) {
+            assertThat(signal.failure.getSuppressed()).containsExactly(cleanup, retry);
+        } else if (registration != Registration.ACCEPT) {
             assertThat(signal.failure.getSuppressed()).containsExactly(cleanup);
         } else {
             assertThat(signal.failure.getSuppressed()).isEmpty();
