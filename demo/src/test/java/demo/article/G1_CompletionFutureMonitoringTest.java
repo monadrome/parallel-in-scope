@@ -96,7 +96,7 @@ public class G1_CompletionFutureMonitoringTest {
                 })
                 .runAll();
 
-        // map 已同步返回；观测是冻结数据，监控 executor 的生命周期归应用。
+        // runAll() 已同步返回；观测是冻结数据，监控 executor 的生命周期归应用。
         List<TaskExitObservation<String>> completions = result.completions();
         callbackExecutor.execute(() -> {
             snapshots.addAll(completions);
