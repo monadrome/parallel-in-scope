@@ -48,24 +48,23 @@ class InterruptedResultFreezingTest {
             ImmediateResult<?> result;
             switch (entry) {
                 case BATCH:
-                    result = par.map(
-                                    Collections.singletonList(1),
-                                    value -> {
-                                        throw failure;
-                                    },
-                                    BatchOptions.timeout("batch", TIMEOUT).closeGrace(Duration.ZERO))
+                    result = par.batch("batch", TIMEOUT)
+                            .closeGrace(Duration.ZERO)
+                            .map(Collections.singletonList(1), value -> {
+                                throw failure;
+                            })
+                            .runAll()
                             .results()
                             .get(0);
                     break;
                 case BATCH_TERMINAL:
-                    result = par.mapAndCombine(
-                                    Collections.singletonList(1),
-                                    value -> value,
-                                    BatchOptions.timeout("batch", TIMEOUT).closeGrace(Duration.ZERO),
-                                    par,
-                                    values -> {
-                                        throw failure;
-                                    })
+                    result = par.batch("batch", TIMEOUT)
+                            .closeGrace(Duration.ZERO)
+                            .map(Collections.singletonList(1), value -> value)
+                            .combine(par, values -> {
+                                throw failure;
+                            })
+                            .runAll()
                             .terminalResult();
                     break;
                 case GROUP:

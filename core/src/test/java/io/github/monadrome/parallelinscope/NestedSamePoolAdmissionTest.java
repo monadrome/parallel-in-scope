@@ -60,20 +60,20 @@ class NestedSamePoolAdmissionTest {
      */
     private static ImmediateResult<String> nestedOnSamePool(Par par, AtomicReference<@Nullable String> outerThread) {
         AtomicReference<@Nullable ImmediateResult<String>> inner = new AtomicReference<>();
-        par.map(
-                Collections.singletonList("outer"),
-                outer -> {
+        TaskBatchResult<?> unused = par.batch("outer", DEADLINE)
+                .map(Collections.singletonList("outer"), outer -> {
                     outerThread.set(Thread.currentThread().getName());
-                    ImmediateResult<String> result = par.map(
+                    ImmediateResult<String> result = par.batchInheriting("inner")
+                            .map(
                                     Collections.singletonList("inner"),
-                                    value -> Thread.currentThread().getName(),
-                                    BatchOptions.inheritTimeout("inner"))
+                                    value -> Thread.currentThread().getName())
+                            .runAll()
                             .results()
                             .get(0);
                     inner.set(result);
                     return outer;
-                },
-                BatchOptions.timeout("outer", DEADLINE));
+                })
+                .runAll();
         // A deadline ends the outer element by its token before its execution returns from the nested
         // map, so the inner result is published after the outer map may already have returned.
         await().atMost(EXIT_WAIT).until(() -> inner.get() != null);
@@ -110,13 +110,14 @@ class NestedSamePoolAdmissionTest {
         runtimes.add(runtime);
         Par par = runtime.par(id);
         SettableFuture<String> cleanup = SettableFuture.create();
-        Future<TaskBatchResult<Integer>> parent = caller.submit(() -> par.map(
+        Future<TaskBatchResult<Integer>> parent = caller.submit(() -> par.batch("parent", DEADLINE.multipliedBy(2))
+                .cancelOn(cleanup)
+                .map(
                         Collections.singletonList(1),
-                        value -> par.map(
-                                Collections.singletonList(value),
-                                item -> item + 1,
-                                BatchOptions.timeout("child", DEADLINE)),
-                        BatchOptions.timeout("parent", DEADLINE.multipliedBy(2)).cancelOn(cleanup))
+                        value -> par.batch("child", DEADLINE)
+                                .map(Collections.singletonList(value), item -> item + 1)
+                                .runAll())
+                .runAll()
                 .valuesOrThrow()
                 .get(0));
 

@@ -166,36 +166,35 @@ class VirtualDeadlineTest {
         try {
             CountDownLatch slowStarted = new CountDownLatch(1);
             TaskBatchResult<Integer> result = runtime.par(ParId.of("worker"))
-                    .map(
-                            Arrays.asList(1, 2),
-                            value -> {
-                                if (value == 1) {
-                                    try {
-                                        if (!slowStarted.await(10, TimeUnit.SECONDS)) {
-                                            throw new IllegalStateException("slow execution never started");
-                                        }
-                                    } catch (InterruptedException interrupted) {
-                                        Thread.currentThread().interrupt();
-                                        throw new RuntimeException(interrupted);
-                                    }
-                                    throw new IllegalStateException("boom");
+                    .batch("batch", Duration.ofMinutes(1))
+                    .map(Arrays.asList(1, 2), value -> {
+                        if (value == 1) {
+                            try {
+                                if (!slowStarted.await(10, TimeUnit.SECONDS)) {
+                                    throw new IllegalStateException("slow execution never started");
                                 }
-                                slowStarted.countDown();
-                                try {
-                                    new CountDownLatch(1).await();
-                                } catch (InterruptedException cancelled) {
-                                    // Real cleanup work after the interrupt: 200ms of real time,
-                                    // far inside the virtual minute the derived budget grants.
-                                    try {
-                                        Thread.sleep(200);
-                                    } catch (InterruptedException again) {
-                                        // The exit is what the cleanup wait observes either way.
-                                    }
-                                    Thread.currentThread().interrupt();
-                                }
-                                return value;
-                            },
-                            BatchOptions.timeout("batch", Duration.ofMinutes(1)));
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw new RuntimeException(interrupted);
+                            }
+                            throw new IllegalStateException("boom");
+                        }
+                        slowStarted.countDown();
+                        try {
+                            new CountDownLatch(1).await();
+                        } catch (InterruptedException cancelled) {
+                            // Real cleanup work after the interrupt: 200ms of real time,
+                            // far inside the virtual minute the derived budget grants.
+                            try {
+                                Thread.sleep(200);
+                            } catch (InterruptedException again) {
+                                // The exit is what the cleanup wait observes either way.
+                            }
+                            Thread.currentThread().interrupt();
+                        }
+                        return value;
+                    })
+                    .runAll();
 
             assertThat(result.terminationKindCounts().get(TaskTermination.Kind.FAILED))
                     .isEqualTo(1);
@@ -231,19 +230,18 @@ class VirtualDeadlineTest {
                     () -> outcome.set(outer.group("outer", Duration.ofMinutes(10))
                             .par(TaskKey.<Integer>named("m"), outer.par(ParId.of("outer")), () -> {
                                 nested.set(inner.par(ParId.of("inner"))
-                                        .map(
-                                                Arrays.asList(1),
-                                                value -> {
-                                                    nestedStarted.countDown();
-                                                    try {
-                                                        new CountDownLatch(1).await();
-                                                    } catch (InterruptedException cancelled) {
-                                                        Thread.currentThread().interrupt();
-                                                        throw new RuntimeException(cancelled);
-                                                    }
-                                                    return value;
-                                                },
-                                                BatchOptions.timeout("nested", Duration.ofMinutes(1))));
+                                        .batch("nested", Duration.ofMinutes(1))
+                                        .map(Arrays.asList(1), value -> {
+                                            nestedStarted.countDown();
+                                            try {
+                                                new CountDownLatch(1).await();
+                                            } catch (InterruptedException cancelled) {
+                                                Thread.currentThread().interrupt();
+                                                throw new RuntimeException(cancelled);
+                                            }
+                                            return value;
+                                        })
+                                        .runAll());
                                 return 1;
                             })
                             .runAll()),

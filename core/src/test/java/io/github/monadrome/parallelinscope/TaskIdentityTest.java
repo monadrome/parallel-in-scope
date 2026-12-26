@@ -28,7 +28,9 @@ class TaskIdentityTest {
                 ParRuntime.builder().register(ParId.of("worker"), pool).build();
         try {
             TaskBatchResult<String> batch = global.par(ParId.of("worker"))
-                    .map(Arrays.asList("a", "b"), item -> item, BatchOptions.timeout("batch", TIMEOUT));
+                    .batch("batch", TIMEOUT)
+                    .map(Arrays.asList("a", "b"), item -> item)
+                    .runAll();
 
             List<@Nullable TaskExitObservation<String>> completions = batch.completions();
 

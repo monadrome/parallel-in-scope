@@ -94,28 +94,27 @@ class ScopeTerminationOrderTest {
         try {
             aggregateFuture.setLevel(Level.OFF);
             TaskBatchResult<String> result = runtime.par(ParId.of("pool"))
-                    .map(
-                            Arrays.asList(0, 1),
-                            index -> {
-                                if (index == 0) {
-                                    executor.markCurrentRun();
-                                    CancellationToken batchToken = verifyNotNull(TaskExecutionContext.current())
-                                            .multiTaskContext()
-                                            .cancellationToken();
-                                    batchToken.addStateListener(state -> {
-                                        failNow.countDown();
-                                        SettleSignallingExecutor.await(executor.markedRunReturned());
-                                    });
-                                    listenerRegistered.countDown();
-                                    SettleSignallingExecutor.await(failNow);
-                                    throw firstFailure;
-                                }
-                                SettleSignallingExecutor.await(listenerRegistered);
-                                SettleSignallingExecutor.await(executor.handedOff());
-                                awaitCallerParked(caller);
-                                throw secondFailure;
-                            },
-                            BatchOptions.timeout("out-of-order", TIMEOUT));
+                    .batch("out-of-order", TIMEOUT)
+                    .<Integer, String>map(Arrays.asList(0, 1), index -> {
+                        if (index == 0) {
+                            executor.markCurrentRun();
+                            CancellationToken batchToken = verifyNotNull(TaskExecutionContext.current())
+                                    .multiTaskContext()
+                                    .cancellationToken();
+                            batchToken.addStateListener(state -> {
+                                failNow.countDown();
+                                SettleSignallingExecutor.await(executor.markedRunReturned());
+                            });
+                            listenerRegistered.countDown();
+                            SettleSignallingExecutor.await(failNow);
+                            throw firstFailure;
+                        }
+                        SettleSignallingExecutor.await(listenerRegistered);
+                        SettleSignallingExecutor.await(executor.handedOff());
+                        awaitCallerParked(caller);
+                        throw secondFailure;
+                    })
+                    .runAll();
 
             TerminationAssertions.assertUserFailure(result.results().get(0).termination());
             TerminationAssertions.assertUserFailure(result.results().get(1).termination());

@@ -88,7 +88,10 @@ class RequestCancellationTest {
                     throw new AssertionError("execution must not run");
                 }),
                 CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
-        assertThat(par.map(Collections.singletonList(1), value -> value, base).valuesOrThrow())
+        assertThat(par.batch(base)
+                        .map(Collections.singletonList(1), value -> value)
+                        .runAll()
+                        .valuesOrThrow())
                 .containsExactly(1);
         assertThat(source.listeners()).hasSize(1);
     }
@@ -297,17 +300,19 @@ class RequestCancellationTest {
         source.succeed(null);
         BatchOptions options = BatchOptions.timeout("batch", TIMEOUT).cancelOn(source);
 
-        assertThat(par.map(null, value -> value, options).valuesOrThrow()).isEmpty();
-        assertThat(par.map(Collections.emptyList(), value -> value, options).valuesOrThrow())
+        assertThat(par.batch(options).map(null, value -> value).runAll().valuesOrThrow())
+                .isEmpty();
+        assertThat(par.batch(options)
+                        .map(Collections.emptyList(), value -> value)
+                        .runAll()
+                        .valuesOrThrow())
                 .isEmpty();
         TerminationAssertions.assertScopeSucceeded(
                 runtime.group("empty", TIMEOUT).cancelOn(source).runAll().termination());
-        assertThatThrownBy(() -> par.mapAndCombine(
-                        Collections.emptyList(),
-                        value -> value,
-                        options,
-                        par,
-                        values -> Objects.requireNonNull(values).size()))
+        assertThatThrownBy(() -> par.batch(options)
+                        .map(Collections.emptyList(), value -> value)
+                        .combine(par, values -> Objects.requireNonNull(values).size())
+                        .runAll())
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(source.listeners()).isEmpty();
     }
@@ -319,10 +324,10 @@ class RequestCancellationTest {
         TrackingFuture<Void> batchSource = new TrackingFuture<>();
         TrackingFuture<Void> groupSource = new TrackingFuture<>();
 
-        assertThatThrownBy(() -> par.map(
-                        Collections.singletonList(1),
-                        value -> value,
-                        BatchOptions.inheritTimeout("batch").cancelOn(batchSource)))
+        assertThatThrownBy(() -> par.batchInheriting("batch")
+                        .cancelOn(batchSource)
+                        .map(Collections.singletonList(1), value -> value)
+                        .runAll())
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> runtime.groupInheriting("group")
                         .cancelOn(groupSource)
@@ -342,17 +347,16 @@ class RequestCancellationTest {
         TrackingFuture<Void> raceSource = new TrackingFuture<>();
         TrackingFuture<Void> groupSource = new TrackingFuture<>();
 
-        assertThatThrownBy(() -> par.map(
-                        Collections.singletonList(1),
-                        value -> value,
-                        BatchOptions.timeout("batch", TIMEOUT).cancelOn(batchSource)))
+        assertThatThrownBy(() -> par.batch("batch", TIMEOUT)
+                        .cancelOn(batchSource)
+                        .map(Collections.singletonList(1), value -> value)
+                        .runAll())
                 .isInstanceOf(RejectedExecutionException.class)
                 .hasMessageContaining("deadline scheduler is shut down");
-        assertThatThrownBy(() -> par.raceK(
-                        1,
-                        Collections.singletonList(1),
-                        value -> value,
-                        BatchOptions.timeout("race", TIMEOUT).cancelOn(raceSource)))
+        assertThatThrownBy(() -> par.batch("race", TIMEOUT)
+                        .cancelOn(raceSource)
+                        .map(Collections.singletonList(1), value -> value)
+                        .raceK(1))
                 .isInstanceOf(RejectedExecutionException.class)
                 .hasMessageContaining("deadline scheduler is shut down");
         assertThatThrownBy(() -> runtime.group("group", TIMEOUT)
@@ -427,18 +431,17 @@ class RequestCancellationTest {
         AtomicInteger combiners = new AtomicInteger();
         source.cancel(true);
 
-        BatchCombinedResult<Integer, Integer> result = par.mapAndCombine(
-                Collections.singletonList(1),
-                value -> {
+        BatchCombinedResult<Integer, Integer> result = par.batch("batch", TIMEOUT)
+                .cancelOn(source)
+                .map(Collections.singletonList(1), value -> {
                     elementExecutions.incrementAndGet();
                     return value;
-                },
-                BatchOptions.timeout("batch", TIMEOUT).cancelOn(source),
-                par,
-                values -> {
+                })
+                .combine(par, values -> {
                     combiners.incrementAndGet();
                     return Objects.requireNonNull(values).size();
-                });
+                })
+                .runAll();
 
         TerminationAssertions.assertCancelled(
                 result.batchResult().results().get(0).termination(), CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE);
@@ -476,9 +479,8 @@ class RequestCancellationTest {
         AtomicBoolean wasInterrupted = new AtomicBoolean();
         Thread caller = new Thread(() -> {
             try {
-                par.map(
-                        Collections.singletonList(1),
-                        ignored -> {
+                TaskBatchResult<?> unused = par.batch("outer", TIMEOUT)
+                        .map(Collections.singletonList(1), ignored -> {
                             TaskExecutionContext current = TaskExecutionContext.current();
                             assertThat(current).isNotNull();
                             parentToken.set(current.multiTaskContext().cancellationToken());
@@ -494,8 +496,8 @@ class RequestCancellationTest {
                                 return 1;
                             }));
                             return 1;
-                        },
-                        BatchOptions.timeout("outer", TIMEOUT));
+                        })
+                        .runAll();
             } catch (Throwable failure) {
                 callerFailure.set(failure);
             }
@@ -542,16 +544,15 @@ class RequestCancellationTest {
             Callable<Integer> taskCode) {
         Par par = runtime.par(WORKER);
         if (scope == ScopeKind.BATCH) {
-            return par.map(
-                            Collections.singletonList(1),
-                            value -> {
-                                try {
-                                    return taskCode.call();
-                                } catch (Exception failure) {
-                                    throw new RuntimeException(failure);
-                                }
-                            },
-                            options)
+            return par.batch(options)
+                    .map(Collections.singletonList(1), value -> {
+                        try {
+                            return taskCode.call();
+                        } catch (Exception failure) {
+                            throw new RuntimeException(failure);
+                        }
+                    })
+                    .runAll()
                     .results()
                     .get(0)
                     .termination();

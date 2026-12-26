@@ -65,7 +65,9 @@ class ParRuntimeStatsTest {
                     ParRuntime second = builder.build()) {
                 assertThat(first.stats().operations()).containsExactlyInAnyOrder("read", "Read", "other");
                 assertThat(first.par(IO)
-                                .map(Arrays.asList(1, 2), i -> i, OPTIONS)
+                                .batch(OPTIONS)
+                                .map(Arrays.asList(1, 2), i -> i)
+                                .runAll()
                                 .valuesOrThrow())
                         .containsExactly(1, 2);
                 assertThat(first.stats().scope("read", BATCH).tasks().successful())
@@ -86,13 +88,19 @@ class ParRuntimeStatsTest {
             stats = runtime.stats();
             Par par = runtime.par(IO);
             IntStream.range(0, 100).parallel().forEach(i -> {
-                assertThat(par.map(Arrays.asList(1, 2, 3), x -> x, OPTIONS).results())
+                assertThat(par.batch(OPTIONS)
+                                .map(Arrays.asList(1, 2, 3), x -> x)
+                                .runAll()
+                                .results())
                         .hasSize(3);
-                assertThat(par.map(Collections.emptyList(), x -> x, BatchOptions.timeout("request-" + i, TIMEOUT))
+                assertThat(par.batch("request-" + i, TIMEOUT)
+                                .map(Collections.emptyList(), x -> x)
+                                .runAll()
                                 .results())
                         .isEmpty();
             });
-            assertThatThrownBy(() -> par.raceK(0, Arrays.asList(1), x -> x, OPTIONS))
+            assertThatThrownBy(() ->
+                            par.batch(OPTIONS).map(Arrays.asList(1), x -> x).raceK(0))
                     .isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(stats.operations()).containsExactlyInAnyOrder("other", "read");
@@ -109,15 +117,14 @@ class ParRuntimeStatsTest {
         try (ParRuntime runtime =
                 ParRuntime.builder().register(IO, direct).recordStats().build()) {
             Par par = runtime.par(IO);
-            TaskBatchResult<Integer> batch = par.map(
-                    Arrays.asList(1, 2),
-                    i -> {
+            TaskBatchResult<Integer> batch = par.batch(OPTIONS.joinPolicy(JoinPolicy.AWAIT_ALL))
+                    .map(Arrays.asList(1, 2), i -> {
                         if (i == 1) {
                             throw new IllegalArgumentException();
                         }
                         return i;
-                    },
-                    OPTIONS.joinPolicy(JoinPolicy.AWAIT_ALL));
+                    })
+                    .runAll();
             assertThatThrownBy(batch::valuesOrThrow).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(batch::valuesOrThrow).isInstanceOf(IllegalArgumentException.class);
             TaskGroupResult<Void> group = runtime.group("lookup", TIMEOUT)
@@ -149,10 +156,12 @@ class ParRuntimeStatsTest {
                 .recordTimings()
                 .build()) {
             Par par = runtime.par(IO);
-            BatchCombinedResult<Integer, Integer> reduced =
-                    par.mapAndCombine(Arrays.asList(1, 2), i -> i, OPTIONS, runtime.par(combine), values -> {
+            BatchCombinedResult<Integer, Integer> reduced = par.batch(OPTIONS)
+                    .map(Arrays.asList(1, 2), i -> i)
+                    .<Integer>combine(runtime.par(combine), values -> {
                         throw new IllegalStateException();
-                    });
+                    })
+                    .runAll();
             assertThat(reduced.termination().successful()).isFalse();
             TaskGroupResult<Integer> failed = runtime.group("lookup", TIMEOUT)
                     .par(TaskKey.named("bad"), par, () -> {
@@ -211,21 +220,20 @@ class ParRuntimeStatsTest {
                 .recordTimings()
                 .build()) {
             BatchRaceResult<Integer> result = runtime.par(IO)
-                    .raceK(
-                            1,
-                            Arrays.asList(1, 2, 3),
-                            i -> {
-                                if (i == 3) {
-                                    assertThat(Uninterruptibles.awaitUninterruptibly(entered, 3, TimeUnit.SECONDS))
-                                            .isTrue();
-                                } else {
-                                    entered.countDown();
-                                    assertThat(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS))
-                                            .isTrue();
-                                }
-                                return i;
-                            },
-                            BatchOptions.timeout("read", TIMEOUT).closeGrace(grace));
+                    .batch("read", TIMEOUT)
+                    .closeGrace(grace)
+                    .map(Arrays.asList(1, 2, 3), i -> {
+                        if (i == 3) {
+                            assertThat(Uninterruptibles.awaitUninterruptibly(entered, 3, TimeUnit.SECONDS))
+                                    .isTrue();
+                        } else {
+                            entered.countDown();
+                            assertThat(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS))
+                                    .isTrue();
+                        }
+                        return i;
+                    })
+                    .raceK(1);
             assertThat(result.winnerValuesOrThrow()).containsExactly(3);
             assertThat(runtime.snapshot().unexitedExecutionSignals()).isEqualTo(1);
             release.countDown();
@@ -272,7 +280,10 @@ class ParRuntimeStatsTest {
             ParRuntimeStats.Counts counts = stats.scope("other", BATCH);
             assertThatThrownBy(counts::timings).isInstanceOf(IllegalStateException.class);
             for (int size : new int[] {0, 1, 2, 4, 5, 16, 17, 64, 65}) {
-                runtime.par(IO).map(Collections.nCopies(size, 1), i -> i, OPTIONS);
+                TaskBatchResult<?> unused = runtime.par(IO)
+                        .batch(OPTIONS)
+                        .map(Collections.nCopies(size, 1), i -> i)
+                        .runAll();
             }
             assertThat(ParRuntimeStats.SizeBucket.values())
                     .extracting(ParRuntimeStats.SizeBucket::range)
@@ -298,9 +309,12 @@ class ParRuntimeStatsTest {
             assertThat(first.stats().timingsEnabled()).isTrue();
             assertThat(second.stats().operations()).containsExactlyInAnyOrder("read", "other");
             Par par = second.par(IO);
-            par.map(Collections.emptyList(), i -> i, OPTIONS);
-            par.map(Arrays.asList(1, 2), i -> i, OPTIONS);
-            assertThatThrownBy(() -> par.raceK(0, Arrays.asList(1), i -> i, OPTIONS))
+            TaskBatchResult<?> unusedEmpty =
+                    par.batch(OPTIONS).map(Collections.emptyList(), i -> i).runAll();
+            TaskBatchResult<?> unused =
+                    par.batch(OPTIONS).map(Arrays.asList(1, 2), i -> i).runAll();
+            assertThatThrownBy(() ->
+                            par.batch(OPTIONS).map(Arrays.asList(1), i -> i).raceK(0))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThat(second.stats().completedScopes()).isEqualTo(2);
             ParRuntimeStats.Timings samples =
@@ -328,7 +342,10 @@ class ParRuntimeStatsTest {
         executor.beforeEachHandoff(() -> arrivals.add(System.nanoTime()));
         try (ParRuntime runtime =
                 ParRuntime.builder().register(IO, executor).recordTimings().build()) {
-            TaskBatchResult<Integer> result = runtime.par(IO).map(Arrays.asList(1, 2), i -> i, OPTIONS);
+            TaskBatchResult<Integer> result = runtime.par(IO)
+                    .batch(OPTIONS)
+                    .map(Arrays.asList(1, 2), i -> i)
+                    .runAll();
             assertThat(result.valuesOrThrow()).containsExactly(1, 2);
             assertThat(arrivals).hasSize(2);
             TaskExitObservation<Integer> first =
@@ -389,7 +406,10 @@ class ParRuntimeStatsTest {
         stopped.shutdown();
         try (ParRuntime runtime =
                 ParRuntime.builder().register(IO, stopped).recordTimings().build()) {
-            TaskBatchResult<Integer> result = runtime.par(IO).map(Arrays.asList(1, 2), i -> i, OPTIONS);
+            TaskBatchResult<Integer> result = runtime.par(IO)
+                    .batch(OPTIONS)
+                    .map(Arrays.asList(1, 2), i -> i)
+                    .runAll();
             assertThat(result.termination().successful()).isFalse();
             ParRuntimeStats.TaskTimings samples =
                     runtime.stats().scope("read", BATCH).timings().tasks();
@@ -407,7 +427,10 @@ class ParRuntimeStatsTest {
         try (ParRuntime disabled = builder.build();
                 ParRuntime counts = builder.recordStats().build()) {
             for (ParRuntime runtime : Arrays.asList(disabled, counts)) {
-                TaskBatchResult<Integer> result = runtime.par(IO).map(Collections.singletonList(1), i -> i, OPTIONS);
+                TaskBatchResult<Integer> result = runtime.par(IO)
+                        .batch(OPTIONS)
+                        .map(Collections.singletonList(1), i -> i)
+                        .runAll();
                 assertThat(requireNonNull(result.completions().get(0)).handoffTimeNanos())
                         .isNull();
             }
@@ -455,8 +478,10 @@ class ParRuntimeStatsTest {
                 .build()) {
             Par par = runtime.par(IO);
             Par reducer = runtime.par(combine);
-            BatchCombinedResult<Integer, Integer> reduced =
-                    par.mapAndCombine(Arrays.asList(1, 2, 3, 4), i -> i, OPTIONS, reducer, List::size);
+            BatchCombinedResult<Integer, Integer> reduced = par.batch(OPTIONS)
+                    .map(Arrays.asList(1, 2, 3, 4), i -> i)
+                    .combine(reducer, List::size)
+                    .runAll();
             TaskGroupResult<Integer> group = runtime.group("lookup", TIMEOUT)
                     .par(TaskKey.named("first"), par, () -> 1)
                     .combineValues(TaskKey.named("count"), reducer, values -> 1)

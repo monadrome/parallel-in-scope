@@ -42,10 +42,12 @@ class SlidingWindowResourceBoundTest {
         List<Thread> callers = new ArrayList<>();
         try {
             for (int i = 0; i < BATCHES; i++) {
-                Thread caller = new Thread(() -> par.map(
-                        Arrays.asList(1, 2),
-                        value -> value,
-                        BatchOptions.timeout("batch", Duration.ofSeconds(30)).parallelism(1)));
+                Thread caller = new Thread(() -> {
+                    TaskBatchResult<?> unused = par.batch("batch", Duration.ofSeconds(30))
+                            .parallelism(1)
+                            .map(Arrays.asList(1, 2), value -> value)
+                            .runAll();
+                });
                 caller.setDaemon(true);
                 caller.start();
                 callers.add(caller);

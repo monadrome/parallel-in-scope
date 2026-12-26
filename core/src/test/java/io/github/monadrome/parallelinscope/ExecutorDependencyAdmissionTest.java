@@ -67,13 +67,16 @@ class ExecutorDependencyAdmissionTest {
 
     private static List<Integer> nested(ParRuntime runtime, String outer, String inner) {
         return runtime.par(ParId.of(outer))
+                .batch("outer", TIMEOUT)
                 .map(
                         Arrays.asList(1, 2),
                         value -> runtime.par(ParId.of(inner))
-                                .map(Arrays.asList(value), item -> item + 1, BatchOptions.inheritTimeout("inner"))
+                                .batchInheriting("inner")
+                                .map(Arrays.asList(value), item -> item + 1)
+                                .runAll()
                                 .valuesOrThrow()
-                                .get(0),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .get(0))
+                .runAll()
                 .valuesOrThrow();
     }
 
@@ -81,7 +84,10 @@ class ExecutorDependencyAdmissionTest {
     void aTopLevelMapRecordsNoWait() {
         ParRuntime runtime = runtime("io", buffering());
 
-        runtime.par(ParId.of("io")).map(Arrays.asList(1, 2), value -> value, BatchOptions.timeout("top", TIMEOUT));
+        TaskBatchResult<?> unused = runtime.par(ParId.of("io"))
+                .batch("top", TIMEOUT)
+                .map(Arrays.asList(1, 2), value -> value)
+                .runAll();
 
         assertThat(runtime.executorDependencyReport().cyclicComponents()).isEmpty();
         assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
@@ -157,17 +163,18 @@ class ExecutorDependencyAdmissionTest {
         ParRuntime runtime = runtime("caller", buffering(), "batch", buffering());
 
         List<Integer> totals = runtime.par(ParId.of("caller"))
+                .batch("outer", TIMEOUT)
                 .map(
                         Arrays.asList(1),
                         ignored -> runtime.par(ParId.of("batch"))
-                                .mapAndCombine(
-                                        Arrays.asList(1, 2),
-                                        value -> value,
-                                        BatchOptions.inheritTimeout("batch"),
+                                .batchInheriting("batch")
+                                .map(Arrays.asList(1, 2), value -> value)
+                                .combine(
                                         runtime.par(ParId.of("caller")),
                                         values -> Objects.requireNonNull(values).size())
-                                .terminalValueOrThrow(),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .runAll()
+                                .terminalValueOrThrow())
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(totals).containsExactly(2);
@@ -185,6 +192,7 @@ class ExecutorDependencyAdmissionTest {
         TaskKey<Integer> sum = TaskKey.named("sum");
 
         List<@Nullable Integer> sums = runtime.par(ParId.of("caller"))
+                .batch("outer", TIMEOUT)
                 .map(
                         Arrays.asList(1),
                         ignored -> runtime.groupInheriting("group")
@@ -192,8 +200,8 @@ class ExecutorDependencyAdmissionTest {
                                 .par(right, runtime.par(ParId.of("caller")), () -> 2)
                                 .combineValues(sum, runtime.par(ParId.of("combine")), values -> 3)
                                 .runAll()
-                                .terminalValueOrThrow(),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .terminalValueOrThrow())
+                .runAll()
                 .valuesOrThrow();
         assertThat(sums).containsExactly(3);
         assertThat(runtime.executorDependencyReport().cyclicComponents()).hasSize(1);
@@ -228,19 +236,23 @@ class ExecutorDependencyAdmissionTest {
         ParRuntime inner = runtime("inner", buffering());
 
         outer.par(ParId.of("outer"))
+                .batch("outer", TIMEOUT)
                 .map(
                         Arrays.asList(1),
                         value -> inner.par(ParId.of("inner"))
+                                .batchInheriting("inner")
                                 .map(
                                         Arrays.asList(value),
                                         item -> inner.par(ParId.of("inner"))
-                                                .map(Arrays.asList(item), x -> x, BatchOptions.inheritTimeout("deep"))
+                                                .batchInheriting("deep")
+                                                .map(Arrays.asList(item), x -> x)
+                                                .runAll()
                                                 .valuesOrThrow()
-                                                .get(0),
-                                        BatchOptions.inheritTimeout("inner"))
+                                                .get(0))
+                                .runAll()
                                 .valuesOrThrow()
-                                .get(0),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .get(0))
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(outer.executorDependencyReport().dependencies()).isEmpty();
@@ -263,13 +275,16 @@ class ExecutorDependencyAdmissionTest {
         ParRuntime inner = runtime("caller", shared, "target", buffering());
 
         List<Integer> values = outer.par(ParId.of("outer"))
+                .batch("outer", TIMEOUT)
                 .map(
                         Arrays.asList(1),
                         value -> inner.par(ParId.of("target"))
-                                .map(Arrays.asList(value), x -> x, BatchOptions.inheritTimeout("inner"))
+                                .batchInheriting("inner")
+                                .map(Arrays.asList(value), x -> x)
+                                .runAll()
                                 .valuesOrThrow()
-                                .get(0),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .get(0))
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(values).containsExactly(1);
@@ -320,20 +335,19 @@ class ExecutorDependencyAdmissionTest {
         ParRuntime runtime = runtime("caller", buffering(), "batch", buffering());
         Par caller = runtime.par(ParId.of("caller"));
         AtomicInteger combines = new AtomicInteger();
-        List<Boolean> outcomes = caller.map(
+        List<Boolean> outcomes = caller.batch("outer", TIMEOUT)
+                .map(
                         Arrays.asList(1),
                         value -> runtime.par(ParId.of("batch"))
-                                .mapAndCombine(
-                                        Arrays.asList(value),
-                                        ignored -> {
-                                            throw new IllegalStateException("element");
-                                        },
-                                        BatchOptions.inheritTimeout("batch"),
-                                        caller,
-                                        values -> combines.incrementAndGet())
+                                .batchInheriting("batch")
+                                .map(Arrays.asList(value), ignored -> {
+                                    throw new IllegalStateException("element");
+                                })
+                                .combine(caller, values -> combines.incrementAndGet())
+                                .runAll()
                                 .terminalResult()
-                                .successful(),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .successful())
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(outcomes).containsExactly(false);

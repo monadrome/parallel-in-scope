@@ -72,13 +72,12 @@ class TaskTerminationTest {
         AtomicBoolean ran = new AtomicBoolean();
         try {
             TaskBatchResult<Integer> result = runtime.par(ParId.of("worker"))
-                    .map(
-                            Collections.singletonList(1),
-                            value -> {
-                                ran.set(true);
-                                return value;
-                            },
-                            BatchOptions.timeout("rejected", Duration.ofSeconds(5)));
+                    .batch("rejected", Duration.ofSeconds(5))
+                    .map(Collections.singletonList(1), value -> {
+                        ran.set(true);
+                        return value;
+                    })
+                    .runAll();
 
             ImmediateResult<Integer> task = result.results().get(0);
             assertThat(task.termination().kind()).isEqualTo(TaskTermination.Kind.FAILED);

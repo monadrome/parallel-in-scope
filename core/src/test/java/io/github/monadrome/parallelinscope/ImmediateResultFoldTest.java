@@ -86,16 +86,15 @@ class ImmediateResultFoldTest {
         try (ParRuntime runtime =
                 ParRuntime.builder().register(ParId.of("io"), executor).build()) {
             TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
-                    .map(
-                            Arrays.asList(0, 1, 2, 3, 4, 5),
-                            value -> {
-                                if (value == 0) {
-                                    throw new IllegalStateException("boom");
-                                }
-                                Checkpoints.checkAwait(release);
-                                return value;
-                            },
-                            BatchOptions.timeout("prices", Duration.ofSeconds(30)));
+                    .batch("prices", Duration.ofSeconds(30))
+                    .map(Arrays.asList(0, 1, 2, 3, 4, 5), value -> {
+                        if (value == 0) {
+                            throw new IllegalStateException("boom");
+                        }
+                        Checkpoints.checkAwait(release);
+                        return value;
+                    })
+                    .runAll();
 
             int failures = 0;
             int cancellations = 0;

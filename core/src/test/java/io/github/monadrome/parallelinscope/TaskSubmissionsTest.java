@@ -76,14 +76,13 @@ class TaskSubmissionsTest {
         try (ParRuntime runtime = ParRuntime.builder().register(id, direct).build()) {
             local.set(new ArrayList<>(Collections.singletonList(0)));
             TaskBatchResult<Integer> result = runtime.par(id)
-                    .map(
-                            Arrays.asList(1, 2),
-                            item -> {
-                                List<Integer> copy = local.get();
-                                copy.add(item);
-                                return copy.size();
-                            },
-                            BatchOptions.timeout("copies", Duration.ofSeconds(30)));
+                    .batch("copies", Duration.ofSeconds(30))
+                    .map(Arrays.asList(1, 2), item -> {
+                        List<Integer> copy = local.get();
+                        copy.add(item);
+                        return copy.size();
+                    })
+                    .runAll();
 
             assertThat(result.valuesOrThrow()).containsExactly(2, 2);
             assertThat(local.get()).containsExactly(0);
