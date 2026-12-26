@@ -8,6 +8,7 @@ import com.google.errorprone.annotations.CheckReturnValue;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +20,8 @@ import org.jspecify.annotations.Nullable;
  * the terminal combine each start from the group bindings. A batch shares one context across
  * its elements and optional combine. On each declaration, {@code where} overlays a key and
  * {@code context} replaces all bindings, including earlier overrides. {@code selectInputs}
- * narrows the inputs declared so far when the parent becomes known. These operations leave
+ * narrows the inputs declared so far when the parent becomes known. {@code without} removes
+ * both the override and the inherited value for a key. These operations leave
  * the caller, siblings, deadlines, cancellation and TransmittableThreadLocal propagation alone.
  *
  * <p>A context carries no task or runtime control state. Keeping one retains its keys and
@@ -86,8 +88,13 @@ public final class ScopeContext {
         return project(ImmutableSet.copyOf(keys));
     }
 
+    /** Keys available for inheritance at admission. The view shares this snapshot's lifetime. */
+    ImmutableSet<ScopeLocal<?>> keys() {
+        return values.keySet();
+    }
+
     /** A snapshot and a declaration use the same projection, at different times. */
-    ScopeContext project(ImmutableSet<ScopeLocal<?>> keys) {
+    ScopeContext project(Set<ScopeLocal<?>> keys) {
         if (keys.isEmpty() || values.isEmpty()) {
             return EMPTY;
         }
