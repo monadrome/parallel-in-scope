@@ -1,13 +1,18 @@
 package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
+import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -63,6 +68,36 @@ class ParRuntimeAdmissionRaceTest {
         } finally {
             releaseAdmission.countDown();
             admissionThread.shutdownNow();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void closeBetweenTheTwoAdmissionChecksRollsBackTheReservation() throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (ParRuntime runtime =
+                ParRuntime.builder().register(ParId.of("io"), pool).build()) {
+            // No application callback separates the two reads of closed. Pause at the real increment.
+            Field field = ParRuntime.class.getDeclaredField("activeAdmissions");
+            field.setAccessible(true);
+            AtomicInteger admissions = spy((AtomicInteger) field.get(runtime));
+            field.set(runtime, admissions);
+            doAnswer(call -> {
+                        int reserved = (int) call.callRealMethod();
+                        runtime.close();
+                        return reserved;
+                    })
+                    .when(admissions)
+                    .incrementAndGet();
+
+            assertThatThrownBy(() -> runtime.whileOpen(() -> {
+                        throw new AssertionError("closed runtime admitted work");
+                    }))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("closed");
+            assertThat(runtime.inFlight()).isZero();
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(5))).isTrue();
+        } finally {
             pool.shutdownNow();
         }
     }
