@@ -17,13 +17,13 @@ class C0146InlineBatchInputsContractTest extends ScopedBatchFixture {
     }
 
     private static void restore(Par p, Par child) {
-        ScopeLocal<String> input = ScopeLocal.create();
+        ScopeLocal<String> input = ScopeLocal.named("input");
         List<Integer> one = Collections.singletonList(1);
         List<String> observed = p.batch("parent", LIMIT)
-                .where(input, "parent")
+                .binding(input, "parent")
                 .map(one, n -> {
                     String value = child.batch("success", LIMIT)
-                            .where(input, "success")
+                            .binding(input, "success")
                             .map(one, i -> input.get())
                             .runAll()
                             .valuesOrThrow()
@@ -32,7 +32,7 @@ class C0146InlineBatchInputsContractTest extends ScopedBatchFixture {
                     eq("parent", input.get());
                     AtomicReference<String> seen = new AtomicReference<>();
                     TaskBatchResult<String> failed = child.batch("failure", LIMIT)
-                            .where(input, "failure")
+                            .binding(input, "failure")
                             .<Integer, String>map(one, i -> {
                                 seen.set(input.get());
                                 throw new IllegalArgumentException("fixture failure");
@@ -45,6 +45,6 @@ class C0146InlineBatchInputsContractTest extends ScopedBatchFixture {
                 .runAll()
                 .valuesOrThrow();
         eq(Collections.singletonList("parent"), observed);
-        check(!input.bound(), "outermost exit");
+        check(!input.find().isPresent(), "outermost exit");
     }
 }

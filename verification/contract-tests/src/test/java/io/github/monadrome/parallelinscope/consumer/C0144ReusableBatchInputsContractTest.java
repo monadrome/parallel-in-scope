@@ -18,28 +18,31 @@ class C0144ReusableBatchInputsContractTest extends ScopedBatchFixture {
     }
 
     private static void rules(Par p, Par child) {
-        ScopeLocal<String> a = ScopeLocal.create(), b = ScopeLocal.create();
-        ScopeLocal<String> c = ScopeLocal.create(), d = ScopeLocal.create();
-        ScopeLocal<?>[] keys = {a, a, c, d};
+        ScopeLocal<String> a = ScopeLocal.named("a"), b = ScopeLocal.named("b");
+        ScopeLocal<String> c = ScopeLocal.named("c"), d = ScopeLocal.named("d");
+        ScopeLocal<?>[] keys = {a, a, d};
         BatchOptions reusable = BatchOptions.timeout("inner", LIMIT)
-                .where(c, "hidden")
-                .without(c)
-                .selectInputs(keys)
-                .selectInputs(a, b, c, d)
-                .where(d, "added");
+                .binding(d, "hidden")
+                .inheritExcept(a)
+                .inheritOnly(b, c, d)
+                .inheritOnly(keys)
+                .binding(d, "added");
         Arrays.fill(keys, b);
         for (String parent : Arrays.asList("first", "second")) {
             ScopeContext context =
                     ScopeContext.empty().with(a, parent).with(b, "excluded").with(c, "parent");
             List<String> observed = p.batch("outer", LIMIT)
-                    .where(d, "old")
-                    .context(context)
+                    .binding(d, "old")
+                    .baseContext(context)
                     .map(Collections.singletonList(1), n -> {
-                        check(!d.bound(), "context replaces previous bindings");
+                        eq("old", d.get());
                         return child.batch(reusable)
                                 .map(
                                         Collections.singletonList(n),
-                                        i -> a.get() + b.orElse("-") + c.orElse("-") + d.get())
+                                        i -> a.get()
+                                                + b.find().orElse("-")
+                                                + c.find().orElse("-")
+                                                + d.get())
                                 .runAll()
                                 .valuesOrThrow()
                                 .get(0);

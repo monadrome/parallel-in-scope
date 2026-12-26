@@ -24,8 +24,8 @@ class C0143ScopeLocalIdentityContractTest extends ScopedBatchFixture {
         ScopeContext outside = ScopeContext.current();
         expect(NoSuchElementException.class, a::get);
         expect(NoSuchElementException.class, () -> outside.get(a));
-        check(a.orElse(first) == first && outside.orElse(a, first) == first, "fallback");
-        check(!a.bound() && !outside.contains(a), "fallback must leave key absent");
+        check(a.find().orElse(first) == first && outside.orElse(a, first) == first, "fallback");
+        check(!a.find().isPresent() && !outside.contains(a), "fallback must leave key absent");
         ScopeContext source = outside.with(a, first).with(b, second);
         ScopeContext selected = source.select(a, absent);
         ScopeContext removed = source.without(a);
@@ -35,15 +35,19 @@ class C0143ScopeLocalIdentityContractTest extends ScopedBatchFixture {
         check(source.get(a) == first && source.get(b) == second, "source preserved");
         expect(NullPointerException.class, () -> source.orElse(a, null));
         TaskBatchResult<ScopeContext> result = p.batch("snapshot", LIMIT)
-                .context(source)
+                .baseContext(source)
                 .map(Collections.singletonList(1), n -> {
-                    check(a.get() == first && b.get() == second && !absent.bound(), "local identity");
-                    expect(NullPointerException.class, () -> a.orElse(null));
+                    check(
+                            a.get() == first
+                                    && b.get() == second
+                                    && !absent.find().isPresent(),
+                            "local identity");
+                    check(a.find().orElse(null) == first && absent.find().orElse(null) == null, "optional fallback");
                     return ScopeContext.current();
                 })
                 .runAll();
         ScopeContext saved = result.valuesOrThrow().get(0);
         check(saved.get(a) == first && saved.get(b) == second, "retained references");
-        check(!a.bound() && !b.bound(), "caller context");
+        check(!a.find().isPresent() && !b.find().isPresent(), "caller context");
     }
 }
