@@ -13,7 +13,7 @@ import java.util.Set;
 final class ScopeBindings {
     static final ScopeBindings INHERIT = new ScopeBindings(true, ImmutableSet.of(), ScopeContext.empty());
 
-    /** Before selection the keys are exclusions. After selection only the listed keys can be inherited. */
+    /** True excludes the listed keys. False inherits only those keys, so replacement inherits none. */
     private final boolean inheritByDefault;
 
     private final ImmutableSet<ScopeLocal<?>> keys;

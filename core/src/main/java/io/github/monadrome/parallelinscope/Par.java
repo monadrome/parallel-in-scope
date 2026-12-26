@@ -161,8 +161,7 @@ public final class Par {
     /** The mapped stage checked the policy and positive quorum without reading the collection. */
     <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
-        BatchRaceResult<R> result =
-                runtime.whileOpen(() -> raceWhileOpen(k, mapping.elements, mapping.function, mapping.options, timing));
+        BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, mapping, timing));
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.RACE)
@@ -172,19 +171,18 @@ public final class Par {
     }
 
     private <T, R> BatchRaceResult<R> raceWhileOpen(
-            int k,
-            @Nullable Collection<T> elements,
-            Function<? super T, ? extends @Nullable R> function,
-            BatchOptions options,
-            @Nullable ScopeTiming timing) {
+            int k, BatchDraft.Mapping<T, R> mapping, @Nullable ScopeTiming timing) {
+        BatchOptions options = mapping.options;
+        Collection<T> elements = mapping.elements;
         MultiTaskContext parent = batchParent(options);
+        final String emptyInput = "raceK requires at least one element";
         if (elements == null || elements.isEmpty()) {
-            throw new IllegalArgumentException("raceK requires at least one element");
+            throw new IllegalArgumentException(emptyInput);
         }
         MultiTaskContext admission = admitUnit(options.spec(), elements.size(), parent);
         ImmutableList<T> list = snapshotInputs(elements, admission);
         if (list.isEmpty()) {
-            throw new IllegalArgumentException("raceK requires at least one element");
+            throw new IllegalArgumentException(emptyInput);
         }
         // The admission size is only an estimate. The copied positions decide whether k is possible.
         if (k > list.size()) {
@@ -192,7 +190,7 @@ public final class Par {
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
-        return this.<T, R>prepareBatch(list, function, admission, options, false)
+        return this.<T, R>prepareBatch(list, mapping.function, admission, options, false)
                 .race(k, timing);
     }
 
@@ -337,6 +335,10 @@ public final class Par {
             }
         }
 
+        /**
+         * Submit this window once, after binding every view and attaching any terminal listener.
+         * Track admission before handoff because the executor may run a mapper inline.
+         */
         private TaskBatch<R> submit(ListenableFuture<?> completion) {
             runtime.trackAdmission(completion, executionExit);
             TaskBatch<R> batch = submitter.submitAll(tasks, views);
