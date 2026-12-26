@@ -191,12 +191,14 @@ A standalone submission has no close policy of its own. Revocation limits future
 lookups. It cannot recall a reference already read or stop an execution. Applications
 still coordinate concurrent mutation and resource release.
 
-**Snapshots.** `ScopeContext.current()` MUST return an immutable, detached, shallow
+**Snapshots.** `ScopeContext.capture()` MUST return an immutable, detached, shallow
 snapshot of the live bindings at one instant during the call. Omit revoked bindings.
 A snapshot racing close MUST NOT mix entries from opposite sides of the same
 revocation or combine states that never coexisted. Outside a task it is empty.
 A snapshot captured before revocation stays readable afterward. It holds no owners,
-deadlines, tokens or runtime identity.
+deadlines, tokens or runtime identity. The verb `capture` marks the point at which
+the bindings become fixed. A name like `current` could suggest that a saved context
+tracks later changes to the active task.
 
 `ScopeContext.empty()`, `with`, `without` and `select` build immutable snapshots.
 Projection ignores duplicates and missing keys and drops excluded entries without

@@ -13,7 +13,7 @@
   or `BatchOptions`, `revokeBindingsOnClose()` revokes that run's own bindings after
   bounded cleanup, before the terminal call returns or throws. Both reads then throw
   `IllegalStateException`, including in tasks that inherited the binding. Earlier
-  `ScopeContext.current()` snapshots remain readable. A new snapshot omits revoked keys.
+  `ScopeContext.capture()` snapshots remain readable. A new snapshot omits revoked keys.
 - The [standalone E2E project](e2e/README.en.md) checks HTTP responses and Prometheus
   counters for successful batches, mixed downstream outcomes and a winning race.
 - Enable cumulative scope and task outcomes with `ParRuntime.builder().recordStats()`.
@@ -78,12 +78,13 @@
 ### Breaking changes
 
 - If you tried scope inputs in an earlier 0.7.0 development snapshot, update calls
-  and method references on starts and options, then recompile. Names make missing
-  inputs identifiable. `find()` lets a caller read an optional value once, avoiding
-  a separate presence check that could race with revocation.
+  and method references, then recompile. Names make missing inputs identifiable.
+  `find()` lets a caller read an optional value once, avoiding a separate presence
+  check that could race with revocation.
 
   | Earlier snapshot | Replacement |
   |---|---|
+  | `ScopeContext.current()` | `ScopeContext.capture()` saves a snapshot that stays readable after revocation. |
   | `ScopeLocal.create()` | `ScopeLocal.named("tenant")` with a nonblank diagnostic name. Share the key object. |
   | `key.bound()`, `key.orElse(value)` | `key.find().isPresent()`, `key.find().orElse(value)` |
   | `where(key, value)` | `binding(key, value)` |

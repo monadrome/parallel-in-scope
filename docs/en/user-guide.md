@@ -433,7 +433,7 @@ owner revokes a binding, `get()` and `find()` both throw `IllegalStateException`
 even in a descendant. No previous value or fallback takes its place. A read racing
 close may see the value or throw. Rebinding even the same object creates a new binding.
 
-**Save values for later.** `ScopeContext.current()` takes a consistent, shallow snapshot
+**Save values for later.** `ScopeContext.capture()` takes a consistent, shallow snapshot
 of live inputs. It omits revoked bindings and is empty outside a task. Earlier snapshots
 stay readable after close. `order.get(TRACE)`, `order.orElse(TRACE, "-")` and
 `order.contains(TRACE)` read only the snapshot. `with`, `without` and `select` leave
@@ -450,7 +450,7 @@ when A calls `tag`. Reading the snapshot leaves the active task unchanged.
 
 ```java
 CompletableFuture<String> tag(CompletableFuture<String> source) {
-    ScopeContext registered = ScopeContext.current().select(TRACE);
+    ScopeContext registered = ScopeContext.capture().select(TRACE);
     return source.thenApply(value -> registered.get(TRACE) + "/" + value);
 }
 ```

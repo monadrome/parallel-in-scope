@@ -251,7 +251,7 @@ class ScopeContextTest {
                                 .isEqualTo("A/child");
                         assertThat(ttl.get()).isEqualTo("legacy");
                         ScopeContext traceOnly =
-                                ScopeContext.current().select(TRACE).with(TRACE, "saved");
+                                ScopeContext.capture().select(TRACE).with(TRACE, "saved");
                         assertThat(traceOnly.select(TENANT).contains(TENANT)).isFalse();
                         assertThat(par.batch(batch)
                                         .map(Arrays.asList(1, 2), i -> read())
@@ -299,8 +299,8 @@ class ScopeContextTest {
                     .cancelOn(SettableFuture.create())
                     .joinPolicy(JoinPolicy.FAIL_FAST);
             BatchCombinedResult<ScopeContext, ScopeContext> batch = par.batch(options)
-                    .map(Arrays.asList(1, 2), i -> ScopeContext.current())
-                    .combine(par, values -> ScopeContext.current())
+                    .map(Arrays.asList(1, 2), i -> ScopeContext.capture())
+                    .combine(par, values -> ScopeContext.capture())
                     .runAll();
             ScopeContext context = java.util.Objects.requireNonNull(batch.terminalValueOrThrow());
             assertThat(context.get(TENANT)).isEqualTo("A");
