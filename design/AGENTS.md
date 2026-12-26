@@ -86,13 +86,13 @@ local effects, exceptions and related decisions.
 | [Interruption](interruption-contract.md) | Role-specific flag handling, blocking waits and inline execution |
 | [Runner handoff](runner-interrupt-delivery.md) | Proof of interrupt delivery and runner exit |
 
-### Executors and diagnostics
+### Executors and diagnostics <a id="executors-and-diagnostics"></a>
 
 | Document | Summary |
 |---|---|
 | [Executor dependencies](task-graph.md) | Binding, identity, admission edges, cycles and reports |
 | [Task identity](task-identity.md) | Unit and group-run IDs |
-| [Task group observability and verification](task-group-observability%2Dand-verification.md) | Group observation, executor waits, race invariants, [statistics and Micrometer](task-group-observability%2Dand-verification.md#runtime-statistics) and [optional timings](task-group-observability%2Dand-verification.md#duration-measurements) |
+| [Task group observability and verification](task-group-observability%2Dand-verification.md) | Group observation, executor waits, race invariants, runtime result statistics, Micrometer bindings and optional duration measurements |
 
 ### Design and maintenance
 

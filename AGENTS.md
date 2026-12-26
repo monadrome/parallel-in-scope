@@ -120,7 +120,7 @@ Live contracts govern behavior. Proposals and analysis are advisory.
 | SpotBugs | Read `verification/spotbugs.md` before selecting or running the audit |
 | User-facing behavior | Follow `docs/AGENTS.md`; update `docs/en/user-guide.md`; quickstart lives in `docs/{en,zh}/user-guide.md#quickstart` |
 | Demo and integrations | Follow `demo/AGENTS.md` or `integrations/AGENTS.md`. The `integrations/` module sits outside the default Maven reactor. CI runs selected integration tests in `metrics-e2e`. |
-| Runtime metrics, `micrometer/` and `e2e/` | Read [statistics](design/task-group-observability%2Dand-verification.md#runtime-statistics) and [timings](design/task-group-observability%2Dand-verification.md#duration-measurements). Follow [standalone setup and checks](contributing/commands.md#runtime-metrics). |
+| Runtime metrics, `micrometer/` and `e2e/` | Use [observability and timing contracts](design/AGENTS.md#executors-and-diagnostics) and follow [standalone setup and checks](contributing/commands.md#runtime-metrics). |
 | Site pages | `mkdocs/mkdocs.yml` navigation, locales, redirects when adding/renaming/moving docs pages |
 | Planned release | [Release checks](contributing/operations.md#release-verification-questions) |
 | Site migration | [Migration deadline and comparison criteria](contributing/operations.md#site-migration) |
