@@ -112,14 +112,13 @@ public class ContextBenchmark {
     @OutputTimeUnit(TimeUnit.MICROSECONDS)
     public TaskBatchResult<Integer> mapWithContext(BenchmarkRuntime trial) {
         return trial.worker()
-                .map(
-                        INPUT,
-                        value -> {
-                            int captured = current();
-                            verify(captured == (bindings == 0 ? 0 : 2), "batch context was lost");
-                            return value + captured;
-                        },
-                        OPTIONS)
+                .batch(OPTIONS)
+                .map(INPUT, value -> {
+                    int captured = current();
+                    verify(captured == (bindings == 0 ? 0 : 2), "batch context was lost");
+                    return value + captured;
+                })
+                .runAll()
                 .orThrow();
     }
 }

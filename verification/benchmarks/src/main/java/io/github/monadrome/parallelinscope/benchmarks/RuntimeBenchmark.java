@@ -121,7 +121,9 @@ public class RuntimeBenchmark {
 
     @Benchmark
     public TaskBatchResult<Integer> emptyBatch() {
-        return outer.map(ImmutableList.<Integer>of(), Function.identity(), PARENT)
+        return outer.batch(PARENT)
+                .map(ImmutableList.<Integer>of(), Function.identity())
+                .runAll()
                 .orThrow();
     }
 
@@ -151,20 +153,18 @@ public class RuntimeBenchmark {
     public TaskBatchResult<Integer> cancelNestedBatch() {
         SettableFuture<Void> stop = SettableFuture.create();
         AtomicReference<TaskBatchResult<Integer>> child = new AtomicReference<>();
-        TaskBatchResult<Integer> parent = outer.map(
-                ONE,
-                value -> {
-                    child.set(inner.map(
-                            ONE,
-                            item -> {
+        TaskBatchResult<Integer> parent = outer.batch(PARENT.cancelOn(stop))
+                .map(ONE, value -> {
+                    child.set(inner.batch(NESTED)
+                            .map(ONE, item -> {
                                 stop.set(null);
                                 Checkpoints.checkpoint();
                                 return item;
-                            },
-                            NESTED));
+                            })
+                            .runAll());
                     return value;
-                },
-                PARENT.cancelOn(stop));
+                })
+                .runAll();
         verify(
                 parent.executionExitConfirmed()
                         && parent.termination().cancellationReason().kind()
@@ -176,25 +176,25 @@ public class RuntimeBenchmark {
     }
 
     private static TaskBatchResult<Integer> nested(Par parent, Par child) {
-        return parent.map(
-                        ONE,
-                        value -> child.map(ONE, Function.identity(), NESTED)
-                                .valuesOrThrow()
-                                .get(0),
-                        PARENT)
+        return parent.batch(PARENT)
+                .map(ONE, value -> child.batch(NESTED)
+                        .map(ONE, Function.identity())
+                        .runAll()
+                        .valuesOrThrow()
+                        .get(0))
+                .runAll()
                 .orThrow();
     }
 
     @Benchmark
     public TaskBatchResult<Integer> nestedGroup() {
-        return outer.map(
-                        ONE,
-                        value -> runtime.groupInheriting("nested")
-                                .par(CHILD, inner, CHILD_BUDGET, () -> value)
-                                .runAll()
-                                .valuesOrThrow()
-                                .valueOf(CHILD),
-                        PARENT)
+        return outer.batch(PARENT)
+                .map(ONE, value -> runtime.groupInheriting("nested")
+                        .par(CHILD, inner, CHILD_BUDGET, () -> value)
+                        .runAll()
+                        .valuesOrThrow()
+                        .valueOf(CHILD))
+                .runAll()
                 .orThrow();
     }
 

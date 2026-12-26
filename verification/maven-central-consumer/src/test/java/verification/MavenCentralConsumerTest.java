@@ -2,6 +2,7 @@ package verification;
 
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.SettableFuture;
+import io.github.monadrome.parallelinscope.BatchCombinedResult;
 import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.Checkpoints;
 import io.github.monadrome.parallelinscope.GroupValues;
@@ -105,7 +106,9 @@ class MavenCentralConsumerTest {
                     .parallelism(2);
 
             Par par = runtime.par(CONSUMER);
-            TaskBatchResult<Integer> result = par.map(Arrays.asList(1, 2), value -> value * 2, options);
+            TaskBatchResult<Integer> result = par.batch(options)
+                    .map(Arrays.asList(1, 2), value -> value * 2)
+                    .runAll();
 
             List<ImmediateResult<Integer>> results = result.results();
             assertEquals(2, results.size());
@@ -202,10 +205,9 @@ class MavenCentralConsumerTest {
         try {
             assertEquals(Optional.empty(), Checkpoints.remaining());
             Par par = runtime.par(CONSUMER);
-            TaskBatchResult<Optional<Duration>> result = par.map(
-                    Arrays.asList(1),
-                    value -> Checkpoints.remaining(),
-                    BatchOptions.timeout("budget", Duration.ofSeconds(30)));
+            TaskBatchResult<Optional<Duration>> result = par.batch("budget", Duration.ofSeconds(30))
+                    .map(Arrays.asList(1), value -> Checkpoints.remaining())
+                    .runAll();
 
             Optional<Duration> budget = result.results().get(0).valueOrThrow();
             assertTrue(budget.isPresent(), "a scoped task sees its budget");
@@ -223,19 +225,16 @@ class MavenCentralConsumerTest {
         ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build();
         try {
             Par par = runtime.par(CONSUMER);
-            io.github.monadrome.parallelinscope.BatchCombinedResult<Integer, Integer> combined =
-                    par.mapAndCombine(
-                            Arrays.asList(1, 2, 3),
-                            value -> value * 2,
-                            BatchOptions.timeout("combine-smoke", Duration.ofSeconds(5)),
-                            par,
-                            values -> {
-                                int sum = 0;
-                                for (Integer value : values) {
-                                    sum += value;
-                                }
-                                return sum;
-                            });
+            BatchCombinedResult<Integer, Integer> combined = par.batch("combine-smoke", Duration.ofSeconds(5))
+                    .map(Arrays.asList(1, 2, 3), value -> value * 2)
+                    .combine(par, values -> {
+                        int sum = 0;
+                        for (Integer value : values) {
+                            sum += value;
+                        }
+                        return sum;
+                    })
+                    .runAll();
 
             assertEquals(Integer.valueOf(12), combined.terminalValueOrThrow());
             assertEquals(TaskTermination.Kind.SUCCESS, combined.terminalResult().termination().kind());
@@ -243,21 +242,17 @@ class MavenCentralConsumerTest {
             assertTrue(combined.executionExitConfirmed());
 
             // A failed element leaves the terminal cancelled without running the combine.
-            BatchOptions failing = BatchOptions.timeout("combine-fail-fast", Duration.ofSeconds(5));
-            io.github.monadrome.parallelinscope.BatchCombinedResult<Integer, Integer> failed =
-                    par.mapAndCombine(
-                            Arrays.asList(1, 2, 3),
-                            value -> {
-                                if (value == 2) {
-                                    throw new IllegalArgumentException("expected");
-                                }
-                                return value;
-                            },
-                            failing,
-                            par,
-                            values -> {
-                                throw new AssertionError("the combine must not run after an element failure");
-                            });
+            BatchCombinedResult<Integer, Integer> failed = par.batch("combine-fail-fast", Duration.ofSeconds(5))
+                    .map(Arrays.asList(1, 2, 3), value -> {
+                        if (value == 2) {
+                            throw new IllegalArgumentException("expected");
+                        }
+                        return value;
+                    })
+                    .<Integer>combine(par, values -> {
+                        throw new AssertionError("the combine must not run after an element failure");
+                    })
+                    .runAll();
             assertEquals(TaskTermination.Kind.CANCELLED, failed.terminalResult().termination().kind());
             assertEquals(TaskTermination.Kind.FAILED, failed.batchResult().results().get(1).termination().kind());
         } finally {
@@ -274,21 +269,18 @@ class MavenCentralConsumerTest {
             Par par = runtime.par(CONSUMER);
             // A successful null element value arrives as a null entry: the combine input is
             // Combiner<List<@Nullable E>, C>, so the execution null-checks each entry.
-            io.github.monadrome.parallelinscope.BatchCombinedResult<String, Integer> combined =
-                    par.mapAndCombine(
-                            Arrays.asList("a", "b", "c"),
-                            value -> "b".equals(value) ? null : value,
-                            BatchOptions.timeout("combine-null-entries", Duration.ofSeconds(5)),
-                            par,
-                            values -> {
-                                int nonNull = 0;
-                                for (String value : values) {
-                                    if (value != null) {
-                                        nonNull++;
-                                    }
-                                }
-                                return nonNull;
-                            });
+            BatchCombinedResult<String, Integer> combined = par.batch("combine-null-entries", Duration.ofSeconds(5))
+                    .map(Arrays.asList("a", "b", "c"), value -> "b".equals(value) ? null : value)
+                    .combine(par, values -> {
+                        int nonNull = 0;
+                        for (String value : values) {
+                            if (value != null) {
+                                nonNull++;
+                            }
+                        }
+                        return nonNull;
+                    })
+                    .runAll();
 
             assertEquals(Integer.valueOf(2), combined.terminalValueOrThrow());
             assertEquals(TaskTermination.Kind.SUCCESS, combined.terminalResult().termination().kind());
@@ -308,11 +300,10 @@ class MavenCentralConsumerTest {
         ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build();
         try {
             Par par = runtime.par(CONSUMER);
-            TaskBatchResult<Integer> result = par.map(
-                    Arrays.asList(1, 2),
-                    value -> awaitInterruption(started, interrupted, value),
-                    BatchOptions.timeout("timeout-contract", Duration.ofMillis(200))
-                            .parallelism(2));
+            TaskBatchResult<Integer> result = par.batch("timeout-contract", Duration.ofMillis(200))
+                    .parallelism(2)
+                    .map(Arrays.asList(1, 2), value -> awaitInterruption(started, interrupted, value))
+                    .runAll();
 
             assertTrue(started.await(5, TimeUnit.SECONDS), "tasks did not start");
             assertThrows(
@@ -333,9 +324,9 @@ class MavenCentralConsumerTest {
         ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build();
         try {
             Par par = runtime.par(CONSUMER);
-            TaskBatchResult<Integer> result = par.map(
-                    Arrays.asList(1, 2, 3),
-                    value -> {
+            TaskBatchResult<Integer> result = par.batch("fail-fast-contract", Duration.ofSeconds(10))
+                    .parallelism(3)
+                    .map(Arrays.asList(1, 2, 3), value -> {
                         if (value == 1) {
                             if (!await(siblingsStarted, 5, TimeUnit.SECONDS)) {
                                 throw new IllegalStateException("siblings did not start");
@@ -343,9 +334,8 @@ class MavenCentralConsumerTest {
                             throw new IllegalArgumentException("expected failure");
                         }
                         return awaitInterruption(siblingsStarted, siblingsInterrupted, value);
-                    },
-                    BatchOptions.timeout("fail-fast-contract", Duration.ofSeconds(10))
-                            .parallelism(3));
+                    })
+                    .runAll();
 
             assertThrows(
                     ExecutionException.class, () -> result.results().get(0).valueOrThrow());
@@ -369,14 +359,14 @@ class MavenCentralConsumerTest {
         ParRuntime runtime = ParRuntime.builder().register(CONSUMER, executor).build();
         try {
             Par par = runtime.par(CONSUMER);
-            TaskBatchResult<Integer> outerResult = par.map(
-                    Arrays.asList(1),
-                    outerValue -> {
-                        TaskBatchResult<Integer> nested = par.map(
-                                Arrays.asList(10, 20),
-                                value -> awaitInterruption(innerStarted, innerInterrupted, value),
-                                BatchOptions.timeout("inner-contract", Duration.ofSeconds(10))
-                                        .parallelism(2));
+            TaskBatchResult<Integer> outerResult = par.batch("outer-contract", Duration.ofMillis(300))
+                    .parallelism(1)
+                    .map(Arrays.asList(1), outerValue -> {
+                        TaskBatchResult<Integer> nested = par.batch("inner-contract", Duration.ofSeconds(10))
+                                .parallelism(2)
+                                .map(Arrays.asList(10, 20),
+                                        value -> awaitInterruption(innerStarted, innerInterrupted, value))
+                                .runAll();
                         innerResult.set(nested);
                         innerReturned.countDown();
                         // Stay in the execution until the test releases it, swallowing the interrupt the
@@ -384,9 +374,8 @@ class MavenCentralConsumerTest {
                         // not by the execution racing it with an exception of its own.
                         awaitUninterruptibly(releaseOuter);
                         return outerValue;
-                    },
-                    BatchOptions.timeout("outer-contract", Duration.ofMillis(300))
-                            .parallelism(1));
+                    })
+                    .runAll();
 
             assertTrue(innerStarted.await(5, TimeUnit.SECONDS), "nested tasks did not start");
             assertThrows(

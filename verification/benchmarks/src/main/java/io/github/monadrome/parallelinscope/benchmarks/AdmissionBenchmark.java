@@ -95,7 +95,9 @@ public class AdmissionBenchmark {
     @Benchmark
     public TaskBatchResult<Boolean> submit() {
         Thread submitting = Thread.currentThread();
-        TaskBatchResult<Boolean> result = par.map(INPUT, ignored -> Thread.currentThread() == submitting, options);
+        TaskBatchResult<Boolean> result = par.batch(options)
+                .map(INPUT, ignored -> Thread.currentThread() == submitting)
+                .runAll();
         if (admission == Admission.REJECT) {
             verify(
                     result.termination().failureCause().kind() == FailureCause.Kind.SUBMISSION_REJECTED,

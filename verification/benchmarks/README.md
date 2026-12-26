@@ -37,7 +37,8 @@ The execution cases use trivial tasks to expose framework overhead. Where a benc
 `execution`, `DIRECT` runs inline and `FIXED` shares four workers across JMH callers.
 `parallelism` limits each batch's window and `-t` controls simultaneous callers. Inputs,
 options and runtime setup are outside the timed operation unless creating them is part of
-the scenario. Read benchmarks start with frozen results. Check the units on each row.
+the scenario. Each batch execution includes building a fresh draft and calling `runAll()`
+or `raceK(k)`. Read benchmarks start with frozen results. Check the units on each row.
 
 ## Run a comparison
 
