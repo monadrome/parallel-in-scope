@@ -816,7 +816,7 @@ final class TaskGroup<R> implements AutoCloseable {
             AdoptedSource source = member.adopted;
             if (source != null) {
                 // An unconnected mirror cannot release its exit slot by cancellation alone.
-                ParRuntime.cleanupAfterFailure(failure, source::abandon);
+                ParRuntime.cleanupAfterFailure(failure, () -> source.abandon(failure));
             }
         }
     }
@@ -1364,11 +1364,7 @@ final class TaskGroup<R> implements AutoCloseable {
             combiner = null;
             for (AdoptedSource source : adoptedSources) {
                 if (source != null) {
-                    try {
-                        source.abandon();
-                    } catch (Throwable cleanupFailure) {
-                        ParRuntime.suppressCleanupFailure(failure, cleanupFailure);
-                    }
+                    ParRuntime.cleanupAfterFailure(failure, () -> source.abandon(failure));
                 }
             }
         }

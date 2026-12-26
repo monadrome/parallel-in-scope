@@ -107,7 +107,7 @@ final class AdoptedSource {
      * Releases a source the group never admitted: cancels it and its mirror, and releases the
      * execution slot when the source settles. A no-op once connected.
      */
-    void abandon() {
+    void abandon(Throwable startup) {
         if (!claimed.compareAndSet(false, true)) {
             return;
         }
@@ -124,8 +124,14 @@ final class AdoptedSource {
             } catch (Throwable failure) {
                 // As in connect(), give a still-pending source one exit-only retry. Either
                 // registration may have retained the callback. Only one can release the slot.
-                ParRuntime.cleanupAfterFailure(failure, () -> releaseWhenSettled(record::exited));
-                throw failure;
+                // Attach both failures to the original. A shared callback may throw startup
+                // again on the retry, which must never create a suppression cycle.
+                ParRuntime.suppressCleanupFailure(startup, failure);
+                try {
+                    releaseWhenSettled(record::exited);
+                } catch (Throwable retry) {
+                    ParRuntime.suppressCleanupFailure(startup, failure, retry);
+                }
             }
         }
     }

@@ -466,6 +466,14 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
+    /** A listener can retain the callback and throw the very same failure twice. */
+    @SuppressWarnings("ReferenceEquality")
+    static void suppressCleanupFailure(Throwable failure, Throwable previous, Throwable retry) {
+        if (retry != previous) {
+            suppressCleanupFailure(failure, retry);
+        }
+    }
+
     /** Freeze the diagnostic on the admitting thread. Only the delivery task calls the backend. */
     void warnIncompleteCleanup(String name, ExecutionExitTracker tracker) {
         warnIncompleteCleanup(name, tracker.unexitedExecutionSummary());

@@ -81,7 +81,7 @@ class AdoptedSourceTest {
         adopted.attach(prepared(tracker));
         adopted.connect();
 
-        adopted.abandon();
+        adopted.abandon(new IllegalStateException("startup"));
 
         assertThat(source.isCancelled()).isFalse();
         assertThat(tracker.isDone()).isFalse();
