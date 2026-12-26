@@ -2,8 +2,8 @@
 
 The maintainer requested this decision record on 2026-12-26 so future work on
 [PR #188](https://github.com/monadrome/parallel-in-scope/pull/188) can start
-from the latest decisions. This is advisory analysis. The linked contracts own
-the rules. **Maintainer** identifies an explicit choice. **Implementation**
+from the latest decisions. This analysis is not a contract. The linked
+contracts own the rules. **Maintainer** identifies an explicit choice. **Implementation**
 identifies how the author resolved a design problem. **Research** marks an
 idea from the TTL3 prototype with no API commitment here.
 
@@ -58,7 +58,7 @@ See [application inputs](../task-group-lifecycle.md#scope-inputs).
 ## What starts work?
 
 **Maintainer.** Use explicit terminals for both groups and batches. Accept the
-source and binary migration. The former eager calls would give two visually
+source and binary migration. Keeping the eager calls would give two visually
 similar mappings different start times.
 
 ```java
@@ -155,8 +155,10 @@ worker code to stop could delay revocation forever.
   followed by a second read.
 - **Overlap or follow.** A read racing revocation can see either side. A later
   read sees revocation. A capture excludes revoked entries and represents
-  one instant across owners. The implementation repeats the scan only when it
-  learns of another irrevocably closed owner. A finite set bounds the retries.
+  one instant across owners. Each retry excludes at least one more key.
+  If an owner closes between checks of two of its keys, they can drop out
+  on different scans. The number of keys bounds retries. The start of the
+  first scan that drops no keys supplies a consistent instant.
 - **Save or propagate.** Snapshots carry references without owners, tokens,
   deadlines or runtime identity. Their `get`, `contains` and `orElse` consult
   only the snapshot. `with`, `select` and `without` derive another immutable
@@ -169,11 +171,12 @@ worker code to stop could delay revocation forever.
   source entries, spent declarations and request closures. Payloads may still
   refer to one another. The library promises no collection deadline.
 
-Consider a child that inherits `TENANT` and binds `TRACE` itself. When the
-revoking parent returns, the child loses `TENANT` and keeps `TRACE`. Importing
-a snapshot taken before that return gives the child a new binding for
-`TENANT`. Neither route changes structural parentage, deadline ceilings or
-cancellation. The early proposal to invalidate the entire descendant
+Consider a child that inherits `TENANT` and binds `TRACE` itself. At parent
+revocation the child loses `TENANT` and keeps `TRACE`. The parent can still
+be inside its terminal call at that point. A capture after revocation already
+omits `TENANT`. A child that imports a snapshot containing `TENANT` saved
+before revocation gets a new binding for it. Neither route changes structural
+parentage, deadline ceilings or cancellation. The early proposal to invalidate the entire descendant
 environment would have made the child's own `TRACE` disappear too.
 
 ## What if admission or cleanup fails?
@@ -238,7 +241,7 @@ supply this library's lifetime boundary.
 clients that only use group settings. The shared `ScopeStart<S>` changes erased
 return types. Replace eager `Par.map`, `Par.raceK`, `Par.mapAndCombine` and
 their method references. Migrate earlier draft spellings and check chains
-where filters used to accumulate. See [migration notes](../../CHANGELOG.md#unreleased).
+where filters used to accumulate. See [migration notes](../../CHANGELOG.md).
 Review Error Prone users of `TaskOptions` because a bound object may be mutable.
 
 **Maintainer.** Keep both kinds of evidence where a spent stage could hold
