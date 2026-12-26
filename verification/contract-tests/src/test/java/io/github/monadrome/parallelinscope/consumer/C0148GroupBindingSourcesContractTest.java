@@ -58,9 +58,9 @@ class C0148GroupBindingSourcesContractTest extends BindingContractFixture {
                             .inheritNone()
                             .inheritExcept(excluded);
                     excluded[1] = excluded[2] = b;
-                    TaskGroupResult<ScopeContext> run = start.par(one, child, first, ScopeContext::current)
-                            .par(two, child, second, ScopeContext::current)
-                            .par(three, child, ScopeContext::current)
+                    TaskGroupResult<ScopeContext> run = start.par(one, child, first, ScopeContext::capture)
+                            .par(two, child, second, ScopeContext::capture)
+                            .par(three, child, ScopeContext::capture)
                             .combine(
                                     end,
                                     child,
@@ -68,7 +68,7 @@ class C0148GroupBindingSourcesContractTest extends BindingContractFixture {
                                             .inheritNone()
                                             .binding(b, x)
                                             .inheritOnly(a, c),
-                                    values -> ScopeContext.current())
+                                    values -> ScopeContext.capture())
                             .runAll();
                     GroupValues members = run.valuesOrThrow();
                     ScopeContext left = java.util.Objects.requireNonNull(members.valueOf(one));
@@ -170,7 +170,7 @@ abstract class BindingContractFixture {
                         if (i == 0) {
                             await(ready);
                         } else {
-                            before = ScopeContext.current();
+                            before = ScopeContext.capture();
                             ready.countDown();
                             first.observe();
                             second.observe();

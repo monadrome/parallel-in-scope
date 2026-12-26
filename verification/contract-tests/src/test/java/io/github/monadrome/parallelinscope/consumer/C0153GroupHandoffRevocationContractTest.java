@@ -90,7 +90,7 @@ class C0153GroupHandoffRevocationContractTest {
                         .isTrue();
                 assertThatThrownBy(token::get).isInstanceOf(IllegalStateException.class);
                 assertThatThrownBy(token::find).isInstanceOf(IllegalStateException.class);
-                assertThat(ScopeContext.current().contains(token)).isFalse();
+                assertThat(ScopeContext.capture().contains(token)).isFalse();
                 checked.complete(null);
             } catch (Throwable problem) {
                 checked.completeExceptionally(problem);

@@ -34,12 +34,12 @@ class C0155BatchBindingReplacementContractTest extends BindingReplacementFixture
             BatchOptions revised = original.baseContext(newBase).binding(token, newToken);
             Par par = runtime.defaultPar();
             ScopeContext after = par.batch(revised)
-                    .map(List.of(1), item -> ScopeContext.current())
+                    .map(List.of(1), item -> ScopeContext.capture())
                     .runAll()
                     .valuesOrThrow()
                     .get(0);
             ScopeContext before = par.batch(original)
-                    .map(List.of(1), item -> ScopeContext.current())
+                    .map(List.of(1), item -> ScopeContext.capture())
                     .runAll()
                     .valuesOrThrow()
                     .get(0);
