@@ -198,6 +198,23 @@ final class PreparedStates {
         throw new AssertionError("missing refill listener");
     }
 
+    /** Completed execution with separately controlled observation publication and owned inputs. */
+    static TaskBatch<Integer> observedBatch(
+            TaskObservation<Integer> observation, Duration grace, BindingLifetime bindings) {
+        CancellationToken token = CancellationToken.create();
+        ExecutionPhaseHintFuture<Integer> future = ExecutionPhaseHintFuture.create(() -> 7);
+        future.observation(observation);
+        Task<Integer> task = Task.of("observed", token, future);
+        future.run();
+        return TaskBatch.of(
+                ExecutionExitTracker.empty(),
+                Futures.immediateVoidFuture(),
+                Collections.singletonList(task),
+                token,
+                grace,
+                bindings);
+    }
+
     /** One execution slot registered with its tracker, as a submitted window element carries it. */
     static ExecutionRecord trackedSlot(String name) {
         return ExecutionExitTracker.create(1).register(singleTaskScope(name));

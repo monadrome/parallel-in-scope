@@ -63,6 +63,10 @@
 
 ### Fixed
 
+- A batch or group now requests a warning when cleanup times out even if
+  it returns a result. Check the exit and observation details separately.
+  The runtime can drop diagnostics during shutdown.
+
 - `ParRuntime.awaitQuiescence` now waits for both internal services to accept
   shutdown. A blocked or failed shutdown can no longer report success.
 

@@ -270,6 +270,10 @@ TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
 
 默认用剩余预算等待退出，超时时通常已耗尽。用 `closeGrace` 额外留出时间。若 `unexitedExecutions()` 仍列出任务，安排后续清理，重试前核对副作用。[让阻塞调用响应取消](reference/cooperative-cancellation.md)。
 
+清理等待超时时，运行时会尝试记录一条警告，包含作用域名称和两项等待的结果。
+任务可能已经退出，但最终观察尚未发布。日志后端或运行时停机都可能导致警告丢失，
+即使没有看到警告，也要检查返回结果。
+
 ### 应用停机 <a id="shutdown"></a>
 
 关闭运行时以停止准入。只有线程池所有者负责关池。`inFlight()` 归零时任务可能还在清理，因此要等待静默。传播 `InterruptedException` 或恢复中断标志。超时或中断后仍需负责清理。

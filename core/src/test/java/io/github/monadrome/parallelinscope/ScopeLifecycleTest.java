@@ -3,6 +3,9 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Verify.verifyNotNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -10,12 +13,17 @@ import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.monadrome.parallelinscope.PreparedStates.Terminal;
 import java.time.Duration;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -93,7 +101,14 @@ class ScopeLifecycleTest {
         SettableFuture<Void> stop = SettableFuture.create();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
+        Queue<Runnable> announcements = new ConcurrentLinkedQueue<>();
+        Logger log = Logger.getLogger(ParRuntime.class.getName());
+        Handler handler = mock(Handler.class);
+        log.addHandler(handler);
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(POOL, pool)
+                .announcements(announcements::add)
+                .build()) {
             Future<ScopeTermination> result =
                     caller.submit(() -> terminal.run(runtime.par(POOL), stop, Duration.ZERO, () -> {
                         entered.countDown();
@@ -112,10 +127,36 @@ class ScopeLifecycleTest {
             release.countDown();
             assertThat(runtime.awaitQuiescence(Duration.ofSeconds(5))).isTrue();
             assertThat(pool.isShutdown()).isFalse();
+
+            // Delivery can lag actual execution exit. The timeout must still be reported once.
+            assertThat(announcements).hasSize(1);
+            announcements.remove().run();
+            verify(handler)
+                    .publish(argThat(record -> record.getLevel() == Level.WARNING
+                            && record.getMessage().contains("Cleanup budget exhausted for 'scope'")));
         } finally {
+            log.removeHandler(handler);
             release.countDown();
             caller.shutdownNow();
             pool.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Terminal.class)
+    void zeroGraceWithCompleteObservationsDoesNotWarn(Terminal terminal) {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        Queue<Runnable> announcements = new ConcurrentLinkedQueue<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                .register(POOL, direct)
+                .announcements(announcements::add)
+                .build()) {
+            assertThat(terminal.run(runtime.par(POOL), SettableFuture.create(), Duration.ZERO, () -> "ok")
+                            .successful())
+                    .isTrue();
+            assertThat(announcements).isEmpty();
+        } finally {
+            direct.shutdownNow();
         }
     }
 }

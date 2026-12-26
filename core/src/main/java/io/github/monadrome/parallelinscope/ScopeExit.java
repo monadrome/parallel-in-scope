@@ -52,14 +52,23 @@ final class ScopeExit<D, R> {
         this.freeze = freeze;
     }
 
-    /** Logical waiting is outside cleanup. Assembly contributes only to the total caller time. */
+    /** Internal runs without an owning runtime have no diagnostic channel. */
     R finish(@Nullable ScopeTiming timing) {
+        return finish(null, timing);
+    }
+
+    /** Logical waiting is outside cleanup. Assembly contributes only to the total caller time. */
+    R finish(@Nullable ParRuntime runtime, @Nullable ScopeTiming timing) {
+        Cleanup cleanup = null;
         try {
             D decision = outcome.get();
-            boolean complete = awaitCleanup(executions, token, closeGrace, observations, timing);
-            return ScopeTiming.frozen(timing, freeze.snapshot(decision, !complete));
+            cleanup = awaitCleanup(executions, token, closeGrace, observations, timing);
+            return ScopeTiming.frozen(timing, freeze.snapshot(decision, cleanup.timedOut()));
         } finally {
             bindings.close();
+            if (cleanup != null && cleanup.timedOut() && runtime != null) {
+                runtime.warnCleanupTimeout(name, cleanup.exited, cleanup.published);
+            }
         }
     }
 
@@ -77,19 +86,19 @@ final class ScopeExit<D, R> {
             @Nullable Duration closeGrace,
             BindingLifetime bindings,
             Observations observations) {
-        boolean complete;
+        Cleanup cleanup;
         try {
-            complete = awaitCleanup(executions, token, closeGrace, observations, null);
+            cleanup = awaitCleanup(executions, token, closeGrace, observations, null);
         } finally {
             // Even submitting a warning can run application thread-local inheritance code.
             bindings.close();
         }
-        if (!complete) {
+        if (cleanup.timedOut()) {
             runtime.warnIncompleteCleanup(name, executions.unexitedExecutionSummary());
         }
     }
 
-    private static boolean awaitCleanup(
+    private static Cleanup awaitCleanup(
             ExecutionExitTracker executions,
             @Nullable CancellationToken token,
             @Nullable Duration closeGrace,
@@ -103,6 +112,21 @@ final class ScopeExit<D, R> {
         if (timing != null) {
             timing.cleanupFinished(start);
         }
-        return exited && published;
+        return new Cleanup(exited, published);
+    }
+
+    /** These are the two wait results. Final observations may arrive later during assembly. */
+    private static final class Cleanup {
+        final boolean exited;
+        final boolean published;
+
+        Cleanup(boolean exited, boolean published) {
+            this.exited = exited;
+            this.published = published;
+        }
+
+        boolean timedOut() {
+            return !exited || !published;
+        }
     }
 }

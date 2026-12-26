@@ -59,7 +59,7 @@ final class GroupDraft {
     private <R> TaskGroupResult<R> runAll(int expectedStage) {
         ScopeTiming timing = owner.startTiming();
         TaskGroup<R> group = submit(expectedStage);
-        TaskGroupResult<R> result = group.finishWithTiming(timing);
+        TaskGroupResult<R> result = group.exit().finish(owner, timing);
         if (owner.statistics != null) {
             owner.statistics.scope(name, ParRuntimeStats.Kind.GROUP).record(result, timing);
         }

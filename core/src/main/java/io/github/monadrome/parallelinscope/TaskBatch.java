@@ -144,7 +144,8 @@ final class TaskBatch<T> implements AutoCloseable {
                 batchName(), token, closeGrace, executionExit, bindingLifetime, outcome, observations, freeze);
     }
 
-    private ScopeExit<TaskBatch<T>, TaskBatchResult<T>> exit() {
+    /** Synchronous caller protocol for an ordinary batch. */
+    ScopeExit<TaskBatch<T>, TaskBatchResult<T>> exit() {
         return onExit(this::awaitElementsAndSubmission, this::awaitObservations, TaskBatch::freezeResults);
     }
 

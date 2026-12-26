@@ -280,6 +280,11 @@ TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
 
 The default exit wait uses the remaining budget, usually zero at timeout. Set `closeGrace` to allow extra time. If `unexitedExecutions()` still lists work, arrange later cleanup. Check side effects before retrying. [Make blocking calls responsive to cancellation](reference/cooperative-cancellation.md).
 
+If cleanup runs out of time, the runtime requests a warning with the scope
+name and the outcome of each wait. Execution may already have stopped while
+the final observation is still missing. Check the returned result even if
+no warning arrives. The logging backend or runtime shutdown can drop it.
+
 ### Application shutdown <a id="shutdown"></a>
 
 Close the runtime to stop admissions. Only the owner should shut down its pools. `inFlight()` can reach zero while tasks unwind, so wait for quiescence. Propagate `InterruptedException` or restore the flag. On timeout or interruption, keep ownership of cleanup.

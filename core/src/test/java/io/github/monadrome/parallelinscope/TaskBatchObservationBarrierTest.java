@@ -201,6 +201,38 @@ class TaskBatchObservationBarrierTest {
         assertThat(result.completions()).containsExactly((TaskExitObservation<Integer>) null);
     }
 
+    /** Only the terminal observation is missing. Even a failed delivery must wait for it and revoke first. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void missingTerminalPublicationWarnsAfterRevocation(boolean delivered) {
+        SettableFuture<Void> publication = SettableFuture.create();
+        BindingLifetime bindings = new BindingLifetime();
+        TaskBatch<Integer> batch = PreparedStates.observedBatch(
+                TaskObservation.of(TaskBatchObservationBarrierTest::snapshot, Futures.immediateVoidFuture()),
+                Duration.ZERO,
+                bindings);
+        Task<Integer> terminal = (Task<Integer>)
+                batch(publication, Duration.ZERO, snapshot()).results().get(0);
+        List<Boolean> closedAtEnqueue = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                .announcements(message -> closedAtEnqueue.add(bindings.closed()))
+                .build()) {
+            ScopeExit<Task<Integer>, BatchCombinedResult<Integer, Integer>> exit = batch.combinedExit(terminal);
+            if (delivered) {
+                BatchCombinedResult<Integer, Integer> result = exit.finish(runtime, null);
+                assertThat(result.executionExitConfirmed()).isTrue();
+                assertThat(result.terminal()).isNull();
+                assertThat(result.terminalValueOrThrow()).isEqualTo(7);
+            } else {
+                exit.finishUndelivered(runtime);
+            }
+            assertThat(closedAtEnqueue).containsExactly(true);
+            assertThat(bindings.closed()).isTrue();
+        } finally {
+            publication.set(null);
+        }
+    }
+
     /** Observation construction failures remain visible even when the barrier was already terminal. */
     @Test
     void failedObservationsStillFailFreezing() {
@@ -221,17 +253,7 @@ class TaskBatchObservationBarrierTest {
 
     /** Installs a controlled observation on a real attributed task view before running its execution. */
     private static TaskBatch<Integer> batch(TaskObservation<Integer> observation, Duration grace) {
-        CancellationToken token = CancellationToken.create();
-        ExecutionPhaseHintFuture<Integer> future = ExecutionPhaseHintFuture.create(() -> 7);
-        future.observation(observation);
-        Task<Integer> task = Task.of("observed", token, future);
-        future.run();
-        return TaskBatch.of(
-                ExecutionExitTracker.empty(),
-                Futures.immediateVoidFuture(),
-                Collections.singletonList(task),
-                token,
-                grace);
+        return PreparedStates.observedBatch(observation, grace, BindingLifetime.DEFAULT);
     }
 
     /** A successful record with distinct times makes publication and freezing assertions concrete. */
