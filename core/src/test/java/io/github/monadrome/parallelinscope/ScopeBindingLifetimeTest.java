@@ -209,8 +209,12 @@ class ScopeBindingLifetimeTest {
         Duration grace = Duration.ofMillis(100);
         Logger log = Logger.getLogger(ParRuntime.class.getName());
         Handler handler = mock(Handler.class);
+        java.util.Queue<Runnable> announcements = new java.util.concurrent.ConcurrentLinkedQueue<>();
         log.addHandler(handler);
-        try (ParRuntime runtime = ParRuntime.builder().register(POOL, handoff).build()) {
+        try (ParRuntime runtime = ParRuntime.builder()
+                .announcements(announcements::add)
+                .register(POOL, handoff)
+                .build()) {
             java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timeoutActionPool");
             field.setAccessible(true);
             ExecutorService services = (ExecutorService) field.get(runtime);
@@ -256,12 +260,15 @@ class ScopeBindingLifetimeTest {
                 // A held task makes a skipped wait observable even if the handoff itself was slow.
                 assertThat(System.nanoTime() - shutdown.get(2, TimeUnit.SECONDS))
                         .isGreaterThanOrEqualTo(grace.toNanos());
+                probe.returned.countDown();
+                assertThat(probe.checked.get(5, TimeUnit.SECONDS).get(TENANT)).isEqualTo("A");
+                // Holding the logging backend cannot hold a binding open or strand admission.
+                assertThat(announcements).hasSize(1);
+                announcements.remove().run();
                 verify(handler)
                         .publish(argThat(record -> record.getLevel() == Level.WARNING
                                 && record.getMessage().contains("shutdown")
                                 && record.getMessage().contains("Unconfirmed executions")));
-                probe.returned.countDown();
-                assertThat(probe.checked.get(5, TimeUnit.SECONDS).get(TENANT)).isEqualTo("A");
             } finally {
                 services.shutdownNow();
             }

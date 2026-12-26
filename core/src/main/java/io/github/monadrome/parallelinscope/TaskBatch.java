@@ -126,12 +126,11 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     /** Shutdown failed after settlement. Wait only for cleanup, with no result to assemble. */
-    void finishUndelivered() {
+    void finishUndelivered(ParRuntime runtime) {
         try {
             long start = System.nanoTime();
-            awaitBarriers(ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token), start);
-            if (!observationsReady.isDone() || !executionExit.isDone()) {
-                ParRuntime.warnIncompleteCleanup(
+            if (!awaitBarriers(ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token), start)) {
+                runtime.warnIncompleteCleanup(
                         results.isEmpty() ? "" : results.get(0).taskName(), executionExit);
             }
         } finally {
@@ -270,10 +269,12 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     /** Waits out the execution-exit and element-observation barriers within the cleanup budget. */
-    private void awaitBarriers(long budget, long start) {
-        ExecutionExitTracker.awaitSettledUninterruptibly(
+    private boolean awaitBarriers(long budget, long start) {
+        boolean exited = ExecutionExitTracker.awaitSettledUninterruptibly(
                 executionExit.executionExit(), budget, start, "execution-exit signal");
-        ExecutionExitTracker.awaitSettledUninterruptibly(observationsReady, budget, start, "batch observation signal");
+        boolean observed = ExecutionExitTracker.awaitSettledUninterruptibly(
+                observationsReady, budget, start, "batch observation signal");
+        return exited && observed;
     }
 
     /**

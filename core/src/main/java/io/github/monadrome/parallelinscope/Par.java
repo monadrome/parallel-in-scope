@@ -377,7 +377,7 @@ public final class Par {
                         task.observationView(), budget, start, "batch observation signal");
             }
             if (!complete) {
-                ParRuntime.warnIncompleteCleanup(unit.name(), executionExit);
+                runtime.warnIncompleteCleanup(unit.name(), executionExit);
             }
         }
     }
