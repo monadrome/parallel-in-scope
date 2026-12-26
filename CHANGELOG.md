@@ -63,6 +63,9 @@
 
 ### Fixed
 
+- Release the batch cancellation token even when copying inputs throws a checked
+  exception. The original failure still reaches the caller.
+
 - Reject a stale group stage before validating a producer in ordinary `adopt` calls.
   A future that runs the group from `isPeriodic()` can no longer revive the declaration.
 
