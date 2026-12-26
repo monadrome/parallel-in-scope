@@ -11,6 +11,7 @@ Use the application's test framework and an isolated pool where scheduling matte
 | Group | Complete distinct members in opposite orders. Fail one required input. | Reads stay associated with keys. A value-only combine needs all its inputs. |
 | Cancellation or exit | Signal worker entry, hold it through cancellation and signal its final resource access separately. | Distinguish the returned outcome from actual exit. Test nested work separately by holding the inner worker past the outer return. A task cancelled before entry exercises a different path. |
 | Shared future | Give two groups separate wrappers and cancel one before completing the producer. | The other caller still receives the value. |
+| Scope inputs | Give a group a different trace from its saved snapshot. Compare a member with `without(TENANT)` to one with `context(saved.without(TENANT))`. | Both omit the tenant. Only the first sees the group's new trace. The combine still sees the tenant. |
 | Context | Reuse one worker for two requests with different trace IDs and a final probe. | Each sees its own binding. The worker's prior state is restored. |
 
 For timeout fixtures and report assertions read the matching `docs/en/testing/testing-your-code.md`. To evaluate the library itself, the [verification design](https://github.com/monadrome/parallel-in-scope/blob/dev/v0.7.0/docs/en/testing/verification-design.md) explains what the development checks establish and where their evidence ends. Do not infer that a consumer integration passed from the library's own tests.

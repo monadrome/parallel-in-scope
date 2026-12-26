@@ -28,6 +28,7 @@ Read the relevant row and linked section first. Follow another route only if it 
 | Partial results, failed items or a null value | [Outcomes](references/patterns.md#outcomes) | Does a failed item stop siblings? |
 | First successful replica or any k replies | [Race](references/patterns.md#race) | Are replies interchangeable and safe to abandon? |
 | Named, different operations or a dependent combine | [Group](references/patterns.md#group) | Which inputs must succeed before combining? |
+| Pass typed request inputs to tasks or a combine | [Scope inputs](references/patterns.md#scope-inputs) | Which keys should follow the active request, and which values should be saved now? |
 | In-flight Guava calls, shared cache, future adapters | [Ownership](references/pitfalls.md#ownership) | Who can cancel a shared producer? |
 | Timeout, interruption, nested work or shutdown | [Lifetime](references/pitfalls.md#lifetime) | When is it safe to release resources? |
 | Stalled pool, queue pressure or slow calls | [Diagnosis](references/pitfalls.md#diagnosis) | Is work waiting for admission, execution or cleanup? |

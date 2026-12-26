@@ -355,6 +355,7 @@ one tenant across every window. Race candidates and the batch combiner see the s
 ```java
 static final ScopeLocal<String> TENANT = ScopeLocal.named("tenant");
 static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
+static final ScopeLocal<String> CURRENCY = ScopeLocal.named("currency");
 
 TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
     return par.batch("accounts", Duration.ofSeconds(3))
@@ -367,11 +368,12 @@ TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
 
 For a group, bind inputs before the first member. Give audit only the trace and let the
 combine read the group's tenant. Declare `PRICE`, `AUDIT` and `RECEIPT` as `TaskKey<String>`
-and reuse the two keys above.
+and reuse the three input keys above.
 
 ```java
 TaskOptions audit = TaskOptions.inheritTimeout().selectInputs(TRACE);
-ScopeContext order = ScopeContext.empty().with(TENANT, "shop-A").with(TRACE, "incoming");
+ScopeContext order = ScopeContext.empty()
+        .with(TENANT, "shop-A").with(TRACE, "incoming").with(CURRENCY, "USD");
 
 TaskGroupResult<String> result = forRequest(runtime.group("checkout", Duration.ofSeconds(3)), order)
         .where(TRACE, "r42")
@@ -387,18 +389,26 @@ every time, so keep the original key. Use a stable label safe to display in an e
 `TRACE.orElse("-")` reads the running task. `order.orElse(TRACE, "-")` reads only the
 saved context. Neither fallback creates a binding.
 
-Choose when to read a value. These two declarations produce different audit records.
+Add a statistics task that groups orders by currency and omits the tenant. Give it
+`TaskOptions.inheritTimeout().without(TENANT)`. If orders later carry a region, statistics
+inherits that too. Audit still sees only the trace.
 
-| Declaration on the audit task | Trace in this example | When to use it |
-|---|---|---|
-| `selectInputs(TRACE)` | `r42` | Reuse one policy across orders. Read the group's trace when the group runs. |
-| `context(order.select(TRACE))` | `incoming` | Keep the value already in the supplied snapshot. |
+| Member inputs | Trace | Tenant | Currency |
+|---|---|---|---|
+| Inherit by default | `r42` | `shop-A` | `USD` |
+| `selectInputs(TRACE)` | `r42` | absent | absent |
+| `without(TENANT)` | `r42` | absent | `USD` |
+| `context(order.select(TRACE))` | `incoming` | absent | absent |
+| `context(order.without(TENANT))` | `incoming` | absent | `USD` |
 
-`selectInputs` keeps only the listed keys from the inputs so far, including earlier overrides.
-It copies the key list immediately. Selecting twice can only narrow the set. A later `where`
-can add a new binding, and `context` starts over. An empty selection clears all inputs.
-Selection applies only to scope locals. TTL values and references inside a value may still
-carry other data.
+The first two filters read the group's inputs when it runs. The last two use the saved
+`order` snapshot, preserving the original trace. Calling `where(TENANT, "other").without(TENANT)`
+removes both the override and the inherited binding. A later `where` can bind the tenant
+again, and `context` replaces all inputs.
+
+`selectInputs` copies the key list immediately. Selecting twice can only narrow the set.
+An empty selection clears all inputs. Filtering applies only to scope locals. TTL values
+and references inside a value may still carry other data.
 
 `runAll()` resolves the group's defaults. Each member and the combine applies its own
 `TaskOptions` independently. The last member to finish cannot change the combine's inputs.
