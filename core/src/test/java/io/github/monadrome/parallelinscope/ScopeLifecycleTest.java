@@ -1,0 +1,85 @@
+package io.github.monadrome.parallelinscope;
+
+import static com.google.common.base.Verify.verifyNotNull;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.Uninterruptibles;
+import io.github.monadrome.parallelinscope.PreparedStates.Terminal;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/** Cross-check public terminals where the runtime and the synchronous caller have different duties. */
+@Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class ScopeLifecycleTest {
+    private static final ParId POOL = ParId.of("worker");
+
+    @ParameterizedTest
+    @EnumSource(Terminal.class)
+    void refusingRequestSourcePreservesFailureAndStartsNoWork(Terminal terminal) throws Exception {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        SettableFuture<Void> source = SettableFuture.create();
+        Exception failure = new Exception("registration failed");
+        ListenableFuture<Void> refused = PreparedStates.failingSignal(source, failure);
+        AtomicBoolean entered = new AtomicBoolean();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
+            assertThatThrownBy(() -> terminal.run(runtime.par(POOL), refused, Duration.ZERO, () -> {
+                        entered.set(true);
+                        return "unexpected";
+                    }))
+                    .isSameAs(failure);
+            assertThat(entered).isFalse();
+            assertThat(source.set(null)).isTrue();
+            assertThat(runtime.inFlight()).isZero();
+            runtime.close();
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+        } finally {
+            direct.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Terminal.class)
+    void runtimeTracksTheExecutionPastSynchronousReturn(Terminal terminal) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        SettableFuture<Void> stop = SettableFuture.create();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
+            Future<ScopeTermination> result =
+                    caller.submit(() -> terminal.run(runtime.par(POOL), stop, Duration.ZERO, () -> {
+                        entered.countDown();
+                        Uninterruptibles.awaitUninterruptibly(release);
+                        return "late";
+                    }));
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            stop.set(null);
+            ScopeTermination outcome = result.get(5, TimeUnit.SECONDS);
+            assertThat(outcome.kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
+            assertThat(verifyNotNull(outcome.cancellationReason()).kind())
+                    .isEqualTo(CancellationReason.Kind.CANCELLED_BY_CALLER);
+            runtime.close();
+            assertThat(runtime.snapshot().unexitedExecutionSignals()).isOne();
+            assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+            release.countDown();
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(5))).isTrue();
+            assertThat(pool.isShutdown()).isFalse();
+        } finally {
+            release.countDown();
+            caller.shutdownNow();
+            pool.shutdownNow();
+        }
+    }
+}

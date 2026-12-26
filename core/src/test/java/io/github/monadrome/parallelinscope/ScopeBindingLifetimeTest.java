@@ -14,6 +14,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
+import io.github.monadrome.parallelinscope.PreparedStates.Terminal;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
@@ -42,14 +43,6 @@ class ScopeBindingLifetimeTest {
     private static final ScopeLocal<String> TRACE = ScopeLocal.named("trace");
     private static final ScopeLocal<String> REGION = ScopeLocal.named("region");
     private static final TaskKey<String> READ = TaskKey.named("read");
-
-    enum Terminal {
-        BATCH,
-        BATCH_COMBINE,
-        GROUP,
-        GROUP_COMBINE,
-        RACE
-    }
 
     /** A result can settle while the execution ignores interruption. Observe both sides of return. */
     @ParameterizedTest

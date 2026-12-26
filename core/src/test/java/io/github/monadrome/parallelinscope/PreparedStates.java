@@ -19,6 +19,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -30,6 +31,42 @@ import org.jspecify.annotations.Nullable;
 final class PreparedStates {
 
     private PreparedStates() {}
+
+    /** One ordinary task at each public terminal, with optional assembly on the same entry. */
+    enum Terminal {
+        BATCH,
+        BATCH_COMBINE,
+        GROUP,
+        GROUP_COMBINE,
+        RACE;
+
+        ScopeTermination run(Par par, ListenableFuture<?> stop, Duration grace, Supplier<String> work) {
+            if (this == GROUP || this == GROUP_COMBINE) {
+                GroupStep group = par.runtime()
+                        .group("scope", Duration.ofSeconds(30))
+                        .cancelOn(stop)
+                        .closeGrace(grace)
+                        .revokeBindingsOnClose()
+                        .par(TaskKey.<String>named("member"), par, work::get);
+                return this == GROUP
+                        ? group.runAll().termination()
+                        : group.combine(TaskKey.named("combine"), par, values -> values.valueAt(0))
+                                .runAll()
+                                .termination();
+            }
+            MappedBatch<String> batch = par.batch("scope", Duration.ofSeconds(30))
+                    .cancelOn(stop)
+                    .closeGrace(grace)
+                    .revokeBindingsOnClose()
+                    .map(Collections.singleton(1), ignored -> work.get());
+            if (this == RACE) {
+                return batch.raceK(1).termination();
+            }
+            return this == BATCH
+                    ? batch.runAll().termination()
+                    : batch.combine(par, values -> values.get(0)).runAll().termination();
+        }
+    }
 
     /** A running parent token with one linked child; construction wires parent-to-child propagation. */
     static TokenPair parentChild() {
