@@ -140,11 +140,7 @@ public final class ScopeContext {
      * @throws NoSuchElementException if the key is unbound
      */
     public <T> T get(ScopeLocal<T> key) {
-        T value = find(key);
-        if (value == null) {
-            throw key.unbound();
-        }
-        return value;
+        return key.requireValue(find(key));
     }
 
     /**
