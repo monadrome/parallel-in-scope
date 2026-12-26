@@ -2,6 +2,12 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -17,9 +23,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ScopeBindingLifetimeTest {
     private static final Duration LIMIT = Duration.ofSeconds(10);
@@ -102,15 +112,36 @@ class ScopeBindingLifetimeTest {
     }
 
     /** A listener can fail after publishing rejection. The earlier member still owns its cleanup. */
-    @Test
-    void partialSubmissionWaitsForSiblingCleanupBeforeRethrowingTheListenerError() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void partialSubmissionWaitsForSiblingCleanupBeforeRethrowingTheListenerError(boolean brokenCancel) {
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                Duration.ofSeconds(8), () -> checkPartialSubmission(brokenCancel));
+    }
+
+    private static void checkPartialSubmission(boolean brokenCancel) throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
-        ExecutorService rejecting = org.mockito.Mockito.mock(ExecutorService.class);
+        ExecutorService rejecting = mock(ExecutorService.class);
+        ParId queued = ParId.of("queued");
+        ExecutorService pending = mock(ExecutorService.class);
+        AssertionError secondary = new AssertionError("cancellation callback");
+        CountDownLatch aborted = new CountDownLatch(1);
+        doAnswer(invocation -> {
+                    ListenableFuture<?> command = invocation.getArgument(0);
+                    command.addListener(
+                            () -> {
+                                throw secondary;
+                            },
+                            MoreExecutors.directExecutor());
+                    return null;
+                })
+                .when(pending)
+                .execute(any());
         ParId other = ParId.of("reject");
         AssertionError failure = new AssertionError("listener");
         CountDownLatch entered = new CountDownLatch(1);
         CompletableFuture<String> cleanup = new CompletableFuture<>();
-        org.mockito.Mockito.doAnswer(invocation -> {
+        doAnswer(invocation -> {
                     await(entered);
                     ListenableFuture<?> command = invocation.getArgument(0);
                     command.addListener(
@@ -121,53 +152,79 @@ class ScopeBindingLifetimeTest {
                     throw new RejectedExecutionException();
                 })
                 .when(rejecting)
-                .execute(org.mockito.ArgumentMatchers.any());
+                .execute(any());
         try (ParRuntime runtime = ParRuntime.builder()
                 .register(POOL, pool)
                 .register(other, rejecting)
+                .register(queued, pending)
                 .build()) {
-            GroupStep plan = runtime.group("handoff", LIMIT)
+            GroupStart start = runtime.group("handoff", Duration.ofMinutes(1))
                     .joinPolicy(JoinPolicy.AWAIT_ALL)
                     .binding(TENANT, "cleanup")
                     .revokeBindingsOnClose()
-                    .closeGrace(Duration.ofSeconds(3))
-                    .par(READ, runtime.par(POOL), () -> {
-                        entered.countDown();
-                        try {
-                            new CountDownLatch(1).await(5, TimeUnit.SECONDS);
-                        } catch (InterruptedException cancelled) {
-                            cleanup.complete(TENANT.get());
-                        }
-                        return "finished";
-                    })
-                    .par(TaskKey.named("reject"), runtime.par(other), () -> "unused")
-                    .par(TaskKey.named("tail"), runtime.par(POOL), () -> "unsent");
+                    .closeGrace(Duration.ofSeconds(30));
+            java.util.concurrent.Callable<String> reader = () -> {
+                try (Checkpoints.Registration ignored = Checkpoints.onCancellation(aborted::countDown)) {
+                    entered.countDown();
+                    await(aborted);
+                    cleanup.complete(TENANT.get());
+                    return "finished";
+                }
+            };
+            GroupStep plan = brokenCancel
+                    ? start.par(
+                                    TaskKey.named("queued"),
+                                    runtime.par(queued),
+                                    TaskOptions.timeout(LIMIT),
+                                    () -> "queued")
+                            .par(READ, runtime.par(POOL), reader)
+                    : start.par(READ, runtime.par(POOL), reader);
+            plan = plan.par(TaskKey.named("reject"), runtime.par(other), () -> "unused");
+            plan = brokenCancel
+                    ? plan.par(TaskKey.named("tail"), runtime.par(POOL), () -> "unsent")
+                    : plan.adopt(
+                            TaskKey.named("tail"),
+                            com.google.common.util.concurrent.Futures.immediateFuture("settled"));
             assertThatThrownBy(plan::runAll).isSameAs(failure);
+            if (brokenCancel) {
+                assertThat(failure.getSuppressed()).contains(secondary);
+            }
             assertThat(cleanup).isCompletedWithValue("cleanup");
             runtime.close();
             assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
         } finally {
+            aborted.countDown();
             pool.shutdownNow();
         }
     }
 
     /** Force service shutdown to fail between settlement and delivery of the handle to the caller. */
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    @ValueSource(booleans = {true, false})
     void admissionTeardownCannotSkipRevocation(boolean group) throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
-        ExecutorService handoff = org.mockito.Mockito.mock(ExecutorService.class);
+        ExecutorService handoff = mock(ExecutorService.class);
         Probe probe = new Probe();
         SecurityException failure = new SecurityException("shutdown");
+        Duration grace = Duration.ofMillis(100);
+        Logger log = Logger.getLogger(ParRuntime.class.getName());
+        Handler handler = mock(Handler.class);
+        log.addHandler(handler);
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, handoff).build()) {
             java.lang.reflect.Field field = ParRuntime.class.getDeclaredField("timeoutActionPool");
             field.setAccessible(true);
             ExecutorService services = (ExecutorService) field.get(runtime);
             try {
-                ExecutorService refused = org.mockito.Mockito.mock(ExecutorService.class);
-                org.mockito.Mockito.doThrow(failure).when(refused).shutdown();
+                ExecutorService refused = mock(ExecutorService.class);
+                CompletableFuture<Long> shutdown = new CompletableFuture<>();
+                doAnswer(call -> {
+                            shutdown.complete(System.nanoTime());
+                            throw failure;
+                        })
+                        .when(refused)
+                        .shutdown();
                 field.set(runtime, refused);
-                org.mockito.Mockito.doAnswer(invocation -> {
+                doAnswer(invocation -> {
                             pool.execute(invocation.getArgument(0));
                             await(probe.entered);
                             runtime.close();
@@ -175,13 +232,13 @@ class ScopeBindingLifetimeTest {
                             return null;
                         })
                         .when(handoff)
-                        .execute(org.mockito.ArgumentMatchers.any());
+                        .execute(any());
                 Par par = runtime.par(POOL);
                 if (group) {
                     GroupStep step = runtime.group("shutdown", LIMIT)
                             .cancelOn(probe.signal)
                             .revokeBindingsOnClose()
-                            .closeGrace(Duration.ZERO)
+                            .closeGrace(grace)
                             .binding(TENANT, "A")
                             .binding(TRACE, "B")
                             .par(READ, par, () -> probe.observe(false));
@@ -190,17 +247,77 @@ class ScopeBindingLifetimeTest {
                     MappedBatch<String> step = par.batch("shutdown", LIMIT)
                             .cancelOn(probe.signal)
                             .revokeBindingsOnClose()
-                            .closeGrace(Duration.ZERO)
+                            .closeGrace(grace)
                             .binding(TENANT, "A")
                             .binding(TRACE, "B")
                             .map(Collections.singleton(1), i -> probe.observe(false));
                     assertThatThrownBy(step::runAll).isSameAs(failure);
                 }
+                // A held task makes a skipped wait observable even if the handoff itself was slow.
+                assertThat(System.nanoTime() - shutdown.get(2, TimeUnit.SECONDS))
+                        .isGreaterThanOrEqualTo(grace.toNanos());
+                verify(handler)
+                        .publish(argThat(record -> record.getLevel() == Level.WARNING
+                                && record.getMessage().contains("shutdown")
+                                && record.getMessage().contains("Unconfirmed executions")));
                 probe.returned.countDown();
                 assertThat(probe.checked.get(5, TimeUnit.SECONDS).get(TENANT)).isEqualTo("A");
             } finally {
                 services.shutdownNow();
             }
+        } finally {
+            log.removeHandler(handler);
+            probe.returned.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    /** Reusing the same declaration can produce identical value maps with different owners. */
+    @Test
+    void reusingAnExplicitOnlyDeclarationGivesTheChildItsOwnGrant() {
+        ScopeBindings reusable = ScopeBindings.INHERIT.inheritOnly().binding(TENANT, "shop");
+        BindingLifetime outer = new BindingLifetime();
+        BindingLifetime inner = new BindingLifetime();
+        ActiveBindings parent = reusable.resolveContext(ActiveBindings.EMPTY, outer);
+        ActiveBindings child = reusable.resolveContext(parent, inner);
+        outer.close();
+        assertThatThrownBy(() -> parent.find(TENANT)).isInstanceOf(IllegalStateException.class);
+        assertThat(child.find(TENANT)).isEqualTo("shop");
+        inner.close();
+        assertThatThrownBy(() -> child.find(TENANT)).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** Internal handles own the same grants when their caller closes instead of freezing a result. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void closingAnUnfinishedHandleRevokesItsBindings(boolean group) throws Exception {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        Probe probe = new Probe();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, pool).build()) {
+            Par par = runtime.par(POOL);
+            if (group) {
+                try (TaskGroup<Void> ignored = runtime.groupDraft("handle", LIMIT)
+                        .revokeBindingsOnClose()
+                        .closeGrace(Duration.ZERO)
+                        .binding(TENANT, "A")
+                        .binding(TRACE, "B")
+                        .par(READ, par, () -> probe.observe(false))
+                        .submitAll()) {
+                    await(probe.entered);
+                }
+            } else {
+                BatchOptions options = BatchOptions.timeout("handle", LIMIT)
+                        .revokeBindingsOnClose()
+                        .closeGrace(Duration.ZERO)
+                        .binding(TENANT, "A")
+                        .binding(TRACE, "B");
+                try (TaskBatch<String> ignored =
+                        par.submitBatch(Collections.singleton(1), i -> probe.observe(false), options)) {
+                    await(probe.entered);
+                }
+            }
+            probe.returned.countDown();
+            assertThat(probe.checked.get(5, TimeUnit.SECONDS).get(TENANT)).isEqualTo("A");
         } finally {
             probe.returned.countDown();
             pool.shutdownNow();
@@ -340,9 +457,9 @@ class ScopeBindingLifetimeTest {
     @Test
     void aSnapshotCannotIncludeAnEarlierOwnerAndOmitOneThatClosedLater() {
         BindingLifetime earlier = new BindingLifetime();
-        BindingLifetime later = org.mockito.Mockito.mock(BindingLifetime.class);
+        BindingLifetime later = mock(BindingLifetime.class);
         // The second owner closes after the first, in the middle of a capture.
-        org.mockito.Mockito.when(later.closed()).thenAnswer(call -> {
+        when(later.closed()).thenAnswer(call -> {
             earlier.close();
             return true;
         });

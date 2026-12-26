@@ -244,21 +244,24 @@ final class TaskGroup<R> implements AutoCloseable {
     /** An exceptional handoff has no caller left to finish or observe the group result. */
     void finishUndelivered() {
         try {
-            awaitCleanup(System.nanoTime());
+            if (!awaitCleanup(System.nanoTime())) {
+                ParRuntime.warnIncompleteCleanup(groupName, executionExit);
+            }
         } finally {
             bindingLifetime.close();
         }
     }
 
     /** Use one cleanup budget even when submission failed after an earlier member started. */
-    private void awaitCleanup(long start) {
+    private boolean awaitCleanup(long start) {
         long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, groupToken);
-        ExecutionExitTracker.awaitSettledUninterruptibly(
+        boolean complete = ExecutionExitTracker.awaitSettledUninterruptibly(
                 executionExit.executionExit(), budget, start, "execution-exit signal");
         for (MemberState member : membersAndTerminal) {
-            ExecutionExitTracker.awaitSettledUninterruptibly(
+            complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
                     member.view.observationView(), budget, start, "member observation signal");
         }
+        return complete;
     }
 
     /** Assembles the caller's snapshot after cleanup, sampling only observations already published. */
@@ -803,7 +806,16 @@ final class TaskGroup<R> implements AutoCloseable {
     private void abandonStartup(Throwable failure) {
         ParRuntime.cleanupAfterFailure(failure, groupToken::cancel);
         for (MemberState member : membersAndTerminal) {
+            // One broken cancellation listener can interrupt the parent cascade. Signal the
+            // task's abort hooks independently before falling back to future cancellation.
+            CancellationToken token = member.context.multiTaskContext().cancellationToken();
+            ParRuntime.cleanupAfterFailure(failure, token::commitAncestorCancellation);
             ParRuntime.cleanupAfterFailure(failure, () -> member.future.cancel(true));
+            AdoptedSource source = member.adopted;
+            if (source != null) {
+                // An unconnected mirror cannot release its exit slot by cancellation alone.
+                ParRuntime.cleanupAfterFailure(failure, source::abandon);
+            }
         }
     }
 

@@ -116,7 +116,9 @@ After successfully crossing full registration, a single executor rejection, exec
 `Error`, [adopted listener rejection](task-group-adopted-futures.md#ownership-and-cancellation),
 inline user exception, or fail-fast is expressed through member results and
 `TaskGroupResult`, and `runAll()` SHOULD still return results normally rather than throw for a
-task run result. Only declaration-validation failures, a closed ParRuntime, or framework-level
+task run result. An exception escaping a callback during submission or service shutdown follows
+[exceptional scope cleanup](synchronous-scope-exit.md). Before submission,
+declaration-validation failures, a closed ParRuntime, or framework-level
 preparation errors that cannot build the complete run object may throw directly from the
 submission path; in that case the created futures must be terminated, retain/timer resources
 released, registered executions cleared, and no user callable executed. This requirement covers

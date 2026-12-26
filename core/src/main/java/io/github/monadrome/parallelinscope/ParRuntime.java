@@ -465,6 +465,14 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
+    /** No result is available to report an incomplete cleanup when an admission throws. */
+    static void warnIncompleteCleanup(String name, ExecutionExitTracker tracker) {
+        LOGGER.warn(
+                "Cleanup budget exhausted after failed handoff for '{}'. Unconfirmed executions {}",
+                name,
+                tracker.unexitedExecutionSummary());
+    }
+
     private void enterAdmission() {
         while (true) {
             if (closed.get()) throw new IllegalStateException("ParRuntime is closed");

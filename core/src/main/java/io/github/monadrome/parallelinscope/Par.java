@@ -370,11 +370,14 @@ public final class Par {
             long start = System.nanoTime();
             long budget = ExecutionExitTracker.closeGraceBudgetNanos(
                     options.closeGrace().orElse(null), unit.cancellationToken());
-            ExecutionExitTracker.awaitSettledUninterruptibly(
+            boolean complete = ExecutionExitTracker.awaitSettledUninterruptibly(
                     executionExit.executionExit(), budget, start, "execution-exit signal");
             for (Task<?> task : bound) {
-                ExecutionExitTracker.awaitSettledUninterruptibly(
+                complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
                         task.observationView(), budget, start, "batch observation signal");
+            }
+            if (!complete) {
+                ParRuntime.warnIncompleteCleanup(unit.name(), executionExit);
             }
         }
     }
