@@ -157,7 +157,8 @@ final class TaskBatch<T> implements AutoCloseable {
         return combinedExit(terminal).finish(timing);
     }
 
-    private <C> ScopeExit<Task<C>, BatchCombinedResult<T, C>> combinedExit(Task<C> terminal) {
+    /** Capture the terminal here so even a failed handoff can wait for its observation. */
+    <C> ScopeExit<Task<C>, BatchCombinedResult<T, C>> combinedExit(Task<C> terminal) {
         return onExit(
                 () -> {
                     awaitElementsAndSubmission();
@@ -191,14 +192,11 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** A race uses its own scope termination after every element has settled. */
     BatchRaceResult<T> finishRace(QuorumRace race) {
-        return finishRace(race, null);
+        return raceExit(race).finish(null);
     }
 
-    BatchRaceResult<T> finishRace(QuorumRace race, @Nullable ScopeTiming timing) {
-        return raceExit(race).finish(timing);
-    }
-
-    private ScopeExit<QuorumRace, BatchRaceResult<T>> raceExit(QuorumRace race) {
+    /** Keep the race decision with the prepared batch until after admission. */
+    ScopeExit<QuorumRace, BatchRaceResult<T>> raceExit(QuorumRace race) {
         return onExit(() -> awaitRace(race), this::awaitObservations, this::freezeRace);
     }
 

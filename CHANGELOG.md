@@ -30,6 +30,12 @@
 
 ### Changed
 
+- `raceK` and combined batches now release admission after initial handoff, like
+  ordinary batches and groups. Expect lower `activeAdmissions()`, `inFlight()`
+  and `pis.runtime.admissions.active` during result waits. Use
+  `awaitQuiescence` for shutdown. A later failure in a service shutdown
+  callback leaves the scope result intact.
+
 - `TaskOptions` now holds application inputs by reference. Its methods still return
   immutable options, but bound values can be mutable. The Error Prone `@Immutable`
   annotation was removed. Downstream classes annotated with `@Immutable` that store

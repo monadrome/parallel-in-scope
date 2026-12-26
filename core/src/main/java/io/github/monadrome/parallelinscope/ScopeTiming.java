@@ -13,7 +13,7 @@ final class ScopeTiming {
         cleanupNanos = System.nanoTime() - cleanupStart;
     }
 
-    /** Stop at the outer result, before leaving admission can shut down runtime services. */
+    /** Stop at the outer result before recording statistics. */
     static <R> R frozen(@Nullable ScopeTiming timing, R result) {
         if (timing != null) {
             timing.elapsedNanos = System.nanoTime() - timing.started;

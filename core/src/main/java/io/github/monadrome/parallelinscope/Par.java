@@ -124,8 +124,8 @@ public final class Par {
             BatchDraft.Mapping<T, R> mapping, Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
         ScopeTiming timing = runtime.startTiming();
         BatchCombinedResult<R, C> result = runtime.whileOpen(
-                () -> combineWhileOpen(mapping, combinePar, combiner, timing),
-                (frozen, owner) -> owner.warnIfUnfinished(frozen.batchResult()));
+                        () -> combineWhileOpen(mapping, combinePar, combiner), ScopeExit::finishUndelivered)
+                .finish(timing);
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
@@ -134,11 +134,8 @@ public final class Par {
         return result;
     }
 
-    private <T, R, C> BatchCombinedResult<R, C> combineWhileOpen(
-            BatchDraft.Mapping<T, R> mapping,
-            Par combinePar,
-            Combiner<List<@Nullable R>, C> combiner,
-            @Nullable ScopeTiming timing) {
+    private <T, R, C> ScopeExit<Task<C>, BatchCombinedResult<R, C>> combineWhileOpen(
+            BatchDraft.Mapping<T, R> mapping, Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
         BatchOptions options = mapping.options;
         Collection<T> elements = mapping.elements;
         MultiTaskContext parent = batchParent(options);
@@ -158,7 +155,7 @@ public final class Par {
             discardPrepared(admission, batch.bindingLifetime, batch.tasks, failure);
             throw failure;
         }
-        return batch.start(terminal).finishCombined(terminal.view, timing);
+        return batch.start(terminal).combinedExit(terminal.view);
     }
 
     private static IllegalArgumentException emptyCombineInput() {
@@ -169,9 +166,8 @@ public final class Par {
     /** The mapped stage checked the policy and positive quorum without reading the collection. */
     <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
-        BatchRaceResult<R> result = runtime.whileOpen(
-                () -> raceWhileOpen(k, mapping, timing),
-                (frozen, owner) -> owner.warnIfUnfinished(frozen.batchResult()));
+        BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, mapping), ScopeExit::finishUndelivered)
+                .finish(timing);
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.RACE)
@@ -180,8 +176,7 @@ public final class Par {
         return result;
     }
 
-    private <T, R> BatchRaceResult<R> raceWhileOpen(
-            int k, BatchDraft.Mapping<T, R> mapping, @Nullable ScopeTiming timing) {
+    private <T, R> ScopeExit<QuorumRace, BatchRaceResult<R>> raceWhileOpen(int k, BatchDraft.Mapping<T, R> mapping) {
         BatchOptions options = mapping.options;
         Collection<T> elements = mapping.elements;
         MultiTaskContext parent = batchParent(options);
@@ -201,7 +196,7 @@ public final class Par {
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
         return this.<T, R>prepareBatch(list, mapping.function, admission, options, false)
-                .race(k, timing);
+                .race(k);
     }
 
     /** Releases the admitted token if copying fails or leaves no work to bind. */
@@ -340,9 +335,9 @@ public final class Par {
         }
 
         /** Subscribe to every candidate's pinned outcome before admitting cancellation. */
-        BatchRaceResult<R> race(int k, @Nullable ScopeTiming timing) {
+        ScopeExit<QuorumRace, BatchRaceResult<R>> race(int k) {
             QuorumRace race = new QuorumRace(k, views);
-            return submit(views, null, race).finishRace(race, timing);
+            return submit(views, null, race).raceExit(race);
         }
 
         /**

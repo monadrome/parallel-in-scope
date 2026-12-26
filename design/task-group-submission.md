@@ -271,6 +271,22 @@ path.
 
 ### 9.4 Lifecycle ownership <a id="lifecycle-ownership"></a>
 
+All five public terminals MUST leave `ParRuntime.whileOpen` after setup and
+initial handoff, before waiting for results or spending the cleanup budget.
+Keep registration, binds and the initial submission inside admission. The
+executor may run inline during that handoff. A later window refill or combine
+can still run on the strength of the retained futures and registered exit
+slots. Extending the reservation through result freezing counted waiting
+races and combined batches as new admissions and let a later shutdown
+failure discard a frozen result.
+
+The runtime owns recovery until it releases admission successfully. If
+release fails, use the prepared [exit](synchronous-scope-exit.md#decision-and-boundaries)
+with all its observation barriers, including any combine. After release the
+caller owns that exit. A shutdown failure on another thread cannot replace
+the caller's result. The [runtime](task-group-lifecycle.md#runtime-quiescence)
+continues tracking unfinished work after return.
+
 Keep orchestration out of `TaskSubmissions`, `ScopedCallable` and `ExecutionPhaseHintFuture`.
 A change to context replay, execution claims or observation attachment belongs in that
 shared path. A change to which tasks may proceed belongs with the scope that owns them.
