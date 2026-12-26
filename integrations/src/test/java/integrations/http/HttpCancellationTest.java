@@ -7,7 +7,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpServer;
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.BatchRaceResult;
 import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.Checkpoints;
@@ -91,17 +90,16 @@ class HttpCancellationTest {
     @Test
     void raceWinnerAbortsTheLosingHttpRead() throws Exception {
         startServer();
-        BatchRaceResult<Integer> race = io.raceK(
-                1,
-                Arrays.asList("slow", "fast"),
-                replica -> {
+        BatchRaceResult<Integer> race = io.batch("replicas", REQUEST_TIMEOUT)
+                .parallelism(2)
+                .map(Arrays.asList("slow", "fast"), replica -> {
                     if (replica.equals("slow")) {
                         return fetch(CLIENT_LIMIT);
                     }
                     awaitPendingRead();
                     return 42;
-                },
-                BatchOptions.timeout("replicas", REQUEST_TIMEOUT).parallelism(2));
+                })
+                .raceK(1);
 
         assertThat(race.winnerValuesOrThrow()).containsExactly(42);
         assertThat(race.results().get(0).cancellationReason().kind()).isEqualTo(CancellationReason.Kind.QUORUM_REACHED);

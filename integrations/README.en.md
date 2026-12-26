@@ -3,7 +3,8 @@
 # Connect a Java service
 
 The [quote service](src/main/java/integrations/app/QuoteService.java) calls pricing and inventory in parallel.
-Run the sample or open the adapter closest to your problem. Its [dependencies](pom.xml) are local to this example.
+Run the sample against the 0.7.0 development API or open the adapter closest to your problem.
+Its [dependencies](pom.xml) are local to this example.
 
 | Goal | Start here |
 |---|---|
@@ -79,12 +80,13 @@ the distinction between a frozen count and a current sample.
 
 Resilience4j and Sentinel keep their state per call on the calling thread. Acquire a permit
 inside the task body, on the worker thread, around one downstream call. A permit acquired around
-`Par.map` on the caller covers the whole fan-out as one call and is released on the wrong thread.
+`runAll()` on the caller covers the whole fan-out as one call and is released on the wrong thread.
 
 ```java
-TaskBatchResult<Long> prices = downstreamPar.map(skus,
-        sku -> ResilientCall.call(breaker, retry, () -> pricing.priceCents(sku), open -> UNAVAILABLE),
-        BatchOptions.timeout("prices", Duration.ofSeconds(2)).parallelism(8));
+TaskBatchResult<Long> prices = downstreamPar.batch("prices", Duration.ofSeconds(2))
+        .parallelism(8)
+        .map(skus, sku -> ResilientCall.call(breaker, retry, () -> pricing.priceCents(sku), open -> UNAVAILABLE))
+        .runAll();
 ```
 
 Concurrency and time limits stay with this library. `parallelism` bounds one fan-out and the

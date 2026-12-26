@@ -3,7 +3,6 @@ package e2e;
 import com.google.common.util.concurrent.Uninterruptibles;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import io.github.monadrome.parallelinscope.BatchOptions;
 import io.github.monadrome.parallelinscope.BatchRaceResult;
 import io.github.monadrome.parallelinscope.JoinPolicy;
 import io.github.monadrome.parallelinscope.Par;
@@ -115,10 +114,10 @@ public final class MetricsApplication implements AutoCloseable {
     }
 
     private void quote(HttpExchange exchange, String stock) throws IOException {
-        TaskBatchResult<String> result = par.map(
-                Arrays.asList("/price", stock),
-                this::fetch,
-                BatchOptions.timeout("quote", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL));
+        TaskBatchResult<String> result = par.batch("quote", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(Arrays.asList("/price", stock), this::fetch)
+                .runAll();
         if (result.termination().successful()) {
             send(exchange, 200, String.join(",", result.valuesOrThrow()));
         } else {
@@ -131,10 +130,10 @@ public final class MetricsApplication implements AutoCloseable {
         CountDownLatch release = new CountDownLatch(1);
         BatchRaceResult<String> result;
         try {
-            result = par.raceK(
-                    1,
-                    Arrays.asList("slow", "fast"),
-                    replica -> {
+            result = par.batch("replica", TIMEOUT)
+                    .parallelism(2)
+                    .closeGrace(Duration.ZERO)
+                    .map(Arrays.asList("slow", "fast"), replica -> {
                         String price = fetch("/price");
                         if (replica.equals("slow")) {
                             // Keep one execution in cleanup until the caller has its frozen result.
@@ -144,8 +143,8 @@ public final class MetricsApplication implements AutoCloseable {
                             throw new IllegalStateException("Slow replica did not start");
                         }
                         return price;
-                    },
-                    BatchOptions.timeout("replica", TIMEOUT).parallelism(2).closeGrace(Duration.ZERO));
+                    })
+                    .raceK(1);
         } finally {
             release.countDown();
         }

@@ -54,7 +54,7 @@ Keep the sample outside the default Maven reactor.
 - This POM is not one of the POMs the dependency audit reads; check its
   versions by hand when upgrading.
 - Acquire resilience and flow-control permits inside the task body, on the
-  worker thread, never around `Par.map` or `runAll` on the caller.
+  worker thread, never around `runAll()` or `raceK(k)` on the caller.
 - Never count cancellation as a downstream failure: route breaker, retry, and
   Sentinel error recording through `Cancellations.causedByCancellation`.
 - Never swallow `InterruptedException`. Resilience4j 1.7 rethrows an interrupted
