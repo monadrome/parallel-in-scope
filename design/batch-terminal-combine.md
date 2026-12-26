@@ -9,7 +9,8 @@ their own member and value rules.
 ## Lifecycle invariants
 
 `Par.PreparedBatch` owns element preparation and window startup for both forms of
-batch `runAll`. The optional `PreparedCombine` owns the handoff after the elements
+batch `runAll` and for [races](batch-race.md#race-decision). Only a combined batch
+prepares a terminal task. Its `PreparedCombine` owns the handoff after the elements
 settle. Reusing a completed plain batch would close the budget before assembly and leave
 the terminal outside the cancellation set.
 
