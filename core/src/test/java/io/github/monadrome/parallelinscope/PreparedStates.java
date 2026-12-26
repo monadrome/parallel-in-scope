@@ -1,5 +1,6 @@
 package io.github.monadrome.parallelinscope;
 
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
@@ -20,6 +21,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -197,6 +199,36 @@ final class PreparedStates {
             return probe;
         }
         throw new AssertionError("missing refill listener");
+    }
+
+    /** Stop the next preparation after capturing one real, still unbound task and its grants. */
+    static AutoCloseable failSecondPreparation(
+            List<ExecutionPhaseHintFuture<?>> prepared, List<ActiveBindings> grants, Throwable failure) {
+        return mockStatic(TaskSubmissions.class, call -> {
+            if (!call.getMethod().getName().equals("prepare")) {
+                return call.callRealMethod();
+            }
+            if (!prepared.isEmpty()) {
+                throw failure;
+            }
+            ExecutionPhaseHintFuture<?> first = (ExecutionPhaseHintFuture<?>) call.callRealMethod();
+            prepared.add(first);
+            grants.add(call.getArgument(1));
+            return first;
+        });
+    }
+
+    /** Fail on the admitting thread after a real executor handoff but before the batch can be returned. */
+    static AutoCloseable failBatchAssembly(CountDownLatch entered, Throwable failure) {
+        return mockStatic(TaskBatch.class, call -> {
+            if (!call.getMethod().getName().equals("of")) {
+                return call.callRealMethod();
+            }
+            if (!entered.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("mapper did not enter");
+            }
+            throw failure;
+        });
     }
 
     /** Completed execution with separately controlled observation publication and owned inputs. */
