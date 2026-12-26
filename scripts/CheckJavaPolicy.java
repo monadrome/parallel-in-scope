@@ -27,7 +27,8 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
             "ParRuntime.groupDraftInheriting", "ParRuntime.submitPreparedGroup");
     private static final Set<String> BATCH_RESULTS = Set.of("TaskBatchResult", "BatchCombinedResult", "BatchRaceResult");
     private static final Set<String> GROUP_RESULTS = Set.of("TaskGroupResult", "TaskGroupReport");
-    private static final Set<String> INPUT_SETTINGS = Set.of("where", "without", "context", "selectInputs");
+    private static final Set<String> INPUT_SETTINGS = Set.of(
+            "binding", "inheritAll", "inheritNone", "inheritOnly", "inheritExcept", "baseContext");
     private static final String LOGGER = "org.slf4j.Logger";
     private static final Set<String> LOG_API = Set.of(LOGGER, "org.slf4j.LoggerFactory");
     private final DocTrees trees;
@@ -252,7 +253,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     }
 
     private static boolean scopeSetting(String name) {
-        return INPUT_SETTINGS.contains(name) || Set.of("closeGrace", "cancelOn", "joinPolicy").contains(name);
+        return INPUT_SETTINGS.contains(name) || Set.of("closeGrace", "cancelOn", "joinPolicy", "revokeBindingsOnClose").contains(name);
     }
 
     private void checkApi(String owner, ExecutableElement method) {

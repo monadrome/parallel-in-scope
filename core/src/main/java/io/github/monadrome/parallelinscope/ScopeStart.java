@@ -30,7 +30,10 @@ import java.time.Duration;
 public interface ScopeStart<S extends ScopeStart<S>> {
     /**
      * Declares a non-null value shared by reference. The last binding for a key wins.
-     * Explicit values override every base, regardless of call order.
+     * Explicit values override every base, regardless of call order. Batch mappers and
+     * their combine share these inputs. Group members and the group combine each start
+     * from these inputs and may override them with {@link TaskOptions}. Adopted producers
+     * keep their original environment.
      *
      * @return this stage
      * @throws NullPointerException if the key or value is null

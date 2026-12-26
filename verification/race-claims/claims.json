@@ -197,6 +197,22 @@
       "expect": "failure"
     },
     {
+      "id": "scope-binding-close-before-return",
+      "protocol": "Binding ownership",
+      "claim": "A task still running after terminal return cannot read a revoked grant, even when cleanup did not confirm exit.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/BindingLifetime.java",
+      "mutations": [
+        {
+          "find": "            closed = true;",
+          "replace": "            closed = false;"
+        }
+      ],
+      "tests": "ScopeBindingLifetimeTest#terminalCloseRevokesItsOwnGrantsEvenInAnUnfinishedTask",
+      "expect": "failure",
+      "note": "A latch releases the reader only after each of five terminal calls has returned. A separate future reports its assertions even when its task result is cancelled."
+    },
+    {
       "id": "combined-batch-waits-for-submission",
       "protocol": "Combined batch freezing",
       "claim": "A settled terminal combine cannot release the caller while batch submission is pending, even with zero cleanup grace.",
@@ -204,8 +220,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
       "mutations": [
         {
-          "find": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {\n        awaitElementsAndSubmission();",
-          "replace": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {"
+          "find": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {\n        try {\n            awaitElementsAndSubmission();",
+          "replace": "    <C> BatchCombinedResult<T, C> finishCombined(Task<C> terminal, @Nullable ScopeTiming timing) {\n        try {"
         }
       ],
       "tests": "TaskBatchObservationBarrierTest#combinedResultWaitsForSubmissionEvenWithZeroCleanupBudget",
@@ -596,7 +612,7 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskBatch.java",
       "mutations": [
         {
-          "find": "        try {\n            Uninterruptibles.getUninterruptibly(race);\n        } catch (ExecutionException | CancellationException decided) {\n        }\n",
+          "find": "            try {\n                Uninterruptibles.getUninterruptibly(race);\n            } catch (ExecutionException | CancellationException decided) {\n            }\n",
           "replace": ""
         }
       ],

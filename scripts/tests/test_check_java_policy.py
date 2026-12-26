@@ -46,6 +46,26 @@ class JavaPolicyTest(unittest.TestCase):
         return subprocess.run(["java", "-cp", self.classes, "CheckJavaPolicy", self.root, self.empty, version, "-"],
                               text=True, capture_output=True)
 
+    def test_grant_lifetime_is_a_scope_setting_only(self):
+        allowed = self.inspect("""
+            interface ScopeStart { void binding(); void inheritOnly(); void revokeBindingsOnClose(); }
+            final class TaskOptions {
+                public void baseContext() {}
+                public void inheritAll() {}
+                public void inheritNone() {}
+                public void inheritExcept() {}
+            }
+        """)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+        rejected = self.inspect("""
+            final class TaskOptions { public void revokeBindingsOnClose() {} }
+            interface ScopeStart { void selectInputs(); }
+            interface GroupStep { void binding(); }
+        """)
+        self.assertNotEqual(rejected.returncode, 0)
+        for diagnostic in ("unexpected task option", "unexpected shared scope setting selectInputs", "invalid group stage"):
+            self.assertIn(diagnostic, rejected.stderr)
+
     def test_allowed_overrides_nested_types_and_logging(self):
         result = self.inspect("""class Example implements java.util.function.BooleanSupplier {
             static final Logger LOG = LoggerFactory.getLogger(Example.class);
