@@ -2,6 +2,9 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwardingListenableFuture;
 import com.google.common.util.concurrent.Futures;
@@ -18,6 +21,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -214,8 +220,15 @@ class TaskBatchObservationBarrierTest {
         Task<Integer> terminal = (Task<Integer>)
                 batch(publication, Duration.ZERO, snapshot()).results().get(0);
         List<Boolean> closedAtEnqueue = new ArrayList<>();
+        List<Runnable> messages = new ArrayList<>();
+        Logger log = Logger.getLogger(ParRuntime.class.getName());
+        Handler handler = mock(Handler.class);
+        log.addHandler(handler);
         try (ParRuntime runtime = ParRuntime.builder()
-                .announcements(message -> closedAtEnqueue.add(bindings.closed()))
+                .announcements(message -> {
+                    closedAtEnqueue.add(bindings.closed());
+                    messages.add(message);
+                })
                 .build()) {
             ScopeExit<Task<Integer>, BatchCombinedResult<Integer, Integer>> exit = batch.combinedExit(terminal);
             if (delivered) {
@@ -228,7 +241,15 @@ class TaskBatchObservationBarrierTest {
             }
             assertThat(closedAtEnqueue).containsExactly(true);
             assertThat(bindings.closed()).isTrue();
+            // The diagnostic must describe the wait, even after publication has caught up.
+            publication.set(null);
+            messages.get(0).run();
+            verify(handler)
+                    .publish(argThat(record -> record.getLevel() == Level.WARNING
+                            && record.getMessage().contains("exit confirmed=true, observations ready=false")
+                            && (delivered || record.getMessage().contains("Unconfirmed executions {}"))));
         } finally {
+            log.removeHandler(handler);
             publication.set(null);
         }
     }

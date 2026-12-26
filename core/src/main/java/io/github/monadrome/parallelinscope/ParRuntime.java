@@ -503,9 +503,15 @@ public final class ParRuntime implements AutoCloseable {
                 published));
     }
 
-    void warnIncompleteCleanup(String name, Map<String, Integer> pending) {
+    /** The later count can be empty even when the execution wait timed out. */
+    void warnIncompleteCleanup(String name, boolean exited, boolean published, Map<String, Integer> pending) {
         announcements.deliver(() -> LOGGER.warn(
-                "Cleanup budget exhausted after failed handoff for '{}'. Unconfirmed executions {}", name, pending));
+                "Cleanup budget exhausted after failed handoff for '{}'. Within budget, exit confirmed={}, "
+                        + "observations ready={}. Unconfirmed executions {}",
+                name,
+                exited,
+                published,
+                pending));
     }
 
     private void enterAdmission() {
