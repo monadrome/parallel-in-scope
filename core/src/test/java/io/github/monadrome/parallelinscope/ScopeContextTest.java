@@ -136,10 +136,14 @@ class ScopeContextTest {
                         assertThat(ttl.get()).isEqualTo("legacy");
                         ScopeContext traceOnly = ScopeContext.current().select(TRACE);
                         assertThat(traceOnly.select(TENANT).contains(TENANT)).isFalse();
-                        assertThat(par.map(Arrays.asList(1, 2), i -> read(), batch)
+                        assertThat(par.batch(batch)
+                                        .map(Arrays.asList(1, 2), i -> read())
+                                        .runAll()
                                         .valuesOrThrow())
                                 .containsExactly("batch/parent", "batch/parent");
-                        assertThat(par.map(Collections.singletonList(1), i -> read(), batch.context(traceOnly))
+                        assertThat(par.batch(batch.context(traceOnly))
+                                        .map(Collections.singletonList(1), i -> read())
+                                        .runAll()
                                         .valuesOrThrow())
                                 .containsExactly("-/parent");
                         TaskKey<String> failure = TaskKey.named("fail");
@@ -177,16 +181,22 @@ class ScopeContextTest {
                     .closeGrace(LIMIT)
                     .cancelOn(SettableFuture.create())
                     .joinPolicy(JoinPolicy.FAIL_FAST);
-            BatchCombinedResult<ScopeContext, ScopeContext> batch = par.mapAndCombine(
-                    Arrays.asList(1, 2), i -> ScopeContext.current(), options, par, values -> ScopeContext.current());
+            BatchCombinedResult<ScopeContext, ScopeContext> batch = par.batch(options)
+                    .map(Arrays.asList(1, 2), i -> ScopeContext.current())
+                    .combine(par, values -> ScopeContext.current())
+                    .runAll();
             ScopeContext context = java.util.Objects.requireNonNull(batch.terminalValueOrThrow());
             assertThat(context.get(TENANT)).isEqualTo("A");
             assertThat(context.get(TRACE)).isEqualTo("42");
             assertThat(batch.batchResult().valuesOrThrow()).containsExactly(context, context);
-            assertThat(par.raceK(1, Arrays.asList(1, 2), i -> read(), options.where(TRACE, "race"))
+            assertThat(par.batch(options.where(TRACE, "race"))
+                            .map(Arrays.asList(1, 2), i -> read())
+                            .raceK(1)
                             .winnerValuesOrThrow())
                     .containsExactly("A/race");
-            assertThat(par.map(Collections.singletonList(1), i -> read(), options)
+            assertThat(par.batch(options)
+                            .map(Collections.singletonList(1), i -> read())
+                            .runAll()
                             .valuesOrThrow())
                     .containsExactly("A/42");
         } finally {

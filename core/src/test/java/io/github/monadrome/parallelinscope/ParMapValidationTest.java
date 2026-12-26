@@ -29,7 +29,7 @@ class ParMapValidationTest {
                 ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
             Par par = runtime.par(ParId.of("worker"));
             BatchOptions options = BatchOptions.timeout("batch", Duration.ofSeconds(5));
-            assertThatThrownBy(() -> par.map(input, null, options))
+            assertThatThrownBy(() -> par.batch(options).map(input, null).runAll())
                     .isInstanceOf(NullPointerException.class)
                     .hasMessage("function cannot be null");
         } finally {
@@ -44,7 +44,9 @@ class ParMapValidationTest {
         try (ParRuntime runtime =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build()) {
             Par par = runtime.par(ParId.of("worker"));
-            assertThatThrownBy(() -> par.map(input, value -> value, BatchOptions.inheritTimeout("batch")))
+            assertThatThrownBy(() -> par.batchInheriting("batch")
+                            .map(input, value -> value)
+                            .runAll())
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("no enclosing deadline to inherit; call timeout(Duration)");
         } finally {
