@@ -233,11 +233,22 @@ class ScopeContextTest {
         try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build()) {
             GroupStart start = runtime.group("orders", LIMIT);
             List<WeakReference<Object>> inputs = runWithDistinctInputs(start, runtime.par(POOL));
-            Awaitility.await().atMost(LIMIT).untilAsserted(() -> {
-                System.gc();
-                assertThat(inputs).extracting(WeakReference::get).containsOnlyNulls();
-            });
-            Reference.reachabilityFence(start);
+            WeakReference<Object> control = new WeakReference<>(new Object());
+            try {
+                Awaitility.await().atMost(LIMIT).untilAsserted(() -> {
+                    System.gc();
+                    if (control.get() != null) {
+                        // Some VMs ignore explicit GC. Encourage a young collection with short-lived arrays.
+                        for (int i = 0; i < 32; i++) {
+                            Reference.reachabilityFence(new byte[256 * 1024]);
+                        }
+                    }
+                    assertThat(control.get()).as("unbound collection control").isNull();
+                    assertThat(inputs).extracting(WeakReference::get).containsOnlyNulls();
+                });
+            } finally {
+                Reference.reachabilityFence(start);
+            }
         } finally {
             direct.shutdownNow();
         }
