@@ -24,7 +24,8 @@ CI 传入本次构建的版本。运行时由 `slf4j-simple` 打印诊断日志�
 ## 按问题找测试
 
 用 `mvn -f demo/pom.xml -Dtest=ScopeLocalOrderTest test` 运行[订单示例](src/test/java/demo/article/ScopeLocalOrderTest.java)。
-计价成员指定的币种传给嵌套批次，审计只拿链路号，汇合仍使用组的币种。
+嵌套批次用人民币计价，订单仍用美元。审计只选链路号，统计只排除租户，归档保留请求快照。
+比较三行输出，能看到统计和归档都读到了美元，但链路号分别是 `r42` 和 `incoming`。
 
 [场景索引](docs/zh-CN/articles/scenarios.md)涵盖批量调用、取消、上下文、线程池、队列和监控。
 例如，运行 `mvn -f demo/pom.xml -Dtest=G5_BatchHttpCallsTest test` 比较下游请求失败后的两种处理方式。
