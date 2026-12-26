@@ -177,11 +177,13 @@ public class RuntimeBenchmark {
 
     private static TaskBatchResult<Integer> nested(Par parent, Par child) {
         return parent.batch(PARENT)
-                .map(ONE, value -> child.batch(NESTED)
-                        .map(ONE, Function.identity())
-                        .runAll()
-                        .valuesOrThrow()
-                        .get(0))
+                .map(
+                        ONE,
+                        value -> child.batch(NESTED)
+                                .map(ONE, Function.identity())
+                                .runAll()
+                                .valuesOrThrow()
+                                .get(0))
                 .runAll()
                 .orThrow();
     }
@@ -189,11 +191,13 @@ public class RuntimeBenchmark {
     @Benchmark
     public TaskBatchResult<Integer> nestedGroup() {
         return outer.batch(PARENT)
-                .map(ONE, value -> runtime.groupInheriting("nested")
-                        .par(CHILD, inner, CHILD_BUDGET, () -> value)
-                        .runAll()
-                        .valuesOrThrow()
-                        .valueOf(CHILD))
+                .map(
+                        ONE,
+                        value -> runtime.groupInheriting("nested")
+                                .par(CHILD, inner, CHILD_BUDGET, () -> value)
+                                .runAll()
+                                .valuesOrThrow()
+                                .valueOf(CHILD))
                 .runAll()
                 .orThrow();
     }
