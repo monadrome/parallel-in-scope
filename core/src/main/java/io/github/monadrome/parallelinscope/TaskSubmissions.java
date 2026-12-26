@@ -25,6 +25,12 @@ final class TaskSubmissions {
         return new CapturedTask<>(new ScopedCallable<>(taskContext, callable));
     }
 
+    /** Installs resolved application inputs only around code that passes the entry checkpoint. */
+    static <V> ExecutionPhaseHintFuture<V> prepare(
+            TaskExecutionContext taskContext, ScopeContext inputs, Callable<V> callable) {
+        return prepare(taskContext, taskContext.bind(inputs, callable));
+    }
+
     /**
      * Prepares one scoped task as an {@link ExecutionPhaseHintFuture}. The returned future is not
      * running yet; the caller decides when and where to submit it. Its {@link TaskObservation} is

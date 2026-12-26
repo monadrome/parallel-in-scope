@@ -11,7 +11,7 @@
 | 执行返回类型不同的操作 | [`ParRuntime.group`](#task-group)或[收养已有的 future](#adopted-futures) |
 | 处理超时 | [读取结果](#task-future-attribution) → [确认退出](#cleanup) → [编写测试](testing/testing-your-code.md) |
 | 管理服务的线程池 | [用 `ParRuntime` 注册线程池](#build-the-execution-topology) → [安全停机](#shutdown) |
-| 与其他库配合使用 | [MDC](#mdc) · [集成配方](recipes.md) |
+| 与其他库配合使用 | [作用域输入](#scope-inputs) · [MDC](#mdc) · [集成配方](recipes.md) |
 
 ## 5 分钟快速上手 <a id="quickstart"></a>
 
@@ -280,6 +280,34 @@ TaskBatchResult<Report> reports = cpuPar.map(customers, customer -> {
 ## 通用阻塞队列
 
 `DrainingBlockingQueue` 和 `ResizableBlockingQueue` 由独立依赖 [blocking-queues](https://github.com/monadrome/blocking-queues) 提供。
+
+## 给作用域绑定输入 <a id="scope-inputs"></a>
+
+从 0.7.0-SNAPSHOT 起，用同一个键声明和读取输入。下例的所有窗口共享一个租户。
+`raceK` 和 `mapAndCombine` 的汇合也能读取批次绑定。
+
+```java
+static final ScopeLocal<String> TENANT = ScopeLocal.create();
+static final ScopeLocal<String> TRACE = ScopeLocal.create();
+
+TaskBatchResult<String> load(Par par, List<String> ids, String tenant) {
+    return par.map(ids, id -> TENANT.get() + "/" + id,
+            BatchOptions.timeout("accounts", Duration.ofSeconds(3))
+                    .where(TENANT, tenant).parallelism(8));
+}
+```
+
+嵌套提交会在接纳时继承当前任务的输入，即使指定了独立超时。按声明顺序处理，
+`where` 覆盖单个键，`context` 替换此前所有绑定，包括刚刚设置的值。
+传入 `ScopeContext.empty()` 可以清空继承的业务输入。
+
+`ScopeContext.current()` 返回当前任务的绑定，在任务外返回空环境。
+`TENANT.bound()` 检查是否有绑定。未绑定时 `get()` 抛出 `NoSuchElementException`，
+`orElse("guest")` 返回备用值且不建立绑定。键、值和备用值都不能为 null。
+快照的 `with`、`without` 和 `select` 会派生新环境，原有绑定保持不变。
+
+值按引用共享。任务即使被取消，也要等实际使用者退出后再释放资源。
+绑定不影响截止时间、取消或 TTL，外部执行器不会自动捕获它们。避免缓存持有请求值的选项和快照。
 
 ## Java 应用集成 <a id="integration-recipes"></a>
 

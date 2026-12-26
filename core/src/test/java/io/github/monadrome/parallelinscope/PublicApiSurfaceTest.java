@@ -45,6 +45,8 @@ class PublicApiSurfaceTest {
             BASE_PACKAGE + ".ParRuntimeStats$TaskTimings",
             BASE_PACKAGE + ".ParRuntimeStats$Timer",
             BASE_PACKAGE + ".ParRuntimeStats$Timings",
+            BASE_PACKAGE + ".ScopeContext",
+            BASE_PACKAGE + ".ScopeLocal",
             BASE_PACKAGE + ".ScopeTermination",
             BASE_PACKAGE + ".ScopeTermination$Kind",
             BASE_PACKAGE + ".LeanCancellationException",
