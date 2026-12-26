@@ -279,6 +279,41 @@ class TaskBatchObservationBarrierTest {
         }
     }
 
+    /** A broken snapshot must not lose a cleanup timeout or leak bindings. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFreezingErrorRevokesInputsAndRetainsTheWaitOutcome(boolean missingTerminal) {
+        BindingLifetime owner = new BindingLifetime();
+        TaskObservation<Integer> broken = TaskObservation.of(
+                () -> {
+                    throw new IllegalStateException("snapshot unavailable");
+                },
+                Futures.immediateVoidFuture());
+        TaskBatch<Integer> batch = PreparedStates.observedBatch(broken, Duration.ZERO, owner);
+        SettableFuture<Void> publication = SettableFuture.create();
+        if (!missingTerminal) {
+            publication.set(null);
+        }
+        Task<Integer> terminal = (Task<Integer>)
+                batch(publication, Duration.ZERO, snapshot()).results().get(0);
+        List<Boolean> revoked = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                .announcements(message -> revoked.add(owner.closed()))
+                .build()) {
+            assertThatThrownBy(() -> batch.combinedExit(terminal).finish(runtime, null))
+                    .isInstanceOf(AssertionError.class)
+                    .hasRootCauseMessage("snapshot unavailable");
+            assertThat(owner.closed()).isTrue();
+            if (missingTerminal) {
+                assertThat(revoked).containsExactly(true);
+            } else {
+                assertThat(revoked).isEmpty();
+            }
+        } finally {
+            publication.set(null);
+        }
+    }
+
     /** Observation construction failures remain visible even when the barrier was already terminal. */
     @Test
     void failedObservationsStillFailFreezing() {

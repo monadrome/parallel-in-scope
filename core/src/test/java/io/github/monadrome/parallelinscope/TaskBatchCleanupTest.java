@@ -3,8 +3,10 @@ package io.github.monadrome.parallelinscope;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.google.common.util.concurrent.Futures;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -23,6 +25,20 @@ import org.junit.jupiter.api.Test;
  */
 class TaskBatchCleanupTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
+
+    /** The aggregate can fail even though the token attributes the element to cancellation. */
+    @Test
+    void aCancellationAttributedFailureKeepsTheAggregateCause() {
+        InterruptedException cause = new InterruptedException("cancelled");
+        CancellationToken token = CancellationToken.create();
+        token.cancel();
+        TaskBatch<Integer> batch =
+                PreparedStates.batchOver(token, Collections.singletonList(Futures.immediateFailedFuture(cause)));
+        assertThat(batch.results().get(0).failure()).isNull();
+        assertThatThrownBy(batch::valuesOrThrow)
+                .isInstanceOf(ExecutionException.class)
+                .hasCause(cause);
+    }
 
     @Test
     void closingABatchCancelsItsTokenSoParkedExecutionsExit() throws Exception {
