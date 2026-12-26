@@ -63,6 +63,19 @@ public final class TaskOptions {
     }
 
     /**
+     * Removes one application input for this member or terminal combine only.
+     * An earlier override and the group's value are both excluded at admission.
+     * See {@link ScopeStart#without} for ordering.
+     *
+     * @param key the input to remove
+     * @return a copy with the narrowed input declaration
+     * @throws NullPointerException if the key is null
+     */
+    public TaskOptions without(ScopeLocal<?> key) {
+        return new TaskOptions(timeout, bindings.without(key));
+    }
+
+    /**
      * Returns new options replacing inherited and earlier application bindings with
      * {@code context} for this member or terminal combine only. Later {@link #where} calls apply on top.
      * Deadlines, cancellation and TTL propagation are unchanged.

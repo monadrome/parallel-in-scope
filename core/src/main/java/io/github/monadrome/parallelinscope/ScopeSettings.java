@@ -49,6 +49,10 @@ final class ScopeSettings {
         return withBindings(bindings.where(key, value));
     }
 
+    ScopeSettings without(ScopeLocal<?> key) {
+        return withBindings(bindings.without(key));
+    }
+
     ScopeSettings context(ScopeContext context) {
         return withBindings(ScopeBindings.replace(context));
     }

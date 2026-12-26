@@ -312,6 +312,12 @@ final class GroupDraft {
 
         @Override
         @CanIgnoreReturnValue
+        public Start without(ScopeLocal<?> key) {
+            return update(currentSettings().without(key));
+        }
+
+        @Override
+        @CanIgnoreReturnValue
         public Start context(ScopeContext context) {
             return update(currentSettings().context(context));
         }

@@ -133,24 +133,37 @@ read does not bind. Null keys, values, projection arrays and fallbacks are rejec
 MUST select only existing bindings from the supplied context, ignore duplicates and absent keys,
 and drop references to excluded entries. It cannot sever references inside values.
 
-**A snapshot selects values now. A declaration selects keys for admission.**
-On a start stage, `TaskOptions` or `BatchOptions`, `selectInputs(keys)` MUST be equivalent to
-projecting the inputs declared so far with `ScopeContext.select(keys)` once the parent is
-known. Copy and validate the keys at declaration. Do not retain the caller's array, a parent
-snapshot or discarded bindings. Repeated selections intersect the inherited keys. Each also
-filters earlier explicit values. A later `where` may add a key, and `context` replaces both
-parts. An empty selection keeps no inputs. Example for a parent with `tenant` and `trace`:
+**A snapshot filters values now. A declaration filters inputs at admission.**
+On a start stage, `TaskOptions` or `BatchOptions`, apply each operation in declaration
+order to the inputs that would otherwise be visible at admission.
+
+| Operation | Effect |
+|---|---|
+| `where(key, value)` | Bind or replace this key, including one previously removed. |
+| `without(key)` | Remove the key exactly as `ScopeContext.without(key)` would. An overridden parent value MUST NOT reappear. Other keys, even ones unknown at declaration, keep their previous inheritance rules. |
+| `selectInputs(keys)` | Keep only the listed inputs as with `ScopeContext.select(keys)`. No keys means no inputs. |
+| `context(snapshot)` | Replace all previous bindings and inheritance rules with the supplied snapshot. |
+
+Validate keys and copy the selection array at declaration. Neither filtering operation can
+bring a key back. Each MUST drop excluded explicit values, leave other declarations intact
+and preserve the original options. For a parent with tenant A, trace T and currency USD,
+the following declarations give different results.
 
 | Declarations in order | Visible inputs |
 |---|---|
-| `where(tenant, "A").selectInputs(trace)` | Parent trace only |
-| `selectInputs(trace).selectInputs(tenant, trace)` | Parent trace only |
-| `selectInputs(trace).where(tenant, "B")` | Parent trace and tenant B |
+| `where(tenant, "B").without(tenant)` | Trace T and currency USD |
+| `without(tenant).selectInputs(tenant, trace)` | Trace T |
+| `selectInputs(trace).selectInputs(tenant, trace)` | Trace T |
+| `without(tenant).where(tenant, "B")` | Tenant B, trace T and currency USD |
 | `context(snapshot.select(trace))` | Snapshot trace only, even if the parent later overrides it |
 
-Keep one optional set of inherited keys and one immutable set of explicit bindings. Resolving
-an arbitrary user function here could run application code before cancellation is bound. A
-chain of functions could also retain discarded request values. Key selection needs neither.
+A declaration stores explicit values and a set of exceptions to a default inheritance rule.
+Initially every key is inherited, so omissions are exceptions. Once a selection limits
+inheritance, only the remaining keys can come from the parent. This finite representation
+avoids capturing the parent early or keeping a chain of superseded values. Resolve surviving
+parent entries and explicit overrides into one immutable map. The resolver MUST NOT invoke
+application code, including equality or hashing on input values. A predicate supplied by a
+caller could run before cancellation is bound.
 
 At batch `runAll` or `raceK`, resolve inputs once against the task enclosing admission,
 or empty at the root. Apply `BatchOptions` and then any

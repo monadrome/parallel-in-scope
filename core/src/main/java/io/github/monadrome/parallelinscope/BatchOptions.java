@@ -139,6 +139,19 @@ public final class BatchOptions {
     }
 
     /**
+     * Removes one application input for every batch task, including the terminal combine.
+     * An earlier override and the enclosing task's value are both excluded at admission.
+     * See {@link ScopeStart#without} for ordering.
+     *
+     * @param key the input to remove
+     * @return a copy with the narrowed input declaration
+     * @throws NullPointerException if the key is null
+     */
+    public BatchOptions without(ScopeLocal<?> key) {
+        return withSettings(settings.without(key));
+    }
+
+    /**
      * Returns new options replacing inherited and earlier application bindings with
      * {@code context} for all batch tasks, including a terminal combine. Later {@link #where} calls apply on top.
      * Deadlines, cancellation and TTL propagation are unchanged.

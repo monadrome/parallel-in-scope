@@ -72,7 +72,7 @@ The declaration chain (`GroupStart`/`GroupStep`/`CombinedGroupStep`), the value 
 `Par.batch(name, timeout)`, `Par.batchInheriting(name)` and `Par.batch(options)` MUST each
 open a fresh `BatchStart`. The first two use the validation and defaults of
 `BatchOptions.timeout` and `BatchOptions.inheritTimeout`. The third starts with the supplied
-non-null `BatchOptions`. Only the initial stage offers `where`, `context`, `selectInputs`, `parallelism`,
+non-null `BatchOptions`. Only the initial stage offers `where`, `without`, `context`, `selectInputs`, `parallelism`,
 `cancelOn`, `closeGrace` and `joinPolicy`. Each updates the same draft in place by
 applying the corresponding options method in declaration order.
 
@@ -146,7 +146,7 @@ inherit choice) are carried by the `ParRuntime.group(name, timeout)`/
 `ParRuntime.groupInheriting(name)` entries; close grace and request cancellation are carried by
 `GroupStart.closeGrace(Duration)` and `GroupStart.cancelOn(ListenableFuture<?>)` respectively,
 and both must be declared before the first member. Application inputs are also set on
-`GroupStart`. Both option types accept immutable `where`, `context` and `selectInputs` declarations.
+`GroupStart`. Both option types accept immutable `where`, `without`, `context` and `selectInputs` declarations.
 [Input resolution](task-group-lifecycle.md#scope-inputs) determines what each task sees.
 
 **Shared declaration settings.** Both start stages extend `ScopeStart<S>`. Its methods MUST

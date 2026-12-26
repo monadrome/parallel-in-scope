@@ -86,6 +86,11 @@ abstract class BatchDraft<D> {
         }
 
         @Override
+        public Start without(ScopeLocal<?> key) {
+            return update(current().without(key));
+        }
+
+        @Override
         public Start context(ScopeContext context) {
             return update(current().context(context));
         }
