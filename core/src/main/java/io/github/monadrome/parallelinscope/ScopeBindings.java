@@ -14,12 +14,20 @@ final class ScopeBindings {
         this.bindings = bindings;
     }
 
-    /** Discards any earlier declarations and bypasses parent lookup on resolution. */
+    /**
+     * Discards any earlier declarations and bypasses parent lookup on resolution.
+     *
+     * @throws NullPointerException if the context is null
+     */
     static ScopeBindings replace(ScopeContext context) {
         return new ScopeBindings(false, checkNotNull(context, "context cannot be null"));
     }
 
-    /** A later declaration of the same key wins, whether or not there is a parent. */
+    /**
+     * A later declaration of the same key wins, whether or not there is a parent.
+     *
+     * @throws NullPointerException if the key or value is null
+     */
     <T> ScopeBindings where(ScopeLocal<T> key, T value) {
         return new ScopeBindings(inherit, bindings.with(key, value));
     }

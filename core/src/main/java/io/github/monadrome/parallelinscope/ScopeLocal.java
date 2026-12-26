@@ -45,7 +45,7 @@ public final class ScopeLocal<T> {
      */
     public T orElse(T fallback) {
         checkNotNull(fallback, "fallback cannot be null");
-        ScopeContext context = ScopeContext.current();
-        return context.contains(this) ? context.get(this) : fallback;
+        T value = ScopeContext.current().find(this);
+        return value != null ? value : fallback;
     }
 }
