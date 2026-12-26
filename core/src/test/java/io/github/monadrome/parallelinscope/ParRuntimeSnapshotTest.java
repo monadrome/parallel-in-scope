@@ -60,19 +60,20 @@ class ParRuntimeSnapshotTest {
             CountDownLatch started = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
             Thread caller = new Thread(
-                    () -> runtime.par(ParId.of("worker"))
-                            .map(
-                                    Arrays.asList(1),
-                                    value -> {
-                                        started.countDown();
-                                        try {
-                                            release.await(30, TimeUnit.SECONDS);
-                                        } catch (InterruptedException e) {
-                                            Thread.currentThread().interrupt();
-                                        }
-                                        return value;
-                                    },
-                                    BatchOptions.timeout("blocked", Duration.ofSeconds(30))),
+                    () -> {
+                        TaskBatchResult<?> unused = runtime.par(ParId.of("worker"))
+                                .batch("blocked", Duration.ofSeconds(30))
+                                .map(Arrays.asList(1), value -> {
+                                    started.countDown();
+                                    try {
+                                        release.await(30, TimeUnit.SECONDS);
+                                    } catch (InterruptedException e) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    return value;
+                                })
+                                .runAll();
+                    },
                     "snapshot-caller");
             caller.setDaemon(true);
             caller.start();
@@ -108,19 +109,20 @@ class ParRuntimeSnapshotTest {
             CountDownLatch started = new CountDownLatch(3);
             CountDownLatch release = new CountDownLatch(1);
             Thread caller = new Thread(
-                    () -> runtime.par(ParId.of("worker"))
-                            .map(
-                                    Arrays.asList(1, 2, 3),
-                                    value -> {
-                                        started.countDown();
-                                        try {
-                                            release.await(30, TimeUnit.SECONDS);
-                                        } catch (InterruptedException e) {
-                                            Thread.currentThread().interrupt();
-                                        }
-                                        return value;
-                                    },
-                                    BatchOptions.timeout("multi-execution", Duration.ofSeconds(30))),
+                    () -> {
+                        TaskBatchResult<?> unused = runtime.par(ParId.of("worker"))
+                                .batch("multi-execution", Duration.ofSeconds(30))
+                                .map(Arrays.asList(1, 2, 3), value -> {
+                                    started.countDown();
+                                    try {
+                                        release.await(30, TimeUnit.SECONDS);
+                                    } catch (InterruptedException e) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    return value;
+                                })
+                                .runAll();
+                    },
                     "snapshot-multi-execution-caller");
             caller.setDaemon(true);
             caller.start();

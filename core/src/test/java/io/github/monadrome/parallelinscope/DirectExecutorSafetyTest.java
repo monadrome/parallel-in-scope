@@ -92,17 +92,16 @@ class DirectExecutorSafetyTest {
                                 TaskExecutionContext before = TaskExecutionContext.current();
                                 assertThat(before).isNotNull();
                                 runtime.par(ParId.of("d"))
-                                        .map(
-                                                Arrays.asList(9),
-                                                j -> {
-                                                    TaskExecutionContext current = java.util.Objects.requireNonNull(
-                                                            TaskExecutionContext.current());
-                                                    innerSaw.set(current.multiTaskContext()
-                                                            .name());
-                                                    assertThat(current).isNotSameAs(before);
-                                                    return "inner";
-                                                },
-                                                BatchOptions.inheritTimeout("inner"))
+                                        .batchInheriting("inner")
+                                        .map(Arrays.asList(9), j -> {
+                                            TaskExecutionContext current =
+                                                    java.util.Objects.requireNonNull(TaskExecutionContext.current());
+                                            innerSaw.set(
+                                                    current.multiTaskContext().name());
+                                            assertThat(current).isNotSameAs(before);
+                                            return "inner";
+                                        })
+                                        .runAll()
                                         .orThrow();
                                 assertThat(TaskExecutionContext.current()).isSameAs(before);
                                 return "outer" + i;

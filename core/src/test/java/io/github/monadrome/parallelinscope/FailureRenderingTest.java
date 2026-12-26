@@ -47,12 +47,11 @@ class FailureRenderingTest {
     }
 
     private TaskBatchResult<Integer> failedBatch(RuntimeException problem) {
-        return par.map(
-                Collections.singletonList(1),
-                value -> {
+        return par.batch("prices", TIMEOUT)
+                .<Integer, Integer>map(Collections.singletonList(1), value -> {
                     throw problem;
-                },
-                BatchOptions.timeout("prices", TIMEOUT));
+                })
+                .runAll();
     }
 
     @Test
@@ -96,14 +95,13 @@ class FailureRenderingTest {
                 throw new AssertionError("cannot render");
             }
         };
-        BatchCombinedResult<Integer, Integer> batch = par.mapAndCombine(
-                Collections.singletonList(1),
-                value -> {
+        BatchCombinedResult<Integer, Integer> batch = par.batch("prices", TIMEOUT)
+                .joinPolicy(JoinPolicy.FAIL_FAST)
+                .<Integer, Integer>map(Collections.singletonList(1), value -> {
                     throw original;
-                },
-                BatchOptions.timeout("prices", TIMEOUT).joinPolicy(JoinPolicy.FAIL_FAST),
-                par,
-                values -> 42);
+                })
+                .combine(par, values -> 42)
+                .runAll();
         assertThatThrownBy(batch::terminalValueOrThrow).isSameAs(original);
         // A second job on the single worker runs only after completion listeners finish.
         executor.submit(() -> {}).get(2, TimeUnit.SECONDS);
@@ -119,28 +117,29 @@ class FailureRenderingTest {
             }
         };
         CountDownLatch pending = new CountDownLatch(1);
-        BatchCombinedResult<Integer, Integer> batch = par.mapAndCombine(
-                Arrays.asList(1, 2),
-                value -> {
+        BatchCombinedResult<Integer, Integer> batch = par.batch("prices", TIMEOUT)
+                .joinPolicy(JoinPolicy.AWAIT_ALL)
+                .map(Arrays.asList(1, 2), value -> {
                     if (value == 1) {
                         throw original;
                     }
                     Checkpoints.checkAwait(pending);
                     return value;
-                },
-                BatchOptions.timeout("prices", TIMEOUT).joinPolicy(JoinPolicy.AWAIT_ALL),
-                par,
-                values -> 42);
+                })
+                .combine(par, values -> 42)
+                .runAll();
         assertThatThrownBy(batch::terminalValueOrThrow).isSameAs(original);
         assertThat(batch.terminalResult().termination().kind()).isEqualTo(TaskTermination.Kind.CANCELLED);
     }
 
     @Test
     void combineFailureIsPreserved() {
-        BatchCombinedResult<Integer, Integer> batch = par.mapAndCombine(
-                Collections.singletonList(1), value -> value, BatchOptions.timeout("prices", TIMEOUT), par, values -> {
+        BatchCombinedResult<Integer, Integer> batch = par.batch("prices", TIMEOUT)
+                .map(Collections.singletonList(1), value -> value)
+                .<Integer>combine(par, values -> {
                     throw failure;
-                });
+                })
+                .runAll();
         assertThatThrownBy(batch::terminalValueOrThrow).isSameAs(failure);
         TaskGroupResult<Integer> group = runtime.group("prices", TIMEOUT)
                 .par(PRICE, par, () -> 1)

@@ -92,9 +92,9 @@ class LateFailureLoggingTest {
 
     @Test
     void checkpointAcknowledgementAfterCancellationIsNotAWarning() throws Exception {
-        TaskBatchResult<Integer> batch = par.map(
-                Collections.singletonList(1),
-                i -> {
+        TaskBatchResult<Integer> batch = par.batch("loop", Duration.ofMillis(100))
+                .closeGrace(Duration.ofSeconds(2))
+                .map(Collections.singletonList(1), i -> {
                     // The kernel interrupts only after the future settled as cancelled, and the
                     // token committed TIMEOUT before cascading to the future.
                     while (!Thread.currentThread().isInterrupted()) {
@@ -102,8 +102,8 @@ class LateFailureLoggingTest {
                     }
                     Checkpoints.checkpoint();
                     return i;
-                },
-                BatchOptions.timeout("loop", Duration.ofMillis(100)).closeGrace(Duration.ofSeconds(2)));
+                })
+                .runAll();
 
         TerminationAssertions.assertCancelled(
                 batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
@@ -120,19 +120,18 @@ class LateFailureLoggingTest {
             disconnect.set(null);
             cancelled.countDown();
         }));
-        TaskBatchResult<Integer> batch = par.map(
-                Collections.singletonList(1),
-                i -> {
+        TaskBatchResult<Integer> batch = par.batch("take", Duration.ofSeconds(5))
+                .cancelOn(disconnect)
+                .closeGrace(Duration.ofSeconds(2))
+                .map(Collections.singletonList(1), i -> {
                     try {
                         return Checkpoints.checkTake(empty);
                     } finally {
                         // The wait hook can interrupt before the cancellation reaches the future.
                         Verify.verify(Uninterruptibles.awaitUninterruptibly(cancelled, 5, TimeUnit.SECONDS));
                     }
-                },
-                BatchOptions.timeout("take", Duration.ofSeconds(5))
-                        .cancelOn(disconnect)
-                        .closeGrace(Duration.ofSeconds(2)));
+                })
+                .runAll();
 
         TerminationAssertions.assertScopeCancelled(batch.termination(), CancellationReason.Kind.CANCELLED_BY_CALLER);
         LogRecord record = singleRecord();
@@ -178,17 +177,17 @@ class LateFailureLoggingTest {
     @Test
     void aBusinessFailureAfterAnAdapterWithoutAnAbortStaysAWarning() throws Exception {
         IllegalStateException business = new IllegalStateException("business failure");
-        TaskBatchResult<Integer> batch = par.map(
-                Collections.singletonList(1),
-                i -> {
+        TaskBatchResult<Integer> batch = par.batch("plain", Duration.ofMillis(100))
+                .closeGrace(Duration.ofSeconds(2))
+                .<Integer, Integer>map(Collections.singletonList(1), i -> {
                     // Uses an adapter (creating the execution's hooks) but registers no abort.
                     Checkpoints.checkSleep(Duration.ofMillis(1));
                     while (!Thread.currentThread().isInterrupted()) {
                         Thread.onSpinWait();
                     }
                     throw business;
-                },
-                BatchOptions.timeout("plain", Duration.ofMillis(100)).closeGrace(Duration.ofSeconds(2)));
+                })
+                .runAll();
 
         TerminationAssertions.assertCancelled(
                 batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
@@ -200,10 +199,10 @@ class LateFailureLoggingTest {
     @Test
     void blockingAdapterReachingTheDeadlineItselfIsNotAWarning() throws Exception {
         ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<>(1);
-        TaskBatchResult<Integer> batch = par.map(
-                Collections.singletonList(1),
-                i -> Checkpoints.checkTake(empty),
-                BatchOptions.timeout("take", Duration.ofMillis(100)).closeGrace(Duration.ofSeconds(2)));
+        TaskBatchResult<Integer> batch = par.batch("take", Duration.ofMillis(100))
+                .closeGrace(Duration.ofSeconds(2))
+                .map(Collections.singletonList(1), i -> Checkpoints.checkTake(empty))
+                .runAll();
 
         TerminationAssertions.assertCancelled(
                 batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
@@ -259,17 +258,16 @@ class LateFailureLoggingTest {
     void blockingAdapterInterruptedUnderAnUncommittedTokenIsAUserFailure() throws Exception {
         ArrayBlockingQueue<Integer> empty = new ArrayBlockingQueue<>(1);
         AtomicReference<Boolean> flagRestored = new AtomicReference<>();
-        TaskBatchResult<Integer> batch = par.map(
-                Collections.singletonList(1),
-                i -> {
+        TaskBatchResult<Integer> batch = par.batch("foreign-interrupt", Duration.ofSeconds(5))
+                .map(Collections.singletonList(1), i -> {
                     Thread.currentThread().interrupt();
                     try {
                         return Checkpoints.checkTake(empty);
                     } finally {
                         flagRestored.set(Thread.currentThread().isInterrupted());
                     }
-                },
-                BatchOptions.timeout("foreign-interrupt", Duration.ofSeconds(5)));
+                })
+                .runAll();
 
         ImmediateResult<Integer> element = batch.results().get(0);
         TerminationAssertions.assertUserFailure(element.termination());

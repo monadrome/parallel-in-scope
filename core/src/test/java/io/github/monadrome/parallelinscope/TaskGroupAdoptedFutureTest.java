@@ -995,14 +995,15 @@ class TaskGroupAdoptedFutureTest {
         TaskKey<String> loaded = TaskKey.named("loaded");
 
         List<String> values = io(runtime)
+                .batch("outer", TIMEOUT)
                 .map(
                         Collections.singletonList("outer"),
                         value -> runtime.groupInheriting("inner")
                                 .adopt(loaded, io(runtime), listening.submit(() -> value))
                                 .runAll()
                                 .valuesOrThrow()
-                                .valueOf(loaded),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .valueOf(loaded))
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(values).containsExactly("outer");
@@ -1024,14 +1025,15 @@ class TaskGroupAdoptedFutureTest {
         ParRuntime runtime = runtime(pool(2));
         TaskKey<String> key = TaskKey.named("loaded");
         List<String> values = io(runtime)
+                .batch("outer", TIMEOUT)
                 .map(
                         Collections.singletonList("outer"),
                         value -> runtime.groupInheriting("inner")
                                 .adopt(key, io(runtime), Futures.immediateFuture(value))
                                 .runAll()
                                 .valuesOrThrow()
-                                .valueOf(key),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .valueOf(key))
+                .runAll()
                 .valuesOrThrow();
         assertThat(values).containsExactly("outer");
         assertThat(runtime.executorDependencyReport().dependencies())
@@ -1050,14 +1052,15 @@ class TaskGroupAdoptedFutureTest {
         TaskKey<String> loaded = TaskKey.named("loaded");
 
         io(runtime)
+                .batch("outer", TIMEOUT)
                 .map(
                         Collections.singletonList("outer"),
                         value -> runtime.groupInheriting("inner")
                                 .adopt(loaded, listening.submit(() -> value))
                                 .runAll()
                                 .valuesOrThrow()
-                                .valueOf(loaded),
-                        BatchOptions.timeout("outer", TIMEOUT))
+                                .valueOf(loaded))
+                .runAll()
                 .valuesOrThrow();
 
         assertThat(runtime.executorDependencyReport().dependencies()).isEmpty();
@@ -1073,17 +1076,16 @@ class TaskGroupAdoptedFutureTest {
         TaskKey<String> loaded = TaskKey.named("loaded");
 
         TaskBatchResult<ScopeTermination> outer = io(runtime)
-                .map(
-                        Collections.singletonList("outer"),
-                        value -> {
-                            ListenableFuture<String> source = listening.submit(() -> value);
-                            queued.set(source);
-                            return runtime.group("inner", Duration.ofMillis(400))
-                                    .adopt(loaded, io(runtime), source)
-                                    .runAll()
-                                    .termination();
-                        },
-                        BatchOptions.timeout("outer", TIMEOUT));
+                .batch("outer", TIMEOUT)
+                .map(Collections.singletonList("outer"), value -> {
+                    ListenableFuture<String> source = listening.submit(() -> value);
+                    queued.set(source);
+                    return runtime.group("inner", Duration.ofMillis(400))
+                            .adopt(loaded, io(runtime), source)
+                            .runAll()
+                            .termination();
+                })
+                .runAll();
 
         assertThat(outer.valuesOrThrow())
                 .allSatisfy(scope ->

@@ -52,18 +52,17 @@ class ParentChildResultRetentionTest {
         List<WeakReference<byte[]>> references = Collections.synchronizedList(new ArrayList<>());
         Thread caller = new Thread(() -> {
             try {
-                runtime.par(ParId.of("parent"))
-                        .map(
-                                Collections.singletonList(1),
-                                ignored -> {
-                                    for (int i = 0; i < CHILDREN; i++) {
-                                        references.add(new WeakReference<>(childPage(runtime.par(ParId.of("child")))));
-                                    }
-                                    prepared.countDown();
-                                    Uninterruptibles.awaitUninterruptibly(release);
-                                    return 1;
-                                },
-                                BatchOptions.timeout("parent", Duration.ofSeconds(30)));
+                TaskBatchResult<?> unused = runtime.par(ParId.of("parent"))
+                        .batch("parent", Duration.ofSeconds(30))
+                        .map(Collections.singletonList(1), ignored -> {
+                            for (int i = 0; i < CHILDREN; i++) {
+                                references.add(new WeakReference<>(childPage(runtime.par(ParId.of("child")))));
+                            }
+                            prepared.countDown();
+                            Uninterruptibles.awaitUninterruptibly(release);
+                            return 1;
+                        })
+                        .runAll();
             } finally {
                 prepared.countDown();
             }
@@ -109,32 +108,32 @@ class ParentChildResultRetentionTest {
         AtomicBoolean childInterrupted = new AtomicBoolean();
         CountDownLatch childEntered = new CountDownLatch(1);
         CountDownLatch releaseChild = new CountDownLatch(1);
-        Thread caller = new Thread(() -> runtime.par(ParId.of("parent"))
-                .map(
-                        Collections.singletonList(1),
-                        ignored -> {
-                            parentToken.set(java.util.Objects.requireNonNull(TaskExecutionContext.current())
-                                    .multiTaskContext()
-                                    .cancellationToken());
-                            childReport.set(runtime.par(ParId.of("child"))
-                                    .map(
-                                            Collections.singletonList(1),
-                                            value -> {
-                                                childEntered.countDown();
-                                                try {
-                                                    releaseChild.await();
-                                                    return value;
-                                                } catch (InterruptedException interrupted) {
-                                                    childInterrupted.set(true);
-                                                    Thread.currentThread().interrupt();
-                                                    return value;
-                                                }
-                                            },
-                                            BatchOptions.timeout("child", Duration.ofSeconds(30)))
-                                    .reportString());
-                            return 1;
-                        },
-                        BatchOptions.timeout("parent", Duration.ofSeconds(30))));
+        Thread caller = new Thread(() -> {
+            TaskBatchResult<?> unused = runtime.par(ParId.of("parent"))
+                    .batch("parent", Duration.ofSeconds(30))
+                    .map(Collections.singletonList(1), ignored -> {
+                        parentToken.set(java.util.Objects.requireNonNull(TaskExecutionContext.current())
+                                .multiTaskContext()
+                                .cancellationToken());
+                        childReport.set(runtime.par(ParId.of("child"))
+                                .batch("child", Duration.ofSeconds(30))
+                                .map(Collections.singletonList(1), value -> {
+                                    childEntered.countDown();
+                                    try {
+                                        releaseChild.await();
+                                        return value;
+                                    } catch (InterruptedException interrupted) {
+                                        childInterrupted.set(true);
+                                        Thread.currentThread().interrupt();
+                                        return value;
+                                    }
+                                })
+                                .runAll()
+                                .reportString());
+                        return 1;
+                    })
+                    .runAll();
+        });
         caller.setDaemon(true);
         caller.start();
         try {
@@ -206,13 +205,14 @@ class ParentChildResultRetentionTest {
                                 .multiTaskContext()
                                 .cancellationToken();
                         int listenersBefore = parentCancellationListeners(token);
-                        assertThat(par.map(null, value -> value, BatchOptions.inheritTimeout("null-child"))
+                        assertThat(par.batchInheriting("null-child")
+                                        .map(null, value -> value)
+                                        .runAll()
                                         .valuesOrThrow())
                                 .isEmpty();
-                        assertThat(par.map(
-                                                Collections.emptyList(),
-                                                value -> value,
-                                                BatchOptions.inheritTimeout("empty-child"))
+                        assertThat(par.batchInheriting("empty-child")
+                                        .map(Collections.emptyList(), value -> value)
+                                        .runAll()
                                         .valuesOrThrow())
                                 .isEmpty();
                         assertThat(parentCancellationListeners(token)).isEqualTo(listenersBefore);
@@ -263,10 +263,9 @@ class ParentChildResultRetentionTest {
 
     private static byte[] childPage(Par child) {
         try {
-            return child.map(
-                            Collections.singletonList(1),
-                            value -> new byte[PAYLOAD_BYTES],
-                            BatchOptions.timeout("child", Duration.ofSeconds(10)))
+            return child.batch("child", Duration.ofSeconds(10))
+                    .map(Collections.singletonList(1), value -> new byte[PAYLOAD_BYTES])
+                    .runAll()
                     .valuesOrThrow()
                     .get(0);
         } catch (Exception failure) {

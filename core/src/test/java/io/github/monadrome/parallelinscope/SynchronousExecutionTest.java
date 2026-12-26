@@ -50,8 +50,9 @@ class SynchronousExecutionTest {
 
     @Test
     void batchReturnsImmutableNullableValuesAndFinalObservations() throws Exception {
-        TaskBatchResult<String> batch =
-                par.map(Arrays.asList(1, 2), i -> i == 1 ? "one" : null, BatchOptions.timeout("batch", TIMEOUT));
+        TaskBatchResult<String> batch = par.batch("batch", TIMEOUT)
+                .map(Arrays.asList(1, 2), i -> i == 1 ? "one" : null)
+                .runAll();
         assertThat(batch.valuesOrThrow()).containsExactly("one", null);
         assertThat(batch.orThrow()).isSameAs(batch);
         assertThat(batch.failedTaskResult()).isEmpty();
@@ -68,7 +69,8 @@ class SynchronousExecutionTest {
         assertThat(batch.terminationKindCounts()).containsEntry(TaskTermination.Kind.SUCCESS, 2);
         Thread.currentThread().interrupt();
         try {
-            TaskBatchResult<Integer> empty = par.map(null, i -> 1, BatchOptions.timeout("empty", TIMEOUT));
+            TaskBatchResult<Integer> empty =
+                    par.batch("empty", TIMEOUT).map(null, i -> 1).runAll();
             assertThat(empty.valuesOrThrow()).isEmpty();
             assertThat(empty.executionExitConfirmed()).isTrue();
             assertThat(Thread.currentThread().isInterrupted()).isTrue();
@@ -315,14 +317,13 @@ class SynchronousExecutionTest {
                             .valuesOrThrow()
                             .valueOf(execution));
                 } else {
-                    result.set(par.map(
-                                    Collections.singletonList(1),
-                                    i -> {
-                                        entered.countDown();
-                                        Uninterruptibles.awaitUninterruptibly(release);
-                                        return 42;
-                                    },
-                                    BatchOptions.timeout("wait", TIMEOUT))
+                    result.set(par.batch("wait", TIMEOUT)
+                            .map(Collections.singletonList(1), i -> {
+                                entered.countDown();
+                                Uninterruptibles.awaitUninterruptibly(release);
+                                return 42;
+                            })
+                            .runAll()
                             .valuesOrThrow()
                             .get(0));
                 }
@@ -410,11 +411,10 @@ class SynchronousExecutionTest {
                             .isNotZero();
                     confirmed.set(result.executionExitConfirmed());
                 } else {
-                    TaskBatchResult<Integer> result = par.map(
-                            Collections.singletonList(1),
-                            taskCode,
-                            BatchOptions.timeout("cleanup", Duration.ofMillis(150))
-                                    .closeGrace(Duration.ofSeconds(2)));
+                    TaskBatchResult<Integer> result = par.batch("cleanup", Duration.ofMillis(150))
+                            .closeGrace(Duration.ofSeconds(2))
+                            .map(Collections.singletonList(1), taskCode)
+                            .runAll();
                     TerminationAssertions.assertCancelled(
                             result.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
                     assertThat(Verify.verifyNotNull(result.completions().get(0)).endTimeNanos())
@@ -463,14 +463,14 @@ class SynchronousExecutionTest {
                         })
                         .runAll());
             } else {
-                batch.set(par.map(
-                        Collections.singletonList(1),
-                        i -> {
+                batch.set(par.batch("stuck", Duration.ofMillis(150))
+                        .closeGrace(Duration.ofMillis(10))
+                        .map(Collections.singletonList(1), i -> {
                             entered.countDown();
                             Uninterruptibles.awaitUninterruptibly(release);
                             return 1;
-                        },
-                        BatchOptions.timeout("stuck", Duration.ofMillis(150)).closeGrace(Duration.ofMillis(10))));
+                        })
+                        .runAll());
             }
         });
         caller.start();
@@ -545,9 +545,9 @@ class SynchronousExecutionTest {
     void batchRecordedFailureWinsOverEarlierFailFastVictim() throws Exception {
         CountDownLatch firstStarted = new CountDownLatch(1);
         IllegalStateException original = new IllegalStateException("original failure");
-        TaskBatchResult<Integer> result = par.map(
-                Arrays.asList(0, 1),
-                i -> {
+        TaskBatchResult<Integer> result = par.batch("failure", TIMEOUT)
+                .closeGrace(Duration.ofSeconds(1))
+                .map(Arrays.asList(0, 1), i -> {
                     if (i == 0) {
                         firstStarted.countDown();
                         try {
@@ -559,8 +559,8 @@ class SynchronousExecutionTest {
                     }
                     Uninterruptibles.awaitUninterruptibly(firstStarted);
                     throw original;
-                },
-                BatchOptions.timeout("failure", TIMEOUT).closeGrace(Duration.ofSeconds(1)));
+                })
+                .runAll();
         TerminationAssertions.assertCancelled(
                 result.results().get(0).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
         assertThat(result.results().get(1).throwable()).isSameAs(original);
@@ -619,8 +619,9 @@ class SynchronousExecutionTest {
                 .register(ParId.of("rejected"), rejectingExecutor)
                 .build()) {
             Par rejected = rejecting.par(ParId.of("rejected"));
-            TaskBatchResult<Integer> batch =
-                    rejected.map(Collections.singletonList(1), i -> i, BatchOptions.timeout("rejected", TIMEOUT));
+            TaskBatchResult<Integer> batch = rejected.batch("rejected", TIMEOUT)
+                    .map(Collections.singletonList(1), i -> i)
+                    .runAll();
             TerminationAssertions.assertSubmissionFailure(batch.results().get(0).termination());
             assertThat(Verify.verifyNotNull(batch.results().get(0).throwable()).getCause())
                     .isSameAs(original);
@@ -645,21 +646,21 @@ class SynchronousExecutionTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicReference<TaskBatchResult<Integer>> result = new AtomicReference<>();
-        Thread caller = new Thread(() -> result.set(par.map(
-                Collections.singletonList(1),
-                i -> {
+        Thread caller = new Thread(() -> result.set(par.batch("admitted", TIMEOUT)
+                .map(Collections.singletonList(1), i -> {
                     entered.countDown();
                     Uninterruptibles.awaitUninterruptibly(release);
                     return 7;
-                },
-                BatchOptions.timeout("admitted", TIMEOUT))));
+                })
+                .runAll()));
         caller.start();
         try {
             assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
             assertThat(runtime.inFlight()).isPositive();
             runtime.close();
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
-            assertThatThrownBy(() -> par.map(null, i -> i, BatchOptions.timeout("rejected", TIMEOUT)))
+            assertThatThrownBy(() ->
+                            par.batch("rejected", TIMEOUT).map(null, i -> i).runAll())
                     .isInstanceOf(IllegalStateException.class);
         } finally {
             release.countDown();
@@ -674,20 +675,18 @@ class SynchronousExecutionTest {
         CountDownLatch release = new CountDownLatch(1);
         AtomicReference<TaskBatchResult<Integer>> child = new AtomicReference<>();
         try {
-            TaskBatchResult<Integer> parent = par.map(
-                    Collections.singletonList(1),
-                    i -> {
-                        child.set(par.map(
-                                Collections.singletonList(i),
-                                value -> {
+            TaskBatchResult<Integer> parent = par.batch("parent", TIMEOUT)
+                    .map(Collections.singletonList(1), i -> {
+                        child.set(par.batch("child", Duration.ofMillis(150))
+                                .closeGrace(Duration.ZERO)
+                                .map(Collections.singletonList(i), value -> {
                                     Uninterruptibles.awaitUninterruptibly(release);
                                     return value;
-                                },
-                                BatchOptions.timeout("child", Duration.ofMillis(150))
-                                        .closeGrace(Duration.ZERO)));
+                                })
+                                .runAll());
                         return 1;
-                    },
-                    BatchOptions.timeout("parent", TIMEOUT));
+                    })
+                    .runAll();
             assertThat(parent.executionExitConfirmed()).isTrue();
             assertThat(parent.valuesOrThrow()).containsExactly(1);
             assertThat(Verify.verifyNotNull(child.get()).executionExitConfirmed())

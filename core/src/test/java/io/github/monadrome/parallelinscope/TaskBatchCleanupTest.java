@@ -176,15 +176,13 @@ class TaskBatchCleanupTest {
             // parks: the synchronous mapAndCombine freezes its results with a provably unfinished
             // execution, and the wrapper must report that state rather than a clean confirmation.
             BatchCombinedResult<Integer, Integer> combined = global.par(ParId.of("worker"))
-                    .mapAndCombine(
-                            Arrays.asList(1),
-                            element -> {
-                                started.countDown();
-                                return awaitReleaseIgnoringInterrupt(release, element);
-                            },
-                            BatchOptions.timeout("batch", Duration.ofMillis(300)),
-                            global.par(ParId.of("worker")),
-                            values -> 42);
+                    .batch("batch", Duration.ofMillis(300))
+                    .map(Arrays.asList(1), element -> {
+                        started.countDown();
+                        return awaitReleaseIgnoringInterrupt(release, element);
+                    })
+                    .combine(global.par(ParId.of("worker")), values -> 42)
+                    .runAll();
 
             assertThat(started.getCount()).isZero();
             assertThat(combined.executionExitConfirmed())

@@ -190,22 +190,22 @@ class CancellationHooksTest {
             CountDownLatch blocked = new CountDownLatch(1);
             CountDownLatch released = new CountDownLatch(1);
             TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
-                    .map(
-                            Arrays.asList(0, 1),
-                            i -> {
-                                if (i == 1) {
-                                    Uninterruptibles.awaitUninterruptibly(blocked);
-                                    throw new IllegalStateException("sibling failed");
-                                }
-                                try (Checkpoints.Registration abort = Checkpoints.onCancellation(released::countDown)) {
-                                    blocked.countDown();
-                                    // Ignores interrupts: only the abort can end this wait.
-                                    Uninterruptibles.awaitUninterruptibly(released);
-                                }
-                                Checkpoints.checkpoint();
-                                return i;
-                            },
-                            BatchOptions.timeout("io", Duration.ofSeconds(10)).closeGrace(Duration.ofSeconds(5)));
+                    .batch("io", Duration.ofSeconds(10))
+                    .closeGrace(Duration.ofSeconds(5))
+                    .map(Arrays.asList(0, 1), i -> {
+                        if (i == 1) {
+                            Uninterruptibles.awaitUninterruptibly(blocked);
+                            throw new IllegalStateException("sibling failed");
+                        }
+                        try (Checkpoints.Registration abort = Checkpoints.onCancellation(released::countDown)) {
+                            blocked.countDown();
+                            // Ignores interrupts: only the abort can end this wait.
+                            Uninterruptibles.awaitUninterruptibly(released);
+                        }
+                        Checkpoints.checkpoint();
+                        return i;
+                    })
+                    .runAll();
             TerminationAssertions.assertCancelled(
                     batch.results().get(0).termination(), CancellationReason.Kind.ABORTED_BY_FAIL_FAST);
             assertThat(batch.executionExitConfirmed()).isTrue();
@@ -234,20 +234,19 @@ class CancellationHooksTest {
         try {
             AtomicBoolean aborted = new AtomicBoolean();
             TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
-                    .map(
-                            Collections.singletonList(0),
-                            i -> {
-                                try (Checkpoints.Registration abort =
-                                        Checkpoints.onCancellation(() -> aborted.set(true))) {
-                                    // The abort runs before future cancellation. Wait for the timer thread to
-                                    // finish both steps so the resource failure really is late.
-                                    CompletableFuture.runAsync(() -> clock.advance(timeout), executor)
-                                            .join();
-                                }
-                                // What a client does when its socket is closed under it.
-                                throw new IllegalStateException("stream closed");
-                            },
-                            BatchOptions.timeout("io", timeout).closeGrace(Duration.ofSeconds(5)));
+                    .batch("io", timeout)
+                    .closeGrace(Duration.ofSeconds(5))
+                    .<Integer, Integer>map(Collections.singletonList(0), i -> {
+                        try (Checkpoints.Registration abort = Checkpoints.onCancellation(() -> aborted.set(true))) {
+                            // The abort runs before future cancellation. Wait for the timer thread to
+                            // finish both steps so the resource failure really is late.
+                            CompletableFuture.runAsync(() -> clock.advance(timeout), executor)
+                                    .join();
+                        }
+                        // What a client does when its socket is closed under it.
+                        throw new IllegalStateException("stream closed");
+                    })
+                    .runAll();
             assertThat(aborted).isTrue();
             TerminationAssertions.assertCancelled(
                     batch.results().get(0).termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);
@@ -304,15 +303,15 @@ class CancellationHooksTest {
             canceller.start();
             CountDownLatch released = new CountDownLatch(1);
             TaskBatchResult<Integer> batch = runtime.par(ParId.of("io"))
-                    .map(
-                            Collections.singletonList(0),
-                            i -> {
-                                Checkpoints.onCancellation(released::countDown);
-                                registered.countDown();
-                                Uninterruptibles.awaitUninterruptibly(released);
-                                return 7;
-                            },
-                            BatchOptions.timeout("io", Duration.ofSeconds(10)).cancelOn(disconnect));
+                    .batch("io", Duration.ofSeconds(10))
+                    .cancelOn(disconnect)
+                    .map(Collections.singletonList(0), i -> {
+                        Checkpoints.onCancellation(released::countDown);
+                        registered.countDown();
+                        Uninterruptibles.awaitUninterruptibly(released);
+                        return 7;
+                    })
+                    .runAll();
             canceller.join();
             ImmediateResult<Integer> element = batch.results().get(0);
             TerminationAssertions.assertCancelled(

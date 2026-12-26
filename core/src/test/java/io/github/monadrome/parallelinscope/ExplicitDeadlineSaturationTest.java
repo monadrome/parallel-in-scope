@@ -101,9 +101,8 @@ class ExplicitDeadlineSaturationTest {
         CountDownLatch slowExited = new CountDownLatch(1);
         AtomicReference<Duration> remaining = new AtomicReference<>();
 
-        TaskBatchResult<Integer> batch = par.map(
-                Arrays.asList(1, 2),
-                i -> {
+        TaskBatchResult<Integer> batch = par.batch("astronomic-batch", timeout)
+                .map(Arrays.asList(1, 2), i -> {
                     if (i == 1) {
                         Uninterruptibles.awaitUninterruptibly(slowEntered);
                         throw new IllegalStateException("fail fast");
@@ -113,8 +112,8 @@ class ExplicitDeadlineSaturationTest {
                     Uninterruptibles.sleepUninterruptibly(SLOW_EXIT_MILLIS, TimeUnit.MILLISECONDS);
                     slowExited.countDown();
                     return i;
-                },
-                BatchOptions.timeout("astronomic-batch", timeout));
+                })
+                .runAll();
 
         assertThat(slowExited.getCount()).isZero();
         assertThat(batch.executionExitConfirmed()).isTrue();
@@ -153,9 +152,9 @@ class ExplicitDeadlineSaturationTest {
         CountDownLatch release = new CountDownLatch(1);
 
         try {
-            TaskBatchResult<Integer> batch = par.map(
-                    Arrays.asList(1, 2),
-                    i -> {
+            TaskBatchResult<Integer> batch = par.batch("cancel-only", ChronoUnit.FOREVER.getDuration())
+                    .closeGrace(Duration.ZERO)
+                    .map(Arrays.asList(1, 2), i -> {
                         if (i == 1) {
                             Uninterruptibles.awaitUninterruptibly(slowEntered);
                             throw new IllegalStateException("fail fast");
@@ -163,9 +162,8 @@ class ExplicitDeadlineSaturationTest {
                         slowEntered.countDown();
                         Uninterruptibles.awaitUninterruptibly(release);
                         return i;
-                    },
-                    BatchOptions.timeout("cancel-only", ChronoUnit.FOREVER.getDuration())
-                            .closeGrace(Duration.ZERO));
+                    })
+                    .runAll();
 
             assertThat(batch.executionExitConfirmed()).isFalse();
             assertThat(batch.unexitedExecutions()).containsEntry("cancel-only", 1);
