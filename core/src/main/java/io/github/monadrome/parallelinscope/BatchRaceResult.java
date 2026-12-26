@@ -44,6 +44,11 @@ public final class BatchRaceResult<T> {
         this.winnerIndices = winnerIndices;
     }
 
+    /** Internal cleanup evidence for a result that admission failed to deliver. */
+    TaskBatchResult<T> batchResult() {
+        return elements;
+    }
+
     /** Terminal values or failures of every candidate, in input order. */
     public ImmutableList<ImmediateResult<T>> results() {
         return elements.results();

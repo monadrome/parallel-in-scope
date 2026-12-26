@@ -480,9 +480,9 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /** A discarded terminal result already consumed its cleanup budget and froze these counts. */
-    void warnIfUnfinished(String name, Map<String, Integer> pending) {
-        if (!pending.isEmpty()) {
-            warnIncompleteCleanup(name, pending);
+    void warnIfUnfinished(TaskBatchResult<?> frozen) {
+        if (frozen.cleanupTimedOut()) {
+            warnIncompleteCleanup(frozen.batchName(), frozen.unexitedExecutions());
         }
     }
 

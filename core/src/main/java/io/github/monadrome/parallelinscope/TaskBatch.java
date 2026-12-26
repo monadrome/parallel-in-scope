@@ -155,15 +155,15 @@ final class TaskBatch<T> implements AutoCloseable {
     private TaskBatchResult<T> awaitBarriersAndFreeze(@Nullable ScopeTiming timing, @Nullable Task<?> terminal) {
         long start = System.nanoTime();
         long budget = ExecutionExitTracker.closeGraceBudgetNanos(closeGrace, token);
-        awaitBarriers(budget, start);
+        boolean complete = awaitBarriers(budget, start);
         if (terminal != null) {
-            ExecutionExitTracker.awaitSettledUninterruptibly(
+            complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
                     terminal.observationView(), budget, start, "terminal observation signal");
         }
         if (timing != null) {
             timing.cleanupFinished(start);
         }
-        return freezeResults();
+        return freezeResults(!complete);
     }
 
     /**
@@ -313,7 +313,7 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     /** Freezes per-element results and observations; every future is terminal by here. */
-    private TaskBatchResult<T> freezeResults() {
+    private TaskBatchResult<T> freezeResults(boolean cleanupTimedOut) {
         List<ImmediateResult<T>> frozen = new ArrayList<>(results.size());
         List<@Nullable TaskExitObservation<T>> observations = new ArrayList<>(results.size());
         for (TaskFuture<T> result : results) {
@@ -333,7 +333,12 @@ final class TaskBatch<T> implements AutoCloseable {
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
         String batchName = results.isEmpty() ? "" : results.get(0).taskName();
         return new TaskBatchResult<>(
-                batchName, frozen, observations, unfinished, deriveScopeTermination(batchName, frozen));
+                batchName,
+                frozen,
+                observations,
+                unfinished,
+                deriveScopeTermination(batchName, frozen),
+                cleanupTimedOut);
     }
 
     /**

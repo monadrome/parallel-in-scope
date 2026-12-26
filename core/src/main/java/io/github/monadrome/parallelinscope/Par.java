@@ -125,7 +125,7 @@ public final class Par {
         ScopeTiming timing = runtime.startTiming();
         BatchCombinedResult<R, C> result = runtime.whileOpen(
                 () -> combineWhileOpen(mapping, combinePar, combiner, timing),
-                (frozen, owner) -> owner.warnIfUnfinished(mapping.options.name(), frozen.unexitedExecutions()));
+                (frozen, owner) -> owner.warnIfUnfinished(frozen.batchResult()));
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
@@ -165,7 +165,7 @@ public final class Par {
         ScopeTiming timing = runtime.startTiming();
         BatchRaceResult<R> result = runtime.whileOpen(
                 () -> raceWhileOpen(k, mapping, timing),
-                (frozen, owner) -> owner.warnIfUnfinished(mapping.options.name(), frozen.unexitedExecutions()));
+                (frozen, owner) -> owner.warnIfUnfinished(frozen.batchResult()));
         if (runtime.statistics != null) {
             runtime.statistics
                     .scope(mapping.options.name(), ParRuntimeStats.Kind.RACE)

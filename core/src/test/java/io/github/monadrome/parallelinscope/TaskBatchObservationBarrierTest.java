@@ -80,6 +80,7 @@ class TaskBatchObservationBarrierTest {
             publication.set(null);
             TaskBatchResult<Integer> result = frozen.get(2, TimeUnit.SECONDS);
             assertThat(result.valuesOrThrow()).containsExactly(7);
+            assertThat(result.cleanupTimedOut()).isFalse();
             assertThat(result.completions()).doesNotContainNull();
             assertThat(result.completions().get(0).endTimeNanos()).isEqualTo(3);
         } finally {
@@ -102,6 +103,8 @@ class TaskBatchObservationBarrierTest {
         try {
             TaskBatchResult<Integer> frozen =
                     combined ? batch.finishCombined(terminal, timing).batchResult() : batch.finishWithTiming(timing);
+            assertThat(frozen.unexitedExecutions()).isEmpty();
+            assertThat(frozen.cleanupTimedOut()).isTrue();
             assertThat(frozen.completions()).containsExactly((TaskExitObservation<Integer>) null);
             assertThat(timing.cleanupNanos()).isGreaterThanOrEqualTo(grace.toNanos());
             assertThat(timing.elapsedNanos()).isGreaterThanOrEqualTo(timing.cleanupNanos());
@@ -124,6 +127,8 @@ class TaskBatchObservationBarrierTest {
             assertThat(frozen.batchResult().completions()).doesNotContainNull();
             assertThat(frozen.terminalValueOrThrow()).isEqualTo(7);
             assertThat(frozen.terminal()).isNull();
+            assertThat(frozen.unexitedExecutions()).isEmpty();
+            assertThat(frozen.batchResult().cleanupTimedOut()).isTrue();
             assertThat(timing.cleanupNanos()).isGreaterThanOrEqualTo(grace.toNanos());
             assertThat(timing.elapsedNanos()).isGreaterThanOrEqualTo(timing.cleanupNanos());
         } finally {
