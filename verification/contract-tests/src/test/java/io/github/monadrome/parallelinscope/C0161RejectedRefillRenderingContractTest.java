@@ -15,6 +15,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -22,15 +23,34 @@ import org.junit.jupiter.api.Test;
 class C0161RejectedRefillRenderingContractTest {
     @Test
     void rejectedRefillPreservesSuccessAndFailsTheUnsubmittedTail() throws Exception {
+        assertRejectedRefillWithoutRendering(true);
+    }
+
+    @Test
+    void rejectedRefillDoesNotSilentlyRenderTheOriginalFailure() throws Exception {
+        assertRejectedRefillWithoutRendering(false);
+    }
+
+    private void assertRejectedRefillWithoutRendering(boolean throwing) throws Exception {
+        AtomicInteger messages = new AtomicInteger();
+        AtomicInteger strings = new AtomicInteger();
         RejectedExecutionException rejection = new RejectedExecutionException() {
             @Override
             public String getMessage() {
-                throw new IllegalStateException();
+                messages.incrementAndGet();
+                if (throwing) {
+                    throw new IllegalStateException();
+                }
+                return "rejected";
             }
 
             @Override
             public String toString() {
-                throw new IllegalStateException();
+                strings.incrementAndGet();
+                if (throwing) {
+                    throw new IllegalStateException();
+                }
+                return "rejected";
             }
         };
         AtomicBoolean accepted = new AtomicBoolean();
@@ -54,6 +74,8 @@ class C0161RejectedRefillRenderingContractTest {
             ParRuntime runtime = ParRuntime.builder().register(id, executor).build();
             try {
                 FutureTask<Void> check = new FutureTask<>(() -> {
+                    assertEquals(0, messages.get());
+                    assertEquals(0, strings.get());
                     TaskBatchResult<Integer> batch = runtime.par(id)
                             .batch("refill", Duration.ofSeconds(15))
                             .parallelism(1)
@@ -84,6 +106,8 @@ class C0161RejectedRefillRenderingContractTest {
                         }
                         assertTrue(cause == rejection, "missing original rejection at input " + index);
                     }
+                    assertEquals(0, messages.get());
+                    assertEquals(0, strings.get());
                     return null;
                 });
                 Thread caller = new Thread(check, "refill-caller");
