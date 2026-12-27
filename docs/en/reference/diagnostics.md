@@ -95,6 +95,16 @@ naming the reason.
 
 ## Library logging
 
+Each runtime delivers at most one announcement at a time. This covers
+registration warnings, dependency recording errors and cleanup warnings.
+The runtime drops overlapping announcements so a blocked logger cannot
+tie up deadline workers. Shutdown does not wait for the handler.
+
+Each accepted announcement runs on a fresh daemon with TTL inheritance
+disabled. Ordinary `InheritableThreadLocal` values can still reach that
+handler and stay live until it returns. Avoid storing sensitive data there.
+The worker exits after delivery.
+
 The library uses `org.slf4j:slf4j-api`. Choose a provider such as Logback, Log4j2's
 SLF4J binding or `slf4j-simple` on the same API line (1.7 or 2.x). An absent provider
 or a 1.7 binding under 2.x can leave only a startup warning on stderr.

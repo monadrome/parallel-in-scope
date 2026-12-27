@@ -2,7 +2,11 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+import com.alibaba.ttl.threadpool.TtlExecutors;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadFactory;
+import java.util.function.BooleanSupplier;
 
 /**
  * Delivery of the runtime's diagnostic log messages on a runtime-owned executor. Every diagnostic
@@ -12,8 +16,8 @@ import java.util.concurrent.Executor;
  * failing handler drops the message, and so does a delivery the executor cannot start: a rejection
  * after the runtime's services shut down, or a failure creating the executor's thread, which runs
  * on the admitting thread and can be an {@link OutOfMemoryError}. Every {@link Throwable} is dropped
- * on both paths: diagnostics are best effort and must not change what the caller observes. Messages
- * are delivered independently, so they may appear out of admission order.
+ * on both paths. A runtime drops concurrent records while its handler is busy. It never queues
+ * those records or borrows a deadline worker to deliver them.
  */
 final class Announcements {
     private final Executor delivery;
@@ -26,6 +30,34 @@ final class Announcements {
      */
     Announcements(Executor delivery) {
         this.delivery = checkNotNull(delivery, "delivery cannot be null");
+    }
+
+    /**
+     * At most one in-flight record per runtime. Use a fresh daemon so even an ordinary
+     * inherited thread-local cannot follow the worker into a different request. Suppress
+     * TTL inheritance at creation and restore the caller's values before starting delivery.
+     */
+    static Announcements isolated(ThreadFactory daemons, BooleanSupplier stopped) {
+        ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
+        Semaphore available = new Semaphore(1);
+        return new Announcements(command -> {
+            if (stopped.getAsBoolean() || !available.tryAcquire()) {
+                return;
+            }
+            try {
+                workers.newThread(() -> {
+                            try {
+                                command.run();
+                            } finally {
+                                available.release();
+                            }
+                        })
+                        .start();
+            } catch (Throwable notStarted) {
+                available.release();
+                throw notStarted;
+            }
+        });
     }
 
     /** Hands {@code message} to the delivery executor; never throws, whatever the message or executor does. */

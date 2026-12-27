@@ -254,7 +254,9 @@ The runtime MUST dispatch timeout actions off the timer thread. A blocked
 callback or [diagnostic handler](task-group-api-and-options.md#logging) MUST NOT
 exhaust the workers available to cancel unrelated scopes. A fixed pool shared
 by these actions could stall every later timeout. The runtime accepts the cost
-of additional workers when actions block.
+of additional workers when actions block. Only deadline actions and releases
+use this pool. [Runtime announcements](task-group-api-and-options.md#logging)
+have their own nonblocking limit and never run on its workers.
 
 - MUST: a child token inherits its parent's clock (enforced by the constructor); one token tree
   shares one clock domain; only a root token accepts an explicit `Ticker`.
