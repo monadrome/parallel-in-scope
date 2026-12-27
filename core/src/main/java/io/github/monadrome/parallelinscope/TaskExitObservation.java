@@ -143,14 +143,7 @@ public final class TaskExitObservation<T> {
 
     /** Combines confirmed final timing with the enclosing execution's frozen result. */
     static <T> TaskExitObservation<T> withResult(TaskExitObservation<?> timing, ImmediateResult<T> result) {
-        T value = null;
-        if (result.termination().kind() == TaskTermination.Kind.SUCCESS) {
-            try {
-                value = result.valueOrThrow();
-            } catch (java.util.concurrent.ExecutionException impossible) {
-                throw new AssertionError("successful result cannot fail", impossible);
-            }
-        }
+        TaskTermination<T> termination = result.termination();
         return new TaskExitObservation<>(
                 timing.taskName(),
                 timing.unitId(),
@@ -160,8 +153,8 @@ public final class TaskExitObservation<T> {
                 timing.handoffTimeNanos,
                 timing.startTimeNanos(),
                 timing.endTimeNanos(),
-                result.termination(),
-                value,
+                termination,
+                termination.value(),
                 result.throwable());
     }
 

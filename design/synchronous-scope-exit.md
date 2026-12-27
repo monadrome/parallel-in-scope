@@ -204,6 +204,11 @@ signals for final times and values. The returned value retains no interim report
 accessors, formatting and counts belong to the frozen result. Counts cover all tasks even
 when a final observation is missing.
 
+A successful `ImmediateResult` reads its value from the settled `TaskTermination`,
+including a successful null. Its adapter and the final observation use that same
+reference. Rereading the task while freezing would give one outcome two sources
+of truth. Cancellation can still require the settled exception for transport.
+
 **Every non-success public ImmediateResult carries a non-null throwable; a success result may be
 null, and a null value is legitimate.** Meanwhile, `termination()` is a three-branch logical
 termination with no `RUNNING`; submission failure is expressed through
