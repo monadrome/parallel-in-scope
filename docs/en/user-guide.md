@@ -297,7 +297,7 @@ starts waiting for results or cleanup, even a race or a combined batch
 has left admission. `inFlight()` adds admissions and undrained runs, so
 one run can count twice during startup.
 
-Quiescence also requires both internal services to accept shutdown. If a
+Quiescence also requires all internal services to accept shutdown. If a
 service stalls or refuses shutdown, treat a timed-out wait as incomplete
 cleanup. A failure during `close()` can reach the caller. A later service
 failure in a completion callback leaves the task results intact.

@@ -60,9 +60,9 @@ observed. A signal can become ready after the shared budget expires and
 before the next check. Neither outcome establishes a publication time.
 For both normal and exceptional return, use the
 [announcements executor](task-group-api-and-options.md#logging) only after
-revocation. Even scheduling a diagnostic can invoke application code when
-a new thread inherits thread locals. Never wait for a handler or retry via
-the caller if delivery fails.
+revocation. Handoff MUST NOT copy the submitting thread's inheritable
+thread locals. Never wait for a handler or retry via the caller if
+delivery fails.
 
 `ScopeExit` owns this sequence on the submitting thread. The coordinator
 provides the logical wait, the observations to check and the function that

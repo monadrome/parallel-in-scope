@@ -99,7 +99,7 @@ final class ScopeExit<D, R> {
         try {
             cleanup = awaitCleanup(executions, token, closeGrace, observations, null);
         } finally {
-            // Even submitting a warning can run application thread-local inheritance code.
+            // The caller must revoke before a diagnostic can expose this failed handoff.
             bindings.close();
         }
         if (cleanup.timedOut()) {

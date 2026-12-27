@@ -336,15 +336,16 @@ services shut down. Track exit independently by submission even after synchronou
 Neither `inFlight()` nor independent snapshot counters prove this conjunction.
 
 Only one thread can claim service shutdown. The claim MUST NOT satisfy a
-quiescence wait. Request shutdown of the timer and action pool outside the
-monitor, attempting both even if one throws. Publish success under the
-quiescence monitor only after both calls return normally. This confirms
-acceptance of shutdown. Waiting for worker termination would make a running
+quiescence wait. Request shutdown of the timer, the action pool and the
+[diagnostic launcher](task-group-api-and-options.md#logging) outside the
+monitor. Attempt each even if an earlier one throws. Publish success under
+the quiescence monitor only after all shutdown calls return normally. This
+confirms acceptance of shutdown. Waiting for worker termination would make a running
 deadline action wait for itself. A stalled service must leave bounded
 queries free to report false.
 
 If a shutdown call throws, quiescence stays unconfirmed. Keep shutdown
-one-shot, preserve the first failure and suppress a distinct second one.
+one-shot, preserve the first failure and suppress later distinct failures.
 A failure on the closing or admitting thread reaches that caller through
 the [handoff rules](synchronous-scope-exit.md#decision-and-boundaries).
 In a completion listener, isolate even an `Error` and attempt an asynchronous

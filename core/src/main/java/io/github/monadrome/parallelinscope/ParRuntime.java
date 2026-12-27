@@ -52,8 +52,9 @@ import org.slf4j.LoggerFactory;
  * policies, and executor bindings cannot change. This is an application-scoped resource, normally
  * created at the composition root and closed during application or container shutdown. It owns its
  * deadline timer and the threads that run timeout actions. Best-effort diagnostics use
- * separate single-use daemon threads. While one handler is busy this runtime drops
- * further announcements. Registered executors are borrowed and are never shut down by this object.
+ * a fresh daemon for each handler. A dedicated launcher starts with the first record.
+ * While one handler is busy this runtime drops further announcements. Registered executors
+ * are borrowed and are never shut down by this object.
  *
  * <p>{@link #close()} immediately rejects new batch and group executions.
  * Runs admitted before closing retain their submission, timeout, and cancellation processing while
@@ -70,7 +71,7 @@ public final class ParRuntime implements AutoCloseable {
     private final AtomicInteger activeAdmissions = new AtomicInteger();
     private final AtomicInteger activeBatches = new AtomicInteger();
     private final AtomicBoolean shutdownClaimed = new AtomicBoolean();
-    /** Guarded by the quiescence monitor. Only successful shutdown of both services publishes this. */
+    /** Guarded by the quiescence monitor. Only successful service shutdown publishes this. */
     private boolean servicesShutdown;
 
     private final Monitor quiescenceMonitor = new Monitor();
@@ -113,18 +114,23 @@ public final class ParRuntime implements AutoCloseable {
         this.announcements = builder.announcements != null
                 ? new Announcements(builder.announcements)
                 : Announcements.isolated(factory, timeoutActionPool::isShutdown);
-        ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
-        Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
-        ImmutableSetMultimap.Builder<ExecutorIdentity, ParId> aliases = ImmutableSetMultimap.builder();
-        for (Map.Entry<ParId, ExecutorService> entry : builder.executors.entrySet()) {
-            ExecutorIdentity identity = new ExecutorIdentity(entry.getValue());
-            ExecutorRuntime runtime = identityRuntimes.computeIfAbsent(
-                    identity, ignored -> runtimeFor(entry.getKey(), entry.getValue(), announcements));
-            aliases.put(identity, entry.getKey());
-            builtPars.put(entry.getKey(), Par.forRuntime(this, entry.getKey(), runtime));
+        try {
+            ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
+            Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
+            ImmutableSetMultimap.Builder<ExecutorIdentity, ParId> aliases = ImmutableSetMultimap.builder();
+            for (Map.Entry<ParId, ExecutorService> entry : builder.executors.entrySet()) {
+                ExecutorIdentity identity = new ExecutorIdentity(entry.getValue());
+                ExecutorRuntime runtime = identityRuntimes.computeIfAbsent(
+                        identity, ignored -> runtimeFor(entry.getKey(), entry.getValue(), announcements));
+                aliases.put(identity, entry.getKey());
+                builtPars.put(entry.getKey(), Par.forRuntime(this, entry.getKey(), runtime));
+            }
+            this.pars = builtPars.build();
+            this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
+        } catch (Throwable failure) {
+            cleanupAfterFailure(failure, announcements::close);
+            throw failure;
         }
-        this.pars = builtPars.build();
-        this.executorDependencies = new ExecutorDependencyGraph(aliases.build(), announcements);
     }
 
     /**
@@ -335,7 +341,7 @@ public final class ParRuntime implements AutoCloseable {
     /**
      * Waits until this topology is closed and fully drained: no admission is setting up an
      * execution, no admitted run retains incomplete futures, every admitted task execution has exited,
-     * and both framework services have accepted shutdown. This does not wait for their worker
+     * and all framework services have accepted shutdown. This does not wait for their worker
      * threads to terminate. An incomplete or failed service shutdown cannot confirm quiescence.
      * Call {@link #close()} first. Without it this method waits out the timeout.
      *
@@ -534,12 +540,12 @@ public final class ParRuntime implements AutoCloseable {
             // Keep shutdown outside the monitor. A blocked or failed call must leave
             // zero-budget queries free to observe that shutdown is still unconfirmed.
             try {
-                timerService.shutdown();
+                shutdownDeadlineServices();
             } catch (Throwable failure) {
-                cleanupAfterFailure(failure, timeoutActionPool::shutdown);
+                cleanupAfterFailure(failure, announcements::close);
                 throw failure;
             }
-            timeoutActionPool.shutdown();
+            announcements.close();
             quiescenceMonitor.enter();
             try {
                 servicesShutdown = true;
@@ -547,6 +553,16 @@ public final class ParRuntime implements AutoCloseable {
                 quiescenceMonitor.leave();
             }
         }
+    }
+
+    private void shutdownDeadlineServices() {
+        try {
+            timerService.shutdown();
+        } catch (Throwable failure) {
+            cleanupAfterFailure(failure, timeoutActionPool::shutdown);
+            throw failure;
+        }
+        timeoutActionPool.shutdown();
     }
 
     /**
