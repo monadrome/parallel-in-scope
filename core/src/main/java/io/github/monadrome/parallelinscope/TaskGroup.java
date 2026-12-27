@@ -4,6 +4,8 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.base.Supplier;
+import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Iterables;
@@ -86,9 +88,9 @@ final class TaskGroup<R> implements AutoCloseable {
      */
     private final SettableFuture<GroupValues> values = SettableFuture.create();
 
-    private final ListenableFuture<GroupValues> valuesView = TaskObservation.readOnly(values);
-
-    private final Task<TaskGroupReport> completionTask;
+    private final Supplier<ListenableFuture<GroupValues>> valuesView =
+            Suppliers.memoize(() -> TaskObservation.readOnly(values));
+    private final Supplier<TaskFuture<TaskGroupReport>> convergenceView;
     private final CancellationToken groupToken;
     private final ExecutionExitTracker executionExit;
     private final @Nullable Duration closeGrace;
@@ -141,8 +143,7 @@ final class TaskGroup<R> implements AutoCloseable {
                         .add(terminal)
                         .build();
         this.totalTasks = this.membersAndTerminal.size();
-        this.completionTask = Task.of(
-                groupName, groupToken, completion, TaskObservation.of(() -> groupSummary(completion), completion));
+        this.convergenceView = Suppliers.memoize(() -> reportView(groupName, groupToken, completion));
     }
 
     /** Reserve the complete dependency set and execution tracker before the first bind. */
@@ -193,7 +194,7 @@ final class TaskGroup<R> implements AutoCloseable {
      * wait on the convergence future from the thread that submitted the group.
      */
     public ListenableFuture<GroupValues> valuesFuture() {
-        return valuesView;
+        return com.google.common.base.Verify.verifyNotNull(valuesView.get());
     }
 
     /**
@@ -206,7 +207,7 @@ final class TaskGroup<R> implements AutoCloseable {
      * @return the report future, which is terminal only when the group has converged
      */
     public TaskFuture<TaskGroupReport> convergenceFuture() {
-        return completionTask;
+        return com.google.common.base.Verify.verifyNotNull(convergenceView.get());
     }
 
     /**
@@ -783,6 +784,12 @@ final class TaskGroup<R> implements AutoCloseable {
     private void completeEmpty() {
         values.set(memberIndex.successfulValues());
         completion.set(snapshot(ScopeTermination.succeeded()));
+    }
+
+    /** The observation reads the report signal without retaining the running group. */
+    private static TaskFuture<TaskGroupReport> reportView(
+            String name, CancellationToken token, SettableFuture<TaskGroupReport> report) {
+        return Task.of(name, token, report, TaskObservation.of(() -> groupSummary(report), report));
     }
 
     /**
