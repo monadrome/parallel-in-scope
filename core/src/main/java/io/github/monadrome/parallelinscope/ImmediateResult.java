@@ -21,31 +21,29 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ImmediateResult<T> {
     private final TaskTermination<T> termination;
-    private final @Nullable T value;
     private final @Nullable Throwable throwable;
 
-    private ImmediateResult(TaskTermination<T> termination, @Nullable T value, @Nullable Throwable throwable) {
+    private ImmediateResult(TaskTermination<T> termination, @Nullable Throwable throwable) {
         this.termination = termination;
-        this.value = value;
         this.throwable = throwable;
     }
 
     /** Creates an already successful result, including a null value. */
     public static <T> ImmediateResult<T> succeeded(@Nullable T value) {
-        return new ImmediateResult<>(TaskTermination.success(value), value, null);
+        return new ImmediateResult<>(TaskTermination.success(value), null);
     }
 
     /** Creates a failed result preserving the original throwable in {@link #throwable()}. */
     public static <T> ImmediateResult<T> failed(FailureCause cause) {
         checkNotNull(cause, "cause cannot be null");
-        return new ImmediateResult<>(TaskTermination.failed(cause), null, cause.cause());
+        return new ImmediateResult<>(TaskTermination.failed(cause), cause.cause());
     }
 
     /** Creates a cancelled result preserving the supplied throwable for transport reads. */
     public static <T> ImmediateResult<T> cancelled(CancellationReason reason, Throwable failure) {
         Throwable original = checkNotNull(failure, "failure cannot be null");
         return new ImmediateResult<>(
-                TaskTermination.cancelled(checkNotNull(reason, "reason cannot be null")), null, original);
+                TaskTermination.cancelled(checkNotNull(reason, "reason cannot be null")), original);
     }
 
     /** Returns the immutable logical termination represented by this result. */
@@ -102,7 +100,7 @@ public final class ImmediateResult<T> {
             // The cause-only constructor invokes user-defined toString(), which can throw.
             throw new ExecutionException(throwable.getClass().getName(), throwable);
         }
-        return value;
+        return termination.value();
     }
 
     /**
@@ -118,8 +116,9 @@ public final class ImmediateResult<T> {
      * the same value and failure redaction as this result's diagnostic.
      */
     public ListenableFuture<@Nullable T> asFuture() {
-        ListenableFuture<@Nullable T> delegate =
-                throwable == null ? Futures.immediateFuture(value) : Futures.immediateFailedFuture(throwable);
+        ListenableFuture<@Nullable T> delegate = throwable == null
+                ? Futures.immediateFuture(termination.value())
+                : Futures.immediateFailedFuture(throwable);
         return new ForwardingListenableFuture.SimpleForwardingListenableFuture<@Nullable T>(delegate) {
             @Override
             public @Nullable T get() throws ExecutionException {
@@ -153,7 +152,7 @@ public final class ImmediateResult<T> {
      */
     private String statusBranch() {
         return throwable == null
-                ? "SUCCESS, result=[" + ResultObjects.render(value, this) + ']'
+                ? "SUCCESS, result=[" + ResultObjects.render(termination.value(), this) + ']'
                 : "FAILURE, cause=[" + ResultObjects.renderFailure(throwable, this) + ']';
     }
 
@@ -169,7 +168,8 @@ public final class ImmediateResult<T> {
     @Override
     public String toString() {
         return throwable == null
-                ? "ImmediateResult[kind=" + termination.kind() + ", value=" + ResultObjects.render(value, this) + ']'
+                ? "ImmediateResult[kind=" + termination.kind() + ", value="
+                        + ResultObjects.render(termination.value(), this) + ']'
                 : "ImmediateResult[kind=" + termination.kind() + ", failure="
                         + ResultObjects.renderFailure(throwable, this) + ']';
     }
@@ -185,18 +185,13 @@ public final class ImmediateResult<T> {
     static <T> ImmediateResult<T> fromTask(TaskFuture<T> task, TaskTermination<T> termination) {
         switch (termination.kind()) {
             case SUCCESS:
-                try {
-                    return new ImmediateResult<>(termination, Futures.getDone(task), null);
-                } catch (ExecutionException impossible) {
-                    throw new AssertionError("successful task cannot have a failed future", impossible);
-                }
+                return new ImmediateResult<>(termination, null);
             case FAILED:
                 return new ImmediateResult<>(
                         termination,
-                        null,
                         Verify.verifyNotNull(termination.failureCause()).cause());
             case CANCELLED:
-                return new ImmediateResult<>(termination, null, cancellationFailure(task, termination));
+                return new ImmediateResult<>(termination, cancellationFailure(task, termination));
             default:
                 throw new AssertionError("unknown task termination kind: " + termination.kind());
         }
