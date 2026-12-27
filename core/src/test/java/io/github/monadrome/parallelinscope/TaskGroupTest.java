@@ -31,6 +31,7 @@ import java.util.logging.Logger;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -1401,19 +1402,18 @@ class TaskGroupTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void groupResultOrThrowRethrowsTheRecordedFailure() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
             IllegalStateException boom = new IllegalStateException("boom");
-            TaskGroupReport result = global.groupDraft("page", TIMEOUT)
+            TaskGroupResult<Void> result = global.group("page", TIMEOUT)
                     .par(KEY_TEXT_STRING, global.par(ParId.of("worker")), () -> {
                         throw boom;
                     })
-                    .submitAll()
-                    .convergenceFuture()
-                    .get(2, TimeUnit.SECONDS);
+                    .runAll();
 
             TerminationAssertions.assertScopeFailed(result.termination());
             assertThatThrownBy(result::orThrow).isSameAs(boom);
@@ -1426,20 +1426,19 @@ class TaskGroupTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void groupResultOrThrowReturnsThisOnSuccessAndThrowsCancellationOtherwise() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         try {
-            TaskGroupReport success = global.groupDraft("ok-page", TIMEOUT)
+            TaskGroupResult<Void> success = global.group("ok-page", TIMEOUT)
                     .par(KEY_TEXT_STRING, global.par(ParId.of("worker")), () -> "value")
-                    .submitAll()
-                    .convergenceFuture()
-                    .get(2, TimeUnit.SECONDS);
+                    .runAll();
             assertThat(success.orThrow()).isSameAs(success);
             assertThat(success.reportString()).contains("SUCCESS:1", "termination=SUCCESS");
 
-            TaskGroupReport cancelled = global.groupDraft("cancelled-page", TIMEOUT)
+            TaskGroupResult<Void> cancelled = global.group("cancelled-page", TIMEOUT)
                     .par(KEY_TEXT_STRING, global.par(ParId.of("worker")), () -> {
                         Objects.requireNonNull(TaskExecutionContext.current())
                                 .multiTaskContext()
@@ -1448,9 +1447,7 @@ class TaskGroupTest {
                         Checkpoints.checkpoint();
                         return "unreached";
                     })
-                    .submitAll()
-                    .convergenceFuture()
-                    .get(2, TimeUnit.SECONDS);
+                    .runAll();
             assertThatThrownBy(cancelled::orThrow).isInstanceOf(CancellationException.class);
         } finally {
             global.close();

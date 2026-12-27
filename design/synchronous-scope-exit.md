@@ -64,12 +64,28 @@ revocation. Handoff MUST NOT copy the submitting thread's inheritable
 thread locals. Never wait for a handler or retry via the caller if
 delivery fails.
 
-`ScopeExit` owns this sequence on the submitting thread. The coordinator
-provides the logical wait, the observations to check and the function that
-freezes the result. A failed handoff uses the same bounded cleanup and
-binding revocation without waiting for an unavailable decision or building
-a result. Keep internal cancellation on `close()` and interruptible exit
-queries separate. Neither has the synchronous caller's wait semantics.
+Each terminal creates one caller-confined `AbstractScope` before admission.
+Its final `run` method owns the sequence. Only `start` runs under
+[admission](task-group-submission.md#lifecycle-ownership). The returned
+`ScopeExit` carries the resources acquired during startup and three
+strategy-specific operations. The caller waits for a decision, runs
+`release` with the supplied observation checks, then freezes a typed
+result. Revocation precedes diagnostics and statistics. The ordered calls
+need no second state machine. Concurrent decisions still use the
+[token transition](cancellation-propagation.md#bind-protocol).
+
+A failed startup retires its prepared prefix. If a started run cannot
+deliver a decision, `abort` uses the same bounded release and revocation,
+skipping result construction. Cleanup failures are suppressed on the
+original failure. A task throwing in user code supplies an ordinary
+decision and still goes through freezing. Internal cancellation on
+`close()` and interruptible exit queries have separate wait semantics.
+
+Sharing the sequence preserves independent result types. Group keys,
+batch positions and a race's accepted prefix require different evidence.
+A common task representation would push those distinctions into every
+consumer. Keeping the coordinators separate leaves each responsible for
+choosing its own decision and observations.
 
 Cleanup timing ends before freezing. Assembly counts toward total elapsed time. A final observation can
 arrive while the result is being built, so each observation is sampled where it is
@@ -181,10 +197,12 @@ cooperative interruption into arbitrary I/O having stopped.
 TaskGroup, TaskFuture, TaskBatch, and TaskGroupReport are all package-private.
 Par.submit/submitBatch serve only the internal kernel; public results hold no executor, token,
 future, or user Callable. The old run objects are kept internally for cancellation, scheduling,
-observation barriers, and the existing concurrency tests. Group results hold a pure-data
-internal convergence report; public member observations are rebuilt from completed observation
-signals, retaining the real success values and final times. Counts cover all tasks even when a
-final observation is missing.
+observation barriers, and the existing concurrency tests. At convergence, `TaskGroupReport`
+records the decision and the observations available at that point. `TaskGroupFreezer` copies
+group identity, timing and termination into `TaskGroupResult` and reads completed observation
+signals for final times and values. The returned value retains no interim report. Throwing
+accessors, formatting and counts belong to the frozen result. Counts cover all tasks even
+when a final observation is missing.
 
 **Every non-success public ImmediateResult carries a non-null throwable; a success result may be
 null, and a null value is legitimate.** Meanwhile, `termination()` is a three-branch logical

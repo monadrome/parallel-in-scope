@@ -1,8 +1,9 @@
 package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.FAIL_FAST;
+import static io.github.monadrome.parallelinscope.CancellationToken.State.QUORUM_REACHED;
 
 import com.google.common.base.Verify;
 import com.google.common.collect.ImmutableList;
@@ -12,6 +13,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
@@ -72,12 +74,25 @@ final class QuorumRace extends AbstractFuture<Object> {
     }
 
     /**
-     * Installs the token commit the deciding thread runs before completing this race. Called once,
-     * by the bind, before any candidate is handed off. A race decided without one (its bind found
-     * the deadline already expired) only completes.
+     * Connect before submission. A losing deadline must leave the cascade to the deciding
+     * thread so nested scopes see the committed reason before a candidate is interrupted.
      */
-    void commitDecisionWith(Commit commit) {
-        decisionCommit = checkNotNull(commit, "commit cannot be null");
+    ListenableFuture<?> bindRace(
+            CancellationToken token, ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
+        ListenableFuture<?> allFutures = ScopeJoin.allWork(candidates, submitCanceller);
+        return token.bindOutcome(
+                allFutures,
+                timer,
+                commit -> {
+                    decisionCommit = won -> {
+                        // Even a losing commit must drain the window. A concurrent cancellation
+                        // can be suspended between its commit and cancelling the token future.
+                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);
+                        return () -> allFutures.cancel(true);
+                    };
+                    return this;
+                },
+                CancellationToken.LateDeadline.DEFER_TO_WINNER);
     }
 
     /**

@@ -58,7 +58,7 @@ class AdoptedSourceTest {
         adopted.attach(prepared(tracker));
 
         IllegalStateException failure = new IllegalStateException("admission failed");
-        new TaskGroup.RunBindings(new Callable<?>[1], new AdoptedSource[] {adopted}, null).discard(failure);
+        new TaskGroupPreparation.RunBindings(new Callable<?>[1], new AdoptedSource[] {adopted}, null).discard(failure);
         assertThat(failure.getSuppressed()).isEmpty();
 
         assertThat(source.isCancelled()).isTrue();

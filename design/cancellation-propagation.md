@@ -1,6 +1,6 @@
 # Guava ListenableFuture Cancellation Propagation Mechanics
 
-> The correctness of `CancellationToken.bind` depends on a set of Guava cancellation-propagation
+> The correctness of `CancellationToken.bindOutcome` depends on a set of Guava cancellation-propagation
 > semantics that are not intuitive. This document records those mechanics and their correct use.
 > Every conclusion has been verified line by line against the `guava-33.7.2-jre` source (the
 > version the parent POM pins), with source locations appended per section.
@@ -9,8 +9,21 @@
 
 ## 1. The bind protocol <a id="bind-protocol" data-invariant></a>
 
-`bind` connects one already-constructed token to the submitted work and arms its deadline. The
-protocol assembles four roles:
+`ScopeJoin.bind` selects the ordinary join rule. `QuorumRace.bindRace`
+owns the quorum decision. Both give `CancellationToken.bindOutcome` an aggregate
+that tracks all work and a way to connect their outcome. The token arms the
+deadline and provides a single commit operation. A strategy, the deadline
+and a cancellation request compete at the same transition. A second flag
+for the winning strategy could disagree with the reason visible to children.
+
+Cancellation is a signal to stop work. The caller derives the scope result
+from the policy and the committed facts. A quorum win can cancel losers
+while the scope succeeds. Under `AWAIT_ALL`, an individual failure can
+coexist with a completed token. A dispatched deadline that loses the commit
+can still stop ordinary submission. In a race it defers to the deciding
+thread to preserve [child cancellation order](batch-race.md#race-decision).
+
+The protocol assembles four roles.
 
 - **Private outcome signals**: the token, combine gate and admission tracker MUST NOT
   give an aggregate a task failure to render. Guava can log Errors and secondary failures

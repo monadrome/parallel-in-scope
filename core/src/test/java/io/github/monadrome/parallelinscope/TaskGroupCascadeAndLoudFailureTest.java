@@ -22,6 +22,7 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.MockedStatic;
 
 /**
@@ -121,6 +122,7 @@ class TaskGroupCascadeAndLoudFailureTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void theReportsOwnOrThrowFollowsTheSameLoudnessRule() throws Exception {
         ExecutorService executor = MoreExecutors.newDirectExecutorService();
         ParRuntime global =
@@ -129,31 +131,25 @@ class TaskGroupCascadeAndLoudFailureTest {
         AssertionError fatal = new AssertionError("fatal");
         Exception checked = new Exception("checked");
         try {
-            TaskGroupReport unchecked = global.groupDraft("page", TIMEOUT)
+            TaskGroupResult<Void> unchecked = global.group("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         throw boom;
                     })
-                    .submitAll()
-                    .convergenceFuture()
-                    .get(5, TimeUnit.SECONDS);
+                    .runAll();
             assertThatThrownBy(unchecked::orThrow).isSameAs(boom);
 
-            TaskGroupReport errored = global.groupDraft("page", TIMEOUT)
+            TaskGroupResult<Void> errored = global.group("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         throw fatal;
                     })
-                    .submitAll()
-                    .convergenceFuture()
-                    .get(5, TimeUnit.SECONDS);
+                    .runAll();
             assertThatThrownBy(errored::orThrow).isSameAs(fatal);
 
-            TaskGroupReport wrapped = global.groupDraft("page", TIMEOUT)
+            TaskGroupResult<Void> wrapped = global.group("page", TIMEOUT)
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         throw checked;
                     })
-                    .submitAll()
-                    .convergenceFuture()
-                    .get(5, TimeUnit.SECONDS);
+                    .runAll();
             assertThatThrownBy(wrapped::orThrow)
                     .isInstanceOf(java.util.concurrent.CompletionException.class)
                     .hasCause(checked);
@@ -164,20 +160,19 @@ class TaskGroupCascadeAndLoudFailureTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void theReportsOwnOrThrowSurfacesACancellationShape() throws Exception {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         ParRuntime global =
                 ParRuntime.builder().register(ParId.of("worker"), executor).build();
         CountDownLatch release = new CountDownLatch(1);
         try {
-            TaskGroupReport timedOut = global.groupDraft("page", Duration.ofMillis(100))
+            TaskGroupResult<Void> timedOut = global.group("page", Duration.ofMillis(100))
                     .par(TaskKey.<String>named("user"), global.par(ParId.of("worker")), () -> {
                         release.await(10, TimeUnit.SECONDS);
                         return "late";
                     })
-                    .submitAll()
-                    .convergenceFuture()
-                    .get(5, TimeUnit.SECONDS);
+                    .runAll();
 
             TerminationAssertions.assertScopeCancelled(
                     timedOut.termination(), CancellationReason.Kind.DEADLINE_EXCEEDED);

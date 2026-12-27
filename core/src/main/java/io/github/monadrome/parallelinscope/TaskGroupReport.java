@@ -2,13 +2,7 @@ package io.github.monadrome.parallelinscope;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
-import com.google.common.base.Joiner;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
-import com.google.errorprone.annotations.CanIgnoreReturnValue;
-import java.util.EnumMap;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.CompletionException;
 import org.jspecify.annotations.Nullable;
 
 /** Immutable terminal snapshot for a parallel task group. */
@@ -18,7 +12,6 @@ final class TaskGroupReport {
     private final long startTimeNanos;
     private final long endTimeNanos;
     private final long deadlineNanos;
-    private final @Nullable String failedTaskName;
     private final ImmutableMap<String, TaskExitObservation<?>> members;
     private final @Nullable TaskExitObservation<?> terminal;
     private final ScopeTermination termination;
@@ -29,7 +22,6 @@ final class TaskGroupReport {
             long startTimeNanos,
             long endTimeNanos,
             long deadlineNanos,
-            @Nullable String failedTaskName,
             ImmutableMap<String, TaskExitObservation<?>> members,
             @Nullable TaskExitObservation<?> terminal,
             ScopeTermination termination) {
@@ -38,7 +30,6 @@ final class TaskGroupReport {
         this.startTimeNanos = startTimeNanos;
         this.endTimeNanos = endTimeNanos;
         this.deadlineNanos = deadlineNanos;
-        this.failedTaskName = failedTaskName;
         this.members = members;
         this.terminal = terminal;
         this.termination = checkNotNull(termination, "termination cannot be null");
@@ -72,7 +63,7 @@ final class TaskGroupReport {
     /** Returns the key name of the first failed member or terminal combine, or null if none failed. */
     @Nullable
     String failedTaskName() {
-        return failedTaskName;
+        return termination.failedTask();
     }
 
     /** Returns each member's terminal snapshot, keyed by registered member name. */
@@ -88,96 +79,5 @@ final class TaskGroupReport {
     @Nullable
     TaskExitObservation<?> terminal() {
         return terminal;
-    }
-
-    /**
-     * Returns this result when the group succeeded; otherwise throws so a caller cannot forget the
-     * failure. The termination stays available as data through {@link #termination()}; this is the
-     * loud terminal accessor for call sites that have no use for a failed group's snapshot.
-     *
-     * <p>A recorded member or combine failure rethrows as-is when unchecked (checked failures are
-     * wrapped in {@link CompletionException}); a cancellation with no recorded failure surfaces as
-     * {@link CancellationException} naming the termination and the triggering task.
-     *
-     * @return this result, when the group succeeded
-     * @throws CancellationException if the group was cancelled, timed out, or lost a member to
-     *     cancellation
-     * @throws RuntimeException the recorded failure, when a member or the combine failed
-     * @throws Error the recorded failure, when a member or the combine threw an error
-     */
-    @CanIgnoreReturnValue
-    TaskGroupReport orThrow() {
-        if (termination.successful()) {
-            return this;
-        }
-        TaskExitObservation<?> failed = failedTaskSnapshot();
-        Throwable failure = failed == null ? null : failed.failure();
-        if (failure instanceof RuntimeException) throw (RuntimeException) failure;
-        if (failure instanceof Error) throw (Error) failure;
-        if (failure != null) {
-            throw new CompletionException("task group '" + groupName + "' failed in '" + failedTaskName + "'", failure);
-        }
-        throw new CancellationException("task group '" + groupName + "' ended with " + termination.diagnosticName()
-                + (failedTaskName == null ? "" : " (triggered by '" + failedTaskName + "')"));
-    }
-
-    /**
-     * Counts member termination branches — including the terminal combine when declared — like
-     * {@link TaskBatchResult#terminationKindCounts()}.
-     *
-     * @return the immutable termination count map, empty for an empty group
-     */
-    ImmutableMap<TaskTermination.Kind, Integer> terminationKindCounts() {
-        EnumMap<TaskTermination.Kind, Integer> counts = new EnumMap<>(TaskTermination.Kind.class);
-        for (TaskExitObservation<?> member : members.values()) {
-            counts.merge(member.termination().kind(), 1, Integer::sum);
-        }
-        if (terminal != null) {
-            counts.merge(terminal.termination().kind(), 1, Integer::sum);
-        }
-        return Maps.immutableEnumMap(counts);
-    }
-
-    /**
-     * Returns a human-readable one-line summary, symmetric with {@link
-     * TaskBatchResult#reportString()}.
-     *
-     * <p>Format: {@code KIND1:count,KIND2:count | termination=KIND, failedTask=name}
-     *
-     * @return formatted report string
-     */
-    String reportString() {
-        StringBuilder sb =
-                new StringBuilder(Joiner.on(',').withKeyValueSeparator(':').join(terminationKindCounts()));
-        sb.append(" | termination=").append(termination.kind());
-        if (failedTaskName != null) {
-            sb.append(", failedTask=").append(failedTaskName);
-        }
-        return sb.toString();
-    }
-
-    private @Nullable TaskExitObservation<?> failedTaskSnapshot() {
-        if (failedTaskName == null) {
-            return null;
-        }
-        TaskExitObservation<?> failed = members.get(failedTaskName);
-        return failed != null ? failed : terminal;
-    }
-
-    /**
-     * Returns the failure recorded for the first failed member or terminal combine, or null when
-     * the group succeeded or ended with a cancellation that recorded no failure.
-     */
-    @Nullable
-    Throwable recordedFailure() {
-        TaskExitObservation<?> failed = failedTaskSnapshot();
-        return failed == null ? null : failed.failure();
-    }
-
-    /** Returns the recorded failed task's pinned termination, or null when no failure is recorded. */
-    @Nullable
-    TaskTermination<?> failedTaskTermination() {
-        TaskExitObservation<?> failed = failedTaskSnapshot();
-        return failed == null ? null : failed.termination();
     }
 }

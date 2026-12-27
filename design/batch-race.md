@@ -70,7 +70,7 @@ The race reuses the prepared batch views, [token binding](cancellation-propagati
 refill driver, and [synchronous exit](synchronous-scope-exit.md). Like `runAll`, a nested race is an
 admission point of the [executor dependency graph](task-graph.md#admission-points).
 
-- **Bind.** `CancellationToken.bindRace` binds a `QuorumRace` as the business outcome in place
+- **Bind.** `QuorumRace.bindRace` installs the race as the business outcome in place
   of `allAsList`/`successfulAsList`. The race subscribes to every view's pinned settle
   termination before the first handoff, including an inline one. The bind installs the token
   commit on the race before submission, and the deadline and `cancelOn` share the same

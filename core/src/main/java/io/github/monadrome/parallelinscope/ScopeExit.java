@@ -33,7 +33,7 @@ final class ScopeExit<D, R> {
     private final @Nullable Duration closeGrace;
     private final ExecutionExitTracker executions;
     private final BindingLifetime bindings;
-    private final Supplier<D> outcome;
+    private final Supplier<D> awaitDecision;
     private final Observations observations;
     private final Freeze<D, R> freeze;
 
@@ -43,7 +43,7 @@ final class ScopeExit<D, R> {
             @Nullable Duration closeGrace,
             ExecutionExitTracker executions,
             BindingLifetime bindings,
-            Supplier<D> outcome,
+            Supplier<D> awaitDecision,
             Observations observations,
             Freeze<D, R> freeze) {
         this.name = name;
@@ -51,7 +51,7 @@ final class ScopeExit<D, R> {
         this.closeGrace = closeGrace;
         this.executions = executions;
         this.bindings = bindings;
-        this.outcome = outcome;
+        this.awaitDecision = awaitDecision;
         this.observations = observations;
         this.freeze = freeze;
     }
@@ -68,10 +68,17 @@ final class ScopeExit<D, R> {
      * failure, before requesting a best-effort warning for a cleanup timeout.
      */
     R finish(@Nullable ParRuntime runtime, @Nullable ScopeTiming timing) {
+        D decision;
+        try {
+            decision = awaitDecision.get();
+        } catch (Throwable failure) {
+            // Only a broken decision signal can throw here. Task failures are ordinary decisions.
+            ParRuntime.cleanupAfterFailure(failure, () -> abort(runtime));
+            throw failure;
+        }
         Cleanup cleanup = null;
         try {
-            D decision = outcome.get();
-            cleanup = awaitCleanup(executions, token, closeGrace, observations, timing);
+            cleanup = release(executions, token, closeGrace, observations, timing);
             return ScopeTiming.frozen(timing, freeze.snapshot(decision, cleanup.timedOut()));
         } finally {
             bindings.close();
@@ -81,14 +88,14 @@ final class ScopeExit<D, R> {
         }
     }
 
-    /** The last admission failed while returning this run. No caller can consume a result. */
-    void finishUndelivered(ParRuntime runtime) {
-        finishUndelivered(runtime, name, executions, token, closeGrace, bindings, observations);
+    /** Retire a started run that cannot deliver a decision to the caller. */
+    void abort(@Nullable ParRuntime runtime) {
+        abort(runtime, name, executions, token, closeGrace, bindings, observations);
     }
 
     /** Also covers a partial handoff where no complete run could be returned. */
-    static void finishUndelivered(
-            ParRuntime runtime,
+    static void abort(
+            @Nullable ParRuntime runtime,
             String name,
             ExecutionExitTracker executions,
             @Nullable CancellationToken token,
@@ -97,12 +104,12 @@ final class ScopeExit<D, R> {
             Observations observations) {
         Cleanup cleanup;
         try {
-            cleanup = awaitCleanup(executions, token, closeGrace, observations, null);
+            cleanup = release(executions, token, closeGrace, observations, null);
         } finally {
             // The caller must revoke before a diagnostic can expose this failed handoff.
             bindings.close();
         }
-        if (cleanup.timedOut()) {
+        if (cleanup.timedOut() && runtime != null) {
             runtime.warnIncompleteCleanup(
                     name, cleanup.exited, cleanup.published, executions.unexitedExecutionSummary());
         }
@@ -118,7 +125,7 @@ final class ScopeExit<D, R> {
         return complete;
     }
 
-    private static Cleanup awaitCleanup(
+    private static Cleanup release(
             ExecutionExitTracker executions,
             @Nullable CancellationToken token,
             @Nullable Duration closeGrace,

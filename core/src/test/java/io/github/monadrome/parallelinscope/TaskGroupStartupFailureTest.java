@@ -78,7 +78,7 @@ class TaskGroupStartupFailureTest {
         List<ExecutionPhaseHintFuture<?>> prepared = new ArrayList<>();
         List<ActiveBindings> grants = new ArrayList<>();
         try (AutoCloseable ignored = PreparedStates.capturePreparations(prepared, grants, null);
-                AutoCloseable retention = mockStatic(CancellationToken.class, call -> {
+                AutoCloseable retention = mockStatic(ScopeJoin.class, call -> {
                     // The runtime builds its retention aggregate after the entire group has been prepared.
                     if (!failDuringBind && call.getMethod().getName().equals("allSettled")) {
                         throw registration;
@@ -118,7 +118,7 @@ class TaskGroupStartupFailureTest {
         if (!failRetention) {
             doThrow(failure).when(later).executorRuntime();
         }
-        try (AutoCloseable retention = mockStatic(CancellationToken.class, call -> {
+        try (AutoCloseable retention = mockStatic(ScopeJoin.class, call -> {
             if (failRetention && call.getMethod().getName().equals("allSettled")) {
                 throw failure;
             }
@@ -174,12 +174,13 @@ class TaskGroupStartupFailureTest {
                         TaskGroupDefinition.Slot.adopted(TaskKey.named("first"), null),
                         new TaskGroupDefinition.Slot(TaskKey.named("second"), second, TaskOptions.inheritTimeout())),
                 null);
-        TaskGroup.RunBindings bindings =
-                new TaskGroup.RunBindings(new Callable<?>[] {null, () -> 2}, new AdoptedSource[] {first, null}, null);
+        TaskGroupPreparation.RunBindings bindings = new TaskGroupPreparation.RunBindings(
+                new Callable<?>[] {null, () -> 2}, new AdoptedSource[] {first, null}, null);
 
         // Check the preparation boundary before the draft discards the remaining payloads.
         try {
-            assertThatThrownBy(() -> runtime.whileOpen(() -> TaskGroup.prepare(runtime, definition, bindings)))
+            assertThatThrownBy(
+                            () -> runtime.whileOpen(() -> TaskGroupPreparation.prepare(runtime, definition, bindings)))
                     .isSameAs(failure);
             assertThat(first.mirror().isCancelled()).isTrue();
             assertThat(source.isCancelled()).isTrue();
@@ -430,10 +431,10 @@ class TaskGroupStartupFailureTest {
                         new TaskGroupDefinition.Slot(TaskKey.named("first"), par, TaskOptions.inheritTimeout()),
                         new TaskGroupDefinition.Slot(TaskKey.named("second"), par, TaskOptions.inheritTimeout())),
                 null);
-        TaskGroup.RunBindings bindings =
-                new TaskGroup.RunBindings(new Callable<?>[] {() -> 1, () -> 2}, new AdoptedSource[2], null);
+        TaskGroupPreparation.RunBindings bindings =
+                new TaskGroupPreparation.RunBindings(new Callable<?>[] {() -> 1, () -> 2}, new AdoptedSource[2], null);
         TaskGroup<?> group = runtime.whileOpen(() -> {
-            TaskGroup<?> prepared = TaskGroup.prepare(runtime, definition, bindings);
+            TaskGroup<?> prepared = TaskGroupPreparation.prepare(runtime, definition, bindings);
             // Register after the group's own observers so the first member can still be classified.
             signal.beforeRefusal = () -> prepared.futureAt(0)
                     .addListener(

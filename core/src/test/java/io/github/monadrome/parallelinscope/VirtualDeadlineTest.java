@@ -47,7 +47,7 @@ class VirtualDeadlineTest {
         SettableFuture<String> pending = SettableFuture.create();
 
         ListenableFuture<?> aggregate =
-                token.bind(ImmutableList.of(pending), Futures.immediateVoidFuture(), clock.scheduler());
+                ScopeJoin.bind(token, ImmutableList.of(pending), Futures.immediateVoidFuture(), clock.scheduler());
         assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
 
         clock.advance(Duration.ofMillis(99));
@@ -68,7 +68,7 @@ class VirtualDeadlineTest {
         SettableFuture<String> task = SettableFuture.create();
 
         ListenableFuture<?> aggregate =
-                token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), clock.scheduler());
+                ScopeJoin.bind(token, ImmutableList.of(task), Futures.immediateVoidFuture(), clock.scheduler());
         assertThat(clock.pendingHandles()).isEqualTo(1);
 
         task.set("done");

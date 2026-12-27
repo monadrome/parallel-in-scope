@@ -58,7 +58,7 @@ public class CancellationPropagationCartesianTest {
             if (timing == ParentTiming.BEFORE_CHILD_BIND) {
                 parent.cancel();
             }
-            child.bind(Collections.singletonList(fixture.future), Futures.immediateVoidFuture(), timer);
+            ScopeJoin.bind(child, Collections.singletonList(fixture.future), Futures.immediateVoidFuture(), timer);
             if (timing == ParentTiming.AFTER_CHILD_BIND) {
                 parent.cancel();
             }

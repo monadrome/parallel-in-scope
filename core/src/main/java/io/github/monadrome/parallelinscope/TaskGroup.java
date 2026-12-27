@@ -4,7 +4,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
 import static com.google.common.util.concurrent.MoreExecutors.directExecutor;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Iterables;
@@ -14,13 +13,10 @@ import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -120,7 +116,7 @@ final class TaskGroup<R> implements AutoCloseable {
     /** How many tasks the convergence barrier waits for: members plus an optional combine. */
     private final int totalTasks;
 
-    private TaskGroup(
+    TaskGroup(
             String groupName,
             long startTimeNanos,
             long deadlineNanos,
@@ -152,6 +148,18 @@ final class TaskGroup<R> implements AutoCloseable {
         this.totalTasks = this.membersAndTerminal.size();
         this.completionTask = Task.of(
                 groupName, groupToken, completion, TaskObservation.of(() -> groupSummary(completion), completion));
+    }
+
+    /** Reserve the complete dependency set and execution tracker before the first bind. */
+    void register(ParRuntime env, @Nullable MultiTaskContext structuralParent) {
+        if (structuralParent != null) {
+            env.executorDependencies().record(structuralParent.executor(), membersAndTerminal.size(), this::targetAt);
+        }
+        List<ListenableFuture<?>> retained = new ArrayList<>(members().values());
+        if (terminal != null) {
+            retained.add(terminal.future);
+        }
+        env.trackAdmission(retained, executionExit);
     }
 
     public TaskId.GroupRun groupId() {
@@ -232,7 +240,8 @@ final class TaskGroup<R> implements AutoCloseable {
                 bindingLifetime,
                 this::awaitConvergence,
                 this::awaitObservations,
-                (report, timedOut) -> freezeResults(report));
+                (report, timedOut) -> TaskGroupFreezer.freeze(
+                        report, memberIndex.names, orderedMembers, terminal, values, executionExit));
     }
 
     private TaskGroupReport awaitConvergence() {
@@ -245,7 +254,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
     /** An exceptional handoff has no caller left to finish or observe the group result. */
     void finishUndelivered(ParRuntime runtime) {
-        exit().finishUndelivered(runtime);
+        exit().abort(runtime);
     }
 
     private boolean awaitObservations(long budget, long start) {
@@ -254,97 +263,6 @@ final class TaskGroup<R> implements AutoCloseable {
                 budget,
                 start,
                 "member observation signal");
-    }
-
-    /** Assembles the caller's snapshot after cleanup, sampling only observations already published. */
-    private TaskGroupResult<R> freezeResults(TaskGroupReport report) {
-        ImmutableMap.Builder<String, ImmediateResult<?>> results =
-                ImmutableMap.builderWithExpectedSize(orderedMembers.size());
-        ImmutableMap.Builder<TaskKey<?>, ImmediateResult<?>> keyedResults =
-                ImmutableMap.builderWithExpectedSize(membersAndTerminal.size());
-        ImmutableMap.Builder<String, TaskExitObservation<?>> observations =
-                ImmutableMap.builderWithExpectedSize(orderedMembers.size());
-        for (MemberState member : orderedMembers) {
-            ImmediateResult<Object> immediate = freezeResult(member);
-            results.put(member.name, immediate);
-            keyedResults.put(member.key, immediate);
-            TaskExitObservation<?> observed = finalObservation(member, immediate);
-            if (observed != null) {
-                observations.put(member.name, observed);
-            }
-        }
-        ImmediateResult<GroupValues> frozenValues = freezeValues(report);
-        Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
-        ImmediateResult<R> terminalResult = terminal == null ? null : castResult(freezeResult(terminal));
-        if (terminal != null) {
-            keyedResults.put(terminal.key, com.google.common.base.Verify.verifyNotNull(terminalResult));
-        }
-        return new TaskGroupResult<>(
-                report,
-                memberIndex.names,
-                results.build(),
-                keyedResults.build(),
-                observations.build(),
-                frozenValues,
-                terminalResult,
-                terminal == null
-                        ? null
-                        : finalObservation(terminal, com.google.common.base.Verify.verifyNotNull(terminalResult)),
-                unfinished);
-    }
-
-    /**
-     * Maps the group's scope termination onto the aggregated member values: the values on success,
-     * the recorded failure, or the cancellation reason with a synthesized throwable. The failure
-     * comes from the recorded failed task, which the scope termination, the values future, {@code
-     * failedTaskResult}, and {@code orThrow} all name.
-     */
-    private ImmediateResult<GroupValues> freezeValues(TaskGroupReport report) {
-        ScopeTermination scope = report.termination();
-        if (scope.successful()) {
-            try {
-                return ImmediateResult.succeeded(Futures.getDone(values));
-            } catch (ExecutionException impossible) {
-                throw new AssertionError("successful group values cannot fail", impossible);
-            }
-        }
-        TaskTermination<?> recorded = report.failedTaskTermination();
-        if (recorded != null) {
-            return ImmediateResult.failed(com.google.common.base.Verify.verifyNotNull(recorded.failureCause()));
-        }
-        if (scope.kind() == ScopeTermination.Kind.FAILED) {
-            /* A failed scope is derived from the recorded failed task, so the recorded branch above
-             * always wins first. */
-            throw new AssertionError("a failed group scope always records the failed task's termination");
-        }
-        CancellationReason reason = com.google.common.base.Verify.verifyNotNull(scope.cancellationReason());
-        return ImmediateResult.cancelled(
-                reason, new LeanCancellationException("task group '" + groupName + "' ended with " + reason.kind()));
-    }
-
-    private ImmediateResult<Object> freezeResult(MemberState member) {
-        TaskTermination<Object> termination = com.google.common.base.Verify.verifyNotNull(
-                member.termination, "member termination is recorded before freezing");
-        return ImmediateResult.fromTask(member.view, termination);
-    }
-
-    private @Nullable TaskExitObservation<?> finalObservation(MemberState member, ImmediateResult<?> immediate) {
-        ListenableFuture<TaskExitObservation<Object>> observation = member.view.observationView();
-        if (!observation.isDone()) {
-            return null;
-        }
-        try {
-            TaskExitObservation<Object> finalTimes =
-                    com.google.common.base.Verify.verifyNotNull(Futures.getDone(observation));
-            return TaskExitObservation.withResult(finalTimes, immediate);
-        } catch (ExecutionException impossible) {
-            throw new AssertionError("member observation cannot fail", impossible);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> ImmediateResult<T> castResult(ImmediateResult<?> result) {
-        return (ImmediateResult<T>) result;
     }
 
     public Optional<TaskFuture<?>> findMember(String memberName) {
@@ -526,230 +444,7 @@ final class TaskGroup<R> implements AutoCloseable {
         return (TaskFuture<T>) member.view;
     }
 
-    /**
-     * Prepares one complete run inside a single {@link ParRuntime#whileOpen} admission. Resolves
-     * nesting, deadline, and TTL context from the calling thread and takes ownership of this run's
-     * executions from {@code payloads}. No execution executes until preparation succeeds.
-     *
-     * <p>The terminal combine's execution is wrapped to receive the assembled member values. On any
-     * preparation failure cancel the prepared futures, abandon the remaining payloads and
-     * track attached sources until they settle. No member callable runs on this path.
-     *
-     * <p>The runtime records the caller's dependencies on member and terminal executors together,
-     * only after preparation succeeds for the entire group.
-     */
-    static TaskGroup<?> prepare(ParRuntime env, TaskGroupDefinition definition, RunBindings payloads) {
-        MultiTaskContext structuralParent = MultiTaskContext.requireDeadlineSource(
-                definition.timeout(), "call group(String, Duration) with an explicit timeout");
-        long start = System.nanoTime();
-        Duration groupTimeout = definition.timeout();
-        Ticker domain = MultiTaskContext.domainFor(
-                structuralParent == null ? null : structuralParent.cancellationToken(), env.ticker());
-        long deadlineNow = domain.read();
-        long groupDeadline = MultiTaskContext.resolveDeadlineNanos(
-                groupTimeout, MultiTaskContext.deadlineCeilingFor(structuralParent), deadlineNow);
-        boolean empty = definition.members().isEmpty() && definition.combineSlot() == null;
-        CancellationToken groupToken = new CancellationToken(
-                structuralParent == null || empty ? null : structuralParent.cancellationToken(),
-                groupDeadline,
-                domain,
-                structuralParent == null
-                        ? env.timeoutScheduler()
-                        : structuralParent.cancellationToken().timeoutScheduler());
-        ExecutionExitTracker executionExit =
-                ExecutionExitTracker.create(definition.members().size() + (definition.combineSlot() == null ? 0 : 1));
-        BindingLifetime bindingLifetime = definition.openBindings();
-        Map<String, MemberState> states = new LinkedHashMap<>();
-        MemberState terminal = null;
-        int memberIndex = 0;
-        TaskGroup<Object> group;
-        try {
-            PreparationContext preparation = new PreparationContext(
-                    payloads,
-                    structuralParent,
-                    definition.resolveContext(bindingLifetime),
-                    bindingLifetime,
-                    groupToken,
-                    groupDeadline,
-                    deadlineNow,
-                    start,
-                    executionExit);
-            for (TaskGroupDefinition.Slot slot : definition.members()) {
-                states.put(slot.name, preparation.prepareMember(slot, memberIndex++));
-            }
-            TaskGroupDefinition.Slot combineSlot = definition.combineSlot();
-            if (combineSlot != null) {
-                terminal = preparation.prepareTerminalCombine(combineSlot, states);
-            }
-            group = new TaskGroup<>(
-                    definition.name(),
-                    start,
-                    groupDeadline,
-                    groupToken,
-                    states,
-                    terminal,
-                    executionExit,
-                    definition.closeGrace(),
-                    definition.joinPolicy(),
-                    bindingLifetime);
-            if (structuralParent != null) {
-                env.executorDependencies()
-                        .record(structuralParent.executor(), group.membersAndTerminal.size(), group::targetAt);
-            }
-            List<ListenableFuture<?>> retained = new ArrayList<>(group.members().values());
-            if (terminal != null) {
-                retained.add(terminal.future);
-            }
-            env.trackAdmission(retained, executionExit);
-        } catch (Throwable failure) {
-            ParRuntime.retireStartup(groupToken, failure);
-            cancelPrepared(states, terminal, failure);
-            payloads.discard(failure);
-            ParRuntime.cleanupAfterFailure(failure, () -> trackAbandonedSources(env, states));
-            bindingLifetime.close();
-            throw failure;
-        }
-        return group;
-    }
-
-    /** Only attached sources can outlive preparation. The full tracker may have unregistered slots. */
-    private static void trackAbandonedSources(ParRuntime runtime, Map<String, MemberState> states) {
-        List<ListenableFuture<?>> exits = new ArrayList<>();
-        for (MemberState member : states.values()) {
-            if (member.adopted != null) {
-                exits.add(com.google.common.base.Verify.verifyNotNull(member.context.executionRecord())
-                        .terminal());
-            }
-        }
-        if (!exits.isEmpty()) {
-            runtime.trackExecutions(Futures.whenAllComplete(exits).call(() -> null, directExecutor()));
-        }
-    }
-
-    /** Common inputs shared while preparing the members and terminal of one group run. */
-    private static final class PreparationContext {
-        private final RunBindings payloads;
-        private final @Nullable MultiTaskContext structuralParent;
-        private final ActiveBindings groupContext;
-        private final BindingLifetime bindingLifetime;
-        private final CancellationToken groupToken;
-        private final long groupDeadline;
-        private final long deadlineNow;
-        private final long start;
-        private final ExecutionExitTracker executionExit;
-
-        private PreparationContext(
-                RunBindings payloads,
-                @Nullable MultiTaskContext structuralParent,
-                ActiveBindings groupContext,
-                BindingLifetime bindingLifetime,
-                CancellationToken groupToken,
-                long groupDeadline,
-                long deadlineNow,
-                long start,
-                ExecutionExitTracker executionExit) {
-            this.payloads = payloads;
-            this.structuralParent = structuralParent;
-            this.groupContext = groupContext;
-            this.bindingLifetime = bindingLifetime;
-            this.groupToken = groupToken;
-            this.groupDeadline = groupDeadline;
-            this.deadlineNow = deadlineNow;
-            this.start = start;
-            this.executionExit = executionExit;
-        }
-
-        /** Resolves one slot under the group's cancellation parent and deadline ceiling. */
-        private MultiTaskContext resolveUnit(TaskGroupDefinition.Slot slot) {
-            MultiTaskContext.Resolution resolution = MultiTaskContext.resolution(slot.options.spec(slot.name), 1)
-                    .structuralParent(structuralParent)
-                    .cancellationParent(groupToken)
-                    .deadlineCeilingNanos(groupDeadline)
-                    .resolutionTimeNanos(deadlineNow);
-            Par par = slot.par;
-            if (par != null) {
-                resolution.executor(par);
-            }
-            return MultiTaskContext.resolve(resolution);
-        }
-
-        /** Registers the unit's execution-exit slot before creating its submission-time context. */
-        private TaskExecutionContext taskContext(MultiTaskContext unit) {
-            return new TaskExecutionContext(unit, 0, start, executionExit.register(unit));
-        }
-
-        /** Prepares one adopted or library-executed member without submitting user code. */
-        private MemberState prepareMember(TaskGroupDefinition.Slot slot, int index) {
-            MultiTaskContext unit = resolveUnit(slot);
-            if (slot.adopted) {
-                TaskExecutionContext taskContext = taskContext(unit);
-                AdoptedSource adopted = payloads.adoptedAt(index);
-                adopted.attach(taskContext);
-                return MemberState.adopted(slot.key, taskContext, adopted);
-            }
-            Par runPar = slot.runPar();
-            TaskExecutionContext taskContext = taskContext(unit);
-            Callable<Object> taskCode = payloads.takeCallable(index);
-            ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(
-                    taskContext, slot.options.resolveContext(groupContext, bindingLifetime), taskCode);
-            return MemberState.prepared(
-                    slot.key, taskContext, future, runPar.executorRuntime().submissionExecutor());
-        }
-
-        /** Prepares the deferred terminal combine over the already-prepared member registry. */
-        private MemberState prepareTerminalCombine(
-                TaskGroupDefinition.Slot combineSlot, Map<String, MemberState> states) {
-            Par par = combineSlot.runPar();
-            MultiTaskContext unit = resolveUnit(combineSlot);
-            TaskExecutionContext taskContext = taskContext(unit);
-            Combiner<Object, Object> combiner = castCombiner(payloads.takeCombiner());
-            Callable<Object> taskCode = () -> assembleTerminal(combiner, states);
-            ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(
-                    taskContext, combineSlot.options.resolveContext(groupContext, bindingLifetime), taskCode);
-            if (par.executorRuntime().threadPoolBacked()) {
-                future.forbidInlineExecution();
-            }
-            return MemberState.prepared(
-                    combineSlot.key, taskContext, future, par.executorRuntime().submissionExecutor());
-        }
-    }
-
-    /** Cancels every future created before a preparation failure, including a prepared terminal. */
-    private static void cancelPrepared(
-            Map<String, MemberState> states, @Nullable MemberState terminal, Throwable failure) {
-        ParRuntime.cancelPrepared(Iterables.transform(states.values(), member -> member.future), failure);
-        if (terminal != null) {
-            ParRuntime.cleanupAfterFailure(failure, () -> terminal.future.cancel(true));
-        }
-    }
-
-    /**
-     * Assembles the terminal combine's input from the frozen member registry and applies the execution.
-     *
-     * <p>The combine runs only after every member succeeded, so each member future is already
-     * settled; anything else is a framework invariant violation rather than user input.
-     */
-    private static @Nullable Object assembleTerminal(Combiner<Object, Object> combiner, Map<String, MemberState> states)
-            throws Exception {
-        GroupValues values = memberValues(states);
-        return combiner.apply(values);
-    }
-
-    private static GroupValues memberValues(Map<String, MemberState> states) {
-        ImmutableList.Builder<String> names = ImmutableList.builder();
-
-        ImmutableList.Builder<TaskKey<?>> keys = ImmutableList.builder();
-        List<@Nullable Object> collected = new ArrayList<>(states.size());
-        for (MemberState member : states.values()) {
-            names.add(member.name);
-
-            keys.add(member.key);
-            collected.add(settledValue(member));
-        }
-        return GroupValues.of(names.build(), keys.build(), collected);
-    }
-
-    private static @Nullable Object settledValue(MemberState member) {
+    static @Nullable Object settledValue(MemberState member) {
         try {
             return Futures.getDone(member.future);
         } catch (ExecutionException | IllegalStateException failure) {
@@ -782,7 +477,7 @@ final class TaskGroup<R> implements AutoCloseable {
         CancellationToken.RequestCancellationLink cancellation = null;
         try {
             cancellation = definition.admitCancellation(groupToken);
-            groupToken.bind(observedFutures(), NO_SUBMISSION, global.timeoutScheduler(), joinPolicy);
+            ScopeJoin.bind(groupToken, observedFutures(), NO_SUBMISSION, global.timeoutScheduler(), joinPolicy);
             for (MemberState member : membersAndTerminal) {
                 bindMemberDeadline(member, global);
             }
@@ -808,7 +503,7 @@ final class TaskGroup<R> implements AutoCloseable {
         if (memberToken.deadlineNanos() >= groupToken.deadlineNanos()) {
             return;
         }
-        memberToken.bind(Collections.singletonList(member.future), NO_SUBMISSION, global.timeoutScheduler());
+        ScopeJoin.bind(memberToken, Collections.singletonList(member.future), NO_SUBMISSION, global.timeoutScheduler());
     }
 
     /** Retire every prepared member, including any suffix that was never submitted. */
@@ -958,8 +653,7 @@ final class TaskGroup<R> implements AutoCloseable {
      * Attributes a settled member's termination: submission rejection first, then cancellation from
      * the member and group tokens' committed states, then success or failure from the future
      * itself. The member's future must be done. As a side effect, a future that completed
-     * exceptionally records its cause into {@code member.failure}, which {@code publishValues} and
-     * {@code memberSnapshot} read afterward.
+     * exceptionally records its cause into {@code member.failure}, which the member snapshot retains.
      */
     private TaskTermination<Object> classifyMemberTermination(MemberState member) {
         if (member.future.isCancelled()) {
@@ -997,7 +691,7 @@ final class TaskGroup<R> implements AutoCloseable {
     private void converge() {
         MemberState failed = failedTask();
         ScopeTermination decided = deriveScopeTermination(failed);
-        TaskGroupReport result = snapshot(decided, failed == null ? null : failed.name);
+        TaskGroupReport result = snapshot(decided);
         try {
             publishValues(decided);
         } catch (Throwable failure) {
@@ -1039,8 +733,7 @@ final class TaskGroup<R> implements AutoCloseable {
             setValues(collected);
             return;
         }
-        MemberState failed = failedTask();
-        Throwable failure = failed == null ? null : failed.failure;
+        Throwable failure = decided.failure();
         if (failure != null) {
             values.setException(failure);
         } else {
@@ -1110,7 +803,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
     private void completeEmpty() {
         setValues(new ArrayList<>());
-        completion.set(snapshot(ScopeTermination.succeeded(), null));
+        completion.set(snapshot(ScopeTermination.succeeded()));
     }
 
     /**
@@ -1127,7 +820,7 @@ final class TaskGroup<R> implements AutoCloseable {
         }
     }
 
-    private TaskGroupReport snapshot(ScopeTermination decided, @Nullable String failedName) {
+    private TaskGroupReport snapshot(ScopeTermination decided) {
         ImmutableMap.Builder<String, TaskExitObservation<?>> snapshots =
                 ImmutableMap.builderWithExpectedSize(orderedMembers.size());
         for (MemberState member : orderedMembers) {
@@ -1139,7 +832,6 @@ final class TaskGroup<R> implements AutoCloseable {
                 startTimeNanos,
                 System.nanoTime(),
                 deadlineNanos,
-                failedName,
                 snapshots.build(),
                 terminal == null ? null : memberSnapshot(terminal),
                 decided);
@@ -1228,13 +920,18 @@ final class TaskGroup<R> implements AutoCloseable {
         /** The caller-facing view of {@link #future}; carries the member name and the member token. */
         final Task<Object> view;
 
-        private final TaskExecutionContext context;
+        final TaskExecutionContext context;
         private final @Nullable ExecutionPhaseHintFuture<Object> prepared;
         private final @Nullable Executor executor;
-        private final @Nullable AdoptedSource adopted;
+        final @Nullable AdoptedSource adopted;
 
         private @Nullable TaskTermination<Object> termination;
         private @Nullable Throwable failure;
+
+        @Nullable
+        TaskTermination<Object> termination() {
+            return termination;
+        }
 
         /** One-shot guard that keeps this member from being counted twice by the barrier. */
         private final AtomicBoolean counted = new AtomicBoolean();
@@ -1300,79 +997,5 @@ final class TaskGroup<R> implements AutoCloseable {
             ExecutionPhaseHintFuture<Object> task = prepared;
             return task == null || task.callableReleased();
         }
-    }
-
-    /**
-     * The one-shot payload carrier handed from the declaration draft to the preparation kernel:
-     * lives only until each prepared task adopts its execution, clearing its slot on every take, and is
-     * cleared wholesale on any failure path so a rejected submission retains no user closure.
-     */
-    static final class RunBindings {
-        private final @Nullable Callable<?>[] taskCodes;
-        private final @Nullable AdoptedSource[] adoptedSources;
-        private @Nullable Combiner<?, ?> combiner;
-
-        RunBindings(
-                @Nullable Callable<?>[] taskCodes,
-                @Nullable AdoptedSource[] adoptedSources,
-                @Nullable Combiner<?, ?> combiner) {
-            this.taskCodes = taskCodes;
-            this.adoptedSources = adoptedSources;
-            this.combiner = combiner;
-        }
-
-        /**
-         * The adopted source of one member. Unlike an execution it stays in this carrier, so {@link
-         * #discard(Throwable)} can still abandon it if admission fails after preparation took it.
-         */
-        AdoptedSource adoptedAt(int memberIndex) {
-            return com.google.common.base.Verify.verifyNotNull(
-                    adoptedSources[memberIndex], "member %s has no adopted source", memberIndex);
-        }
-
-        /** Moves one member's callable out: the slot is cleared before the execution is returned. */
-        @SuppressWarnings("unchecked")
-        Callable<Object> takeCallable(int memberIndex) {
-            Callable<Object> taskCode = (Callable<Object>) taskCodes[memberIndex];
-            taskCodes[memberIndex] = null;
-            return taskCode;
-        }
-
-        /** Moves the combiner out: the slot is cleared before the execution is returned. */
-        @Nullable
-        Combiner<?, ?> takeCombiner() {
-            Combiner<?, ?> taken = combiner;
-            combiner = null;
-            return taken;
-        }
-
-        /** Releases every remaining payload and preserves the original admission failure. */
-        void discard(Throwable failure) {
-            Arrays.fill(taskCodes, null);
-            combiner = null;
-            for (AdoptedSource source : adoptedSources) {
-                if (source != null) {
-                    ParRuntime.cleanupAfterFailure(failure, () -> source.abandon(failure));
-                }
-            }
-        }
-
-        /** Package-private probe for ownership tests. */
-        @VisibleForTesting
-        boolean taskSlotCleared(int memberIndex) {
-            return taskCodes[memberIndex] == null;
-        }
-
-        /** Package-private probe for ownership tests. */
-        @VisibleForTesting
-        boolean combineSlotCleared() {
-            return combiner == null;
-        }
-    }
-
-    /** Re-asserts the combiner's two-parameter shape after the declaration layer erased it. */
-    @SuppressWarnings("unchecked")
-    private static Combiner<Object, Object> castCombiner(@Nullable Combiner<?, ?> combiner) {
-        return (Combiner<Object, Object>) checkNotNull(combiner, "combiner cannot be null");
     }
 }

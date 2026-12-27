@@ -389,10 +389,10 @@ class RequestCancellationTest {
                 ScopeSettings.DEFAULTS.cancelOn(source),
                 List.of(new TaskGroupDefinition.Slot(MEMBER, runtime.par(WORKER), TaskOptions.inheritTimeout())),
                 null);
-        TaskGroup.RunBindings bindings =
-                new TaskGroup.RunBindings(new Callable<?>[] {() -> 1}, new AdoptedSource[1], null);
+        TaskGroupPreparation.RunBindings bindings =
+                new TaskGroupPreparation.RunBindings(new Callable<?>[] {() -> 1}, new AdoptedSource[1], null);
         TaskGroup<?> group = runtime.whileOpen(() -> {
-            TaskGroup<?> prepared = TaskGroup.prepare(runtime, definition, bindings);
+            TaskGroup<?> prepared = TaskGroupPreparation.prepare(runtime, definition, bindings);
             completeRequestAtCancellationCommit(prepared, source);
             assertThatThrownBy(() -> prepared.start(runtime, definition))
                     .isInstanceOf(RejectedExecutionException.class)

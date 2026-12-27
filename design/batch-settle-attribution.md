@@ -47,7 +47,7 @@ The public promise is in `TaskExitObservation.failure()` and the user guide's
 ## 2. The defect's shape
 
 All elements of a batch share one token. An element failure commits `FAIL_FAST` through
-`CancellationToken.bind`'s `allAsList` callback, and that callback sits in the same fan-out as
+`ScopeJoin.bind`'s `allAsList` callback, and that callback sits in the same fan-out as
 the element future's other listeners; Guava wakes `get()` waiters before running listeners, so
 the calling thread may freeze before or after the commit. The old implementation classified by
 token at freeze time:
