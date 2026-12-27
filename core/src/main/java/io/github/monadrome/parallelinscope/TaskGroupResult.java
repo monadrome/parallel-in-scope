@@ -6,7 +6,6 @@ import static com.google.common.base.Preconditions.checkState;
 
 import com.google.common.base.Joiner;
 import com.google.common.base.Verify;
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.util.Map;
@@ -35,7 +34,6 @@ public final class TaskGroupResult<R> {
     private final long endTimeNanos;
     private final long deadlineNanos;
     private final ScopeTermination termination;
-    private final ImmutableList<String> names;
 
     private final ImmutableMap<String, ImmediateResult<?>> results;
     private final ImmutableMap<TaskKey<?>, ImmediateResult<?>> keyedResults;
@@ -47,7 +45,6 @@ public final class TaskGroupResult<R> {
 
     TaskGroupResult(
             TaskGroupReport report,
-            ImmutableList<String> names,
             ImmutableMap<String, ImmediateResult<?>> results,
             ImmutableMap<TaskKey<?>, ImmediateResult<?>> keyedResults,
             ImmutableMap<String, TaskExitObservation<?>> members,
@@ -61,7 +58,6 @@ public final class TaskGroupResult<R> {
         this.endTimeNanos = report.endTimeNanos();
         this.deadlineNanos = report.deadlineNanos();
         this.termination = report.termination();
-        this.names = names;
 
         this.results = results;
         this.keyedResults = keyedResults;
@@ -211,7 +207,7 @@ public final class TaskGroupResult<R> {
      */
     public ImmediateResult<?> resultAt(int index) {
         checkIndex(index);
-        return Verify.verifyNotNull(results.get(names.get(index)));
+        return results.values().asList().get(index);
     }
 
     /**
@@ -322,9 +318,9 @@ public final class TaskGroupResult<R> {
     }
 
     private void checkIndex(int index) {
-        if (index < 0 || index >= names.size()) {
+        if (index < 0 || index >= results.size()) {
             throw new IndexOutOfBoundsException(
-                    "index " + index + " is out of bounds for a group with " + names.size() + " members");
+                    "index " + index + " is out of bounds for a group with " + results.size() + " members");
         }
     }
 
