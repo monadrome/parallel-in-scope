@@ -15,7 +15,11 @@ class AbstractScopeTest {
     void onlyStartupHoldsAdmissionAndRecordingSeesRevokedBindings() {
         List<String> calls = new ArrayList<>();
         BindingLifetime bindings = new BindingLifetime();
-        try (ParRuntime runtime = ParRuntime.builder().recordTimings().build()) {
+        List<Runnable> warnings = new ArrayList<>();
+        try (ParRuntime runtime = ParRuntime.builder()
+                .recordTimings()
+                .announcements(warnings::add)
+                .build()) {
             AbstractScope<Integer, String> scope =
                     new AbstractScope<Integer, String>(runtime, "test", ParRuntimeStats.Kind.GROUP) {
                         @Override
@@ -42,7 +46,6 @@ class AbstractScopeTest {
                                     },
                                     (decision, timedOut) -> {
                                         calls.add("freeze");
-                                        assertThat(timedOut).isFalse();
                                         assertThat(bindings.closed()).isFalse();
                                         return "result " + decision;
                                     });
@@ -56,6 +59,7 @@ class AbstractScopeTest {
                 assertThat(value).isEqualTo("result 17");
             });
             assertThat(result).isEqualTo("result 17");
+            assertThat(warnings).isEmpty();
             assertThat(calls).containsExactly("start", "decision", "release", "freeze", "record");
         }
     }

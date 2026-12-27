@@ -159,7 +159,7 @@ class ScopeLifecycleTest {
                     .map(Collections.<Integer>emptyList(), value -> value)
                     .runAll();
             assertThat(batch.executionExitConfirmed()).isTrue();
-            assertThat(batch.cleanupTimedOut()).isFalse();
+            assertThat(messages).isEmpty();
             assertThat(runtime.group("empty", Duration.ofSeconds(5))
                             .closeGrace(Duration.ZERO)
                             .runAll()

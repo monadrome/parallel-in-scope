@@ -76,17 +76,21 @@ class TaskBatchObservationBarrierTest {
                 .get(0);
         ExecutorService caller = Executors.newSingleThreadExecutor();
         CountDownLatch finishing = new CountDownLatch(1);
-        try {
+        List<Runnable> warnings = new ArrayList<>();
+        try (ParRuntime runtime =
+                ParRuntime.builder().announcements(warnings::add).build()) {
             Future<TaskBatchResult<Integer>> frozen = caller.submit(() -> {
                 finishing.countDown();
-                return combined ? batch.finishCombined(terminal).batchResult() : batch.finish();
+                return combined
+                        ? batch.combinedExit(terminal).finish(runtime, null).batchResult()
+                        : batch.exit().finish(runtime, null);
             });
             assertThat(finishing.await(2, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(() -> frozen.get(100, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             publication.set(null);
             TaskBatchResult<Integer> result = frozen.get(2, TimeUnit.SECONDS);
             assertThat(result.valuesOrThrow()).containsExactly(7);
-            assertThat(result.cleanupTimedOut()).isFalse();
+            assertThat(warnings).isEmpty();
             assertThat(result.completions()).doesNotContainNull();
             assertThat(result.completions().get(0).endTimeNanos()).isEqualTo(3);
         } finally {
@@ -106,11 +110,14 @@ class TaskBatchObservationBarrierTest {
                 .results()
                 .get(0);
         ScopeTiming timing = new ScopeTiming();
-        try {
-            TaskBatchResult<Integer> frozen =
-                    combined ? batch.finishCombined(terminal, timing).batchResult() : batch.finishWithTiming(timing);
+        List<Runnable> warnings = new ArrayList<>();
+        try (ParRuntime runtime =
+                ParRuntime.builder().announcements(warnings::add).build()) {
+            TaskBatchResult<Integer> frozen = combined
+                    ? batch.combinedExit(terminal).finish(runtime, timing).batchResult()
+                    : batch.exit().finish(runtime, timing);
             assertThat(frozen.unexitedExecutions()).isEmpty();
-            assertThat(frozen.cleanupTimedOut()).isTrue();
+            assertThat(warnings).hasSize(1);
             assertThat(frozen.completions()).containsExactly((TaskExitObservation<Integer>) null);
             assertThat(timing.cleanupNanos()).isGreaterThanOrEqualTo(grace.toNanos());
             assertThat(timing.elapsedNanos()).isGreaterThanOrEqualTo(timing.cleanupNanos());
@@ -128,13 +135,16 @@ class TaskBatchObservationBarrierTest {
         Task<Integer> terminal = (Task<Integer>)
                 batch(publication, Duration.ZERO, snapshot()).results().get(0);
         ScopeTiming timing = new ScopeTiming();
-        try {
-            BatchCombinedResult<Integer, Integer> frozen = batch.finishCombined(terminal, timing);
+        List<Runnable> warnings = new ArrayList<>();
+        try (ParRuntime runtime =
+                ParRuntime.builder().announcements(warnings::add).build()) {
+            BatchCombinedResult<Integer, Integer> frozen =
+                    batch.combinedExit(terminal).finish(runtime, timing);
             assertThat(frozen.batchResult().completions()).doesNotContainNull();
             assertThat(frozen.terminalValueOrThrow()).isEqualTo(7);
             assertThat(frozen.terminal()).isNull();
             assertThat(frozen.unexitedExecutions()).isEmpty();
-            assertThat(frozen.batchResult().cleanupTimedOut()).isTrue();
+            assertThat(warnings).hasSize(1);
             assertThat(timing.cleanupNanos()).isGreaterThanOrEqualTo(grace.toNanos());
             assertThat(timing.elapsedNanos()).isGreaterThanOrEqualTo(timing.cleanupNanos());
         } finally {
@@ -262,26 +272,26 @@ class TaskBatchObservationBarrierTest {
         ExecutionRecord slot = executions.register(PreparedStates.singleTaskScope("late"));
         assertThat(slot.claim()).isTrue();
         SettableFuture<Void> observation = SettableFuture.create();
-        ScopeExit<Boolean, Boolean> exit = new ScopeExit<>(
+        ScopeExit<String, String> exit = new ScopeExit<>(
                 "late",
                 null,
                 Duration.ZERO,
                 executions,
                 new BindingLifetime(),
-                () -> true,
+                () -> "settled",
                 (budget, start) -> {
                     slot.exited();
                     observation.set(null);
                     return ExecutionExitTracker.awaitSettledUninterruptibly(observation, budget, start, "late");
                 },
-                (decision, timedOut) -> timedOut);
+                (decision, timedOut) -> decision);
         Logger log = Logger.getLogger(ParRuntime.class.getName());
         Handler handler = mock(Handler.class);
         log.addHandler(handler);
         try (ParRuntime runtime =
                 ParRuntime.builder().announcements(Runnable::run).build()) {
             if (delivered) {
-                assertThat(exit.finish(runtime, null)).isTrue();
+                assertThat(exit.finish(runtime, null)).isEqualTo("settled");
             } else {
                 exit.abort(runtime);
             }
