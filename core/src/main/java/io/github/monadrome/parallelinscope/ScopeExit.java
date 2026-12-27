@@ -34,6 +34,8 @@ final class ScopeExit<D, R> {
     private final BindingLifetime bindings;
     private final Supplier<D> awaitDecision;
     private final Observations observations;
+
+    /** After release, sample only published observations. Never wait again or cancel work. */
     private final Function<D, R> freeze;
 
     ScopeExit(
