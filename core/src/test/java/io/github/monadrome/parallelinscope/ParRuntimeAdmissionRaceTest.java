@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.Monitor;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import java.lang.reflect.Field;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -113,16 +114,39 @@ class ParRuntimeAdmissionRaceTest {
         }
     }
 
+    @Test
+    void lastAdmissionRetiresServicesEvenWhenStartupThrows() throws Exception {
+        IllegalStateException startup = new IllegalStateException("startup");
+        try (ParRuntime runtime = ParRuntime.builder().build()) {
+            assertThatThrownBy(() -> runtime.whileOpen(() -> {
+                        runtime.close();
+                        assertThat(runtime.snapshot().activeAdmissions()).isOne();
+                        throw startup;
+                    }))
+                    .isSameAs(startup);
+            assertThat(runtime.awaitQuiescence(Duration.ofSeconds(1))).isTrue();
+        }
+    }
+
     /** A busy monitor is not evidence that an already drained runtime has work left. */
     @Test
     void aZeroBudgetProbeReportsTheStateAndReleasesItForAnotherCaller() throws Exception {
-        ExecutorService caller = Executors.newSingleThreadExecutor();
+        ExecutorService caller = Executors.newSingleThreadExecutor(
+                new ThreadFactoryBuilder().setDaemon(true).build());
         try (ParRuntime runtime = ParRuntime.builder().build()) {
-            runtime.close();
-            // No application callback runs inside this monitor. Hold it across the probe's first check.
             Field field = ParRuntime.class.getDeclaredField("quiescenceMonitor");
             field.setAccessible(true);
             Monitor monitor = (Monitor) field.get(runtime);
+            try {
+                runtime.close();
+                assertThat(monitor.isOccupiedByCurrentThread()).isFalse();
+            } finally {
+                // A broken shutdown can leave a reentrant hold that shutdownNow cannot release.
+                while (monitor.isOccupiedByCurrentThread()) {
+                    monitor.leave();
+                }
+            }
+            // Hold the monitor across the probe's first check.
             Future<Boolean> probe;
             monitor.enter();
             try {
@@ -137,6 +161,7 @@ class ParRuntimeAdmissionRaceTest {
             assertThat(runtime.awaitQuiescence(Duration.ofSeconds(1))).isTrue();
         } finally {
             caller.shutdownNow();
+            assertThat(caller.awaitTermination(3, TimeUnit.SECONDS)).isTrue();
         }
     }
 
