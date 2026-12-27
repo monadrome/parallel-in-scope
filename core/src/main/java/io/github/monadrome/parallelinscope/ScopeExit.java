@@ -5,6 +5,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.time.Duration;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -26,12 +27,6 @@ final class ScopeExit<D, R> {
         boolean await(long budgetNanos, long startNanos);
     }
 
-    @FunctionalInterface
-    interface Freeze<D, R> {
-        /** Sample only available observations. A later exit cannot undo a cleanup timeout. */
-        R snapshot(D decision, boolean cleanupTimedOut);
-    }
-
     private final String name;
     private final @Nullable CancellationToken token;
     private final @Nullable Duration closeGrace;
@@ -39,7 +34,7 @@ final class ScopeExit<D, R> {
     private final BindingLifetime bindings;
     private final Supplier<D> awaitDecision;
     private final Observations observations;
-    private final Freeze<D, R> freeze;
+    private final Function<D, R> freeze;
 
     ScopeExit(
             String name,
@@ -49,7 +44,7 @@ final class ScopeExit<D, R> {
             BindingLifetime bindings,
             Supplier<D> awaitDecision,
             Observations observations,
-            Freeze<D, R> freeze) {
+            Function<D, R> freeze) {
         this.name = name;
         this.token = token;
         this.closeGrace = closeGrace;
@@ -83,7 +78,7 @@ final class ScopeExit<D, R> {
         Cleanup cleanup = null;
         try {
             cleanup = release(executions, token, closeGrace, observations, timing);
-            return ScopeTiming.frozen(timing, freeze.snapshot(decision, cleanup.timedOut()));
+            return ScopeTiming.frozen(timing, freeze.apply(decision));
         } finally {
             bindings.close();
             if (cleanup != null && cleanup.timedOut() && runtime != null) {

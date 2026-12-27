@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -139,7 +140,7 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     private <D, R> ScopeExit<D, R> onExit(
-            Supplier<D> outcome, ScopeExit.Observations observations, ScopeExit.Freeze<D, R> freeze) {
+            Supplier<D> outcome, ScopeExit.Observations observations, Function<D, R> freeze) {
         return new ScopeExit<>(
                 batchName(), token, closeGrace, executionExit, bindingLifetime, outcome, observations, freeze);
     }
@@ -175,8 +176,8 @@ final class TaskBatch<T> implements AutoCloseable {
                 this::freezeCombined);
     }
 
-    private <C> BatchCombinedResult<T, C> freezeCombined(Task<C> terminal, boolean cleanupTimedOut) {
-        TaskBatchResult<T> frozen = freezeResults(cleanupTimedOut);
+    private <C> BatchCombinedResult<T, C> freezeCombined(Task<C> terminal) {
+        TaskBatchResult<T> frozen = freezeResults();
         ImmediateResult<C> terminalResult = ImmediateResult.fromTask(terminal, terminationAtSettle(terminal));
         return BatchCombinedResult.of(
                 frozen,
@@ -207,8 +208,8 @@ final class TaskBatch<T> implements AutoCloseable {
         return race;
     }
 
-    private BatchRaceResult<T> freezeRace(QuorumRace race, boolean cleanupTimedOut) {
-        TaskBatchResult<T> elements = freezeResults(cleanupTimedOut);
+    private BatchRaceResult<T> freezeRace(QuorumRace race) {
+        TaskBatchResult<T> elements = freezeResults();
         return new BatchRaceResult<>(elements, deriveRaceTermination(elements, race), race.winnerIndices());
     }
 
@@ -294,7 +295,7 @@ final class TaskBatch<T> implements AutoCloseable {
     }
 
     /** Freezes per-element results and observations; every future is terminal by here. */
-    private TaskBatchResult<T> freezeResults(boolean cleanupTimedOut) {
+    private TaskBatchResult<T> freezeResults() {
         List<ImmediateResult<T>> frozen = new ArrayList<>(results.size());
         List<@Nullable TaskExitObservation<T>> observations = new ArrayList<>(results.size());
         for (TaskFuture<T> result : results) {
@@ -305,12 +306,7 @@ final class TaskBatch<T> implements AutoCloseable {
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
         String batchName = batchName();
         return new TaskBatchResult<>(
-                batchName,
-                frozen,
-                observations,
-                unfinished,
-                deriveScopeTermination(batchName, frozen, token),
-                cleanupTimedOut);
+                batchName, frozen, observations, unfinished, deriveScopeTermination(batchName, frozen, token));
     }
 
     /**

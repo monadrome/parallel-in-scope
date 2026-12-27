@@ -284,7 +284,7 @@ class TaskBatchObservationBarrierTest {
                     observation.set(null);
                     return ExecutionExitTracker.awaitSettledUninterruptibly(observation, budget, start, "late");
                 },
-                (decision, timedOut) -> decision);
+                decision -> decision);
         Logger log = Logger.getLogger(ParRuntime.class.getName());
         Handler handler = mock(Handler.class);
         log.addHandler(handler);
