@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.monadrome.parallelinscope.PreparedStates.Terminal;
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -483,16 +484,36 @@ class RuntimeAnnouncementsTest {
                         };
                         marker.set("startup");
                         try (Announcements announcements = Announcements.isolated()) {
-                            announcements.deliver(copied::incrementAndGet);
+                            WeakReference<Runnable> offered = offerDiagnostic(announcements, copied);
+                            WeakReference<Object> control = new WeakReference<>(new Object());
+                            org.awaitility.Awaitility.await()
+                                    .pollInSameThread()
+                                    .atMost(5, TimeUnit.SECONDS)
+                                    .untilAsserted(() -> {
+                                        System.gc();
+                                        assertThat(control.get())
+                                                .as("unbound control")
+                                                .isNull();
+                                        assertThat(offered.get())
+                                                .as("disabled channel retained the record")
+                                                .isNull();
+                                    });
+                            java.lang.ref.Reference.reachabilityFence(announcements);
                         } finally {
                             marker.remove();
                         }
                     })
-                    .get(5, TimeUnit.SECONDS);
+                    .get(10, TimeUnit.SECONDS);
             assertThat(copied).hasValue(0);
         } finally {
             owner.shutdownNow();
         }
+    }
+
+    private static WeakReference<Runnable> offerDiagnostic(Announcements channel, AtomicInteger deliveries) {
+        Runnable message = deliveries::incrementAndGet;
+        channel.deliver(message);
+        return new WeakReference<>(message);
     }
 
     @Test
