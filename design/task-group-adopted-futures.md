@@ -161,6 +161,11 @@ TaskGroupResult<Page> result = runtime.group("page", Duration.ofSeconds(2))
   before connection; the frozen result includes real times only if the source settles and its
   [observation is available at freeze](synchronous-scope-exit.md#decision-and-boundaries). A source abandoned on admission failure also has its mirror cancelled, so
   the runtime's retention of the member future ends with it.
+  If preparation fails before registration finishes, the runtime MUST
+  track the attached sources as one run before releasing admission.
+  Their individual exit signals remain valid even if a mirror was cancelled.
+  The full tracker can never drain when later members lack slots. Sources
+  abandoned before attachment receive cancellation but have no registered slot.
 
 ### Observation compatibility
 

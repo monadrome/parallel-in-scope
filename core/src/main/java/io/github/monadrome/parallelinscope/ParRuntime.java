@@ -589,7 +589,7 @@ public final class ParRuntime implements AutoCloseable {
         if (!results.isEmpty()) {
             retainUntilComplete(CancellationToken.allSettled(results));
         }
-        trackExecutions(executionExit);
+        trackExecutions(executionExit.executionExit());
     }
 
     /**
@@ -600,7 +600,7 @@ public final class ParRuntime implements AutoCloseable {
      */
     void trackAdmission(ListenableFuture<?> completion, ExecutionExitTracker executionExit) {
         retainUntilComplete(completion);
-        trackExecutions(executionExit);
+        trackExecutions(executionExit.executionExit());
     }
 
     /** Keeps a completion aggregate referenced until it reaches a terminal state. */
@@ -627,8 +627,7 @@ public final class ParRuntime implements AutoCloseable {
      * empty set is stable.
      */
     @SuppressWarnings("CollectionUndefinedEquality")
-    private void trackExecutions(ExecutionExitTracker tracker) {
-        ListenableFuture<@Nullable Void> signal = tracker.executionExit();
+    void trackExecutions(ListenableFuture<@Nullable Void> signal) {
         if (signal.isDone()) return;
         liveExecutionSignals.add(signal);
         signal.addListener(
