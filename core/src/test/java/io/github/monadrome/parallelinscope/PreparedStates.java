@@ -108,6 +108,41 @@ final class PreparedStates {
         return real::shutdownNow;
     }
 
+    /** A running member whose cancellation hook can hold up the token completion listener. */
+    static final class AbortingMember {
+        final ManualClock clock = new ManualClock();
+        final CountDownLatch running = new CountDownLatch(1);
+        final CountDownLatch aborting = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final CompletableFuture<Integer> timersAtInterrupt = new CompletableFuture<>();
+
+        Thread worker(Runnable command) {
+            return new Thread(command) {
+                @Override
+                public void interrupt() {
+                    // A check after cancellation returns would also see the ordinary release listener.
+                    timersAtInterrupt.complete(clock.pendingHandles());
+                    super.interrupt();
+                }
+            };
+        }
+
+        String execute() {
+            try (Checkpoints.Registration ignored = Checkpoints.onCancellation(() -> {
+                aborting.countDown();
+                if (!release.await(12, TimeUnit.SECONDS)) {
+                    throw new AssertionError("the controller did not release the abort hook");
+                }
+            })) {
+                running.countDown();
+                if (!Uninterruptibles.awaitUninterruptibly(release, 12, TimeUnit.SECONDS)) {
+                    throw new AssertionError("the controller did not release the member");
+                }
+                return "finished";
+            }
+        }
+    }
+
     /** A running parent token with one linked child; construction wires parent-to-child propagation. */
     static TokenPair parentChild() {
         CancellationToken parent = CancellationToken.create();

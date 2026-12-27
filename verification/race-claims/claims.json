@@ -198,6 +198,22 @@
       "note": "Interrupt batch assembly after a real handoff. A completed inline mapper leaves no task cancellation to finish the submission signal. The second variant holds the execution past synchronous return."
     },
     {
+      "id": "rollback-retires-member-deadline",
+      "protocol": "Failed group handoff",
+      "claim": "When parent cancellation pauses inside a member abort hook, the failed handoff path can release a tighter member timer before independently interrupting that execution.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "            ParRuntime.cleanupAfterFailure(failure, token::releaseDeadline);",
+          "replace": "            // Leave the member timer to its completion listener."
+        }
+      ],
+      "tests": "TaskGroupRollbackRaceTest#failedHandoffRetiresATighterDeadlineWhileParentCancellationIsInAnAbortHook",
+      "expect": "failure",
+      "note": "The caller rolls back when a rejection listener throws. Hold cancellation after the member token commit and check both timers at the real interrupt. A count after settlement would miss the still-live timer."
+    },
+    {
       "id": "warning-handoff-avoids-caller-inheritance",
       "protocol": "Runtime diagnostic delivery",
       "claim": "A cleanup timeout must let the terminal caller return while a cancelled mapper holds a resource needed by the caller’s thread-local inheritance hook.",
