@@ -433,7 +433,7 @@ public final class ParRuntime implements AutoCloseable {
 
     /** Runs one synchronous batch setup while this topology remains open. */
     <T> T whileOpen(Supplier<T> action) {
-        Objects.requireNonNull(action, "action cannot be null");
+        checkNotNull(action, "action cannot be null");
         return whileOpen(ignored -> action.get(), (ignored, runtime) -> {});
     }
 
@@ -448,7 +448,7 @@ public final class ParRuntime implements AutoCloseable {
 
     /** Release startup before any bounded wait, including when setup could not return a run. */
     <T> T whileOpen(Function<Admission, T> action, BiConsumer<T, ParRuntime> finishUndelivered) {
-        Objects.requireNonNull(action, "action cannot be null");
+        checkNotNull(action, "action cannot be null");
         Admission admission = new Admission();
         enterAdmission();
         T result;
