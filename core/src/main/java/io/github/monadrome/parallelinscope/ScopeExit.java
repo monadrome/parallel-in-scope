@@ -123,8 +123,8 @@ final class ScopeExit<D, R> {
     static boolean awaitObservations(Iterable<? extends Task<?>> tasks, long budget, long start, String signalName) {
         boolean complete = true;
         for (Task<?> task : tasks) {
-            complete &=
-                    ExecutionExitTracker.awaitSettledUninterruptibly(task.observationView(), budget, start, signalName);
+            complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
+                    task.completionFuture(), budget, start, signalName);
         }
         return complete;
     }

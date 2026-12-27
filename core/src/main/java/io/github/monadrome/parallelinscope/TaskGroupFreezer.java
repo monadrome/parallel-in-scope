@@ -31,7 +31,7 @@ final class TaskGroupFreezer {
             results.put(member.name, immediate);
             keyedResults.put(member.key, immediate);
             TaskExitObservation<?> observed =
-                    ScopeExit.published(member.view.observationView(), immediate, "member observation cannot fail");
+                    ScopeExit.published(member.view.completionFuture(), immediate, "member observation cannot fail");
             if (observed != null) {
                 observations.put(member.name, observed);
             }
@@ -52,7 +52,7 @@ final class TaskGroupFreezer {
                 terminal == null
                         ? null
                         : ScopeExit.published(
-                                terminal.view.observationView(),
+                                terminal.view.completionFuture(),
                                 com.google.common.base.Verify.verifyNotNull(terminalResult),
                                 "member observation cannot fail"),
                 unfinished);

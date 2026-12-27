@@ -55,7 +55,7 @@ class TaskSubmissionsTest {
         assertThat(future.cancel(true)).isTrue();
         future.settleSubmissionFailure();
 
-        TaskExitObservation<String> exit = task.observationView().get(2, TimeUnit.SECONDS);
+        TaskExitObservation<String> exit = task.completionFuture().get(2, TimeUnit.SECONDS);
         TerminationAssertions.assertSubmissionFailure(task.termination());
         TerminationAssertions.assertSubmissionFailure(exit.termination());
         assertThat(exit.failure()).isSameAs(task.failure()).hasCause(rejection);

@@ -398,7 +398,7 @@ final class TaskGroup<R> implements AutoCloseable {
         long budgetNanos = Deadlines.saturatedNanos(timeout);
         for (MemberState member : membersAndTerminal) {
             if (!ExecutionExitTracker.awaitSettled(
-                    member.view.observationView(), budgetNanos, startNanos, "member observation signal")) {
+                    member.view.completionFuture(), budgetNanos, startNanos, "member observation signal")) {
                 return false;
             }
         }

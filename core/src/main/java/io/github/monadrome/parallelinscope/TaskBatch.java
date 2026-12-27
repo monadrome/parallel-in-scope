@@ -65,7 +65,7 @@ final class TaskBatch<T> implements AutoCloseable {
         ImmutableList.Builder<ListenableFuture<TaskExitObservation<T>>> observations =
                 ImmutableList.builderWithExpectedSize(this.results.size());
         for (TaskFuture<T> element : this.results) {
-            observations.add(((Task<T>) element).observationView());
+            observations.add(element.completionFuture());
         }
         ImmutableList<ListenableFuture<TaskExitObservation<T>>> inputs = observations.build();
         this.observationsReady = Futures.whenAllSucceed(inputs).call(() -> null, MoreExecutors.directExecutor());
@@ -169,7 +169,7 @@ final class TaskBatch<T> implements AutoCloseable {
                 (budget, start) -> {
                     boolean complete = awaitObservations(budget, start);
                     complete &= ExecutionExitTracker.awaitSettledUninterruptibly(
-                            terminal.observationView(), budget, start, "terminal observation signal");
+                            terminal.completionFuture(), budget, start, "terminal observation signal");
                     return complete;
                 },
                 this::freezeCombined);
@@ -181,7 +181,7 @@ final class TaskBatch<T> implements AutoCloseable {
         return BatchCombinedResult.of(
                 frozen,
                 terminalResult,
-                ScopeExit.published(terminal.observationView(), terminalResult, "terminal observation cannot fail"));
+                ScopeExit.published(terminal.completionFuture(), terminalResult, "terminal observation cannot fail"));
     }
 
     /** A race uses its own scope termination after every element has settled. */
