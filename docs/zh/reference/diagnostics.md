@@ -75,6 +75,14 @@ try (ParRuntime runtime = ParRuntime.builder().register(io, ioPool).build()) {
 
 ## 库的日志 <a id="library-logging"></a>
 
+每个运行时一次只处理一条异步诊断日志，包括注册警告、依赖记录错误和清理超时警告。
+处理期间到达的其他诊断日志会被丢弃，避免阻塞的日志后端占用执行超时取消的线程。
+运行时停机无需等待日志处理完成。
+
+运行时为每条接收的诊断日志新建一个守护线程，禁用 TTL 继承，处理结束后线程退出。
+普通 `InheritableThreadLocal` 的值仍可能传给本次日志处理器，并保留到处理结束。
+请避免用它传递敏感数据。
+
 库只依赖 `org.slf4j:slf4j-api`。应用选择与 API 同一版本线（1.7 或 2.x）的 provider，
 例如 Logback、Log4j2 的 SLF4J 绑定或 `slf4j-simple`。缺少 provider 或 2.x 配上 1.7 的绑定时，
 可能只能在标准错误看到启动告警。

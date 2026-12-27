@@ -51,8 +51,9 @@ import org.slf4j.LoggerFactory;
  * <p>Registration is a composition-root operation: after {@link Builder#build()}, the names,
  * policies, and executor bindings cannot change. This is an application-scoped resource, normally
  * created at the composition root and closed during application or container shutdown. It owns its
- * deadline timer and the threads that run timeout actions;
- * registered executors are borrowed and are never shut down by this object.
+ * deadline timer and the threads that run timeout actions. Best-effort diagnostics use
+ * separate single-use daemon threads. While one handler is busy this runtime drops
+ * further announcements. Registered executors are borrowed and are never shut down by this object.
  *
  * <p>{@link #close()} immediately rejects new batch and group executions.
  * Runs admitted before closing retain their submission, timeout, and cancellation processing while
@@ -109,8 +110,9 @@ public final class ParRuntime implements AutoCloseable {
                 ? builder.timeoutScheduler
                 : new DispatchingScheduledExecutorService(timerService, timeoutActionPool);
         this.defaultId = builder.defaultId;
-        this.announcements =
-                new Announcements(builder.announcements != null ? builder.announcements : timeoutActionPool);
+        this.announcements = builder.announcements != null
+                ? new Announcements(builder.announcements)
+                : Announcements.isolated(factory, timeoutActionPool::isShutdown);
         ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
         Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
         ImmutableSetMultimap.Builder<ExecutorIdentity, ParId> aliases = ImmutableSetMultimap.builder();

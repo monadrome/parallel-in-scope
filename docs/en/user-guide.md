@@ -283,7 +283,8 @@ The default exit wait uses the remaining budget, usually zero at timeout. Set `c
 If cleanup runs out of time, the runtime requests a warning with the scope
 name and the outcome of each wait. Execution may already have stopped while
 the final observation is still missing. Check the returned result even if
-no warning arrives. The logging backend or runtime shutdown can drop it.
+no warning arrives. A busy [diagnostic handler](reference/diagnostics.md#library-logging),
+backend failure or runtime shutdown can drop it.
 
 ### Application shutdown <a id="shutdown"></a>
 

@@ -65,7 +65,10 @@
 
 - A batch or group now requests a warning when cleanup times out even if
   it returns a result. Check the exit and observation details separately.
-  The runtime can drop diagnostics during shutdown.
+  Runtime announcements use a single-use worker so a blocked handler
+  cannot exhaust the pool for deadlines or pass its context to later
+  callbacks. A busy runtime drops overlapping announcements. Keep using
+  the returned result to decide whether cleanup remains.
 
 - `ParRuntime.awaitQuiescence` now waits for both internal services to accept
   shutdown. A blocked or failed shutdown can no longer report success.

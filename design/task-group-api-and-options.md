@@ -286,8 +286,24 @@ so applications can route failures, warnings and debug output independently.
   on the submitting thread. Preserve its [interrupt flag](interruption-contract.md#caller-interruption)
   even if a callback clears it or throws. Uninterruptible waits alone cannot
   protect the subsequent call to the executor. Restore a consumed interrupt
-  on the same thread without clearing a later one. Strict ordering would
-  require a serial queue.
+  on the same thread without clearing a later one.
+- A runtime MUST allow at most one active announcement handler. Acquire a
+  per-runtime permit without waiting. Drop a record when the permit is
+  unavailable or delivery has retired. Release the permit on startup failure
+  or when the handler finishes. Holding a handler open MUST NOT consume a
+  deadline worker, queue further records or prevent quiescence.
+- Use a single-use daemon for each accepted announcement. A cached worker
+  could carry one request's inherited values into a later cancellation or
+  logging callback. Disable TTL inheritance with the existing TTL factory.
+  Java 8 can still copy ordinary `InheritableThreadLocal` values to this
+  worker. The runtime MUST NOT reuse it. A blocked handler can retain its
+  own context until it returns. Strict ordering would require a queue and
+  retain records behind a stalled handler.
+- Review reproduced nine diagnostic threads for nine blocked deliveries on
+  the shared action pool. A later timer action also observed both inherited
+  request values from a warning. The isolated executor spends one thread
+  start per accepted record to avoid those shared resources. No diagnostic
+  service needs a separate shutdown protocol.
 - Log failure paths such as late failures, hook failures and handoff errors on
   the catching thread. Settle affected elements before logging a handoff
   `Error`. Use `{}` arguments and guard expensive construction by log level.
