@@ -230,11 +230,6 @@ final class Task<T> extends ForwardingListenableFuture<T> implements TaskFuture<
         return observation.view();
     }
 
-    /** The observation view, for the batch and group observation aggregates. */
-    ListenableFuture<TaskExitObservation<T>> observationView() {
-        return observation.view();
-    }
-
     /**
      * Returns a fluent view of the delegate; {@code from} returns an already-fluent future
      * untouched, so this adds nothing to delegates that are fluent already.

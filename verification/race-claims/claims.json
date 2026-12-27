@@ -416,8 +416,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
         {
-          "find": "                    member.view.observationView(), budgetNanos, startNanos, \"member observation signal\")) {\n                return false;",
-          "replace": "                    member.view.observationView(), budgetNanos, startNanos, \"member observation signal\")) {\n                return true;"
+          "find": "                    member.view.completionFuture(), budgetNanos, startNanos, \"member observation signal\")) {\n                return false;",
+          "replace": "                    member.view.completionFuture(), budgetNanos, startNanos, \"member observation signal\")) {\n                return true;"
         }
       ],
       "tests": "TaskGroupExecutionExitTest#executionExitWaitsForPublicationAfterTheCallableHasExited",

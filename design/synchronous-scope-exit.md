@@ -335,6 +335,10 @@ copy is empty, release the admission before registering any cancellation source.
 returns an empty success. `CombinedBatch.runAll` and `raceK` reject the input. A race also rejects a
 snapshot with fewer than `k` candidates.
 
+Both the cleanup barrier and final sampling use the same read-only
+`TaskFuture.completionFuture()` for each task. The barrier checks publication.
+Freezing combines the available timing with the scope's settled attribution.
+
 For the [cleanup wait](#decision-and-boundaries), the batch observation barrier MUST
 use a Guava success combination that collects no values when the complete observation
 list was never requested. Observation-construction failures must remain visible.
