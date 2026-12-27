@@ -130,9 +130,29 @@
       "note": "The bind race test uses one start latch for cancel vs bind, not two cancellation transitions; it does not prove first-wins. This test directly asserts the losing transition."
     },
     {
+      "id": "group-record-before-combine",
+      "protocol": "TaskGroup combine inputs",
+      "claim": "Record each member termination before incrementing memberSuccesses. The atomic increments publish all recorded successes to the callback that reads the full count and submits the combine. Submission publishes them to its executor, which may run the combine inline.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "            member.termination = classifyMemberTermination(member);\n            TaskTermination<Object> observedTermination = member.termination;",
+          "replace": "            TaskTermination<Object> observedTermination = classifyMemberTermination(member);"
+        },
+        {
+          "find": "            if (terminal != null && memberSuccesses.get() == memberStates.size()) {\n                submitTerminalOnce();\n            }",
+          "replace": "            if (terminal != null && memberSuccesses.get() == memberStates.size()) {\n                submitTerminalOnce();\n            }\n            member.termination = observedTermination;"
+        }
+      ],
+      "tests": "TaskKeyTest#directExecutionPreservesTheKeyAndNullMemberView",
+      "expect": "failure",
+      "note": "Delay the store until after submission. The direct executor then reads an absent termination while assembling the combine inputs. A successful null value must still occupy its slot."
+    },
+    {
       "id": "group-barrier-increment-last",
       "protocol": "TaskGroup convergence barrier",
-      "claim": "The completedTasks increment must stay last so a converging thread sees the classification, cascade, and fail-fast before it counts a task.",
+      "claim": "The completedTasks increment must stay last. Its atomic increments publish each member's recorded termination, cascade and fail-fast effects to the converging thread before it assembles the aggregate values and signals completion.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
