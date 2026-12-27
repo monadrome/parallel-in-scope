@@ -187,9 +187,9 @@ final class TaskGroupPreparation {
     private static void trackAbandonedSources(ParRuntime runtime, Map<String, MemberState> states) {
         List<ListenableFuture<?>> exits = new ArrayList<>();
         for (MemberState member : states.values()) {
-            if (member.adopted != null) {
-                exits.add(com.google.common.base.Verify.verifyNotNull(member.context.executionRecord())
-                        .terminal());
+            ListenableFuture<?> exit = member.adoptedExecutionExit();
+            if (exit != null) {
+                exits.add(exit);
             }
         }
         if (!exits.isEmpty()) {

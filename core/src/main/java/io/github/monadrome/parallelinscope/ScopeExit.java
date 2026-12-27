@@ -1,6 +1,10 @@
 package io.github.monadrome.parallelinscope;
 
+import com.google.common.base.Verify;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
 import java.time.Duration;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -123,6 +127,21 @@ final class ScopeExit<D, R> {
                     ExecutionExitTracker.awaitSettledUninterruptibly(task.observationView(), budget, start, signalName);
         }
         return complete;
+    }
+
+    /** Keep any final timing already published at this position, with the result pinned at settlement. */
+    static <V> @Nullable TaskExitObservation<V> published(
+            ListenableFuture<? extends TaskExitObservation<?>> observation,
+            ImmediateResult<V> result,
+            String failureMessage) {
+        if (!observation.isDone()) {
+            return null;
+        }
+        try {
+            return TaskExitObservation.withResult(Verify.verifyNotNull(Futures.getDone(observation)), result);
+        } catch (ExecutionException impossible) {
+            throw new AssertionError(failureMessage, impossible);
+        }
     }
 
     private static Cleanup release(
