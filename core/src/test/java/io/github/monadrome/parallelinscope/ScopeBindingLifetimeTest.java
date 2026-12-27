@@ -218,6 +218,15 @@ class ScopeBindingLifetimeTest {
     @ParameterizedTest
     @EnumSource(Terminal.class)
     void admissionTeardownCannotSkipRevocation(Terminal terminal) throws Exception {
+        checkTeardown(terminal, false);
+    }
+
+    @Test
+    void lastAdmissionReportsUndeliveredWorkBeforeClosingTheRealChannel() throws Exception {
+        checkTeardown(Terminal.BATCH, true);
+    }
+
+    private static void checkTeardown(Terminal terminal, boolean runtimeWorker) throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         ExecutorService handoff = mock(ExecutorService.class);
         Probe probe = new Probe();
@@ -226,17 +235,17 @@ class ScopeBindingLifetimeTest {
         Logger log = Logger.getLogger(ParRuntime.class.getName());
         Handler handler = mock(Handler.class);
         java.util.Queue<Runnable> announcements = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        ParRuntime.Builder builder = ParRuntime.builder().register(POOL, handoff);
+        if (!runtimeWorker) {
+            builder.announcements(message -> {
+                // Observe revocation before even the enqueue operation has returned.
+                probe.returned.countDown();
+                probe.checked.orTimeout(3, TimeUnit.SECONDS).join();
+                announcements.add(message);
+            });
+        }
         log.addHandler(handler);
-        try (ParRuntime runtime = ParRuntime.builder()
-                .announcements(message -> {
-                    // Starting a diagnostic worker may itself run application thread-local code.
-                    // Observe revocation before even the enqueue operation has returned.
-                    probe.returned.countDown();
-                    probe.checked.orTimeout(3, TimeUnit.SECONDS).join();
-                    announcements.add(message);
-                })
-                .register(POOL, handoff)
-                .build()) {
+        try (ParRuntime runtime = builder.build()) {
             try (AutoCloseable ignored = refuseShutdown(runtime, failure)) {
                 CompletableFuture<Long> shutdown = new CompletableFuture<>();
                 doAnswer(invocation -> {
@@ -286,11 +295,15 @@ class ScopeBindingLifetimeTest {
                 // A held task makes a skipped wait observable even if the handoff itself was slow.
                 assertThat(System.nanoTime() - shutdown.get(2, TimeUnit.SECONDS))
                         .isGreaterThanOrEqualTo(grace.toNanos());
+                if (runtimeWorker) {
+                    probe.returned.countDown();
+                } else {
+                    // Holding the logging backend cannot hold a binding open or strand admission.
+                    assertThat(announcements).hasSize(1);
+                    announcements.remove().run();
+                }
                 assertThat(probe.checked.get(5, TimeUnit.SECONDS).get(TENANT)).isEqualTo("A");
-                // Holding the logging backend cannot hold a binding open or strand admission.
-                assertThat(announcements).hasSize(1);
-                announcements.remove().run();
-                verify(handler)
+                verify(handler, org.mockito.Mockito.timeout(3000))
                         .publish(argThat(record -> record.getLevel() == Level.WARNING
                                 && record.getMessage().contains("failed handoff for 'shutdown'")
                                 && record.getMessage().contains("exit confirmed=false, observations ready=false")

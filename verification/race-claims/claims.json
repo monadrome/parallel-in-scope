@@ -301,12 +301,12 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
         {
-          "find": ".whileOpen(() -> raceWhileOpen(k, mapping), ScopeExit::finishUndelivered)\n                .finish(runtime, timing);",
-          "replace": ".whileOpen(() -> raceWhileOpen(k, mapping).finish(runtime, timing));"
+          "find": ".whileOpen(\n                        handoff -> raceWhileOpen(k, mapping, handoff), ScopeExit::finishUndelivered)\n                .finish(runtime, timing);",
+          "replace": ".whileOpen(handoff -> raceWhileOpen(k, mapping, handoff).finish(runtime, timing), (ignored, owner) -> {});"
         },
         {
-          "find": ".whileOpen(\n                        () -> combineWhileOpen(mapping, combinePar, combiner), ScopeExit::finishUndelivered)\n                .finish(runtime, timing);",
-          "replace": ".whileOpen(() -> combineWhileOpen(mapping, combinePar, combiner).finish(runtime, timing));"
+          "find": ".whileOpen(\n                        handoff -> combineWhileOpen(mapping, combinePar, combiner, handoff),\n                        ScopeExit::finishUndelivered)\n                .finish(runtime, timing);",
+          "replace": ".whileOpen(handoff -> combineWhileOpen(mapping, combinePar, combiner, handoff).finish(runtime, timing), (ignored, owner) -> {});"
         }
       ],
       "tests": "ScopeLifecycleTest#admissionEndsBeforeLogicalWaiting",

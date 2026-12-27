@@ -40,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -52,7 +53,7 @@ import org.slf4j.LoggerFactory;
  * policies, and executor bindings cannot change. This is an application-scoped resource, normally
  * created at the composition root and closed during application or container shutdown. It owns its
  * deadline timer and the threads that run timeout actions. Best-effort diagnostics use
- * a dedicated daemon per runtime, started at construction.
+ * a dedicated daemon when construction permits it.
  * While one handler is busy this runtime drops further announcements. Registered executors
  * are borrowed and are never shut down by this object.
  *
@@ -300,10 +301,10 @@ public final class ParRuntime implements AutoCloseable {
      */
     TaskGroup<?> submitPreparedGroup(TaskGroupDefinition definition, TaskGroup.RunBindings payloads) {
         return whileOpen(
-                () -> {
+                admission -> {
                     TaskGroup<?> group = TaskGroup.prepare(this, definition, payloads);
                     group.start(this, definition);
-                    group.submitPrepared(this);
+                    group.submitPrepared(this, admission);
                     return group;
                 },
                 TaskGroup::finishUndelivered);
@@ -432,37 +433,41 @@ public final class ParRuntime implements AutoCloseable {
 
     /** Runs one synchronous batch setup while this topology remains open. */
     <T> T whileOpen(Supplier<T> action) {
-        return whileOpen(action, (ignored, runtime) -> {});
+        Objects.requireNonNull(action, "action cannot be null");
+        return whileOpen(ignored -> action.get(), (ignored, runtime) -> {});
     }
 
-    /**
-     * The last admission may shut down runtime services after every logical result has settled.
-     * If shutdown throws, a caller waiting for a handle cannot finish it. Run its normal cleanup
-     * here, including revocation, and retain the original shutdown failure.
-     */
-    <T> T whileOpen(Supplier<T> action, BiConsumer<T, ParRuntime> finishUndelivered) {
+    /** The submitting thread can transfer one partial handoff out of the admission interval. */
+    static final class Admission {
+        private @Nullable Runnable cleanup;
+
+        void afterFailure(Runnable cleanup) {
+            this.cleanup = cleanup;
+        }
+    }
+
+    /** Release startup before any bounded wait, including when setup could not return a run. */
+    <T> T whileOpen(Function<Admission, T> action, BiConsumer<T, ParRuntime> finishUndelivered) {
         Objects.requireNonNull(action, "action cannot be null");
+        Admission admission = new Admission();
         enterAdmission();
         T result;
         try {
-            result = action.get();
+            result = action.apply(admission);
         } catch (Throwable failure) {
-            cleanupAfterFailure(failure, this::leaveAdmission);
+            boolean last = activeAdmissions.decrementAndGet() == 0;
+            if (admission.cleanup != null) {
+                cleanupAfterFailure(failure, admission.cleanup);
+            }
+            if (last) {
+                cleanupAfterFailure(failure, this::shutdownServicesWhenAdmissionsComplete);
+            }
             throw failure;
         }
-        try {
-            leaveAdmission();
-        } catch (Throwable failure) {
-            cleanupAfterFailure(failure, () -> finishUndelivered.accept(result, this));
-            throw failure;
+        if (activeAdmissions.decrementAndGet() == 0 && closed.get()) {
+            shutdownServicesWhenAdmissionsComplete(false, () -> finishUndelivered.accept(result, this));
         }
         return result;
-    }
-
-    private void leaveAdmission() {
-        if (activeAdmissions.decrementAndGet() == 0) {
-            shutdownServicesWhenAdmissionsComplete();
-        }
     }
 
     /** Terminate a failed admission and retire its timer even if the cancellation cascade threw. */
@@ -526,40 +531,51 @@ public final class ParRuntime implements AutoCloseable {
             activeAdmissions.incrementAndGet();
             if (!closed.get()) return;
             // Close won between the two reads. The runtime cannot reopen after rollback.
-            leaveAdmission();
+            if (activeAdmissions.decrementAndGet() == 0) {
+                shutdownServicesWhenAdmissionsComplete();
+            }
         }
         throw new IllegalStateException("ParRuntime is closed");
     }
 
     private void shutdownServicesWhenAdmissionsComplete() {
-        shutdownServicesWhenAdmissionsComplete(false);
+        shutdownServicesWhenAdmissionsComplete(false, null);
     }
 
-    private void shutdownServicesWhenAdmissionsComplete(boolean fromListener) {
+    private void shutdownServicesWhenAdmissionsComplete(boolean fromListener, @Nullable Runnable undelivered) {
         if (closed.get()
                 && activeAdmissions.get() == 0
                 && activeBatches.get() == 0
                 && shutdownClaimed.compareAndSet(false, true)) {
             // Keep shutdown outside the monitor. A blocked or failed call must leave
             // zero-budget queries free to observe that shutdown is still unconfirmed.
+            boolean deadlinesStopped = false;
             try {
                 shutdownDeadlineServices();
-            } catch (Throwable failure) {
-                if (fromListener) {
-                    warnShutdownFailure(failure);
+                deadlinesStopped = true;
+                announcements.close();
+                quiescenceMonitor.enter();
+                try {
+                    servicesShutdown = true;
+                } finally {
+                    quiescenceMonitor.leave();
                 }
-                cleanupAfterFailure(failure, announcements::close);
-                if (fromListener) {
-                    return;
+            } catch (Throwable failure) {
+                // The last admission has no result to deliver. Give its cleanup warning a
+                // chance to reach the worker before retiring the diagnostic service.
+                if (undelivered != null) {
+                    cleanupAfterFailure(failure, undelivered);
+                }
+                if (!deadlinesStopped) {
+                    if (fromListener) {
+                        warnShutdownFailure(failure);
+                    }
+                    cleanupAfterFailure(failure, announcements::close);
+                    if (fromListener) {
+                        return;
+                    }
                 }
                 throw failure;
-            }
-            announcements.close();
-            quiescenceMonitor.enter();
-            try {
-                servicesShutdown = true;
-            } finally {
-                quiescenceMonitor.leave();
             }
         }
     }
@@ -610,7 +626,7 @@ public final class ParRuntime implements AutoCloseable {
                 () -> {
                     activeBatches.decrementAndGet();
                     try {
-                        shutdownServicesWhenAdmissionsComplete(true);
+                        shutdownServicesWhenAdmissionsComplete(true, null);
                     } catch (Throwable failure) {
                         // An Error escaping a direct listener would skip later completion listeners.
                         warnShutdownFailure(failure);

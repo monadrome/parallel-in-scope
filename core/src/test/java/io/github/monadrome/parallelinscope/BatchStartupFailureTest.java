@@ -74,6 +74,7 @@ class BatchStartupFailureTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(held ? 1 : 0);
         CompletableFuture<ActiveBindings> grants = new CompletableFuture<>();
+        CompletableFuture<Integer> active = new CompletableFuture<>();
         AssertionError failure = new AssertionError("batch assembly");
         List<Runnable> messages = new ArrayList<>();
         Logger log = Logger.getLogger(ParRuntime.class.getName());
@@ -83,6 +84,7 @@ class BatchStartupFailureTest {
                         .register(POOL, pool)
                         .announcements(messages::add)
                         .build();
+                AutoCloseable sample = PreparedStates.sampleAdmissionAtCleanup(runtime, active);
                 AutoCloseable ignored = PreparedStates.failBatchAssembly(entered, failure)) {
             assertThatThrownBy(() -> runtime.par(POOL)
                             .batch("assembly", LIMIT)
@@ -97,6 +99,7 @@ class BatchStartupFailureTest {
                             })
                             .runAll())
                     .isSameAs(failure);
+            assertThat(active.get(3, TimeUnit.SECONDS)).isZero();
             ActiveBindings captured = grants.get(5, TimeUnit.SECONDS);
             assertThatThrownBy(() -> captured.find(KEY))
                     .isInstanceOf(IllegalStateException.class)

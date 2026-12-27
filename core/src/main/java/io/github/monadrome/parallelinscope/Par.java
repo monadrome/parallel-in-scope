@@ -125,7 +125,8 @@ public final class Par {
             BatchDraft.Mapping<T, R> mapping, Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
         ScopeTiming timing = runtime.startTiming();
         BatchCombinedResult<R, C> result = runtime.whileOpen(
-                        () -> combineWhileOpen(mapping, combinePar, combiner), ScopeExit::finishUndelivered)
+                        handoff -> combineWhileOpen(mapping, combinePar, combiner, handoff),
+                        ScopeExit::finishUndelivered)
                 .finish(runtime, timing);
         if (runtime.statistics != null) {
             runtime.statistics
@@ -136,7 +137,10 @@ public final class Par {
     }
 
     private <T, R, C> ScopeExit<Task<C>, BatchCombinedResult<R, C>> combineWhileOpen(
-            BatchDraft.Mapping<T, R> mapping, Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
+            BatchDraft.Mapping<T, R> mapping,
+            Par combinePar,
+            Combiner<List<@Nullable R>, C> combiner,
+            ParRuntime.Admission handoff) {
         BatchOptions options = mapping.options;
         Collection<T> elements = mapping.elements;
         MultiTaskContext parent = batchParent(options);
@@ -156,7 +160,7 @@ public final class Par {
             discardPrepared(admission, batch.bindingLifetime, batch.tasks, failure);
             throw failure;
         }
-        return batch.start(terminal).combinedExit(terminal.view);
+        return batch.start(terminal, handoff).combinedExit(terminal.view);
     }
 
     private static IllegalArgumentException emptyCombineInput() {
@@ -167,7 +171,8 @@ public final class Par {
     /** The mapped stage checked the policy and positive quorum without reading the collection. */
     <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
-        BatchRaceResult<R> result = runtime.whileOpen(() -> raceWhileOpen(k, mapping), ScopeExit::finishUndelivered)
+        BatchRaceResult<R> result = runtime.whileOpen(
+                        handoff -> raceWhileOpen(k, mapping, handoff), ScopeExit::finishUndelivered)
                 .finish(runtime, timing);
         if (runtime.statistics != null) {
             runtime.statistics
@@ -177,7 +182,8 @@ public final class Par {
         return result;
     }
 
-    private <T, R> ScopeExit<QuorumRace, BatchRaceResult<R>> raceWhileOpen(int k, BatchDraft.Mapping<T, R> mapping) {
+    private <T, R> ScopeExit<QuorumRace, BatchRaceResult<R>> raceWhileOpen(
+            int k, BatchDraft.Mapping<T, R> mapping, ParRuntime.Admission handoff) {
         BatchOptions options = mapping.options;
         Collection<T> elements = mapping.elements;
         MultiTaskContext parent = batchParent(options);
@@ -197,7 +203,7 @@ public final class Par {
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
         return this.<T, R>prepareBatch(list, mapping.function, admission, options, false)
-                .race(k);
+                .race(k, handoff);
     }
 
     /** Releases the admitted token if copying fails or leaves no work to bind. */
@@ -323,20 +329,20 @@ public final class Par {
         }
 
         /** Binds the full scope once, then hands only the mapper tasks to the window. */
-        TaskBatch<R> start(@Nullable PreparedCombine<R, ?> terminal) {
+        TaskBatch<R> start(@Nullable PreparedCombine<R, ?> terminal, ParRuntime.Admission handoff) {
             List<? extends Task<?>> bound = terminal == null
                     ? views
                     : ImmutableList.<Task<?>>builderWithExpectedSize(views.size() + 1)
                             .addAll(views)
                             .add(terminal.view)
                             .build();
-            return submit(bound, terminal, null);
+            return submit(bound, terminal, null, handoff);
         }
 
         /** Subscribe to every candidate's pinned outcome before admitting cancellation. */
-        ScopeExit<QuorumRace, BatchRaceResult<R>> race(int k) {
+        ScopeExit<QuorumRace, BatchRaceResult<R>> race(int k, ParRuntime.Admission handoff) {
             QuorumRace race = new QuorumRace(k, views);
-            return submit(views, null, race).raceExit(race);
+            return submit(views, null, race, handoff).raceExit(race);
         }
 
         /**
@@ -344,7 +350,10 @@ public final class Par {
          * A source can retain a listener and then throw, even before the first bind.
          */
         private TaskBatch<R> submit(
-                List<? extends Task<?>> bound, @Nullable PreparedCombine<R, ?> terminal, @Nullable QuorumRace race) {
+                List<? extends Task<?>> bound,
+                @Nullable PreparedCombine<R, ?> terminal,
+                @Nullable QuorumRace race,
+                ParRuntime.Admission handoff) {
             CancellationToken token = unit.cancellationToken();
             CancellationToken.RequestCancellationLink cancellation = null;
             try {
@@ -369,17 +378,15 @@ public final class Par {
                 ParRuntime.retireStartup(token, failure);
                 ParRuntime.cancelPrepared(bound, failure);
                 ParRuntime.cleanupAfterFailure(failure, () -> submitCanceller.cancel(true));
-                ParRuntime.cleanupAfterFailure(
-                        failure,
-                        () -> ScopeExit.finishUndelivered(
-                                runtime,
-                                unit.name(),
-                                executionExit,
-                                token,
-                                options.closeGrace().orElse(null),
-                                bindingLifetime,
-                                (budget, start) ->
-                                        ScopeExit.awaitObservations(bound, budget, start, "batch observation signal")));
+                handoff.afterFailure(() -> ScopeExit.finishUndelivered(
+                        runtime,
+                        unit.name(),
+                        executionExit,
+                        token,
+                        options.closeGrace().orElse(null),
+                        bindingLifetime,
+                        (budget, start) ->
+                                ScopeExit.awaitObservations(bound, budget, start, "batch observation signal")));
                 throw failure;
             }
         }
@@ -471,7 +478,8 @@ public final class Par {
             BatchOptions options) {
         com.google.common.base.Preconditions.checkNotNull(options, "options cannot be null");
         com.google.common.base.Preconditions.checkNotNull(function, "function cannot be null");
-        return runtime.whileOpen(() -> mapWhileOpen(elements, function, options), TaskBatch::finishUndelivered);
+        return runtime.whileOpen(
+                handoff -> mapWhileOpen(elements, function, options, handoff), TaskBatch::finishUndelivered);
     }
 
     /**
@@ -517,7 +525,8 @@ public final class Par {
     private <T, R> TaskBatch<R> mapWhileOpen(
             @Nullable Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
-            BatchOptions options) {
+            BatchOptions options,
+            ParRuntime.Admission handoff) {
         int taskCount = elements == null ? 0 : elements.size();
         MultiTaskContext parent = batchParent(options);
         if (elements == null || elements.isEmpty()) return emptyBatchResult();
@@ -525,7 +534,7 @@ public final class Par {
         ImmutableList<T> list = snapshotInputs(elements, admission);
         if (list.isEmpty()) return emptyBatchResult();
         return this.<T, R>prepareBatch(list, function, admission, options, false)
-                .start(null);
+                .start(null, handoff);
     }
 
     private static <T> TaskBatch<T> emptyBatchResult() {

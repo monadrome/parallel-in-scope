@@ -467,6 +467,35 @@ class RuntimeAnnouncementsTest {
     }
 
     @Test
+    void disposableThreadGroupSkipsEvenTheFirstWorkerConstruction() throws Exception {
+        ThreadGroup group = new ThreadGroup("disposable");
+        group.setDaemon(true);
+        ExecutorService owner = Executors.newSingleThreadExecutor(command -> new Thread(group, command, "owner"));
+        AtomicInteger copied = new AtomicInteger();
+        try {
+            owner.submit(() -> {
+                        InheritableThreadLocal<String> marker = new InheritableThreadLocal<String>() {
+                            @Override
+                            protected String childValue(String parent) {
+                                copied.incrementAndGet();
+                                return parent;
+                            }
+                        };
+                        marker.set("startup");
+                        try (Announcements announcements = Announcements.isolated()) {
+                            announcements.deliver(copied::incrementAndGet);
+                        } finally {
+                            marker.remove();
+                        }
+                    })
+                    .get(5, TimeUnit.SECONDS);
+            assertThat(copied).hasValue(0);
+        } finally {
+            owner.shutdownNow();
+        }
+    }
+
+    @Test
     void refusedWorkerNeverRetriesThreadCreationOnARequest() throws Exception {
         AtomicInteger starts = new AtomicInteger();
         AtomicInteger deliveries = new AtomicInteger();

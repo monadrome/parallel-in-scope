@@ -837,7 +837,7 @@ final class TaskGroup<R> implements AutoCloseable {
         return futures;
     }
 
-    void submitPrepared(ParRuntime runtime) {
+    void submitPrepared(ParRuntime runtime, ParRuntime.Admission admission) {
         try {
             for (MemberState member : orderedMembers) {
                 member.submit();
@@ -847,7 +847,7 @@ final class TaskGroup<R> implements AutoCloseable {
             }
         } catch (Throwable failure) {
             abandonStartup(failure);
-            ParRuntime.cleanupAfterFailure(failure, () -> finishUndelivered(runtime));
+            admission.afterFailure(() -> finishUndelivered(runtime));
             throw failure;
         }
     }

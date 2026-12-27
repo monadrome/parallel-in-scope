@@ -280,6 +280,12 @@ slots. Extending the reservation through result freezing counted waiting
 races and combined batches as new admissions and let a later shutdown
 failure discard a frozen result.
 
+When initial handoff throws, cancel the prepared work and retire unsubmitted
+slots inside admission. Transfer the remaining cleanup to the submitting
+thread. It MUST drop its admission count before the bounded wait, even
+when no run handle was assembled. Waiting inside rollback would report a
+new submission for the whole grace period.
+
 The runtime owns recovery until it releases admission successfully. If
 release fails, use the prepared [exit](synchronous-scope-exit.md#decision-and-boundaries)
 with all its observation barriers, including any combine. After release the
