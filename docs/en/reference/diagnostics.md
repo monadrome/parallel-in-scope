@@ -93,7 +93,7 @@ A task failure can carry the original exception, even `InterruptedException` or
 `CancellationException`. Cancellation usually carries a `LeanCancellationException`
 naming the reason.
 
-## Library logging
+## Library logging <a id="library-logging"></a>
 
 Each runtime delivers at most one announcement at a time. This covers
 registration warnings, dependency recording errors and cleanup warnings.
