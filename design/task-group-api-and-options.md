@@ -288,9 +288,12 @@ so applications can route failures, warnings and debug output independently.
   protect the subsequent call to the executor. Restore a consumed interrupt
   on the same thread without clearing a later one.
 - A runtime MUST allow at most one active announcement handler. Acquire a
-  per-runtime permit without waiting. Drop a record when the permit is
-  unavailable or delivery has retired. Release the permit on startup failure
-  or when the handler finishes. Holding a handler open MUST NOT consume a
+  per-runtime permit without waiting. Check service retirement while
+  holding the permit. This check accepts the record and an accepted
+  delivery may finish after shutdown. Checking first let a submitter
+  observe an open service while busy, then use capacity that only became
+  available after retirement. Drop a record when busy or retired. Release
+  the permit on a dropped start, startup failure or handler completion. Holding a handler open MUST NOT consume a
   deadline worker, queue further records or prevent quiescence.
 - Use a single-use daemon for each accepted announcement. A cached worker
   could carry one request's inherited values into a later cancellation or
