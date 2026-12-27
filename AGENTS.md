@@ -49,10 +49,11 @@ Read-only questions use matching subject routes only. Before edits (including `f
 [delivery rules](contributing/delivery.md), all matching Task and Document Routes and scoped
 `AGENTS.md` files. Untracked contributor workflows and review tools must satisfy tracked gates.
 
-Implementers including production fixers see only pass/fail for checks that could expose
-hidden tests. Never read the suite, reports or failure output or change production to satisfy
-hidden tests. On hidden failure block pushes, report the step and follow
-[automatic recovery](contributing/delivery.md#hidden-contract-recovery).
+Implementers and production fixers receive only pass/fail from hidden checks. Keep the
+suite, raw reports and failure output isolated. On failure block pushes, report the step
+and follow [hidden contract recovery](contributing/delivery.md#hidden-contract-recovery).
+Only a scoped maintainer may separately provide the public contract summary defined there.
+Base production fixes on the public contract and independent reproduction.
 
 ## Task Routes
 

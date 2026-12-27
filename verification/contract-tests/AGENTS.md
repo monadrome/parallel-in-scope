@@ -4,13 +4,9 @@ Applies to `verification/contract-tests/`. Follow the root delivery and review r
 
 ## Visibility
 
-Implementation and production-fixing agents keep this suite unread by default. Assurance promotion,
-independent review, and hidden-suite maintenance may read it. This is a context-isolation boundary,
-not access control: the suite is tracked so CI and independent verifiers can reproduce it.
-
-When this suite fails, a hidden-suite maintainer gives the implementation agent a contract-level
-report containing the `C-<id>`, public preconditions, and observable expected and actual results.
-The implementation agent works from that report and the owning contract rather than the test source.
+Only assurance promotion, independent review and hidden-suite maintenance may inspect
+the suite or its output. Follow [hidden contract recovery](../../contributing/delivery.md#hidden-contract-recovery)
+for the automatic handoff and the separate, restricted contract summary.
 
 ## Module conventions
 

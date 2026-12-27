@@ -149,6 +149,15 @@ Route sensitive diagnostics to scoped review. A hidden failure blocks all pushes
    and all affected checks. Require every step to pass, including execution evidence.
    A repeat failure stops for scoped review without recursive dispatch. All other gates apply.
 
+**Public contract summary.** Keep the automatic maintenance handoff in step 3 limited
+to commit IDs and statuses. If separate scoped review confirms a live public guarantee
+fails, a hidden-suite maintainer may write a fresh summary for the implementer. Include
+only the contract ID (`C-<id>`), public preconditions and publicly observable expected
+and actual behavior. Omit test names, code, fixtures, assertion text, traces and logs.
+If that boundary cannot be maintained, return only status and keep the issue with scoped
+review. The summary cannot clear a blocked push. Reproduce the violation independently
+through the public API before changing production code.
+
 ## Commit And Preflight <a id="commit-and-preflight"></a>
 
 - Give each commit one purpose. Split independently acceptable or revertible changes even in
