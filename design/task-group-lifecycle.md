@@ -308,6 +308,12 @@ combine through executor submission. The convergence barrier separately makes
 the same classifications visible to the aggregate publisher. Both readers use
 the recorded success values, including nulls, without reading the futures again.
 
+The group creates both completion signals at startup. Synchronous freezing reads
+them directly. Each internal accessor builds its own view on first use and shares
+it across readers. This keeps the report task and its observation listeners off
+the synchronous path. Even after release, the summary takes its outcome and
+timestamps from the original report.
+
 ### 6.1 The three terminal states and the execution-exit wait
 
 `CLOSED` certifies internal convergence. The [completion layers](task-termination-and-scope.md#completion-layers)
