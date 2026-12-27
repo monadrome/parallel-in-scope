@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -122,6 +123,23 @@ class GroupDraftLifecycleTest {
             assertThat(global.inFlight()).isZero();
         } finally {
             global.close();
+        }
+    }
+
+    @Test
+    void refusedLiveGroupCancelsTheSourceItConsumed() {
+        SettableFuture<String> source = SettableFuture.create();
+        try (ParRuntime runtime = ParRuntime.builder().build()) {
+            GroupDraft.Step step = runtime.groupDraft("page", TIMEOUT).adopt(KEY_ONE_STRING, source);
+            runtime.close();
+            assertThat(source.isDone()).isFalse();
+
+            assertThatThrownBy(step::submitAll)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("closed");
+
+            assertThat(source.isCancelled()).isTrue();
+            assertThat(runtime.inFlight()).isZero();
         }
     }
 
