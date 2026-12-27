@@ -31,9 +31,12 @@ import java.util.function.Supplier;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ScopeBindingLifetimeTest {
@@ -214,19 +217,15 @@ class ScopeBindingLifetimeTest {
         }
     }
 
+    static Stream<Arguments> teardownCases() {
+        return Arrays.stream(Terminal.values())
+                .flatMap(terminal -> Stream.of(Arguments.of(terminal, false), Arguments.of(terminal, true)));
+    }
+
     /** Force service shutdown to fail between settlement and delivery of the handle to the caller. */
     @ParameterizedTest
-    @EnumSource(Terminal.class)
-    void admissionTeardownCannotSkipRevocation(Terminal terminal) throws Exception {
-        checkTeardown(terminal, false);
-    }
-
-    @Test
-    void lastAdmissionReportsUndeliveredWorkBeforeClosingTheRealChannel() throws Exception {
-        checkTeardown(Terminal.BATCH, true);
-    }
-
-    private static void checkTeardown(Terminal terminal, boolean runtimeWorker) throws Exception {
+    @MethodSource("teardownCases")
+    void admissionTeardownCannotSkipRevocation(Terminal terminal, boolean runtimeWorker) throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
         ExecutorService handoff = mock(ExecutorService.class);
         Probe probe = new Probe();
