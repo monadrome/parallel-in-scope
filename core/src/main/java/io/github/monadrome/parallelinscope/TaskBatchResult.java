@@ -50,9 +50,8 @@ public final class TaskBatchResult<T> {
     private final List<@Nullable TaskExitObservation<T>> completions;
     private final ImmutableMap<String, Integer> unexitedExecutions;
     private final ScopeTermination termination;
-    private final boolean cleanupTimedOut;
 
-    /** Constructs a batch from settled elements without a scope token or a cleanup timeout. */
+    /** Constructs a batch from settled elements without a scope token. */
     TaskBatchResult(
             String batchName,
             List<ImmediateResult<T>> results,
@@ -63,8 +62,7 @@ public final class TaskBatchResult<T> {
                 results,
                 completions,
                 unexitedExecutions,
-                TaskBatch.deriveScopeTermination(batchName, ImmutableList.copyOf(results), null),
-                false);
+                TaskBatch.deriveScopeTermination(batchName, ImmutableList.copyOf(results), null));
     }
 
     TaskBatchResult(
@@ -72,19 +70,12 @@ public final class TaskBatchResult<T> {
             List<ImmediateResult<T>> results,
             List<@Nullable TaskExitObservation<T>> completions,
             Map<String, Integer> unexitedExecutions,
-            ScopeTermination scopeTermination,
-            boolean cleanupTimedOut) {
-        this.cleanupTimedOut = cleanupTimedOut;
+            ScopeTermination scopeTermination) {
         this.batchName = batchName;
         this.results = ImmutableList.copyOf(results);
         this.completions = Collections.unmodifiableList(new ArrayList<>(completions));
         this.unexitedExecutions = ImmutableMap.copyOf(unexitedExecutions);
         this.termination = Verify.verifyNotNull(scopeTermination, "scope termination is derived before freezing");
-    }
-
-    /** A timed-out wait stays timed out even if execution exits during result assembly. */
-    boolean cleanupTimedOut() {
-        return cleanupTimedOut;
     }
 
     /** Terminal values or failures in input order. */

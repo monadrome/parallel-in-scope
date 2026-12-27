@@ -44,7 +44,7 @@ class AbstractScopeTest {
                                         assertThat(bindings.closed()).isFalse();
                                         return true;
                                     },
-                                    (decision, timedOut) -> {
+                                    decision -> {
                                         calls.add("freeze");
                                         assertThat(bindings.closed()).isFalse();
                                         return "result " + decision;
@@ -115,7 +115,7 @@ class AbstractScopeTest {
                 (budget, start) -> {
                     throw releaseFailure;
                 },
-                (decision, timedOut) -> {
+                decision -> {
                     throw new AssertionError("unexpected freeze");
                 });
         assertThatThrownBy(() -> exit.finish(null)).isSameAs(decisionFailure);
@@ -139,7 +139,7 @@ class AbstractScopeTest {
                     calls.add("release");
                     return true;
                 },
-                (decision, timedOut) -> {
+                decision -> {
                     throw failure;
                 });
         assertThatThrownBy(() -> exit.finish(null)).isSameAs(failure);

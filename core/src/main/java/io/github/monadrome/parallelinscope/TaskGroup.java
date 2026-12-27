@@ -238,7 +238,7 @@ final class TaskGroup<R> implements AutoCloseable {
                 bindingLifetime,
                 this::awaitConvergence,
                 this::awaitObservations,
-                (report, timedOut) -> TaskGroupFreezer.freeze(report, memberStates, terminal, values, executionExit));
+                report -> TaskGroupFreezer.freeze(report, memberStates, terminal, values, executionExit));
     }
 
     private TaskGroupReport awaitConvergence() {

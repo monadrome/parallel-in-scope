@@ -70,7 +70,10 @@ Its final `run` method owns the sequence. Only `start` runs under
 `ScopeExit` carries the resources acquired during startup and three
 strategy-specific operations. The caller waits for a decision, runs
 `release` with the supplied observation checks, then freezes a typed
-result. Revocation precedes diagnostics and statistics. The ordered calls
+result from the decision. The caller keeps both wait outcomes until revocation
+and diagnostic delivery. Passing a timeout flag through every result constructor
+would give the freezer a second responsibility and still lose which wait expired.
+Revocation precedes diagnostics and statistics. The ordered calls
 need no second state machine. Concurrent decisions still use the
 [token transition](cancellation-propagation.md#bind-protocol).
 
