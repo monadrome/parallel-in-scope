@@ -467,16 +467,28 @@ class RuntimeAnnouncementsTest {
     }
 
     @Test
-    void refusedWorkerNeverRetriesThreadCreationOnARequest() {
+    void refusedWorkerNeverRetriesThreadCreationOnARequest() throws Exception {
         AtomicInteger starts = new AtomicInteger();
         AtomicInteger deliveries = new AtomicInteger();
+        CompletableFuture<Runnable> launch = new CompletableFuture<>();
         ThreadFactory refused = command -> {
+            launch.complete(command);
             starts.incrementAndGet();
             throw new SecurityException("worker refused");
         };
         try (Announcements channel = Announcements.isolated(refused)) {
             channel.deliver(deliveries::incrementAndGet);
             assertThat(starts).hasValue(1);
+            // Inspect the captured loop only after retirement. A disabled channel cannot
+            // retain even its first message for later delivery.
+            channel.close();
+            ExecutorService probe = Executors.newSingleThreadExecutor(
+                    new ThreadFactoryBuilder().setDaemon(true).build());
+            try {
+                probe.submit(launch.get(3, TimeUnit.SECONDS)).get(3, TimeUnit.SECONDS);
+            } finally {
+                probe.shutdownNow();
+            }
             assertThat(deliveries).hasValue(0);
         }
     }

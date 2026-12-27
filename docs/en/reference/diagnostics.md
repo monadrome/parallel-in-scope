@@ -100,9 +100,11 @@ registration warnings, dependency recording errors and cleanup warnings.
 The runtime drops overlapping announcements so a blocked logger cannot
 tie up deadline workers. Shutdown does not wait for the handler.
 
-At construction, each runtime starts a daemon that handles only these
-records. A request hands over a message without copying its thread locals.
-If the worker cannot start, the runtime drops subsequent announcements.
+At construction, each runtime tries to start a daemon for these records.
+A request hands over a message without copying its thread locals.
+The runtime drops announcements if the worker cannot start or if you
+build the runtime in a daemon thread group. Skipping that group lets
+older JDKs reclaim it even if a thread would fail during construction.
 A record already accepted at shutdown may finish later.
 
 TTL inheritance is disabled. Ordinary `InheritableThreadLocal` values

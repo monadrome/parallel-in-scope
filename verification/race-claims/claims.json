@@ -237,13 +237,13 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Announcements.java",
       "mutations": [
         {
-          "find": "if (!retired && record == null) {",
-          "replace": "if (record == null) {"
+          "find": "slot.set(null);",
+          "replace": "pending = SettableFuture.create(); pending.set(null);"
         }
       ],
       "tests": "RuntimeAnnouncementsTest#retirementPreservesOnlyTheFirstAcceptedRecord",
       "expect": "failure",
-      "note": "Hold the worker before its first read. Submit after close with and without a previously accepted record."
+      "note": "Replace the pending record with a stop signal before the first read. Also submit after close with and without a previously accepted record."
     },
     {
       "id": "warning-slot-does-not-overwrite",
@@ -253,8 +253,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Announcements.java",
       "mutations": [
         {
-          "find": "if (!retired && record == null) {",
-          "replace": "if (!retired) {"
+          "find": "slot.set(message);",
+          "replace": "if (!slot.set(message)) { pending = SettableFuture.create(); pending.set(message); }"
         }
       ],
       "tests": "RuntimeAnnouncementsTest#retirementPreservesOnlyTheFirstAcceptedRecord",

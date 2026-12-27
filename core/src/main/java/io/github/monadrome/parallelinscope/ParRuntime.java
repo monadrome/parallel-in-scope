@@ -111,9 +111,8 @@ public final class ParRuntime implements AutoCloseable {
                 ? builder.timeoutScheduler
                 : new DispatchingScheduledExecutorService(timerService, timeoutActionPool);
         this.defaultId = builder.defaultId;
-        this.announcements = builder.announcements != null
-                ? new Announcements(builder.announcements)
-                : Announcements.isolated(factory);
+        this.announcements =
+                builder.announcements != null ? new Announcements(builder.announcements) : Announcements.isolated();
         try {
             ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
             Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
