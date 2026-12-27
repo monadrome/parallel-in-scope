@@ -111,6 +111,7 @@ class TaskGroupStartupFailureTest {
     void preparationRollbackTracksOnlyAttachedSourcesAsOneRun(boolean failRetention) throws Exception {
         SettableFuture<Integer> first = SettableFuture.create();
         SettableFuture<Integer> second = SettableFuture.create();
+        List<Integer> registrations = new ArrayList<>();
         AssertionError failure = new AssertionError("preparation");
         Par par = runtime.par(WORKER);
         Par later = spy(par);
@@ -124,13 +125,15 @@ class TaskGroupStartupFailureTest {
             return call.callRealMethod();
         })) {
             assertThatThrownBy(() -> runtime.group("prefix", TIMEOUT)
-                            .adopt(TaskKey.named("first"), refusesCancellation(first))
-                            .adopt(TaskKey.named("second"), refusesCancellation(second))
+                            .adopt(TaskKey.named("first"), refusesCancellation(first, registrations))
+                            .adopt(TaskKey.named("second"), refusesCancellation(second, registrations))
                             .par(TaskKey.named("later"), later, () -> 1)
                             .par(TaskKey.named("suffix"), par, () -> 2)
                             .runAll())
                     .isSameAs(failure);
         }
+        // The outer draft also discards payloads. Only the inner rollback still owns admission.
+        assertThat(registrations).containsExactly(1, 1);
         runtime.close();
         assertThat(runtime.snapshot().unexitedExecutionSignals()).isOne();
         assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
@@ -140,8 +143,15 @@ class TaskGroupStartupFailureTest {
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
     }
 
-    private static ListenableFuture<Integer> refusesCancellation(SettableFuture<Integer> delegate) {
+    private ListenableFuture<Integer> refusesCancellation(
+            SettableFuture<Integer> delegate, List<Integer> registrations) {
         return new SimpleForwardingListenableFuture<Integer>(delegate) {
+            @Override
+            public void addListener(Runnable listener, Executor executor) {
+                registrations.add(runtime.snapshot().activeAdmissions());
+                super.addListener(listener, executor);
+            }
+
             @Override
             public boolean cancel(boolean interrupt) {
                 return false;
