@@ -162,12 +162,12 @@
         },
         {
           "find": "                memberSuccesses.incrementAndGet();\n            }\n            if (terminal != null && memberSuccesses.get() == memberStates.size()) {",
-          "replace": "                if (memberSuccesses.incrementAndGet() == 1 && terminal != null) {\n                    ExecutionExitTracker.awaitSettledUninterruptibly(\n                            terminal.future, java.util.concurrent.TimeUnit.SECONDS.toNanos(1), System.nanoTime(), null);\n                }\n            }\n            member.termination = observedTermination;\n            if (terminal != null && memberSuccesses.get() == memberStates.size()) {"
+          "replace": "                if (memberSuccesses.incrementAndGet() == 1\n                        && terminal != null\n                        && !ExecutionExitTracker.awaitSettledUninterruptibly(\n                                terminal.future, java.util.concurrent.TimeUnit.SECONDS.toNanos(30), System.nanoTime(), null)) {\n                    throw new AssertionError(\"inconclusive publication probe: terminal did not settle\");\n                }\n            }\n            member.termination = observedTermination;\n            if (terminal != null && memberSuccesses.get() == memberStates.size()) {"
         }
       ],
       "tests": "TaskGroupCombineTest#combineReceivesTheAssembledMemberValuesInDeclarationOrder",
       "expect": "failure",
-      "note": "Move the store past the increment but keep it before the submitting check. Pause the first successful callback until the combine settles, bounded at one second. The second worker submits and runs the combine without the first termination. Inspect the missing termination error. A timeout alone is insufficient."
+      "note": "Move the store past the increment but keep it before the submission check. Hold the first callback through the two-second terminal read until the combine settles. Bound the probe at the group timeout of 30 seconds. Only a missing recorded termination during combine input assembly proves the reversal. A timeout or expired probe is inconclusive."
     },
     {
       "id": "group-barrier-increment-last",
@@ -187,7 +187,7 @@
       ],
       "tests": "TaskGroupConvergenceTest",
       "expect": "failure",
-      "note": "Reduced suite TaskGroupConvergenceTest; convergenceSnapshotPublishesEveryMemberClassificationAndTimestamp asserts the snapshot. The earlier larger-suite timeout was not claim-specific."
+      "note": "Advancing both counting and convergence exposes the missing termination in failedTask. A timeout alone is insufficient. This mutation checks convergence before classification. The separate cross-callback visibility argument relies on the completedTasks atomic increments."
     },
     {
       "id": "sliding-window-phantom-index",
