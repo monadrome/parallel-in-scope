@@ -254,6 +254,47 @@ class TaskBatchObservationBarrierTest {
         }
     }
 
+    /** The execution can finish and publish between the zero-budget checks. Neither records a timestamp. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void latePublicationIsReportedAsACheckOutcome(boolean delivered) {
+        ExecutionExitTracker executions = ExecutionExitTracker.create(1);
+        ExecutionRecord slot = executions.register(PreparedStates.singleTaskScope("late"));
+        assertThat(slot.claim()).isTrue();
+        SettableFuture<Void> observation = SettableFuture.create();
+        ScopeExit<Boolean, Boolean> exit = new ScopeExit<>(
+                "late",
+                null,
+                Duration.ZERO,
+                executions,
+                new BindingLifetime(),
+                () -> true,
+                (budget, start) -> {
+                    slot.exited();
+                    observation.set(null);
+                    return ExecutionExitTracker.awaitSettledUninterruptibly(observation, budget, start, "late");
+                },
+                (decision, timedOut) -> timedOut);
+        Logger log = Logger.getLogger(ParRuntime.class.getName());
+        Handler handler = mock(Handler.class);
+        log.addHandler(handler);
+        try (ParRuntime runtime =
+                ParRuntime.builder().announcements(Runnable::run).build()) {
+            if (delivered) {
+                assertThat(exit.finish(runtime, null)).isTrue();
+            } else {
+                exit.finishUndelivered(runtime);
+            }
+            verify(handler)
+                    .publish(argThat(record -> Level.WARNING.equals(record.getLevel())
+                            && record.getMessage().contains("'late'")
+                            && record.getMessage().contains("exit confirmed=false, observations ready=true")
+                            && !record.getMessage().contains("Within budget")));
+        } finally {
+            log.removeHandler(handler);
+        }
+    }
+
     /** Both exits can encounter a thread factory that consumes a previously restored interrupt. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
