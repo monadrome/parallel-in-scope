@@ -282,31 +282,42 @@ so applications can route failures, warnings and debug output independently.
   messages. The admitting thread MUST NOT call a handler for these records.
   Catching exceptions alone cannot isolate a blocking or reentrant handler.
   Delivery can fail, even at thread creation, or arrive out of order. Lose only
-  the record. Creating a worker can run thread-local inheritance callbacks
-  on the submitting thread. Preserve its [interrupt flag](interruption-contract.md#caller-interruption)
-  even if a callback clears it or throws. Uninterruptible waits alone cannot
-  protect the subsequent call to the executor. Restore a consumed interrupt
-  on the same thread without clearing a later one.
-- A runtime MUST allow at most one active announcement handler. Acquire a
-  per-runtime permit without waiting. Check service retirement while
-  holding the permit. This check accepts the record and an accepted
-  delivery may finish after shutdown. Checking first let a submitter
-  observe an open service while busy, then use capacity that only became
-  available after retirement. Drop a record when busy or retired. Release
-  the permit on a dropped start, startup failure or handler completion. Holding a handler open MUST NOT consume a
-  deadline worker, queue further records or prevent quiescence.
-- Use a single-use daemon for each accepted announcement. A cached worker
-  could carry one request's inherited values into a later cancellation or
-  logging callback. Disable TTL inheritance with the existing TTL factory.
-  Java 8 can still copy ordinary `InheritableThreadLocal` values to this
-  worker. The runtime MUST NOT reuse it. A blocked handler can retain its
-  own context until it returns. Strict ordering would require a queue and
-  retain records behind a stalled handler.
-- Review reproduced nine diagnostic threads for nine blocked deliveries on
-  the shared action pool. A later timer action also observed both inherited
-  request values from a warning. The isolated executor spends one thread
-  start per accepted record to avoid those shared resources. No diagnostic
-  service needs a separate shutdown protocol.
+  the record. Preserve the submitting thread's [interrupt flag](interruption-contract.md#caller-interruption)
+  even if submission consumes it. Restore a consumed interrupt on the
+  same thread without clearing a later one.
+- Acquire a per-runtime permit without waiting. Check service retirement
+  **while holding it**. An earlier read could see an open service while
+  busy, then acquire a permit that only became free after retirement.
+  Drop a record when busy or retired. Release the permit on a dropped
+  start, startup failure or handler completion. An accepted delivery may
+  finish after shutdown. A blocked handler MUST NOT hold a deadline worker,
+  queue additional records or prevent quiescence.
+- Run each handler on a fresh daemon. Sharing the cached deadline pool
+  let nine blocked records occupy nine workers. A later timeout also saw
+  a previous request's thread locals. A single-use worker avoids both
+  forms of reuse, even if a handler installs its own thread locals.
+- Diagnostic handoff MUST NOT run an application's thread-local inheritance
+  hooks on the terminal caller. A cancelled task can own a resource that
+  its caller's `InheritableThreadLocal.childValue` needs. Creating an
+  ordinary worker there can then deadlock after cleanup has timed out.
+  Construct a daemon at the composition root. Pass it the launcher
+  executor's worker and start it only with the first accepted record.
+  The launcher creates single-use daemons, never handles records and
+  cannot occupy a deadline worker. A one-element queue covers the
+  interval before the launcher takes a command. The permit forbids
+  additional records throughout that interval and during delivery.
+- Reserve the launcher for one start. Shutdown and the first start
+  consume the same reservation. After either wins, a later start MUST
+  NOT construct another launcher on a request thread. If the launcher
+  cannot start, disable subsequent announcements for that runtime.
+  Release an unused reservation at [shutdown](task-group-lifecycle.md#runtime-quiescence)
+  or on a failed build. An eager executor spent one live thread per
+  unused runtime. The public constructor that disables inheritance only
+  exists from Java 9, so using it would still require a Java 8 strategy.
+- Disable TTL inheritance on both steps. Ordinary inherited state from
+  construction can reach the launcher and its children. Build the
+  runtime outside requests. Do not inspect thread internals or run an
+  inline fallback.
 - Log failure paths such as late failures, hook failures and handoff errors on
   the catching thread. Settle affected elements before logging a handoff
   `Error`. Use `{}` arguments and guard expensive construction by log level.

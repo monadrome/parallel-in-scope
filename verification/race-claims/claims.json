@@ -198,6 +198,22 @@
       "note": "Interrupt batch assembly after a real handoff. A completed inline mapper leaves no task cancellation to finish the submission signal. The second variant holds the execution past synchronous return."
     },
     {
+      "id": "warning-handoff-avoids-caller-inheritance",
+      "protocol": "Runtime diagnostic delivery",
+      "claim": "A cleanup timeout must let the terminal caller return while a cancelled mapper holds a resource needed by the caller’s thread-local inheritance hook.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Announcements.java",
+      "mutations": [
+        {
+          "find": "return ready.newThread(command);",
+          "replace": "return workers.newThread(command);"
+        }
+      ],
+      "tests": "RuntimeAnnouncementsTest#zeroGraceReturnsBeforeTheCancelledWorkerReleasesTheCallersContext",
+      "expect": "failure",
+      "note": "Construct a launcher lazily on the calling thread. Warm the timer and application executor before installing an inheritance hook on the caller. The mapper holds the resource until the terminal returns."
+    },
+    {
       "id": "warning-admission-before-retirement",
       "protocol": "Runtime diagnostic delivery",
       "claim": "A runtime accepts a warning only if it holds delivery capacity while the service is open.",
@@ -220,7 +236,7 @@
     {
       "id": "shutdown-before-quiescence",
       "protocol": "Runtime service shutdown",
-      "claim": "Quiescence requires both internal shutdown calls to return successfully. The exclusive right to stop services is insufficient.",
+      "claim": "Quiescence requires successful shutdown of the timer and action pool, plus the diagnostic launcher. The exclusive right to stop services is insufficient.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/ParRuntime.java",
       "mutations": [

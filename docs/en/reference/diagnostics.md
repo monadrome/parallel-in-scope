@@ -100,10 +100,14 @@ registration warnings, dependency recording errors and cleanup warnings.
 The runtime drops overlapping announcements so a blocked logger cannot
 tie up deadline workers. Shutdown does not wait for the handler.
 
-Each accepted announcement runs on a fresh daemon with TTL inheritance
-disabled. Ordinary `InheritableThreadLocal` values can still reach that
-handler and stay live until it returns. Avoid storing sensitive data there.
-The worker exits after delivery.
+Each handler runs on a fresh daemon. The runtime prepares one launcher
+thread at construction and starts it on the first announcement. It creates
+the handler threads without copying the submitting request's thread locals.
+If the launcher cannot start, the runtime drops subsequent announcements.
+
+TTL inheritance is disabled on both steps. Ordinary `InheritableThreadLocal`
+values set during construction can reach the launcher and its children.
+Build the runtime at application startup, outside requests.
 
 The library uses `org.slf4j:slf4j-api`. Choose a provider such as Logback, Log4j2's
 SLF4J binding or `slf4j-simple` on the same API line (1.7 or 2.x). An absent provider

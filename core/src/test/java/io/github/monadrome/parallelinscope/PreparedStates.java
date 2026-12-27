@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -76,14 +77,25 @@ final class PreparedStates {
     }
 
     /** Real single-use announcement workers with a controlled retirement read. */
-    static Announcements countingAnnouncements(AtomicInteger creations, BooleanSupplier retired) {
+    static Announcements countingAnnouncements(
+            CompletableFuture<Thread> launcher, AtomicInteger creations, BooleanSupplier retired) {
         ThreadFactory daemons = new ThreadFactoryBuilder().setDaemon(true).build();
         return Announcements.isolated(
                 command -> {
-                    creations.incrementAndGet();
-                    return daemons.newThread(command);
+                    Thread worker = daemons.newThread(command);
+                    if (!launcher.complete(worker)) {
+                        creations.incrementAndGet();
+                    }
+                    return worker;
                 },
                 retired);
+    }
+
+    /** Choose a launcher or a failed shutdown on the build JDK without changing the runtime builder. */
+    static AutoCloseable useAnnouncements(Announcements delivery) {
+        return mockStatic(
+                Announcements.class,
+                call -> call.getMethod().getName().equals("isolated") ? delivery : call.callRealMethod());
     }
 
     /** Replace one shutdown target for fault injection. Always release the real service separately. */
