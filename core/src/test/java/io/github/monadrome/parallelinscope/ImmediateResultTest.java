@@ -198,6 +198,35 @@ class ImmediateResultTest {
     }
 
     @Test
+    void freezingPinnedSuccessDoesNotReadTheTaskAgain() throws Exception {
+        for (Object value : new Object[] {new Object(), null}) {
+            ListenableFuture<Object> settled = Futures.immediateFuture(value);
+            AtomicInteger reads = new AtomicInteger();
+            ListenableFuture<Object> source = new ForwardingListenableFuture<Object>() {
+                @Override
+                protected ListenableFuture<Object> delegate() {
+                    reads.incrementAndGet();
+                    return settled;
+                }
+            };
+            Task<Object> task = Task.of("success", CancellationToken.create(), source);
+            TaskTermination<Object> pinned = Verify.verifyNotNull(Futures.getDone(task.terminationFuture()));
+            TaskExitObservation<Object> timing = Verify.verifyNotNull(Futures.getDone(task.completionFuture()));
+            int readsAtSettlement = reads.get();
+
+            ImmediateResult<Object> frozen = ImmediateResult.fromTask(task, pinned);
+            TaskExitObservation<Object> observation = TaskExitObservation.withResult(timing, frozen);
+
+            assertThat(frozen.termination()).isSameAs(pinned);
+            assertThat(frozen.valueOrThrow()).isSameAs(value);
+            assertThat(frozen.asFuture().get()).isSameAs(value);
+            assertThat(observation.termination()).isSameAs(pinned);
+            assertThat(observation.result()).isSameAs(value);
+            assertThat(reads).hasValue(readsAtSettlement);
+        }
+    }
+
+    @Test
     void freezingSuccessfulAndFailedTasksPreservesValueAndFailure() throws Exception {
         CancellationToken token = new CancellationToken();
         TaskFuture<Integer> success = Task.of("success", token, Futures.immediateFuture(7));
