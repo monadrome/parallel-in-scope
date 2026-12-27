@@ -181,20 +181,7 @@ final class TaskBatch<T> implements AutoCloseable {
         return BatchCombinedResult.of(
                 frozen,
                 terminalResult,
-                published(terminal.observationView(), terminalResult, "terminal observation cannot fail"));
-    }
-
-    /** Keep any final timing already published at this position, with the result pinned at settlement. */
-    private static <V> @Nullable TaskExitObservation<V> published(
-            ListenableFuture<TaskExitObservation<V>> observation, ImmediateResult<V> result, String failureMessage) {
-        if (!observation.isDone()) {
-            return null;
-        }
-        try {
-            return TaskExitObservation.withResult(Verify.verifyNotNull(Futures.getDone(observation)), result);
-        } catch (ExecutionException impossible) {
-            throw new AssertionError(failureMessage, impossible);
-        }
+                ScopeExit.published(terminal.observationView(), terminalResult, "terminal observation cannot fail"));
     }
 
     /** A race uses its own scope termination after every element has settled. */
@@ -313,7 +300,7 @@ final class TaskBatch<T> implements AutoCloseable {
         for (TaskFuture<T> result : results) {
             ImmediateResult<T> immediate = ImmediateResult.fromTask(result, terminationAtSettle(result));
             frozen.add(immediate);
-            observations.add(published(result.completionFuture(), immediate, "task observation cannot fail"));
+            observations.add(ScopeExit.published(result.completionFuture(), immediate, "task observation cannot fail"));
         }
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
         String batchName = batchName();

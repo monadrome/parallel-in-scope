@@ -28,17 +28,18 @@ final class TaskGroupFreezer {
         ImmutableMap.Builder<String, TaskExitObservation<?>> observations =
                 ImmutableMap.builderWithExpectedSize(orderedMembers.size());
         for (MemberState member : orderedMembers) {
-            ImmediateResult<Object> immediate = freezeResult(member);
+            ImmediateResult<Object> immediate = member.freezeResult();
             results.put(member.name, immediate);
             keyedResults.put(member.key, immediate);
-            TaskExitObservation<?> observed = finalObservation(member, immediate);
+            TaskExitObservation<?> observed =
+                    ScopeExit.published(member.view.observationView(), immediate, "member observation cannot fail");
             if (observed != null) {
                 observations.put(member.name, observed);
             }
         }
         ImmediateResult<GroupValues> frozenValues = freezeValues(report, values);
         Map<String, Integer> unfinished = executionExit.unexitedExecutionSummary();
-        ImmediateResult<R> terminalResult = terminal == null ? null : castResult(freezeResult(terminal));
+        ImmediateResult<R> terminalResult = terminal == null ? null : castResult(terminal.freezeResult());
         if (terminal != null) {
             keyedResults.put(terminal.key, com.google.common.base.Verify.verifyNotNull(terminalResult));
         }
@@ -52,7 +53,10 @@ final class TaskGroupFreezer {
                 terminalResult,
                 terminal == null
                         ? null
-                        : finalObservation(terminal, com.google.common.base.Verify.verifyNotNull(terminalResult)),
+                        : ScopeExit.published(
+                                terminal.view.observationView(),
+                                com.google.common.base.Verify.verifyNotNull(terminalResult),
+                                "member observation cannot fail"),
                 unfinished);
     }
 
@@ -73,26 +77,6 @@ final class TaskGroupFreezer {
         return ImmediateResult.cancelled(
                 reason,
                 new LeanCancellationException("task group '" + report.groupName() + "' ended with " + reason.kind()));
-    }
-
-    private static ImmediateResult<Object> freezeResult(MemberState member) {
-        TaskTermination<Object> termination = com.google.common.base.Verify.verifyNotNull(
-                member.termination(), "member termination is recorded before freezing");
-        return ImmediateResult.fromTask(member.view, termination);
-    }
-
-    private static @Nullable TaskExitObservation<?> finalObservation(MemberState member, ImmediateResult<?> immediate) {
-        ListenableFuture<TaskExitObservation<Object>> observation = member.view.observationView();
-        if (!observation.isDone()) {
-            return null;
-        }
-        try {
-            TaskExitObservation<Object> finalTimes =
-                    com.google.common.base.Verify.verifyNotNull(Futures.getDone(observation));
-            return TaskExitObservation.withResult(finalTimes, immediate);
-        } catch (ExecutionException impossible) {
-            throw new AssertionError("member observation cannot fail", impossible);
-        }
     }
 
     @SuppressWarnings("unchecked")

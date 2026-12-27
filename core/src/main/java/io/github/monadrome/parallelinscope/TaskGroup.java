@@ -230,7 +230,10 @@ final class TaskGroup<R> implements AutoCloseable {
         return exit().finish(null);
     }
 
-    /** Finishes the group on the submitting thread after the admission has been released. */
+    /**
+     * Returns the caller's exit protocol without waiting. After admission the caller must finish
+     * or abort it to release the group and revoke its bindings, even if no result can be delivered.
+     */
     ScopeExit<TaskGroupReport, TaskGroupResult<R>> exit() {
         return new ScopeExit<>(
                 groupName,
@@ -920,17 +923,32 @@ final class TaskGroup<R> implements AutoCloseable {
         /** The caller-facing view of {@link #future}; carries the member name and the member token. */
         final Task<Object> view;
 
-        final TaskExecutionContext context;
+        private final TaskExecutionContext context;
         private final @Nullable ExecutionPhaseHintFuture<Object> prepared;
         private final @Nullable Executor executor;
-        final @Nullable AdoptedSource adopted;
+        private final @Nullable AdoptedSource adopted;
 
         private @Nullable TaskTermination<Object> termination;
         private @Nullable Throwable failure;
 
+        /**
+         * Read the settled result after convergence. Each listener records termination before
+         * incrementing the barrier, and the last listener publishes the group report.
+         */
+        ImmediateResult<Object> freezeResult() {
+            return ImmediateResult.fromTask(
+                    view,
+                    com.google.common.base.Verify.verifyNotNull(
+                            termination, "member termination is recorded before freezing"));
+        }
+
+        /** Only an attached external source can keep executing after preparation fails. */
         @Nullable
-        TaskTermination<Object> termination() {
-            return termination;
+        ListenableFuture<?> adoptedExecutionExit() {
+            return adopted == null
+                    ? null
+                    : com.google.common.base.Verify.verifyNotNull(context.executionRecord())
+                            .terminal();
         }
 
         /** One-shot guard that keeps this member from being counted twice by the barrier. */
