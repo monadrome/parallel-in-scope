@@ -24,6 +24,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Deterministic cover for the admission/close race (registry claim
@@ -232,13 +234,20 @@ class ParRuntimeAdmissionRaceTest {
         }
     }
 
-    @Test
-    void shutdownFailureInCompletionListenerCannotStopRemainingListeners() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shutdownFailureInCompletionListenerCannotStopRemainingListeners(boolean launcherFails) throws Exception {
         ExecutorService actions = mock(ExecutorService.class);
-        doThrow(new AssertionError("actions")).when(actions).shutdown();
+        Announcements channel = mock(Announcements.class);
+        if (launcherFails) {
+            doThrow(new AssertionError("launcher")).when(channel).close();
+        } else {
+            doThrow(new AssertionError("actions")).when(actions).shutdown();
+        }
         SettableFuture<Void> last = SettableFuture.create();
         CountDownLatch notified = new CountDownLatch(1);
-        try (ParRuntime runtime = ParRuntime.builder().build();
+        try (AutoCloseable selected = PreparedStates.useAnnouncements(channel);
+                ParRuntime runtime = ParRuntime.builder().build();
                 AutoCloseable ignored = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions)) {
             runtime.whileOpen(() -> {
                 runtime.trackAdmission(last, ExecutionExitTracker.empty());
@@ -250,6 +259,7 @@ class ParRuntimeAdmissionRaceTest {
             assertThat(notified.getCount()).isZero();
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
             verify(actions).shutdown();
+            verify(channel).close();
         }
     }
 

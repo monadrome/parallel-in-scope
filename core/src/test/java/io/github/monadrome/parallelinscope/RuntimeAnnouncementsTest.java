@@ -23,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -41,11 +42,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RuntimeAnnouncementsTest {
     private static final Logger LOG = Logger.getLogger(ParRuntime.class.getName());
 
-    /** A cancelled task may own a resource the calling thread's inheritance hook needs. */
-    @Test
-    void zeroGraceReturnsBeforeTheCancelledWorkerReleasesTheCallersContext() throws Exception {
+    /** A cancelled task may hold a resource needed by application code on the caller. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void zeroGraceReturnsBeforeTheCancelledWorkerReleasesTheCallersContext(boolean customThread) throws Exception {
         ExecutorService pool = Executors.newSingleThreadExecutor();
-        ExecutorService caller = Executors.newSingleThreadExecutor();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         CountDownLatch exited = new CountDownLatch(1);
@@ -60,6 +61,17 @@ class RuntimeAnnouncementsTest {
                 return value;
             }
         };
+        ExecutorService caller = Executors.newSingleThreadExecutor(command -> new Thread(command) {
+            @Override
+            public boolean isInterrupted() {
+                if (customThread && entered.getCount() == 0 && request.get() != null) {
+                    inheritedBeforeReturn.complete(true);
+                    assertThat(Uninterruptibles.awaitUninterruptibly(exited, 10, TimeUnit.SECONDS))
+                            .isTrue();
+                }
+                return super.isInterrupted();
+            }
+        });
         ParId id = ParId.of("caller-context");
         try (ParRuntime runtime = ParRuntime.builder().register(id, pool).build()) {
             // Only warning delivery would need a new worker during the terminal call.
@@ -83,7 +95,7 @@ class RuntimeAnnouncementsTest {
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(cancel.set(null)).isTrue();
             assertThat(inheritedBeforeReturn.get(5, TimeUnit.SECONDS))
-                    .as("a diagnostic must not invoke childValue on the terminal caller")
+                    .as("a diagnostic must not call application hooks on the terminal caller")
                     .isFalse();
             assertThat(result.get(5, TimeUnit.SECONDS).kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
             assertThat(exited.getCount()).isOne();
@@ -91,6 +103,42 @@ class RuntimeAnnouncementsTest {
             release.countDown();
             caller.shutdownNow();
             pool.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void lastCompletionReportsShutdownFailureWhileTheChannelIsOpen(boolean timerFails) throws Exception {
+        ExecutorService service = mock(ScheduledExecutorService.class);
+        SecurityException failure = new SecurityException("service");
+        doThrow(failure).when(service).shutdown();
+        SettableFuture<Void> last = SettableFuture.create();
+        CompletableFuture<Throwable> seen = new CompletableFuture<>();
+        Handler handler = mock(Handler.class);
+        doAnswer(call -> {
+                    LogRecord record = call.getArgument(0);
+                    if (record.getMessage().contains("Runtime service shutdown failed")
+                            && record.getThrown() == failure) {
+                        seen.complete(record.getThrown());
+                    }
+                    return null;
+                })
+                .when(handler)
+                .publish(any());
+        LOG.addHandler(handler);
+        try (ParRuntime runtime = ParRuntime.builder().build();
+                AutoCloseable ignored = PreparedStates.replaceRuntimeService(
+                        runtime, timerFails ? "timerService" : "timeoutActionPool", service)) {
+            runtime.whileOpen(() -> {
+                runtime.trackAdmission(last, ExecutionExitTracker.empty());
+                return null;
+            });
+            runtime.close();
+            assertThat(last.set(null)).isTrue();
+            assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+            assertThat(seen.get(3, TimeUnit.SECONDS)).isSameAs(failure);
+        } finally {
+            LOG.removeHandler(handler);
         }
     }
 
@@ -335,7 +383,9 @@ class RuntimeAnnouncementsTest {
             assertThat(parents.remove()).isSameAs(Thread.currentThread());
             Thread launcher = created.remove();
             assertThat(launcher.isDaemon()).isTrue();
-            assertThat(launcher.getState()).isEqualTo(Thread.State.NEW);
+            assertThat(launcher.isAlive())
+                    .as("an abandoned new thread would pin a daemon ThreadGroup")
+                    .isTrue();
             request.set("request");
             channel.deliver(() -> {
                 seen.complete(request.get() + "/" + startup.get());

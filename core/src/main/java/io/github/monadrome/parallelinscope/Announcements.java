@@ -3,16 +3,12 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.alibaba.ttl.threadpool.TtlExecutors;
-import com.google.common.util.concurrent.Futures;
-import com.google.common.util.concurrent.SettableFuture;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -26,7 +22,9 @@ final class Announcements implements AutoCloseable {
 
     /** An injected executor keeps ownership of its own lifecycle. */
     Announcements(Executor delivery) {
-        this(delivery, () -> {});
+        checkNotNull(delivery, "delivery cannot be null");
+        this.delivery = command -> preservingInterrupt(() -> delivery.execute(command));
+        this.retire = () -> {};
     }
 
     private Announcements(Executor delivery, Runnable retire) {
@@ -35,41 +33,23 @@ final class Announcements implements AutoCloseable {
     }
 
     /**
-     * Construct one launcher at the composition root. Only start it on the first
-     * accepted record. Creating a thread on a terminal caller could invoke an
-     * InheritableThreadLocal hook waiting for the cancelled task to exit.
+     * Start the launcher at construction. Deferring thread creation invokes inheritance
+     * hooks on a request. Dropping an unstarted thread pins a daemon ThreadGroup on older JDKs.
      */
     static Announcements isolated(ThreadFactory daemons, BooleanSupplier stopped) {
         ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
-        AtomicReference<ThreadFactory> reserved = new AtomicReference<>();
-        safely(() -> reserved.set(reserveLauncher(workers)));
-        if (reserved.get() == null) {
-            // Never retry a refused launcher on a request thread.
-            return new Announcements(ignored -> {});
-        }
         ThreadPoolExecutor launcher =
-                new ThreadPoolExecutor(1, 1, 0, TimeUnit.NANOSECONDS, new ArrayBlockingQueue<>(1), command -> {
-                    ThreadFactory ready = reserved.getAndSet(null);
-                    if (ready == null) {
-                        throw new RejectedExecutionException("no diagnostic launcher available");
-                    }
-                    return ready.newThread(command);
-                });
-        return bounded(launcher, workers, stopped, () -> {
-            reserved.set(null);
-            launcher.shutdown();
-        });
-    }
-
-    /** Supply the executor's worker once, before it starts the already constructed daemon. */
-    private static ThreadFactory reserveLauncher(ThreadFactory workers) {
-        SettableFuture<Runnable> task = SettableFuture.create();
-        Thread thread = checkNotNull(
-                workers.newThread(() -> checkNotNull(Futures.getUnchecked(task)).run()));
-        return command -> {
-            task.set(command);
-            return thread;
-        };
+                new ThreadPoolExecutor(1, 1, 0, TimeUnit.NANOSECONDS, new ArrayBlockingQueue<>(1), workers);
+        Announcements channel = bounded(launcher, workers, stopped, launcher::shutdown);
+        try {
+            preservingInterrupt(launcher::prestartCoreThread);
+        } catch (Throwable refused) {
+            // A refused startup disables diagnostics. Never retry creation on a request.
+        }
+        if (launcher.getPoolSize() == 0) {
+            return new Announcements(ignored -> {}, () -> {});
+        }
+        return channel;
     }
 
     /** One permit covers handoff, worker construction and delivery. */
@@ -117,28 +97,23 @@ final class Announcements implements AutoCloseable {
 
     /** A delivery or handler failure, even an Error, loses only the diagnostic. */
     void deliver(Runnable message) {
-        safely(() -> delivery.execute(() -> {
-            try {
-                message.run();
-            } catch (Throwable handlerFailure) {
-                return;
-            }
-        }));
+        try {
+            delivery.execute(() -> {
+                try {
+                    message.run();
+                } catch (Throwable handlerFailure) {
+                    return;
+                }
+            });
+        } catch (Throwable deliveryFailure) {
+            return;
+        }
     }
 
     /** Stop the launcher without waiting for an accepted delivery. */
     @Override
     public void close() {
         retire.run();
-    }
-
-    private static void safely(Runnable action) {
-        try {
-            preservingInterrupt(action);
-        } catch (Throwable failure) {
-            // A custom caller thread can even refuse to restore its interrupt.
-            return;
-        }
     }
 
     private static void preservingInterrupt(Runnable action) {

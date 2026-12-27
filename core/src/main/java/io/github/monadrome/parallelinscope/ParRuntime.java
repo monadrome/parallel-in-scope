@@ -52,7 +52,7 @@ import org.slf4j.LoggerFactory;
  * policies, and executor bindings cannot change. This is an application-scoped resource, normally
  * created at the composition root and closed during application or container shutdown. It owns its
  * deadline timer and the threads that run timeout actions. Best-effort diagnostics use
- * a fresh daemon for each handler. A dedicated launcher starts with the first record.
+ * a fresh daemon for each handler. A dedicated launcher starts at construction.
  * While one handler is busy this runtime drops further announcements. Registered executors
  * are borrowed and are never shut down by this object.
  *
@@ -533,6 +533,10 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     private void shutdownServicesWhenAdmissionsComplete() {
+        shutdownServicesWhenAdmissionsComplete(false);
+    }
+
+    private void shutdownServicesWhenAdmissionsComplete(boolean fromListener) {
         if (closed.get()
                 && activeAdmissions.get() == 0
                 && activeBatches.get() == 0
@@ -540,9 +544,12 @@ public final class ParRuntime implements AutoCloseable {
             // Keep shutdown outside the monitor. A blocked or failed call must leave
             // zero-budget queries free to observe that shutdown is still unconfirmed.
             try {
-                shutdownDeadlineServices();
+                shutdownDeadlineServices(fromListener);
             } catch (Throwable failure) {
                 cleanupAfterFailure(failure, announcements::close);
+                if (fromListener) {
+                    return;
+                }
                 throw failure;
             }
             announcements.close();
@@ -555,14 +562,29 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    private void shutdownDeadlineServices() {
+    private void shutdownDeadlineServices(boolean fromListener) {
         try {
             timerService.shutdown();
         } catch (Throwable failure) {
+            // The action pool still admits diagnostics here. Its shutdown retires that path.
+            if (fromListener) {
+                warnShutdownFailure(failure);
+            }
             cleanupAfterFailure(failure, timeoutActionPool::shutdown);
             throw failure;
         }
-        timeoutActionPool.shutdown();
+        try {
+            timeoutActionPool.shutdown();
+        } catch (Throwable failure) {
+            if (fromListener) {
+                warnShutdownFailure(failure);
+            }
+            throw failure;
+        }
+    }
+
+    private void warnShutdownFailure(Throwable failure) {
+        announcements.deliver(() -> LOGGER.warn("Runtime service shutdown failed", failure));
     }
 
     /**
@@ -597,10 +619,10 @@ public final class ParRuntime implements AutoCloseable {
                 () -> {
                     activeBatches.decrementAndGet();
                     try {
-                        shutdownServicesWhenAdmissionsComplete();
+                        shutdownServicesWhenAdmissionsComplete(true);
                     } catch (Throwable failure) {
                         // An Error escaping a direct listener would skip later completion listeners.
-                        announcements.deliver(() -> LOGGER.warn("Runtime service shutdown failed", failure));
+                        warnShutdownFailure(failure);
                     }
                 },
                 MoreExecutors.directExecutor());
