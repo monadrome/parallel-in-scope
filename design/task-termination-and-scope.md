@@ -213,7 +213,7 @@ to translate without preserving any distinction. `TaskTermination`, `Cancellatio
 internal token vocabulary keep their names and values.
 
 Batch keeps elements by input index; Group keeps results by key, member, and terminal combine.
-Sharing the three states does not mean sharing all aggregation rules: Batch keeps element
+Sharing the three states still allows different aggregation rules. Batch keeps element
 counts, and Group keeps the failed key, member snapshots, and combine attribution.
 
 The [race decision](batch-race.md#race-decision) governs `raceK` separately from its
@@ -227,6 +227,10 @@ settled never enters the derivation. The rules, in priority order:
   batch (`CANCELLED_BY_CALLER` with the batch name); `SUCCESS` when no element was cancelled; the
   first element cancelled directly (its own `CANCELLED_BY_CALLER`), which triggered any cascade;
   the first cancelled element's reason, which every element reads from the one batch token.
+  A batch assembled from settled elements without a token uses the same selection rule,
+  omitting only the token check. A separate scan for the first cancellation could select
+  a cascade victim ahead of the element that triggered it. The batch name identifies
+  the scope and supplies no individual failed task identity.
 - **Group** (`TaskGroup`): the first `FAILED` task, members in declaration order and then the
   terminal combine, with that task's name as `failedTask`; `SUCCESS` when every member and the
   combine succeeded; the first task cancelled directly, as `CANCELLED_BY_MEMBER` with its name;
