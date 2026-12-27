@@ -24,11 +24,11 @@ abstract class FailurePreservingFuture<V> implements ListenableFuture<V> {
      */
     private final class Completion extends AbstractFuture<ImmediateResult<V>> {
         boolean publish(ImmediateResult<V> result) {
-            return set(result);
+            return super.set(result);
         }
 
         boolean interruptionRequested() {
-            return wasInterrupted();
+            return super.wasInterrupted();
         }
 
         @Override
