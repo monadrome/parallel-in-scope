@@ -79,6 +79,13 @@ class C0164FailedCombineFinalObservationsContractTest {
             assertSame(failure, assertThrows(RuntimeException.class, result::orThrow));
             assertSame(failure, assertThrows(RuntimeException.class, result::terminalValueOrThrow));
             assertSame(failure, assertThrows(RuntimeException.class, result::valuesOrThrow));
+            ImmediateResult<GroupValues> aggregate = result.valuesResult();
+            assertEquals(TaskTermination.Kind.FAILED, aggregate.termination().kind());
+            assertEquals(
+                    FailureCause.Kind.USER_CODE_FAILURE,
+                    aggregate.failureCause().kind());
+            assertSame(failure, aggregate.failureCause().cause());
+            assertSame(failure, aggregate.throwable());
 
             assertEquals(2, result.results().size());
             assertFalse(result.results().containsKey(terminal.name()));

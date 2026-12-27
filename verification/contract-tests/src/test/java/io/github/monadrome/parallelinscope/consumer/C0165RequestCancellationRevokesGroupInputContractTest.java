@@ -118,15 +118,9 @@ class C0165RequestCancellationRevokesGroupInputContractTest {
             assertTrue(requiredReadRevoked.get());
             assertTrue(optionalReadRevoked.get());
 
-            assertFalse(result.executionExitConfirmed());
-            assertEquals(Integer.valueOf(1), result.unexitedExecutions().get(member.name()));
-            assertFalse(result.members().containsKey(member.name()));
-            assertEquals(
-                    TaskTermination.Kind.CANCELLED, memberResult.termination().kind());
-            assertEquals(
-                    CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE,
-                    result.resultOf(member).cancellationReason().kind());
-            assertEquals(ScopeTermination.Kind.CANCELLED, result.termination().kind());
+            assertFrozen(result, member, memberResult);
+            executor.submit(() -> {}).get(10, TimeUnit.SECONDS);
+            assertFrozen(result, member, memberResult);
         } finally {
             release.countDown();
             try {
@@ -149,5 +143,17 @@ class C0165RequestCancellationRevokesGroupInputContractTest {
                 }
             }
         }
+    }
+
+    private static void assertFrozen(
+            TaskGroupResult<Void> result, TaskKey<Void> member, ImmediateResult<Void> memberResult) {
+        assertFalse(result.executionExitConfirmed());
+        assertEquals(Integer.valueOf(1), result.unexitedExecutions().get(member.name()));
+        assertFalse(result.members().containsKey(member.name()));
+        assertEquals(TaskTermination.Kind.CANCELLED, memberResult.termination().kind());
+        assertEquals(
+                CancellationReason.Kind.CANCELLED_BY_PARENT_SCOPE,
+                result.resultOf(member).cancellationReason().kind());
+        assertEquals(ScopeTermination.Kind.CANCELLED, result.termination().kind());
     }
 }

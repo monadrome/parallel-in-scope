@@ -3,12 +3,14 @@ package io.github.monadrome.parallelinscope.consumer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.monadrome.parallelinscope.BatchRaceResult;
 import io.github.monadrome.parallelinscope.CancellationReason;
 import io.github.monadrome.parallelinscope.Checkpoints;
 import io.github.monadrome.parallelinscope.ImmediateResult;
+import io.github.monadrome.parallelinscope.LeanCancellationException;
 import io.github.monadrome.parallelinscope.Par;
 import io.github.monadrome.parallelinscope.ParId;
 import io.github.monadrome.parallelinscope.ParRuntime;
@@ -22,6 +24,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -31,10 +35,36 @@ import org.junit.jupiter.api.Timeout;
 class C0166QuorumCheckpointObservationsContractTest {
     @Test
     void quorumPreservesWinnerPositionAndCancelsHeldCandidate() throws Exception {
+        verifyQuorum(false);
+    }
+
+    @Test
+    void quorumInterruptsOpenAdapterAndPreservesBothFinalObservations() throws Exception {
+        verifyQuorum(true);
+    }
+
+    private static void verifyQuorum(boolean cancelDuringWait) throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         ParRuntime runtime = null;
         CountDownLatch blockedCandidateEntered = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
+        AtomicReference<InterruptedException> interruptedWait = new AtomicReference<>();
+        AtomicBoolean interruptRestored = new AtomicBoolean();
+        CountDownLatch release = cancelDuringWait
+                ? new CountDownLatch(1) {
+                    @Override
+                    public boolean await(long timeout, TimeUnit unit) throws InterruptedException {
+                        // The timed adapter has opened its interrupt window and entered the JDK wait.
+                        blockedCandidateEntered.countDown();
+                        try {
+                            return super.await(timeout, unit);
+                        } catch (InterruptedException interrupted) {
+                            interruptedWait.set(interrupted);
+                            throw interrupted;
+                        }
+                    }
+                }
+                : new CountDownLatch(1);
+        AtomicReference<LeanCancellationException> checkpoint = new AtomicReference<>();
 
         try {
             ParId workers = ParId.of("workers");
@@ -52,9 +82,17 @@ class C0166QuorumCheckpointObservationsContractTest {
                             return "accepted";
                         }
 
-                        blockedCandidateEntered.countDown();
-                        if (!Checkpoints.checkAwait(release, Duration.ofSeconds(15))) {
-                            throw new IllegalStateException("held candidate was not released");
+                        if (!cancelDuringWait) {
+                            blockedCandidateEntered.countDown();
+                        }
+                        try {
+                            if (!Checkpoints.checkAwait(release, Duration.ofSeconds(15))) {
+                                throw new IllegalStateException("held candidate was not released");
+                            }
+                        } catch (LeanCancellationException cancelled) {
+                            interruptRestored.set(Thread.currentThread().isInterrupted());
+                            checkpoint.set(cancelled);
+                            throw cancelled;
                         }
                         return "unexpected";
                     })
@@ -76,6 +114,12 @@ class C0166QuorumCheckpointObservationsContractTest {
                     held.cancellationReason().kind());
 
             assertTrue(race.executionExitConfirmed());
+            assertNotNull(checkpoint.get());
+            if (cancelDuringWait) {
+                assertNotNull(interruptedWait.get());
+                assertSame(interruptedWait.get(), checkpoint.get().getCause());
+                assertTrue(interruptRestored.get());
+            }
             assertTrue(race.unexitedExecutions().isEmpty());
             assertEquals(2, race.completions().size());
             TaskExitObservation<String> winnerObservation = race.completions().get(0);
