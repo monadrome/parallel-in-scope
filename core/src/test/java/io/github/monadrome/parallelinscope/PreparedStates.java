@@ -25,8 +25,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -76,22 +74,31 @@ final class PreparedStates {
         }
     }
 
-    /** Real single-use announcement workers with a controlled retirement read. */
-    static Announcements countingAnnouncements(
-            CompletableFuture<Thread> launcher, AtomicInteger creations, BooleanSupplier retired) {
+    /** Real diagnostic thread, captured to check departure after a handler is released. */
+    static Announcements recordingAnnouncements(CompletableFuture<Thread> worker) {
         ThreadFactory daemons = new ThreadFactoryBuilder().setDaemon(true).build();
-        return Announcements.isolated(
-                command -> {
-                    Thread worker = daemons.newThread(command);
-                    if (!launcher.complete(worker)) {
-                        creations.incrementAndGet();
-                    }
-                    return worker;
-                },
-                retired);
+        return Announcements.isolated(command -> {
+            Thread thread = daemons.newThread(command);
+            worker.complete(thread);
+            return thread;
+        });
     }
 
-    /** Choose a launcher or a failed shutdown on the build JDK without changing the runtime builder. */
+    /** Pause a real diagnostic worker before its first read. */
+    static Announcements delayedAnnouncements(CompletableFuture<Thread> worker, CountDownLatch release) {
+        ThreadFactory daemons = new ThreadFactoryBuilder().setDaemon(true).build();
+        return Announcements.isolated(command -> {
+            Thread thread = daemons.newThread(() -> {
+                if (Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS)) {
+                    command.run();
+                }
+            });
+            worker.complete(thread);
+            return thread;
+        });
+    }
+
+    /** Select the channel for runtime shutdown checks without changing the public builder. */
     static AutoCloseable useAnnouncements(Announcements delivery) {
         return mockStatic(
                 Announcements.class,

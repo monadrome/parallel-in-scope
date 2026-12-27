@@ -111,7 +111,16 @@ class RuntimeAnnouncementsTest {
     void lastCompletionReportsShutdownFailureWhileTheChannelIsOpen(boolean timerFails) throws Exception {
         ExecutorService service = mock(ScheduledExecutorService.class);
         SecurityException failure = new SecurityException("service");
-        doThrow(failure).when(service).shutdown();
+        ParRuntime owner = ParRuntime.builder().build();
+        ExecutorService original = (ExecutorService) owner.releases();
+        doAnswer(call -> {
+                    if (!timerFails) {
+                        original.shutdown();
+                    }
+                    throw failure;
+                })
+                .when(service)
+                .shutdown();
         SettableFuture<Void> last = SettableFuture.create();
         CompletableFuture<Throwable> seen = new CompletableFuture<>();
         Handler handler = mock(Handler.class);
@@ -126,7 +135,7 @@ class RuntimeAnnouncementsTest {
                 .when(handler)
                 .publish(any());
         LOG.addHandler(handler);
-        try (ParRuntime runtime = ParRuntime.builder().build();
+        try (ParRuntime runtime = owner;
                 AutoCloseable ignored = PreparedStates.replaceRuntimeService(
                         runtime, timerFails ? "timerService" : "timeoutActionPool", service)) {
             runtime.whileOpen(() -> {
@@ -142,55 +151,78 @@ class RuntimeAnnouncementsTest {
         }
     }
 
-    /** The permit and an open delivery path must coexist at the decision to accept a warning. */
+    @Test
+    void aWarningNeedsNoSecondGenerationOfInheritedState() throws Exception {
+        AtomicInteger childCopies = new AtomicInteger();
+        InheritableThreadLocal<String> hostile = new InheritableThreadLocal<String>() {
+            @Override
+            protected String childValue(String value) {
+                if (childCopies.incrementAndGet() > 1) {
+                    throw new SecurityException("descendant refused");
+                }
+                return value;
+            }
+        };
+        ThreadFactory factory = new ThreadFactoryBuilder().setDaemon(true).build();
+        CountDownLatch logged = new CountDownLatch(1);
+        hostile.set("startup");
+        try (Announcements channel = Announcements.isolated(factory)) {
+            channel.deliver(logged::countDown);
+            assertThat(logged.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(childCopies).hasValue(1);
+        } finally {
+            hostile.remove();
+        }
+    }
+
+    /** Retirement and delivery use the same slot. A blocked handler keeps it until it exits. */
     @Test
     void retirementWhileBusyCannotReopenAWarningAfterTheHandlerReturns() throws Exception {
-        AtomicBoolean stopped = new AtomicBoolean();
-        AtomicInteger creations = new AtomicInteger();
+        CompletableFuture<Thread> worker = new CompletableFuture<>();
+        CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch checkedOrReturned = new CountDownLatch(1);
-        CountDownLatch resume = new CountDownLatch(1);
-        CompletableFuture<Thread> first = new CompletableFuture<>();
-        CompletableFuture<Thread> launcher = new CompletableFuture<>();
-        Announcements announcements = PreparedStates.countingAnnouncements(launcher, creations, () -> {
-            boolean retired = stopped.get();
-            if (first.isDone()) {
-                checkedOrReturned.countDown();
-                assertThat(Uninterruptibles.awaitUninterruptibly(resume, 10, TimeUnit.SECONDS))
-                        .isTrue();
-            }
-            return retired;
-        });
-        ExecutorService caller = Executors.newSingleThreadExecutor();
-        try {
+        AtomicInteger deliveries = new AtomicInteger();
+        try (Announcements announcements = PreparedStates.recordingAnnouncements(worker)) {
             announcements.deliver(() -> {
-                first.complete(Thread.currentThread());
+                deliveries.incrementAndGet();
+                entered.countDown();
                 assertThat(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS))
                         .isTrue();
             });
-            Thread worker = first.get(5, TimeUnit.SECONDS);
-            Future<?> overlapping = caller.submit(() -> {
-                announcements.deliver(() -> {});
-                checkedOrReturned.countDown();
-            });
-            // The caller either dropped the busy record or sampled an open path too early.
-            assertThat(checkedOrReturned.await(5, TimeUnit.SECONDS)).isTrue();
-            stopped.set(true);
-            release.countDown();
-            worker.join(5000);
-            assertThat(worker.isAlive()).isFalse();
-            resume.countDown();
-            overlapping.get(5, TimeUnit.SECONDS);
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+            announcements.deliver(deliveries::incrementAndGet);
             announcements.close();
-            Thread dispatcher = launcher.get(5, TimeUnit.SECONDS);
-            dispatcher.join(3000);
-            assertThat(dispatcher.isAlive()).isFalse();
-            assertThat(creations).hasValue(1);
+            release.countDown();
+            Thread thread = worker.get(5, TimeUnit.SECONDS);
+            thread.join(3000);
+            assertThat(thread.isAlive()).isFalse();
+            announcements.deliver(deliveries::incrementAndGet);
+            assertThat(deliveries).hasValue(1);
         } finally {
             release.countDown();
-            resume.countDown();
-            caller.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void retirementPreservesOnlyTheFirstAcceptedRecord(boolean accepted) throws Exception {
+        CompletableFuture<Thread> worker = new CompletableFuture<>();
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger delivered = new AtomicInteger();
+        try (Announcements announcements = PreparedStates.delayedAnnouncements(worker, release)) {
+            if (accepted) {
+                announcements.deliver(delivered::incrementAndGet);
+                announcements.deliver(() -> delivered.addAndGet(5));
+            }
             announcements.close();
+            announcements.deliver(() -> delivered.addAndGet(10));
+            release.countDown();
+            Thread thread = worker.get(3, TimeUnit.SECONDS);
+            thread.join(3000);
+            assertThat(thread.isAlive()).isFalse();
+            assertThat(delivered).hasValue(accepted ? 1 : 0);
+        } finally {
+            release.countDown();
         }
     }
 
@@ -276,7 +308,9 @@ class RuntimeAnnouncementsTest {
             assertThat(ttl.get()).isEqualTo("first");
             request.remove();
             ttl.remove();
-            first.join(2000);
+            org.awaitility.Awaitility.await()
+                    .atMost(5, TimeUnit.SECONDS)
+                    .until(() -> first.getState() == Thread.State.WAITING);
             CompletableFuture<String> deadline = new CompletableFuture<>();
             runtime.timeoutScheduler()
                     .schedule(
@@ -292,8 +326,8 @@ class RuntimeAnnouncementsTest {
             ttl.set("second");
             runtime.warnCleanupTimeout("request-diagnostic", false, false);
             Thread second = verifyNotNull(deliveries.poll(5, TimeUnit.SECONDS));
-            assertThat(first.isAlive()).isFalse();
-            assertThat(second).isNotSameAs(first);
+            assertThat(first.isAlive()).isTrue();
+            assertThat(second).isSameAs(first);
             assertThat(first.isDaemon()).isTrue();
             assertThat(second.isDaemon()).isTrue();
             assertThat(second).isNotSameAs(Thread.currentThread());
@@ -307,117 +341,47 @@ class RuntimeAnnouncementsTest {
     }
 
     @Test
-    void refusedWorkerCreationDoesNotBlockTheNextWarningOrReopenAfterClose() throws Exception {
-        AtomicInteger attempts = new AtomicInteger();
-        TransmittableThreadLocal<String> caller = new TransmittableThreadLocal<>();
-        CompletableFuture<Thread> delivered = new CompletableFuture<>();
-        ThreadFactory daemons = new ThreadFactoryBuilder().setDaemon(true).build();
-        CountDownLatch refusal = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        CompletableFuture<Thread> launcher = new CompletableFuture<>();
-        ThreadFactory refusing = command -> {
-            if (!launcher.isDone()) {
-                Thread dispatcher = daemons.newThread(command);
-                launcher.complete(dispatcher);
-                return dispatcher;
-            }
-            if (attempts.incrementAndGet() == 1) {
-                refusal.countDown();
-                throw new SecurityException("worker refused");
-            }
-            return daemons.newThread(command);
-        };
-        try (ParRuntime runtime = ParRuntime.builder().build();
-                Announcements channel = Announcements.isolated(refusing, runtime.timeoutScheduler()::isShutdown)) {
-            caller.set("intact");
-            channel.deliver(() -> delivered.completeExceptionally(new AssertionError("refused")));
-            assertThat(refusal.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(caller.get()).isEqualTo("intact");
-            // A retry can still overlap the first worker's startup failure.
-            org.awaitility.Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> {
-                channel.deliver(() -> {
-                    delivered.complete(Thread.currentThread());
-                    assertThat(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS))
-                            .isTrue();
-                });
-                return delivered.isDone();
+    void aFailedHandlerCannotPoisonLaterDelivery() throws Exception {
+        CompletableFuture<Thread> worker = new CompletableFuture<>();
+        CompletableFuture<Boolean> interrupted = new CompletableFuture<>();
+        CountDownLatch failed = new CountDownLatch(1);
+        try (Announcements channel = PreparedStates.recordingAnnouncements(worker)) {
+            channel.deliver(() -> {
+                Thread.currentThread().interrupt();
+                failed.countDown();
+                throw new AssertionError("handler");
             });
-            Thread worker = delivered.get(5, TimeUnit.SECONDS);
-            assertThat(worker).isNotSameAs(Thread.currentThread());
-            assertThat(worker.isDaemon()).isTrue();
-            release.countDown();
-            worker.join(2000);
-            assertThat(worker.isAlive()).isFalse();
-            runtime.close();
-            channel.deliver(() -> {});
-            channel.close();
-            Thread dispatcher = launcher.get(5, TimeUnit.SECONDS);
-            dispatcher.join(3000);
-            assertThat(dispatcher.isAlive()).isFalse();
-            assertThat(attempts).hasValue(2);
-        } finally {
-            release.countDown();
-            caller.remove();
+            assertThat(failed.await(5, TimeUnit.SECONDS)).isTrue();
+            org.awaitility.Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> {
+                channel.deliver(
+                        () -> interrupted.complete(Thread.currentThread().isInterrupted()));
+                return interrupted.isDone();
+            });
+            assertThat(interrupted.get(3, TimeUnit.SECONDS)).isFalse();
         }
     }
 
-    /** Starting delivery, running the handler and retiring the launcher are independent. */
     @Test
-    void launcherCreatesTheWorkerAwayFromRequestsAndRetiresWhileLogging() throws Exception {
-        ThreadFactory daemons = new ThreadFactoryBuilder().setDaemon(true).build();
-        BlockingQueue<Thread> parents = new LinkedBlockingQueue<>();
-        BlockingQueue<Thread> created = new LinkedBlockingQueue<>();
-        ThreadFactory recording = command -> {
-            parents.add(Thread.currentThread());
-            Thread child = daemons.newThread(command);
-            created.add(child);
-            return child;
-        };
-        CountDownLatch release = new CountDownLatch(1);
+    void diagnosticThreadDoesNotInheritStartupTtlOrRequestData() throws Exception {
         InheritableThreadLocal<String> request = new InheritableThreadLocal<>();
         TransmittableThreadLocal<String> startup = new TransmittableThreadLocal<>();
         CompletableFuture<String> seen = new CompletableFuture<>();
         startup.set("composition");
-        try (Announcements channel = Announcements.isolated(recording, () -> false)) {
+        try (Announcements channel = PreparedStates.recordingAnnouncements(new CompletableFuture<>())) {
             assertThat(startup.get()).isEqualTo("composition");
-            assertThat(parents.remove()).isSameAs(Thread.currentThread());
-            Thread launcher = created.remove();
-            assertThat(launcher.isDaemon()).isTrue();
-            assertThat(launcher.isAlive())
-                    .as("an abandoned new thread would pin a daemon ThreadGroup")
-                    .isTrue();
             request.set("request");
-            channel.deliver(() -> {
-                seen.complete(request.get() + "/" + startup.get());
-                assertThat(Uninterruptibles.awaitUninterruptibly(release, 10, TimeUnit.SECONDS))
-                        .isTrue();
-            });
+            channel.deliver(() -> seen.complete(request.get() + "/" + startup.get()));
             assertThat(seen.get(5, TimeUnit.SECONDS)).isEqualTo("null/null");
-            assertThat(parents.remove()).isSameAs(launcher);
-            Thread handler = created.remove();
-            assertThat(handler.isDaemon()).isTrue();
-            assertThat(handler).isNotSameAs(launcher);
-            channel.deliver(() -> {});
-            channel.close();
-            launcher.join(3000);
-            assertThat(launcher.isAlive()).isFalse();
-            assertThat(handler.isAlive()).isTrue();
-            release.countDown();
-            handler.join(3000);
-            assertThat(handler.isAlive()).isFalse();
-            channel.deliver(() -> {});
-            assertThat(created).isEmpty();
         } finally {
-            release.countDown();
             request.remove();
             startup.remove();
         }
     }
 
-    /** The launcher belongs to the topology from construction until service shutdown. */
+    /** The worker belongs to the topology from construction until service shutdown. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void topologyRetiresTheLauncherEvenAfterAShutdownFailure(boolean fail) throws Exception {
+    void topologyRetiresTheWorkerEvenAfterAShutdownFailure(boolean fail) throws Exception {
         CompletableFuture<Thread> parent = new CompletableFuture<>();
         ThreadFactory daemons = new ThreadFactoryBuilder().setDaemon(true).build();
         ExecutorService actions = mock(ExecutorService.class);
@@ -425,35 +389,33 @@ class RuntimeAnnouncementsTest {
         if (fail) {
             doThrow(denied).when(actions).shutdown();
         }
-        try (Announcements delivery = Announcements.isolated(
-                        command -> {
-                            Thread launcher = daemons.newThread(command);
-                            parent.complete(launcher);
-                            return launcher;
-                        },
-                        () -> false);
+        try (Announcements delivery = Announcements.isolated(command -> {
+                    Thread worker = daemons.newThread(command);
+                    parent.complete(worker);
+                    return worker;
+                });
                 AutoCloseable selected = PreparedStates.useAnnouncements(delivery);
                 ParRuntime runtime = ParRuntime.builder().build();
                 AutoCloseable replacement =
                         PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions)) {
-            Thread launcher = parent.get(3, TimeUnit.SECONDS);
+            Thread worker = parent.get(3, TimeUnit.SECONDS);
             CountDownLatch sent = new CountDownLatch(1);
             delivery.deliver(sent::countDown);
             assertThat(sent.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(launcher.isAlive()).isTrue();
+            assertThat(worker.isAlive()).isTrue();
             if (fail) {
                 assertThatThrownBy(runtime::close).isSameAs(denied);
             } else {
                 runtime.close();
             }
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isEqualTo(!fail);
-            launcher.join(2000);
-            assertThat(launcher.isAlive()).isFalse();
+            worker.join(2000);
+            assertThat(worker.isAlive()).isFalse();
         }
     }
 
     @Test
-    void aRefusedRegistrationStillClosesTheLauncher() throws Exception {
+    void aRefusedRegistrationStillClosesTheWorker() throws Exception {
         ThreadPoolExecutor invalid = new ThreadPoolExecutor(
                 1, 1, 0, TimeUnit.NANOSECONDS, new LinkedBlockingQueue<>(), new ThreadPoolExecutor.DiscardPolicy());
         Announcements delivery = mock(Announcements.class);
@@ -483,7 +445,7 @@ class RuntimeAnnouncementsTest {
     }
 
     @Test
-    void failedLauncherStartCannotRebuildTheThreadOnARequest() throws Exception {
+    void failedWorkerStartCannotRebuildTheThreadOnARequest() throws Exception {
         // A terminated thread cannot be started by any supported executor implementation.
         Thread used = new ThreadFactoryBuilder().setDaemon(true).build().newThread(() -> {});
         used.start();
@@ -495,7 +457,7 @@ class RuntimeAnnouncementsTest {
             created.incrementAndGet();
             return used;
         };
-        try (Announcements channel = Announcements.isolated(denied, () -> false)) {
+        try (Announcements channel = Announcements.isolated(denied)) {
             assertThat(created).hasValue(1);
             channel.deliver(deliveries::incrementAndGet);
             channel.deliver(deliveries::incrementAndGet);
@@ -505,14 +467,14 @@ class RuntimeAnnouncementsTest {
     }
 
     @Test
-    void refusedLauncherNeverRetriesThreadCreationOnARequest() {
+    void refusedWorkerNeverRetriesThreadCreationOnARequest() {
         AtomicInteger starts = new AtomicInteger();
         AtomicInteger deliveries = new AtomicInteger();
         ThreadFactory refused = command -> {
             starts.incrementAndGet();
-            throw new SecurityException("launcher refused");
+            throw new SecurityException("worker refused");
         };
-        try (Announcements channel = Announcements.isolated(refused, () -> false)) {
+        try (Announcements channel = Announcements.isolated(refused)) {
             channel.deliver(deliveries::incrementAndGet);
             assertThat(starts).hasValue(1);
             assertThat(deliveries).hasValue(0);

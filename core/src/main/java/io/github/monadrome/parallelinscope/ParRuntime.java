@@ -52,7 +52,7 @@ import org.slf4j.LoggerFactory;
  * policies, and executor bindings cannot change. This is an application-scoped resource, normally
  * created at the composition root and closed during application or container shutdown. It owns its
  * deadline timer and the threads that run timeout actions. Best-effort diagnostics use
- * a fresh daemon for each handler. A dedicated launcher starts at construction.
+ * a dedicated daemon per runtime, started at construction.
  * While one handler is busy this runtime drops further announcements. Registered executors
  * are borrowed and are never shut down by this object.
  *
@@ -113,7 +113,7 @@ public final class ParRuntime implements AutoCloseable {
         this.defaultId = builder.defaultId;
         this.announcements = builder.announcements != null
                 ? new Announcements(builder.announcements)
-                : Announcements.isolated(factory, timeoutActionPool::isShutdown);
+                : Announcements.isolated(factory);
         try {
             ImmutableMap.Builder<ParId, Par> builtPars = ImmutableMap.builderWithExpectedSize(builder.executors.size());
             Map<ExecutorIdentity, ExecutorRuntime> identityRuntimes = new LinkedHashMap<>();
@@ -544,8 +544,11 @@ public final class ParRuntime implements AutoCloseable {
             // Keep shutdown outside the monitor. A blocked or failed call must leave
             // zero-budget queries free to observe that shutdown is still unconfirmed.
             try {
-                shutdownDeadlineServices(fromListener);
+                shutdownDeadlineServices();
             } catch (Throwable failure) {
+                if (fromListener) {
+                    warnShutdownFailure(failure);
+                }
                 cleanupAfterFailure(failure, announcements::close);
                 if (fromListener) {
                     return;
@@ -562,25 +565,14 @@ public final class ParRuntime implements AutoCloseable {
         }
     }
 
-    private void shutdownDeadlineServices(boolean fromListener) {
+    private void shutdownDeadlineServices() {
         try {
             timerService.shutdown();
         } catch (Throwable failure) {
-            // The action pool still admits diagnostics here. Its shutdown retires that path.
-            if (fromListener) {
-                warnShutdownFailure(failure);
-            }
             cleanupAfterFailure(failure, timeoutActionPool::shutdown);
             throw failure;
         }
-        try {
-            timeoutActionPool.shutdown();
-        } catch (Throwable failure) {
-            if (fromListener) {
-                warnShutdownFailure(failure);
-            }
-            throw failure;
-        }
+        timeoutActionPool.shutdown();
     }
 
     private void warnShutdownFailure(Throwable failure) {
