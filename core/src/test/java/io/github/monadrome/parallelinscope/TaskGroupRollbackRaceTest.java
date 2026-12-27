@@ -11,6 +11,7 @@ import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 import io.github.monadrome.parallelinscope.PreparedStates.AbortingMember;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,17 +57,22 @@ class TaskGroupRollbackRaceTest {
                 .register(work, workers)
                 .register(reject, rejecting)
                 .build()) {
-            Future<?> outcome = callers.submit(() -> runtime.group("startup", Duration.ofMinutes(1))
-                    .joinPolicy(JoinPolicy.AWAIT_ALL)
-                    .closeGrace(Duration.ofSeconds(1))
-                    .cancelOn(signal)
-                    .par(
-                            TaskKey.<String>named("held"),
-                            runtime.par(work),
-                            TaskOptions.timeout(Duration.ofSeconds(5)),
-                            member::execute)
-                    .par(TaskKey.named("reject"), runtime.par(reject), () -> "ignored")
-                    .runAll());
+            CompletableFuture<Integer> active = new CompletableFuture<>();
+            Future<?> outcome = callers.submit(() -> {
+                try (AutoCloseable sample = PreparedStates.sampleAdmissionAtCleanup(runtime, active)) {
+                    return runtime.group("startup", Duration.ofMinutes(1))
+                            .joinPolicy(JoinPolicy.AWAIT_ALL)
+                            .closeGrace(Duration.ofSeconds(1))
+                            .cancelOn(signal)
+                            .par(
+                                    TaskKey.<String>named("held"),
+                                    runtime.par(work),
+                                    TaskOptions.timeout(Duration.ofSeconds(5)),
+                                    member::execute)
+                            .par(TaskKey.named("reject"), runtime.par(reject), () -> "ignored")
+                            .runAll();
+                }
+            });
             assertThat(member.running.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(submitting.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(member.clock.pendingHandles()).isEqualTo(2);
@@ -80,6 +86,7 @@ class TaskGroupRollbackRaceTest {
                 member.release.countDown();
             }
             assertThatThrownBy(() -> outcome.get(5, TimeUnit.SECONDS)).hasCauseReference(handoff);
+            assertThat(active.get(3, TimeUnit.SECONDS)).isZero();
             assertThat(cancellation.get(5, TimeUnit.SECONDS)).isTrue();
             runtime.close();
             assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();

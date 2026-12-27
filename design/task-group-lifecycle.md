@@ -348,6 +348,10 @@ If a shutdown call throws, quiescence stays unconfirmed. Keep shutdown
 one-shot, preserve the first failure and suppress later distinct failures.
 A failure on the closing or admitting thread reaches that caller through
 the [handoff rules](synchronous-scope-exit.md#decision-and-boundaries).
+If the last admission encounters a deadline service failure, it MUST
+finish the undelivered run and offer any cleanup warning before retiring
+the diagnostic worker. Retiring first discarded every such warning even
+on an idle channel. An unavailable or busy worker can still lose a record.
 In a completion listener, isolate even an `Error` and request an asynchronous
 diagnostic for a deadline service failure before retiring delivery. Stop
 the action pool even if timer shutdown failed. Neither service controls

@@ -289,6 +289,16 @@ final class PreparedStates {
         });
     }
 
+    /** Observe the real budget calculation on the submitting thread before either cleanup wait. */
+    static AutoCloseable sampleAdmissionAtCleanup(ParRuntime runtime, CompletableFuture<Integer> active) {
+        return mockStatic(ExecutionExitTracker.class, call -> {
+            if (call.getMethod().getName().equals("closeGraceBudgetNanos")) {
+                active.complete(runtime.snapshot().activeAdmissions());
+            }
+            return call.callRealMethod();
+        });
+    }
+
     /** Fail on the admitting thread after a real executor handoff but before the batch can be returned. */
     static AutoCloseable failBatchAssembly(CountDownLatch entered, Throwable failure) {
         return mockStatic(TaskBatch.class, call -> {
