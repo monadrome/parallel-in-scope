@@ -499,7 +499,7 @@ public final class ParRuntime implements AutoCloseable {
     /** Capture only the wait outcomes so a queued log cannot retain the run or its results. */
     void warnCleanupTimeout(String name, boolean exited, boolean published) {
         announcements.deliver(() -> LOGGER.warn(
-                "Cleanup budget exhausted for '{}'. Within budget, exit confirmed={}, observations ready={}",
+                "Cleanup budget exhausted for '{}'. At each check, exit confirmed={}, observations ready={}",
                 name,
                 exited,
                 published));
@@ -508,7 +508,7 @@ public final class ParRuntime implements AutoCloseable {
     /** The later count can be empty even when the execution wait timed out. */
     void warnIncompleteCleanup(String name, boolean exited, boolean published, Map<String, Integer> pending) {
         announcements.deliver(() -> LOGGER.warn(
-                "Cleanup budget exhausted after failed handoff for '{}'. Within budget, exit confirmed={}, "
+                "Cleanup budget exhausted after failed handoff for '{}'. At each check, exit confirmed={}, "
                         + "observations ready={}. Unconfirmed executions {}",
                 name,
                 exited,

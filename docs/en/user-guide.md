@@ -281,8 +281,9 @@ TaskGroupResult<Void> result = global.group("read", Duration.ofSeconds(2))
 The default exit wait uses the remaining budget, usually zero at timeout. Set `closeGrace` to allow extra time. If `unexitedExecutions()` still lists work, arrange later cleanup. Check side effects before retrying. [Make blocking calls responsive to cancellation](reference/cooperative-cancellation.md).
 
 If cleanup runs out of time, the runtime requests a warning with the scope
-name and the outcome of each wait. Execution may already have stopped while
-the final observation is still missing. Check the returned result even if
+name and the outcome of each wait. A task can exit before its final observation
+arrives. An observation can also arrive between the two checks, after the
+budget expires. Check the returned result even if
 no warning arrives. A busy [diagnostic handler](reference/diagnostics.md#library-logging),
 backend failure or runtime shutdown can drop it.
 

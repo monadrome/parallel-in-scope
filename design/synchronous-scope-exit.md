@@ -55,8 +55,10 @@ first failure, suppress distinct cleanup failures and warn on budget exhaustion.
 No result is available to communicate unfinished executions in these paths.
 For an undelivered run, include the outstanding execution counts alongside
 both wait outcomes in the warning. Counts are sampled after cleanup and
-can be empty even when the execution wait timed out. For both normal and
-exceptional return, use the
+can be empty even when the execution wait timed out. Report what each check
+observed. A signal can become ready after the shared budget expires and
+before the next check. Neither outcome establishes a publication time.
+For both normal and exceptional return, use the
 [announcements executor](task-group-api-and-options.md#logging) only after
 revocation. Even scheduling a diagnostic can invoke application code when
 a new thread inherits thread locals. Never wait for a handler or retry via
