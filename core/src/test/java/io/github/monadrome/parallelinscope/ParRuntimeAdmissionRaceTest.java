@@ -174,23 +174,30 @@ class ParRuntimeAdmissionRaceTest {
     void quiescenceWaitsForBothServiceShutdownCallsToReturn() throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        ExecutorService closer = Executors.newSingleThreadExecutor();
+        ExecutorService callers = Executors.newFixedThreadPool(2);
         ExecutorService actions = mock(ExecutorService.class);
         doAnswer(invocation -> {
                     entered.countDown();
-                    await(release);
+                    assertThat(release.await(10, TimeUnit.SECONDS))
+                            .as("the controller must release shutdown")
+                            .isTrue();
                     return null;
                 })
                 .when(actions)
                 .shutdown();
         try (ParRuntime runtime = ParRuntime.builder().build();
                 AutoCloseable ignored = PreparedStates.replaceRuntimeService(runtime, "timeoutActionPool", actions)) {
-            Future<?> shutdown = closer.submit(runtime::close);
+            Future<?> shutdown = callers.submit(runtime::close);
             try {
                 assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
                 assertThat(runtime.closed()).isTrue();
-                assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
-                runtime.close();
+                // The controller must remain able to release shutdown even if the probe blocks.
+                Future<Boolean> probe = callers.submit(() -> {
+                    boolean quiescent = runtime.awaitQuiescence(Duration.ZERO);
+                    runtime.close();
+                    return quiescent;
+                });
+                assertThat(probe.get(5, TimeUnit.SECONDS)).isFalse();
             } finally {
                 release.countDown();
             }
@@ -199,7 +206,7 @@ class ParRuntimeAdmissionRaceTest {
             verify(actions).shutdown();
         } finally {
             release.countDown();
-            closer.shutdownNow();
+            callers.shutdownNow();
         }
     }
 
