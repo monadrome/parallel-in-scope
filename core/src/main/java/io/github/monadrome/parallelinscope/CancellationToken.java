@@ -63,7 +63,7 @@ final class CancellationToken {
      * <p>This constructor is the single parent-propagation mechanism: when the parent's work is
      * cancelled, timed out, or fail-fast-cancelled, this token transitions to {@code
      * PROPAGATED_CANCELLED} and cancels its linked future, interrupting running work like every
-     * other cancellation. No additional wiring in {@link #bind} or the caller is needed.
+     * other cancellation. No additional wiring in {@link #bindOutcome} or the caller is needed.
      *
      * @param parent the parent token, or {@code null} for a root token
      */
