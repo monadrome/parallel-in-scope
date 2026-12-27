@@ -300,20 +300,20 @@ so applications can route failures, warnings and debug output independently.
   hooks on the terminal caller. A cancelled task can own a resource that
   its caller's `InheritableThreadLocal.childValue` needs. Creating an
   ordinary worker there can then deadlock after cleanup has timed out.
-  Construct a daemon at the composition root. Pass it the launcher
-  executor's worker and start it only with the first accepted record.
-  The launcher creates single-use daemons, never handles records and
-  cannot occupy a deadline worker. A one-element queue covers the
-  interval before the launcher takes a command. The permit forbids
-  additional records throughout that interval and during delivery.
-- Reserve the launcher for one start. Shutdown and the first start
-  consume the same reservation. After either wins, a later start MUST
-  NOT construct another launcher on a request thread. If the launcher
-  cannot start, disable subsequent announcements for that runtime.
-  Release an unused reservation at [shutdown](task-group-lifecycle.md#runtime-quiescence)
-  or on a failed build. An eager executor spent one live thread per
-  unused runtime. The public constructor that disables inheritance only
-  exists from Java 9, so using it would still require a Java 8 strategy.
+  Handoff also MUST NOT query the caller's overridable `isInterrupted()`
+  method. It can have the same dependency. The runtime guards the flag
+  where the factory can consume it, during construction. Ordinary delivery
+  uses a nonblocking permit and the already running launcher.
+- Start a daemon at the composition root. It creates single-use workers
+  and never runs handlers. A one-element queue holds an accepted command
+  until the launcher takes it. The permit forbids additional records
+  throughout that interval and during delivery. This costs one thread
+  per open runtime, even when idle. Discarding an unstarted daemon kept
+  its daemon thread group alive on Java 8, 11 and 17. The public thread
+  constructor that disables inheritance requires Java 9.
+- If startup fails, disable subsequent announcements for that runtime.
+  Never retry thread construction on a request. Retire the launcher at
+  [shutdown](task-group-lifecycle.md#runtime-quiescence) or on a failed build.
 - Disable TTL inheritance on both steps. Ordinary inherited state from
   construction can reach the launcher and its children. Build the
   runtime outside requests. Do not inspect thread internals or run an

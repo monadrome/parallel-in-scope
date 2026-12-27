@@ -348,8 +348,11 @@ If a shutdown call throws, quiescence stays unconfirmed. Keep shutdown
 one-shot, preserve the first failure and suppress later distinct failures.
 A failure on the closing or admitting thread reaches that caller through
 the [handoff rules](synchronous-scope-exit.md#decision-and-boundaries).
-In a completion listener, isolate even an `Error` and attempt an asynchronous
-diagnostic. Escaping the listener could prevent other listeners from
+In a completion listener, isolate even an `Error` and request an asynchronous
+diagnostic for a deadline service failure before retiring delivery. A failed
+timer shutdown still requires an attempt to stop the action pool. Reporting
+the failure only after that attempt could drop every warning, even with an
+idle logger. Escaping the listener could prevent other listeners from
 delivering the admitted results.
 
 Keep the wait bounded. An execution can ignore interruption, and an

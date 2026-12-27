@@ -100,8 +100,8 @@ registration warnings, dependency recording errors and cleanup warnings.
 The runtime drops overlapping announcements so a blocked logger cannot
 tie up deadline workers. Shutdown does not wait for the handler.
 
-Each handler runs on a fresh daemon. The runtime prepares one launcher
-thread at construction and starts it on the first announcement. It creates
+Each handler runs on a fresh daemon. Each runtime starts one launcher
+thread at construction and keeps it until shutdown. It creates
 the handler threads without copying the submitting request's thread locals.
 If the launcher cannot start, the runtime drops subsequent announcements.
 

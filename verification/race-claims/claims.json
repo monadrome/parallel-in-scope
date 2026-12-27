@@ -221,13 +221,13 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Announcements.java",
       "mutations": [
         {
-          "find": "return ready.newThread(command);",
-          "replace": "return workers.newThread(command);"
+          "find": "launcher.execute(() -> startWorker(workers, command, available));",
+          "replace": "startWorker(workers, command, available);"
         }
       ],
       "tests": "RuntimeAnnouncementsTest#zeroGraceReturnsBeforeTheCancelledWorkerReleasesTheCallersContext",
       "expect": "failure",
-      "note": "Construct a launcher lazily on the calling thread. Warm the timer and application executor before installing an inheritance hook on the caller. The mapper holds the resource until the terminal returns."
+      "note": "Create the diagnostic worker directly on the terminal caller. Warm the timer and application executor before installing an inheritance hook on the caller. The mapper holds the resource until the terminal returns."
     },
     {
       "id": "warning-admission-before-retirement",

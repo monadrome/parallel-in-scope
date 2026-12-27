@@ -67,8 +67,8 @@
   it returns a result. Check the exit and observation details separately.
   Runtime announcements use a single-use worker so a blocked handler
   cannot exhaust the pool for deadlines or pass its context to later
-  callbacks. Each runtime prepares a launcher thread at construction and
-  starts it on the first announcement. Build the runtime at application
+  callbacks. Each runtime starts a launcher thread at construction
+  and keeps it until shutdown. Build the runtime at application
   startup, outside requests. A busy runtime drops further
   announcements. Use the returned result to decide whether cleanup remains.
 
