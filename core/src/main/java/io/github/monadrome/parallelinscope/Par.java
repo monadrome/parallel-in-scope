@@ -125,7 +125,7 @@ public final class Par {
             BatchDraft.Mapping<T, R> mapping, Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
         ScopeTiming timing = runtime.startTiming();
         BatchCombinedResult<R, C> result = runtime.whileOpen(
-                        handoff -> combineWhileOpen(mapping, combinePar, combiner, handoff),
+                        admission -> combineWhileOpen(mapping, combinePar, combiner, admission),
                         ScopeExit::finishUndelivered)
                 .finish(runtime, timing);
         if (runtime.statistics != null) {
@@ -140,27 +140,27 @@ public final class Par {
             BatchDraft.Mapping<T, R> mapping,
             Par combinePar,
             Combiner<List<@Nullable R>, C> combiner,
-            ParRuntime.Admission handoff) {
+            ParRuntime.Admission admission) {
         BatchOptions options = mapping.options;
         Collection<T> elements = mapping.elements;
         MultiTaskContext parent = batchParent(options);
         if (elements == null || elements.isEmpty()) {
             throw emptyCombineInput();
         }
-        MultiTaskContext admission = admitUnit(options.spec(), elements.size(), parent);
-        ImmutableList<T> list = snapshotInputs(elements, admission);
+        MultiTaskContext initialContext = admitUnit(options.spec(), elements.size(), parent);
+        ImmutableList<T> list = snapshotInputs(elements, initialContext);
         if (list.isEmpty()) {
             throw emptyCombineInput();
         }
-        PreparedBatch<R> batch = prepareBatch(list, mapping.function, admission, options, true);
+        PreparedBatch<R> batch = prepareBatch(list, mapping.function, initialContext, options, true);
         PreparedCombine<R, C> terminal;
         try {
             terminal = batch.prepareCombine(combinePar, combiner);
         } catch (Throwable failure) {
-            discardPrepared(admission, batch.bindingLifetime, batch.tasks, failure);
+            discardPrepared(initialContext, batch.bindingLifetime, batch.tasks, failure);
             throw failure;
         }
-        return batch.start(terminal, handoff).combinedExit(terminal.view);
+        return batch.start(terminal, admission).combinedExit(terminal.view);
     }
 
     private static IllegalArgumentException emptyCombineInput() {
@@ -172,7 +172,7 @@ public final class Par {
     <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
         ScopeTiming timing = runtime.startTiming();
         BatchRaceResult<R> result = runtime.whileOpen(
-                        handoff -> raceWhileOpen(k, mapping, handoff), ScopeExit::finishUndelivered)
+                        admission -> raceWhileOpen(k, mapping, admission), ScopeExit::finishUndelivered)
                 .finish(runtime, timing);
         if (runtime.statistics != null) {
             runtime.statistics
@@ -183,7 +183,7 @@ public final class Par {
     }
 
     private <T, R> ScopeExit<QuorumRace, BatchRaceResult<R>> raceWhileOpen(
-            int k, BatchDraft.Mapping<T, R> mapping, ParRuntime.Admission handoff) {
+            int k, BatchDraft.Mapping<T, R> mapping, ParRuntime.Admission admission) {
         BatchOptions options = mapping.options;
         Collection<T> elements = mapping.elements;
         MultiTaskContext parent = batchParent(options);
@@ -191,19 +191,19 @@ public final class Par {
         if (elements == null || elements.isEmpty()) {
             throw new IllegalArgumentException(emptyInput);
         }
-        MultiTaskContext admission = admitUnit(options.spec(), elements.size(), parent);
-        ImmutableList<T> list = snapshotInputs(elements, admission);
+        MultiTaskContext initialContext = admitUnit(options.spec(), elements.size(), parent);
+        ImmutableList<T> list = snapshotInputs(elements, initialContext);
         if (list.isEmpty()) {
             throw new IllegalArgumentException(emptyInput);
         }
         // The admission size is only an estimate. The copied positions decide whether k is possible.
         if (k > list.size()) {
-            admission.cancellationToken().cancel();
+            initialContext.cancellationToken().cancel();
             throw new IllegalArgumentException(
                     "k must be between 1 and " + list.size() + " for " + list.size() + " elements: " + k);
         }
-        return this.<T, R>prepareBatch(list, mapping.function, admission, options, false)
-                .race(k, handoff);
+        return this.<T, R>prepareBatch(list, mapping.function, initialContext, options, false)
+                .race(k, admission);
     }
 
     /** Releases the admitted token if copying fails or leaves no work to bind. */
@@ -234,10 +234,10 @@ public final class Par {
     private <T, R> PreparedBatch<R> prepareBatch(
             ImmutableList<T> list,
             Function<? super T, ? extends @Nullable R> function,
-            MultiTaskContext admission,
+            MultiTaskContext initialContext,
             BatchOptions options,
             boolean withCombine) {
-        MultiTaskContext unit = admission.forSnapshot(list.size());
+        MultiTaskContext unit = initialContext.forSnapshot(list.size());
         BindingLifetime bindingLifetime = options.openBindings();
         ImmutableList.Builder<ExecutionPhaseHintFuture<R>> tasks = ImmutableList.builderWithExpectedSize(list.size());
         try {
@@ -329,20 +329,20 @@ public final class Par {
         }
 
         /** Binds the full scope once, then hands only the mapper tasks to the window. */
-        TaskBatch<R> start(@Nullable PreparedCombine<R, ?> terminal, ParRuntime.Admission handoff) {
+        TaskBatch<R> start(@Nullable PreparedCombine<R, ?> terminal, ParRuntime.Admission admission) {
             List<? extends Task<?>> bound = terminal == null
                     ? views
                     : ImmutableList.<Task<?>>builderWithExpectedSize(views.size() + 1)
                             .addAll(views)
                             .add(terminal.view)
                             .build();
-            return submit(bound, terminal, null, handoff);
+            return submit(bound, terminal, null, admission);
         }
 
         /** Subscribe to every candidate's pinned outcome before admitting cancellation. */
-        ScopeExit<QuorumRace, BatchRaceResult<R>> race(int k, ParRuntime.Admission handoff) {
+        ScopeExit<QuorumRace, BatchRaceResult<R>> race(int k, ParRuntime.Admission admission) {
             QuorumRace race = new QuorumRace(k, views);
-            return submit(views, null, race, handoff).raceExit(race);
+            return submit(views, null, race, admission).raceExit(race);
         }
 
         /**
@@ -353,7 +353,7 @@ public final class Par {
                 List<? extends Task<?>> bound,
                 @Nullable PreparedCombine<R, ?> terminal,
                 @Nullable QuorumRace race,
-                ParRuntime.Admission handoff) {
+                ParRuntime.Admission admission) {
             CancellationToken token = unit.cancellationToken();
             CancellationToken.RequestCancellationLink cancellation = null;
             try {
@@ -378,7 +378,7 @@ public final class Par {
                 ParRuntime.retireStartup(token, failure);
                 ParRuntime.cancelPrepared(bound, failure);
                 ParRuntime.cleanupAfterFailure(failure, () -> submitCanceller.cancel(true));
-                handoff.afterFailure(() -> ScopeExit.finishUndelivered(
+                admission.afterFailure(() -> ScopeExit.finishUndelivered(
                         runtime,
                         unit.name(),
                         executionExit,
@@ -479,7 +479,7 @@ public final class Par {
         com.google.common.base.Preconditions.checkNotNull(options, "options cannot be null");
         com.google.common.base.Preconditions.checkNotNull(function, "function cannot be null");
         return runtime.whileOpen(
-                handoff -> mapWhileOpen(elements, function, options, handoff), TaskBatch::finishUndelivered);
+                admission -> mapWhileOpen(elements, function, options, admission), TaskBatch::finishUndelivered);
     }
 
     /**
@@ -526,15 +526,15 @@ public final class Par {
             @Nullable Collection<T> elements,
             Function<? super T, ? extends @Nullable R> function,
             BatchOptions options,
-            ParRuntime.Admission handoff) {
+            ParRuntime.Admission admission) {
         int taskCount = elements == null ? 0 : elements.size();
         MultiTaskContext parent = batchParent(options);
         if (elements == null || elements.isEmpty()) return emptyBatchResult();
-        MultiTaskContext admission = admitUnit(options.spec(), taskCount, parent);
-        ImmutableList<T> list = snapshotInputs(elements, admission);
+        MultiTaskContext initialContext = admitUnit(options.spec(), taskCount, parent);
+        ImmutableList<T> list = snapshotInputs(elements, initialContext);
         if (list.isEmpty()) return emptyBatchResult();
-        return this.<T, R>prepareBatch(list, function, admission, options, false)
-                .start(null, handoff);
+        return this.<T, R>prepareBatch(list, function, initialContext, options, false)
+                .start(null, admission);
     }
 
     private static <T> TaskBatch<T> emptyBatchResult() {
