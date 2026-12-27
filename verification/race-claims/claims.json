@@ -132,7 +132,7 @@
     {
       "id": "group-record-before-combine",
       "protocol": "TaskGroup combine inputs",
-      "claim": "Record each member termination before incrementing memberSuccesses. The atomic increments publish all recorded successes to the callback that reads the full count and submits the combine. Submission publishes them to its executor, which may run the combine inline.",
+      "claim": "A callback must record the successful termination before it submits a combine that can run inline on the same thread.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
       "mutations": [
@@ -148,6 +148,26 @@
       "tests": "TaskKeyTest#directExecutionPreservesTheKeyAndNullMemberView",
       "expect": "failure",
       "note": "Delay the store until after submission. The direct executor then reads an absent termination while assembling the combine inputs. A successful null value must still occupy its slot."
+    },
+    {
+      "id": "group-record-before-success-count",
+      "protocol": "TaskGroup combine inputs across callbacks",
+      "claim": "Write each member termination before incrementing memberSuccesses. The atomic increments publish earlier writes to the callback that sees all successes and submits the combine. Executor submission then publishes all inputs to the combine.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/TaskGroup.java",
+      "mutations": [
+        {
+          "find": "            member.termination = classifyMemberTermination(member);\n            TaskTermination<Object> observedTermination = member.termination;",
+          "replace": "            TaskTermination<Object> observedTermination = classifyMemberTermination(member);"
+        },
+        {
+          "find": "                memberSuccesses.incrementAndGet();\n            }\n            if (terminal != null && memberSuccesses.get() == memberStates.size()) {",
+          "replace": "                if (memberSuccesses.incrementAndGet() == 1 && terminal != null) {\n                    ExecutionExitTracker.awaitSettledUninterruptibly(\n                            terminal.future, java.util.concurrent.TimeUnit.SECONDS.toNanos(1), System.nanoTime(), null);\n                }\n            }\n            member.termination = observedTermination;\n            if (terminal != null && memberSuccesses.get() == memberStates.size()) {"
+        }
+      ],
+      "tests": "TaskGroupCombineTest#combineReceivesTheAssembledMemberValuesInDeclarationOrder",
+      "expect": "failure",
+      "note": "Move the store past the increment but keep it before the submitting check. Pause the first successful callback until the combine settles, bounded at one second. The second worker submits and runs the combine without the first termination. Inspect the missing termination error. A timeout alone is insufficient."
     },
     {
       "id": "group-barrier-increment-last",
