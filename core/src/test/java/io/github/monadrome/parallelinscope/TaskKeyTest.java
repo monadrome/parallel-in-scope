@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.alibaba.ttl.TransmittableThreadLocal;
 import com.google.common.util.concurrent.ForwardingExecutorService;
+import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.SettableFuture;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.time.Duration;
 import java.util.Arrays;
@@ -100,6 +102,35 @@ class TaskKeyTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("no member named 'terminal'");
         assertThat(result.failedTaskResult()).isEmpty();
+    }
+
+    @Test
+    void combineAndFrozenResultsKeepDeclarationPositionsWhenTheSecondMemberSettlesFirst() {
+        SettableFuture<String> first = SettableFuture.create();
+        List<Integer> payload = Arrays.asList(2, 3);
+        TaskKey<GroupValues> terminal = TaskKey.named("terminal");
+        try (TaskGroup<GroupValues> group = runtime.groupDraft("page", TIMEOUT)
+                .adopt(user, first)
+                .adopt(orders, Futures.immediateFuture(payload))
+                .combine(terminal, par, values -> values)
+                .submitAll()) {
+            assertThat(group.futureOf(orders).isDone()).isTrue();
+            assertThat(first.set(null)).isTrue();
+            TaskGroupResult<GroupValues> result = group.finish();
+
+            for (GroupValues values :
+                    Arrays.asList(checkNotNull(result.terminalValueOrThrow()), result.valuesOrThrow())) {
+                assertThat(values.valueAt(0)).isNull();
+                assertThat(values.valueAt(1)).isSameAs(payload);
+                assertThat(values.valueOf(orders)).isSameAs(payload);
+            }
+            assertThat(result.resultAt(0)).isSameAs(result.resultOf(user));
+            assertThat(result.resultAt(1)).isSameAs(result.resultOf(orders));
+            assertThat(result.resultOf(terminal)).isSameAs(result.terminalResult());
+            assertThatThrownBy(() -> result.resultAt(2))
+                    .isInstanceOf(IndexOutOfBoundsException.class)
+                    .hasMessage("index 2 is out of bounds for a group with 2 members");
+        }
     }
 
     @Test
