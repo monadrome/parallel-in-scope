@@ -18,11 +18,11 @@ class C0174OrdinaryMoveBytesContractTest {
 
     @Test
     void ordinaryMoveRequiresByteIdentityIncludingLineEndings(@TempDir Path directory) throws Exception {
-        assertFalse(reportsDeletion(directory.resolve("exact"), SOURCE));
-        assertTrue(reportsDeletion(directory.resolve("converted"), SOURCE.replace("\r\n", "\n")));
+        assertFalse(reportsDeletion(directory.resolve("exact"), SOURCE, 0));
+        assertTrue(reportsDeletion(directory.resolve("converted"), SOURCE.replace("\r\n", "\n"), 1));
     }
 
-    private static boolean reportsDeletion(Path root, String destination) throws Exception {
+    private static boolean reportsDeletion(Path root, String destination, int expectedExit) throws Exception {
         Path original = root.resolve("base/src/test/java/p/SampleTest.java");
         Path moved = root.resolve("head/src/test/java/q/RenamedTest.java");
         Files.createDirectories(original.getParent());
@@ -30,10 +30,15 @@ class C0174OrdinaryMoveBytesContractTest {
         Files.writeString(original, SOURCE);
         Files.writeString(moved, destination);
 
-        Path checker = Path.of(
-                        System.getProperty("basedir", "."), "..", "..", "scripts", "check-verification-integrity.py")
+        Path checkout = Path.of(System.getProperty("basedir", "."), "..", "..")
                 .toAbsolutePath()
                 .normalize();
+        for (String tree : new String[] {"base", "head"}) {
+            Path github = Files.createDirectories(root.resolve(tree).resolve(".github"));
+            Files.copy(checkout.resolve(".github/CODEOWNERS"), github.resolve("CODEOWNERS"));
+        }
+
+        Path checker = checkout.resolve("scripts/check-verification-integrity.py");
         Path log = root.resolve("output");
         Process process = new ProcessBuilder(
                         "python3", checker.toString(), "--base-root", "base", "--head-root", "head")
@@ -44,8 +49,7 @@ class C0174OrdinaryMoveBytesContractTest {
         try {
             assertTrue(process.waitFor(10, TimeUnit.SECONDS), "verification integrity check timed out");
             String findings = Files.readString(log);
-            // Each fixture omits CODEOWNERS. V6 alone cannot establish whether the move passed.
-            assertEquals(1, process.exitValue(), findings);
+            assertEquals(expectedExit, process.exitValue(), findings);
             return findings.lines().anyMatch(line -> line.startsWith("src/test/java/p/SampleTest.java: V1:"));
         } finally {
             process.destroyForcibly();
