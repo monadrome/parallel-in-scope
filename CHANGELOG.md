@@ -76,6 +76,10 @@
 - `ParRuntime.awaitQuiescence` now waits for all internal services to accept
   shutdown. A blocked or failed shutdown can no longer report success.
 
+- If group preparation fails, `awaitQuiescence` now waits for attached
+  external futures that refused cancellation. Complete those sources
+  before expecting the runtime to drain.
+
 - A failed `cancelOn` registration or deadline bind releases the batch token
   from its parent even when no mapper could start. The caller still receives
   the original exception.

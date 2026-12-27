@@ -106,6 +106,49 @@ class TaskGroupStartupFailureTest {
         assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preparationRollbackTracksOnlyAttachedSourcesAsOneRun(boolean failRetention) throws Exception {
+        SettableFuture<Integer> first = SettableFuture.create();
+        SettableFuture<Integer> second = SettableFuture.create();
+        AssertionError failure = new AssertionError("preparation");
+        Par par = runtime.par(WORKER);
+        Par later = spy(par);
+        if (!failRetention) {
+            doThrow(failure).when(later).executorRuntime();
+        }
+        try (AutoCloseable retention = mockStatic(CancellationToken.class, call -> {
+            if (failRetention && call.getMethod().getName().equals("allSettled")) {
+                throw failure;
+            }
+            return call.callRealMethod();
+        })) {
+            assertThatThrownBy(() -> runtime.group("prefix", TIMEOUT)
+                            .adopt(TaskKey.named("first"), refusesCancellation(first))
+                            .adopt(TaskKey.named("second"), refusesCancellation(second))
+                            .par(TaskKey.named("later"), later, () -> 1)
+                            .par(TaskKey.named("suffix"), par, () -> 2)
+                            .runAll())
+                    .isSameAs(failure);
+        }
+        runtime.close();
+        assertThat(runtime.snapshot().unexitedExecutionSignals()).isOne();
+        assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+        first.set(1);
+        assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
+        second.set(2);
+        assertThat(runtime.awaitQuiescence(Duration.ofSeconds(2))).isTrue();
+    }
+
+    private static ListenableFuture<Integer> refusesCancellation(SettableFuture<Integer> delegate) {
+        return new SimpleForwardingListenableFuture<Integer>(delegate) {
+            @Override
+            public boolean cancel(boolean interrupt) {
+                return false;
+            }
+        };
+    }
+
     @Test
     void preparationFailureCancelsTheAlreadyPreparedPrefix() {
         IllegalStateException failure = new IllegalStateException("second member failed preparation");

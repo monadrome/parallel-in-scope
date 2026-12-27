@@ -289,6 +289,8 @@ backend failure or runtime shutdown can drop it.
 
 ### Application shutdown <a id="shutdown"></a>
 
+If group preparation fails after attaching an external future, the runtime still waits for that source to settle. A source that refuses cancellation can keep the runtime from draining.
+
 Close the runtime to stop admissions. Only the owner should shut down its pools. `inFlight()` can reach zero while tasks unwind, so wait for quiescence. Propagate `InterruptedException` or restore the flag. On timeout or interruption, keep ownership of cleanup.
 
 For every batch and group, `snapshot().activeAdmissions()` covers setup

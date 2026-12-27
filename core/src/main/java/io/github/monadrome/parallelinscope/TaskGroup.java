@@ -532,9 +532,8 @@ final class TaskGroup<R> implements AutoCloseable {
      * executions from {@code payloads}. No execution executes until preparation succeeds.
      *
      * <p>The terminal combine's execution is wrapped to receive the assembled member values. On any
-     * preparation failure every prepared future is cancelled — releasing the executions the kernel took
-     * — and the exception propagates so the caller can discard the untaken payloads; no user code
-     * runs on this path.
+     * preparation failure cancel the prepared futures, abandon the remaining payloads and
+     * track attached sources until they settle. No member callable runs on this path.
      *
      * <p>The runtime records the caller's dependencies on member and terminal executors together,
      * only after preparation succeeds for the entire group.
@@ -605,10 +604,26 @@ final class TaskGroup<R> implements AutoCloseable {
         } catch (Throwable failure) {
             ParRuntime.retireStartup(groupToken, failure);
             cancelPrepared(states, terminal, failure);
+            payloads.discard(failure);
+            ParRuntime.cleanupAfterFailure(failure, () -> trackAbandonedSources(env, states));
             bindingLifetime.close();
             throw failure;
         }
         return group;
+    }
+
+    /** Only attached sources can outlive preparation. The full tracker may have unregistered slots. */
+    private static void trackAbandonedSources(ParRuntime runtime, Map<String, MemberState> states) {
+        List<ListenableFuture<?>> exits = new ArrayList<>();
+        for (MemberState member : states.values()) {
+            if (member.adopted != null) {
+                exits.add(com.google.common.base.Verify.verifyNotNull(member.context.executionRecord())
+                        .terminal());
+            }
+        }
+        if (!exits.isEmpty()) {
+            runtime.trackExecutions(Futures.whenAllComplete(exits).call(() -> null, directExecutor()));
+        }
     }
 
     /** Common inputs shared while preparing the members and terminal of one group run. */
