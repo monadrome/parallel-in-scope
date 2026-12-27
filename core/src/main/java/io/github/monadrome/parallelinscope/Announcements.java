@@ -51,7 +51,7 @@ final class Announcements implements AutoCloseable {
                 new ThreadPoolExecutor(1, 1, 0, TimeUnit.NANOSECONDS, new ArrayBlockingQueue<>(1), command -> {
                     ThreadFactory ready = reserved.getAndSet(null);
                     if (ready == null) {
-                        throw new RejectedExecutionException("No diagnostic launcher available");
+                        throw new RejectedExecutionException("no diagnostic launcher available");
                     }
                     return ready.newThread(command);
                 });
