@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * chain hands back.
  *
  * <p>Declarations are validated as they are made — before any run state exists — and the executions
- * stay owned by this draft until {@link #submit} moves them into the preparation kernel, which is
+ * stay owned by this draft until {@link #consume} moves them into the preparation kernel, which is
  * also where they are released on every failure path.
  *
  * <p>Not thread-safe by construction: it is usable only from its creating thread.
@@ -58,12 +58,45 @@ final class GroupDraft {
 
     private <R> TaskGroupResult<R> runAll(int expectedStage) {
         ScopeTiming timing = owner.startTiming();
-        TaskGroup<R> group = submit(expectedStage);
-        TaskGroupResult<R> result = group.exit().finish(owner, timing);
-        if (owner.statistics != null) {
-            owner.statistics.scope(name, ParRuntimeStats.Kind.GROUP).record(result, timing);
+        return this.<R>consume(expectedStage).run(timing, ParRuntimeStats.Counts::record);
+    }
+
+    /** Own the adopted sources from consumption, including a refusal before startup. */
+    private static final class GroupScope<R> extends AbstractScope<TaskGroupReport, TaskGroupResult<R>> {
+        private final ParRuntime owner;
+        private final TaskGroupDefinition definition;
+        private final TaskGroupPreparation.RunBindings payloads;
+
+        GroupScope(ParRuntime owner, TaskGroupDefinition definition, TaskGroupPreparation.RunBindings payloads) {
+            super(owner, definition.name(), ParRuntimeStats.Kind.GROUP);
+            this.owner = owner;
+            this.definition = definition;
+            this.payloads = payloads;
         }
-        return result;
+
+        @Override
+        ScopeExit<TaskGroupReport, TaskGroupResult<R>> start(ParRuntime.Admission admission) {
+            return launch(admission).exit();
+        }
+
+        private TaskGroup<R> launch(ParRuntime.Admission admission) {
+            return cast(owner.submitPreparedGroup(definition, payloads, admission));
+        }
+
+        @Override
+        void abort(Throwable failure) {
+            payloads.discard(failure);
+        }
+
+        /** Internal live-view tests stop at delivery and explicitly own the remaining lifetime. */
+        TaskGroup<R> submit() {
+            try {
+                return owner.whileOpen(this::launch, TaskGroup::finishUndelivered);
+            } catch (Throwable failure) {
+                abort(failure);
+                throw failure;
+            }
+        }
     }
 
     /**
@@ -209,17 +242,14 @@ final class GroupDraft {
      * Freezes the declaration, moves the executions into the submission kernel, and submits. The draft
      * is consumed before freezing, so a failure here cannot be retried.
      */
-    private <R> TaskGroup<R> submit(int expectedStage) {
+    private <R> GroupScope<R> consume(int expectedStage) {
         checkCurrent(expectedStage);
         advance();
-        TaskGroupDefinition definition = freeze();
-        TaskGroup.RunBindings payloads = takePayloads();
-        try {
-            return cast(owner.submitPreparedGroup(definition, payloads));
-        } catch (Throwable failure) {
-            payloads.discard(failure);
-            throw failure;
-        }
+        return new GroupScope<>(owner, freeze(), takePayloads());
+    }
+
+    private <R> TaskGroup<R> submit(int expectedStage) {
+        return this.<R>consume(expectedStage).submit();
     }
 
     private TaskGroupDefinition freeze() {
@@ -241,7 +271,7 @@ final class GroupDraft {
      * Copies each execution into the one-shot carrier and detaches the declarations, so a submitted
      * draft retains neither the request closures nor the application inputs.
      */
-    private TaskGroup.RunBindings takePayloads() {
+    private TaskGroupPreparation.RunBindings takePayloads() {
         Callable<?>[] taskCodes = new Callable<?>[members.size()];
         AdoptedSource[] adopted = new AdoptedSource[members.size()];
         for (int index = 0; index < members.size(); index++) {
@@ -256,7 +286,7 @@ final class GroupDraft {
         settings = ScopeSettings.DEFAULTS;
         members.clear();
         combine = null;
-        return new TaskGroup.RunBindings(taskCodes, adopted, combiner);
+        return new TaskGroupPreparation.RunBindings(taskCodes, adopted, combiner);
     }
 
     @SuppressWarnings("unchecked")

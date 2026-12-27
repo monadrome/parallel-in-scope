@@ -158,8 +158,8 @@ class GroupDraftLifecycleTest {
     void payloadCarrierClearsEachSlotOnTakeAndEverythingOnDiscard() throws Exception {
         Callable<Object> member = () -> 1;
         Combiner<Object, Object> combine = values -> "x";
-        TaskGroup.RunBindings payloads =
-                new TaskGroup.RunBindings(new Callable<?>[] {member}, new AdoptedSource[1], combine);
+        TaskGroupPreparation.RunBindings payloads =
+                new TaskGroupPreparation.RunBindings(new Callable<?>[] {member}, new AdoptedSource[1], combine);
 
         assertThat(payloads.taskSlotCleared(0)).isFalse();
         assertThat(payloads.combineSlotCleared()).isFalse();
@@ -171,8 +171,8 @@ class GroupDraftLifecycleTest {
         assertThat(taken.apply(new Object())).isEqualTo("x");
 
         // A never-consumed carrier is cleared wholesale, so a rejected submission retains nothing.
-        TaskGroup.RunBindings discarded =
-                new TaskGroup.RunBindings(new Callable<?>[] {member}, new AdoptedSource[1], combine);
+        TaskGroupPreparation.RunBindings discarded =
+                new TaskGroupPreparation.RunBindings(new Callable<?>[] {member}, new AdoptedSource[1], combine);
         IllegalStateException failure = new IllegalStateException("admission failed");
         discarded.discard(failure);
         assertThat(failure.getSuppressed()).isEmpty();

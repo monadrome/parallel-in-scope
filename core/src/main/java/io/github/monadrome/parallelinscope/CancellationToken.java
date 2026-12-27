@@ -7,19 +7,14 @@ import static io.github.monadrome.parallelinscope.CancellationToken.State.CANCEL
 import static io.github.monadrome.parallelinscope.CancellationToken.State.COMPLETED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.FAIL_FAST;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.PROPAGATED_CANCELLED;
-import static io.github.monadrome.parallelinscope.CancellationToken.State.QUORUM_REACHED;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.RUNNING;
 import static io.github.monadrome.parallelinscope.CancellationToken.State.TIMEOUT;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Ticker;
-import com.google.common.util.concurrent.FutureCallback;
-import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -29,7 +24,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -44,9 +38,8 @@ import org.slf4j.LoggerFactory;
  * is {@link TaskTermination} with {@link CancellationReason} and {@link FailureCause}. A token may
  * be linked to a parent so that cancellation propagates to
  * child task groups, and a child never outlives its parent: the effective deadline is the minimum
- * of the requested deadline and the parent's. Before task submission, {@link #bind} connects the
- * token to prepared futures and enforces that deadline together with the scope's {@link
- * JoinPolicy}.
+ * of the requested deadline and the parent's. Before submission the strategy calls {@link #bindOutcome} to connect
+ * its decision to this cancellation signal and enforce the deadline.
  */
 final class CancellationToken {
 
@@ -174,182 +167,31 @@ final class CancellationToken {
         return deadlineNanos <= ticker.read();
     }
 
-    /**
-     * Connects this token to submitted work under {@link JoinPolicy#FAIL_FAST} and arms its
-     * deadline; see {@link #bind(List, ListenableFuture, ScheduledExecutorService, JoinPolicy)}.
-     */
-    ListenableFuture<?> bind(
-            List<? extends ListenableFuture<?>> futures,
-            ListenableFuture<?> submitCanceller,
-            ScheduledExecutorService timer) {
-        return bind(futures, submitCanceller, timer, JoinPolicy.FAIL_FAST);
+    /** Who stops submission if a dispatched deadline loses the terminal transition. */
+    enum LateDeadline {
+        CANCEL_WORK,
+        DEFER_TO_WINNER
+    }
+
+    /** A binding may compete with cancellation only through this token's single transition. */
+    @FunctionalInterface
+    interface Commit {
+        boolean tryCommit(State terminal);
     }
 
     /**
-     * Connects this token to submitted work and arms its deadline.
-     *
-     * <p>After binding, the token classifies itself. Under {@link JoinPolicy#FAIL_FAST} it commits
-     * {@code COMPLETED} when every future succeeds, {@code TIMEOUT} when its deadline expires first,
-     * and {@code FAIL_FAST} when any future fails or is cancelled. Under {@link
-     * JoinPolicy#AWAIT_ALL} a failed or cancelled future commits nothing: the token commits {@code
-     * COMPLETED} once every future has settled, whatever each settled as, unless its deadline, an
-     * explicit cancellation, or its parent committed first. Every cancelling transition cancels the
-     * futures and the submission canceller; cancelling an already-successful future is a no-op, so
-     * a late cancel never destroys a recorded result. An already-expired deadline commits {@code
-     * TIMEOUT} synchronously and cancels the futures before this method returns, so no submitted
-     * task can still enter user code on an expired deadline.
-     *
-     * <p>The classification callback is registered on the futures after every listener the caller
-     * registered before this call, so a caller's settle listeners observe a still-uncommitted token.
-     *
-     * @param futures task futures whose result types may differ, as with a batch and its combine
-     * @param submitCanceller the submission future to cancel with the tasks
-     * @param timer fallback scheduler used to detect the deadline when this token's tree carries
-     *     no domain scheduler of its own
-     * @param joinPolicy when a future's failure or cancellation decides this token
-     * @return the aggregate that completes when every submitted future and the submission
-     *     canceller are done, so callers tracking completion reuse it instead of building a
-     *     second aggregate over the same futures
+     * Arm the deadline before connecting the strategy to the cancellation bridge. An expired
+     * deadline cancels all work without connecting. A dispatched losing timer can still be
+     * responsible for stopping submission when the strategy permits that cascade.
      */
-    ListenableFuture<?> bind(
-            List<? extends ListenableFuture<?>> futures,
-            ListenableFuture<?> submitCanceller,
+    ListenableFuture<?> bindOutcome(
+            ListenableFuture<?> allFutures,
             ScheduledExecutorService timer,
-            JoinPolicy joinPolicy) {
-        boolean failFast = checkNotNull(joinPolicy, "joinPolicy cannot be null") == JoinPolicy.FAIL_FAST;
-        /* A deadline action already dispatched when another transition wins still cancels: when the
-         * work settled the token future first, it is the only canceller left for the submission
-         * handle. */
-        return bindOutcome(
-                futures, submitCanceller, timer, allFutures -> joinOutcome(futures, allFutures, failFast), () -> true);
-    }
-
-    /** Waits for all signals, forwarding cancellation without running an interruptible action. */
-    static ListenableFuture<?> allSettled(List<? extends ListenableFuture<?>> futures) {
-        return Futures.successfulAsList(outcomeSignals(futures));
-    }
-
-    /** Only success versus non-success matters to the token and the combine gate. */
-    private static ListenableFuture<?> failFastOutcome(List<? extends ListenableFuture<?>> futures) {
-        return Futures.allAsList(outcomeSignals(futures));
-    }
-
-    private static List<ListenableFuture<?>> outcomeSignals(List<? extends ListenableFuture<?>> futures) {
-        List<ListenableFuture<?>> signals = new ArrayList<>(futures.size());
-        for (ListenableFuture<?> future : futures) {
-            // Registration on the completion preserves the view's listener order. Keep an
-            // independent signal for each aggregate so their cancellation paths stay separate.
-            ListenableFuture<?> source = future instanceof Task ? ((Task<?>) future).delegate() : future;
-            if (source instanceof FailurePreservingFuture) {
-                signals.add(((FailurePreservingFuture<?>) source).outcomeSignal());
-            } else {
-                // Guava can log Errors and secondary failures during aggregation. Convert
-                // failures of ordinary futures to cancellation before the aggregate sees them.
-                signals.add(Futures.catchingAsync(
-                        future, Throwable.class, ignored -> Futures.immediateCancelledFuture(), directExecutor()));
-            }
-        }
-        return signals;
-    }
-
-    /**
-     * Builds the join-policy business outcome over {@code futures} and connects its commit: {@code
-     * COMPLETED} on success, and under fail-fast {@code FAIL_FAST} plus cancellation on failure.
-     */
-    private ListenableFuture<?> joinOutcome(
-            List<? extends ListenableFuture<?>> futures, ListenableFuture<?> allFutures, boolean failFast) {
-        // Fail-fast decides on the first failure or cancellation; await-all only once all settled.
-        ListenableFuture<?> businessOutcome = failFast ? failFastOutcome(futures) : allSettled(futures);
-        Futures.addCallback(
-                businessOutcome,
-                new FutureCallback<Object>() {
-                    @Override
-                    public void onSuccess(@Nullable Object result) {
-                        transitionTo(COMPLETED);
-                    }
-
-                    @Override
-                    public void onFailure(Throwable failure) {
-                        /* An await-all aggregate never fails; it is only ever cancelled through the
-                         * futureToken bridge, after another transition already committed. */
-                        if (failFast) {
-                            transitionTo(FAIL_FAST);
-                            cancelBoundWork(allFutures);
-                        }
-                    }
-                },
-                directExecutor());
-        return businessOutcome;
-    }
-
-    /**
-     * Connects this token to the candidates of a {@link QuorumRace} and arms its deadline.
-     *
-     * <p>The race is the business outcome, and it commits this token itself, synchronously, before
-     * it completes: on its {@code k}th success the token commits {@code QUORUM_REACHED}, and when the
-     * race becomes unwinnable it commits {@code FAIL_FAST}. The race then completes, which completes
-     * this token's future and cancels child tokens, and only then cancels the futures and the
-     * submission canceller, so unfinished candidates are interrupted and attributed from the
-     * committed state, and a nested scope inside one already reads its parent's cancellation. The deadline, explicit cancellation, and parent propagation keep their
-     * usual transitions; whichever transition commits first decides. An already-expired deadline
-     * commits {@code TIMEOUT} before this method returns, as in {@link #bind(List, ListenableFuture,
-     * ScheduledExecutorService, JoinPolicy)}.
-     *
-     * @param futures the candidate views the race listens on, in input order
-     * @param submitCanceller the submission future to cancel with the candidates
-     * @param timer fallback scheduler for the deadline, as in {@code bind}
-     * @param race the race over {@code futures}, created before this call and bound only once
-     * @return the aggregate that completes when every candidate and the submission canceller are done
-     */
-    ListenableFuture<?> bindRace(
-            List<? extends ListenableFuture<?>> futures,
-            ListenableFuture<?> submitCanceller,
-            ScheduledExecutorService timer,
-            QuorumRace race) {
-        checkNotNull(race, "race cannot be null");
-        /* A deadline action that lost the transition never cascades for a race. Every other winner
-         * cancels the work itself: a deciding race after notifying child tokens, and cancel() or
-         * parent propagation through the race's own cancellation. A losing deadline's cascade could
-         * interrupt a loser before a nested scope inside it learns of the decision, and the race's
-         * isDone() turns true before the token bridge has notified child tokens. */
-        return bindOutcome(
-                futures,
-                submitCanceller,
-                timer,
-                allFutures -> {
-                    /* The losers are cancelled even when another transition committed first: a
-                     * cancel() preempted between its commit and futureToken.cancel would otherwise
-                     * find the token future already completed by this race and cancel nothing. */
-                    race.commitDecisionWith(won -> {
-                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);
-                        return () -> cancelBoundWork(allFutures);
-                    });
-                    return race;
-                },
-                () -> false);
-    }
-
-    /**
-     * The shared body of {@code bind} and {@code bindRace}: arms the deadline and bridges the
-     * business outcome into this token's future, after connecting the outcome's own commit.
-     *
-     * @param connectOutcome receives the aggregate over every bound future and the submission
-     *     canceller, registers how the business outcome commits this token, and returns that
-     *     outcome; it runs only after the already-expired-deadline check, so an expired bind
-     *     connects nothing
-     * @param losingTimerCascades whether a deadline action that lost the transition still cancels
-     *     the bound work; read when such an action runs
-     */
-    private ListenableFuture<?> bindOutcome(
-            List<? extends ListenableFuture<?>> futures,
-            ListenableFuture<?> submitCanceller,
-            ScheduledExecutorService timer,
-            Function<ListenableFuture<?>, ListenableFuture<?>> connectOutcome,
-            BooleanSupplier losingTimerCascades) {
+            Function<Commit, ListenableFuture<?>> connectOutcome,
+            LateDeadline lateDeadline) {
         // Fallback for tokens without a domain scheduler and for a retired one: a retired manual
         // clock can no longer advance, so the caller's timer fires no later than the domain would.
         ScheduledExecutorService deadlineTimer = timeoutScheduler != null ? timeoutScheduler : checkNotNull(timer);
-        ListenableFuture<?> allFutures = allSettled(Arrays.asList(allSettled(futures), submitCanceller));
         if (Deadlines.remaining(deadlineNanos, ticker.read()) == 0L) {
             transitionTo(TIMEOUT);
             cancelBoundWork(allFutures);
@@ -358,7 +200,7 @@ final class CancellationToken {
         }
         if (deadlineNanos != Long.MAX_VALUE && state() == RUNNING) {
             Runnable timeoutAction = () -> {
-                if (transitionTo(TIMEOUT) || losingTimerCascades.getAsBoolean()) {
+                if (transitionTo(TIMEOUT) || lateDeadline == LateDeadline.CANCEL_WORK) {
                     cancelBoundWork(allFutures);
                 }
             };
@@ -369,7 +211,7 @@ final class CancellationToken {
                 futureToken.addListener(this::releaseDeadline, directExecutor());
             }
         }
-        futureToken.setFuture(connectOutcome.apply(allFutures));
+        futureToken.setFuture(connectOutcome.apply(this::transitionTo));
         return allFutures;
     }
 
@@ -693,12 +535,12 @@ final class CancellationToken {
          */
         COMPLETED,
         /**
-         * A sibling task failed, triggering fail-fast cancellation; for a {@link QuorumRace}, the
+         * A sibling task failed, triggering fail-fast cancellation; for a race, the
          * race became unwinnable.
          */
         FAIL_FAST,
         /**
-         * A {@link QuorumRace} accepted its {@code k}th success. The scope succeeded, yet the
+         * A race accepted its {@code k}th success. The scope succeeded, yet the
          * unfinished candidates and nested scopes are cancelled and interrupted.
          */
         QUORUM_REACHED,

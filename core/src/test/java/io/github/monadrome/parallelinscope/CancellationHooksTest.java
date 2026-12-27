@@ -136,8 +136,8 @@ class CancellationHooksTest {
         SettableFuture<Integer> member = SettableFuture.create();
         ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
         try {
-            ListenableFuture<?> bound =
-                    token.bind(ImmutableList.of(member), Futures.immediateFuture(null), timer, JoinPolicy.FAIL_FAST);
+            ListenableFuture<?> bound = ScopeJoin.bind(
+                    token, ImmutableList.of(member), Futures.immediateFuture(null), timer, JoinPolicy.FAIL_FAST);
             member.set(1);
             assertThat(bound.isDone()).isTrue();
             assertThat(token.state()).isEqualTo(CancellationToken.State.COMPLETED);

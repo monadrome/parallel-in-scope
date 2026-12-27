@@ -108,32 +108,27 @@ public final class Par {
 
     /** Admits and finishes a consumed {@link MappedBatch} synchronously. */
     <T, R> TaskBatchResult<R> runBatch(BatchDraft.Mapping<T, R> mapping) {
-        ScopeTiming timing = runtime.startTiming();
-        TaskBatchResult<R> result = this.<T, R>submitBatch(mapping.elements, mapping.function, mapping.options)
-                .exit()
-                .finish(runtime, timing);
-        if (runtime.statistics != null) {
-            runtime.statistics
-                    .scope(mapping.options.name(), ParRuntimeStats.Kind.BATCH)
-                    .record(result, timing);
-        }
-        return result;
+        return new AbstractScope<TaskBatch<R>, TaskBatchResult<R>>(
+                runtime, mapping.options.name(), ParRuntimeStats.Kind.BATCH) {
+            @Override
+            ScopeExit<TaskBatch<R>, TaskBatchResult<R>> start(ParRuntime.Admission admission) {
+                return Par.this
+                        .<T, R>mapWhileOpen(mapping.elements, mapping.function, mapping.options, admission)
+                        .exit();
+            }
+        }.run(ParRuntimeStats.Counts::record);
     }
 
     /** Prepares the mappers and terminal together under a single budget. */
     <T, R, C> BatchCombinedResult<R, C> runCombinedBatch(
             BatchDraft.Mapping<T, R> mapping, Par combinePar, Combiner<List<@Nullable R>, C> combiner) {
-        ScopeTiming timing = runtime.startTiming();
-        BatchCombinedResult<R, C> result = runtime.whileOpen(
-                        admission -> combineWhileOpen(mapping, combinePar, combiner, admission),
-                        ScopeExit::finishUndelivered)
-                .finish(runtime, timing);
-        if (runtime.statistics != null) {
-            runtime.statistics
-                    .scope(mapping.options.name(), ParRuntimeStats.Kind.COMBINED_BATCH)
-                    .record(result, timing);
-        }
-        return result;
+        return new AbstractScope<Task<C>, BatchCombinedResult<R, C>>(
+                runtime, mapping.options.name(), ParRuntimeStats.Kind.COMBINED_BATCH) {
+            @Override
+            ScopeExit<Task<C>, BatchCombinedResult<R, C>> start(ParRuntime.Admission admission) {
+                return combineWhileOpen(mapping, combinePar, combiner, admission);
+            }
+        }.run(ParRuntimeStats.Counts::record);
     }
 
     private <T, R, C> ScopeExit<Task<C>, BatchCombinedResult<R, C>> combineWhileOpen(
@@ -170,16 +165,13 @@ public final class Par {
 
     /** The mapped stage checked the policy and positive quorum without reading the collection. */
     <T, R> BatchRaceResult<R> runRace(int k, BatchDraft.Mapping<T, R> mapping) {
-        ScopeTiming timing = runtime.startTiming();
-        BatchRaceResult<R> result = runtime.whileOpen(
-                        admission -> raceWhileOpen(k, mapping, admission), ScopeExit::finishUndelivered)
-                .finish(runtime, timing);
-        if (runtime.statistics != null) {
-            runtime.statistics
-                    .scope(mapping.options.name(), ParRuntimeStats.Kind.RACE)
-                    .record(result, timing);
-        }
-        return result;
+        return new AbstractScope<QuorumRace, BatchRaceResult<R>>(
+                runtime, mapping.options.name(), ParRuntimeStats.Kind.RACE) {
+            @Override
+            ScopeExit<QuorumRace, BatchRaceResult<R>> start(ParRuntime.Admission admission) {
+                return raceWhileOpen(k, mapping, admission);
+            }
+        }.run(ParRuntimeStats.Counts::record);
     }
 
     private <T, R> ScopeExit<QuorumRace, BatchRaceResult<R>> raceWhileOpen(
@@ -359,8 +351,9 @@ public final class Par {
             try {
                 cancellation = options.admitCancellation(token);
                 ListenableFuture<?> completion = race == null
-                        ? token.bind(bound, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy())
-                        : token.bindRace(bound, submitCanceller, runtime.timeoutScheduler(), race);
+                        ? ScopeJoin.bind(
+                                token, bound, submitCanceller, runtime.timeoutScheduler(), options.joinPolicy())
+                        : race.bindRace(token, submitCanceller, runtime.timeoutScheduler());
                 if (terminal != null) {
                     terminal.listen(views);
                 }
@@ -378,7 +371,7 @@ public final class Par {
                 ParRuntime.retireStartup(token, failure);
                 ParRuntime.cancelPrepared(bound, failure);
                 ParRuntime.cleanupAfterFailure(failure, () -> submitCanceller.cancel(true));
-                admission.afterFailure(() -> ScopeExit.finishUndelivered(
+                admission.afterFailure(() -> ScopeExit.abort(
                         runtime,
                         unit.name(),
                         executionExit,
@@ -423,7 +416,7 @@ public final class Par {
          * would delay the last mapper's bind listener, letting a late cancellation undo success.
          */
         void listen(ImmutableList<Task<R>> views) {
-            CancellationToken.allSettled(views).addListener(this::elementsSettled, MoreExecutors.directExecutor());
+            ScopeJoin.allSettled(views).addListener(this::elementsSettled, MoreExecutors.directExecutor());
         }
 
         private void elementsSettled() {
@@ -515,8 +508,8 @@ public final class Par {
         ExecutionPhaseHintFuture<T> future = TaskSubmissions.prepare(
                 taskContext, options.resolveContext(ActiveBindings.current(), BindingLifetime.DEFAULT), task);
         Task<T> view = Task.of(unit.name(), unit.cancellationToken(), future);
-        ListenableFuture<?> completion = unit.cancellationToken()
-                .bind(Collections.singletonList(future), NO_SUBMISSION, runtime.timeoutScheduler());
+        ListenableFuture<?> completion = ScopeJoin.bind(
+                unit.cancellationToken(), Collections.singletonList(future), NO_SUBMISSION, runtime.timeoutScheduler());
         runtime.trackAdmission(completion, executionExit);
         future.submitPrepared(executorRuntime.submissionExecutor());
         return view;

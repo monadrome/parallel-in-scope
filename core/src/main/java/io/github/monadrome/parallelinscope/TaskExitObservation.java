@@ -185,7 +185,7 @@ public final class TaskExitObservation<T> {
                 report.endTimeNanos(),
                 summaryTermination(report),
                 report,
-                report.recordedFailure());
+                report.termination().failure());
     }
 
     /** The group summary's projection of the scope termination, branch for branch. */

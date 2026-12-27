@@ -28,7 +28,13 @@ import org.jspecify.annotations.Nullable;
  * @param <R> terminal combine value, or Void when no combine was declared
  */
 public final class TaskGroupResult<R> {
-    private final TaskGroupReport report;
+    // Keep only the group facts. The convergence report also holds interim member observations.
+    private final TaskId.GroupRun groupId;
+    private final String groupName;
+    private final long startTimeNanos;
+    private final long endTimeNanos;
+    private final long deadlineNanos;
+    private final ScopeTermination termination;
     private final ImmutableList<String> names;
 
     private final ImmutableMap<String, ImmediateResult<?>> results;
@@ -49,7 +55,12 @@ public final class TaskGroupResult<R> {
             @Nullable ImmediateResult<R> terminalResult,
             @Nullable TaskExitObservation<?> terminal,
             Map<String, Integer> unexitedExecutions) {
-        this.report = report;
+        this.groupId = report.groupId();
+        this.groupName = report.groupName();
+        this.startTimeNanos = report.startTimeNanos();
+        this.endTimeNanos = report.endTimeNanos();
+        this.deadlineNanos = report.deadlineNanos();
+        this.termination = report.termination();
         this.names = names;
 
         this.results = results;
@@ -68,12 +79,12 @@ public final class TaskGroupResult<R> {
      * not a task unit and the two identity spaces do not convert.
      */
     public TaskId.GroupRun groupId() {
-        return report.groupId();
+        return groupId;
     }
 
     /** The name the group was declared with; not unique, use {@link #groupId()} for identity. */
     public String groupName() {
-        return report.groupName();
+        return groupName;
     }
 
     /**
@@ -82,7 +93,7 @@ public final class TaskGroupResult<R> {
      * {@link #endTimeNanos()} and the members' submit times.
      */
     public long startTimeNanos() {
-        return report.startTimeNanos();
+        return startTimeNanos;
     }
 
     /**
@@ -91,7 +102,7 @@ public final class TaskGroupResult<R> {
      * exit; see {@link #executionExitConfirmed()}.
      */
     public long endTimeNanos() {
-        return report.endTimeNanos();
+        return endTimeNanos;
     }
 
     /**
@@ -100,12 +111,12 @@ public final class TaskGroupResult<R> {
      * the earlier deadline wins. Compare deadlines only within the same clock domain.
      */
     public long deadlineNanos() {
-        return report.deadlineNanos();
+        return deadlineNanos;
     }
 
     /** Returns the shared three-state logical termination of this group scope. */
     public ScopeTermination termination() {
-        return report.termination();
+        return termination;
     }
 
     /**
@@ -118,7 +129,7 @@ public final class TaskGroupResult<R> {
      * accordingly.
      */
     public @Nullable String failedTaskName() {
-        return report.failedTaskName();
+        return termination.failedTask();
     }
 
     /**
@@ -132,7 +143,7 @@ public final class TaskGroupResult<R> {
      * @return the failed task's result, or empty when no task recorded a failure
      */
     public Optional<ImmediateResult<?>> failedTaskResult() {
-        String name = report.failedTaskName();
+        String name = termination.failedTask();
         if (name == null) {
             return Optional.empty();
         }
@@ -280,7 +291,7 @@ public final class TaskGroupResult<R> {
         if (termination().successful()) {
             return this;
         }
-        Throwable failure = report.recordedFailure();
+        Throwable failure = termination.failure();
         if (failure != null) {
             throw TaskBatchResult.selectedFailure(
                     failure, "task group '" + groupName() + "' failed in '" + failedTaskName() + "'");

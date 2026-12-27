@@ -215,7 +215,7 @@ final class PreparedStates {
     static <T> SettableFuture<T> bindSingleton(
             CancellationToken token, ListenableFuture<?> submitCanceller, ScheduledExecutorService timer) {
         SettableFuture<T> task = SettableFuture.create();
-        token.bind(Collections.singletonList(task), submitCanceller, timer);
+        ScopeJoin.bind(token, Collections.singletonList(task), submitCanceller, timer);
         return task;
     }
 
@@ -229,7 +229,7 @@ final class PreparedStates {
         for (int index = 0; index < count; index++) {
             futures.add(SettableFuture.create());
         }
-        token.bind(futures, Futures.immediateVoidFuture(), timer, JoinPolicy.AWAIT_ALL);
+        ScopeJoin.bind(token, futures, Futures.immediateVoidFuture(), timer, JoinPolicy.AWAIT_ALL);
         return futures;
     }
 
@@ -385,7 +385,7 @@ final class PreparedStates {
                 batch.results().stream().map(view -> (Task<T>) view).collect(Collectors.toList());
         QuorumRace race = new QuorumRace(k, views);
         race.addListener(firstListener, Runnable::run);
-        token.bindRace(views, Futures.immediateVoidFuture(), timer, race);
+        race.bindRace(token, Futures.immediateVoidFuture(), timer);
         return race;
     }
 

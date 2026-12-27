@@ -57,7 +57,7 @@ class ScopeTerminationOrderTest {
             SettableFuture<String> first = SettableFuture.create();
             SettableFuture<String> second = SettableFuture.create();
             TaskBatch<String> batch = PreparedStates.batchOver(token, Arrays.asList(first, second));
-            token.bind(Arrays.asList(first, second), Futures.immediateVoidFuture(), timer);
+            ScopeJoin.bind(token, Arrays.asList(first, second), Futures.immediateVoidFuture(), timer);
 
             second.cancel(false);
             TaskBatchResult<String> result = batch.finish();

@@ -22,7 +22,7 @@ final class CheckJavaPolicy extends TreePathScanner<Void, Void> {
     private static final Set<String> BATCH = Set.of("BatchDraft", "BatchStart", "MappedBatch", "CombinedBatch", "Par.batch", "Par.batchInheriting",
             "TaskBatch", "SlidingWindowSubmitter", "QuorumRace",
             "Par.map", "Par.mapAndCombine", "Par.raceK", "Par.runBatch", "Par.runCombinedBatch", "Par.runRace", "Par.submitBatch");
-    private static final Set<String> GROUP = Set.of("GroupDraft", "TaskGroupDefinition", "TaskGroup", "AdoptedSource",
+    private static final Set<String> GROUP = Set.of("GroupDraft", "TaskGroupDefinition", "TaskGroupPreparation", "TaskGroupFreezer", "TaskGroup", "AdoptedSource",
             "GroupStart", "GroupStep", "CombinedGroupStep", "ParRuntime.group", "ParRuntime.groupInheriting", "ParRuntime.groupDraft",
             "ParRuntime.groupDraftInheriting", "ParRuntime.submitPreparedGroup");
     private static final Set<String> BATCH_RESULTS = Set.of("TaskBatchResult", "BatchCombinedResult", "BatchRaceResult");

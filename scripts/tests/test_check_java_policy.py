@@ -139,6 +139,8 @@ class JavaPolicyTest(unittest.TestCase):
                 class Member { SlidingWindowSubmitter window; TaskBatchResult result; }
                 Runnable call(Par par) { return par::map; }
             }
+            class TaskGroupPreparation { TaskBatch batch; }
+            class TaskGroupFreezer { TaskBatchResult result; }
             class SlidingWindowSubmitter {}
             class GroupStep {}
             class Par { void map() {} GroupStep stage; }
@@ -152,10 +154,19 @@ class JavaPolicyTest(unittest.TestCase):
         """)
         self.assertEqual(result.returncode, 1, result.stderr)
         for edge in ("TaskGroup -> SlidingWindowSubmitter", "TaskGroup -> Par.map",
+                     "TaskGroupPreparation -> TaskBatch", "TaskGroupFreezer -> TaskBatchResult",
                      "TaskGroup -> TaskBatchResult", "TaskBatch -> ParRuntime.group", "Par -> GroupStep",
                      "TaskBatch -> TaskGroup", "TaskSubmissions -> GroupDraft",
                      "ScopedCallable -> TaskBatch", "ExecutionPhaseHintFuture -> Par.map"):
             self.assertIn(edge, result.stderr)
+
+    def test_group_phases_can_share_member_state(self):
+        result = self.inspect("""
+            class TaskGroup { static class MemberState {} }
+            class TaskGroupPreparation { TaskGroup.MemberState member; }
+            class TaskGroupFreezer { TaskGroup.MemberState member; }
+        """)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_adoption_and_convergence_belong_to_the_group(self):
         result = self.inspect("""

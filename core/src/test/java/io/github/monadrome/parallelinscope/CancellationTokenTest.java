@@ -239,7 +239,8 @@ public class CancellationTokenTest {
         alreadySucceeded.set("kept");
         SettableFuture<Void> submitCanceller = SettableFuture.create();
 
-        ListenableFuture<?> aggregate = token.bind(Arrays.asList(pending, alreadySucceeded), submitCanceller, TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, Arrays.asList(pending, alreadySucceeded), submitCanceller, TIMER);
 
         // The commit is synchronous: bind returns with the token already TIMEOUT and the pending
         // work already cancelled, so no submitted task can still enter user code in the window a
@@ -259,7 +260,8 @@ public class CancellationTokenTest {
         CancellationToken token = new CancellationToken(null, Long.MAX_VALUE);
 
         SettableFuture<String> pending = SettableFuture.create();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(pending), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(pending), Futures.immediateVoidFuture(), TIMER);
 
         Thread.sleep(100);
         assertThat(token.state()).isEqualTo(CancellationToken.State.RUNNING);
@@ -279,7 +281,7 @@ public class CancellationTokenTest {
         SettableFuture<String> f3 = SettableFuture.create();
         List<ListenableFuture<String>> futures = Arrays.asList(f1, f2, f3);
 
-        ListenableFuture<?> aggregate = token.bind(futures, Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate = ScopeJoin.bind(token, futures, Futures.immediateVoidFuture(), TIMER);
 
         f1.set("a");
         f2.set("b");
@@ -296,7 +298,8 @@ public class CancellationTokenTest {
 
         SettableFuture<String> f1 = SettableFuture.create();
 
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(f1), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(f1), Futures.immediateVoidFuture(), TIMER);
 
         Thread.sleep(300);
         assertThat(token.state()).isEqualTo(CancellationToken.State.TIMEOUT);
@@ -313,7 +316,7 @@ public class CancellationTokenTest {
 
         // A failed future must transition the shared token into fail-fast cancellation. This is
         // the low-level state change that lets higher-level map calls stop sibling tasks.
-        ListenableFuture<?> aggregate = token.bind(futures, Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate = ScopeJoin.bind(token, futures, Futures.immediateVoidFuture(), TIMER);
 
         f1.setException(new RuntimeException("boom"));
 
@@ -333,7 +336,7 @@ public class CancellationTokenTest {
         SettableFuture<String> failing = SettableFuture.create();
         SettableFuture<String> sibling = SettableFuture.create();
         ListenableFuture<?> aggregate =
-                token.bind(Arrays.asList(failing, sibling), Futures.immediateVoidFuture(), TIMER);
+                ScopeJoin.bind(token, Arrays.asList(failing, sibling), Futures.immediateVoidFuture(), TIMER);
 
         failing.setException(new java.util.concurrent.TimeoutException("business-level timeout"));
 
@@ -352,7 +355,7 @@ public class CancellationTokenTest {
         SettableFuture<String> sibling = SettableFuture.create();
         SettableFuture<Void> submitCanceller = SettableFuture.create();
 
-        ListenableFuture<?> aggregate = token.bind(Arrays.asList(failed, sibling), submitCanceller, TIMER);
+        ListenableFuture<?> aggregate = ScopeJoin.bind(token, Arrays.asList(failed, sibling), submitCanceller, TIMER);
 
         failed.setException(new RuntimeException("boom"));
 
@@ -371,7 +374,7 @@ public class CancellationTokenTest {
         SettableFuture<String> sibling = SettableFuture.create();
         SettableFuture<Void> submission = SettableFuture.create();
 
-        token.bind(ImmutableList.of(failed, sibling), submission, TIMER);
+        ScopeJoin.bind(token, ImmutableList.of(failed, sibling), submission, TIMER);
 
         // The binding callback uses directExecutor, so the cancellation cascade is complete when
         // the triggering failure returns. Keeping this assertion synchronous makes a missing
@@ -389,7 +392,7 @@ public class CancellationTokenTest {
 
         SettableFuture<String> task = SettableFuture.create();
         SettableFuture<Void> submitCanceller = SettableFuture.create();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), submitCanceller, TIMER);
+        ListenableFuture<?> aggregate = ScopeJoin.bind(token, ImmutableList.of(task), submitCanceller, TIMER);
 
         assertThat(aggregate.isDone()).isFalse();
         task.set("a");
@@ -405,7 +408,7 @@ public class CancellationTokenTest {
         SettableFuture<String> task = SettableFuture.create();
         SettableFuture<Void> submitCanceller = SettableFuture.create();
 
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), submitCanceller, TIMER);
+        ListenableFuture<?> aggregate = ScopeJoin.bind(token, ImmutableList.of(task), submitCanceller, TIMER);
 
         token.cancel();
 
@@ -420,7 +423,8 @@ public class CancellationTokenTest {
         CancellationToken token = CancellationToken.create();
 
         SettableFuture<String> task = SettableFuture.create();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
         task.set("done");
 
         await().until(() -> token.state() == CancellationToken.State.COMPLETED);
@@ -438,7 +442,8 @@ public class CancellationTokenTest {
         CancellationToken parent = CancellationToken.create();
         CancellationToken child = new CancellationToken(parent);
         InterruptRecordingFuture childWork = new InterruptRecordingFuture();
-        ListenableFuture<?> aggregate = child.bind(ImmutableList.of(childWork), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(child, ImmutableList.of(childWork), Futures.immediateVoidFuture(), TIMER);
 
         parent.cancel();
 
@@ -454,7 +459,7 @@ public class CancellationTokenTest {
         CancellationToken grandchild = new CancellationToken(child);
         InterruptRecordingFuture grandchildWork = new InterruptRecordingFuture();
         ListenableFuture<?> aggregate =
-                grandchild.bind(ImmutableList.of(grandchildWork), Futures.immediateVoidFuture(), TIMER);
+                ScopeJoin.bind(grandchild, ImmutableList.of(grandchildWork), Futures.immediateVoidFuture(), TIMER);
 
         root.cancel();
 
@@ -471,7 +476,8 @@ public class CancellationTokenTest {
         CancellationToken parent = CancellationToken.create();
         CancellationToken child = new CancellationToken(parent);
         InterruptRecordingFuture childWork = new InterruptRecordingFuture();
-        ListenableFuture<?> aggregate = child.bind(ImmutableList.of(childWork), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(child, ImmutableList.of(childWork), Futures.immediateVoidFuture(), TIMER);
 
         parent.timeoutCancel();
 
@@ -486,7 +492,8 @@ public class CancellationTokenTest {
         InterruptRecordingFuture work = new InterruptRecordingFuture();
 
         token.cancel();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(work), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(work), Futures.immediateVoidFuture(), TIMER);
 
         assertThat(work.cancelInterrupt)
                 .as("a pre-bind cancellation reaches later-bound work with interruption")
@@ -500,7 +507,7 @@ public class CancellationTokenTest {
         SettableFuture<String> trigger = SettableFuture.create();
         InterruptRecordingFuture victim = new InterruptRecordingFuture();
         InterruptRecordingFuture submission = new InterruptRecordingFuture();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(trigger, victim), submission, TIMER);
+        ListenableFuture<?> aggregate = ScopeJoin.bind(token, ImmutableList.of(trigger, victim), submission, TIMER);
         // The business failure fires inside the CANCELLED listener window, before the winner's own
         // cascade runs: the losing fail-fast callback must still cascade unconditionally.
         token.addStateListener(state -> {
@@ -525,7 +532,7 @@ public class CancellationTokenTest {
         SettableFuture<String> work = SettableFuture.create();
         InterruptRecordingFuture submission = new InterruptRecordingFuture();
         AlreadyDispatchedTimer timer = new AlreadyDispatchedTimer();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(work), submission, timer);
+        ListenableFuture<?> aggregate = ScopeJoin.bind(token, ImmutableList.of(work), submission, timer);
         Runnable timerAction = timer.dispatched.get();
         assertThat(timerAction).isNotNull();
         // The timer thread already dispatched the timeout action when the explicit cancel wins: the
@@ -552,7 +559,8 @@ public class CancellationTokenTest {
         token.cancelOn(source);
 
         source.set(null);
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(work), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(work), Futures.immediateVoidFuture(), TIMER);
 
         assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
         assertThat(work.cancelInterrupt).hasValue(true);
@@ -604,7 +612,8 @@ public class CancellationTokenTest {
     public void noArgCancelDelegatesToInterruptingCancel() {
         CancellationToken token = CancellationToken.create();
         InterruptRecordingFuture work = new InterruptRecordingFuture();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(work), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(work), Futures.immediateVoidFuture(), TIMER);
 
         token.cancel();
 
@@ -617,7 +626,8 @@ public class CancellationTokenTest {
     public void failFastCancelTransitionsAndCancelsBoundWork() {
         CancellationToken token = CancellationToken.create();
         SettableFuture<String> task = SettableFuture.create();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
 
         token.failFastCancel();
 
@@ -640,7 +650,7 @@ public class CancellationTokenTest {
         SettableFuture<String> pending = SettableFuture.create();
 
         ListenableFuture<?> aggregate =
-                token.bind(ImmutableList.of(pending), Futures.immediateVoidFuture(), clock.scheduler());
+                ScopeJoin.bind(token, ImmutableList.of(pending), Futures.immediateVoidFuture(), clock.scheduler());
         clock.advance(Duration.ofMinutes(1));
 
         assertThat(token.state()).isEqualTo(CancellationToken.State.TIMEOUT);
@@ -659,7 +669,7 @@ public class CancellationTokenTest {
                 new CancellationToken(null, clock.read() + TimeUnit.MINUTES.toNanos(10), clock.ticker(), retired);
         SettableFuture<String> task = SettableFuture.create();
         ListenableFuture<?> aggregate =
-                token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), clock.scheduler());
+                ScopeJoin.bind(token, ImmutableList.of(task), Futures.immediateVoidFuture(), clock.scheduler());
         assertThat(clock.pendingHandles()).isEqualTo(1);
 
         task.set("done");
@@ -676,7 +686,7 @@ public class CancellationTokenTest {
         token.cancel();
         AlreadyDispatchedTimer timer = new AlreadyDispatchedTimer();
 
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(work), submission, timer);
+        ListenableFuture<?> aggregate = ScopeJoin.bind(token, ImmutableList.of(work), submission, timer);
 
         assertThat(timer.dispatched)
                 .as("a terminal token has no live deadline to enforce; the scheduler is never asked")
@@ -699,7 +709,8 @@ public class CancellationTokenTest {
         SettableFuture<String> work = SettableFuture.create();
         token.cancel();
 
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(work), Futures.immediateVoidFuture(), retired);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(work), Futures.immediateVoidFuture(), retired);
 
         assertThat(work).isCancelled();
         assertAggregateDone(aggregate);
@@ -718,7 +729,7 @@ public class CancellationTokenTest {
         SettableFuture<Void> submission = SettableFuture.create();
 
         ListenableFuture<?> aggregate =
-                token.bind(ImmutableList.of(work), submission, new CancelThenRejectScheduler(token));
+                ScopeJoin.bind(token, ImmutableList.of(work), submission, new CancelThenRejectScheduler(token));
 
         assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
         assertThat(work).isCancelled();
@@ -737,8 +748,8 @@ public class CancellationTokenTest {
                 new CancellationToken(null, clock.read() + TimeUnit.MINUTES.toNanos(1), clock.ticker(), retired);
         SettableFuture<String> work = SettableFuture.create();
 
-        ListenableFuture<?> aggregate =
-                token.bind(ImmutableList.of(work), Futures.immediateVoidFuture(), new CancelThenRejectScheduler(token));
+        ListenableFuture<?> aggregate = ScopeJoin.bind(
+                token, ImmutableList.of(work), Futures.immediateVoidFuture(), new CancelThenRejectScheduler(token));
 
         assertThat(token.state()).isEqualTo(CancellationToken.State.CANCELLED);
         assertThat(work).isCancelled();
@@ -753,8 +764,8 @@ public class CancellationTokenTest {
         retired.shutdown();
         CancellationToken token = new CancellationToken(null, System.nanoTime() + TimeUnit.MINUTES.toNanos(1));
 
-        assertThatThrownBy(() ->
-                        token.bind(ImmutableList.of(SettableFuture.create()), Futures.immediateVoidFuture(), retired))
+        assertThatThrownBy(() -> ScopeJoin.bind(
+                        token, ImmutableList.of(SettableFuture.create()), Futures.immediateVoidFuture(), retired))
                 .isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
     }
 
@@ -771,8 +782,11 @@ public class CancellationTokenTest {
         CancellationToken token =
                 new CancellationToken(null, clock.read() + TimeUnit.MINUTES.toNanos(1), clock.ticker(), retiredDomain);
 
-        assertThatThrownBy(() -> token.bind(
-                        ImmutableList.of(SettableFuture.create()), Futures.immediateVoidFuture(), retiredFallback))
+        assertThatThrownBy(() -> ScopeJoin.bind(
+                        token,
+                        ImmutableList.of(SettableFuture.create()),
+                        Futures.immediateVoidFuture(),
+                        retiredFallback))
                 .isInstanceOf(java.util.concurrent.RejectedExecutionException.class);
     }
 
@@ -784,7 +798,8 @@ public class CancellationTokenTest {
         CancellationToken parent = CancellationToken.create();
         CancellationToken child = new CancellationToken(parent);
         InterruptRecordingFuture childWork = new InterruptRecordingFuture();
-        ListenableFuture<?> aggregate = child.bind(ImmutableList.of(childWork), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(child, ImmutableList.of(childWork), Futures.immediateVoidFuture(), TIMER);
         childWork.complete("done");
         await().until(() -> child.state() == CancellationToken.State.COMPLETED);
 
@@ -805,7 +820,8 @@ public class CancellationTokenTest {
 
         // Nested scopes inherit cancellation from their parent. Parent cancellation should mark
         // the child as propagating cancellation even if its own future has not completed yet.
-        ListenableFuture<?> aggregate = child.bind(ImmutableList.of(f1), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(child, ImmutableList.of(f1), Futures.immediateVoidFuture(), TIMER);
 
         parent.cancel();
 
@@ -823,7 +839,8 @@ public class CancellationTokenTest {
         CancellationToken child = new CancellationToken(parent);
 
         SettableFuture<String> f1 = SettableFuture.create();
-        ListenableFuture<?> aggregate = child.bind(ImmutableList.of(f1), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(child, ImmutableList.of(f1), Futures.immediateVoidFuture(), TIMER);
 
         // The future should be cancelled immediately because parent is already cancelled
         assertThat(f1).isCancelled();
@@ -834,7 +851,8 @@ public class CancellationTokenTest {
     public void timeoutCancelTransitionsAndCancelsBoundWork() {
         CancellationToken token = CancellationToken.create();
         SettableFuture<String> task = SettableFuture.create();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
 
         token.timeoutCancel();
 
@@ -861,7 +879,8 @@ public class CancellationTokenTest {
     public void stateListenerRunsAfterTransitionBeforeCancellation() {
         CancellationToken token = CancellationToken.create();
         SettableFuture<String> task = SettableFuture.create();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
 
         AtomicReference<CancellationToken.State> observed = new AtomicReference<>();
         AtomicBoolean taskStillPending = new AtomicBoolean();
@@ -888,7 +907,8 @@ public class CancellationTokenTest {
     public void brokenLogHandlerDoesNotSkipCancellationCascade() {
         CancellationToken token = CancellationToken.create();
         SettableFuture<String> task = SettableFuture.create();
-        ListenableFuture<?> aggregate = token.bind(ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
+        ListenableFuture<?> aggregate =
+                ScopeJoin.bind(token, ImmutableList.of(task), Futures.immediateVoidFuture(), TIMER);
         token.addStateListener(state -> {
             throw new IllegalStateException("listener boom");
         });

@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Frozen, package-private structure of one group run, produced by {@code GroupDraft#freeze()} at
- * the {@code submitAll()} boundary.
+ * the {@code runAll()} boundary.
  *
  * <p>The preparation kernel receives the group name, the forced choice between an explicit timeout
  * and an inherited one, the optional close grace and request-cancellation input, the join policy, the plain member

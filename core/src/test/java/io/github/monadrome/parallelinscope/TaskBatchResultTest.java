@@ -241,7 +241,7 @@ public class TaskBatchResultTest {
         Task<String> failed = task(token, Futures.immediateFailedFuture(new RuntimeException("boom")));
         Task<String> sibling = task(token, Futures.<String>immediateCancelledFuture());
         ListenableFuture<?> aggregate =
-                token.bind(Arrays.asList(failed, sibling), Futures.immediateVoidFuture(), TIMER);
+                ScopeJoin.bind(token, Arrays.asList(failed, sibling), Futures.immediateVoidFuture(), TIMER);
 
         TaskBatch<String> batch = TaskBatch.of(Arrays.asList(failed, sibling));
 

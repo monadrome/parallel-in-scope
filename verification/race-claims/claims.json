@@ -109,11 +109,11 @@
       "protocol": "CancellationToken bind",
       "claim": "Committing FAIL_FAST before cancelBoundWork preserves a listener's chance to fix the cause; reversing the order changes attribution.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeJoin.java",
       "mutations": [
         {
-          "find": "                            transitionTo(FAIL_FAST);\n                            cancelBoundWork(allFutures);",
-          "replace": "                            cancelBoundWork(allFutures);\n                            transitionTo(FAIL_FAST);"
+          "find": "                            commit.tryCommit(FAIL_FAST);\n                            allFutures.cancel(true);",
+          "replace": "                            allFutures.cancel(true);\n                            commit.tryCommit(FAIL_FAST);"
         }
       ],
       "tests": "CancellationTokenTest,TaskGroupCombineGuardCancellationTest,TaskGroupConvergenceTest",
@@ -298,15 +298,15 @@
       "protocol": "Scope admission",
       "claim": "The initial handoff of a race or a combined batch releases the admission before waiting for the held worker.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/AbstractScope.java",
       "mutations": [
         {
-          "find": ".whileOpen(\n                        admission -> raceWhileOpen(k, mapping, admission), ScopeExit::finishUndelivered)\n                .finish(runtime, timing);",
-          "replace": ".whileOpen(admission -> raceWhileOpen(k, mapping, admission).finish(runtime, timing), (ignored, owner) -> {});"
+          "find": "        ScopeExit<D, R> exit;\n        try {\n            exit = runtime.whileOpen(this::start, ScopeExit::abort);",
+          "replace": "        R result;\n        try {\n            result = runtime.whileOpen(admission -> start(admission).finish(runtime, timing), (ignored, owner) -> {});"
         },
         {
-          "find": ".whileOpen(\n                        admission -> combineWhileOpen(mapping, combinePar, combiner, admission),\n                        ScopeExit::finishUndelivered)\n                .finish(runtime, timing);",
-          "replace": ".whileOpen(admission -> combineWhileOpen(mapping, combinePar, combiner, admission).finish(runtime, timing), (ignored, owner) -> {});"
+          "find": "        R result = exit.finish(runtime, timing);\n",
+          "replace": ""
         }
       ],
       "tests": "ScopeLifecycleTest#admissionEndsBeforeLogicalWaiting",
@@ -541,7 +541,7 @@
       "protocol": "CancellationToken bind join policy",
       "claim": "Under AWAIT_ALL the bind's business outcome is successfulAsList, so no future's failure or cancellation commits FAIL_FAST or cancels the bound work; the token commits COMPLETED only once every future settled, and a batch's sliding window keeps refilling after an element fails.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/ScopeJoin.java",
       "mutations": [
         {
           "find": "        boolean failFast = checkNotNull(joinPolicy, \"joinPolicy cannot be null\") == JoinPolicy.FAIL_FAST;\n",
@@ -627,8 +627,8 @@
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Par.java",
       "mutations": [
         {
-          "find": "            CancellationToken.allSettled(views).addListener(this::elementsSettled, MoreExecutors.directExecutor());\n",
-          "replace": "            CancellationToken.allSettled(outcomes).addListener(this::elementsSettled, MoreExecutors.directExecutor());\n"
+          "find": "            ScopeJoin.allSettled(views).addListener(this::elementsSettled, MoreExecutors.directExecutor());\n",
+          "replace": "            ScopeJoin.allSettled(outcomes).addListener(this::elementsSettled, MoreExecutors.directExecutor());\n"
         }
       ],
       "tests": "BatchCombineCancellationTest#cancellationAfterInlineCombineReturnsCannotUndoSuccess",
@@ -773,11 +773,11 @@
       "protocol": "Batch race decision",
       "claim": "A decided race commits QUORUM_REACHED or FAIL_FAST on the batch token before cancelling the bound work; cancelling first attributes the losers from an uncommitted token as CANCELLED_BY_CALLER.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> cancelBoundWork(allFutures);",
-          "replace": "                        cancelBoundWork(allFutures);\n                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;"
+          "find": "                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> allFutures.cancel(true);",
+          "replace": "                        allFutures.cancel(true);\n                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return null;"
         }
       ],
       "expect": "failure",
@@ -869,11 +869,11 @@
       "protocol": "Batch race decision",
       "claim": "A deciding race cancels its losers even when another transition committed first; a cancel() held between its commit and futureToken.cancel finds the token future completed by the race and cancels nothing, so a skipped cascade leaves losers running.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "                        transitionTo(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> cancelBoundWork(allFutures);",
-          "replace": "                        return transitionTo(won ? QUORUM_REACHED : FAIL_FAST) ? () -> cancelBoundWork(allFutures) : null;"
+          "find": "                        commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST);\n                        return () -> allFutures.cancel(true);",
+          "replace": "                        return commit.tryCommit(won ? QUORUM_REACHED : FAIL_FAST) ? () -> allFutures.cancel(true) : null;"
         }
       ],
       "expect": "failure",
@@ -885,11 +885,11 @@
       "protocol": "Batch race decision",
       "claim": "A race's deadline action that lost the transition never cancels the bound work; the winner of every other transition cancels it, and a losing deadline's cascade interrupts a loser before child tokens learn of the decision, both before the race completes and in the gap where the race is done but the token bridge has not yet notified child tokens.",
       "method": "mutation",
-      "file": "core/src/main/java/io/github/monadrome/parallelinscope/CancellationToken.java",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/QuorumRace.java",
       "mutations": [
         {
-          "find": "                () -> false);",
-          "replace": "                () -> true);"
+          "find": "                CancellationToken.LateDeadline.DEFER_TO_WINNER);",
+          "replace": "                CancellationToken.LateDeadline.CANCEL_WORK);"
         }
       ],
       "expect": "failure",

@@ -127,7 +127,7 @@ final class TaskBatch<T> implements AutoCloseable {
 
     /** Shutdown failed after settlement. Wait only for cleanup, with no result to assemble. */
     void finishUndelivered(ParRuntime runtime) {
-        exit().finishUndelivered(runtime);
+        exit().abort(runtime);
     }
 
     TaskBatchResult<T> finishWithTiming(@Nullable ScopeTiming timing) {

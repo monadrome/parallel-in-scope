@@ -58,7 +58,8 @@ public class CancellationTriggerCartesianTest {
 
         try {
             fixture.awaitEntry();
-            ListenableFuture<?> aggregate = token.bind(Collections.singletonList(fixture.future), submitter, timer);
+            ListenableFuture<?> aggregate =
+                    ScopeJoin.bind(token, Collections.singletonList(fixture.future), submitter, timer);
             if (trigger == Trigger.MANUAL_INTERRUPT) {
                 token.cancel();
             }

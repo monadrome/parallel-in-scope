@@ -237,7 +237,7 @@ class TaskBatchObservationBarrierTest {
                 assertThat(result.terminal()).isNull();
                 assertThat(result.terminalValueOrThrow()).isEqualTo(7);
             } else {
-                exit.finishUndelivered(runtime);
+                exit.abort(runtime);
             }
             assertThat(closedAtEnqueue).containsExactly(true);
             assertThat(bindings.closed()).isTrue();
@@ -283,7 +283,7 @@ class TaskBatchObservationBarrierTest {
             if (delivered) {
                 assertThat(exit.finish(runtime, null)).isTrue();
             } else {
-                exit.finishUndelivered(runtime);
+                exit.abort(runtime);
             }
             verify(handler)
                     .publish(argThat(record -> Level.WARNING.equals(record.getLevel())
@@ -309,7 +309,7 @@ class TaskBatchObservationBarrierTest {
             if (delivered) {
                 batch.exit().finish(runtime, null);
             } else {
-                batch.exit().finishUndelivered(runtime);
+                batch.exit().abort(runtime);
             }
             boolean restored = Thread.interrupted();
             assertThat(atSubmission).containsExactly(true);

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Tests that verify the actual interaction between {@link CancellationToken#cancel(boolean)} and
- * {@link CancellationToken#bind}.
+ * {@link ScopeJoin}.
  *
  * <p>Guava's {@code SettableFuture.setFuture} returns {@code false} and cancels the supplied future
  * when the target is already cancelled. These tests also pin that {@code bind} is idempotent: a

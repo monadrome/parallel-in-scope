@@ -277,37 +277,15 @@ public final class ParRuntime implements AutoCloseable {
     }
 
     /**
-     * Admits and starts one frozen group run. Called by {@link GroupDraft} after the
-     * declaration is complete and its executions have moved into {@code payloads}.
-     *
-     * <p>The whole startup — preparation, binds, and submission — is one admission against {@link
-     * #close()}: either the group is accepted completely or rejected completely, never partially,
-     * and the runtime's services stay alive for every bind, so a close racing startup cannot retire
-     * the deadline scheduler between binds. A group accepted before the topology closes converges
-     * fully; runtime failures (member failure, rejection, timeout, cancellation) are reported
-     * through the futures and {@link TaskGroupResult}, not by throwing from here.
-     *
-     * <p>The admission boundary is the submission boundary: the submit start — structural parent,
-     * deadline ceiling, TTL and observation snapshots — is resolved here, so a slow declaration
-     * never consumes the group's execution budget and inherited-deadline errors surface before any
-     * execution can run.
-     *
-     * @param definition the frozen structure built from the declaration
-     * @param payloads this run's executions, already owned by the kernel
-     * @return the running group, holding the complete member registry
-     * @throws IllegalArgumentException if the group inherits its deadline and the calling thread
-     *     has no enclosing scoped task
-     * @throws IllegalStateException if this {@code ParRuntime} has begun shutdown
+     * Starts the complete frozen group under the caller's admission. The reservation keeps
+     * the scheduler available through the last tighter deadline bind and the initial submissions.
      */
-    TaskGroup<?> submitPreparedGroup(TaskGroupDefinition definition, TaskGroup.RunBindings payloads) {
-        return whileOpen(
-                admission -> {
-                    TaskGroup<?> group = TaskGroup.prepare(this, definition, payloads);
-                    group.start(this, definition);
-                    group.submitPrepared(this, admission);
-                    return group;
-                },
-                TaskGroup::finishUndelivered);
+    TaskGroup<?> submitPreparedGroup(
+            TaskGroupDefinition definition, TaskGroupPreparation.RunBindings payloads, Admission admission) {
+        TaskGroup<?> group = TaskGroupPreparation.prepare(this, definition, payloads);
+        group.start(this, definition);
+        group.submitPrepared(this, admission);
+        return group;
     }
 
     /**
@@ -598,12 +576,12 @@ public final class ParRuntime implements AutoCloseable {
      * Registers one admission's lifecycle: keeps its futures referenced until every one reaches a
      * terminal state, then tracks its execution exit; see {@link #trackAdmission(ListenableFuture,
      * ExecutionExitTracker)}. An empty {@code results} retains nothing. Callers that already hold a
-     * completion aggregate, such as the one returned by {@link CancellationToken#bind} over the same
+     * completion aggregate, such as the one returned by {@link ScopeJoin} over the same
      * futures, pass it to that overload instead of building a second aggregate here.
      */
     void trackAdmission(List<? extends ListenableFuture<?>> results, ExecutionExitTracker executionExit) {
         if (!results.isEmpty()) {
-            retainUntilComplete(CancellationToken.allSettled(results));
+            retainUntilComplete(ScopeJoin.allSettled(results));
         }
         trackExecutions(executionExit.executionExit());
     }
