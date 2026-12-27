@@ -358,6 +358,40 @@ class ScopeBindingLifetimeTest {
         }
     }
 
+    /** The internal live batch has no caller to close its grants if delivery fails. */
+    @Test
+    void failedShutdownRevokesGrantsBeforeThrowingFromLiveBatchSubmission() throws Exception {
+        ExecutorService direct = MoreExecutors.newDirectExecutorService();
+        SecurityException failure = new SecurityException("shutdown");
+        CompletableFuture<ActiveBindings> captured = new CompletableFuture<>();
+        try (ParRuntime runtime = ParRuntime.builder().register(POOL, direct).build();
+                AutoCloseable ignored = refuseShutdown(runtime, failure)) {
+            Par par = runtime.par(POOL);
+            BatchOptions options = BatchOptions.timeout("shutdown", LIMIT)
+                    .revokeBindingsOnClose()
+                    .binding(TENANT, "A");
+            assertThatThrownBy(() -> par.submitBatch(
+                            Collections.singleton(1),
+                            i -> {
+                                String value = TENANT.get();
+                                captured.complete(ActiveBindings.current());
+                                runtime.close();
+                                return value;
+                            },
+                            options))
+                    .isSameAs(failure)
+                    .hasNoSuppressedExceptions();
+
+            ActiveBindings grants = captured.get(1, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> grants.find(TENANT))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("closed");
+            assertThat(runtime.inFlight()).isZero();
+        } finally {
+            direct.shutdownNow();
+        }
+    }
+
     /** Refuse the runtime's shutdown attempt and retain the real service for test cleanup. */
     private static AutoCloseable refuseShutdown(ParRuntime runtime, SecurityException failure)
             throws ReflectiveOperationException {
