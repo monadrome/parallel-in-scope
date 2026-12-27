@@ -15,7 +15,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -68,13 +67,10 @@ final class TaskGroup<R> implements AutoCloseable {
     private final long deadlineNanos;
 
     /**
-     * The running member registry, keyed and ordered by declaration. Published complete before any
+     * The running members in declaration order. Published complete before any
      * executor is called, so lookups never observe a half-registered group.
      */
-    private final ImmutableMap<String, MemberState> memberStates;
-
-    /** The same members as {@link #memberStates}, addressable by declaration position. */
-    private final ImmutableList<MemberState> orderedMembers;
+    private final ImmutableList<MemberState> memberStates;
 
     private final ImmutableList<MemberState> membersAndTerminal;
 
@@ -121,7 +117,7 @@ final class TaskGroup<R> implements AutoCloseable {
             long startTimeNanos,
             long deadlineNanos,
             CancellationToken groupToken,
-            Map<String, MemberState> memberStates,
+            MemberIndex memberIndex,
             @Nullable MemberState terminal,
             ExecutionExitTracker executionExit,
             @Nullable Duration closeGrace,
@@ -135,14 +131,13 @@ final class TaskGroup<R> implements AutoCloseable {
         this.groupToken = groupToken;
         this.executionExit = executionExit;
         this.closeGrace = closeGrace;
-        this.memberStates = ImmutableMap.copyOf(memberStates);
-        this.orderedMembers = this.memberStates.values().asList();
-        this.memberIndex = new MemberIndex(orderedMembers);
+        this.memberIndex = memberIndex;
+        this.memberStates = memberIndex.ordered;
         this.terminal = terminal;
         this.membersAndTerminal = terminal == null
-                ? this.orderedMembers
+                ? memberStates
                 : ImmutableList.<MemberState>builder()
-                        .addAll(this.orderedMembers)
+                        .addAll(memberStates)
                         .add(terminal)
                         .build();
         this.totalTasks = this.membersAndTerminal.size();
@@ -243,8 +238,7 @@ final class TaskGroup<R> implements AutoCloseable {
                 bindingLifetime,
                 this::awaitConvergence,
                 this::awaitObservations,
-                (report, timedOut) -> TaskGroupFreezer.freeze(
-                        report, memberIndex.names, orderedMembers, terminal, values, executionExit));
+                (report, timedOut) -> TaskGroupFreezer.freeze(report, memberStates, terminal, values, executionExit));
     }
 
     private TaskGroupReport awaitConvergence() {
@@ -432,27 +426,17 @@ final class TaskGroup<R> implements AutoCloseable {
     @VisibleForTesting
     boolean callableReleased(String name) {
         checkNotNull(name, "name cannot be null");
-        MemberState member = memberStates.get(name);
-        if (member == null && terminal != null && terminal.name.equals(name)) {
-            member = terminal;
+        for (MemberState member : membersAndTerminal) {
+            if (member.name.equals(name)) {
+                return member.callableReleased();
+            }
         }
-        if (member == null) {
-            throw new IllegalArgumentException("no member named '" + name + "'");
-        }
-        return member.callableReleased();
+        throw new IllegalArgumentException("no member named '" + name + "'");
     }
 
     @SuppressWarnings("unchecked")
     private static <T> TaskFuture<T> castView(MemberState member) {
         return (TaskFuture<T>) member.view;
-    }
-
-    static @Nullable Object settledValue(MemberState member) {
-        try {
-            return Futures.getDone(member.future);
-        } catch (ExecutionException | IllegalStateException failure) {
-            throw new IllegalStateException("member '" + member.name + "' has not completed successfully", failure);
-        }
     }
 
     void start(ParRuntime global, TaskGroupDefinition definition) {
@@ -466,7 +450,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
     /** Registers completion observers before any bind can cancel a member. */
     private void registerCompletionObservers() {
-        for (MemberState member : orderedMembers) {
+        for (MemberState member : memberStates) {
             member.future.addListener(() -> memberCompleted(member), directExecutor());
         }
         if (terminal != null) {
@@ -537,7 +521,7 @@ final class TaskGroup<R> implements AutoCloseable {
 
     void submitPrepared(ParRuntime runtime, ParRuntime.Admission admission) {
         try {
-            for (MemberState member : orderedMembers) {
+            for (MemberState member : memberStates) {
                 member.submit();
             }
             if (terminal != null && memberStates.isEmpty()) {
@@ -729,11 +713,7 @@ final class TaskGroup<R> implements AutoCloseable {
      */
     private void publishValues(ScopeTermination decided) {
         if (decided.successful()) {
-            List<@Nullable Object> collected = new ArrayList<>(orderedMembers.size());
-            for (MemberState member : orderedMembers) {
-                collected.add(settledValue(member));
-            }
-            setValues(collected);
+            values.set(memberIndex.successfulValues());
             return;
         }
         Throwable failure = decided.failure();
@@ -742,10 +722,6 @@ final class TaskGroup<R> implements AutoCloseable {
         } else {
             values.cancel(false);
         }
-    }
-
-    private void setValues(List<@Nullable Object> collected) {
-        values.set(GroupValues.of(memberIndex.names, memberIndex.keys, collected));
     }
 
     /**
@@ -805,7 +781,7 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     private void completeEmpty() {
-        setValues(new ArrayList<>());
+        values.set(memberIndex.successfulValues());
         completion.set(snapshot(ScopeTermination.succeeded()));
     }
 
@@ -825,8 +801,8 @@ final class TaskGroup<R> implements AutoCloseable {
 
     private TaskGroupReport snapshot(ScopeTermination decided) {
         ImmutableMap.Builder<String, TaskExitObservation<?>> snapshots =
-                ImmutableMap.builderWithExpectedSize(orderedMembers.size());
-        for (MemberState member : orderedMembers) {
+                ImmutableMap.builderWithExpectedSize(memberStates.size());
+        for (MemberState member : memberStates) {
             snapshots.put(member.name, memberSnapshot(member));
         }
         return new TaskGroupReport(
@@ -858,13 +834,13 @@ final class TaskGroup<R> implements AutoCloseable {
     }
 
     /** Declaration-ordered lookups for plain members. The terminal combine has its own view. */
-    private static final class MemberIndex {
+    static final class MemberIndex {
         private final ImmutableList<MemberState> ordered;
         private final ImmutableList<String> names;
         private final ImmutableList<TaskKey<?>> keys;
         private final ImmutableMap<String, TaskFuture<?>> views;
 
-        private MemberIndex(ImmutableList<MemberState> ordered) {
+        MemberIndex(ImmutableList<MemberState> ordered) {
             this.ordered = ordered;
             // Results retain names and keys. A key-set view of the map could retain all live futures.
             ImmutableList.Builder<String> names = ImmutableList.builderWithExpectedSize(ordered.size());
@@ -878,6 +854,19 @@ final class TaskGroup<R> implements AutoCloseable {
             this.names = names.build();
             this.keys = keys.build();
             this.views = views.build();
+        }
+
+        /** Builds a detached value view after every plain member has been classified as successful. */
+        GroupValues successfulValues() {
+            List<@Nullable Object> collected = new ArrayList<>(ordered.size());
+            for (MemberState member : ordered) {
+                TaskTermination<Object> result = com.google.common.base.Verify.verifyNotNull(
+                        member.termination, "member '%s' has no recorded termination", member.name);
+                com.google.common.base.Verify.verify(
+                        result.successful(), "member '%s' has not completed successfully", member.name);
+                collected.add(result.value());
+            }
+            return GroupValues.of(names, keys, collected);
         }
 
         private MemberState at(int index) {

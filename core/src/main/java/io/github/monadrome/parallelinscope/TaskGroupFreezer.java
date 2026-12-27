@@ -16,7 +16,6 @@ final class TaskGroupFreezer {
     /** Assembles the caller's snapshot after cleanup, sampling only observations already published. */
     static <R> TaskGroupResult<R> freeze(
             TaskGroupReport report,
-            ImmutableList<String> names,
             ImmutableList<MemberState> orderedMembers,
             @Nullable MemberState terminal,
             ListenableFuture<GroupValues> values,
@@ -45,7 +44,6 @@ final class TaskGroupFreezer {
         }
         return new TaskGroupResult<>(
                 report,
-                names,
                 results.build(),
                 keyedResults.build(),
                 observations.build(),

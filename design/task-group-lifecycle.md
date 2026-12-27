@@ -52,10 +52,12 @@ group's run state; the members registry, convergence counting, and completion pu
 holds are specified normatively in §6. Its internal `CancellationToken` and its internal
 completion future are kernel-internal and are not public control entries.
 
-The run builds its plain-member index in declaration order. Positions, names and original
-keys address the same future view. The terminal combine stays outside that index. Frozen
-results retain detached lists of names and keys because a view backed by the live registry
-could keep the member futures reachable after return.
+Preparation uses a mutable registry for rollback, then builds one immutable index
+in declaration order. Positions, names and original keys address the same member.
+The terminal combine stays outside that index. The combine input and aggregate
+values share detached names and keys. A view backed by the live registry could
+retain member futures after return. The frozen result reads positions from its
+ordered member result map, so a missing observation cannot shift a position.
 
 [Scope termination](task-termination-and-scope.md#scope-termination) selects the reason.
 [Direct member cancellation](task-group-cancellation.md#direct-member-cancellation)
@@ -300,6 +302,11 @@ and publishes `CLOSED` once, without further mutual exclusion. Member callbacks 
 the group bind callback, so the group token may still be `RUNNING`. Even if the deciding
 event is already known, the internal completion must wait for every frozen task future
 to settle. Publish the aggregate values future before the immutable convergence report.
+Each member records its classification before incrementing the success count.
+The callback observing all successes publishes those writes to the prepared
+combine through executor submission. The convergence barrier separately makes
+the same classifications visible to the aggregate publisher. Both readers use
+the recorded success values, including nulls, without reading the futures again.
 
 ### 6.1 The three terminal states and the execution-exit wait
 

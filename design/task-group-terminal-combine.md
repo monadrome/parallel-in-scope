@@ -167,8 +167,9 @@ rules are unchanged.
 
 ### Execution threads and thread roles
 
-The join callback builds the value view and submits the prepared combine
-through the declared `Par`. With normal pool dispatch a worker executes the
+The join callback submits the prepared combine through the declared `Par`.
+The combine task builds its value view from the [recorded member successes](task-group-lifecycle.md#group-convergence)
+before invoking the combiner. With normal pool dispatch a worker executes the
 body. The callback and the body can share a thread with a direct executor.
 The [inline guard](#combine-inline-guard) covers a recognized thread pool
 executing on the submitting thread during handoff. A custom executor may

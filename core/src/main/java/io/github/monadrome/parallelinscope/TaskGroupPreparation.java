@@ -9,6 +9,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Iterables;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import io.github.monadrome.parallelinscope.TaskGroup.MemberIndex;
 import io.github.monadrome.parallelinscope.TaskGroup.MemberState;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -90,12 +91,12 @@ final class TaskGroupPreparation {
     }
 
     /** Prepares the deferred terminal combine over the already-prepared member registry. */
-    private MemberState prepareTerminalCombine(TaskGroupDefinition.Slot combineSlot, Map<String, MemberState> states) {
+    private MemberState prepareTerminalCombine(TaskGroupDefinition.Slot combineSlot, MemberIndex members) {
         Par par = combineSlot.runPar();
         MultiTaskContext unit = resolveUnit(combineSlot);
         TaskExecutionContext taskContext = taskContext(unit);
         Combiner<Object, Object> combiner = castCombiner(payloads.takeCombiner());
-        Callable<Object> taskCode = () -> assembleTerminal(combiner, states);
+        Callable<Object> taskCode = () -> combiner.apply(members.successfulValues());
         ExecutionPhaseHintFuture<Object> future = TaskSubmissions.prepare(
                 taskContext, combineSlot.options.resolveContext(groupContext, bindingLifetime), taskCode);
         if (par.executorRuntime().threadPoolBacked()) {
@@ -156,16 +157,17 @@ final class TaskGroupPreparation {
             for (TaskGroupDefinition.Slot slot : definition.members()) {
                 states.put(slot.name, preparation.prepareMember(slot, memberIndex++));
             }
+            MemberIndex members = new MemberIndex(ImmutableList.copyOf(states.values()));
             TaskGroupDefinition.Slot combineSlot = definition.combineSlot();
             if (combineSlot != null) {
-                terminal = preparation.prepareTerminalCombine(combineSlot, states);
+                terminal = preparation.prepareTerminalCombine(combineSlot, members);
             }
             group = new TaskGroup<>(
                     definition.name(),
                     start,
                     groupDeadline,
                     groupToken,
-                    states,
+                    members,
                     terminal,
                     executionExit,
                     definition.closeGrace(),
@@ -204,32 +206,6 @@ final class TaskGroupPreparation {
         if (terminal != null) {
             ParRuntime.cleanupAfterFailure(failure, () -> terminal.future.cancel(true));
         }
-    }
-
-    /**
-     * Assembles the terminal combine's input from the frozen member registry and applies the execution.
-     *
-     * <p>The combine runs only after every member succeeded, so each member future is already
-     * settled; anything else is a framework invariant violation rather than user input.
-     */
-    private static @Nullable Object assembleTerminal(Combiner<Object, Object> combiner, Map<String, MemberState> states)
-            throws Exception {
-        GroupValues values = memberValues(states);
-        return combiner.apply(values);
-    }
-
-    private static GroupValues memberValues(Map<String, MemberState> states) {
-        ImmutableList.Builder<String> names = ImmutableList.builder();
-
-        ImmutableList.Builder<TaskKey<?>> keys = ImmutableList.builder();
-        List<@Nullable Object> collected = new ArrayList<>(states.size());
-        for (MemberState member : states.values()) {
-            names.add(member.name);
-
-            keys.add(member.key);
-            collected.add(TaskGroup.settledValue(member));
-        }
-        return GroupValues.of(names.build(), keys.build(), collected);
     }
 
     /**
