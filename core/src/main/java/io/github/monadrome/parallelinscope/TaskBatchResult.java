@@ -1,5 +1,7 @@
 package io.github.monadrome.parallelinscope;
 
+import static com.google.common.base.Preconditions.checkNotNull;
+
 import com.google.common.base.Joiner;
 import com.google.common.base.Throwables;
 import com.google.common.base.Verify;
@@ -50,17 +52,18 @@ public final class TaskBatchResult<T> {
     private final ScopeTermination termination;
     private final boolean cleanupTimedOut;
 
+    /** Constructs a batch from settled elements without a scope token or a cleanup timeout. */
     TaskBatchResult(
             String batchName,
             List<ImmediateResult<T>> results,
             List<@Nullable TaskExitObservation<T>> completions,
             Map<String, Integer> unexitedExecutions) {
         this(
-                batchName,
+                checkNotNull(batchName, "batchName cannot be null"),
                 results,
                 completions,
                 unexitedExecutions,
-                ScopeTermination.fromResults(batchName, ImmutableList.copyOf(results)),
+                TaskBatch.deriveScopeTermination(batchName, ImmutableList.copyOf(results), null),
                 false);
     }
 

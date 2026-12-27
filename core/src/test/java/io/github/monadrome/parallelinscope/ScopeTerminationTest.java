@@ -2,9 +2,11 @@ package io.github.monadrome.parallelinscope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.common.base.Verify;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import org.junit.jupiter.api.Test;
@@ -95,30 +97,33 @@ class ScopeTerminationTest {
     void fromResultsSelectsTheFirstFailureAndPropagatesTheSource() {
         IllegalStateException first = new IllegalStateException("first");
         IllegalStateException second = new IllegalStateException("second");
-        List<ImmediateResult<?>> results = Arrays.asList(
+        List<ImmediateResult<Integer>> results = Arrays.asList(
                 ImmediateResult.cancelled(
                         CancellationReason.deadlineExceeded("early"), new CancellationException("early")),
                 ImmediateResult.failed(FailureCause.userCodeFailure(first)),
                 ImmediateResult.failed(FailureCause.userCodeFailure(second)));
 
-        ScopeTermination termination = ScopeTermination.fromResults("batch-x", results);
+        TaskBatchResult<Integer> batch = fromResults("batch-x", results);
+        ScopeTermination termination = batch.termination();
 
+        assertThat(batch.batchName()).isEqualTo("batch-x");
         assertThat(termination.kind()).isEqualTo(ScopeTermination.Kind.FAILED);
+        assertThat(termination.failureCause()).isSameAs(results.get(1).failureCause());
         assertThat(termination.failure()).isSameAs(first);
-        assertThat(termination.failedTask()).isEqualTo("batch-x");
+        assertThat(termination.failedTask()).isNull();
         assertThat(termination.cancellationReason()).isNull();
     }
 
     @Test
     void fromResultsSelectsTheFirstCancellationWhenNoResultFailed() {
         CancellationReason first = CancellationReason.deadlineExceeded("first");
-        CancellationReason second = CancellationReason.cancelledByCaller("second");
-        List<ImmediateResult<?>> results = Arrays.asList(
+        CancellationReason second = CancellationReason.deadlineExceeded("second");
+        List<ImmediateResult<Integer>> results = Arrays.asList(
                 ImmediateResult.succeeded(1),
                 ImmediateResult.cancelled(first, new CancellationException("first")),
                 ImmediateResult.cancelled(second, new CancellationException("second")));
 
-        ScopeTermination termination = ScopeTermination.fromResults("batch-y", results);
+        ScopeTermination termination = fromResults("batch-y", results).termination();
 
         assertThat(termination.kind()).isEqualTo(ScopeTermination.Kind.CANCELLED);
         assertThat(termination.cancellationReason()).isSameAs(first);
@@ -127,15 +132,38 @@ class ScopeTerminationTest {
     }
 
     @Test
+    void fromResultsPrefersTheFirstDirectCancellationOverAnEarlierCascade() {
+        CancellationException cascade = new CancellationException("cascade");
+        CancellationReason direct = CancellationReason.cancelledByCaller("batch");
+        TaskBatchResult<Integer> batch = fromResults(
+                "batch",
+                Arrays.asList(
+                        ImmediateResult.cancelled(CancellationReason.abortedByFailFast("batch"), cascade),
+                        ImmediateResult.cancelled(direct, new CancellationException("first direct")),
+                        ImmediateResult.cancelled(
+                                CancellationReason.cancelledByCaller("batch"),
+                                new CancellationException("second direct"))));
+
+        assertThat(batch.termination().cancellationReason()).isSameAs(direct);
+        assertThatThrownBy(batch::orThrow).isSameAs(cascade);
+    }
+
+    @Test
     void fromResultsReturnsSuccessWhenEveryResultSucceeded() {
-        ScopeTermination termination = ScopeTermination.fromResults(
-                "batch-z", Arrays.asList(ImmediateResult.succeeded("a"), ImmediateResult.succeeded(null)));
+        ScopeTermination termination = fromResults(
+                        "batch-z", Arrays.asList(ImmediateResult.succeeded("a"), ImmediateResult.succeeded(null)))
+                .termination();
 
         assertThat(termination.kind()).isEqualTo(ScopeTermination.Kind.SUCCESS);
         assertThat(termination.successful()).isTrue();
         assertThat(termination.failureCause()).isNull();
         assertThat(termination.cancellationReason()).isNull();
         assertThat(termination.failedTask()).isNull();
+    }
+
+    private static <T> TaskBatchResult<T> fromResults(String batchName, List<ImmediateResult<T>> results) {
+        return new TaskBatchResult<>(
+                batchName, results, Collections.nCopies(results.size(), null), Collections.emptyMap());
     }
 
     @Test

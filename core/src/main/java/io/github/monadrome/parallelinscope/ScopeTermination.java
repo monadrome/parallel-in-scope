@@ -3,7 +3,6 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.base.Verify;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -107,29 +106,6 @@ public final class ScopeTermination {
      */
     public boolean successful() {
         return kind == Kind.SUCCESS;
-    }
-
-    /** Derives the scope termination of an already frozen batch result list. */
-    static ScopeTermination fromResults(String source, List<? extends ImmediateResult<?>> results) {
-        checkNotNull(source, "source cannot be null");
-        ImmediateResult<?> firstFailure = null;
-        ImmediateResult<?> firstCancellation = null;
-        for (ImmediateResult<?> result : results) {
-            if (result.termination().kind() == TaskTermination.Kind.FAILED && firstFailure == null) {
-                firstFailure = result;
-            } else if (result.termination().kind() == TaskTermination.Kind.CANCELLED && firstCancellation == null) {
-                firstCancellation = result;
-            }
-        }
-        if (firstFailure != null) {
-            return failed(
-                    Verify.verifyNotNull(firstFailure.failureCause(), "failed result has no failure cause"), source);
-        }
-        if (firstCancellation != null) {
-            return cancelled(
-                    Verify.verifyNotNull(firstCancellation.cancellationReason(), "cancelled result has no reason"));
-        }
-        return succeeded();
     }
 
     /**
