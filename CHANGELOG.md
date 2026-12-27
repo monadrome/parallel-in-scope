@@ -65,10 +65,9 @@
 
 - A batch or group now requests a warning when cleanup times out even if
   it returns a result. Check the exit and observation details separately.
-  Runtime announcements use a single-use worker so a blocked handler
-  cannot exhaust the pool for deadlines or pass its context to later
-  callbacks. Each runtime starts a launcher thread at construction
-  and keeps it until shutdown. Build the runtime at application
+  Each runtime starts one dedicated logging daemon at construction.
+  A blocked handler cannot exhaust the deadline pool. Requests hand
+  off messages without capturing their thread locals. Build the runtime at application
   startup, outside requests. A busy runtime drops further
   announcements. Use the returned result to decide whether cleanup remains.
 

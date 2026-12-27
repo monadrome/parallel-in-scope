@@ -285,39 +285,35 @@ so applications can route failures, warnings and debug output independently.
   the record. Preserve the submitting thread's [interrupt flag](interruption-contract.md#caller-interruption)
   even if submission consumes it. Restore a consumed interrupt on the
   same thread without clearing a later one.
-- Acquire a per-runtime permit without waiting. Check service retirement
-  **while holding it**. An earlier read could see an open service while
-  busy, then acquire a permit that only became free after retirement.
-  Drop a record when busy or retired. Release the permit on a dropped
-  start, startup failure or handler completion. An accepted delivery may
-  finish after shutdown. A blocked handler MUST NOT hold a deadline worker,
-  queue additional records or prevent quiescence.
-- Run each handler on a fresh daemon. Sharing the cached deadline pool
-  let nine blocked records occupy nine workers. A later timeout also saw
-  a previous request's thread locals. A single-use worker avoids both
-  forms of reuse, even if a handler installs its own thread locals.
-- Diagnostic handoff MUST NOT run an application's thread-local inheritance
-  hooks on the terminal caller. A cancelled task can own a resource that
-  its caller's `InheritableThreadLocal.childValue` needs. Creating an
-  ordinary worker there can then deadlock after cleanup has timed out.
-  Handoff also MUST NOT query the caller's overridable `isInterrupted()`
-  method. It can have the same dependency. The runtime guards the flag
-  where the factory can consume it, during construction. Ordinary delivery
-  uses a nonblocking permit and the already running launcher.
-- Start a daemon at the composition root. It creates single-use workers
-  and never runs handlers. A one-element queue holds an accepted command
-  until the launcher takes it. The permit forbids additional records
-  throughout that interval and during delivery. This costs one thread
-  per open runtime, even when idle. Discarding an unstarted daemon kept
-  its daemon thread group alive on Java 8, 11 and 17. The public thread
-  constructor that disables inheritance requires Java 9.
-- If startup fails, disable subsequent announcements for that runtime.
-  Never retry thread construction on a request. Retire the launcher at
-  [shutdown](task-group-lifecycle.md#runtime-quiescence) or on a failed build.
-- Disable TTL inheritance on both steps. Ordinary inherited state from
-  construction can reach the launcher and its children. Build the
-  runtime outside requests. Do not inspect thread internals or run an
-  inline fallback.
+- Each runtime owns one daemon for these records. Start it during
+  construction, with TTL inheritance disabled. A cached pool let nine
+  blocked records occupy nine deadline workers. A later timeout also
+  saw the first request's inherited values. A separate worker per
+  message can invoke application code during thread construction. On
+  Java 8, 11 and 17, a failed or discarded unstarted thread can keep
+  a daemon thread group alive.
+- A terminal caller MUST NOT invoke application inheritance hooks,
+  capture request TTL for logging or query the caller's overridable
+  `isInterrupted()` during diagnostic handoff. Each can wait on a
+  resource held by a cancelled task. Submitting to a prestarted
+  `ThreadPoolExecutor` still let the TTL agent invoke a copier.
+  Offer the record directly to a single slot under a Guava monitor.
+  The worker takes no other work. It clears its own interrupt between
+  records so a handler cannot leave the next one interrupted.
+- Accept only while the slot is free and the channel is open. Serialize
+  both checks and retirement under the same monitor. Keep the slot
+  occupied throughout delivery. Run the handler outside the monitor.
+  Drop overlapping records. A blocked handler MUST NOT delay quiescence
+  or consume deadline workers. Retirement preserves an accepted record
+  and wakes an idle worker. The channel stays independent of the action
+  pool so even a pool that throws after marking itself stopped can report
+  the failure.
+- This costs one thread per open runtime, even when idle. Build the
+  runtime outside requests. Ordinary inherited state from construction
+  can reach the worker. A backend owns cleanup of its own thread locals.
+  Disable delivery if startup fails. Never retry construction on a
+  request. Retire the channel on failed registration and during
+  [shutdown](task-group-lifecycle.md#runtime-quiescence).
 - Log failure paths such as late failures, hook failures and handoff errors on
   the catching thread. Settle affected elements before logging a handoff
   `Error`. Use `{}` arguments and guard expensive construction by log level.

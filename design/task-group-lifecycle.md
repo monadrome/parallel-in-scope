@@ -337,7 +337,7 @@ Neither `inFlight()` nor independent snapshot counters prove this conjunction.
 
 Only one thread can claim service shutdown. The claim MUST NOT satisfy a
 quiescence wait. Request shutdown of the timer, the action pool and the
-[diagnostic launcher](task-group-api-and-options.md#logging) outside the
+[diagnostic channel](task-group-api-and-options.md#logging) outside the
 monitor. Attempt each even if an earlier one throws. Publish success under
 the quiescence monitor only after all shutdown calls return normally. This
 confirms acceptance of shutdown. Waiting for worker termination would make a running
@@ -349,10 +349,10 @@ one-shot, preserve the first failure and suppress later distinct failures.
 A failure on the closing or admitting thread reaches that caller through
 the [handoff rules](synchronous-scope-exit.md#decision-and-boundaries).
 In a completion listener, isolate even an `Error` and request an asynchronous
-diagnostic for a deadline service failure before retiring delivery. A failed
-timer shutdown still requires an attempt to stop the action pool. Reporting
-the failure only after that attempt could drop every warning, even with an
-idle logger. Escaping the listener could prevent other listeners from
+diagnostic for a deadline service failure before retiring delivery. Stop
+the action pool even if timer shutdown failed. Neither service controls
+diagnostic admission. The action pool can mark itself shut down before
+throwing, so using it to gate delivery could discard the failure report. Escaping the listener could prevent other listeners from
 delivering the admitted results.
 
 Keep the wait bounded. An execution can ignore interruption, and an

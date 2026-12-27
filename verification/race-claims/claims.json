@@ -216,38 +216,50 @@
     {
       "id": "warning-handoff-avoids-caller-inheritance",
       "protocol": "Runtime diagnostic delivery",
-      "claim": "A cleanup timeout must let the terminal caller return while a cancelled mapper holds a resource needed by the caller’s thread-local inheritance hook.",
+      "claim": "Diagnostic delivery must let the caller return while a cancelled mapper holds a resource needed by an application hook.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Announcements.java",
       "mutations": [
         {
-          "find": "launcher.execute(() -> startWorker(workers, command, available));",
-          "replace": "startWorker(workers, command, available);"
+          "find": "delivery = channel::offer;",
+          "replace": "delivery = command -> java.util.concurrent.Executors.defaultThreadFactory().newThread(command).start();"
         }
       ],
       "tests": "RuntimeAnnouncementsTest#zeroGraceReturnsBeforeTheCancelledWorkerReleasesTheCallersContext",
       "expect": "failure",
-      "note": "Create the diagnostic worker directly on the terminal caller. Warm the timer and application executor before installing an inheritance hook on the caller. The mapper holds the resource until the terminal returns."
+      "note": "Create a worker lazily on the caller. Warm the timer and application executor before installing a blocking inheritance hook."
     },
     {
       "id": "warning-admission-before-retirement",
       "protocol": "Runtime diagnostic delivery",
-      "claim": "A runtime accepts a warning only if it holds delivery capacity while the service is open.",
+      "claim": "Closing a diagnostic channel preserves the accepted record and rejects new ones even before the worker starts reading.",
       "method": "mutation",
       "file": "core/src/main/java/io/github/monadrome/parallelinscope/Announcements.java",
       "mutations": [
         {
-          "find": "            if (!available.tryAcquire()) {",
-          "replace": "            boolean wasStopped = stopped.getAsBoolean();\n            if (!available.tryAcquire()) {"
-        },
-        {
-          "find": "                if (stopped.getAsBoolean()) {",
-          "replace": "                if (wasStopped) {"
+          "find": "if (!retired && record == null) {",
+          "replace": "if (record == null) {"
         }
       ],
-      "tests": "RuntimeAnnouncementsTest#retirementWhileBusyCannotReopenAWarningAfterTheHandlerReturns",
+      "tests": "RuntimeAnnouncementsTest#retirementPreservesOnlyTheFirstAcceptedRecord",
       "expect": "failure",
-      "note": "Hold the first worker through retirement. Pause any early service read until its permit has been released. The second call must never create a worker."
+      "note": "Hold the worker before its first read. Submit after close with and without a previously accepted record."
+    },
+    {
+      "id": "warning-slot-does-not-overwrite",
+      "protocol": "Runtime diagnostic delivery",
+      "claim": "The worker receives the first accepted record even if another arrives before it runs.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Announcements.java",
+      "mutations": [
+        {
+          "find": "if (!retired && record == null) {",
+          "replace": "if (!retired) {"
+        }
+      ],
+      "tests": "RuntimeAnnouncementsTest#retirementPreservesOnlyTheFirstAcceptedRecord",
+      "expect": "failure",
+      "note": "Hold the worker before its first read and send a distinct overlapping record."
     },
     {
       "id": "shutdown-before-quiescence",

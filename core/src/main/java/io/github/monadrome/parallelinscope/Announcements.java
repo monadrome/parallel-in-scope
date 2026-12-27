@@ -3,18 +3,15 @@ package io.github.monadrome.parallelinscope;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.alibaba.ttl.threadpool.TtlExecutors;
-import java.util.concurrent.ArrayBlockingQueue;
+import com.google.common.util.concurrent.Monitor;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Best-effort diagnostic delivery for one runtime. The terminal caller must neither
- * run a logging handler nor invoke an application's thread-local inheritance hooks.
- * Drop overlapping records. Keep handlers off the timer and its action pool.
+ * One runtime-owned daemon for diagnostic records. It never runs deadlines, releases or user
+ * tasks. Passing a record directly to the waiting worker avoids executor instrumentation that
+ * could capture request state or call an application copier on the synchronous caller.
  */
 final class Announcements implements AutoCloseable {
     private final Executor delivery;
@@ -27,71 +24,78 @@ final class Announcements implements AutoCloseable {
         this.retire = () -> {};
     }
 
-    private Announcements(Executor delivery, Runnable retire) {
-        this.delivery = checkNotNull(delivery, "delivery cannot be null");
-        this.retire = retire;
+    private Announcements(Channel channel) {
+        delivery = channel::offer;
+        retire = channel::close;
     }
 
-    /**
-     * Start the launcher at construction. Deferring thread creation invokes inheritance
-     * hooks on a request. Dropping an unstarted thread pins a daemon ThreadGroup on older JDKs.
-     */
-    static Announcements isolated(ThreadFactory daemons, BooleanSupplier stopped) {
-        ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
-        ThreadPoolExecutor launcher =
-                new ThreadPoolExecutor(1, 1, 0, TimeUnit.NANOSECONDS, new ArrayBlockingQueue<>(1), workers);
-        Announcements channel = bounded(launcher, workers, stopped, launcher::shutdown);
+    /** Start at the composition root. A refused start disables delivery for this runtime. */
+    static Announcements isolated(ThreadFactory daemons) {
+        Channel channel = new Channel();
+        Announcements announcements = new Announcements(channel);
         try {
-            preservingInterrupt(launcher::prestartCoreThread);
+            ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
+            preservingInterrupt(() -> workers.newThread(channel::run).start());
         } catch (Throwable refused) {
-            // A refused startup disables diagnostics. Never retry creation on a request.
+            channel.close();
         }
-        if (launcher.getPoolSize() == 0) {
-            return new Announcements(ignored -> {}, () -> {});
-        }
-        return channel;
+        return announcements;
     }
 
-    /** One permit covers handoff, worker construction and delivery. */
-    private static Announcements bounded(
-            Executor launcher, ThreadFactory workers, BooleanSupplier stopped, Runnable retire) {
-        Semaphore available = new Semaphore(1);
-        Executor delivery = command -> {
-            if (!available.tryAcquire()) {
-                return;
-            }
-            boolean accepted = false;
+    /** Both fields are guarded by the monitor. Only the worker invokes a handler, outside it. */
+    private static final class Channel {
+        private final Monitor monitor = new Monitor();
+        private boolean retired;
+        private @Nullable Runnable record;
+        private final Monitor.Guard ready = monitor.newGuard(() -> retired || record != null);
+
+        void offer(Runnable message) {
+            monitor.enter();
             try {
-                // Capacity and an open delivery path must coexist. A prior check can go stale
-                // while another handler holds the permit across shutdown.
-                if (stopped.getAsBoolean()) {
-                    return;
+                if (!retired && record == null) {
+                    record = message;
                 }
-                launcher.execute(() -> startWorker(workers, command, available));
-                accepted = true;
             } finally {
-                if (!accepted) {
-                    available.release();
-                }
+                monitor.leave();
             }
-        };
-        return new Announcements(delivery, retire);
-    }
-
-    private static void startWorker(ThreadFactory workers, Runnable command, Semaphore available) {
-        try {
-            workers.newThread(() -> runOnce(command, available)).start();
-        } catch (Throwable refused) {
-            // Even an Error must leave the launcher and capacity available for the next record.
-            available.release();
         }
-    }
 
-    private static void runOnce(Runnable command, Semaphore available) {
-        try {
-            command.run();
-        } finally {
-            available.release();
+        void close() {
+            monitor.enter();
+            try {
+                retired = true;
+            } finally {
+                monitor.leave();
+            }
+        }
+
+        void run() {
+            while (deliverNext()) {
+                // The worker owns its interrupt policy between handlers.
+                Thread.interrupted();
+            }
+        }
+
+        private boolean deliverNext() {
+            Runnable message;
+            monitor.enterWhenUninterruptibly(ready);
+            try {
+                message = record;
+            } finally {
+                monitor.leave();
+            }
+            if (message == null) {
+                return false;
+            }
+            // Keep the slot occupied until the handler returns, including across a concurrent close.
+            message.run();
+            monitor.enter();
+            try {
+                record = null;
+                return !retired;
+            } finally {
+                monitor.leave();
+            }
         }
     }
 
@@ -110,7 +114,7 @@ final class Announcements implements AutoCloseable {
         }
     }
 
-    /** Stop the launcher without waiting for an accepted delivery. */
+    /** Retire the channel without waiting for an accepted delivery. */
     @Override
     public void close() {
         retire.run();
