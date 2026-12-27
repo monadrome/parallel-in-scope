@@ -860,11 +860,11 @@ final class TaskGroup<R> implements AutoCloseable {
         GroupValues successfulValues() {
             List<@Nullable Object> collected = new ArrayList<>(ordered.size());
             for (MemberState member : ordered) {
-                TaskTermination<Object> result = com.google.common.base.Verify.verifyNotNull(
+                TaskTermination<Object> termination = com.google.common.base.Verify.verifyNotNull(
                         member.termination, "member '%s' has no recorded termination", member.name);
                 com.google.common.base.Verify.verify(
-                        result.successful(), "member '%s' has not completed successfully", member.name);
-                collected.add(result.value());
+                        termination.successful(), "member '%s' has not completed successfully", member.name);
+                collected.add(termination.value());
             }
             return GroupValues.of(names, keys, collected);
         }
@@ -917,6 +917,10 @@ final class TaskGroup<R> implements AutoCloseable {
         private final @Nullable Executor executor;
         private final @Nullable AdoptedSource adopted;
 
+        // A member records its outcome before incrementing memberSuccesses. The callback
+        // observing all successes submits the combine, publishing those writes to its executor.
+        // Independently, completedTasks publishes every outcome to the convergence callback
+        // and completion hands that state to the freezing caller.
         private @Nullable TaskTermination<Object> termination;
         private @Nullable Throwable failure;
 
