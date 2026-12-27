@@ -260,6 +260,7 @@ class ParRuntimeAdmissionRaceTest {
             assertThat(runtime.awaitQuiescence(Duration.ZERO)).isFalse();
             verify(actions).shutdown();
             verify(channel).close();
+            verify(channel).deliver(org.mockito.ArgumentMatchers.any());
         }
     }
 

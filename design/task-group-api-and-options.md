@@ -285,25 +285,32 @@ so applications can route failures, warnings and debug output independently.
   the record. Preserve the submitting thread's [interrupt flag](interruption-contract.md#caller-interruption)
   even if submission consumes it. Restore a consumed interrupt on the
   same thread without clearing a later one.
-- Each runtime owns one daemon for these records. Start it during
+- Each runtime can own one daemon for these records. Start it during
   construction, with TTL inheritance disabled. A cached pool let nine
   blocked records occupy nine deadline workers. A later timeout also
   saw the first request's inherited values. A separate worker per
   message can invoke application code during thread construction. On
   Java 8, 11 and 17, a failed or discarded unstarted thread can keep
-  a daemon thread group alive.
+  a daemon thread group alive. Even the first constructor can fail
+  while copying inherited values, after the JVM reserves the thread.
+  Skip this worker in a daemon thread group. Moving it to an ancestor
+  would escape the application's thread group.
 - A terminal caller MUST NOT invoke application inheritance hooks,
   capture request TTL for logging or query the caller's overridable
   `isInterrupted()` during diagnostic handoff. Each can wait on a
   resource held by a cancelled task. Submitting to a prestarted
   `ThreadPoolExecutor` still let the TTL agent invoke a copier.
-  Offer the record directly to a single slot under a Guava monitor.
+  Acquiring a contended monitor can restore an interrupt by calling
+  the caller's overridable `interrupt()` while holding the lock.
+  Complete a private `SettableFuture` with no listeners instead.
   The worker takes no other work. It clears its own interrupt between
   records so a handler cannot leave the next one interrupted.
-- Accept only while the slot is free and the channel is open. Serialize
-  both checks and retirement under the same monitor. Keep the slot
-  occupied throughout delivery. Run the handler outside the monitor.
-  Drop overlapping records. A blocked handler MUST NOT delay quiescence
+- Each slot accepts one record or a stop signal. Retirement detaches
+  the current slot and attempts to complete it with the stop signal.
+  An offer already in progress can win that race. Keep the slot occupied
+  throughout delivery. Only the worker publishes the next slot, using
+  one compare-and-set so it cannot undo retirement. This costs one
+  future per delivered record. Drop overlapping records. A blocked handler MUST NOT delay quiescence
   or consume deadline workers. Retirement preserves an accepted record
   and wakes an idle worker. The channel stays independent of the action
   pool so even a pool that throws after marking itself stopped can report

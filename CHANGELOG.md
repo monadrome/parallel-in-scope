@@ -65,7 +65,9 @@
 
 - A batch or group now requests a warning when cleanup times out even if
   it returns a result. Check the exit and observation details separately.
-  Each runtime starts one dedicated logging daemon at construction.
+  Each runtime tries to start one logging daemon at construction.
+  Runtimes built in daemon thread groups skip asynchronous announcements
+  to preserve automatic group cleanup on older JDKs.
   A blocked handler cannot exhaust the deadline pool. Requests hand
   off messages without capturing their thread locals. Build the runtime at application
   startup, outside requests. A busy runtime drops further
