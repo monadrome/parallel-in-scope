@@ -9,6 +9,7 @@ import com.google.common.util.concurrent.ForwardingListenableFuture.SimpleForwar
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.common.util.concurrent.Uninterruptibles;
 import java.lang.reflect.Field;
 import java.time.Duration;
@@ -21,7 +22,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -69,6 +73,17 @@ final class PreparedStates {
                     ? batch.runAll().termination()
                     : batch.combine(par, values -> values.get(0)).runAll().termination();
         }
+    }
+
+    /** Real single-use announcement workers with a controlled retirement read. */
+    static Announcements countingAnnouncements(AtomicInteger creations, BooleanSupplier retired) {
+        ThreadFactory daemons = new ThreadFactoryBuilder().setDaemon(true).build();
+        return Announcements.isolated(
+                command -> {
+                    creations.incrementAndGet();
+                    return daemons.newThread(command);
+                },
+                retired);
     }
 
     /** Replace one shutdown target for fault injection. Always release the real service separately. */

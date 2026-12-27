@@ -198,6 +198,26 @@
       "note": "Interrupt batch assembly after a real handoff. A completed inline mapper leaves no task cancellation to finish the submission signal. The second variant holds the execution past synchronous return."
     },
     {
+      "id": "warning-admission-before-retirement",
+      "protocol": "Runtime diagnostic delivery",
+      "claim": "A runtime accepts a warning only if it holds delivery capacity while the service is open.",
+      "method": "mutation",
+      "file": "core/src/main/java/io/github/monadrome/parallelinscope/Announcements.java",
+      "mutations": [
+        {
+          "find": "            if (!available.tryAcquire()) {",
+          "replace": "            boolean wasStopped = stopped.getAsBoolean();\n            if (!available.tryAcquire()) {"
+        },
+        {
+          "find": "                if (stopped.getAsBoolean()) {",
+          "replace": "                if (wasStopped) {"
+        }
+      ],
+      "tests": "RuntimeAnnouncementsTest#retirementWhileBusyCannotReopenAWarningAfterTheHandlerReturns",
+      "expect": "failure",
+      "note": "Hold the first worker through retirement. Pause any early service read until its permit has been released. The second call must never create a worker."
+    },
+    {
       "id": "shutdown-before-quiescence",
       "protocol": "Runtime service shutdown",
       "claim": "Quiescence requires both internal shutdown calls to return successfully. The exclusive right to stop services is insufficient.",

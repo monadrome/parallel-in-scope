@@ -14,8 +14,12 @@ import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -27,6 +31,50 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class RuntimeAnnouncementsTest {
     private static final Logger LOG = Logger.getLogger(ParRuntime.class.getName());
+
+    /** The permit and an open delivery path must coexist at the decision to accept a warning. */
+    @Test
+    void retirementWhileBusyCannotReopenAWarningAfterTheHandlerReturns() throws Exception {
+        AtomicBoolean stopped = new AtomicBoolean();
+        AtomicInteger creations = new AtomicInteger();
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch checkedOrReturned = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        CompletableFuture<Thread> first = new CompletableFuture<>();
+        Announcements announcements = PreparedStates.countingAnnouncements(creations, () -> {
+            boolean retired = stopped.get();
+            if (first.isDone()) {
+                checkedOrReturned.countDown();
+                Uninterruptibles.awaitUninterruptibly(resume);
+            }
+            return retired;
+        });
+        ExecutorService caller = Executors.newSingleThreadExecutor();
+        try {
+            announcements.deliver(() -> {
+                first.complete(Thread.currentThread());
+                Uninterruptibles.awaitUninterruptibly(release);
+            });
+            Thread worker = first.get(5, TimeUnit.SECONDS);
+            Future<?> overlapping = caller.submit(() -> {
+                announcements.deliver(() -> {});
+                checkedOrReturned.countDown();
+            });
+            // The caller either dropped the busy record or sampled an open path too early.
+            assertThat(checkedOrReturned.await(5, TimeUnit.SECONDS)).isTrue();
+            stopped.set(true);
+            release.countDown();
+            worker.join(5000);
+            assertThat(worker.isAlive()).isFalse();
+            resume.countDown();
+            overlapping.get(5, TimeUnit.SECONDS);
+            assertThat(creations).hasValue(1);
+        } finally {
+            release.countDown();
+            resume.countDown();
+            caller.shutdownNow();
+        }
+    }
 
     @Test
     void blockedWarningsHaveBoundedConcurrencyAndLeaveDeadlinesFree() throws Exception {

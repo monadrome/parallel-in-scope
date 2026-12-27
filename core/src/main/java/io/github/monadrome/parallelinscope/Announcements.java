@@ -41,23 +41,32 @@ final class Announcements {
         ThreadFactory workers = TtlExecutors.getDisableInheritableThreadFactory(daemons);
         Semaphore available = new Semaphore(1);
         return new Announcements(command -> {
-            if (stopped.getAsBoolean() || !available.tryAcquire()) {
+            if (!available.tryAcquire()) {
                 return;
             }
+            boolean started = false;
             try {
-                workers.newThread(() -> {
-                            try {
-                                command.run();
-                            } finally {
-                                available.release();
-                            }
-                        })
-                        .start();
-            } catch (Throwable notStarted) {
-                available.release();
-                throw notStarted;
+                // Capacity and an open delivery path must coexist. A prior check can go stale
+                // while another handler holds the permit across shutdown.
+                if (stopped.getAsBoolean()) {
+                    return;
+                }
+                workers.newThread(() -> runOnce(command, available)).start();
+                started = true;
+            } finally {
+                if (!started) {
+                    available.release();
+                }
             }
         });
+    }
+
+    private static void runOnce(Runnable command, Semaphore available) {
+        try {
+            command.run();
+        } finally {
+            available.release();
+        }
     }
 
     /** Hands {@code message} to the delivery executor; never throws, whatever the message or executor does. */
