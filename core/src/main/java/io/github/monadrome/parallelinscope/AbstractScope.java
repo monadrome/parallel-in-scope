@@ -33,7 +33,7 @@ abstract class AbstractScope<D, R> {
         // Ordinary batches have no resources until start.
     }
 
-    /** Acquire one admission, then wait, release and freeze on the caller. */
+    /** After one admission, the caller waits for the decision, execution exit and observations, then freezes the result. */
     final R run(Recorder<R> recorder) {
         return run(runtime.startTiming(), recorder);
     }

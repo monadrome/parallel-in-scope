@@ -35,7 +35,7 @@ final class ScopeExit<D, R> {
     private final Supplier<D> awaitDecision;
     private final Observations observations;
 
-    /** After release, sample only published observations. Never wait again or cancel work. */
+    /** After the bounded waits, sample only published observations. Never wait again or cancel work. */
     private final Function<D, R> freeze;
 
     ScopeExit(
@@ -79,7 +79,7 @@ final class ScopeExit<D, R> {
         }
         Cleanup cleanup = null;
         try {
-            cleanup = release(executions, token, closeGrace, observations, timing);
+            cleanup = awaitExitAndObservations(executions, token, closeGrace, observations, timing);
             return ScopeTiming.frozen(timing, freeze.apply(decision));
         } finally {
             bindings.close();
@@ -105,7 +105,7 @@ final class ScopeExit<D, R> {
             Observations observations) {
         Cleanup cleanup;
         try {
-            cleanup = release(executions, token, closeGrace, observations, null);
+            cleanup = awaitExitAndObservations(executions, token, closeGrace, observations, null);
         } finally {
             // The caller must revoke before a diagnostic can expose this failed handoff.
             bindings.close();
@@ -141,7 +141,7 @@ final class ScopeExit<D, R> {
         }
     }
 
-    private static Cleanup release(
+    private static Cleanup awaitExitAndObservations(
             ExecutionExitTracker executions,
             @Nullable CancellationToken token,
             @Nullable Duration closeGrace,

@@ -68,9 +68,9 @@ Each terminal creates one caller-confined `AbstractScope` before admission.
 Its final `run` method owns the sequence. Only `start` runs under
 [admission](task-group-submission.md#lifecycle-ownership). The returned
 `ScopeExit` carries the resources acquired during startup and three
-strategy-specific operations. The caller waits for a decision, runs
-`release` with the supplied observation checks, then freezes a typed
-result from the decision. The caller keeps both wait outcomes until revocation
+strategy-specific operations. The caller waits for a decision, calls
+`awaitExitAndObservations` with the supplied observation checks, then freezes
+a typed result from the decision. The caller keeps both wait outcomes until revocation
 and diagnostic delivery. Passing a timeout flag through every result constructor
 would give the freezer a second responsibility and still lose which wait expired.
 Revocation precedes diagnostics and statistics. The ordered calls
@@ -78,7 +78,7 @@ need no second state machine. Concurrent decisions still use the
 [token transition](cancellation-propagation.md#bind-protocol).
 
 A failed startup retires its prepared prefix. If a started run cannot
-deliver a decision, `abort` uses the same bounded release and revocation,
+deliver a decision, `abort` uses the same bounded waits and binding revocation,
 skipping result construction. Cleanup failures are suppressed on the
 original failure. A task throwing in user code supplies an ordinary
 decision and still goes through freezing. Internal cancellation on
